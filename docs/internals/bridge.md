@@ -661,7 +661,9 @@ newer worker; never driven, `wake` answers 409 `worker_newer`); else `Live` (its
 holder as the caller already read it (nil: free), so one read serves a summary and its status. `WorkerLink.client` is
 the Live's client or nil; `WorkerLink.await` polls for a new worker's Live (an `until:` check tells a restart's
 successor from the old worker); chi web's `App#worker_link` / `#await_worker_link` wrap them. The Bridge writes
-`pid` and `protocol` with its port and removes its sidecar on stop only when the file still carries its epoch.
+`pid` and `protocol` with its port and removes its sidecar on stop only when the file still carries its epoch. When to
+bump `protocol` (the owner's OK each time; additive changes never) is in docs/releasing.md, "Bumping
+WorkerLink::PROTOCOL"; `spec/worker_link_contract_spec.rb` pins each protocol's sidecar keys, routes and features.
 
 The sidecar's `features` array is the worker's capability handshake: clients check a name rather than infer
 compatibility from its version. `Bridge::FEATURES` advertises:

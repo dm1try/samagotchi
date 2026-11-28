@@ -33,7 +33,19 @@ module Samagotchi
   # Bridge).
   module WorkerLink
     # The sidecar protocol this chi speaks; a sidecar with a bigger one is a
-    # newer worker's (Skew).
+    # newer worker's (Skew). The policy (docs/releasing.md, "Bumping
+    # WorkerLink::PROTOCOL"):
+    # - an additive link change (a new sidecar key, Bridge route or FEATURES
+    #   name) is no bump: older clients ignore what they don't know;
+    # - bump only when an older client would do damage driving a newer
+    #   worker: a sidecar key, route or feature name removed, renamed or given
+    #   a new meaning, or the secret rule changed;
+    # - every bump needs the owner's OK and a CHANGELOG line ("older chi web
+    #   and terminals refuse workers of this release until restarted"), and
+    #   starts a new list in spec/worker_link_contract_spec.rb (which fails
+    #   when an entry of this protocol's list goes);
+    # - a worker on an older protocol is never refused: a restart is
+    #   suggested, never gated.
     PROTOCOL = 1
 
     # A worker whose sidecar publishes this may be asked what it is busy with
