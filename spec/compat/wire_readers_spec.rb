@@ -26,6 +26,16 @@ RSpec.describe "the recorded wire samples" do
   let(:wire_after) { Gem::Version.new("0.165.0") }
   let(:id) { CompatWire::SESSION_ID }
 
+  it "names no path of a recording's machine in any released sample" do
+    dirs = Dir.glob(File.join(compat_root, "*", "wire", "**", "*.json")).map { |file| File.dirname(file) }.uniq
+    leaks = dirs.filter_map do |dir|
+      files = Dir.glob(File.join(dir, "*.json")).map { |file| File.basename(file) }
+      found = CompatWire.machine_path(dir, files) || files.find { |name| File.read(File.join(dir, name)).match?(%r{/(?:Users|home)/}) }
+      [dir, found] if found
+    end
+    expect(leaks).to eq([])
+  end
+
   # A Bridge's replies as +dir+ recorded them, by route.
   class WireCorpusClient < Samagotchi::BridgeClient
     def initialize(dir, routes)
