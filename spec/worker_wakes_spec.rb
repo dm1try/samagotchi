@@ -266,6 +266,21 @@ RSpec.describe Samagotchi::WorkerWakes do
       expect(wakes.notice_peer_budget!).to be(true)
     end
 
+    it "starts from a saved peer count and tells each change of it, not chi send's reset" do
+      saved = []
+      restarted = described_class.new(grace: 0, max: -> { 10 }, peer_max: -> { 2 }, peer_in_a_row: 2,
+                                      on_peer_count: ->(count) { saved << count })
+      expect(restarted.wake_hold(awaiting_continue: false, peer: true)).to eq(:peer_turns)
+      restarted.count!
+      restarted.human_input!(interactive: false)
+      expect(saved).to be_empty
+      restarted.human_input!(interactive: true)
+      restarted.human_input!(interactive: true)
+      restarted.count!(peer: true)
+      expect(saved).to eq([0, 1])
+      expect(described_class.new(grace: 0, peer_in_a_row: nil).peer_in_a_row).to eq(0)
+    end
+
     it "reads peer.turns: 0 or less is off, a non-integer the default" do
       plain = described_class.new(grace: 0)
       allow(Samagotchi::Config).to receive(:get).and_call_original

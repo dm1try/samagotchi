@@ -17,7 +17,11 @@ module Samagotchi
   # A peer agent's messages (its mailbox: WorkerInbound#absorb_mail) have a
   # budget of their own on top: peer.turns wake turns in a row,
   # reset only by input typed in the web or a TUI (ClientId.interactive?),
-  # not by chi send, which a peer can run (docs/peers.md).
+  # not by chi send, which a peer can run (docs/peers.md). That count
+  # outlives the worker: it starts from +peer_in_a_row+ (what the last
+  # worker saved) and each change goes to +on_peer_count+ (the Worker saves
+  # it in peer_receipts.json), so a peer that speaks once per idle exit is
+  # held after peer.turns wakes as one that speaks every minute is.
   class WorkerWakes
     PEER_TURNS_KEY = "peer.turns"
     PEER_TURNS_DEFAULT = 3
@@ -26,14 +30,20 @@ module Samagotchi
     # @param clock [#call] monotonic seconds
     # @param max [#call, nil] the budget; nil reads session.max_wakes
     # @param peer_max [#call, nil] the peer budget; nil reads peer.turns
-    def initialize(grace:, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, max: nil, peer_max: nil)
+    # @param peer_in_a_row [Integer] the peer wake turns in a row a previous
+    #   worker left (PeerReceipts#peer_wakes)
+    # @param on_peer_count [#call, nil] called with the peer count each time
+    #   it changes (on the loop thread)
+    def initialize(grace:, clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, max: nil, peer_max: nil,
+                   peer_in_a_row: 0, on_peer_count: nil)
       @grace = grace
       @clock = clock
       @max = max
       @peer_max = peer_max
       @started_at = clock.call
       @in_a_row = 0
-      @peer_in_a_row = 0
+      @peer_in_a_row = peer_in_a_row.is_a?(Integer) && peer_in_a_row.positive? ? peer_in_a_row : 0
+      @on_peer_count = on_peer_count
       @paused = false
       @budget_noticed = false
       @visitor_noticed = false
@@ -134,7 +144,10 @@ module Samagotchi
     # A wake turn starts; +peer+: for a peer's answer, which counts toward
     # both budgets. @return [Integer] the wake turns in a row now
     def count!(peer: false)
-      @peer_in_a_row += 1 if peer
+      if peer
+        @peer_in_a_row += 1
+        @on_peer_count&.call(@peer_in_a_row)
+      end
       @in_a_row += 1
     end
 
@@ -154,8 +167,11 @@ module Samagotchi
       @visitor_noticed = false
       return unless interactive
 
-      @peer_in_a_row = 0
       @peer_noticed = false
+      return if @peer_in_a_row.zero?
+
+      @peer_in_a_row = 0
+      @on_peer_count&.call(0)
     end
 
     # @return [Boolean] true the first time the budget is spent since the

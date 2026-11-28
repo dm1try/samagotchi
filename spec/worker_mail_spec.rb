@@ -529,6 +529,27 @@ RSpec.describe "the worker's peer mail" do
       end
     end
 
+    it "keeps the peer wake count across a worker restart: three wakes, a restart, the fourth held: peer turns" do
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("peer.turns").and_return(3)
+      start_worker
+      (1..3).each do |serial|
+        say("v#{serial}")
+        pop!(turns, "the wake turn for ##{serial}")
+        wait_for("##{serial}'s receipt to end") { states[serial] == %w[ended completed] }
+      end
+      expect(book.peer_wakes).to eq(3)
+      @thread.kill
+      join!(@thread, "the first worker")
+      start_worker
+      say("v4")
+      wait_for("#4 held") { states[4] == %w[held peer_turns] }
+      expect(turns).to be_empty
+      Samagotchi::SessionManager.write_turn_input(session.id, client_id: "web:tab1", prompt: "go on", state_dir: state_dir)
+      pop!(turns, "the typed turn")
+      wait_for("the reset saved") { book.peer_wakes.zero? }
+    end
+
     it "marks a held message read when a typed turn starts, ended: completed when it ends" do
       config = { "peer.turns" => 0 }
       allow(Samagotchi::Config).to receive(:get).and_call_original

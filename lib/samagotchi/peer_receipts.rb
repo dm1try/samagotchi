@@ -14,7 +14,11 @@ module Samagotchi
   # worker alone (on its loop thread); read by the CLI (chi peer say's
   # line, ls) and chi web. A peer's own folder (PeerMailbox) holds none of
   # it, so nothing a peer writes moves chi's counters.
-  #   {"peers": {"<peer>": {"box": "a1b2c3", "taken": 12, "receipts": [Receipt…]}}}
+  #   {"peers": {"<peer>": {"box": "a1b2c3", "taken": 12, "receipts": [Receipt…]}}, "peer_wakes": 2}
+  # +peer_wakes+: the peer wake turns in a row since the last interactive
+  # input (WorkerWakes#peer_in_a_row), so the peer.turns budget outlives a
+  # worker; absent is 0 (an older chi's file, and an older worker's write
+  # drops it: a reset).
   class PeerReceipts
     FILE = "peer_receipts.json"
     # The receipt's states: woke (its wake turn ran), held (it asked; a
@@ -61,17 +65,22 @@ module Samagotchi
       def receipt(serial) = receipts.reverse_each.find { |item| item.serial == serial }
     end
 
-    # The whole file: Peer by name.
-    Book = Data.define(:peers) do
+    # The whole file: Peer by name, and the peer wake turns in a row.
+    Book = Data.define(:peers, :peer_wakes) do
+      def initialize(peers:, peer_wakes: 0) = super
+
       def self.empty = new(peers: {})
 
       def peer(name) = peers[name.to_s] || Peer.empty
 
-      def to_h = { "peers" => peers.transform_values(&:to_h) }
+      def to_h = { "peers" => peers.transform_values(&:to_h), "peer_wakes" => (peer_wakes if peer_wakes.positive?) }.compact
 
       def self.from_h(data)
-        peers = data.is_a?(Hash) && data["peers"].is_a?(Hash) ? data["peers"] : {}
-        new(peers: peers.select { |name, _| name.is_a?(String) }.transform_values { |value| Peer.from_h(value) })
+        data = {} unless data.is_a?(Hash)
+        peers = data["peers"].is_a?(Hash) ? data["peers"] : {}
+        wakes = data["peer_wakes"].is_a?(Integer) && data["peer_wakes"].positive? ? data["peer_wakes"] : 0
+        new(peers: peers.select { |name, _| name.is_a?(String) }.transform_values { |value| Peer.from_h(value) },
+            peer_wakes: wakes)
       end
     end
 
@@ -95,6 +104,24 @@ module Samagotchi
 
     # @return [Peer]
     def peer(name) = @book.peer(name)
+
+    # The peer wake turns in a row a worker saved (0: none).
+    # @return [Integer]
+    def peer_wakes = @book.peer_wakes
+
+    # Saves the peer wake turns in a row (WorkerWakes' on_peer_count);
+    # written only when it changed.
+    def peer_wakes=(count)
+      count = [count.to_i, 0].max
+      return if count == @book.peer_wakes
+
+      previous = @book
+      @book = @book.with(peer_wakes: count)
+      write
+    rescue SystemCallError, IOError
+      @book = previous
+      raise
+    end
 
     # The session's box for +name+'s note ids, minted (6 random hex) and
     # written at once with its first message, so a crash before the

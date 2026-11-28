@@ -259,8 +259,12 @@ module Samagotchi
     def start
       # A scratch worker's grace for its terminal's first stream counts from here.
       @started_at = monotonic_now
-      # The wake turns' budget (delegate reports, attached context, peers), from now.
-      @wakes = WorkerWakes.new(grace: WAKE_START_GRACE)
+      # What this worker did with each peer message (PeerReceipts, read once).
+      @peer_receipts = PeerReceipts.new(session_id: @session_id, state_dir: @state_dir)
+      # The wake turns' budget (delegate reports, attached context, peers), from
+      # now; the peer wakes in a row from where the last worker left them.
+      @wakes = WorkerWakes.new(grace: WAKE_START_GRACE, peer_in_a_row: @peer_receipts.peer_wakes,
+                               on_peer_count: method(:save_peer_wakes))
       # This worker holds the session now (a continue's starting marker held
       # off any other until it did), and a continue that died moving
       # delegates here left its intent: finish it.
@@ -293,8 +297,6 @@ module Samagotchi
         @event_log.announce(type: :hook_notice, hook: "config", text: message, level: :warn, between_turns: true)
       end
       prune_tombstones
-      # What this worker did with each peer message (PeerReceipts, read once).
-      @peer_receipts = PeerReceipts.new(session_id: @session_id, state_dir: @state_dir)
       settle_interrupted_turn
       settle_stale_status
       # Before the Bridge serves anything: a UI joining a resumed worker's
