@@ -112,21 +112,26 @@ module Samagotchi
         return CLI::Exit::FAILED
       end
 
-      @stdout.puts("#{id[0, 8]}  paired with #{PeerMailbox.label(name)}")
+      @stdout.puts("#{(paired.forwarded_to || id)[0, 8]}  paired with #{PeerMailbox.label(name)}#{continued(id, paired.forwarded_to)}")
       0
     end
+
+    # The tail naming the chain's live link a command of +id+ ran on.
+    def continued(id, forwarded_to) = forwarded_to ? " (session #{id[0, 8]} continued as #{forwarded_to[0, 8]})" : ""
 
     def run_unpair(_options, args)
       checked = name_and_id(args)
       return checked if checked.is_a?(Integer)
 
       name, id = checked
-      unless @access.peer_unpair(id, name)
-        error_line("#{command_name}: #{id[0, 8]} isn't paired with #{name}")
+      ended = @access.peer_unpair(id, name)
+      unless ended.unpaired
+        error_line("#{command_name}: #{(ended.forwarded_to || id)[0, 8]} isn't paired with #{name}#{continued(id, ended.forwarded_to)}")
         return CLI::Exit::FAILED
       end
 
-      @stdout.puts("#{id[0, 8]}  unpaired from #{PeerMailbox.label(name)} (its messages stay)")
+      @stdout.puts("#{(ended.forwarded_to || id)[0, 8]}  unpaired from #{PeerMailbox.label(name)} (its messages stay)" \
+                   "#{continued(id, ended.forwarded_to)}")
       0
     end
 
@@ -170,15 +175,25 @@ module Samagotchi
       return usage_error("give the session ID") unless args.size == 1
 
       id = @access.resolve_id(args.first)
-      peers = @access.peer_list(id)
+      on = live_link(id)
+      peers = @access.peer_list(on)
       if options[:format] == "json"
         @stdout.puts(JSON.pretty_generate(peers.map(&:to_h)))
-      elsif peers.empty?
-        @stdout.puts("no peers")
-      else
-        peers.each { |peer| print_peer(peer) }
+        return 0
       end
+
+      @stdout.puts("session #{id[0, 8]} continued as #{on[0, 8]}: its peers") unless on == id
+      @stdout.puts("no peers") if peers.empty?
+      peers.each { |peer| print_peer(peer) }
       0
+    end
+
+    # The link ls lists for +id+: its chain's live link when it was continued
+    # (the access's head, as chi send's), else +id+ (a continue in flight
+    # too: its new link isn't saved yet).
+    def live_link(id)
+      resolved = @access.head(id)
+      resolved.via == :head ? resolved.id : id
     end
 
     def print_peer(peer)

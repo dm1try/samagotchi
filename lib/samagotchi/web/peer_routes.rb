@@ -78,17 +78,20 @@ module Samagotchi
       end
 
       # DELETE /api/sessions/:id/peers/:name (Unpair) → {unpaired: whether
-      # there was a pairing}; the messages stay.
+      # there was a pairing, forwarded_to: the chain's live link it ended too,
+      # when the session was continued}; the messages stay.
       def handle_peer_unpair(_req, id, name)
         @session_class.load(id, state_dir: default_state_dir)
         return invalid_peer(name) unless PeerMailbox.valid_name?(name)
 
-        json_response(200, { unpaired: session_access.peer_unpair(id, name) })
+        ended = session_access.peer_unpair(id, name)
+        json_response(200, { unpaired: ended.unpaired, forwarded_to: ended.forwarded_to }.compact)
       end
 
       # POST /api/sessions/:id/peers/:name/pair {address, from} → 200
-      # {status: "paired", link}; 409 {status: continued (next_id) |
-      # old_worker, detail}.
+      # {status: "paired", link, forwarded_to: the chain's live link it
+      # paired, when the session was continued}; 409 {status: continued
+      # (next_id) | old_worker, detail}.
       def handle_peer_pair(req, id, name)
         body = body_hash(req, RequestBody::CONTEXT_PUSH_BODY_LIMIT) or return error_response(400, "invalid_json", "invalid JSON body")
         return invalid_peer(name) unless PeerMailbox.valid_name?(name)
@@ -99,7 +102,9 @@ module Samagotchi
         end
 
         paired = session_access.peer_pair(id, name, address: address, from: from)
-        return json_response(200, { status: "paired", link: paired.link.to_h }) if paired.status == :paired
+        if paired.status == :paired
+          return json_response(200, { status: "paired", link: paired.link.to_h, forwarded_to: paired.forwarded_to }.compact)
+        end
 
         json_response(409, { status: paired.status.to_s, next_id: paired.next_id, in_flight: (true if paired.in_flight),
                              detail: paired.refusal }.compact)

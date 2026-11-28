@@ -128,12 +128,13 @@ module Samagotchi
       # written into the link only (NoteMove::CONTINUE_SOURCES: never given
       # back), which goes with its delete.
       CarryStep.new(name: :objectives, store: :session_files, carry: :carry_objectives, undo: {}, files: []),
-      # The peers' messages it hadn't read, as one note (PeerContinue): the
-      # pairing and the mailbox stay with the previous link (its store rows
-      # say so), the peer pairs again. No undo: a note written into the link
-      # only, which is excluded from NoteMove's give-back and goes with its
-      # delete; the previous link's mailbox and receipts are only read.
-      CarryStep.new(name: :peers, store: :session_files, carry: :carry_peers, undo: {}, files: []),
+      # The peers' pairings, copied (PeerContinue: the peer does nothing),
+      # then the messages it hadn't read, as one note; the messages stay with
+      # the previous link (their store rows say so). No undo: the copies are
+      # in the link's mailbox folder, removed with its delete (:peer_mailbox),
+      # and the note is in the link only, excluded from NoteMove's give-back;
+      # the previous link's mailbox and receipts are only read.
+      CarryStep.new(name: :peers, store: :peer_mailbox, carry: :carry_peers, undo: {}, files: ["link.json"]),
       # Its waiting notes last: the carry above read a pending /objectives
       # edit from them first. They keep their names, so they still sort
       # ahead of the link's own notes. A note sent to the previous link

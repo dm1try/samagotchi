@@ -49,14 +49,15 @@ RSpec.describe Samagotchi::SessionAccess::Local do
   describe "a schedule's pruned anchor" do
     include PrunedAnchor
 
-    it "is continued as the schedule's head: a peer pair is refused naming it" do
+    it "is continued as the schedule's head: a peer pair goes there, naming it" do
       Dir.mktmpdir("session-access-pruned") do |root|
         dir = File.join(root, "sessions")
         chain = pruned_anchor_chain(dir)
         local = described_class.new(state_dir: dir)
 
         paired = local.peer_pair(chain.anchor, "claude", address: nil, from: "spec")
-        expect(paired).to have_attributes(status: :continued, next_id: chain.head)
+        expect(paired).to have_attributes(status: :paired, forwarded_to: chain.head)
+        expect(Samagotchi::PeerMailbox.link(chain.head, "claude", state_dir: dir)).not_to be_nil
       end
     end
   end
@@ -134,7 +135,7 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       said = held { say }
 
       expect(said).to have_attributes(status: :continued, next_id: successor, in_flight: true)
-      expect(said.line("claude")).to eq("this session is being continued as #{successor}: say it there in a moment")
+      expect(said.line("claude")).to eq("this session is being continued as #{successor}: say it again in a moment")
       expect(mailbox).to eq(before)
       expect(say.status).to eq(:received)
     end
@@ -144,7 +145,7 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       paired = held { access.peer_pair(session.id, "claude", address: nil, from: "spec") }
 
       expect(paired).to have_attributes(status: :continued, next_id: successor, in_flight: true)
-      expect(paired.refusal).to eq("this session is being continued as #{successor}: pair with it in a moment")
+      expect(paired.refusal).to eq("this session is being continued as #{successor}: pair again in a moment")
       expect(Samagotchi::PeerMailbox.link(session.id, "claude", state_dir: tmpdir)).to be_nil
     end
 
@@ -172,6 +173,89 @@ RSpec.describe Samagotchi::SessionAccess::Local do
         .to eq("session #{session.id[0, 8]} is busy with another change; try again in a moment")
       expect(mailbox).to eq(before)
       expect(own.snapshot("notes").text).to eq("before")
+    end
+  end
+
+  # The pairing follows the chain (a continue copies it): a say, pair,
+  # unpair or list of a continued id runs on its chain's live link.
+  describe "a continued session's peers" do
+    let(:previous) { saved_session.tap { |s| Samagotchi::PeerMailbox.pair(s.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir) } }
+    let(:link) do
+      Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+      saved_session(continues: previous.id).tap { |s| Samagotchi::PeerMailbox.carry_links(from: previous.id, to: s.id, state_dir: tmpdir) }
+    end
+
+    def say(id = previous.id) = access.peer_say(id, "claude", text: "an answer", summary: nil, wake: false, re: nil)
+
+    def mailbox = Dir.glob(File.join(Samagotchi::PeerMailbox.root(state_dir: tmpdir), "**", "*")).select { |f| File.file?(f) }
+                     .to_h { |f| [f, File.binread(f)] }
+
+    # The continue saves the new link, then copies the pairing in its
+    # before_spawn, holding the link's lock: a say meanwhile is busy, never
+    # a refusal that sends the peer to pair again.
+    it "answers busy while the live link's lock is held, before its pairing is copied, writing nothing" do
+      Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+      bare = saved_session(continues: previous.id)
+      before = mailbox
+
+      said = holding_transition(bare.id, state_dir: tmpdir) { say }
+
+      expect(said).to have_attributes(status: :busy, forwarded_to: nil)
+      expect(said.line("claude")).to eq("this session is busy with another change; try again in a moment")
+      expect(mailbox).to eq(before)
+    end
+
+    it "names the live link's own continue in flight, writing nothing" do
+      successor = SecureRandom.uuid
+      link
+      before = mailbox
+
+      said = holding_transition(link.id, state_dir: tmpdir, successor: successor) { say }
+
+      expect(said).to have_attributes(status: :continued, next_id: successor, in_flight: true)
+      expect(mailbox).to eq(before)
+    end
+
+    it "reads a delivery the transition lock refused as continued or busy, not as no such session" do
+      link
+      refused = ->(why) { Samagotchi::SessionInbox::Delivered.new(kind: :peer, id: link.id, asked: link.id, via: :pinned, status: :refused, wake: why) }
+      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:busy))
+      expect(say.status).to eq(:busy)
+      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:continued))
+      expect(say.status).to eq(:busy) # no successor named anywhere: Busy's words
+      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:deleting))
+      expect(say.status).to eq(:deleting)
+      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:gone))
+      expect(say.status).to eq(:gone)
+    end
+
+    it "ends the pairing of the asked link and of the live link alike, naming it" do
+      link
+      expect(access.peer_unpair(previous.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: true, forwarded_to: link.id))
+      expect([previous.id, link.id].map { |id| Samagotchi::PeerMailbox.link(id, "claude", state_dir: tmpdir) }).to eq([nil, nil])
+      expect(access.peer_unpair(previous.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: false, forwarded_to: link.id))
+      expect(access.peer_unpair(link.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: false))
+    end
+
+    it "ends the pairing on every link from the asked one to the live link, a middle one too" do
+      Samagotchi::ArchiveStore.archive(link.id, state_dir: tmpdir)
+      live = saved_session(continues: link.id).tap { |s| Samagotchi::PeerMailbox.carry_links(from: link.id, to: s.id, state_dir: tmpdir) }
+
+      expect(access.peer_unpair(previous.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: true, forwarded_to: live.id))
+      expect([previous.id, link.id, live.id].map { |id| Samagotchi::PeerMailbox.link(id, "claude", state_dir: tmpdir) })
+        .to eq([nil, nil, nil])
+    end
+
+    it "lists the live link's peers" do
+      link
+      access.peer_say(link.id, "claude", text: "here", summary: "on the link", wake: false, re: nil)
+      expect(access.peer_list(previous.id).first.messages.map(&:summary)).to eq(["on the link"])
+    end
+
+    it "runs on the asked id as before when it wasn't continued" do
+      expect(say).to have_attributes(status: :received, forwarded_to: nil)
+      expect(say.line("claude")).not_to include("continued")
+      expect(access.peer_pair(previous.id, "claude", address: nil, from: "spec")).to have_attributes(status: :paired, forwarded_to: nil)
     end
   end
 

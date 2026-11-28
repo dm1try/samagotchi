@@ -1,5 +1,0 @@
-=== posted
-{"type":"user","message":{"role":"user","content":"chi <SHORT> · moved · continued as <NEW>\nThis chi session was continued as <NEW>. Pair with <NEW> the way you paired with <SHORT>, then answer there (chi peer say claude <NEW> …)."}}
-
-=== init results
-[["told Claude the session moved to <NEWSHORT>"], ["told already"]]

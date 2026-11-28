@@ -64,11 +64,6 @@
   "annotation": "Confirm with Codex",
   "command": "/codex validate"
 }
-=== init
-{
-  "init": "Telling Codex the session moved",
-  "quiet": true
-}
 === peer
 {
   "peer": "codex"

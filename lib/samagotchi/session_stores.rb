@@ -23,11 +23,11 @@ module Samagotchi
     CONTEXT = "context/sessions/compat-session"
     MAILBOX = "mailbox/compat-session/claude"
     STATE = "."
-    # A continue leaves the mailbox with the previous link (the peer pairs
-    # again with the next one, owner 2026-11-24); its :peers step only reads
-    # it, for the one note.
-    MAILBOX_STAYS = "the mailbox stays with the previous link (its unread messages reach the next one as one note, " \
-                    "SessionContinue :peers); a say there is refused with the next id"
+    # A continue leaves the messages with the previous link: its :peers
+    # step only reads them, for the one note. The pairing (link.json) is
+    # carried: copied to the new link, so a say follows the chain.
+    MAILBOX_STAYS = "the messages stay with the previous link (its unread ones reach the next one as one note, " \
+                    "SessionContinue :peers); a say there goes to the chain's live link"
 
     STORES = [
       Store.new(file: "archived", owner: "ArchiveStore", removal: :session_files, cross_version: true,
@@ -72,8 +72,9 @@ module Samagotchi
                 continue: "exchanges stay with the previous link; the new pairing starts empty", corpus_dir: nil,
                 corpus_exception: "older readers do not read peer exchange metadata"),
       # A peer's side of the session (PeerMailbox): <state>/mailbox/<id>/<peer>/.
+      # The pairing is copied to the new link (SessionContinue :peers).
       Store.new(file: "link.json", owner: "PeerMailbox", removal: :peer_mailbox, cross_version: true,
-                continue: MAILBOX_STAYS, corpus_dir: MAILBOX),
+                continue: :peers, corpus_dir: MAILBOX),
       Store.new(file: "in/", owner: "PeerMailbox", removal: :peer_mailbox, cross_version: true,
                 continue: MAILBOX_STAYS, corpus_dir: MAILBOX),
       Store.new(file: "lock", owner: "PeerMailbox", removal: :peer_mailbox, cross_version: false,

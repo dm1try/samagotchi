@@ -309,11 +309,26 @@ RSpec.describe Samagotchi::PeerCommand do
       expect(stdout.string).to include("claude  paired", "#1 held · peer turns  first")
     end
 
-    it "refuses pairing a continued session with the next id" do
+    it "pairs, unpairs and lists a continued session's live link, naming it" do
       Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
       successor = saved_session(continues: session.id)
-      expect(run("pair", "claude", session.id)).to eq(1)
-      expect(stderr.string).to eq("chi peer pair: this session was continued as #{successor.id}: pair with it\n")
+      named = "(session #{session.id[0, 8]} continued as #{successor.id[0, 8]})"
+
+      expect(run("pair", "claude", session.id, "--address", "/tmp/c.sock")).to eq(0)
+      expect(stdout.string).to eq("#{successor.id[0, 8]}  paired with Claude #{named}\n")
+      expect(Samagotchi::PeerMailbox.link(successor.id, "claude", state_dir: state_dir).address).to eq("/tmp/c.sock")
+
+      stdout.truncate(0)
+      stdout.rewind
+      expect(run("ls", session.id)).to eq(0)
+      expect(stdout.string).to start_with("session #{session.id[0, 8]} continued as #{successor.id[0, 8]}: its peers\n" \
+                                          "claude  paired")
+
+      stdout.truncate(0)
+      stdout.rewind
+      expect(run("unpair", "claude", session.id)).to eq(0)
+      expect(stdout.string).to eq("#{successor.id[0, 8]}  unpaired from Claude (its messages stay) #{named}\n")
+      expect(Samagotchi::PeerMailbox.link(successor.id, "claude", state_dir: state_dir)).to be_nil
     end
   end
 end

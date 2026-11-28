@@ -32,8 +32,8 @@ at)`. `box` is 6 random hex the worker mints (and writes at once) with a peer's 
 newest serial it took. The CLI and chi web only read it.
 
 `SessionStores` rows: `link.json`, `in/`, `lock` (removal `:peer_mailbox`: a delete removes the session's
-mailbox folder) and `peer_receipts.json` (`:session_files`); a continue leaves all of them with the previous
-link (below).
+mailbox folder) and `peer_receipts.json` (`:session_files`); a continue copies `link.json` to the new link and
+leaves the rest with the previous one (below).
 
 ## Who is a peer
 
@@ -53,16 +53,30 @@ starts without it.
 `chi peer say` (`PeerCommand`) → `SessionAccess::Local#peer_say` (`RemotePeers#peer_say` through `--remote`,
 which posts `…/peers/NAME/say` with its `wait`: chi web waits, and its read timeout is the wait plus 30 s).
 
-1. Refused before anything is written: no session, continued (with the next id), no `link.json`, a live worker
-   without the `peer_mail` Bridge feature (`WorkerLink.live_features`, read only), `UNTAKEN_MAX` (200) untaken
-   messages or noted receipts.
+0. **The link it runs on** (`Local#peer_head`): the id said to, or, when it is archived, its chain's first live
+   link (`SessionChain::Links#first_live`, `SessionInbox::Head`'s walk; only an archived id lists the sessions).
+   Every step below is keyed on that link, never on the id asked (its `taken`, its receipts, its worker, its hold),
+   and a received say's `PeerSay#forwarded_to` names it (on the wire; the line ends `· session continued as <id8>:
+   answer there`; an older client drops it and prints the old line). One hop: a link continued again meanwhile is
+   refused as continued. `peer_pair` (`PeerPaired#forwarded_to`), `peer_unpair` (the asked link's pairing and the
+   live link's, `PeerUnpaired`) and `peer_list` walk the same way; `chi peer ls` resolves with the access's `head`
+   (chi send's, also through `--remote`) and names the link. chi web's `GET …/peers`, the chip's feed, stays on
+   its page's session.
+
+1. Refused before anything is written: no session, continued (with the next id), no `link.json` (on a link
+   reached from a continued id: `:continued` naming that link, the words the 0.192.0 skills pair again on), a live
+   worker without the `peer_mail` Bridge feature (`WorkerLink.live_features`, read only), `UNTAKEN_MAX` (200)
+   untaken messages or noted receipts.
 2. Under a shared hold of the session's transition lock (`SessionTransition.shared`, `Local#moved_on`), the
    continued check again, then the delivery (step 3): a continue holding the lock (from after its recap through
    `PeerContinue`'s carry) refuses the say `:continued` naming its new link (`SessionChain::Successor.of` with
-   `in_flight: true`; the line `this session is being continued as <id>: say it there in a moment`, `in_flight`
+   `in_flight: true`; the line `this session is being continued as <id>: say it again in a moment`, `in_flight`
    on the wire), or `:busy` (`SessionTransition::Busy`'s words) when the holder names none. So a say never lands
-   in a mailbox the carry already read (N1). The feature probe before and the receipt wait after stay outside the
-   hold; the delivery's worker start (`resume_session`, a spawn) is inside it.
+   in a mailbox the carry already read (N1). The pairing is read again inside the hold: a continue saves its new
+   link, then copies the pairing in its `before_spawn` holding the link's lock, so a say meanwhile is busy, never a
+   refusal that sends the peer to pair again. The feature probe before and the receipt wait after stay outside the
+   hold; the delivery's worker start (`resume_session`, a spawn) is inside it. A delivery the row's own hold
+   refused (`Hold.under`) reads as `:continued` (its successor named) or `:busy`, not as no such session.
 3. `SessionInbox.deliver(:peer)` (`WakePolicy::ROWS[:peer]`, the push row; `START_EVENTS[:peer] =
    :peer_woke_session`): a session gone or being deleted refuses before its block writes. Inside the block:
    the lock, the serial, the write, the trim. The block's "asks for a worker" is the message's own `wake`: no
@@ -70,8 +84,8 @@ which posts `…/peers/NAME/say` with its `wait`: chi web waits, and its read ti
 4. The line (`PeerSay`): what the say saw at once (a running turn, a stopped or archived session, a one-turn run,
    a failed start), else a receipt read every 250 ms within the wait, then the peer's other held receipts.
 
-`chi peer pair` makes the old-worker and continued checks too, with the same sentences (`PeerPaired`), and writes
-`link.json` under the same shared hold (`:continued` in flight, `:busy`). A context push into the session's own
+`chi peer pair` makes the old-worker and continued checks too, on the link step 0 reached, with the same sentences
+(`PeerPaired`), and writes `link.json` under the same shared hold (`:continued` in flight, `:busy`). A context push into the session's own
 source does too (`Local#context_push`: 410 `context_continued` with `in_flight`, 423 `context_busy`). The continued
 words are `SessionChain::Continued`'s, one wording for every refusal of a continued link ("this session" in a
 peer's line: the installed skills look for `this session was continued as <id>`). Wire: an older chi `--remote`
@@ -134,18 +148,28 @@ wake line. The wording is model-visible and eval-tuned (0017).
 The peer bundles' base: `ctx.peers.link(PEER)` (`Plugin::Peers`, read only) is the pairing whose address the
 transport sends to; `<peer>_read` reads a message (`ctx.peers.message`) paged by lines, in the peer block; the
 status card reads the link and the newest message, and says "paired the old way: pair again" when an older
-bundle's context source (`LEGACY_INBOX`, `LEGACY_OUTBOX`) is attached. Its quiet init task `tell_moved` posts the
-`moved` message to the address of the pairing the previous link kept (`ctx.peers.left_behind`), once (a marker
-in the session's data dir).
+bundle's context source (`LEGACY_INBOX`, `LEGACY_OUTBOX`) is attached. A continue tells the peer nothing: the
+pairing is copied (below), and the next send's header names the new id. (An older chi's init task posted a
+`moved` message; the skills still name it as chi's, and don't reply to it.) `ctx.peers.left_behind` reads the
+previous link's pairing, the one the copy came from.
+
+The skills (`scripts/chi-peer-SKILL.md`) say an answer from a file (`$TMPDIR/chi-peer/answer-<ref>.md`, `chi peer
+say … < file`): a say refused with "try again" is run again as it is; after a `#N received` line or a failure with
+no line it is not (a say has no idempotency key, so a second run writes a second message).
 
 ## A continue: `PeerContinue`
 
-`SessionContinue::CARRY` step `:peers`, in the new link's `before_spawn` (both workers down): the previous link's
-messages never taken and those whose receipts are still `held` or `noted`, in the worker's order, become one note
-in the new link (`NOTE_SOURCE` "peer messages"), each text in its peer block and cut past 4 KiB, within the
-inbox's note limit, with no `<peer>_read` pointer. The previous link's mailbox, `taken` and receipts are only read,
-so there is no undo. The pairing stays; the peer pairs again (`tell_moved`). Moving the pairing with the chain
-(and the peer's prompt-cache cost of re-pairing) is a later discussion.
+`SessionContinue::CARRY` step `:peers` (its store `:peer_mailbox`, its file `link.json`), in the new link's
+`before_spawn` (both workers down): first each pairing of the previous link is copied to the new one as it is
+(`PeerMailbox.carry_links`: `address`, `from` and `paired_at` kept), whether or not anything is unread; then the
+previous link's messages never taken and those whose receipts are still `held` or `noted`, in the worker's order,
+become one note in the new link (`NOTE_SOURCE` "peer messages"), each text in its peer block and cut past 4 KiB,
+within the inbox's note limit, with no `<peer>_read` pointer. Each part is best effort (logged, the link starts
+without it). The previous link's mailbox, `taken` and receipts are only read, so there is no undo: the copies are
+in the new link's mailbox folder, which a failed continue's delete removes (`discard_failed_link` →
+`delete_session` → `:peer_mailbox`). The previous link keeps its own `link.json`. Forwarded answers that name a
+send of the previous link (`re`) show in the new link's chip as an answer with no send (its `peer_exchanges.jsonl`
+starts empty).
 
 ## chi web
 

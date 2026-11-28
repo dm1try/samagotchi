@@ -22,7 +22,7 @@ module Samagotchi
         case reply.status
         when 200
           link = PeerMailbox::PeerLink.from_h(reply.json["link"]) or raise RemoteFailed, "#{@entry.label}: no link in its answer"
-          PeerPaired.new(status: :paired, link: link)
+          PeerPaired.new(status: :paired, link: link, forwarded_to: PeerSay.id_or_nil(reply.json["forwarded_to"]))
         when 409
           status = %w[continued busy old_worker].find { |known| known == reply.json["status"] } or raise_refusal(reply)
           PeerPaired.new(status: status.to_sym, next_id: reply.json["next_id"]&.to_s, in_flight: reply.json["in_flight"] == true)
@@ -30,13 +30,13 @@ module Samagotchi
         end
       end
 
-      # @return [Boolean] whether there was a pairing
+      # @return [PeerUnpaired] (an older chi web names no +forwarded_to+)
       def peer_unpair(id, peer)
         PeerMailbox.check_name!(peer)
         reply = peer_request(:delete, "#{session_path(id)}/peers/#{peer}")
         raise_refusal(reply) unless reply.status == 200
 
-        reply.json["unpaired"] == true
+        PeerUnpaired.new(unpaired: reply.json["unpaired"] == true, forwarded_to: PeerSay.id_or_nil(reply.json["forwarded_to"]))
       end
 
       # @return [Array<PeerRoster::Peer>]

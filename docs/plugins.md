@@ -1650,10 +1650,10 @@ ctx.peers.last_message("claude") # the newest message still in the mailbox, or n
 What a peer bundle reads of its peer's side of the session (the mailbox,
 [peers.md](peers.md)): the pairing (`address` nil: the peer answers only) and
 the peer's messages. Read only: the peer pairs and says through `chi peer`,
-and the worker takes the messages. A continue leaves the pairing with the
-previous link, so a new link's `link` is nil until the peer pairs again;
-`left_behind` is the one the previous link kept (`Plugin::Peer#tell_moved`
-tells the peer the new id there). Needs the next chi.
+and the worker takes the messages. A continue copies the pairing to the new
+link, so its `link` is the previous link's pairing as it was; `left_behind`
+is the one the previous link keeps (the copy's source; an older chi left the
+new link unpaired). Needs the next chi.
 
 ### Context providers in the manifest
 

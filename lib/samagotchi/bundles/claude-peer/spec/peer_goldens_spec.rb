@@ -9,7 +9,7 @@ require "samagotchi/testing/rspec"
 # show the model or the user: what register declares (the tool description is
 # in the system prompt), each send's result and message, every send error,
 # the /claude and /codex replies, the status and skill cards and the skill
-# they install, and the moved message a continue's link posts. They pin the two bundles' shared Samagotchi::Plugin::Peer base
+# they install. They pin the two bundles' shared Samagotchi::Plugin::Peer base
 # (docs/plugins.md, docs/bundles.md) to what the bundles said before it.
 #
 # Paths, the session id and payload times are written as <TMP>, <ID>, <SHORT>
@@ -187,28 +187,22 @@ RSpec.describe "Peer bundle goldens", :bundle do
     FileUtils.rm_rf(File.dirname(target))
   end
 
-  # The previous session (<ID>) paired, then continued as a link (<NEW>),
-  # where the pairing stays: the link's init task, run twice (a worker
-  # restart), with what it posted.
-  def continued(&)
-    pair
-    link = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir,
-                                           continues: session.id).tap { |s| s.save(state_dir: state_dir) }
-    bundle.set(session_id: link.id)
-    results = yield(-> { Array.new(2) { bundle.run_inits } })
-    out.replace(out.gsub(link.id, "<NEW>").gsub(link.id[0, 8], "<NEWSHORT>"))
-    section("init results", results.inspect.gsub(link.id[0, 8], "<NEWSHORT>"))
-  end
-
   def expect_skill_rules
     skill = File.read(File.join(shipped, "scripts", "chi-peer-SKILL.md"))
-    expect(skill).to include("**A `moved` message**", "**A say refused** with `this session was continued as <new id>`",
+    expect(skill).to include("**A say refused** with `this session was continued as <new id>`",
+                             "A line that says `continued as <id>` names the new one",
                              "The second line, `ref: <id>`, names this send",
-                             "chi peer say #{peer} <id> --wake --re s-ab12cd --summary", "--wait 8",
+                             "chi peer say #{peer} <id> --wake --re s-ab12cd --summary",
+                             "--wait 8 < \"${TMPDIR:-/tmp}/chi-peer/answer-s-ab12cd.md\"",
+                             "run the same say command again a\nmoment later, from the same file: don't write the answer again",
+                             "(`No such file or directory`: chi never ran),\nwrite the file again",
+                             "`#N received` line, remove the file.",
+                             "Don't reply to\nit: pair again with the new id, as before",
                              "**It prints one line: quote it to your user.**",
                              "If it says **held**, don't send again, and don't\n  use `chi send` to get past it",
                              "`peer.turns`", "chi peer unpair #{peer} <id>")
-    expect(skill).not_to include("chi context push", "-outbox", "-inbox")
+    expect(skill).not_to include("chi context push", "-outbox", "-inbox", "<<'EOF'\n<the full answer>\nEOF\n```\n\n- ",
+                                 "**A `moved` message**", "Your pairing stays")
   end
 
   def skill_cards
@@ -298,19 +292,9 @@ RSpec.describe "Peer bundle goldens", :bundle do
       expect_golden("status")
     end
 
-    it "keeps the skill card in each state, and the skill" do
+    it "keeps the skill card in each state, and the skill, which says what to do" do
       skill_cards
       expect_golden("skill")
-    end
-
-    it "posts the moved message once to the address the previous link's pairing names; the skill says what to do" do
-      continued do |run|
-        result = nil
-        lines = listen { result = run.call }
-        lines.each { |line| section("posted", line) }
-        result
-      end
-      expect_golden("moved")
       expect_skill_rules
     end
   end
@@ -388,18 +372,9 @@ RSpec.describe "Peer bundle goldens", :bundle do
       expect_golden("status")
     end
 
-    it "keeps the skill card in each state, and the skill" do
+    it "keeps the skill card in each state, and the skill, which says what to do" do
       skill_cards
       expect_golden("skill")
-    end
-
-    it "posts the moved message once to the address the previous link's pairing names; the skill says what to do" do
-      continued do |run|
-        result = run.call
-        section("queued", File.read(args_file).split("\0").inspect)
-        result
-      end
-      expect_golden("moved")
       expect_skill_rules
     end
   end

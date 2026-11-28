@@ -367,55 +367,16 @@ RSpec.describe Samagotchi::Plugin::Peer do
     expect(plugin.send(:completed_answer, cancelled)).to be_nil
   end
 
-  describe "#tell_moved, a continue's link telling the peer the new id (its quiet init task)" do
-    let(:previous) do
-      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
-                         .tap { |s| s.save(state_dir: state_dir) }
-    end
-    let(:session) do
-      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir,
-                                      continues: previous.id).tap { |s| s.save(state_dir: state_dir) }
-    end
-    let(:moved) do
-      "chi #{previous.id[0, 8]} · moved · continued as #{session.id}\nThis chi session was continued as " \
-        "#{session.id}. Pair with #{session.id} the way you paired with #{previous.id[0, 8]}, then answer there " \
-        "(chi peer say echo #{session.id} …)."
-    end
-
-    it "posts the moved message to the address the previous link's pairing names, once across a worker restart" do
-      pair("echo:again", id: previous.id)
-
-      expect(plugin.tell_moved(ctx)).to eq("told Echo the session moved to #{session.id[0, 8]}")
-      expect(plugin.posted).to eq([["echo:again", moved]])
-
-      restarted = peer_class.new({})
-      expect(restarted.tell_moved(ctx)).to eq("told already")
-      expect(restarted.posted).to be_nil
-      # The pairing stays with the previous link: the new one isn't paired until the peer pairs again.
-      expect(Samagotchi::PeerMailbox.link(session.id, "echo", state_dir: state_dir)).to be_nil
-    end
-
-    it "posts nothing on a plain start, or when the previous link's pairing has no address" do
-      plain = Samagotchi::Plugin::Context.new(bundle: "echo-peer", label: "l", settings: {}, env: { "XDG_STATE_HOME" => state_home },
-                                              host: Samagotchi::Plugin::Host.new(session_id: -> { previous.id },
-                                                                                 cwd: -> { tmpdir },
-                                                                                 state_dir: -> { state_dir }))
-      expect(plugin.tell_moved(plain)).to eq("not a continue")
-
-      expect(plugin.tell_moved(ctx)).to eq("no pairing with Echo left behind")
-      pair(nil, id: previous.id)
-      expect(plugin.tell_moved(ctx)).to eq("no pairing with Echo left behind")
-      expect(plugin.posted).to be_nil
-    end
-
-    it "logs a post that fails and drops it: no raise, no retry" do
-      pair("elsewhere", id: previous.id)
-      expect(ctx.log).to receive(:warn).with("moved_not_posted", error: "bad hint elsewhere")
-
-      expect(plugin.tell_moved(ctx)).to eq("couldn't tell Echo the session moved: bad hint elsewhere")
-      expect(plugin.tell_moved(ctx)).to eq("told already")
-      expect(plugin.posted).to be_nil
-    end
+  # A continue copies the pairing (PeerContinue): the peer is told nothing.
+  it "declares no init task: a continue's link posts nothing to the peer" do
+    chi = Class.new do
+      def inits = (@inits ||= [])
+      def init(label, **) = inits << label
+      def method_missing(*, **) = nil
+      def respond_to_missing?(*) = true
+    end.new
+    plugin.register(chi)
+    expect(chi.inits).to eq([])
   end
 
   it "names the hook a subclass left out" do

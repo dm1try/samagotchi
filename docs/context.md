@@ -346,8 +346,8 @@ An archived session that nobody continued takes pushes as before; a schedule's a
 
 ### Peers and a continue
 
-A peer's pairing and mailbox stay with the old session; the peer is told the
-new id and pairs again, and what it said that the old session hadn't read
+A peer's pairing follows the chain (the continue copies it) and its messages
+stay with the old session; what it said that the old session hadn't read
 reaches the new one as one note: [peers.md](peers.md#continuing-a-session).
 
 ## Candidates

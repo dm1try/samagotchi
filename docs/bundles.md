@@ -1297,24 +1297,14 @@ Claude pairs; without one the bundle costs one tool declaration.
   session (sshd makes it the user's, mode 0600 by default): fine on your own
   machine or pod, not a shared host. Codex has no socket: codex-peer has no
   `pair-remote`.
-- **A continue.** The pairing and the mailbox stay with the old session when
-  you continue it ([peers.md](peers.md#continuing-a-session)). The new
-  session's worker posts Claude one message, from a quiet init task, to the
-  socket the old session's pairing names:
-
-  ```
-  chi <old> · moved · continued as <new id>
-  This chi session was continued as <new id>. Pair with <new id> the way you paired with <old>, then answer there (chi peer say claude <new id> …).
-  ```
-
-  Claude's skill pairs again with the new id the same way it paired before
-  (the same `CHI_REMOTE`; over SSH, `pair-remote` with the new id). It is
-  posted once (a marker under the bundle's `sessions/<id>/`, so a worker
-  restart doesn't post it again); a post that fails (that Claude session
-  ended) is logged and dropped. An answers-only pairing has no address to
-  post to: Claude's next say to the old id is refused with the new one
-  (`this session was continued as <id>`), and the skill pairs again and says
-  the answer there. What Claude said that the old session hadn't read
+- **A continue.** The pairing follows the chain
+  ([peers.md](peers.md#continuing-a-session)): the continue copies it to the
+  new session, Claude is told nothing, and chi's next send names the new id
+  in its header. A say to the old id goes to the new session, its line ending
+  `session continued as <id8>: answer there`. Over SSH the forwarded socket
+  keeps the old id's name and still works. A chain an older chi continued has
+  no copy: the say is refused (`this session was continued as <id>`), and the
+  skill pairs again there. What Claude said that the old session hadn't read
   reaches the new one as one note.
 - **Asking first.** The tool has no `targets:`, so guardrails match it by name
   only: to be asked before each send, add a rule ([Rules in
@@ -1447,12 +1437,9 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   row, and `VERDICT OK` wakes chi once to close the round; `codex_read`
   reads a long message. Needs the chi that has the mailbox; an older
   codex-peer fails to load there with "upgrade this bundle".
-- **A continue** works as claude-peer's: the new session queues Codex the
-  `moved` message on the thread the old session's pairing names, once, and
-  Codex's skill pairs again with the new id (the same `CHI_REMOTE`, if any).
-  An answers-only pairing has no address: Codex pairs again when its next
-  say is refused. A closed Codex session still takes the message; it waits
-  for `codex resume` there.
+- **A continue** works as claude-peer's: the pairing is copied to the new
+  session, Codex is told nothing, and its say to the old id goes to the new
+  one.
 
 ## The ruby bundle
 

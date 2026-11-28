@@ -16,6 +16,12 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- Peers: a continue takes the Claude or Codex pairing along, and the peer does nothing: no `moved` message, no pair
+  script, no turn of its own spent on it. chi's next send names the new id; a `chi peer say`, `pair`, `unpair` or `ls` to
+  the old id runs on the new session, and the say's line ends `session continued as <id8>: answer there`. A chain an
+  older chi continued still refuses the say, naming the new id. Run `chi update`: claude-peer 0.8.0 and codex-peer
+  0.7.0 (then `/claude install-skill` or `/codex install-skill`, Replace): the chi-peer skill says its answer from a
+  file, so a say refused with "try again" is run again without writing the answer twice.
 - The thin-client docs' iOS Shortcut recipe is checked on an iPhone: a JSON request body, Pick's steps spelled out
   and the accepted `request_id` key formats.
 - A participant's turn can no longer list the owner's sessions or reminders or read the session's attached context

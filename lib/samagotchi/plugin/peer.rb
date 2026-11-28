@@ -54,11 +54,10 @@ module Samagotchi
     # quote. Such a text is titled by its first quoted line, not the quote's
     # `From your thinking:` label.
     #
-    # A continue leaves the pairing with the previous link (its mailbox
-    # stays there). The new link's quiet init task (#tell_moved) posts the
-    # `moved` message to the address the previous link's pairing names
-    # (ctx.peers.left_behind), once, so the peer pairs again with the new
-    # id; its chi-peer skill knows how it paired.
+    # A continue copies the pairing to the new link (PeerContinue): the
+    # peer does nothing. chi's next send names the new id in its header, and
+    # a say to the old id goes to the new link (SessionAccess::Local
+    # #peer_say), its line naming it.
     #
     # A subclass (the bundle's Plugin) sets the strings, as constants: PEER
     # (its mailbox name: "claude"), BUNDLE, NAME (the peer, as the model and
@@ -86,8 +85,6 @@ module Samagotchi
       PAIR_REMOTE_PLACEHOLDER = "__CHI_PEER_PAIR_REMOTE__"
       PAYLOADS_PLACEHOLDER = "__CHI_PEER_PAYLOADS__"
       DIFF_LINES = 20
-      # Under the session's data dir: the moved message went (or was tried).
-      MOVED_MARKER = "moved-posted"
       # The <peer>_read tool's page, at most (its output's cap, as context_read's).
       READ_DEFAULT_CHARS = 10_000
       READ_MIN_CHARS = 2_000
@@ -147,7 +144,6 @@ module Samagotchi
           read_message(ctx, args)
         end
         chi.annotation "Confirm with #{peer::NAME}", command: "#{peer::COMMAND} validate"
-        chi.init("Telling #{peer::NAME} the session moved", quiet: true) { |ctx| tell_moved(ctx) }
         # Its messages in the mailbox are this peer's: its notes, its wake
         # budget and lines (peer.turns).
         chi.peer peer::PEER
@@ -197,39 +193,6 @@ module Samagotchi
         "sent to #{self.class::NAME}: #{kind} · #{title}#{" (the text in #{where})" unless where == "inline"}"
       end
 
-      # A continue's new link whose previous link was paired with this peer
-      # (ctx.peers.left_behind, with an address): posts the moved message
-      # there, once (a marker under the session's data dir: a worker restart
-      # doesn't post again). A post that fails is logged and dropped: no
-      # retry, and the peer's next say to the old id is refused with the new
-      # one (its skill pairs again then).
-      # @return [String] what it did (the quiet init task's summary)
-      def tell_moved(ctx)
-        peer = self.class
-        previous = ctx.continues or return "not a continue"
-        id = ctx.session_id or return Session::NONE_YET
-        address = ctx.peers.left_behind(peer::PEER)&.address.to_s.strip
-        return "no pairing with #{peer::NAME} left behind" if address.empty?
-        return "told already" unless claim_moved(ctx)
-
-        check_hint!(address)
-        post(address, moved_message(previous, id))
-        "told #{peer::NAME} the session moved to #{id[0, 8]}"
-      rescue SendError, SystemCallError, ArgumentError => e
-        ctx.log.warn("moved_not_posted", error: e.message)
-        "couldn't tell #{peer::NAME} the session moved: #{e.message}"
-      end
-
-      # What the peer gets when +previous+ was continued as +id+: the usual
-      # header, kind moved, and how to go on. Not a literal pair command:
-      # the skill knows how its peer paired (a remote, an ssh socket).
-      def moved_message(previous, id)
-        short = previous.to_s[0, 8]
-        "chi #{short} · moved · continued as #{id}\n" \
-          "This chi session was continued as #{id}. Pair with #{id} the way you paired with #{short}, then " \
-          "answer there (chi peer say #{self.class::PEER} #{id} …)."
-      end
-
       # The <peer>_read tool's description: how a long message is read.
       def read_description
         peer = self.class
@@ -271,16 +234,6 @@ module Samagotchi
       end
 
       private
-
-      # Takes this session's moved marker; false when it is there.
-      def claim_moved(ctx)
-        File.open(File.join(ctx.session_dir, MOVED_MARKER), File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
-          file.write("#{Time.now.utc.iso8601}\n")
-        end
-        true
-      rescue Errno::EEXIST
-        false
-      end
 
       # The transport: sends +text+ to the peer at +hint+ (the inbox's hint).
       # @raise [SendError]

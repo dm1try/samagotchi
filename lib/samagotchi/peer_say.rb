@@ -3,6 +3,7 @@
 require_relative "peer_mailbox"
 require_relative "peer_receipts"
 require_relative "session_chain/successor"
+require_relative "session_paths"
 require_relative "session_transition"
 
 module Samagotchi
@@ -26,9 +27,11 @@ module Samagotchi
   # without one. +earlier+: [[serial, reason]…] of the peer's other held
   # messages. +turns+: the wakes in a row that a held receipt's reason
   # names (peer turns or max wakes), as configured where the say ran.
-  PeerSay = Data.define(:status, :serial, :wake, :receipt, :earlier, :next_id, :turns, :in_flight) do
+  # +forwarded_to+: the link it went to when the id said to was continued
+  # (the chain's live link, which has the pairing), nil when it went there.
+  PeerSay = Data.define(:status, :serial, :wake, :receipt, :earlier, :next_id, :turns, :in_flight, :forwarded_to) do
     def initialize(status:, serial: nil, wake: nil, receipt: nil, earlier: [], next_id: nil, turns: nil,
-                   in_flight: false) = super
+                   in_flight: false, forwarded_to: nil) = super
 
     def received? = status == :received
 
@@ -38,12 +41,14 @@ module Samagotchi
 
       parts = ["##{serial} received", tail(peer)]
       parts << "also held: #{PeerSay.held_list(earlier)}" unless earlier.empty?
+      parts << "session continued as #{forwarded_to[0, 8]}: answer there" if forwarded_to
       parts.join(" · ")
     end
 
     def to_h
       { "status" => status.to_s, "serial" => serial, "wake" => wake&.to_s, "receipt" => receipt&.to_h,
-        "earlier" => earlier, "next_id" => next_id, "turns" => turns, "in_flight" => (true if in_flight) }.compact
+        "earlier" => earlier, "next_id" => next_id, "turns" => turns, "in_flight" => (true if in_flight),
+        "forwarded_to" => forwarded_to }.compact
     end
 
     # The JSON a chi web answered (#to_h); nil for another shape.
@@ -56,15 +61,18 @@ module Samagotchi
           wake: (data["wake"].to_sym if PeerSay::WAKES.include?(data["wake"].to_s)),
           receipt: PeerReceipts::Receipt.from_h(data["receipt"]), earlier: earlier,
           next_id: data["next_id"]&.to_s, turns: (data["turns"] if data["turns"].is_a?(Integer)),
-          in_flight: data["in_flight"] == true)
+          in_flight: data["in_flight"] == true, forwarded_to: PeerSay.id_or_nil(data["forwarded_to"]))
     end
+
+    # A session id a chi web named, else nil.
+    def self.id_or_nil(value) = value.is_a?(String) && SessionPaths.valid_id?(value) ? value : nil
 
     # The words of a refused say, nothing written.
     def self.refusal(status, peer, next_id, in_flight: false)
       case status
       when :gone then "no such session"
       when :deleting then "this session is being deleted"
-      when :continued then PeerSay.continued(next_id, in_flight, "say it there")
+      when :continued then PeerSay.continued(next_id, in_flight, "say it there", "say it again")
       when :busy then SessionTransition::Busy.new(nil).message
       when :not_paired then "not paired: run the pair script"
       when :old_worker then "this session's chi is older than chi peer: restart the session (chi sessions restart)"
@@ -74,10 +82,11 @@ module Samagotchi
     end
 
     # A continued link's refusal (SessionChain::Continued, "this session"),
-    # then what to do: +what+ there, once the new link is saved when its
-    # continue still runs.
-    def self.continued(next_id, in_flight, what)
-      "#{SessionChain::Continued.new(nil, next_id, in_flight: in_flight).message}: #{what}#{" in a moment" if in_flight}"
+    # then what to do: +what+ there, or, while its continue still runs,
+    # +again+ in a moment (the same command: once the new link is saved, a
+    # say or pair of this id goes there).
+    def self.continued(next_id, in_flight, what, again)
+      "#{SessionChain::Continued.new(nil, next_id, in_flight: in_flight).message}: #{in_flight ? "#{again} in a moment" : what}"
     end
 
     # "#10, #11 (paused)", a run of one reason at a time.
@@ -126,17 +135,25 @@ module Samagotchi
 
   # What chi peer pair did: :paired (+link+), or a refusal (nothing
   # written): :continued (+next_id+, +in_flight+ as PeerSay's), :busy,
-  # :old_worker (a live worker without the peer mail).
-  PeerPaired = Data.define(:status, :link, :next_id, :in_flight) do
-    def initialize(status:, link: nil, next_id: nil, in_flight: false) = super
+  # :old_worker (a live worker without the peer mail). +forwarded_to+ as
+  # PeerSay's: the chain's live link it paired, when the id was continued.
+  PeerPaired = Data.define(:status, :link, :next_id, :in_flight, :forwarded_to) do
+    def initialize(status:, link: nil, next_id: nil, in_flight: false, forwarded_to: nil) = super
 
     def refusal
       case status
-      when :continued then PeerSay.continued(next_id, in_flight, "pair with it")
+      when :continued then PeerSay.continued(next_id, in_flight, "pair with it", "pair again")
       when :busy then SessionTransition::Busy.new(nil).message
       when :old_worker then PeerSay.refusal(:old_worker, nil, nil)
       end
     end
+  end
+
+  # What chi peer unpair did: whether there was a pairing (+unpaired+) and,
+  # when the id was continued, the chain's live link it ended
+  # (+forwarded_to+).
+  PeerUnpaired = Data.define(:unpaired, :forwarded_to) do
+    def initialize(unpaired:, forwarded_to: nil) = super
   end
 
   PeerSay::STATUSES = %w[received gone deleting continued busy not_paired old_worker full].freeze

@@ -23,9 +23,8 @@ module Samagotchi
       # @return [PeerMailbox::PeerLink, nil] nil when not paired (or no session yet)
       def link(name) = read_link(@host.session_id.call, name)
 
-      # The pairing a continue left with the previous link: a continue
-      # doesn't move it, so the peer is told the new id (Plugin::Peer
-      # #tell_moved) and pairs again.
+      # The previous link's pairing, in a continue's new link: the one the
+      # continue copied here (PeerContinue), as the previous link keeps it.
       # @return [PeerMailbox::PeerLink, nil] nil when this session continues none, or it wasn't paired
       def left_behind(name) = read_link(@continues.call, name)
 
