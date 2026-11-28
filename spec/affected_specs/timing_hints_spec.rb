@@ -23,6 +23,17 @@ RSpec.describe AffectedSpecs::TimingHints do
       .to eq(["timing: spec/a_spec.rb:1 calls .start #{described_class::STARTED}"])
   end
 
+  it "hints at an added .start when no matching stop is in after or ensure" do
+    expect(hints({ "spec/a_spec.rb" => ["@bridge.start"] },
+                 { "spec/a_spec.rb" => "after do\n  @bridge&.close\nend\n" }))
+      .to eq(["timing: spec/a_spec.rb:1 calls .start #{described_class::STARTED}"])
+  end
+
+  it "does not hint at an added .start stopped by a matching after block" do
+    expect(hints({ "spec/a_spec.rb" => ["@bridge.start"] },
+                 { "spec/a_spec.rb" => "after do\n  @bridge&.stop\nend\n" })).to eq([])
+  end
+
   it "hints at an added spawn, but not at a spawn: keyword" do
     expect(hints("spec/a_spec.rb" => ["run_chi(spawn: true)", "pid = Process.spawn(\"ruby\")", "spawn(\"x\")"]))
       .to eq(["timing: spec/a_spec.rb:2,3 spawns a process #{described_class::STARTED}"])

@@ -58,7 +58,7 @@ module AffectedSpecs
     def spawn_helper?(path) = @tree.read(path).to_s.match?(SPAWN_HELPER)
 
     def hints_for(path, lines)
-      waits = lines.any? { |_, text| text.match?(WAITS) }
+      waits = lines.any? { |_, text| text.match?(WAITS) } || stopped_in_cleanup?(path, lines)
       hints = []
       unless waits
         STARTS.each do |what, pattern|
@@ -69,6 +69,30 @@ module AffectedSpecs
       at = numbers(lines, BOUND)
       hints << "timing: #{path}:#{at} #{BOUNDED}" if at
       hints
+    end
+
+    def stopped_in_cleanup?(path, lines)
+      receivers = lines.filter_map { |_, text| receiver(text, "start") }.uniq
+      return false if receivers.empty?
+
+      cleanup_stop_receivers(@tree.read(path)).intersect?(receivers)
+    end
+
+    def cleanup_stop_receivers(source)
+      receivers = []
+      cleanup = false
+
+      source.to_s.lines.each do |line|
+        cleanup = true if line.match?(/\b(?:after|ensure)\b/)
+        receivers << receiver(line, "stop") if cleanup
+        cleanup = false if cleanup && line.match?(/^\s*end\b/)
+      end
+
+      receivers.compact.uniq
+    end
+
+    def receiver(text, method)
+      text.match(/([@\w$.]+?)(?:&)?\.#{method}\b/) { |match| match[1].sub(/\A[.&]+/, "") }
     end
 
     def numbers(lines, pattern)

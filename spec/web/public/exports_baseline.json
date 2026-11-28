@@ -41,6 +41,7 @@
     "FOLD_LINES",
     "FOLD_PREFIX",
     "answerKey",
+    "foldLabel",
     "foldRowText",
     "foldStoreKey",
     "foldable",
@@ -473,7 +474,6 @@
     "createDrafts"
   ],
   "families_view.js": [
-    "archivedBadge",
     "createFamilyPop",
     "familyChipTemplate",
     "familyRowsTemplate",
@@ -805,6 +805,12 @@
   "page_view.js": [
     "createPageView"
   ],
+  "pages_group.js": [
+    "createPagesGroup",
+    "filterPages",
+    "pageCardMeta",
+    "pagesGroupTemplate"
+  ],
   "pages_list.js": [
     "PAGES_HASH",
     "createPagesList",
@@ -896,7 +902,6 @@
     "capValue",
     "chipModel",
     "chipTemplate",
-    "createParticipantsControl",
     "inviteBody",
     "lateInviteText",
     "money",
@@ -961,7 +966,8 @@
     "thumbPicture"
   ],
   "plain_line.js": [
-    "plainLine"
+    "plainLine",
+    "plainText"
   ],
   "popover_modal.js": [
     "focusBack",
@@ -1262,7 +1268,6 @@
     "contextWords",
     "segmentsTemplate",
     "sentAnywayTemplate",
-    "settingsPanelTemplate",
     "thinkingSegments"
   ],
   "shell_command.js": [
@@ -1308,7 +1313,32 @@
     "stageCovered"
   ],
   "stage_model.js": [
-    "headlineOf"
+    "FLASH_MARKS",
+    "MARKS",
+    "QUEUED_CHILDREN",
+    "QUEUED_ROWS",
+    "chipLabelText",
+    "flashOf",
+    "foldedRowText",
+    "frameTarget",
+    "handOffDue",
+    "handOffOrder",
+    "headlineOf",
+    "inUseFrom",
+    "isPlain",
+    "liveSlots",
+    "miniToolText",
+    "phaseLabel",
+    "placeFor",
+    "placeKind",
+    "stageCollapsed",
+    "stepSlotText",
+    "stepsText",
+    "toolKind",
+    "trailFlashText",
+    "trailItemText",
+    "trailMark",
+    "trailTone"
   ],
   "stage_opened.js": [
     "createOpenedTurn"
