@@ -151,9 +151,10 @@ override and a `note`. The Ruby side runs each row with every core command (a ne
 
 ## Compatibility corpus
 
-`spec/compat/readers_spec.rb` reads the newest recorded release before the
-current version (or the current corpus when it is the only one) through today's
-session, Bridge, CardStore, schedules and bundle-record readers, and the files
+The compatibility readers check both the newest corpus at or below `Samagotchi::VERSION`
+and the newest corpus below it, distinct and newest first, so pull requests exercise
+the release users run today as well as the previous corpus. `spec/compat/readers_spec.rb`
+reads those corpora through today's session, Bridge, CardStore, schedules and bundle-record readers, and the files
 other chi versions write into a live session's folder: a queued input file, a
 context note, a continue's intent (`continue.json`) and the stop marker (the
 starting marker isn't recorded: a recorded one is always stale), a bundle's

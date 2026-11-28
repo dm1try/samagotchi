@@ -42,6 +42,7 @@ require "samagotchi/web/message_display"
 require "samagotchi/worker_sidecar"
 require "samagotchi/working_set_part"
 require_relative "../../script/release/release_tools"
+require_relative "../support/compat_corpus"
 
 RSpec.describe "the recorded compatibility corpus" do
   let(:compat_root) { File.join(__dir__) }
@@ -74,17 +75,6 @@ RSpec.describe "the recorded compatibility corpus" do
   # ContextCandidatesLog's context_candidates.jsonl): a later one must hold
   # them.
   let(:system_one_logs_after) { Gem::Version.new("0.192.0") }
-
-  def corpus_version
-    versions = Dir.children(compat_root).select do |name|
-      path = File.join(compat_root, name)
-      File.directory?(path) && Gem::Version.correct?(name)
-    end
-    current = Gem::Version.new(Samagotchi::VERSION)
-    previous = versions.select { |version| Gem::Version.new(version) < current }
-    candidates = previous.empty? ? versions.select { |version| Gem::Version.new(version) <= current } : previous
-    candidates.max_by { |version| Gem::Version.new(version) }
-  end
 
   # chi web's show of +id+ draws every turn of its from a line
   # (Bridge::TurnDrawings.cover, then MessageDisplay's stamps).
@@ -425,15 +415,14 @@ RSpec.describe "the recorded compatibility corpus" do
     expect(Samagotchi::SessionInbox.waits_for_turn_end?(path)).to be(true)
   end
 
-  it "reads the newest previous-release samples with today's state readers" do
-    version = corpus_version
-    expect(version).not_to be_nil, "record a compatibility corpus with release:bump"
-
-    # A copy: a reader may rewrite or move what it reads, and the corpus
-    # stays as recorded.
-    Dir.mktmpdir("chi-compat-read-") do |tmp|
-      FileUtils.cp_r(File.join(compat_root, version), tmp)
-      expect_corpus_read(File.join(tmp, version), version, since: live_files_after)
+  CompatCorpus.versions_to_check(__dir__).each do |version|
+    it "reads the #{version} corpus with today's state readers" do
+      # A copy: a reader may rewrite or move what it reads, and the corpus
+      # stays as recorded.
+      Dir.mktmpdir("chi-compat-read-") do |tmp|
+        FileUtils.cp_r(File.join(compat_root, version), tmp)
+        expect_corpus_read(File.join(tmp, version), version, since: live_files_after)
+      end
     end
   end
 

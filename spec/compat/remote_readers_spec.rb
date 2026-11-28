@@ -4,6 +4,7 @@ require "spec_helper"
 require "json"
 require "tmpdir"
 require_relative "../../script/release/compat_remote"
+require_relative "../support/compat_corpus"
 
 # What another chi version's chi web answered chi --remote (the corpus's
 # wire/remote/: CompatRemote), both ways across the version skew:
@@ -57,18 +58,8 @@ RSpec.describe "the recorded remote samples" do
     def reply(status, json) = Samagotchi::SessionAccess::HTTPTransport::Reply.of(status, JSON.generate(json))
   end
 
-  # The newest corpus before the current version (as readers_spec picks it).
-  def corpus_version
-    versions = Dir.children(compat_root).select { |name| File.directory?(File.join(compat_root, name)) && Gem::Version.correct?(name) }
-    current = Gem::Version.new(Samagotchi::VERSION)
-    previous = versions.select { |version| Gem::Version.new(version) < current }
-    candidates = previous.empty? ? versions.select { |version| Gem::Version.new(version) <= current } : previous
-    candidates.max_by { |version| Gem::Version.new(version) }
-  end
-
   # The newest previous corpus's wire/ (skips while it has no remote/).
-  def previous_wire
-    version = corpus_version
+  def previous_wire(version)
     wire = File.join(compat_root, version, "wire")
     unless File.directory?(File.join(wire, CompatRemote::DIR))
       expect(Gem::Version.new(version)).to be <= remote_after, "#{version}'s corpus has no wire/remote/"
@@ -189,14 +180,16 @@ RSpec.describe "the recorded remote samples" do
     end
   end
 
-  it "reads the newest previous release's remote samples with today's chi --remote" do
-    wire, version = previous_wire
-    expect_remote_read(wire, version)
-  end
+  CompatCorpus.versions_to_check(__dir__).each do |version|
+    it "reads the #{version} remote samples with today's chi --remote" do
+      wire, = previous_wire(version)
+      expect_remote_read(wire, version)
+    end
 
-  it "answers the newest previous release's chi --remote requests with today's chi web" do
-    wire, = previous_wire
-    expect_today_answers(wire)
+    it "answers the #{version} chi --remote requests with today's chi web" do
+      wire, = previous_wire(version)
+      expect_today_answers(wire)
+    end
   end
 
   it "reads, and answers, the remote samples the recorder records now (the next release's)" do
