@@ -31,13 +31,16 @@ module Samagotchi
     #     credential printers, git config writes (reads only), home sweeps
     #     and links to them, and a program named by a $var or a glob); a
     #     write or edit of git's hooks (GIT_HOOKS);
-    #   - owner-voiced tools (OWNER_VOICED, and any delegate_* tool): what
-    #     speaks or acts in the owner's name beyond this turn (a delegate, a
-    #     reminder, a note to another session, a background task, a
-    #     forgotten output, the session's loaded tools, a move on the owner's
-    #     objectives); the tools that read
-    #     the owner's background tasks (OWNER_TASK_READERS); and memory_write:
-    #     a memory reaches the owner's later sessions;
+    #   - owner-voiced tools (TOOL_CLASSES' :owner_voiced, and any delegate_*
+    #     tool): what speaks or acts in the owner's name beyond this turn (a
+    #     delegate, a reminder, a schedule, a note to another session, a
+    #     background task, a forgotten output, the session's loaded tools, a
+    #     move on the owner's objectives); the tools that read the owner's
+    #     background tasks (:owner_tasks); the readers of the owner's other
+    #     sessions, reminders and schedules and of the session's attached
+    #     context (:owner_reader: list_sessions, list_reminders,
+    #     list_schedules, context_read); and memory_write: a memory reaches
+    #     the owner's later sessions;
     #   - ask_user_question: there is no one on the participant's side to
     #     answer it here; the model asks in its reply instead.
     # And it asks the owner, always (Verdict#fresh_ask: no stored approval
@@ -51,14 +54,36 @@ module Samagotchi
     class PairBoundary
       RULE = "pair-boundary"
       SOURCE = "core"
-      OWNER_VOICED = %w[delegate register_reminder cancel_reminder send_note ask_session forget_outputs task_create task_stop
-                        find_tools objectives schedule_task list_schedules cancel_schedule].freeze
+      # Every built-in tool (ToolNames::NAMES, spec/guardrails/pair_boundary_spec.rb
+      # fails on one missing here) and find_tools (Tools::ToolIndex::FIND_NAME)
+      # by what a participant's turn may do with it:
+      #   :owner_voiced  denied (OWNER_ONLY): it speaks or acts in the owner's name beyond this turn
+      #   :owner_tasks   denied (OWNER_TASKS): it reads the owner's background tasks (a pair turn
+      #                  starts none: task_create is owner-voiced, and its execute is never handed over)
+      #   :owner_reader  denied (OWNER_READS): it reads the owner's other sessions, reminders,
+      #                  schedules or the session's attached context
+      #   :memory_write  denied (MEMORY_WRITE)
+      #   :ask           denied (ASK)
+      #   :checked       goes on to the path and command checks below
+      # A name not here (a plugin's or an MCP server's tool) goes on to them
+      # too, but a delegate_* one (OWNER_VOICED_PREFIX). call_tool isn't
+      # here: ToolIndex#unwrap renames call_tool(chi/list_sessions) to
+      # list_sessions before the guardrails see it.
+      TOOL_CLASSES = {
+        "execute" => :checked, "read" => :checked, "write" => :checked, "edit" => :checked,
+        "memory_read" => :checked, "web_fetch" => :checked,
+        "memory_write" => :memory_write,
+        "ask_user_question" => :ask,
+        "task_wait" => :owner_tasks, "task_get" => :owner_tasks, "task_list" => :owner_tasks,
+        "list_sessions" => :owner_reader, "list_reminders" => :owner_reader, "list_schedules" => :owner_reader,
+        "context_read" => :owner_reader,
+        "delegate" => :owner_voiced, "delegate_result" => :owner_voiced, "register_reminder" => :owner_voiced,
+        "cancel_reminder" => :owner_voiced, "send_note" => :owner_voiced, "ask_session" => :owner_voiced,
+        "forget_outputs" => :owner_voiced, "task_create" => :owner_voiced, "task_stop" => :owner_voiced,
+        "find_tools" => :owner_voiced, "objectives" => :owner_voiced, "schedule_task" => :owner_voiced,
+        "cancel_schedule" => :owner_voiced
+      }.freeze
       OWNER_VOICED_PREFIX = "delegate_"
-      # The background task tools that read the owner's tasks (a pair turn
-      # starts none: task_create is owner-voiced, and its execute is never
-      # handed over).
-      OWNER_TASK_READERS = %w[task_wait task_get task_list].freeze
-      ASK_TOOL = "ask_user_question"
       WRITE_TOOLS = %w[write edit].freeze
 
       ADVICE = "This is a participant's turn: work with this session's other tools, and say in your reply what " \
@@ -69,6 +94,12 @@ module Samagotchi
       MEMORY_WRITE = "a participant's turn writes no memories: they reach the owner's later sessions; say in your " \
                      "reply what to remember"
       ASK = "a participant's turn can't ask the user: ask in your reply"
+      OWNER_READS = "a participant's turn can't use %s: the owner's other sessions, reminders, schedules and " \
+                    "attached context are the owner's to read"
+      # A denied kind of TOOL_CLASSES → its refusal (one with %s names the
+      # tool).
+      KIND_TEXTS = { owner_voiced: OWNER_ONLY, owner_tasks: OWNER_TASKS, owner_reader: OWNER_READS,
+                     memory_write: MEMORY_WRITE, ask: ASK }.freeze
       OUTSIDE_WRITE = "a participant's turn writes outside the session's project"
       NO_PROJECT = "a participant's turn writes, and this session's folder is the home folder or above it (or none): " \
                    "there is no project to keep it in"
@@ -185,10 +216,10 @@ module Samagotchi
       def refusal(verdict)
         call = verdict.call || {}
         tool = call[:name].to_s
-        return ASK if tool == ASK_TOOL
-        return format(OWNER_ONLY, tool) if OWNER_VOICED.include?(tool) || tool.start_with?(OWNER_VOICED_PREFIX)
-        return format(OWNER_TASKS, tool) if OWNER_TASK_READERS.include?(tool)
-        return MEMORY_WRITE if tool == "memory_write"
+        kind = TOOL_CLASSES.fetch(tool) { :owner_voiced if tool.start_with?(OWNER_VOICED_PREFIX) }
+        if (text = KIND_TEXTS[kind])
+          return text.include?("%s") ? format(text, tool) : text
+        end
 
         targets = verdict.targets
         return nil unless targets

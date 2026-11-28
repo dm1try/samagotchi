@@ -47,8 +47,9 @@ text, and one that starts with `!` is refused by `chi schedule add` and `schedul
 An entry stored with one before that fails when it fires (toward its `max_failures`),
 before anything is started or delivered. A chi web
 (or cron tick) still running an older chi starts chain links without the origin, so
-restart it after updating. Like `register_reminder`, the schedule tools are owner-voiced:
-a participant's turn is denied them ([guardrails.md](guardrails.md)).
+restart it after updating. A participant's turn is denied the schedule tools
+([guardrails.md](guardrails.md)): like `register_reminder`, `schedule_task` and
+`cancel_schedule` are owner-voiced, and `list_schedules` reads the owner's schedules.
 
 ## The two modes
 

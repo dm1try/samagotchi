@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- A participant's turn can no longer list the owner's sessions or reminders or read the session's attached context
+  (`list_sessions`, `list_reminders`, `context_read`); every built-in tool is classified for a participant's turn, so
+  a new one can't slip through unexamined.
+
 ## [0.192.0] - 2026-11-28
 
 ### Added

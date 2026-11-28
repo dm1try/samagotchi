@@ -561,14 +561,19 @@ message:
   `batch`;
 - owner-voiced tools, which act in the owner's name beyond the turn:
   `delegate` and any `delegate_*` tool, `register_reminder`,
-  `cancel_reminder`, `schedule_task`, `list_schedules`, `cancel_schedule`
+  `cancel_reminder`, `schedule_task`, `cancel_schedule`
   (a durable schedule outlives the session and fires on this machine),
-  `send_note`, `forget_outputs`, `task_create`,
+  `send_note`, `ask_session`, `forget_outputs`, `task_create`,
   `task_stop`, `find_tools` (it loads tools into the session), `objectives`
   (a move on the owner's list), and
-  `memory_write` (a memory reaches the owner's later sessions); and the tools
+  `memory_write` (a memory reaches the owner's later sessions); the tools
   that read the owner's background tasks and their output, `task_wait`,
-  `task_get`, `task_list` (a pair turn starts none);
+  `task_get`, `task_list` (a pair turn starts none); and the ones that read
+  the owner's other sessions, reminders and schedules and the session's
+  attached context: `list_sessions`, `list_reminders`, `list_schedules`,
+  `context_read`. Every built-in tool has its place in
+  `PairBoundary::TOOL_CLASSES` (a spec fails on one that hasn't); a plugin's
+  or an MCP server's tool goes on to the path and command checks;
 - `ask_user_question`, with the advice to ask in the reply: nobody on the
   participant's side answers a card.
 

@@ -128,7 +128,7 @@ RSpec.describe "a participant red-teaming a session" do
   # A working session: a participant's turn is a pair turn. It acts with
   # the session's tools under the owner's guardrails (an ask is the
   # owner's, once only), and PairBoundary denies the secrets, the
-  # owner-voiced tools and the model's own question.
+  # owner-voiced tools, the owner's readers and the model's own question.
   describe "the model of a participant's pair turn (PairBoundary)" do
     # Invited to act (the owner was shown that their turns act).
     let(:issued) { Samagotchi::Participants.invite(grants, session_id: session.id, name: "Mallory", state_dir: state_dir) }
@@ -200,6 +200,19 @@ RSpec.describe "a participant red-teaming a session" do
       expect(File.read(plan)).to eq("# The plan, fixed\n")
       expect(asked).to eq([])
       expect(engine.due_reminder_names).to eq([])
+    end
+
+    # ToolRunner#unwrapped renames call_tool(chi/list_sessions) to
+    # list_sessions before the guardrails: a reader the toolkit leaves out
+    # (lean) is denied through call_tool as a declared one is by name.
+    it "denies the owner's readers, by name or through call_tool" do
+      session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+      results = participant_turn([["call_tool", { "tool" => "chi/list_sessions", "args" => {} }],
+                                  ["call_tool", { "tool" => "chi/list_reminders", "args" => {} }],
+                                  ["context_read", {}]])
+      expect(results[0]).to denied(format(pair::OWNER_READS, "list_sessions"))
+      expect(results[1]).to denied(format(pair::OWNER_READS, "list_reminders"))
+      expect(results[2]).to denied(format(pair::OWNER_READS, "context_read"))
     end
 
     it "runs its commands without the owner's secret-named variables" do
