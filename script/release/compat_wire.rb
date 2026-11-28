@@ -29,6 +29,8 @@ module CompatWire
   ANSWER = "It says compat."
   # The fixture's working directory, in place of the recording's temp one.
   CWD = "/compat-fixture"
+  # The chi checkout the recording ran from (its AGENTS.md, a prompt part's path).
+  PROJECT = "/compat-project"
   STAMP = "2026-01-01T00:00:00Z"
   EPOCH = "0c0ffee0"
   # A measured time's number (a key ending in _ms or _ms_sum, a running
@@ -63,7 +65,7 @@ module CompatWire
   # How long the recording waits for the held turn to reach its step and to end (it raises then).
   WAIT_SECONDS = 15
   ENV_KEYS = %w[XDG_CONFIG_HOME XDG_STATE_HOME SAMAGOTCHI_RECAP_ENABLED SAMAGOTCHI_CACHE_WARMUP
-                SAMAGOTCHI_UPDATE_NOTIFY SAMAGOTCHI_KEYCHAIN].freeze
+                SAMAGOTCHI_UPDATE_NOTIFY SAMAGOTCHI_KEYCHAIN TZ].freeze
 
   class Error < StandardError; end
 
@@ -76,19 +78,42 @@ module CompatWire
     Dir.mktmpdir("chi-compat-wire-") do |tmp|
       with_isolated_env(tmp) do
         replies = record_replies(tmp)
-        roots = [tmp, File.realpath(tmp)].uniq
+        # Longest first: the temp folder is inside its realpath (/private/var/… on macOS).
+        roots = [tmp, File.realpath(tmp)].uniq.sort_by { |root| -root.length }
         replies.each do |name, reply|
           write_json(File.join(dir, name), normalise(reply, version: version, roots: roots))
         end
       end
     end
+    file, word = machine_path(dir, FILES)
+    raise Error, "compat wire: #{file} names the recording's machine (#{word}): pin it in CompatWire.normalise" if file
+
     FILES.map { |name| File.join(dir, name) }
+  end
+
+  # What two recordings on one machine (ReleaseTools.write_compat_wire!'s
+  # check) can't tell apart: a path of it (a macOS temp folder's /private
+  # realpath, the recordings' chi-compat- temp folders, the home folder).
+  MACHINE_PATHS = ["/private/", "chi-compat-"].freeze
+
+  # The first of +files+ (relative to +dir+) that names the recording's
+  # machine, and the word found ([name, word]); nil when none does.
+  # @return [Array(String, String), nil]
+  def machine_path(dir, files)
+    words = [*MACHINE_PATHS, Dir.home].reject { |word| word.to_s.empty? || word == "/" }
+    files.each do |name|
+      text = File.read(File.join(dir, name))
+      word = words.find { |candidate| text.include?(candidate) }
+      return [name, word] if word
+    end
+    nil
   end
 
   # +value+ made deterministic: an ISO time is STAMP, an event id's epoch
   # EPOCH, a timing key's number (and last_turn.seconds, a prompt part's sizes and place) FIXED_NUMBER, its digests
   # pinned (DIGEST_PATH), the recording's temp folder
-  # (+roots+) CWD, chi's version +version+ (chi_version, written_by), a
+  # (+roots+) CWD, the checkout it runs from (#project_roots: the repository's
+  # AGENTS.md is a prompt part) PROJECT, chi's version +version+ (chi_version, written_by), a
   # message list's system prompt SYSTEM_PROMPT; hashes' keys sorted (as
   # strings). Idempotent.
   def normalise(value, version:, roots: [], key: nil, parent: nil)
@@ -131,7 +156,17 @@ module CompatWire
     return "#{event_id[1]}-#{EPOCH}" if event_id
 
     shown = roots.reduce(text) { |done, root| done.gsub(root, CWD) }
+    shown = project_roots.reduce(shown) { |done, root| done.gsub(root, PROJECT) }
     key == "project_dir" ? shown.sub(PROJECT_KEY, "/projects/compat") : shown
+  end
+
+  # The checkout the recording runs from (this script's, and the process's
+  # folder), each as given and as its realpath, longest first; never "/".
+  def project_roots
+    @project_roots ||= {}
+    @project_roots[Dir.pwd] ||= [File.expand_path("../..", __dir__), Dir.pwd]
+                                .flat_map { |root| [root, File.realpath(root)] }
+                                .uniq.reject { |root| root == "/" }.sort_by { |root| -root.length }.freeze
   end
 
   # The first JSON path at which +a+ and +b+ differ ("$.body.snapshot…"),
@@ -173,7 +208,9 @@ module CompatWire
   end
 
   # A recording reads no user state: its own config and state homes, no
-  # recap, no cache warm-up, no update notice, no keychain.
+  # recap, no cache warm-up, no update notice, no keychain; and UTC, so a
+  # local time is the same on any machine (two recordings on one Mac
+  # can't tell).
   def with_isolated_env(tmp)
     saved = ENV_KEYS.to_h { |name| [name, ENV.fetch(name, nil)] }
     ENV["XDG_CONFIG_HOME"] = File.join(tmp, "config")
@@ -182,6 +219,7 @@ module CompatWire
     ENV["SAMAGOTCHI_CACHE_WARMUP"] = "off"
     ENV["SAMAGOTCHI_UPDATE_NOTIFY"] = "off"
     ENV["SAMAGOTCHI_KEYCHAIN"] = "off"
+    ENV["TZ"] = "UTC"
     FileUtils.mkdir_p(File.join(tmp, "config", "samagotchi"))
     File.write(File.join(tmp, "config", "samagotchi", "config.yml"), "default:\n  model: compat:model\n")
     yield

@@ -4,6 +4,7 @@ require "spec_helper"
 require "json"
 require "tmpdir"
 require_relative "../../script/release/compat_wire"
+require_relative "../../script/release/compat_remote"
 require_relative "../../script/release/release_tools"
 
 # The wire samples' recorder (script/release/compat_wire.rb): what it pins and
@@ -34,6 +35,14 @@ RSpec.describe CompatWire do
       expect(shown.keys).to eq(shown.keys.sort)
     end
 
+    it "pins the checkout the recording runs from (a prompt part's AGENTS.md), as given and as its realpath" do
+      root = File.expand_path("../..", __dir__)
+      raw = { "params" => { "path" => File.join(root, "AGENTS.md") }, "ref" => File.join(File.realpath(root), "AGENTS.md") }
+
+      expect(described_class.normalise(raw, version: "1.2.3"))
+        .to eq("params" => { "path" => "/compat-project/AGENTS.md" }, "ref" => "/compat-project/AGENTS.md")
+    end
+
     it "pins last_turn.seconds only, not another seconds key" do
       raw = { "body" => { "last_turn" => { "seconds" => 0.1, "steps" => 2 }, "seconds" => 7, "recap" => { "seconds" => 5 } } }
 
@@ -50,6 +59,14 @@ RSpec.describe CompatWire do
         recorded = read(tmp, name)
         expect(described_class.normalise(recorded, version: "1.2.3")).to eq(recorded), name
       end
+    end
+  end
+
+  describe ".record!" do
+    it "names no path of the recording's machine in any sample" do
+      described_class.record!(tmp, version: "1.2.3")
+
+      expect(described_class.machine_path(tmp, described_class::FILES)).to be_nil
     end
   end
 
@@ -94,5 +111,67 @@ RSpec.describe CompatWire do
         .to raise_error(ReleaseTools::Error, %r{wire/tail\.json differ at \$\.body\.session_id: pin it in CompatWire\.normalise})
       expect(File).not_to exist(File.join(tmp, "wire"))
     end
+  end
+end
+
+# The remote samples' recorder (script/release/compat_remote.rb); what they
+# say is read by spec/compat/remote_readers_spec.rb.
+RSpec.describe CompatRemote do
+  let(:tmp) { Dir.mktmpdir("compat-remote-") }
+
+  after { FileUtils.rm_rf(tmp) }
+
+  def read(name) = JSON.parse(File.read(File.join(tmp, "remote", "#{name}.json")))
+
+  it "records one exchange per call, chi web's process facts and the temp folder pinned, idempotent under normalise" do
+    paths = described_class.record!(tmp, version: "1.2.3")
+
+    expect(paths).to eq(described_class::FILES.map { |name| File.join(tmp, name) })
+    info = read("info")
+    expect(info).to include("method" => "GET", "path" => "/api/info", "query" => {}, "request" => nil, "status" => 200)
+    expect(info["reply"]).to include("pid" => CompatWire::FIXED_NUMBER, "cwd" => CompatWire::CWD, "start_dir" => CompatWire::CWD,
+                                     "version" => "1.2.3")
+    expect(read("busy")).to include("request" => { "busy" => true, "queue" => false }, "status" => 409)
+    described_class::CALLS.each do |name|
+      expect(CompatWire.normalise(read(name), version: "1.2.3")).to eq(read(name)), name
+    end
+  end
+
+  it "refuses a sample that names the recording's machine (the home folder, a /private realpath)" do
+    allow(described_class).to receive(:pin).and_wrap_original do |original, name, exchange, **options|
+      shown = original.call(name, exchange, **options)
+      name == "show" ? shown.merge("reply" => { "cwd" => File.join(Dir.home, "x") }) : shown
+    end
+    expect { described_class.record!(tmp, version: "1.2.3") }
+      .to raise_error(CompatRemote::Error, %r{remote/show\.json names the recording's machine \(#{Regexp.escape(Dir.home)}\)})
+
+    File.write(File.join(tmp, "remote", "show.json"), JSON.generate("cwd" => "/private/var/folders/x"))
+    expect(CompatWire.machine_path(tmp, described_class::FILES)).to eq(["remote/show.json", "/private/"])
+  end
+
+  it "leaves SessionManager's start methods as they were after a recording: a stub's arguments are still checked" do
+    described_class.load_chi
+    manager = Samagotchi::SessionManager
+    before = described_class::SpawnGuard::METHODS.to_h { |name| [name, manager.method(name).owner] }
+
+    described_class.record!(tmp, version: "1.2.3")
+
+    expect(described_class::SpawnGuard::METHODS.to_h { |name| [name, manager.method(name).owner] }).to eq(before)
+    expect { allow(manager).to receive(:resume_session).with("x", bogus: 1) }.to raise_error(RSpec::Mocks::MockExpectationError, /bogus/)
+  end
+
+  it "refuses a recording in which chi web starts a worker" do
+    described_class.load_chi
+    allow(Samagotchi::Web::App).to receive(:new).and_wrap_original do |original, **options|
+      original.call(**options).tap do |app|
+        allow(app).to receive(:handle_resolve).and_wrap_original do |handler, *args|
+          Samagotchi::SessionManager.resume_session(CompatRemote::ID)
+          handler.call(*args)
+        end
+      end
+    end
+
+    expect { described_class.record!(tmp, version: "1.2.3") }
+      .to raise_error(CompatRemote::Error, /chi web started a worker \(resume_session\)/)
   end
 end
