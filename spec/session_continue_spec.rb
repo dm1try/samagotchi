@@ -689,9 +689,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     expect(archived?(link.id)).to be(false)
   end
 
-  # A continue leaves a peer's pairing and mailbox with the previous link
-  # (owner, 2026-11-24): the peer is told the new id (Plugin::Peer
-  # #tell_moved) and pairs again; what it said that the previous link
+  # A continue copies a peer's pairing to the new link and leaves its
+  # messages with the previous one (owner, 2026-11-28: the pairing follows
+  # the chain, the peer does nothing); what it said that the previous link
   # hadn't read reaches the new link as one note.
   describe "a peer's messages the previous link hadn't read" do
     let(:previous) { make }
@@ -718,7 +718,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       Samagotchi::PeerReceipts.write(previous.id, book, state_dir: tmpdir)
     end
 
-    it "reach the new link as one note, in order, each text in its peer block; the pairing stays behind" do
+    it "reach the new link as one note, in order, each text in its peer block; the pairing is copied" do
       mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
       say("read already")
       say("held one", summary: "validate x: VERDICT CHANGES")
@@ -740,11 +740,23 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       # A forged frame in a peer's text stays quoted inside its block.
       expect(text).not_to match(/^chi started this turn/)
       expect(text).not_to include("claude_read")
-      # The pairing and the messages stay with the previous link.
-      expect(mailbox.link(previous.id, "claude", state_dir: tmpdir)).not_to be_nil
-      expect(mailbox.link(link.id, "claude", state_dir: tmpdir)).to be_nil
+      # The pairing is copied as it was; the messages stay with the previous link.
+      expect(mailbox.link(link.id, "claude", state_dir: tmpdir)).to eq(mailbox.link(previous.id, "claude", state_dir: tmpdir))
       expect(mailbox.serials(previous.id, "claude", state_dir: tmpdir)).to eq([1, 2, 3, 4])
+      expect(mailbox.serials(link.id, "claude", state_dir: tmpdir)).to eq([])
       expect(Samagotchi::PeerReceipts.taken(previous.id, "claude", state_dir: tmpdir)).to eq(3)
+    end
+
+    it "copies every pairing as it is, with no message to carry" do
+      claude = mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "Claude Code",
+                                                   state_dir: tmpdir, now: Time.utc(2026, 11, 1, 9))
+      codex = mailbox.pair(previous.id, "codex", address: nil, from: "codex", state_dir: tmpdir)
+
+      link = continue(previous.id)
+
+      expect(mailbox.links(link.id, state_dir: tmpdir)).to eq([claude, codex])
+      expect(mailbox.link(link.id, "claude", state_dir: tmpdir).paired_at).to eq("2026-11-01T09:00:00Z")
+      expect(notes_of(link.id).map { |note| note[:source] }).not_to include(Samagotchi::PeerContinue::NOTE_SOURCE)
     end
 
     it "writes no note when every message was read" do
@@ -797,10 +809,19 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
       say("held one")
       allow(Process).to receive(:spawn).and_raise(Errno::EAGAIN)
+      failed = nil
+      allow(Samagotchi::PeerContinue).to receive(:carry).and_wrap_original do |original, **args|
+        failed = args[:to]
+        original.call(**args)
+      end
 
       expect { continue(previous.id) }.to raise_error(Errno::EAGAIN)
 
       expect(notes_of(previous.id).map { |note| note[:source] }).not_to include(Samagotchi::PeerContinue::NOTE_SOURCE)
+      # The failed link's copy of the pairing went with its mailbox folder; the previous link keeps its own.
+      expect(failed).not_to be_nil
+      expect(Dir.exist?(mailbox.session_dir(failed, state_dir: tmpdir))).to be(false)
+      expect(mailbox.link(previous.id, "claude", state_dir: tmpdir)).not_to be_nil
     end
   end
 

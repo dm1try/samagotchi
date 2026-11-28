@@ -189,14 +189,31 @@ module Samagotchi
     # Pairs +peer+ with the session: link.json written whole, the in folder made.
     # @return [PeerLink]
     def pair(session_id, peer, address:, from:, state_dir: nil, now: Time.now)
+      link = PeerLink.new(peer: peer, address: address&.to_s, paired_at: now.utc.iso8601, from: from&.to_s)
+      write_link(session_id, link, state_dir: state_dir)
+    end
+
+    # A continue's copy of +from+'s pairings into +to+ (SessionContinue's
+    # :peers step), each as it is: its address, who paired and when. The
+    # messages stay with +from+.
+    # @return [Array<String>] the peers whose pairing was copied
+    def carry_links(from:, to:, state_dir: nil)
+      links(from, state_dir: state_dir).map do |link|
+        write_link(to, link, state_dir: state_dir)
+        link.peer
+      end
+    end
+
+    # link.json written whole for +link+'s peer, the in folder made.
+    # @return [PeerLink]
+    def write_link(session_id, link, state_dir: nil)
       session = session_dir(session_id, state_dir: state_dir)
       raise Invalid, "#{session_id}'s mailbox folder is a link; chi doesn't follow links there" if File.symlink?(session)
 
-      dir = peer_dir(session_id, peer, state_dir: state_dir)
-      refuse_links!(peer, dir)
+      dir = peer_dir(session_id, link.peer, state_dir: state_dir)
+      refuse_links!(link.peer, dir)
       FileUtils.mkdir_p(File.join(dir, IN_DIR))
-      refuse_links!(peer, dir)
-      link = PeerLink.new(peer: peer, address: address&.to_s, paired_at: now.utc.iso8601, from: from&.to_s)
+      refuse_links!(link.peer, dir)
       AtomicFile.write(File.join(dir, LINK_FILE), "#{JSON.generate(link.to_h)}\n")
       link
     end
