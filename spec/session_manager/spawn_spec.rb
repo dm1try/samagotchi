@@ -493,6 +493,20 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Samagotchi::Session.load(idle.id, state_dir: tmpdir).first_turn_client_id).to be_nil
     end
 
+    # A person's screen (a web tab, a TUI, chi web's create) is kept too, so
+    # their first turn is interactive as their next one is
+    # (ctx.turn_interactive?); chi send's runs as the owner's first prompt.
+    it "keeps a web tab's or a TUI's sender for the first prompt, not chi send's" do
+      allow(Process).to receive(:spawn).and_return(12_345)
+
+      saved = %w[web:tab1 tui:42 web:create cli:send].to_h do |client_id|
+        session = spawn_session_for_spec(described_class, prompt: "look", model_name: "gemma4", client_id: client_id, state_dir: tmpdir)
+        [client_id, Samagotchi::Session.load(session.id, state_dir: tmpdir).first_turn_client_id]
+      end
+
+      expect(saved).to eq("web:tab1" => "web:tab1", "tui:42" => "tui:42", "web:create" => "web:create", "cli:send" => nil)
+    end
+
     describe "the toolkit, stored as named when the session is created" do
       before do
         allow(Process).to receive(:spawn).and_return(12_345)

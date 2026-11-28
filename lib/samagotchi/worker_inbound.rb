@@ -265,8 +265,9 @@ module Samagotchi
     # (Session#first_turn_client_id: a delegating parent, a schedule). A
     # delegate child's task is its parent's even without the field (one
     # spawned by an older chi, or by a caller that names no sender). Else
-    # the owner's (ClientId::FIRST_PROMPT): a person's session saves no
-    # sender for its first prompt, nor did one from before either field.
+    # the owner's (ClientId::FIRST_PROMPT): chi send's and no sender's save
+    # none (a web tab's or a TUI's does, from this chi on), nor did one from
+    # before either field.
     # @return [TurnOrigin]
     def initial_origin
       client_id = @session.first_turn_client_id

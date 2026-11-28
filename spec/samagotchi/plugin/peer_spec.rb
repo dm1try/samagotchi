@@ -379,6 +379,104 @@ RSpec.describe Samagotchi::Plugin::Peer do
     expect(chi.inits).to eq([])
   end
 
+  describe "a dormant pairing (peer.quiet_minutes)" do
+    # Before the real time: the logs' stamps are real.
+    let(:paired_at) { Time.at(Time.now.to_i - (6 * 3600)).utc }
+    let(:now) { [paired_at + (31 * 60)] }
+    let(:interactive) { [true] }
+    let(:answers) { [] }
+    let(:questions) { [] }
+    let(:host) do
+      Samagotchi::Plugin::Host.new(session_id: -> { session.id }, cwd: -> { tmpdir }, state_dir: -> { state_dir },
+                                   messages: -> { [] }, card: ->(**card) { cards << card and card[:id] },
+                                   turn_interactive: -> { interactive[0] },
+                                   ask_user: ->(question) { questions << question and answers.shift })
+    end
+
+    before do
+      Samagotchi::PeerMailbox.pair(session.id, "echo", address: "echo:1", from: "spec", state_dir: state_dir, now: paired_at)
+      plugin.clock = -> { now[0] }
+    end
+
+    def model_send = plugin.deliver(ctx, kind: "validate", title: "t", text: "x")
+
+    # The plugin's chi.on handlers, by event (register with a stand-in chi).
+    def handlers
+      @handlers ||= {}.tap do |found|
+        chi = Object.new
+        chi.define_singleton_method(:on) { |event, **, &block| found[event] = block }
+        def chi.method_missing(*, **) = nil
+        def chi.respond_to_missing?(*) = true
+        plugin.register(chi)
+      end
+    end
+
+    it "asks the owner in their own turn, Send tagged as spending, and sends on Send" do
+      answers << { selected: ["Send"] }
+      expect(model_send).to eq("sent to Echo: validate · t")
+      expect(questions.map(&:question)).to eq(["Echo last heard from chi 31 min ago: its session may be cold. Send?"])
+      expect(questions.first).to have_attributes(options: ["Send", "Don't send"], effects: { "Send" => :spend })
+    end
+
+    it "refuses on Don't send (or no answer), then refuses its retries in that turn without asking; the next turn asks" do
+      answers << { selected: ["Don't send"] }
+      expect { model_send }.to raise_error(described_class::SendError, /\Ayour user chose not to send to Echo now/)
+      expect { model_send }.to raise_error(described_class::SendError, /Don't send to Echo again in this turn/)
+      expect(questions.size).to eq(1)
+      handlers[:before_turn].call({ messages: [] })
+      expect { model_send }.to raise_error(described_class::SendError, /chose not to send/)
+      expect(questions.size).to eq(2)
+      expect(plugin.posted).to be_nil
+    end
+
+    it "refuses at once in a turn the owner didn't start from a screen: nobody is asked, the model told the user decides" do
+      interactive[0] = false
+      expect { model_send }.to raise_error(described_class::SendError,
+                                           "Echo and chi have exchanged nothing for 31 min: its session may be cold, and " \
+                                           "only your user decides whether to send now (peer.quiet_minutes). Don't send " \
+                                           "to Echo again in this turn: tell your user what you would send, and they send " \
+                                           "it (/echo validate or /echo context) if they want to.")
+      expect(questions).to be_empty
+    end
+
+    it "never asks for the user's own send, within the quiet time, or with peer.quiet_minutes 0" do
+      expect(plugin.deliver(ctx, kind: "validate", title: "t", text: "x", by: "user")).to start_with("sent to Echo")
+      now[0] = paired_at + (29 * 60)
+      expect(model_send).to start_with("sent to Echo")
+      now[0] = paired_at + (3 * 3600)
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("peer.quiet_minutes").and_return(0)
+      expect(model_send).to start_with("sent to Echo")
+      expect(questions).to be_empty
+    end
+
+    it "counts the newest send and peer message, of this link and the one it continues, as the last exchange" do
+      previous = "prev-#{session.id[5..]}"
+      session.continues = previous
+      session.save(state_dir: state_dir)
+      # The logs stamp the real time: the clock runs from it.
+      Samagotchi::PeerExchanges.append(previous, { peer: "echo", t: "sent", id: "s-1", kind: "validate" },
+                                       state_dir: state_dir)
+      now[0] = Time.now + 60
+      expect(model_send).to start_with("sent to Echo")
+      now[0] = Time.now + (40 * 60)
+      Samagotchi::PeerMailbox.post(previous, "echo", text: "hi", summary: nil, wake: false, re: nil, state_dir: state_dir,
+                                                     now: now[0] - 60)
+      expect(model_send).to start_with("sent to Echo")
+      now[0] += 2 * 3600
+      answers << nil
+      expect { model_send }.to raise_error(described_class::SendError, /exchanged nothing for 2 h/)
+    end
+
+    it "says so on the status card" do
+      plugin.send(:status, ctx)
+      expect(cards.last[:body]).to include("quiet 31 min: a send from the model asks first")
+      now[0] = paired_at + 60
+      plugin.send(:status, ctx)
+      expect(cards.last[:body]).not_to include("quiet")
+    end
+  end
+
   it "names the hook a subclass left out" do
     pair
     peer_class.send(:remove_method, :post)

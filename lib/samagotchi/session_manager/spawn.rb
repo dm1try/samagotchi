@@ -110,7 +110,12 @@ module Samagotchi
         # carry the id.
         unless prompt.to_s.strip.empty?
           session.first_turn_id = SecureRandom.uuid
-          session.first_turn_client_id = client_id unless ClientId.human?(client_id)
+          # Who sent it when no person did (a delegating parent, a
+          # schedule), and a person's screen (a web tab, a TUI), so its
+          # first turn is interactive as their next one is
+          # (ctx.turn_interactive?: a dormant peer send asks there); chi
+          # send's and no sender's run as the owner's (ClientId::FIRST_PROMPT).
+          session.first_turn_client_id = client_id if !ClientId.human?(client_id) || ClientId.interactive?(client_id)
         end
         # With a prompt or without (chi send --new's idle create, its line
         # sent next): its creator's first turn is the driver's too.

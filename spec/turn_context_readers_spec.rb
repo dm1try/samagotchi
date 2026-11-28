@@ -45,6 +45,16 @@ RSpec.describe Samagotchi::Engine, "cross-thread readers of the running turn" do
     expect(read_as_published(origin: second) { engine.turn_author }).to eq("p:p_b")
   end
 
+  it "turn_interactive (ctx.turn_interactive?) is true for a web tab's or a TUI's turn only, false between turns" do
+    host = engine.send(:plugin_host)
+    expect(host.turn_interactive.call).to be(false)
+    expect(read_as_published(origin: { client_id: "web:tab1" }) { host.turn_interactive.call }).to be(true)
+    expect(read_as_published(origin: { client_id: "tui:1234" }) { host.turn_interactive.call }).to be(true)
+    %w[cli:send peer:claude system:schedule:s1 delegate:abc participant:p_a].each do |client_id|
+      expect(read_as_published(origin: { client_id: client_id }) { host.turn_interactive.call }).to be(false)
+    end
+  end
+
   it "side_author (a plugin's ask_model in the turn) is the new turn's" do
     engine.run_turn(session, "first", origin: first)
 

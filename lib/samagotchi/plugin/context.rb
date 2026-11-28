@@ -85,12 +85,14 @@ module Samagotchi
     # +sign_in+ takes (bundle, title:, button:, timeout:, port:, path:, cancel:) and
     # the block that builds the address, and returns the SignIn flow
     # (Engine#start_sign_in; the test kit's opens no port).
+    # +turn_interactive+ returns whether the running turn came from a screen
+    # that can answer a question (ClientId.interactive?: a web tab, a TUI).
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, keyword_init: true)
+                      :sign_in, :turn_interactive, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -229,6 +231,14 @@ module Samagotchi
       #   owner's turns and between turns. A handler runs with the owner's
       #   power whatever the author (docs/hooks.md).
       def turn_author = @host.turn_author&.call
+
+      # @return [Boolean] whether the running turn was sent from a screen
+      #   that shows a question and can answer it now: the owner's web tab or
+      #   TUI (ClientId.interactive?). False between turns and for every other
+      #   turn: chi send's, a schedule's, a delegate's, a wake turn (a peer's,
+      #   a task's, attached context's), a participant's, a one-shot run. A
+      #   ctx.ask_user in such a turn would wait with nobody there to answer.
+      def turn_interactive? = @host.turn_interactive&.call == true
 
       # @return [String, nil] the name of the session's toolkit ("full" for
       #   one from before toolkits; nil with no session)

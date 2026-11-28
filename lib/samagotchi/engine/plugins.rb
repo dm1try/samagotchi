@@ -3,6 +3,7 @@
 require_relative "../answer_display"
 require_relative "../bundle_settings_check"
 require_relative "../cache_confirm"
+require_relative "../client_id"
 require_relative "../log"
 require_relative "../plugin/context"
 require_relative "../plugin/loader"
@@ -186,6 +187,7 @@ module Samagotchi
           cost: -> { @metrics.cost },
           usage: -> { @metrics.usage },
           turn_author: -> { turn_author },
+          turn_interactive: -> { ClientId.interactive?(turn_context&.origin&.client_id) },
           # A plugin's prompt section is in the stable part: a full re-read.
           cache_confirm: ->(line, changed) { CacheConfirm.ask(line: line, cost: :full, changed: changed, engine: self) },
           candidate_proposed: ->(_candidate) { judge_late_candidates },

@@ -155,6 +155,20 @@ RSpec.describe Samagotchi::ContinueOffer do
       expect(args[:origin]).to eq(Samagotchi::TurnOrigin.new(client_id: "cli:answer", enqueued_id: "q1"))
     end
 
+    it "continues a person's tap (card:answer) on a web tab's or a TUI's offer turn as that screen's, else as the tap's" do
+      session.last_turn = Samagotchi::LastTurn.new(outcome: "completed", exhausted: true, limit: 100, enqueued_id: "q1")
+      offer_from = lambda do |client_id|
+        context = Samagotchi::TurnContext.none(origin: Samagotchi::TurnOrigin.new(client_id: client_id))
+        allow(engine.turn_state).to receive(:last_context).and_return(context)
+        recording.run_continue_turn(command_from(Samagotchi::ClientId::CARD_ANSWER))
+        args[:origin].client_id
+      end
+
+      expect(%w[web:tab1 tui:7 system:schedule:s1 cli:send].map { |id| offer_from.call(id) })
+        .to eq(["web:tab1", "tui:7", Samagotchi::ClientId::CARD_ANSWER, Samagotchi::ClientId::CARD_ANSWER])
+      expect(Samagotchi::ClientId.interactive?(offer_from.call("web:tab1"))).to be(true)
+    end
+
     it "keeps a participant's author: their turn continues as theirs, inside the review boundary" do
       session.last_turn = Samagotchi::LastTurn.new(outcome: "completed", exhausted: true, limit: 100, enqueued_id: "q1",
                                                    author: "p:p_0123abcd")

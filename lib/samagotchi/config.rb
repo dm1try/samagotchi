@@ -258,6 +258,10 @@ module Samagotchi
       # wake isn't counted here); then they wait as notes, and the say's line says so. 0: a peer's message never
       # wakes chi. Not context.wake's: that is attached context's only.
       Entry.new(key: "peer.turns",               yaml_path: %w[peer turns],               type: :integer, default: 3,               expose: %i[env config cli], lifecycle: :next_matching_turn_display_poll_write),
+      # A pairing the model sends to after this many minutes with no exchange (no send, no message from the peer,
+      # no pairing, one continue back included) is dormant: the send asks the owner first in a turn they started
+      # from the web or a TUI, and is refused in any other. 0: never asks.
+      Entry.new(key: "peer.quiet_minutes",       yaml_path: %w[peer quiet_minutes],       type: :integer, default: 30,              expose: %i[env config cli], lifecycle: :next_matching_turn_display_poll_write),
       # The candidate judge (ContextJudge): off (no conversation text goes to a System 1 host); audit (asks and logs
       # context_candidates.jsonl, attaches nothing); on (ContextCandidateChoice: p ≥ threshold attaches quietly,
       # offer_threshold ≤ p < threshold shows one card). Its host and model are system_one.host and .model.

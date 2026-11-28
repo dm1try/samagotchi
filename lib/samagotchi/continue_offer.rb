@@ -162,6 +162,7 @@ module Samagotchi
       offer = @turn_flow.offer
       resume_from = @turn_flow.resume_from
       enqueued_id = offer_turn_id
+      offer_client = @turn_state.last_context&.origin&.client_id
       author = @engine.session&.last_turn&.participant_author
       close("answered")
       if author && (reason = @participant_refused.call(author))
@@ -179,7 +180,7 @@ module Samagotchi
           Log.warn(:worker, "turn_not_begun", continue: true, error: e.class.name, msg: e.message)
           return announce_offer(offer)
         end
-        origin = TurnOrigin.new(client_id: command.client_id, enqueued_id: enqueued_id, author: author)
+        origin = TurnOrigin.new(client_id: continue_client(command, offer_client), enqueued_id: enqueued_id, author: author)
         @run_turn.call(nil, continue: true, origin: origin, resumed: true, resume_from: resume_from,
                             max_iterations: @max_iterations.call(offer[:no_interrupt])) do |result, error|
           if error
@@ -240,6 +241,17 @@ module Samagotchi
     # turn's last_turn (a canceled continue turn's carries the same id);
     # nil when it ran no input (a reminder turn, a delegate's first).
     def offer_turn_id = @engine.session&.last_turn&.enqueued_id
+
+    # Who the continue turn runs as: the answer's sender, except that a
+    # person's tap (ClientId::CARD_ANSWER, which names no screen and so
+    # isn't interactive) continues an offer turn sent from a web tab or a
+    # TUI as that screen's, so the turn stays interactive as it was
+    # (ctx.turn_interactive?: a dormant peer send asks there).
+    def continue_client(command, offer_client)
+      return command.client_id unless command.client_id == ClientId::CARD_ANSWER && ClientId.interactive?(offer_client)
+
+      offer_client
+    end
 
     def announce_offer(offer = @turn_flow.offer)
       @event_log.announce(type: :continue_offered, context: offer[:context], no_interrupt: offer[:no_interrupt])
