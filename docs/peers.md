@@ -100,14 +100,14 @@ it. So a message the peer starts on its own (no `--re` naming one of chi's sends
 chi while its cache is cold: they wait as notes for the user's next message (`held: chi's cache is cold`, the chip's
 `held · cold`, and the TUI and the web say it once). "Cold" is all of:
 
-- chi's model is a Claude model on a remote host, whose requests carry cache breakpoints, so the host keeps a cache
-  with a TTL (through an OpenAI-style host such as OpenRouter, or a remote `api: anthropic` host whose dialect sends
-  them); a local model has no remote TTL and is never held, whatever its API;
+- chi's requests carry cache breakpoints, so the host keeps a cache with a TTL (a Claude model through an OpenAI-style
+  host such as OpenRouter, or an `api: anthropic` host whose dialect sends them); a local model has no remote TTL and
+  is never held;
 - the last turn ended longer ago than `cache.ttl` (5 minutes, or an hour with `1h`);
 - the conversation is over 20,000 tokens (the size the last turn saved); a smaller one is cheap to read again.
 
-An answer chi asked for (its `--re` names a send chi made to that peer, in this session or the one it continues,
-that no earlier message answered) wakes chi cold or warm, and so does a batch holding one. Anything chi can't tell (no turn yet, no saved size) counts
+An answer chi asked for (its `--re` names a send chi made to that peer, in this session or the one it continues)
+wakes chi cold or warm, and so does a batch holding one. Anything chi can't tell (no turn yet, no saved size) counts
 as warm.
 
 ## Quiet pairings
@@ -136,9 +136,8 @@ also asks when the peer was busy with its own work and is warm: it can't see the
   (`serial`, `offset`, `limit`), which pages it.
 - 200 messages chi hasn't read: further says are refused until it reads them.
 - The mailbox keeps every message chi hasn't taken, and the newest 50 it has.
-- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox, and the
-  cut says how chi reads it whole: `claude_read(serial: N, box: "<previous id8>")` (`codex_read` for Codex), which
-  reads from the session this one continues.
+- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox (its page's
+  peer chip lists it; `chi peer ls` of that id lists the live link's).
 - A `chi peer say` at the moment of a continue is refused (`being continued as <id>: say it again in a moment`, or
   busy), nothing written, rather than landing in a mailbox the carry already read (the say holds the session's
   transition lock shared); the peer runs it again.

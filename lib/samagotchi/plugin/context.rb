@@ -234,7 +234,9 @@ module Samagotchi
 
       # @return [Boolean] whether the running turn was sent from a screen
       #   that shows a question and can answer it now: the owner's web tab or
-      #   TUI (ClientId.interactive?). False between turns and for every other
+      #   TUI (ClientId.interactive?; their first prompt and a Continue tap on
+      #   such a turn too), and a thin client's POST …/ask (web:unnamed),
+      #   which answers through …/answer. False between turns and for every other
       #   turn: chi send's, a schedule's, a delegate's, a wake turn (a peer's,
       #   a task's, attached context's), a participant's, a one-shot run. A
       #   ctx.ask_user in such a turn would wait with nobody there to answer.
