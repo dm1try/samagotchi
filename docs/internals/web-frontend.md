@@ -987,8 +987,9 @@ session's id), `unqueue.js` (`putBackTo(text, id)`: into the draft of the sessio
 (synchronous). A gone session (`session_actions.js leaveGoneSession`, the one place: a send's `not_found`, a re-read's
 404, the hub's `session_gone`) moves its draft to the start page's before the start page opens, unless a delete from
 this tab is taking it (the `deleting` set, filled when the sheet's request starts: the open link of a chain deleted
-whole too); `afterDelete` drops the deleted ids' drafts after its `clearSelection`. A gone session that isn't open
-keeps its draft until the sweep.
+whole too); `afterDelete` drops the deleted ids' drafts after its `clearSelection`. If a send's `not_found` belongs to
+a session that isn't open, `send_turn.js` moves that sent line to the start-page draft and shows a toast naming the
+gone session instead of leaving it in the gone session's swept draft key.
 
 **Continue →** (`session_actions.js continueSelected`): right after the 201 (`addCreatedSession`), before it looks at
 which session is open, `handOverDraft(id, next, created)` = `drafts.handOver(A, A', openerText(created))`: a draft

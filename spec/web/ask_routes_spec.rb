@@ -794,6 +794,16 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
       expect(wait("last", { token: token_module.dump(session.id, target) })).to match([404, include("error" => "not_found")])
     end
 
+    it "refuses a malformed last/wait token and a well-formed token for a session that does not resolve" do
+      expect(wait("last", { token: "bad" })).to match([400, include("error" => "invalid_wait")])
+
+      session = mine
+      Samagotchi::Web::LastAsk.record(session.id, state_dir: state_dir)
+      target = Samagotchi::ReplyWait::Target.new(turn: "t1", report_turn_id: "t1", queued: true)
+      File.delete(Samagotchi::Session.session_file(session.id, state_dir: state_dir))
+      expect(wait("last", { token: token_module.dump(session.id, target) })).to match([404, include("error" => "not_found")])
+    end
+
     it "lists the ask_last feature in GET /api/info" do
       expect(call("/api/info", method: "GET").last["features"]).to include("ask_last")
     end

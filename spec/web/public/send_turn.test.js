@@ -451,6 +451,20 @@ test("errors: a deleted session goes to the start page; a /queue to a worker tha
                    ["commandBubble", { label: null, line: "hello", text: "can't queue", failed: true }]);
 });
 
+test("errors: a not-found send away from the open session moves its line to the start draft and toasts", async () => {
+  let gone;
+  gone = harness({ sendTurn: async () => {
+    gone.world.selected = "s2";
+    throw failure("not_found");
+  } });
+  await gone.send();
+  assert.ok(gone.writes().some(([op, from, to]) => op === "move" && from === "s1" && to === ""));
+  assert.equal(gone.realDrafts.text("s1"), "");
+  assert.equal(gone.realDrafts.text(""), "hello");
+  assert.equal(gone.log.includes("gone s1 not_found"), false);
+  assert.equal(gone.toasts[0].text, "Session s1 is gone; your message is in the new-session draft");
+});
+
 test("errors: anything else is a sticky toast; the line stays in the composer", async () => {
   const h = harness({ sendTurn: async () => { throw failure("boom", "server down"); } });
   await h.send();
