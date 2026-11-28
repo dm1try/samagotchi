@@ -16,6 +16,11 @@ and commands may change between minor versions. How releases are made:
   (`list_sessions`, `list_reminders`, `context_read`); every built-in tool is classified for a participant's turn, so
   a new one can't slip through unexamined.
 
+### Fixed
+
+- A send answered `not_found` while another session is open now keeps the line in the new-session draft and names
+  the gone session in a toast instead of losing it to the draft sweep.
+
 ## [0.192.0] - 2026-11-28
 
 ### Added
