@@ -531,8 +531,9 @@ fire twice.
 
 The model can register its own schedules with `schedule_task` (defaulting to the
 session it is in), list them with `list_schedules` and stop them with
-`cancel_schedule`; like `register_reminder`, these are owner-voiced tools, refused
-in a participant's turn.
+`cancel_schedule`. A participant's turn is refused all three: like
+`register_reminder`, `schedule_task` and `cancel_schedule` are owner-voiced, and
+`list_schedules` reads the owner's schedules.
 
 ## Flags
 

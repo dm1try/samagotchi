@@ -10,8 +10,8 @@ require "samagotchi/schedules"
 require "samagotchi/session"
 
 # The schedule tools (docs/scheduling.md): what the model can register, list and
-# cancel, and the errors it gets back. The owner-voiced denial for a participant's
-# turn is spec/guardrails/pair_boundary_spec.rb.
+# cancel, and the errors it gets back. Their denial in a participant's turn is
+# spec/guardrails/pair_boundary_spec.rb.
 RSpec.describe Samagotchi::Tools::ScheduleTask do
   def session(state_dir)
     now = Time.now.utc.iso8601

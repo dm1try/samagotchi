@@ -220,7 +220,8 @@ Everything else is `:owner`: `/answer`, `/command`,
 A participant's turn acts with the session's tools under the owner's guardrails, its asks go to the owner and offer
 once only, and `Guardrails::PairBoundary` denies secrets, chi itself and chi web on loopback, background and
 scheduled jobs, the environment and credential printers, git config writes (reads only) and git's hooks,
-owner-voiced tools and the owner's task outputs, and the model's own question, and asks before a command that makes
+owner-voiced tools, the owner's task outputs, the owner's other sessions, reminders and schedules and the
+attached context (`PairBoundary::TOOL_CLASSES`), and the model's own question, and asks before a command that makes
 a link and before a write that may land outside the project, failing closed (a global install or a user config write
 that names no path, `Guardrails::ImplicitWriters`, and a script read from stdin count; a session at or above home has
 none: every write asks) ([guardrails](../guardrails.md#a-participants-pair-boundary)).
@@ -921,8 +922,9 @@ participant TUI in v1.
   an event type it doesn't name is dropped.
 - A participant's message is a turn of its own, or goes into their own running turn at its next step (chi web, the
   Bridge, the inbox), never into anyone else's turn and never a cut, a command or a
-  shell line (chi web, the Bridge, the worker), and runs only on a worker with `pair_turns`: the pair boundary denies secrets and
-  owner-voiced tools, the owner's guardrails decide the rest, and every ask is the owner's, once only.
+  shell line (chi web, the Bridge, the worker), and runs only on a worker with `pair_turns`: the pair boundary denies secrets,
+  owner-voiced tools and the owner's readers (tasks, other sessions, reminders, schedules, attached context), the
+  owner's guardrails decide the rest, and every ask is the owner's, once only.
 - No turn an older chi ran read-only runs with tool rights: an invite without `mode: "pair"`, or a Verify fresh child
   saved otherwise, is refused at the worker (`outdated`), and `Guardrails::ParticipantRefusal` denies every call of
   any other participant turn that isn't a current invite's.

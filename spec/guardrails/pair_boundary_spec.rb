@@ -9,6 +9,7 @@ require "samagotchi/guardrail_wiring"
 require "samagotchi/session"
 require "samagotchi/web/running"
 require "samagotchi/tools/builtins"
+require "samagotchi/tool_names"
 require "support/hard_link"
 
 # Every example runs with HOME in a temp dir: nothing here may touch the
@@ -821,11 +822,36 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     end
   end
 
+  it "classifies every built-in tool, so a new one can't run in a participant's turn unexamined" do
+    Samagotchi::ToolNames::NAMES.each do |tool|
+      expect(described_class::TOOL_CLASSES).to have_key(tool), "#{tool} has no PairBoundary::TOOL_CLASSES kind"
+    end
+    expect(described_class::TOOL_CLASSES.values.uniq - described_class::KIND_TEXTS.keys).to eq([:checked])
+  end
+
+  # The denied part of the table, spelled out: moving a tool to :checked
+  # (or to another kind) must edit this spec on purpose.
+  it "denies exactly these tools, by kind" do
+    denied = described_class::TOOL_CLASSES.reject { |_tool, kind| kind == :checked }
+    expect(denied.group_by { |_tool, kind| kind }.transform_values { |pairs| pairs.map(&:first).sort }).to eq(
+      owner_voiced: %w[ask_session cancel_reminder cancel_schedule delegate delegate_result find_tools forget_outputs
+                       objectives register_reminder schedule_task send_note task_create task_stop],
+      owner_tasks: %w[task_get task_list task_wait],
+      owner_reader: %w[context_read list_reminders list_schedules list_sessions],
+      memory_write: %w[memory_write],
+      ask: %w[ask_user_question]
+    )
+  end
+
+  def tools_of(kind) = described_class::TOOL_CLASSES.select { |_tool, of| of == kind }.keys
+
   it "denies the owner-voiced tools, any delegate_* tool and every memory_write" do
-    # The schedule tools are named here as well as in the constant: dropping
-    # one from OWNER_VOICED must fail this spec, not just shorten the loop.
-    named = %w[schedule_task list_schedules cancel_schedule register_reminder send_note]
-    (described_class::OWNER_VOICED + named + %w[objectives cancel_reminder task_stop find_tools delegate_result]).each do |tool|
+    # Each denied tool runs through the boundary here: the table's kind
+    # (pinned by "denies exactly these tools, by kind") and a few named
+    # ones again, so this one fails too when one is dropped.
+    named = %w[schedule_task cancel_schedule register_reminder send_note]
+    (tools_of(:owner_voiced) + named + %w[objectives cancel_reminder task_stop find_tools delegate_result
+                                          delegate_research]).each do |tool|
       verdict = verdict_for({ name: tool, content: "x" })
       expect(verdict).to be_deny, tool
       expect(verdict.reason).to eq(format(described_class::OWNER_ONLY, tool))
@@ -837,11 +863,30 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
   end
 
   it "denies reading the owner's background tasks" do
-    %w[task_wait task_get task_list].each do |tool|
+    (tools_of(:owner_tasks) + %w[task_wait task_get task_list]).each do |tool|
       verdict = verdict_for({ name: tool, content: "t1" })
       expect([verdict.deny?, verdict.reason]).to eq([true, format(described_class::OWNER_TASKS, tool)]), tool
     end
     expect(verdict_for({ name: "task_list", content: "" }, turn_author: nil)).to be_allow
+  end
+
+  it "denies listing the owner's sessions, reminders and schedules and reading the attached context" do
+    (tools_of(:owner_reader) + %w[list_sessions list_reminders list_schedules context_read]).each do |tool|
+      verdict = verdict_for({ name: tool, content: "x" })
+      expect(verdict).to be_deny, tool
+      expect(verdict.reason).to eq(format(described_class::OWNER_READS, tool))
+      expect(verdict.deny_text).to include(described_class::ADVICE)
+      expect(verdict_for({ name: tool, content: "x" }, turn_author: nil)).to be_allow, tool
+    end
+  end
+
+  # The shape a call_tool(chi/list_sessions) call has at the gate:
+  # ToolRunner#unwrapped (ToolIndex#unwrap) renames it to list_sessions,
+  # via: call_tool, before the guardrails (the red-team spec sends a real one).
+  it "denies a reader called through call_tool the same way" do
+    verdict = verdict_for({ name: "list_sessions", content: "x", via: "call_tool" })
+    expect(verdict).to be_deny
+    expect(verdict.reason).to eq(format(described_class::OWNER_READS, "list_sessions"))
   end
 
   it "denies a program whose name the shell expands: a $var, a $(…), a glob" do
