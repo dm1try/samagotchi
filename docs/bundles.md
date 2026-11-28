@@ -1150,7 +1150,9 @@ Claude pairs; without one the bundle costs one tool declaration.
   the first line of its text, and the length of Claude's text; on a phone the
   summary is cut short, the length stays). A tap opens it, a second closes
   it; this browser remembers which you opened, per session, and a jump to it
-  (the send's pill, a claim link) opens it. Open, it is a bubble from
+  (the send's pill, a claim link) opens it. Open, the row stays its top
+  line and Claude's text and "what chi told the agent" are under it. Where
+  it has no row (in the running turn, before it ends) it is a bubble from
   Claude: "Claude answered", the send it
   answers (a tap jumps back up to that row, opening a folded turn), its
   verdict (`VERDICT OK` with "round closed" when Claude agreed), its summary,

@@ -906,7 +906,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   without the verdict mark it wrote into it (`summaryWithoutVerdict`: the last `VERDICT X` when X is the server's
   verdict, the punctuation it leaves tidied), else (`.note-text` marked `data-fallback` by `peer_note.js`) the first
   line of the peer's text; N the lines of the peer's own text (`.peer-text`'s `data-peer-md`), never the bubble's copy
-  text, and no length without a body. A tap opens the bubble as it is under the same line (the box's top edge), a
+  text, and no length without a body. A tap opens the bubble under the same line (the box's top edge; the bubble's
+  `.under-row` class drops its own head, verdict and summary, which the row says, keeping the ↑ to the send), a
   second closes it; opened by hand is kept with the reports' in the fold store's `open` list, keyed
   `peer:<name>#<serial>`, else `peer@<opening id>`; with neither, no row and the bubble stays open. A jump into it (the
   send pill's ↓, a claim link) opens it through `history_reveal.js`, not saved. An answer that arrives while a turn

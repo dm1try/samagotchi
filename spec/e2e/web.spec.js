@@ -2456,10 +2456,14 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     await page.reload();
     await expect(row).toHaveAttribute("aria-expanded", "false");
     await expect(bubble).toBeHidden();
-    // A tap opens it, as it is today; a reload keeps it opened by hand.
+    // A tap opens it: Claude's text under the row, which says who, the
+    // verdict and the summary (the bubble's own head and summary give way);
+    // a reload keeps it opened by hand.
     await row.click();
     await expect(bubble).toBeVisible();
-    await expect(bubble.locator(".peer-who")).toHaveText("Claude answered");
+    await expect(bubble.locator(".peer-text strong")).toBeVisible();
+    await expect(bubble.locator(".peer-who")).toBeHidden();
+    await expect(bubble.locator(".note-text")).toBeHidden();
     await page.reload();
     await expect(row).toHaveAttribute("aria-expanded", "true");
     await expect(bubble).toBeVisible();

@@ -87,6 +87,7 @@ test("the page: a peer answer, short too, is a closed row before its bubble; a t
   assert.ok(!el.classList.contains("folded"));
   assert.equal(row.getAttribute("aria-expanded"), "true");
   assert.deepEqual(parts(row), ["Claude", "changes", "phase A: 2 issues", "3 lines"], "open, the same line is the top edge");
+  assert.ok(el.classList.contains("under-row"), "under its row: CSS drops the bubble's own head and summary");
   assert.deepEqual(readOpened("s1"), ["peer:claude#4"]);
   row.click();
   assert.ok(el.classList.contains("folded"));
@@ -154,6 +155,7 @@ test("the page: one in the stage has no row; it gets its row, closed, when it mo
   stage.append(el);
   await tick();
   assert.ok(!el.classList.contains("folded"));
+  assert.ok(!el.classList.contains("under-row"), "in the stage it draws as it is");
   assert.equal(history.querySelectorAll(".answer-fold").length, 0);
   history.append(el);
   await tick();
