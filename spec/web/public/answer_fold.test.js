@@ -255,7 +255,7 @@ test("writeOpened / readOpened: kept beside the folded answers; an entry before 
   clearFolds();
 });
 
-test("the page: a long report folds by default (a report row, the label); a click unfolds it, kept in `open`, a reload keeps it open", async () => {
+test("the page: a report folds by default, a short one too (a report row, the label); a click unfolds it, kept in `open`, a reload keeps it open", async () => {
   clearFolds();
   const first = page();
   const merged = report(REPORT, { lineKey: "T1:input:4" });
@@ -263,8 +263,10 @@ test("the page: a long report folds by default (a report row, the label); a clic
   first.history.append(merged, short);
   await tick();
   const row = merged.previousElementSibling;
-  assert.equal(first.history.querySelectorAll(".answer-fold").length, 1);
+  assert.equal(first.history.querySelectorAll(".answer-fold").length, 2, "no length exception for a report");
   assert.ok(merged.classList.contains("folded"));
+  assert.ok(short.classList.contains("folded"));
+  assert.equal(short.previousElementSibling.textContent, "delegate report · Done.\u00a0· 4 lines");
   assert.ok(row.matches(".answer-fold.report.steered.folded"));
   assert.equal(row.title, "Show the report");
   assert.equal(row.textContent, "delegate report · Rebase result · 44 lines");
