@@ -63,7 +63,7 @@ lost: it is a note, and the user's next message lets chi read it. The skills say
 A say is refused, with nothing written, for: no such session; a session being deleted; a continued one whose live
 link isn't paired (a chain an older chi continued: `this session was continued as <id>: say it there`, naming that
 link); one being continued right now (`this session is being continued as
-<id>: say it again in a moment`: its new link is not saved yet); one busy with another change (`this session is busy
+<id>: say it there in a moment`: its new link is not saved yet); one busy with another change (`this session is busy
 with another change; try again in a moment`); not paired (`not paired: run the pair script`); an older worker
 (`restart the session`); 200 messages chi hasn't read yet.
 
@@ -103,9 +103,8 @@ run it. `peer.turns: 0` means a peer's message never wakes chi. `context.wake` i
 - The mailbox keeps every message chi hasn't taken, and the newest 50 it has.
 - A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox (its page's
   peer chip lists it; `chi peer ls` of that id lists the live link's).
-- A `chi peer say` at the moment of a continue is refused (`being continued as <id>: say it again in a moment`, or
-  busy), nothing written, rather than landing in a mailbox the carry already read (the say holds the session's
-  transition lock shared); the peer runs it again.
+- A `chi peer say` is never written into a mailbox a continue's carry already read: one at that moment is refused
+  (`being continued as <id>: say it there in a moment`, or busy) and the peer runs it again.
 
 ## Continuing a session
 
