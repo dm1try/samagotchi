@@ -615,7 +615,9 @@ that way for simplicity). Whoever can define a source can run code later, so:
   in every mode, once at a time (the guardrails bundle's `chi-context-cmd`
   rule); a parent agent can't approve it for a child. A URL resolved by an
   installed bundle and `push` aren't asked about: their command is the
-  bundle's, or there is none.
+  bundle's, or there is none. The [coordinator skill](bundles.md#the-coordinator-bundle)
+  is a shipped text that has the agent attach sources itself (a script of its own under
+  `~/.local/share/chi-watch/`), so its watches ask here.
 - The file tools can't write the store: `<state dir>/context/` is a protected
   path (denied), and a shell command that names it asks (`shell-touches-chi`).
 - The web adds URLs only.
