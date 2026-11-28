@@ -516,3 +516,24 @@ test("a finished block says how it ended and whose turn it was; its rows say the
   assert.equal(other.host.querySelector(".turn-work").dataset.participant, "1");
   assert.equal(other.host.querySelector(".turn-work").dataset.end, "completed");
 });
+
+test("a finished block stamps its tool calls (data-calls, the run line's \"N calls\"), all of them, before it is done", () => {
+  const { turnBlock, host } = liveBlock();
+  // The stamp is there when `done` lands (the history's observers settle on that class).
+  const seen = [];
+  stepOne(turnBlock);
+  const block = host.querySelector(".turn-work");
+  new window.MutationObserver(() => seen.push(block.classList.contains("done") ? block.dataset.calls : "not done"))
+    .observe(block, { attributes: true, attributeFilter: ["class"] });
+  turnBlock.generationStarted({ iteration: 2 });
+  for (const [i, tool] of ["execute", "execute", "read"].entries()) {
+    turnBlock.toolStarted({ iteration: 2, call_index: i + 1, tool, params: 'command="true"' });
+    turnBlock.toolCompleted({ iteration: 2, call_index: i + 1, tool, status: i === 0 ? "error" : "ok", output: "x" });
+  }
+  assert.equal(block.dataset.calls, undefined, "not while it runs");
+  turnBlock.turnEnded({ kind: "completed" });
+  // Four calls, a failed one too: the summary says them as a tally, the stamp counts them.
+  assert.equal(block.dataset.calls, "4");
+  assert.equal(block.querySelector(".turn-steps").textContent, "2 steps · 4 tool calls · read ×2 · execute ×2");
+  return Promise.resolve().then(() => assert.equal(seen.at(-1), "4"));
+});

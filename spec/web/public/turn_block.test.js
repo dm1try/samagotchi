@@ -293,7 +293,7 @@ test("a reloaded participant's block says so, as live stamps it; the owner's doe
     { role: "assistant", content: "", parts: { tools: [{ name: "edit", params: 'path="a"', output: "[edit]\nok" }] } },
     { role: "assistant", content: "done" },
   ];
-  assert.match(historyHtml(turn("p:p_0001abcd")), /<details class="turn-work done" data-end="completed" data-participant="1"/);
+  assert.match(historyHtml(turn("p:p_0001abcd")), /<details class="turn-work done" data-calls="1" data-end="completed" data-participant="1"/);
   assert.doesNotMatch(historyHtml(turn(null)), /data-participant/);
 });
 
@@ -309,4 +309,17 @@ test("a reloaded user bubble keeps the live sender label; this tab's own line st
 
   assert.equal(history(user(clientId), null, { clientId: myId }).querySelector(".origin-label")?.textContent, live.label);
   assert.ok(history(user(myId), null, { clientId: myId }).querySelector(".origin-label") === null);
+});
+
+test("a reloaded block stamps its tool calls as the live end does (data-calls)", () => {
+  const items = [
+    { role: "user", content: "p", turn_id: "T1" },
+    { role: "assistant", content: "Looking.", parts: { tools: [
+      { tool: "read", params: 'path="a"', output: "x" }, { tool: "read", params: 'path="b"', output: "x" }] } },
+    { role: "assistant", content: "", parts: { tools: [{ tool: "execute", params: 'command="ls"', output: "x" }] } },
+    { role: "assistant", content: "Done." },
+  ];
+  const out = history(items, normalizeTiming({ turn_records: [{ id: "T1", duration_ms: 500 }] }));
+  assert.equal(out.querySelector(".turn-work").dataset.calls, "3");
+  assert.equal(out.querySelector(".turn-work").dataset.end, "completed");
 });
