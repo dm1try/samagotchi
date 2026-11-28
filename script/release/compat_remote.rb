@@ -110,6 +110,7 @@ module CompatRemote
   # A Remote on +transport+ whose clock stands still: a wait's request
   # (its timeout: the time left) is the same in every run.
   def remote(transport)
+    load_chi
     Samagotchi::SessionAccess::Remote.new(entry, transport: transport, sleeper: ->(_seconds) {}, clock: -> { 0.0 })
   end
 
