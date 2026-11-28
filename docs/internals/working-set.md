@@ -369,7 +369,11 @@ passes `working_set_updated` to it, and does nothing when the flag is off. A new
   unchanged one). A footprint is a `<span>` in its block's summary line, `.turn-work > summary > .tw-sum`, before the
   steps' `.turn-steps`: drawn in the reload's template (`turnHistoryNodes`; a drawn turn's from its drawing's rows, `turnGroups`' steps), prepended at the hand-off
   (`stage_view.js handOff`, while the stage still hides the summary). A click there must not toggle the block:
-  `details_motion.js` skips `.ws-foot`, and `footClick` cancels the click;
+  `details_motion.js` skips `.ws-foot`, and `footClick` cancels the click. A finished block in a run line
+  (`agent_runs.js`, [web-frontend.md](web-frontend.md), The notes rows and the run line) is hidden behind the line's
+  "N calls" segment, its footprint with it: one tap deeper, the same node in the same summary line (never drawn in
+  the line). The chip, the rail and the lens are as without a line, and a step tag's jump (`refs.js showRow`,
+  `history_reveal.js`) opens the calls segment before it lands on the row;
 - the rail (`onServer`, the stage's `scheduleRefresh`).
 
 **The list's lens.** The expanded list is always the session's set (`sessionSet()`), seen through a lens: `null`
