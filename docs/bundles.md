@@ -1165,6 +1165,12 @@ Claude pairs; without one the bundle costs one tool declaration.
   it; this browser remembers which you opened, per session, and a jump to it
   (the send's pill, a claim link) opens it. Open, the row stays its top
   line and Claude's text and "what chi told the agent" are under it. Where
+  An answer next to other agent-to-agent text (a delegate report, another
+  peer's answer, a background note) joins their one line, `1 report ·
+  Claude: changes · 3 notes` (`Claude ×2` for two of its answers, `Claude
+  answered` without a verdict): a tap on `Claude: changes` shows its row under
+  the line, a tap on the row opens its text; a reload shows the line closed
+  again. Where
   it has no row (in the running turn, before it ends) it is a bubble from
   Claude: "Claude answered", the send it
   answers (a tap jumps back up to that row, opening a folded turn), its

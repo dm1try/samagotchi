@@ -234,8 +234,9 @@ summary, the hint's link, the text and detach (or mute here, for a project
 source). The web attaches nothing itself: `chi context add <URL>` does.
 A paired peer has a chip of its own there, drawn first, and its messages are
 bubbles from the peer ([peers.md](peers.md), [bundles.md](bundles.md#the-claude-peer-bundle)). A context note sits in
-chi web's closed notes row ([cli.md](cli.md#web-markdown-rendering)) unless it starts a turn: a wake's note is that turn's
-opening and stays a bubble.
+chi web's closed notes row ([cli.md](cli.md#web-markdown-rendering)), or in the closed line it shares with the
+delegate reports and peers' answers next to it, unless it starts a turn: a wake's note is that turn's opening and
+stays a bubble.
 
 ## Waking
 

@@ -1363,10 +1363,22 @@ nothing, an objectives line and a plugin's nudge fold into one closed row where
 the first of them sits, "▸ 3 notes · claude-inbox, source-links, skills". A tap
 (or a click, Enter, Space) opens it and the items show under it as they are;
 another closes it. A warning among them marks the row with a yellow edge and
-"⚠ 1", and it stays closed. Your prompt, the answer, a peer's answer and a note
-that starts a turn stay as they are, and a time divider or a peer's answer
-between two items gives each side a row of its own. The row isn't remembered:
-a reload or another session shows it closed again.
+"⚠ 1", and it stays closed. Your prompt, the answer and a note that starts a
+turn stay as they are, and a time divider between two items gives each side a
+row of its own. The row isn't remembered: a reload or another session shows it
+closed again.
+
+Delegate reports and peers' answers next to each other and to those notes are
+one line too, a segment per kind: "1 report · Claude: changes · 3 notes ⚠ 1"
+("Claude ×2" for two of one peer's answers, "Claude answered" without a
+verdict). A tap on a segment shows that kind's rows under the line, one compact
+row each ("check-in  50 tool calls, no answer yet", "child ab12cd  The guard is in.  17 lines"), one segment at a
+time; a tap on a row opens its text. A report
+or a peer's answer alone keeps its own row, notes alone their notes row. What
+ends a line: your prompt, chi's answer, a card, a time divider. On a phone it
+stays one line, the notes segment cut short first. The line isn't remembered
+either: a report or an answer you opened shows open again once you tap its
+segment.
 
 **Revise** rewrites an answer and stacks the versions. A finished turn's
 final answer has a Revise button on its bottom edge (on hover; always shown

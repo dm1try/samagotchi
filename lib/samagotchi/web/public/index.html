@@ -100,6 +100,27 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,var(--s
 .qn-names{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qn-warn{flex:none;margin-left:auto;white-space:nowrap;color:var(--warn-text)}
 @media(max-width:600px){.quiet-notes{min-height:44px;align-items:center}}
+/* The run line (agent_runs.js): a run of reports, peer answers and notes as one line of segments, one open at a time;
+   that kind's rows under it (indented), the notes as they are. One line at every width: the lowest rank truncates
+   first (notes, then reports, then peers). The design: fold-levels mock-up. */
+.quiet-notes.agent-line{gap:0;align-items:center;padding:2px 0 2px 9px;cursor:default;overflow:hidden;flex-wrap:nowrap}
+@media(hover:hover){.quiet-notes.agent-line:hover{background:transparent;color:var(--text-muted)}}
+.quiet-notes.agent-line::before{content:none}
+.qn-seg{flex:0 1 auto;min-width:0;min-height:28px;margin:0;padding:4px 7px;font:inherit;color:inherit;text-align:left;background:transparent;border:0;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qn-seg.seg-peer{flex-shrink:1}.qn-seg.seg-report{flex-shrink:10}.qn-seg.seg-notes{flex-shrink:100}
+@media(hover:hover){.qn-seg:hover:not(:disabled){filter:none;background:var(--bg-hover);color:var(--text-2)}}
+.qn-seg:focus-visible{outline:2px solid var(--accent-ring);outline-offset:-2px}
+.qn-seg[aria-expanded="true"]{background:var(--bg-raised);color:var(--text-bright)}
+.qn-seg+.qn-seg::before{content:"·";margin-right:11px;margin-left:-4px;color:var(--text-faint)}
+.qn-seg .qn-warn{margin-left:6px}
+/* A phone's line is 44px tall (the notes row's): a segment's tap area is the line's height, its look the mock-up's
+   size (drawn by ::after, 28px). */
+@media(max-width:600px){.qn-seg{position:relative;z-index:0;min-height:40px;background:transparent!important}.qn-seg::after{content:"";position:absolute;inset:6px 0;z-index:-1;border-radius:6px}.qn-seg[aria-expanded="true"]::after{background:var(--bg-raised)}}
+@media(max-width:600px) and (hover:hover){.qn-seg:hover::after{background:var(--bg-hover)}.qn-seg[aria-expanded="true"]:hover::after{background:var(--bg-raised)}}
+#history>.answer-fold.agent-row.in-line:not(.report),#history>.answer-fold.agent-row.in-line+.bubble{margin-left:12px;max-width:calc(100% - 12px)}
+/* Opened under its compact row in a line, a report or a note is the row's box's rest, as a peer answer is (the mock-up's
+   level 3): the panel box, full width, its top edge the row's. */
+#history>.answer-fold.compact.in-line:not(.peer):not(.folded)+.bubble{align-self:stretch;width:auto;opacity:1;background:var(--bg-panel);border:1px solid var(--border);border-top:0;border-radius:0 0 10px 10px;padding-top:8px}
 .answer-fold:focus-visible{outline:2px solid var(--accent-ring);outline-offset:1px}
 .answer-fold::before{content:"▾\00a0";color:var(--accent);flex:none}
 .answer-fold.folded::before{content:"▸\00a0"}
@@ -117,13 +138,13 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,var(--s
 /* A peer's answer's row (answer_fold.js PEERS, closed by default): "<name> <verdict> <summary> N lines" in a plain panel
    box, no chevron; the verdict in the text colour whatever it says; on a phone the summary truncates, the length stays.
    Open, the same line is the box's top edge and the peer's bubble its rest. */
-.answer-fold.peer{gap:8px;padding:9px 12px;font-weight:400;color:var(--text);border-left-width:1px;border-left-color:var(--border);border-radius:10px}
-.answer-fold.peer::before{content:none}
+.answer-fold:is(.peer,.compact){gap:8px;padding:9px 12px;font-weight:400;color:var(--text);border-left-width:1px;border-left-color:var(--border);border-radius:10px}
+.answer-fold:is(.peer,.compact)::before{content:none}
 .answer-fold-name{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text-bright)}
 .answer-fold-verdict{flex:none;white-space:nowrap;font-weight:600}
 .answer-fold-summary{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-3)}
-.answer-fold.peer .answer-fold-size{font-size:12px;color:var(--text-faint)}
-.answer-fold.peer>:empty{display:none}
+.answer-fold:is(.peer,.compact) .answer-fold-size{font-size:12px;color:var(--text-faint)}
+.answer-fold:is(.peer,.compact)>:empty{display:none}
 /* Under its row (answer_fold.js .under-row) the bubble is the peer's text and its foot: the row says who, the verdict
    and the summary; the head stays only for the ↑ to the send. */
 .bubble.note.peer-answer.under-row>.note-text,.bubble.note.peer-answer.under-row>.peer-head>:not(.peer-up-slot){display:none}

@@ -26,12 +26,12 @@ test("revealInHistory: an element nothing hides stays as it is; none is null", (
 
 test("revealInHistory: a note hidden in a closed notes row (quiet_notes.js) opens its row", async () => {
   if (!("MutationObserver" in globalThis)) globalThis.MutationObserver = window.MutationObserver;
-  const { installQuietNotes } = await import("../../../lib/samagotchi/web/public/quiet_notes.js");
+  const { installAgentRuns } = await import("../../../lib/samagotchi/web/public/agent_runs.js");
   const history = document.createElement("div");
   history.innerHTML = '<div class="bubble output">a</div><div class="bubble hook-notice">skills: x</div>'
     + '<div class="bubble note"><div class="note-line">note from slack</div><div class="note-text">n</div></div>';
   document.body.append(history);
-  installQuietNotes({ historyEl: history });
+  installAgentRuns({ historyEl: history });
   const text = history.querySelector(".note-text");
   assert.ok(history.querySelector(".note").classList.contains("quiet-hidden"));
   revealInHistory(text);
