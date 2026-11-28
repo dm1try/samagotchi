@@ -809,6 +809,20 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
     # A chain an older chi continued (0.192.0: the pairing stayed behind,
     # none copied): the say is refused as it was then, naming the live link.
+    it "names the chain's live link, not the next one, when a middle link an older chi continued has no pairing" do
+      mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
+      Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+      middle = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: tmpdir, continues: previous.id)
+                                  .tap { |s| s.save(state_dir: tmpdir) }
+      Samagotchi::ArchiveStore.archive(middle.id, state_dir: tmpdir)
+      live = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: tmpdir, continues: middle.id)
+                                .tap { |s| s.save(state_dir: tmpdir) }
+
+      said = Samagotchi::SessionAccess::Local.new(state_dir: tmpdir)
+                                             .peer_say(previous.id, "claude", text: "late", summary: nil, wake: true, re: nil)
+      expect(said).to have_attributes(status: :continued, next_id: live.id)
+    end
+
     it "refuses a say to the previous link when the new one has no pairing, naming the new one" do
       mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
       Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
