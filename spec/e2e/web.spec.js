@@ -2482,9 +2482,10 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     await page.keyboard.press("Escape");
 
     // A run of agent-to-agent text is one line (agent_runs.js): a peer answer
-    // that doesn't wake, a note and a delegate report that wakes a turn, after
-    // the delegating turn's answer: "1 report · Claude: ok · 1 note", closed,
-    // live and after a reload; chi's answer to the report stays open under it.
+    // that doesn't wake, a note and a delegate report that wakes a turn with a
+    // tool call, after the delegating turn's answer: "1 report · Claude: ok ·
+    // 1 call · 1 note", closed, live and after a reload (the turn's steps join
+    // it at the hand-off); chi's answer to the report stays open under it.
     await send(page, "E2E_DELEGATE: split it");
     await turnEnded(page, 4);
     chiCli(chi, ["peer", "say", "claude", id, "--nowake", "--summary", "phase C: VERDICT OK", "-m", "Phase C reads right."]);
@@ -2498,7 +2499,8 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
       if (when === "reloaded") await page.reload();
       await ended(5)(page);
       await expect(page.locator("#history .bubble.output").last(), when).toHaveText("Noted the report.");
-      await expect(runLine.locator(".qn-seg"), when).toHaveText(["1 report", "Claude: ok", "1 note"]);
+      await expect(runLine.locator(".qn-seg"), when).toHaveText(["1 report", "Claude: ok", "1 call", "1 note"]);
+      await expect(page.locator("#history > .turn-work").last(), when).toBeHidden();
       await expect(runLine.locator(".qn-seg[aria-expanded=true]"), when).toHaveCount(0);
       await expect(page.locator("#history > .quiet-notes.agent-line"), when).toHaveCount(2);
     }
@@ -2527,6 +2529,24 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     await third.evaluate(async (el) => (await import("/assets/history_reveal.js")).revealInHistory(el));
     await expect(runLine.getByRole("button", { name: "Claude: ok" })).toHaveAttribute("aria-expanded", "true");
     await expect(third).toBeVisible();
+    // The calls segment shows the turn's steps row as it is outside a line
+    // (its footprint, one tap deeper); after a reload a working set's step tag
+    // jumps into the closed line: the calls segment opens, the row lands.
+    const steps = page.locator("#history > .turn-work.in-line");
+    await runLine.getByRole("button", { name: "1 call" }).click();
+    await expect(steps).toBeVisible();
+    await expect(steps.locator("> summary .ws-foot")).toContainText("README.md");
+    await expect(steps.locator("> summary .turn-steps")).toHaveText("1 step · 1 tool call");
+    await page.reload();
+    await expect(runLine.locator(".qn-seg[aria-expanded=true]")).toHaveCount(0);
+    await expect(steps).toBeHidden();
+    // (The bar folds the set chip away beside the peer's chip: a script click.)
+    await page.locator("#infoText .ws-chip").evaluate((el) => el.click());
+    await page.locator("#workingSetPopover .ws-row", { hasText: "README.md" }).locator(".ws-step").click();
+    await expect(runLine.getByRole("button", { name: "1 call" })).toHaveAttribute("aria-expanded", "true");
+    const landed = steps.locator(".activity-row").first();
+    await expect(landed).toHaveClass(/ref-flash/);
+    await expect(landed).toBeInViewport();
 
     await chip.click();
     page.once("dialog", (dialog) => dialog.accept());

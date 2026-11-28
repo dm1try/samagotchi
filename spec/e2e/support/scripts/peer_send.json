@@ -4,7 +4,10 @@
     {"when": "E2E_CHILD_REPORT", "iterations": [
       {"hold": 5, "text": "E2E_REPORT_BODY: the guard is added.\n\nIts specs pass."}
     ]},
-    {"when_last": "E2E_REPORT_BODY", "iterations": [{"text": "Noted the report."}]},
+    {"when_last": "E2E_REPORT_BODY", "iterations": [
+      {"text": "Checking the report.", "tools": [{"name": "read", "arguments": {"path": "README.md"}}]},
+      {"text": "Noted the report."}
+    ]},
     {"when_last": "E2E_DELEGATE", "iterations": [
       {"text": "Handing a part to a delegate.", "tools": [{"name": "delegate", "arguments": {"task": "E2E_CHILD_REPORT: add the guard", "wait": false}}]},
       {"text": "One child is running."}
