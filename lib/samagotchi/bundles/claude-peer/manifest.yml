@@ -1,6 +1,6 @@
 ---
 name: claude-peer
-version: 0.7.0
+version: 0.8.0
 scope: system
 description: "Pair this session with a Claude Code session you work with: the claude_send tool and /claude send it a part of the work (a plan step, a diff, a finding) to validate or as context, and Claude's answer comes back as a message with its text (chi peer say); /claude install-skill installs Claude's chi-peer skill, which pairs"
 trust_level: reviewed
@@ -14,7 +14,7 @@ plugin:
 scripts:
   pair-remote: sha256:d7681f87a194e540b629564f84cad9f2d0a763197502c74614276ef88a8920cc
   pair: sha256:98cddde54801f49b123cd0269f9ddc834b2566fde4ad241c07a50f3b794fedd0
-  chi-peer-SKILL.md: sha256:90132948e1198c450bd6fd3fcadbfad410c429b0d55ef4d7aede21a9f0e47b2f
+  chi-peer-SKILL.md: sha256:c5e33144978b950651d71ce872b5a6916d7314954b7b01bc79936fd1948f304d
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and
 # ctx.peers, and the skill's chi peer pair|say, are the next chi's (an older
 # chi has no chi.peer: the plugin fails to load there).

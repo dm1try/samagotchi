@@ -189,13 +189,20 @@ RSpec.describe "Peer bundle goldens", :bundle do
 
   def expect_skill_rules
     skill = File.read(File.join(shipped, "scripts", "chi-peer-SKILL.md"))
-    expect(skill).to include("**A `moved` message**", "**A say refused** with `this session was continued as <new id>`",
+    expect(skill).to include("**A say refused** with `this session was continued as <new id>`",
+                             "A line that says `continued as <id>` names the new one",
                              "The second line, `ref: <id>`, names this send",
-                             "chi peer say #{peer} <id> --wake --re s-ab12cd --summary", "--wait 8",
+                             "chi peer say #{peer} <id> --wake --re s-ab12cd --summary",
+                             "--wait 8 < \"${TMPDIR:-/tmp}/chi-peer/answer-s-ab12cd.md\"",
+                             "run the same say command again a\nmoment later, from the same file: don't write the answer again",
+                             "(`No such file or directory`: chi never ran),\nwrite the file again",
+                             "`#N received` line, remove the file.",
+                             "Don't reply to\nit: pair again with the new id, as before",
                              "**It prints one line: quote it to your user.**",
                              "If it says **held**, don't send again, and don't\n  use `chi send` to get past it",
                              "`peer.turns`", "chi peer unpair #{peer} <id>")
-    expect(skill).not_to include("chi context push", "-outbox", "-inbox")
+    expect(skill).not_to include("chi context push", "-outbox", "-inbox", "<<'EOF'\n<the full answer>\nEOF\n```\n\n- ",
+                                 "**A `moved` message**", "Your pairing stays")
   end
 
   def skill_cards
