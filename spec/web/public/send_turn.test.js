@@ -463,6 +463,7 @@ test("errors: a not-found send away from the open session moves its line to the 
   assert.equal(gone.realDrafts.text(""), "hello");
   assert.equal(gone.log.includes("gone s1 not_found"), false);
   assert.equal(gone.toasts[0].text, "Session s1 is gone; your message is in the new-session draft");
+  assert.equal(gone.toasts[0].options.sticky, true);
 });
 
 test("errors: anything else is a sticky toast; the line stays in the composer", async () => {
