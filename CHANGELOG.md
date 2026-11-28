@@ -23,6 +23,8 @@ and commands may change between minor versions. How releases are made:
   a new one can't slip through unexamined.
 - chi web: a peer's answer starts closed, one row with the peer, its verdict, its summary and its length (a tap opens
   it), and every delegate report starts closed, a short one too.
+- chi web: delegate reports, peers' answers and background notes side by side show as one closed line, "1 report ·
+  Claude: changes · 3 notes"; a tap on a segment shows those rows under it.
 
 ### Fixed
 
