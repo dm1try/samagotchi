@@ -87,7 +87,7 @@ module Samagotchi
       end
 
       # The changes to this process's env a run gets, as a worker's
-      # (SessionManager::WorkerCommand#spawn_options): an installed gem's
+      # (SessionManager::WorkerCommandPart#spawn_options, private in session_manager/worker_command.rb): an installed gem's
       # Bundler changes mapped back, the spawner's keys unset, the XDG dirs
       # absolute. PWD is set to the pages folder too: spawn's chdir doesn't
       # change it, and a script reading ENV["PWD"] would otherwise see the

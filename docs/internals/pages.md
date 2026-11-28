@@ -48,7 +48,7 @@ runner too (its `Pages.script_path`), accepted: the shipped one loads the schedu
 ## The one launch path
 
 `chi page run` does not run the script in its own process. `Launch.run` starts the runner, exactly as chi web's
-Refresh will (Build 2), so a page that passes from the terminal passes on Refresh (the spike saw two paths give a
+Refresh does, so a page that passes from the terminal passes on Refresh (the spike saw two paths give a
 script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 ms more per terminal run.
 
 1. `Pages.check_name!`, then the script must exist (`Missing`), then `Store.locked(name)`: a non-blocking `flock` on
@@ -58,7 +58,8 @@ script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 
 2. `ProcessGroup.spawn(env, RbConfig.ruby, "-I", <this chi's lib>, "-e", 'require "samagotchi/pages/runner"; exit
    Samagotchi::Pages::Runner.run(ARGV)', NAME, TIMEOUT, DEADLINE, 3 => lock)`, in a group of its own, `chdir:` the
    pages folder, stdin closed, the lock on fd 3. The env is a worker's changes
-   (`SessionManager::WorkerCommand#spawn_options`): `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
+   (`SessionManager::WorkerCommandPart#spawn_options`, private in `session_manager/worker_command.rb`):
+   `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
    `ChildEnv.unset` (the spawner's guardrails settings and session markers), `Launch.cleared_keys` unset
    (`CHI_REMOTE`, every `SAMAGOTCHI_WORKER_*` key and the vendor agent markers `AgentCaller::VENDOR_MARKERS`:
    `CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`, read from those constants), `Paths.absolute_xdg`, and `PWD` set to the
