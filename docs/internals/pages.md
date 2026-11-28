@@ -187,8 +187,7 @@ pages: `load` shares a read that is out, `reload` asks again, a failed read keep
 `pages_list.js` (the Pages list, `#/pages`: its hash, its cards in `/api/pages`'s order), `page_view.js` (the header, the states, the calls; an answer for a page no longer open is
 dropped, `latest.js`), `page_model.js` (the words: meta, the failed and changed lines, Copy the error), `page_blocks.js`
 (text, walk in a widget host with `drawWalk`, an unknown type as one muted line), `page_table.js` and
-`page_table_model.js` (cells, sort, the phone's rows), `pages_group.js` (All sessions' former group, kept for an
-older cached app.js until after 0.189.0; nothing new imports it), `page_links.js` (the
+`page_table_model.js` (cells, sort, the phone's rows), `page_links.js` (the
 delegated click on the turn roots and the page view for `#/p/` anchors), `pages.css`. What a script wrote reaches the
 page as text or attributes, never as markup, except the server's sanitised `html`.
 

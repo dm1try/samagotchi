@@ -1,12 +1,9 @@
 // The page's list of pages (pages_model.js): one read shared while it is
 // out, an older answer dropped, a failed read keeping the last list, and the
-// subscribers told after each answer. And All sessions' group reading
-// through it (pages_group.js with a model).
-import "./dom_shim.js";
+// subscribers told after each answer.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPagesModel } from "../../../lib/samagotchi/web/public/pages_model.js";
-import { createPagesGroup } from "../../../lib/samagotchi/web/public/pages_group.js";
 
 const page = (name) => ({ name, title: name, state: "never_ran", ran_at: null, failed_at: null });
 
@@ -90,19 +87,4 @@ test("an unsubscribed subscriber is told nothing", async () => {
   off();
   await model.load();
   assert.deepEqual(seen, []);
-});
-
-test("All sessions' group reads through a model: its load is the model's, a failed read empties it", async () => {
-  document.body.innerHTML = '<input id="filter"><div id="pagesGroup" hidden></div>';
-  const root = document.querySelector("#pagesGroup");
-  let answer = { pages: [page("usage")] };
-  const calls = [];
-  const model = createPagesModel({ api: async (path) => { calls.push(path); if (answer instanceof Error) throw answer; return answer; } });
-  const g = createPagesGroup({ root, filterEl: document.querySelector("#filter"), api: () => assert.fail("its own read"), open: () => {}, model });
-  await g.load();
-  assert.deepEqual(calls, ["/api/pages"]);
-  assert.equal(root.hidden, false);
-  answer = new Error("offline");
-  await model.reload();
-  assert.equal(root.hidden, true);
 });
