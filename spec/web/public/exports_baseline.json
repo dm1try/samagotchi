@@ -805,12 +805,6 @@
   "page_view.js": [
     "createPageView"
   ],
-  "pages_group.js": [
-    "createPagesGroup",
-    "filterPages",
-    "pageCardMeta",
-    "pagesGroupTemplate"
-  ],
   "pages_list.js": [
     "PAGES_HASH",
     "createPagesList",

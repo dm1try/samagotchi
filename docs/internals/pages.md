@@ -48,7 +48,7 @@ runner too (its `Pages.script_path`), accepted: the shipped one loads the schedu
 ## The one launch path
 
 `chi page run` does not run the script in its own process. `Launch.run` starts the runner, exactly as chi web's
-Refresh will (Build 2), so a page that passes from the terminal passes on Refresh (the spike saw two paths give a
+Refresh does, so a page that passes from the terminal passes on Refresh (the spike saw two paths give a
 script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 ms more per terminal run.
 
 1. `Pages.check_name!`, then the script must exist (`Missing`), then `Store.locked(name)`: a non-blocking `flock` on
@@ -58,7 +58,8 @@ script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 
 2. `ProcessGroup.spawn(env, RbConfig.ruby, "-I", <this chi's lib>, "-e", 'require "samagotchi/pages/runner"; exit
    Samagotchi::Pages::Runner.run(ARGV)', NAME, TIMEOUT, DEADLINE, 3 => lock)`, in a group of its own, `chdir:` the
    pages folder, stdin closed, the lock on fd 3. The env is a worker's changes
-   (`SessionManager::WorkerCommand#spawn_options`): `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
+   (`SessionManager::WorkerCommandPart#spawn_options`, private in `session_manager/worker_command.rb`):
+   `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
    `ChildEnv.unset` (the spawner's guardrails settings and session markers), `Launch.cleared_keys` unset
    (`CHI_REMOTE`, every `SAMAGOTCHI_WORKER_*` key and the vendor agent markers `AgentCaller::VENDOR_MARKERS`:
    `CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`, read from those constants), `Paths.absolute_xdg`, and `PWD` set to the
@@ -187,8 +188,7 @@ pages: `load` shares a read that is out, `reload` asks again, a failed read keep
 `pages_list.js` (the Pages list, `#/pages`: its hash, its cards in `/api/pages`'s order), `page_view.js` (the header, the states, the calls; an answer for a page no longer open is
 dropped, `latest.js`), `page_model.js` (the words: meta, the failed and changed lines, Copy the error), `page_blocks.js`
 (text, walk in a widget host with `drawWalk`, an unknown type as one muted line), `page_table.js` and
-`page_table_model.js` (cells, sort, the phone's rows), `pages_group.js` (All sessions' former group, kept for an
-older cached app.js until after 0.189.0; nothing new imports it), `page_links.js` (the
+`page_table_model.js` (cells, sort, the phone's rows), `page_links.js` (the
 delegated click on the turn roots and the page view for `#/p/` anchors), `pages.css`. What a script wrote reaches the
 page as text or attributes, never as markup, except the server's sanitised `html`.
 
