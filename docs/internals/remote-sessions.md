@@ -227,6 +227,12 @@ the session commands*. Keep that table in step with `SessionAccessRoutes`.
   only when its detail starts with `not found: /` (the 404 from `serve_static`, for a path no route takes). A route's
   own 404 (no such session or source) stays a refusal. **Keep that rule:** a new route's 404 must never use the
   `not found: /…` wording.
+- **Answers across versions.** The corpus's `wire/remote/` (`CompatRemote`, recorded at each release) pins the shape
+  of chi web's answers to `Remote`: `spec/compat/remote_readers_spec.rb` reads the previous release's answers with
+  today's `Remote` (exact values, so `head`'s `:same` fallback or a nil `SessionView` field fails) and sends its
+  requests to today's chi web (same status, every old key path kept with its JSON type). Canned replies check
+  parsing only: a new request field an older chi web ignores still needs a feature of its own (below). Ask, last-ask
+  and MCP (`ask_routes.rb`, `last_ask.rb`, `mcp_route.rb`) have no in-repo reader and aren't recorded.
 - **A field an older chi web would ignore.** A body field whose meaning is a restriction (`share --identity`'s
   `identity`: an older chi web drops it and issues a link anyone could open) gets a feature of its own
   (`bound_grants`, `App::BOUND_FEATURE`), and `Remote` requires it before sending the field (`require_feature!`):
