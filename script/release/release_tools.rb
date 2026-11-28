@@ -10,6 +10,7 @@ require_relative "../../lib/samagotchi/memory_bundle/shas"
 require_relative "compat_wire"
 require_relative "compat_remote"
 require_relative "compat_prompt"
+require_relative "compat_machine_stores"
 
 # The logic behind the Rakefile's `bundles:` and `release:` tasks, kept out of
 # lib/ (it isn't shipped) and free of Rake so the specs can call it. Every
@@ -256,8 +257,8 @@ module ReleaseTools
   # The stores other chi versions share with this one, each by its one
   # writer: an interrupted continue's move.json (ChildMove.write_intent, in
   # the new link's folder: here COMPAT_SESSION_ID's), what a continue left
-  # with the previous link (ContextSources' left.json), stored approvals
-  # (Guardrails::Approvals#add: a session's and a rule's) and a
+  # with the previous link (ContextSources' left.json), the machine-wide
+  # stores (CompatMachineStores: stored approvals) and a
   # participant's grant with its sidecar (Grants#issue, Participants'
   # participants.json), the images it uploaded (ParticipantUploads'
   # participant_images.json) and its prompts (ParticipantPrompts'
@@ -277,7 +278,7 @@ module ReleaseTools
     [
       move_path,
       File.join(context.dir, Samagotchi::ContextSources::LEFT_FILE),
-      write_compat_approvals!(sessions_dir),
+      *CompatMachineStores.write!(sessions_dir),
       *write_compat_grant!(sessions_dir, at),
       write_compat_session_stores!(sessions_dir, session_dir, at)
     ].flatten
@@ -379,35 +380,6 @@ module ReleaseTools
     File.write(path, "#{JSON.pretty_generate(data)}\n")
   end
   private_class_method :normalize_json_store!
-
-  # A session approval of a command and a rule's, in /compat-fixture, in
-  # the versioned store Approvals#add writes.
-  # @return [String] approvals.json
-  def write_compat_approvals!(sessions_dir)
-    store = Samagotchi::Guardrails::Approvals.new(dir: Samagotchi::Guardrails::Approvals.dir_for(sessions_dir))
-    compat_approval_verdicts.each { |scope, verdict| store.add(verdict, scope) }
-    data = JSON.parse(File.read(store.path))
-    data.fetch(Samagotchi::Guardrails::Approvals::COLLECTION).each { |entry| entry["created_at"] = COMPAT_STAMP }
-    File.write(store.path, "#{JSON.pretty_generate(data)}\n")
-    FileUtils.rm_f(File.join(File.dirname(store.path), "approvals.lock"))
-    store.path
-  end
-  private_class_method :write_compat_approvals!
-
-  # The asks the corpus's approvals answer, by scope.
-  # @return [Hash{String => Samagotchi::Guardrails::Verdict}]
-  def compat_approval_verdicts
-    context = Samagotchi::Guardrails::Context.new(cwd: "/compat-fixture", session_id: COMPAT_SESSION_ID)
-    asks = { "session" => ["git push origin main", "git-push"], "rule" => ["rm -rf build", "rm-recursive"] }
-    asks.transform_values do |command, rule|
-      call = { name: "execute", content: command }
-      verdict = Samagotchi::Guardrails::Verdict.new(call: call).ask!("compatibility corpus", rule: rule, source: "config")
-      verdict.context = context
-      verdict.targets = Samagotchi::Guardrails::Targets.for(call, context)
-      verdict
-    end
-  end
-  private_class_method :compat_approval_verdicts
 
   # A pair participant's grant bound to an identity (the store's
   # BOUND_VERSION) and its sidecar, both naming COMPAT_GRANT_ID, the store

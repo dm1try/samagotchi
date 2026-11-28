@@ -473,7 +473,7 @@ Samagotchi/FileSize:
     lib/samagotchi/session.rb: 1077
     lib/samagotchi/session_metrics.rb: 1434
     lib/samagotchi/web/app.rb: 2186
-    script/release/release_tools.rb: 1162
+    script/release/release_tools.rb: 1134
 
 # A sleep that waits for something, a wait that names nothing when it times
 # out: docs/testing.md, "Waiting and time", for the tags that allow one.
