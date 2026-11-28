@@ -17,7 +17,14 @@ module Samagotchi
     Shim = Data.define(:id, :added_in, :added_on, :remove_after, :files, :what)
     MIN_AGE_DAYS = 14
 
-    SHIMS = [].freeze
+    SHIMS = [
+      Shim.new(id: :agent_client_id, added_in: "0.185.0", added_on: "2026-11-22", remove_after: "0.195.0",
+               files: %w[lib/samagotchi/delivery.rb lib/samagotchi/session_manager/delivery.rb
+                         lib/samagotchi/session_access/remote.rb spec/session_access_remote_spec.rb
+                         spec/session_manager/delivery_spec.rb],
+               what: "an agent's client id (agent:<name>) sent as chi send's to a worker or chi web " \
+                     "from before agent: senders (Delivery::AGENT_FEATURE)")
+    ].freeze
 
     module_function
 
