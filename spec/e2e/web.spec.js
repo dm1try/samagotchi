@@ -2518,7 +2518,7 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     await expect(third.locator(".peer-text")).toHaveText("Phase C reads right.");
     await runLine.getByRole("button", { name: "1 report" }).click();
     await expect(thirdRow).toBeHidden();
-    await expect(page.locator("#history > .answer-fold.report.in-line")).toBeVisible();
+    await expect(page.locator("#history > .answer-fold.report-row.in-line")).toBeVisible();
     // A reload draws the line closed; a jump into the answer behind it (every
     // jump goes through history_reveal.js) opens its segment and the answer.
     await page.reload();

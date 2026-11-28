@@ -1371,8 +1371,9 @@ closed again.
 Delegate reports and peers' answers next to each other and to those notes are
 one line too, a segment per kind: "1 report · Claude: changes · 3 notes ⚠ 1"
 ("Claude ×2" for two of one peer's answers, "Claude answered" without a
-verdict). A tap on a segment shows that kind's rows under the line (the notes
-as they are), one segment at a time; a tap on a row opens its text. A report
+verdict). A tap on a segment shows that kind's rows under the line, one compact
+row each ("check-in  50 tool calls, no answer yet", "child ab12cd  The guard is in.  17 lines"), one segment at a
+time; a tap on a row opens its text. A report
 or a peer's answer alone keeps its own row, notes alone their notes row. What
 ends a line: your prompt, chi's answer, a card, a time divider. On a phone it
 stays one line, the notes segment cut short first. The line isn't remembered

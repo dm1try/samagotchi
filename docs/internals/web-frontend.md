@@ -90,7 +90,12 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   `segments`' words ("N reports", "<peer>: <verdict>", "<peer> answered" with no verdict, "<peer> ×N" for several, "N
   notes" with its "⚠ N"), in the mock-up's order (reports, peers, notes; the owner: order doesn't matter). One
   segment is open at a time (the line's `data-open`): its rows show under the line (`.in-line`, indented), each closed
-  or open as its bubble is; the notes show as they are. One line at every width: CSS shrinks the notes segment first,
+  or open as its bubble is. Under a line every row is the mock-up's compact panel row (`.answer-fold.compact`): a peer
+  answer's, a report's (`.report-row`: "child <id6>", its first line, its length; alone it is Build 1's `.report` row
+  again, `agent_rows.js drawAgentRow` with `inLine`) and one per note (`.note-row`: its name and text, `noteRowWords`;
+  a tap shows the note under it, never stored). A settle redraws an item's row only when its open state, its place in
+  a line or its text (the observer's) changed. The line is `role="group"` ("agent run"); a tap on a segment that hides
+  the focused row moves the focus to that segment. A segment is per peer by the name it shows (`peerName`). One line at every width: CSS shrinks the notes segment first,
   then the reports', then the peers' (`flex-shrink`); on a phone the line is 44px tall and a segment's tap area is.
 - A notes row that a report or a peer answer joins becomes the line (a button becomes a div): its open state goes to
   the notes segment, and its focus.

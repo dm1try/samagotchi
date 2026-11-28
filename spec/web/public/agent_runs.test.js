@@ -81,7 +81,7 @@ test("the page: a report folds by default, a short one too (a report row, the la
   const first = page();
   const merged = report(REPORT, { lineKey: "T1:input:4" });
   const short = report("session: x\nstatus: answered\n---\nDone.", { lineKey: "T1:input:9" });
-  first.history.append(merged, short);
+  first.history.append(merged, ANSWER(), short);
   await tick();
   const row = merged.previousElementSibling;
   assert.equal(first.history.querySelectorAll(".answer-fold").length, 2, "no length exception for a report");
@@ -210,7 +210,7 @@ test("a run of reports, peer answers and notes is one closed line: a segment per
   assert.deepEqual(segs(line).map((b) => b.getAttribute("aria-expanded")), ["false", "false", "false"]);
   assert.ok(line.classList.contains("warn"));
   assert.ok(shownKids(history).length === 2 && shownKids(history)[1] === line, "only the answer and the line show");
-  assert.equal(history.querySelector(".agent-row.in-line.report") !== null, true);
+  assert.equal(history.querySelector(".agent-row.in-line.report-row") !== null, true);
   history.remove();
 });
 
@@ -219,7 +219,7 @@ test("segments: reports first, each peer by its first answer ('×N' for several,
     report("x", { lineKey: "K1" }), peer({ serial: 3, name: "codex", label: "Codex", verdict: null, summary: "read it" }),
     report("y", { lineKey: "K2" })];
   assert.deepEqual(segments(items).map((s) => [s.key, s.label, s.warn, s.items.length]), [
-    ["report", "2 reports", 0, 2], ["peer:claude", "Claude ×2", 0, 2], ["peer:codex", "Codex answered", 0, 1], ["notes", "1 note", 1, 1]]);
+    ["report", "2 reports", 0, 2], ["peer:Claude", "Claude ×2", 0, 2], ["peer:Codex", "Codex answered", 0, 1], ["notes", "1 note", 1, 1]]);
   assert.deepEqual(segments([peer({ verdict: "OK", summary: "ok" })]).map((s) => s.label), ["Claude: ok"]);
 });
 
@@ -248,11 +248,22 @@ test("a tap on a segment shows that kind's rows under the line, one segment at a
   assert.equal(claudeSeg.getAttribute("aria-expanded"), "false");
   assert.equal(notesSeg.getAttribute("aria-expanded"), "true");
   assert.ok(rows.every((r) => r.classList.contains("quiet-hidden")) && first.classList.contains("quiet-hidden"), "one segment at a time");
-  assert.ok(notes.every((n) => !n.classList.contains("quiet-hidden")), "the notes as they are");
+  // The notes as the mock-up's compact rows, "a  1"; a tap on one shows the note under it.
+  const noteRows = notes.map((n) => n.previousElementSibling);
+  assert.ok(noteRows.every((r) => r.matches("button.answer-fold.compact.note-row.in-line.folded") && !r.classList.contains("quiet-hidden")));
+  assert.deepEqual(noteRows.map((r) => [...r.children].map((c) => c.textContent)), [["a", "", "1", ""], ["b", "", "2", ""]]);
+  assert.ok(notes.every((n) => n.classList.contains("quiet-hidden")), "the notes stay under their rows");
+  noteRows[0].click();
+  assert.ok(!notes[0].classList.contains("quiet-hidden") && notes[1].classList.contains("quiet-hidden"));
+  assert.equal(noteRows[0].getAttribute("aria-expanded"), "true");
   notesSeg.click();
   assert.ok(segs(line).every((b) => b.getAttribute("aria-expanded") === "false"), "a second tap closes it");
   reportSeg.click();
-  assert.ok(!merged.previousElementSibling.classList.contains("quiet-hidden") && merged.classList.contains("folded"));
+  // A report under a line: the compact panel row, its child, its first line, its length.
+  const reportRow = merged.previousElementSibling;
+  assert.ok(!reportRow.classList.contains("quiet-hidden") && merged.classList.contains("folded"));
+  assert.ok(reportRow.matches(".compact.report-row:not(.report)"));
+  assert.deepEqual([...reportRow.children].map((c) => c.textContent), ["delegate report", "", "Added the guard.", "1 line"]);
   history.remove();
   clearFolds();
 });
@@ -264,7 +275,7 @@ test("what makes a line: a report or a peer answer alone keeps its row; notes al
     history.append(ANSWER(), ...els);
     await tick();
     const out = [...history.children].map((el) => (el.matches(".agent-line") ? `line:${segWords(el).join("|")}`
-      : el.matches("button.quiet-notes") ? "notes-row" : el.matches(".agent-row") ? `row${el.classList.contains("in-line") ? ":in-line" : ""}${el.classList.contains("quiet-hidden") ? ":hidden" : ""}` : null)).filter(Boolean);
+      : el.matches("button.quiet-notes") ? "notes-row" : el.matches(".note-row") ? null : el.matches(".agent-row") ? `row${el.classList.contains("in-line") ? ":in-line" : ""}${el.classList.contains("quiet-hidden") ? ":hidden" : ""}` : null)).filter(Boolean);
     history.remove();
     return out;
   };
@@ -332,7 +343,7 @@ test("a jump into an item behind a closed line opens its segment and the item, n
   revealInHistory(answered.querySelector(".peer-text"));
   await tick();
   const line = lineOf(history);
-  assert.equal(line.querySelector('[data-seg="peer:claude"]').getAttribute("aria-expanded"), "true");
+  assert.equal(line.querySelector('[data-seg="peer:Claude"]').getAttribute("aria-expanded"), "true");
   assert.ok(!answered.classList.contains("folded") && !answered.classList.contains("quiet-hidden"));
   assert.equal(answered.previousElementSibling.getAttribute("aria-expanded"), "true", "the row follows");
   assert.deepEqual(readOpened("s1"), [], "a jump's open isn't saved");
@@ -363,7 +374,7 @@ test("no self-feeding with a line: a settle that changes nothing writes nothing,
   history.append(ANSWER(), ...fragment(LINE("a: 1", true)), report("x", { lineKey: "K1" }), peer(), ...fragment(LINE("b: 2")));
   await tick();
   for (const open of [false, true]) {
-    if (open) lineOf(history).querySelector('[data-seg="peer:claude"]').click();
+    if (open) lineOf(history).querySelector('[data-seg="peer:Claude"]').click();
     await tick();
     const seen = [];
     const watch = new MutationObserver((records) => seen.push(...records));
@@ -373,6 +384,67 @@ test("no self-feeding with a line: a settle that changes nothing writes nothing,
     watch.disconnect();
     assert.equal(seen.length, 0, open ? "open" : "closed");
   }
+  history.remove();
+});
+
+test("a report's row is the panel row in a line and Build 1's own row alone; the child's session names it", async () => {
+  clearFolds();
+  const { history } = page();
+  const text = "session: ab12cd34-0000\nstatus: answered\n---\nThe guard is in.\nmore";
+  const merged = report(text, { lineKey: "K1" });
+  history.append(ANSWER(), merged);
+  await tick();
+  const row = merged.previousElementSibling;
+  assert.ok(row.matches(".answer-fold.report:not(.compact)"));
+  history.append(...fragment(LINE("a: 1")));
+  await tick();
+  assert.ok(row.matches(".compact.report-row.in-line:not(.report)"));
+  assert.deepEqual([...row.children].map((c) => c.textContent), ["child ab12cd", "", "The guard is in.", "5 lines"]);
+  history.lastElementChild.remove();
+  history.lastElementChild.remove();
+  await tick();
+  assert.ok(row.matches(".answer-fold.report:not(.compact):not(.in-line)"), "alone again: Build 1's row");
+  history.remove();
+});
+
+test("one segment per peer by the name it shows: an older answer with no data-peer-name joins the same segment", async () => {
+  const older = peer({ serial: 2 });
+  older.removeAttribute("data-peer-name");
+  assert.deepEqual(segments([peer({ serial: 1, verdict: "OK", summary: "ok" }), older]).map((s) => s.label), ["Claude ×2"]);
+});
+
+test("the line is a labelled group; a tap on another segment moves the focus off a row it hides", async () => {
+  clearFolds();
+  const { history } = page();
+  history.append(ANSWER(), report("x", { lineKey: "K1" }), peer());
+  await tick();
+  const line = lineOf(history);
+  assert.equal(line.getAttribute("role"), "group");
+  assert.equal(line.getAttribute("aria-label"), "agent run");
+  const peerSeg = line.querySelector('[data-seg="peer:Claude"]');
+  peerSeg.click();
+  const row = history.querySelector(".answer-fold.peer");
+  row.focus();
+  const reportSeg = line.querySelector('[data-seg="report"]');
+  reportSeg.click();
+  assert.ok(document.activeElement === reportSeg, "the focus goes to the tapped segment");
+  history.remove();
+});
+
+test("a settle redraws no row whose item didn't change; a text change inside one redraws its row", async () => {
+  clearFolds();
+  const { history, runs } = page();
+  const merged = report("Added the guard.", { lineKey: "K1" });
+  history.append(ANSWER(), merged);
+  await tick();
+  const row = merged.previousElementSibling;
+  const label = row.querySelector(".answer-fold-label");
+  label.textContent = "stale";
+  runs.settle();
+  assert.equal(label.textContent, "stale", "an unchanged item's row isn't drawn again");
+  merged.querySelector(".origin-label").append(" (late)");
+  await tick();
+  assert.match(row.textContent, /delegate report \(late\)/);
   history.remove();
 });
 
