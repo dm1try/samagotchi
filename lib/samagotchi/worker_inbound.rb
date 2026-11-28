@@ -105,8 +105,13 @@ module Samagotchi
     # @param peer_receipts [PeerReceipts, nil] the worker's receipts
     # @param mail_cap [#call, nil] the most characters of a peer's text a
     #   wake turn's note holds (the tool output cap)
+    # @param cache_ttl [#call, nil] the host's prompt-cache TTL in seconds,
+    #   nil when its requests carry no breakpoints (Engine#remote_cache_ttl:
+    #   the cold hold)
+    # @param wall_clock [#call] the time now (the cold hold's)
     def initialize(session:, state_dir:, session_dir:, engine:, event_log:, turn_state:, context_absorber:, wakes:,
-                   awaiting_continue:, stopped:, queue_command:, peer_registry: nil, peer_receipts: nil, mail_cap: nil)
+                   awaiting_continue:, stopped:, queue_command:, peer_registry: nil, peer_receipts: nil, mail_cap: nil,
+                   cache_ttl: nil, wall_clock: -> { Time.now })
       @session = session
       @state_dir = state_dir
       @session_dir = session_dir
@@ -121,6 +126,8 @@ module Samagotchi
       @peer_registry = peer_registry
       @peer_receipts = peer_receipts
       @mail_cap = mail_cap
+      @cache_ttl = cache_ttl
+      @wall_clock = wall_clock
       @initial_prompt_taken = false
       @context_wake_waiting = false
       # The link this one continues, when its notes may still come here

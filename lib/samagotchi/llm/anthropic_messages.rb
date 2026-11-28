@@ -228,6 +228,17 @@ module Samagotchi
       # Whether +model+ gets the budget form (it refused adaptive thinking).
       def budget_form?(model) = @refusals.refused?(:thinking_form, model.to_s)
 
+      # Whether this client's chat requests for +model+ count as carrying a
+      # remote host's prompt-cache breakpoints, so its cache has a TTL
+      # (cache.ttl; the peer mail's cold hold): a Claude model on a remote
+      # host whose dialect sends them (#request_body's cache) and didn't
+      # refuse them. A local Messages server (no remote TTL) and a
+      # non-Claude model don't.
+      def cache_breakpoints?(model)
+        @remote && @purpose == "chat" && PromptCache.claude?(model) && @dialect.cache_breakpoints &&
+          !@refusals.refused?(:cache_control)
+      end
+
       # The host's models, every page: GET {base}/v1/models with
       # limit=1000 and after_id paging (has_more/last_id). Anthropic's shape
       # (max_input_tokens, max_tokens, capabilities) and the OpenAI shape a

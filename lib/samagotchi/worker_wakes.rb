@@ -48,6 +48,7 @@ module Samagotchi
       @budget_noticed = false
       @visitor_noticed = false
       @peer_noticed = false
+      @cold_noticed = false
       @handed = nil
     end
 
@@ -168,6 +169,7 @@ module Samagotchi
       return unless interactive
 
       @peer_noticed = false
+      @cold_noticed = false
       return if @peer_in_a_row.zero?
 
       @peer_in_a_row = 0
@@ -198,6 +200,16 @@ module Samagotchi
       return false if @peer_noticed
 
       @peer_noticed = true
+    end
+
+    # @return [Boolean] true the first time a peer's message is held for a
+    #   cold cache (WorkerInbound::MailPart, :cold) since the last
+    #   interactive input: the UIs hear it once. Apart from
+    #   #notice_peer_budget!, whose text is about turn counts.
+    def notice_peer_cold!
+      return false if @cold_noticed
+
+      @cold_noticed = true
     end
 
     # The idle loop's sleep: +poll+, or less while a wake (the block says

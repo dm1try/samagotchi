@@ -168,6 +168,11 @@ RSpec.describe Samagotchi::LLM::PromptCache do
       end
     end
 
+    it "says how long the cache lives in seconds: an hour for 1h, else 5 minutes (the cold hold's TTL)" do
+      with_env("SAMAGOTCHI_CACHE_TTL" => "1h") { expect(described_class.ttl_seconds).to eq(3600) }
+      with_env("SAMAGOTCHI_CACHE_TTL" => nil) { expect(described_class.ttl_seconds).to eq(300) }
+    end
+
     it "sends Anthropic's default (no ttl) for 5m, unset, or an unknown value, which warns once" do
       messages = deep_freeze([{ role: "user", content: "hi" }])
       [nil, "5m", " 5M "].each do |value|

@@ -266,6 +266,15 @@ RSpec.describe Samagotchi::WorkerWakes do
       expect(wakes.notice_peer_budget!).to be(true)
     end
 
+    it "notices a cold hold once, apart from the budget's notice, until interactive input" do
+      expect(wakes.notice_peer_budget!).to be(true)
+      expect([wakes.notice_peer_cold!, wakes.notice_peer_cold!]).to eq([true, false])
+      wakes.human_input!(interactive: false)
+      expect(wakes.notice_peer_cold!).to be(false)
+      wakes.human_input!(interactive: true)
+      expect(wakes.notice_peer_cold!).to be(true)
+    end
+
     it "starts from a saved peer count and tells each change of it, not chi send's reset" do
       saved = []
       restarted = described_class.new(grace: 0, max: -> { 10 }, peer_max: -> { 2 }, peer_in_a_row: 2,

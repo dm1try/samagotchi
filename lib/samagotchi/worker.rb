@@ -365,7 +365,7 @@ module Samagotchi
                                    awaiting_continue: -> { @turn_flow.awaiting_continue? },
                                    stopped: -> { stopped_on_disk? },
                                    peer_registry: @engine.peer_registry, peer_receipts: @peer_receipts,
-                                   mail_cap: -> { ToolOutputCut.max_chars(nil) },
+                                   mail_cap: -> { ToolOutputCut.max_chars(nil) }, cache_ttl: -> { @engine.remote_cache_ttl },
                                    queue_command: lambda { |line, client_id, after_file, enqueued_id, author: nil|
                                      @bridge.queue_command(line, client_id: client_id, after_file: after_file,
                                                                  enqueued_id: enqueued_id, author: author)
