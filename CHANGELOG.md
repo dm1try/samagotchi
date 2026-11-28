@@ -10,6 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- The thin-client docs' iOS Shortcut recipe is checked on an iPhone: a JSON request body, Pick's steps spelled out
+  and the accepted `request_id` key formats.
 - A participant's turn can no longer list the owner's sessions or reminders or read the session's attached context
   (`list_sessions`, `list_reminders`, `context_read`); every built-in tool is classified for a participant's turn, so
   a new one can't slip through unexamined.
