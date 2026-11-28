@@ -75,6 +75,10 @@ RSpec.describe "the recorded compatibility corpus" do
   # ContextCandidatesLog's context_candidates.jsonl): a later one must hold
   # them.
   let(:system_one_logs_after) { Gem::Version.new("0.192.0") }
+  # The last release whose corpus records no deferred judged ask beside the
+  # stated one (a judged line with stated: false, at a later owner_prompts):
+  # a later one must hold it.
+  let(:deferred_ask_after) { Gem::Version.new("0.192.0") }
 
   # chi web's show of +id+ draws every turn of its from a line
   # (Bridge::TurnDrawings.cover, then MessageDisplay's stamps).
@@ -331,15 +335,40 @@ RSpec.describe "the recorded compatibility corpus" do
       when "context_candidates.jsonl"
         log = Samagotchi::ContextCandidatesLog.log_for(sessions_dir)
         records = Samagotchi::ContextCandidatesLog.records_for(log, "compat-session")
-        expect(records.map { |line| line["kind"] }).to eq(%w[proposed judged carded])
+        # The deferred ask the corpus records now: a judged line that is not
+        # stated, at a higher owner_prompts, beside the stated one. Older
+        # corpora have none of these, so their assertion keeps the old shape.
+        deferred = records.find { |line| line["kind"] == "judged" && line["stated"] == false }
+        expect(Gem::Version.new(version)).to be <= deferred_ask_after if deferred.nil?
+        expect(records.map { |line| line["kind"] }).to eq(%w[proposed judged carded] + (deferred ? ["judged"] : []))
         expect(Samagotchi::ContextCandidatesLog.statuses(records)).to eq("claude-inbox" => "proposed")
         expect(Samagotchi::ContextCandidateChoice.carded?(log, "compat-session", "claude-inbox")).to be(true)
-        due = [1, 3, 4].map do |owner_prompts|
-          Samagotchi::ContextJudge.due?(records, "claude-inbox", owner_prompts: owner_prompts, reask_after_turns: 3)
+        # ContextJudge.due? reads the judged line twice: the first says not
+        # due when any judged line of this name is at or past the current
+        # owner_prompts (an older ask), the second asks again once
+        # reask_after_turns more prompts came after the stated line. With the
+        # deferred ask beside the stated one, no single re-ask window catches
+        # both reads — the first read only hides answers at or below the
+        # deferred ask, where the stated line's window decides nothing — so
+        # each read gets its own window and point.
+        if deferred
+          # First read: at 4, past the stated line's re-ask window (1 + 3),
+          # the deferred ask at 4 says not due.
+          expect(Samagotchi::ContextJudge.due?(records, "claude-inbox", owner_prompts: 4, reask_after_turns: 3)).to be(false)
+          # Second read: past the deferred ask, the stated line's count alone
+          # decides (at 5, 1 + 5 has not come).
+          expect(Samagotchi::ContextJudge.due?(records, "claude-inbox", owner_prompts: 5, reask_after_turns: 5)).to be(false)
+          # And at 7, past the deferred ask and the stated line's own window.
+          expect(Samagotchi::ContextJudge.due?(records, "claude-inbox", owner_prompts: 7, reask_after_turns: 3)).to be(true)
+        else
+          due = [1, 3, 4].map do |owner_prompts|
+            Samagotchi::ContextJudge.due?(records, "claude-inbox", owner_prompts: owner_prompts, reask_after_turns: 3)
+          end
+          expect(due).to eq([false, false, true])
         end
-        expect(due).to eq([false, false, true])
         # Last: the purge rewrites the copy.
-        expect(Samagotchi::ContextCandidatesLog.purge_sessions(["compat-session"], state_dir: sessions_dir)).to eq(3)
+        expect(Samagotchi::ContextCandidatesLog.purge_sessions(["compat-session"], state_dir: sessions_dir))
+          .to eq(deferred ? 4 : 3)
       when "delegates.json"
         cursor = Samagotchi::Tools::DelegateCursors.get("compat-session", "compat-child", state_dir: sessions_dir)
         expect(cursor).to have_attributes(reply_file: "output/compat-child.json", question_id: "compat-question")
