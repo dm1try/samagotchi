@@ -169,6 +169,9 @@ A corpus after 0.168.0 also records every registered cross-version session store
 (`SessionStores`): objective checks, tracks and proposal cards, delegates,
 pending cards, reminders and parent overrides. The starting marker is the
 documented stale-file exception.
+A corpus after 0.192.0 also holds System 1's record (`guardrails/judgments.jsonl`: a rule whose one deny keeps it from
+auto-allowing), its saved runs (`system_one/runs/`) and the context candidates' record (`context_candidates.jsonl`),
+written by `CompatMachineStores` with fixture values only: a machine path in them stops the bump.
 A corpus recorded after 0.165.0 also holds `wire/`: a worker's replies to `GET state`, `snapshot` (after a turn, and
 mid-turn with a prompt queued behind it) and `tail`, each `{route, status, body}`, and the session file it saved,
 plus `events.json`, the page's parsed `{type, data}` SSE replay from sequence 0, recorded from a real Engine and Bridge

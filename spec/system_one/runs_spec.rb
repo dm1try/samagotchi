@@ -45,4 +45,15 @@ RSpec.describe Samagotchi::SystemOne::Runs do
     described_class.new(store: store).record(id: "x/1", judgment: "x", questions: [question], host: nil, mode: "on")
     expect(store.lines["x"].first).to include("mode" => "on", "id" => "x/1").and(satisfy { |line| !line.key?("host") })
   end
+
+  it "stamps its lines with the clock it is given, which names the day file" do
+    Dir.mktmpdir("chi-runs-clock-") do |root|
+      store = Samagotchi::SystemOne::RunsStore.new(root)
+      runs = described_class.new(store: store, clock: -> { Time.utc(2026, 1, 2, 3, 4, 5) })
+      runs.record(id: "x/1", judgment: "x", questions: [question])
+      runs.acted("x/1", "asked")
+      expect(store.lines("x").map { |line| line["at"] }).to eq(["2026-01-02T03:04:05.000Z"] * 2)
+      expect(Dir.children(File.join(store.dir, "x")).sort).to eq(%w[2026-01-02.jsonl versions.jsonl])
+    end
+  end
 end

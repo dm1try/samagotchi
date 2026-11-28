@@ -119,8 +119,11 @@ module Samagotchi
       end
 
       # @param store [#append, #version, nil] nil: nothing is saved
-      def initialize(store: nil)
+      # @param clock [#call] the time a line is stamped with (its "at", which
+      #   names its day file)
+      def initialize(store: nil, clock: -> { Time.now })
         @store = store
+        @clock = clock
       end
 
       def on? = !@store.nil?
@@ -178,7 +181,7 @@ module Samagotchi
         false
       end
 
-      def now = Time.now.utc.iso8601(3)
+      def now = @clock.call.utc.iso8601(3)
     end
   end
 end

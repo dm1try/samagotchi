@@ -2,8 +2,11 @@
 
 module Samagotchi
   # The files that hold state for a session, including stores outside its
-  # sidecar directory. `corpus_dir` is relative to the compatibility corpus.
-  # A `file` ending in "/" is a folder of files (PeerMailbox's in/).
+  # sidecar directory. `corpus_dir` is relative to the compatibility corpus;
+  # STATE is its root, the state dir beside `sessions/`, where the stores
+  # that keep every session's lines sit (SystemOne::RunsStore's
+  # system_one/runs/, ContextCandidatesLog's file).
+  # A `file` ending in "/" is a folder of files (PeerMailbox's in/, the runs).
   # A Symbol in `continue` names the carry step; a String explains why it stays.
   module SessionStores
     Store = Data.define(:file, :owner, :removal, :cross_version, :continue, :corpus_dir, :corpus_exception) do
@@ -19,6 +22,7 @@ module Samagotchi
     SIDE_CAR = "sessions/compat-session"
     CONTEXT = "context/sessions/compat-session"
     MAILBOX = "mailbox/compat-session/claude"
+    STATE = "."
     # A continue leaves the mailbox with the previous link (the peer pairs
     # again with the next one, owner 2026-11-24); its :peers step only reads
     # it, for the one note.
@@ -38,10 +42,10 @@ module Samagotchi
                 continue: "a continue ends the previous link's participants", corpus_dir: SIDE_CAR),
       Store.new(file: "participant_prompts.json", owner: "ParticipantPrompts", removal: :session_files, cross_version: true,
                 continue: "a continue ends the previous link's participants", corpus_dir: SIDE_CAR),
-      Store.new(file: "judgments.jsonl", owner: "SystemOne::RunsStore", removal: :system_one_runs, cross_version: false,
-                continue: "saved judgments belong to the previous link", corpus_dir: nil),
+      Store.new(file: "runs/", owner: "SystemOne::RunsStore", removal: :system_one_runs, cross_version: true,
+                continue: "saved judgments belong to the previous link", corpus_dir: "system_one"),
       Store.new(file: "context_candidates.jsonl", owner: "ContextCandidatesLog", removal: :context_candidates_log,
-                cross_version: false, continue: "candidate records belong to the previous link", corpus_dir: nil),
+                cross_version: true, continue: "candidate records belong to the previous link", corpus_dir: STATE),
       Store.new(file: "bridge.json", owner: "WorkerSidecar", removal: :session_files, cross_version: true,
                 continue: "the bridge endpoint belongs to the old worker", corpus_dir: SIDE_CAR),
       Store.new(file: "cards.json", owner: "Bridge::CardStore", removal: :session_files, cross_version: true,
