@@ -434,14 +434,14 @@ test("the page: a switched stack hides the top's fold row too; a new Revise on t
 });
 
 test("the page: a superseded turn's notes row (quiet_notes.js) is no piece of the turn: never stack-hidden", async () => {
-  const { installQuietNotes } = await import("../../../lib/samagotchi/web/public/quiet_notes.js");
+  const { installAgentRuns } = await import("../../../lib/samagotchi/web/public/agent_runs.js");
   const { history } = page([["v1", "first", { card: "bubble hook-notice" }], ["v2", "second", { revises: "v1" }]]);
   const line = history.querySelector(".hook-notice");
   line.textContent = "skills: x";
   const note = document.createElement("div");
   note.className = "bubble note";
   line.after(note);
-  installQuietNotes({ historyEl: history });
+  installAgentRuns({ historyEl: history });
   await tick();
   const row = history.querySelector(":scope > .quiet-notes");
   assert.ok(row && row.nextElementSibling === line);

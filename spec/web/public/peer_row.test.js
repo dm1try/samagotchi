@@ -1,5 +1,5 @@
 // A peer's answer as a closed row (peer_row.js's words, answer_fold.js's
-// fourth kind): the summary without its verdict, the length of the peer's
+// fourth kind; agent_runs.js owns the row): the summary without its verdict, the length of the peer's
 // own text, closed by default, opened by hand kept per session, a jump
 // opens it, the arrival motion on the row.
 import "./dom_shim.js";
@@ -12,6 +12,7 @@ for (const k of ["MutationObserver", "localStorage"]) {
 
 const { peerRowWords, summaryWithoutVerdict } = await import("../../../lib/samagotchi/web/public/peer_row.js");
 const { FOLD_PREFIX, answerKey, installAnswerFold, readOpened } = await import("../../../lib/samagotchi/web/public/answer_fold.js");
+const { installAgentRuns } = await import("../../../lib/samagotchi/web/public/agent_runs.js");
 const { revealInHistory } = await import("../../../lib/samagotchi/web/public/history_reveal.js");
 const { elementOf, noteBubbleTemplate } = await import("../../../lib/samagotchi/web/public/turn_html.js");
 
@@ -60,6 +61,7 @@ function page({ session = "s1" } = {}) {
   const history = document.createElement("div");
   document.body.append(history);
   installAnswerFold({ historyEl: history, sessionId: () => session, projectRoot: () => "/p", motion: () => false });
+  installAgentRuns({ historyEl: history, sessionId: () => session, projectRoot: () => "/p", motion: () => false });
   return { history };
 }
 

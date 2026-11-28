@@ -214,7 +214,7 @@ test("turnAnswerEl: a card placed before a turn's answer goes before its fold ro
 
 // ---- Delegate reports (folded by default) ----
 
-const { answerKey, readOpened, reportLabel, writeOpened } = await import("../../../lib/samagotchi/web/public/answer_fold.js");
+const { answerKey, readOpened, writeOpened } = await import("../../../lib/samagotchi/web/public/answer_fold.js");
 const { elementOf, userBubbleTemplate } = await import("../../../lib/samagotchi/web/public/turn_html.js");
 
 const REPORT = `session: 6f2ec1d6-41b0-4c50-8fd8-83a43e56d0d9\nstatus: answered\n---\n## Rebase result\n${lines(40)}`;
@@ -227,18 +227,19 @@ function report(text = REPORT, { lineKey = null, turnId = null } = {}) {
   }));
 }
 
-test("reportLabel: the origin label and the first heading or line after the session/status/--- header", () => {
-  assert.equal(reportLabel(REPORT, "delegate report"), "delegate report · Rebase result");
-  assert.equal(reportLabel("session: x\nstatus: question\nThe child asks: which branch?", "delegate report"),
-               "delegate report · The child asks: which branch?");
-  assert.equal(reportLabel("session: x\nstatus: answered\n---\n", ""), "");
+test("answerKey: an answer's is its own turn id", () => {
+  assert.equal(answerKey(bubble("x", { turn: "T2" })), "T2");
 });
 
-test("answerKey: a merged report's line key, a wake turn's report its turn id and :prompt; an answer's stays its own", () => {
-  assert.equal(answerKey(report(REPORT, { lineKey: "T1:input:4" })), "T1:input:4");
-  assert.equal(answerKey(report(REPORT, { turnId: "T2" })), "T2:prompt");
-  assert.equal(answerKey(report(REPORT)), null);
-  assert.equal(answerKey(bubble("x", { turn: "T2" })), "T2");
+test("the page: a report or a peer answer gets no row here (agent_runs.js owns them)", async () => {
+  clearFolds();
+  const { history } = page();
+  const merged = report(REPORT, { lineKey: "T1:input:4" });
+  history.append(merged);
+  await tick();
+  assert.equal(history.querySelectorAll(".answer-fold").length, 0);
+  assert.ok(!merged.classList.contains("folded"));
+  history.remove();
 });
 
 test("writeOpened / readOpened: kept beside the folded answers; an entry before `open` reads as none; one with only `open` is kept", () => {
@@ -252,41 +253,6 @@ test("writeOpened / readOpened: kept beside the folded answers; an entry before 
   assert.deepEqual(JSON.parse(localStorage.getItem(`${FOLD_PREFIX}s1`)), { root: "/p", turns: [], open: ["T1:prompt"] });
   writeOpened("s1", "T1:prompt", false);
   assert.equal(localStorage.getItem(`${FOLD_PREFIX}s1`), null);
-  clearFolds();
-});
-
-test("the page: a report folds by default, a short one too (a report row, the label); a click unfolds it, kept in `open`, a reload keeps it open", async () => {
-  clearFolds();
-  const first = page();
-  const merged = report(REPORT, { lineKey: "T1:input:4" });
-  const short = report("session: x\nstatus: answered\n---\nDone.", { lineKey: "T1:input:9" });
-  first.history.append(merged, short);
-  await tick();
-  const row = merged.previousElementSibling;
-  assert.equal(first.history.querySelectorAll(".answer-fold").length, 2, "no length exception for a report");
-  assert.ok(merged.classList.contains("folded"));
-  assert.ok(short.classList.contains("folded"));
-  assert.equal(short.previousElementSibling.textContent, "delegate report · Done.\u00a0· 4 lines");
-  assert.ok(row.matches(".answer-fold.report.steered.folded"));
-  assert.equal(row.title, "Show the report");
-  assert.equal(row.textContent, "delegate report · Rebase result · 44 lines");
-  row.click();
-  assert.ok(!merged.classList.contains("folded"));
-  assert.equal(row.title, "Fold the report");
-  assert.equal(row.textContent, "44 lines");
-  assert.deepEqual(readOpened("s1"), ["T1:input:4"]);
-  assert.deepEqual(readFolded("s1"), []);
-  first.history.remove();
-
-  const again = page();
-  const reloaded = report(REPORT, { lineKey: "T1:input:4" });
-  const wake = report(REPORT, { turnId: "T2" });
-  again.history.append(reloaded, wake);
-  await tick();
-  assert.ok(!reloaded.classList.contains("folded"));
-  assert.ok(wake.classList.contains("folded"));
-  assert.ok(!wake.previousElementSibling.classList.contains("steered"));
-  again.history.remove();
   clearFolds();
 });
 
@@ -354,26 +320,4 @@ test("the page: a live prompt gets its row when its turn starts (its key); a sou
   assert.ok(live.previousElementSibling.matches(".answer-fold.prompt"));
   assert.equal(history.querySelectorAll(".answer-fold").length, 1);
   history.remove();
-});
-
-test("the page: something placed before a report that opens its turn goes above its row; a jump into a folded report unfolds it", async () => {
-  clearFolds();
-  const { history } = page();
-  const wake = report(REPORT, { turnId: "T2" });
-  history.append(wake);
-  await tick();
-  const row = wake.previousElementSibling;
-  const card = document.createElement("div");
-  card.className = "bubble plugin-card";
-  history.insertBefore(card, wake);
-  await tick();
-  assert.ok(card.nextElementSibling === row && row.nextElementSibling === wake);
-  const line = wake.querySelector(".user-message");
-  revealInHistory(line);
-  await tick();
-  assert.ok(!wake.classList.contains("folded"));
-  assert.equal(row.getAttribute("aria-expanded"), "true");
-  assert.deepEqual(readOpened("s1"), [], "a jump's unfold isn't saved");
-  history.remove();
-  clearFolds();
 });
