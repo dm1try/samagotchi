@@ -211,6 +211,20 @@ each Ruby one naming it in a comment (`compat shim <id>`). `spec/compat_spec.rb`
 fails once `Samagotchi::VERSION` passes a shim's `remove_after`, naming it:
 remove the shim, or move its date with the owner's OK. A new shim gets a row
 when compatibility code is needed for a previous release.
+Every `compat shim <id>` comment in `lib/`, `script/`, `bin/` and `spec/` (Ruby files and scripts; a comment wrapped
+onto its next `#` line counts) must name a `SHIMS` row: `spec/compat_spec.rb` lists the unregistered ids with their
+files.
+
+A release that changes a file format holds both directions, or it doesn't merge: N reads what N-1 writes (a reader
+kept as a `Compat::SHIMS` row, at least 14 days), and N-1 reads what N writes (an additive shape only, or a new file
+name). There is no unshimmed format change. No spec checks the second direction (an N-1 worker reading the new shape
+N's chi web or CLI wrote); review does.
+
+`spec/worker_link_contract_spec.rb` pins what an older client drives a newer worker on, per `WorkerLink::PROTOCOL`: a
+checked-in list of the sidecar keys a real Bridge writes (with their JSON type), its `Bridge::ROUTES` and its
+`Bridge::FEATURES`. It is removal-only: extras pass, and a missing or retyped entry fails naming it. That is a protocol
+bump with the owner's OK, never a deleted entry (docs/releasing.md, "Bumping WorkerLink::PROTOCOL"). It runs on every
+PR, from constants and a Bridge started in process, with no corpus.
 
 ## Levels
 

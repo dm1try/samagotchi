@@ -165,6 +165,20 @@ If the run fails before `gem push`, fix it on main, delete the tag
 version that reached rubygems.org can never be pushed again: fix forward with
 the next patch version.
 
+## Bumping WorkerLink::PROTOCOL
+
+`WorkerLink::PROTOCOL` (the `protocol` in a worker's `bridge.json`) is what an older chi web, terminal or schedule
+tick refuses a newer worker on (`Skew`: 502 `worker_newer`, "Lost the session's worker", a skipped session), so a bump
+makes every un-restarted older reader refuse every worker of the release. An additive link change (a new sidecar key,
+Bridge route or `Bridge::FEATURES` name) is no bump: clients check a feature name, not a version. Bump only when an
+older client would do damage driving a newer worker: a sidecar key, route or feature name removed, renamed or given a
+new meaning, or the secret rule changed. Every bump needs the owner's OK and a CHANGELOG line ("older chi web and
+terminals refuse workers of this release until restarted"). A worker on an older protocol is never refused (a restart
+is suggested, never gated). `spec/worker_link_contract_spec.rb` holds each protocol's list (sidecar keys with their
+JSON type, routes, features): it fails when an entry of the current protocol's list is missing. The fix is a bump with
+a new list under the new number, the old list kept as history; removing the entry is not. The policy's one place in
+code is the `PROTOCOL` comment in `lib/samagotchi/worker_link.rb`.
+
 ## One-time setup
 
 Done once, before the first release, in one sitting (the pending publisher

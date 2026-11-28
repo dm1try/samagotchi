@@ -57,5 +57,32 @@ RSpec.describe Samagotchi::Compat do
         end
       end
     end
+
+    # The ids a text's "compat shim <id>" comments name, a comment wrapped
+    # onto its next "#" line included. compat.rb's own doc line ("<id>")
+    # names none.
+    def shim_ids_in(text)
+      text.scan(/\bcompat\s+(?:#\s*)?shim\s+(?:#\s*)?([a-z_][a-z0-9_]*)/).flatten.uniq
+    end
+
+    it "finds a shim id in a comment, wrapped or not, and none in the doc line" do
+      words = %w[compat shim]
+      text = "# #{words.join(" ")} one: why\n# today's row (#{words[0]}\n  # #{words[1]} two).\n" \
+             "# (\"#{words.join(" ")} <id>\").\n"
+
+      expect(shim_ids_in(text)).to eq(%w[one two])
+    end
+
+    it "registers every shim a comment in lib/, script/, bin/ or spec/ names (Ruby files and scripts)" do
+      sources = Dir.glob(File.join(root, "{lib,script,bin,spec}", "**", "*"))
+                   .select { |path| File.file?(path) && [".rb", ""].include?(File.extname(path)) }
+      named = sources.each_with_object({}) do |path, found|
+        shim_ids_in(File.read(path)).each { |id| (found[id] ||= []) << path.delete_prefix("#{root}/") }
+      end
+      registered = described_class::SHIMS.map { |shim| shim.id.to_s }
+      unregistered = named.reject { |id, _| registered.include?(id) }.map { |id, files| "#{id} (#{files.join(", ")})" }
+
+      expect(unregistered).to be_empty, "add a Compat::SHIMS row for: #{unregistered.join("; ")}"
+    end
   end
 end
