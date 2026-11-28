@@ -66,6 +66,9 @@ test("an answer without a summary: the note's first line that says something, el
   const el = elementOf(peerNoteTemplate(noSummary));
   // revise_stack.js promptLabel labels a version by .note-text's first line.
   assert.equal(el.querySelector(".note-text").textContent, "Updated: claude-outbox (latest Claude reply).");
+  // Marked a fallback: the fold row (answer_fold.js) reads the peer's text instead.
+  assert.equal(el.querySelector(".note-text").dataset.fallback, "1");
+  assert.equal(elementOf(peerNoteTemplate(wakeNote())).querySelector(".note-text").dataset.fallback, undefined);
   assert.equal(peerSummaryText(wakeNote({ peer: peer({ summary: "  " }), content: "  \n" })), "(no summary)");
   assert.equal(peerSummaryText(wakeNote()), "phase A: VERDICT CHANGES, 2 issues");
 });

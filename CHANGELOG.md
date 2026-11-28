@@ -15,6 +15,8 @@ and commands may change between minor versions. How releases are made:
 - A participant's turn can no longer list the owner's sessions or reminders or read the session's attached context
   (`list_sessions`, `list_reminders`, `context_read`); every built-in tool is classified for a participant's turn, so
   a new one can't slip through unexamined.
+- chi web: a peer's answer starts closed, one row with the peer, its verdict, its summary and its length (a tap opens
+  it), and every delegate report starts closed, a short one too.
 
 ### Fixed
 

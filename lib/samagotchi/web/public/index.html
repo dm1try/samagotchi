@@ -114,6 +114,21 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,var(--s
 .answer-fold-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-size:13px}
 .answer-fold-label:empty{display:none}
 .answer-fold-size{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;transition:color .12s ease}
+/* A peer's answer's row (answer_fold.js PEERS, closed by default): "<name> <verdict> <summary> N lines" in a plain panel
+   box, no chevron; the verdict in the text colour whatever it says; on a phone the summary truncates, the length stays.
+   Open, the same line is the box's top edge and the peer's bubble its rest. */
+.answer-fold.peer{gap:8px;padding:9px 12px;font-weight:400;color:var(--text);border-left-width:1px;border-left-color:var(--border);border-radius:10px}
+.answer-fold.peer::before{content:none}
+.answer-fold-name{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text-bright)}
+.answer-fold-verdict{flex:none;white-space:nowrap;font-weight:600}
+.answer-fold-summary{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-3)}
+.answer-fold.peer .answer-fold-size{font-size:12px;color:var(--text-faint)}
+.answer-fold.peer>:empty{display:none}
+/* Under its row (answer_fold.js .under-row) the bubble is the peer's text and its foot: the row says who, the verdict
+   and the summary; the head stays only for the ↑ to the send. */
+.bubble.note.peer-answer.under-row>.note-text,.bubble.note.peer-answer.under-row>.peer-head>:not(.peer-up-slot){display:none}
+.bubble.note.peer-answer.under-row>.peer-head:not(:has(.peer-up)){display:none}
+.answer-fold.peer:not(.folded)+.bubble.note.peer-answer{border-color:var(--border);border-top:0;border-top-left-radius:0;border-top-right-radius:0;padding-top:8px}
 /* Revise stacks (revise_stack.js): a superseded version folds to its stub; the Revise row under a final answer
    (zero height: its button sits on the bubble's bottom edge, clear of the copy button, shown on hover) and a stack
    top's version chip. */

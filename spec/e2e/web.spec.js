@@ -1,6 +1,7 @@
 // Happy paths of the web UI against a scripted fake model (support/scripts).
 // Assertions are on page state only; every wait is on the DOM, no sleeps.
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { test, expect } from "./support/fixtures.js";
 import { PROMPT_LINE_PX } from "../../lib/samagotchi/web/public/composer_size.js";
@@ -2390,39 +2391,82 @@ test("a finished task's wake opens a turn: after a reload an earlier card keeps 
 });
 
 // A peer through its mailbox (claude-peer, docs/peers.md): paired by chi
-// web's route, a waking message and a held follow-up, the bubble with its text,
-// the chip's list saying what chi did with it
+// web's route, a send to it (its inbox socket is this test's), a waking
+// answer and a held follow-up, the answer a closed row (name, verdict,
+// summary, length) that a tap opens and a reload keeps opened, the send's
+// pill jumping to it open, the chip's list saying what chi did with it
 // ("held · off"), then Unpair from the chip: one tap and a confirm, the
 // chip goes. One scene for the mechanism; the variants are unit tests.
-test("a peer's message through the mailbox: paired by the route, its bubble, the chip's list says held, Unpair", async ({ page, script, chi, configExtra }) => {
+test("a peer's message through the mailbox: paired by the route, its closed row, the pill's jump, the chip's list says held, Unpair", async ({ page, script, chi, configExtra }) => {
   chiCli(chi, ["bundle", "install", "claude-peer"]);
+  // The paired Claude's inbox: a socket that takes chi's send.
+  const socket = `/tmp/e2e-peer-${process.pid}.sock`;
+  fs.rmSync(socket, { force: true });
+  const inbox = net.createServer((conn) => conn.resume());
+  await new Promise((resolve) => inbox.listen(socket, resolve));
   try {
     configExtra("peer:\n  turns: 1\n");
-    script("plain");
+    script("peer_send");
     await send(page, "Say pong");
     await turnEnded(page, 1);
     const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/s\//, ""));
     const pair = await page.request.post(new URL(`/api/sessions/${id}/peers/claude/pair`, page.url()).href,
-                                         { data: { address: "/tmp/e2e-peer.sock", from: "e2e" } });
+                                         { data: { address: socket, from: "e2e" } });
     expect(pair.status()).toBe(200);
     await page.reload();
     const chip = page.locator('.ctx-chip.peer[data-name="peer:claude"]');
     await expect(chip).toHaveText("Claude · paired");
+    await send(page, "E2E_PEER_SEND phase A");
+    await turnEnded(page, 2);
 
     const text = "1. **The route** misses a 404.\n2. `item_id` isn't checked.";
     const line = chiCli(chi, ["peer", "say", "claude", id, "--wake", "--summary", "validate phase A: VERDICT CHANGES, 2 issues",
                               "-m", text, "--wait", "8"]);
-    expect(line.trim()).toBe("#1 received · woke chi");
+    // Woke chi: the receipt the --wait polls first (PeerReceipts) says how far
+    // its wake turn got by then (woke, read, ended): a race with the turn.
+    expect(line.trim()).toMatch(/^#1 received · (woke chi|chi is reading it|chi read it \(completed\))$/);
     const bubble = page.locator("#history .bubble.note.peer-answer");
     await expect(bubble).toHaveCount(1);
     await expect(bubble.locator(".note-text")).toHaveText("validate phase A: VERDICT CHANGES, 2 issues");
     await expect(bubble.locator(".peer-text strong")).toHaveText("The route");
-    // The message woke chi: its turn (the second) ends before the reload
+    // The message woke chi: its turn (the third) ends before the reload
     // check, or a reload could draw it ended while the live page still ran it.
+    // Closed live (its arrival) and after the reload (the shape leaves the
+    // fold out as view state, so each side checks it here).
     await expectSameAfterReload(page, async (p) => {
-      await ended(2)(p);
+      await ended(3)(p);
       await expect(p.locator("#history .bubble.note.peer-answer")).toHaveCount(1);
+      await expect(p.locator("#history .answer-fold.peer")).toHaveAttribute("aria-expanded", "false");
+      await expect(p.locator("#history .bubble.note.peer-answer")).toBeHidden();
     });
+    // Agent-to-agent text starts closed: one row, the summary without its
+    // verdict mark, the length of Claude's own text.
+    const row = page.locator("#history .answer-fold.peer");
+    const parts = () => row.locator(":scope > span").allTextContents();
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+    await expect(bubble).toBeHidden();
+    expect(await parts()).toEqual(["Claude", "changes", "validate phase A: 2 issues", "2 lines"]);
+    // The send's pill jumps down to the answer, open (not kept: a reload
+    // draws it closed again).
+    const pill = page.locator('#history .peer-slot [data-peer-jump="answer"]');
+    await expect(pill).toHaveCount(1);
+    await pill.evaluate((el) => el.click());
+    await expect(bubble).toBeVisible();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await page.reload();
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+    await expect(bubble).toBeHidden();
+    // A tap opens it: Claude's text under the row, which says who, the
+    // verdict and the summary (the bubble's own head and summary give way);
+    // a reload keeps it opened by hand.
+    await row.click();
+    await expect(bubble).toBeVisible();
+    await expect(bubble.locator(".peer-text strong")).toBeVisible();
+    await expect(bubble.locator(".peer-who")).toBeHidden();
+    await expect(bubble.locator(".note-text")).toBeHidden();
+    await page.reload();
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    await expect(bubble).toBeVisible();
     const held = chiCli(chi, ["peer", "say", "claude", id, "--wake", "--summary", "validate phase B",
                               "-m", "The follow-up", "--wait", "8"]);
     expect(held.trim()).toBe("#2 received · held: 1 peer turn in a row (peer.turns) · waits for the user's next message");
@@ -2430,7 +2474,8 @@ test("a peer's message through the mailbox: paired by the route, its bubble, the
     await chip.click();
     const pop = page.locator("#contextPopover");
     await expect(pop.locator(".pp-x-state").nth(0)).toHaveText("answered · held · peer turns");
-    await expect(pop.locator(".pp-x-state").nth(1)).toHaveText("changes · completed");
+    // The send #1 answered: its answer's age, then what chi did with it.
+    await expect(pop.locator(".pp-x-state").nth(1)).toHaveText(/^changes · \S+ · completed$/);
     await expect(pop.locator(".pp-x-what").nth(0)).toHaveText("#2 · validate phase B");
     page.once("dialog", (dialog) => dialog.accept());
     await pop.locator('[data-act="unpair"]').click();
@@ -2442,6 +2487,8 @@ test("a peer's message through the mailbox: paired by the route, its bubble, the
       expect.objectContaining({ serial: 1 }), expect.objectContaining({ serial: 2 })
     ]));
   } finally {
+    inbox.close();
+    fs.rmSync(socket, { force: true });
     chiCli(chi, ["bundle", "uninstall", "claude-peer"]);
   }
 });

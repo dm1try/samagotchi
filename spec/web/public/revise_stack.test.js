@@ -142,6 +142,19 @@ test("the page: a superseded turn a report opened folds with its report's fold r
   history.remove();
 });
 
+test("historyTurns: a peer answer's fold row heads its wake turn, no element of the turn before", () => {
+  const { history } = page([["t1", "a"], ["w1", "b", { wake: true }], ["t2", "c"]]);
+  const note = history.querySelector(".bubble.note");
+  note.classList.add("peer-answer");
+  const row = document.createElement("button");
+  row.className = "answer-fold peer folded";
+  history.insertBefore(row, note);
+  const turns = historyTurns(history);
+  assert.deepEqual(turns.map((t) => [t.id, t.els.length]), [["t1", 3], ["w1", 3], ["t2", 3]]);
+  assert.equal(turns[1].head, row);
+  history.remove();
+});
+
 test("the page: superseded turns fold to one stub each, in place; the top answer gets the version chip", async () => {
   clearFolds();
   const { history } = page([

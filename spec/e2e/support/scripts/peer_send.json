@@ -1,0 +1,12 @@
+{
+  "delay": 0.03,
+  "branches": [
+    {"when_last": "E2E_PEER_SEND", "iterations": [
+      {"text": "Sending phase A to Claude.", "tools": [{"name": "claude_send", "arguments": {"kind": "validate", "title": "phase A", "text": "Check the route and its params."}}]},
+      {"text": "Sent; Claude answers later."}
+    ]}
+  ],
+  "iterations": [
+    {"thinking": "A short answer will do, nothing to run.", "text": "PONG from the fake model. It streams word by word. Then the turn ends."}
+  ]
+}
