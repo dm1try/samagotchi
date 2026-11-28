@@ -2398,6 +2398,8 @@ test("a finished task's wake opens a turn: after a reload an earlier card keeps 
 // ("held · off"), then Unpair from the chip: one tap and a confirm, the
 // chip goes. One scene for the mechanism; the variants are unit tests.
 test("a peer's message through the mailbox: paired by the route, its closed row, the pill's jump, the chip's list says held, Unpair", async ({ page, script, chi, configExtra }) => {
+  // A delegate's report (a child's 5 s hold) on top of the peer rounds.
+  test.setTimeout(60_000);
   chiCli(chi, ["bundle", "install", "claude-peer"]);
   // The paired Claude's inbox: a socket that takes chi's send.
   const socket = `/tmp/e2e-peer-${process.pid}.sock`;
@@ -2477,6 +2479,56 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     // The send #1 answered: its answer's age, then what chi did with it.
     await expect(pop.locator(".pp-x-state").nth(1)).toHaveText(/^changes · \S+ · completed$/);
     await expect(pop.locator(".pp-x-what").nth(0)).toHaveText("#2 · validate phase B");
+    await page.keyboard.press("Escape");
+
+    // A run of agent-to-agent text is one line (agent_runs.js): a peer answer
+    // that doesn't wake, a note and a delegate report that wakes a turn, after
+    // the delegating turn's answer: "1 report · Claude: ok · 1 note", closed,
+    // live and after a reload; chi's answer to the report stays open under it.
+    await send(page, "E2E_DELEGATE: split it");
+    await turnEnded(page, 4);
+    chiCli(chi, ["peer", "say", "claude", id, "--nowake", "--summary", "phase C: VERDICT OK", "-m", "Phase C reads right."]);
+    chiCli(chi, ["note", "--source", "e2e-inbox", "-m", "an inbox note", id]);
+    // (The held #2 and its notice are a line of their own: "Claude answered ·
+    // 1 note".) Checked live and after a reload by hand, not by the history's
+    // shape: the held notice and #2 swap places on a reload, and a woken
+    // report's text drops its "---" (both as before this line).
+    const runLine = page.locator("#history > .quiet-notes.agent-line").last();
+    for (const when of ["live", "reloaded"]) {
+      if (when === "reloaded") await page.reload();
+      await ended(5)(page);
+      await expect(page.locator("#history .bubble.output").last(), when).toHaveText("Noted the report.");
+      await expect(runLine.locator(".qn-seg"), when).toHaveText(["1 report", "Claude: ok", "1 note"]);
+      await expect(runLine.locator(".qn-seg[aria-expanded=true]"), when).toHaveCount(0);
+      await expect(page.locator("#history > .quiet-notes.agent-line"), when).toHaveCount(2);
+    }
+    const report = page.locator('#history > .bubble.user[data-source="delegate_report"]');
+    const third = page.locator("#history > .bubble.note.peer-answer").last();
+    await expect(report).toBeHidden();
+    await expect(third).toBeHidden();
+    await expect(page.locator("#history > .bubble.note:not(.peer-answer)").last()).toBeHidden();
+    // A tap on Claude's segment shows its row (closed) under the line; a tap
+    // on the row opens its text; the report's segment shows the report's row
+    // instead, one segment at a time.
+    await runLine.getByRole("button", { name: "Claude: ok" }).click();
+    const thirdRow = page.locator("#history > .answer-fold.peer.in-line").last();
+    await expect(thirdRow).toBeVisible();
+    await expect(thirdRow).toHaveAttribute("aria-expanded", "false");
+    await thirdRow.click();
+    await expect(third.locator(".peer-text")).toHaveText("Phase C reads right.");
+    await runLine.getByRole("button", { name: "1 report" }).click();
+    await expect(thirdRow).toBeHidden();
+    await expect(page.locator("#history > .answer-fold.report.in-line")).toBeVisible();
+    // A reload draws the line closed; a jump into the answer behind it (every
+    // jump goes through history_reveal.js) opens its segment and the answer.
+    await page.reload();
+    await expect(runLine.locator(".qn-seg[aria-expanded=true]")).toHaveCount(0);
+    await expect(third).toBeHidden();
+    await third.evaluate(async (el) => (await import("/assets/history_reveal.js")).revealInHistory(el));
+    await expect(runLine.getByRole("button", { name: "Claude: ok" })).toHaveAttribute("aria-expanded", "true");
+    await expect(third).toBeVisible();
+
+    await chip.click();
     page.once("dialog", (dialog) => dialog.accept());
     await pop.locator('[data-act="unpair"]').click();
     await expect(chip).toHaveCount(0);
