@@ -12,6 +12,7 @@ require "samagotchi/terminal_ui/local_link"
 require "samagotchi/web/app"
 require "samagotchi/worker_link"
 require_relative "../../script/release/compat_wire"
+require_relative "../support/compat_corpus"
 
 # What another chi version's worker answered its clients (the corpus's
 # wire/: GET state, snapshot and tail after a turn, a snapshot mid-turn with
@@ -56,15 +57,6 @@ RSpec.describe "the recorded wire samples" do
 
   def idle_routes = CompatWire::IDLE_ROUTES.invert
   def running_routes = CompatWire::RUNNING_ROUTES.invert
-
-  # The newest corpus before the current version (as readers_spec picks it).
-  def corpus_version
-    versions = Dir.children(compat_root).select { |name| File.directory?(File.join(compat_root, name)) && Gem::Version.correct?(name) }
-    current = Gem::Version.new(Samagotchi::VERSION)
-    previous = versions.select { |version| Gem::Version.new(version) < current }
-    candidates = previous.empty? ? versions.select { |version| Gem::Version.new(version) <= current } : previous
-    candidates.max_by { |version| Gem::Version.new(version) }
-  end
 
   def event_corpus_version
     current = Gem::Version.new(Samagotchi::VERSION)
@@ -212,18 +204,19 @@ RSpec.describe "the recorded wire samples" do
     Dir.mktmpdir("chi-compat-wire-").tap { |tmp| FileUtils.cp_r(File.join(source, "."), tmp) }
   end
 
-  it "reads the newest previous release's wire samples with today's clients" do
-    version = corpus_version
-    source = File.join(compat_root, version, "wire")
-    unless File.directory?(source)
-      expect(Gem::Version.new(version)).to be <= wire_after, "#{version}'s corpus has no wire/"
-      skip "#{version}'s corpus is from before wire samples (#{wire_after} and before)"
-    end
+  CompatCorpus.versions_to_check(__dir__).each do |version|
+    it "reads the #{version} wire samples with today's clients" do
+      source = File.join(compat_root, version, "wire")
+      unless File.directory?(source)
+        expect(Gem::Version.new(version)).to be <= wire_after, "#{version}'s corpus has no wire/"
+        skip "#{version}'s corpus is from before wire samples (#{wire_after} and before)"
+      end
 
-    dir = copy(source)
-    expect_wire_read(dir, version)
-  ensure
-    FileUtils.rm_rf(dir) if dir
+      dir = copy(source)
+      expect_wire_read(dir, version)
+    ensure
+      FileUtils.rm_rf(dir) if dir
+    end
   end
 
   it "reads the wire samples the recorder records now (the next release's)" do
