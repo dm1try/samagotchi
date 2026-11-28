@@ -912,7 +912,7 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   send pill's ↓, a claim link) opens it through `history_reveal.js`, not saved. An answer that arrives while a turn
   runs sits in the stage, open (`stage_place.js`), and gets its row at the hand-off; the arrival motion
   (`ts-arrive`) plays on the row, never on the hidden bubble. `revise_stack.js historyTurns` takes the row as its
-  note's head. `quiet_notes.js` still passes over peer answers.
+  note's head, and `cards_place.js afterTurnEnd` walks over it as over the notes. `quiet_notes.js` still passes over peer answers.
 - `peer_text.js` (pure): `peerBlock(content)` cuts the text out between the first `[PEER MESSAGE from …]` line and the
   last `[END PEER MESSAGE]` line and undoes the `PeerNote.block` mark on forged frame lines
   (`PEER_FORGED_OPENINGS` and `PEER_FORGED_LINES`, the Ruby `PeerNote::FORGED_OPENINGS` and `FORGED_LINES`, and the same line breaks and leads
