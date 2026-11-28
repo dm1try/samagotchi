@@ -64,11 +64,6 @@
   "annotation": "Confirm with Claude",
   "command": "/claude validate"
 }
-=== init
-{
-  "init": "Telling Claude the session moved",
-  "quiet": true
-}
 === peer
 {
   "peer": "claude"
