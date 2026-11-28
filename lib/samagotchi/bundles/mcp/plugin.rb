@@ -55,15 +55,8 @@
 # server's config: command/env/cwd or url/headers and digest, and why a
 # config is refused), tools.rb (the tools/list cache and the tool index) and
 # content.rb (a tools/call answer's text and images).
-require "digest"
-require "json"
 require "samagotchi/token_usage"
 require "samagotchi/tools/tool_index"
-require "samagotchi/tool_declarations"
-require "time"
-require "shellwords"
-require "tmpdir"
-require "uri"
 
 class Plugin
   PROTOCOL_VERSION = "2025-06-18"
