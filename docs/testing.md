@@ -184,6 +184,20 @@ show. `spec/compat/wire_readers_spec.rb` serves the recorded replies to today's 
 with events); `UPDATE_COMPAT_WIRE=1` rewrites them. `release:bump` runs that spec to refresh the fixtures; commit
 `spec/shared/compat_wire/*.json` with the release. `spec/release/compat_wire_spec.rb` checks the recorder (what
 `normalise` pins, and the two-recordings guard).
+A corpus recorded after 0.192.0 also holds `wire/remote/`: what chi web answers `chi --remote` (`SessionAccess::Remote`),
+one `{method, path, query, request, status, reply}` file per call (`/api/info`, resolve and its 400 `ambiguous_id`
+and `head=1`, the brief show and its 404, summaries, wait prepare, wait and the 409 `busy`, `delete_plan`, peers,
+a delete's 409 `tasks_running`), recorded by `script/release/compat_remote.rb` (`CompatRemote`: a real `Web::App`
+in LAN mode over a fixed state folder `CompatRemote.with_state` writes, no worker; a worker start raises).
+`spec/compat/remote_readers_spec.rb` checks both directions: today's `Remote` driven through the same calls
+(`CompatRemote.drive`) on an older chi web's replies, served by request (method, path, sorted query and body; an
+unrecorded one is the older chi web's 404), every value asserted so a parser's fallback fails; and each recorded
+request sent to today's `Web::App`, which must answer the same status and keep every key path of the old reply with
+its JSON type. Both skip while the newest previous corpus has none (0.192.0 and before); a third example runs both on a
+recording made now. No golden fixture: a new answer field changes nothing. The JSON-type check sees only what the fixed state fills
+in: a value that is null or an empty array there (`delete_plan`'s delegates and tasks lists, a show's or a summary
+row's null fields) is not type-checked, so a field read from such a place needs a state that fills it. `CompatRemote`'s ids, times and state
+are what both sides read, so change them only with a new release's corpus in mind.
 A second example reads a corpus the writer records now, so a writer change that
 today's readers can't read goes red before the release. `rake
 release:bump[X.Y.Z]` writes `spec/compat/X.Y.Z/` using the current writers
