@@ -2422,17 +2422,22 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     const text = "1. **The route** misses a 404.\n2. `item_id` isn't checked.";
     const line = chiCli(chi, ["peer", "say", "claude", id, "--wake", "--summary", "validate phase A: VERDICT CHANGES, 2 issues",
                               "-m", text, "--wait", "8"]);
-    // Woke chi; the --wait may already see its turn end (a short wake turn).
-    expect(line.trim()).toMatch(/^#1 received · (woke chi|chi read it \(completed\))$/);
+    // Woke chi: the receipt the --wait polls first (PeerReceipts) says how far
+    // its wake turn got by then (woke, read, ended): a race with the turn.
+    expect(line.trim()).toMatch(/^#1 received · (woke chi|chi is reading it|chi read it \(completed\))$/);
     const bubble = page.locator("#history .bubble.note.peer-answer");
     await expect(bubble).toHaveCount(1);
     await expect(bubble.locator(".note-text")).toHaveText("validate phase A: VERDICT CHANGES, 2 issues");
     await expect(bubble.locator(".peer-text strong")).toHaveText("The route");
     // The message woke chi: its turn (the third) ends before the reload
     // check, or a reload could draw it ended while the live page still ran it.
+    // Closed live (its arrival) and after the reload (the shape leaves the
+    // fold out as view state, so each side checks it here).
     await expectSameAfterReload(page, async (p) => {
       await ended(3)(p);
       await expect(p.locator("#history .bubble.note.peer-answer")).toHaveCount(1);
+      await expect(p.locator("#history .answer-fold.peer")).toHaveAttribute("aria-expanded", "false");
+      await expect(p.locator("#history .bubble.note.peer-answer")).toBeHidden();
     });
     // Agent-to-agent text starts closed: one row, the summary without its
     // verdict mark, the length of Claude's own text.
