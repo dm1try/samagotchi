@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- coordinator 0.10.0: the coordinator attaches what can change an epic's scope (another team's PR, a pipeline, a
+  planning page) as context, a PR by its URL and the rest through a small script of its own, instead of polling it;
+  each script source asks you first.
+
 ### Changed
 
 - The thin-client docs' iOS Shortcut recipe is checked on an iPhone: a JSON request body, Pick's steps spelled out

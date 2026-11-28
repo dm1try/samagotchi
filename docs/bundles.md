@@ -1033,6 +1033,19 @@ replies wouldn't come back by themselves there.
 - **Resume.** A new coordinator session (or one asked "where were we?")
   reads the open handoff, checks it against git and the session list (git
   wins; mismatches are reported) and goes on from the first open step.
+- **Watching what can change the scope** (0.10.0). When the plan or you name
+  something outside the branches that can change mid-epic (another team's
+  PR, an issue, a pipeline, a planning page), the skill has the coordinator
+  attach it as [context](context.md) instead of polling it with reminders or
+  schedules: a PR as `chi context add <PR URL>` (the github-pr bundle), the
+  rest through a script of its own in `~/.local/share/chi-watch/<epic-slug>/`
+  (stable text, a summary in its own words, a wake only for a change that
+  can move the scope) added with `chi context add NAME --cmd …`. Each `--cmd`
+  source asks you first (`chi-context-cmd`), every time; a refusal is left
+  as it is. On a change it tells you what it means for the plan and proposes
+  the next step without starting it. The names go into the handoff
+  ("Watching: …"). A source is fetched only while the session's worker is
+  up: nothing is watched once it has exited or been stopped.
 - **`/coordinate <goal>`** sends this session a turn asking the model to
   follow the skill for the goal (when the session can't take a message, as
   in a `--non-interactive` one-shot, it shows the text to send yourself). Asking "do this in parallel" works too: the index line leads
