@@ -59,7 +59,7 @@ which posts `…/peers/NAME/say` with its `wait`: chi web waits, and its read ti
 2. Under a shared hold of the session's transition lock (`SessionTransition.shared`, `Local#moved_on`), the
    continued check again, then the delivery (step 3): a continue holding the lock (from after its recap through
    `PeerContinue`'s carry) refuses the say `:continued` naming its new link (`SessionChain::Successor.of` with
-   `in_flight: true`; the line `this session is being continued as <id>: say it there in a moment`, `in_flight`
+   `in_flight: true`; the line `this session is being continued as <id>: say it again in a moment`, `in_flight`
    on the wire), or `:busy` (`SessionTransition::Busy`'s words) when the holder names none. So a say never lands
    in a mailbox the carry already read (N1). The feature probe before and the receipt wait after stay outside the
    hold; the delivery's worker start (`resume_session`, a spawn) is inside it.

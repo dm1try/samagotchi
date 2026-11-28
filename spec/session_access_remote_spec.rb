@@ -955,7 +955,7 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
     it "reads an in-flight continued say and pair, and a busy one" do
       access, = scripted([409, { status: "continued", next_id: "n-1", in_flight: true }])
       expect(access.peer_say("s-1", "claude", text: "hi", summary: nil, wake: true, re: nil).line("claude"))
-        .to eq("this session is being continued as n-1: say it there in a moment")
+        .to eq("this session is being continued as n-1: say it again in a moment")
       access, = scripted([409, { status: "busy", detail: "this session is busy with another change; try again in a moment" }])
       expect(access.peer_say("s-1", "claude", text: "hi", summary: nil, wake: true, re: nil).status).to eq(:busy)
 
@@ -964,6 +964,24 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
         .to have_attributes(status: :continued, next_id: "n-1", in_flight: true)
       access, = scripted([409, { status: "busy", detail: "…" }])
       expect(access.peer_pair("s-1", "claude", address: nil, from: nil).status).to eq(:busy)
+    end
+
+    it "reads the chain's live link a continued pair, unpair and say went to; an older chi web names none" do
+      head = "7b2d41aa-0000-4000-8000-000000000000"
+      access, = scripted([200, { status: "paired", forwarded_to: head,
+                                 link: { peer: "claude", address: "a", paired_at: "2026-11-24T10:00:00Z", from: nil } }])
+      expect(access.peer_pair("s-1", "claude", address: "a", from: nil).forwarded_to).to eq(head)
+      access, = scripted([200, { unpaired: true, forwarded_to: head }])
+      expect(access.peer_unpair("s-1", "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: true, forwarded_to: head))
+      access, = scripted([200, { status: "received", serial: 3, forwarded_to: head }])
+      expect(access.peer_say("s-1", "claude", text: "hi", summary: nil, wake: false, re: nil).line("claude"))
+        .to eq("#3 received · no answer from chi yet · session continued as 7b2d41aa: answer there")
+
+      access, = scripted([200, { status: "received", serial: 3, forwarded_to: "not an id" }])
+      expect(access.peer_say("s-1", "claude", text: "hi", summary: nil, wake: false, re: nil).line("claude"))
+        .to eq("#3 received · no answer from chi yet")
+      access, = scripted([200, { unpaired: true }])
+      expect(access.peer_unpair("s-1", "claude").forwarded_to).to be_nil
     end
 
     it "pairs, refuses an old worker, unpairs and lists" do
@@ -975,7 +993,7 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       expect(access.peer_pair("s-1", "claude", address: nil, from: nil).status).to eq(:old_worker)
 
       access, calls = scripted([200, { unpaired: true }])
-      expect(access.peer_unpair("s-1", "claude")).to be(true)
+      expect(access.peer_unpair("s-1", "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: true))
       expect(calls.last.first(2)).to eq([:delete, "/api/sessions/s-1/peers/claude"])
 
       access, = scripted([200, { exchanges: [], peers: [{ name: "claude", label: "Claude", messages: [{ serial: 1, wake: true }] }] }])
@@ -991,7 +1009,7 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       said = remote.peer_say(session.id, "claude", text: "hi", summary: nil, wake: true, re: nil, wait: 0)
       expect(said.line("claude")).to eq("#1 received · no answer from chi yet")
       expect(remote.peer_list(session.id).first.messages.map(&:serial)).to eq([1])
-      expect(remote.peer_unpair(session.id, "claude")).to be(true)
+      expect(remote.peer_unpair(session.id, "claude").unpaired).to be(true)
     end
 
     it "says an older chi web has no chi peer" do

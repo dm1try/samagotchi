@@ -795,14 +795,31 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(text).to include("chi peer ls #{previous.id}")
     end
 
-    it "refuses a say to the previous link, naming the new one" do
+    it "takes a say to the previous link into the new one, whose line names it" do
       mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
       link = continue(previous.id)
 
       said = Samagotchi::SessionAccess::Local.new(state_dir: tmpdir)
+                                             .peer_say(previous.id, "claude", text: "late", summary: nil, wake: false, re: "s-ab12cd")
+      expect(said).to have_attributes(status: :received, serial: 1, forwarded_to: link.id)
+      expect(said.line("claude")).to end_with(" · session continued as #{link.id[0, 8]}: answer there")
+      expect(mailbox.message(link.id, "claude", 1, state_dir: tmpdir)).to have_attributes(text: "late", re: "s-ab12cd")
+      expect(mailbox.serials(previous.id, "claude", state_dir: tmpdir)).to eq([])
+    end
+
+    # A chain an older chi continued (0.192.0: the pairing stayed behind,
+    # none copied): the say is refused as it was then, naming the live link.
+    it "refuses a say to the previous link when the new one has no pairing, naming the new one" do
+      mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
+      Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+      older = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: tmpdir, continues: previous.id)
+                                 .tap { |s| s.save(state_dir: tmpdir) }
+
+      said = Samagotchi::SessionAccess::Local.new(state_dir: tmpdir)
                                              .peer_say(previous.id, "claude", text: "late", summary: nil, wake: true, re: nil)
-      expect(said).to have_attributes(status: :continued, next_id: link.id)
-      expect(said.line("claude")).to eq("this session was continued as #{link.id}: say it there")
+      expect(said).to have_attributes(status: :continued, next_id: older.id, in_flight: false)
+      expect(said.line("claude")).to eq("this session was continued as #{older.id}: say it there")
+      expect([previous.id, older.id].map { |id| mailbox.serials(id, "claude", state_dir: tmpdir) }).to eq([[], []])
     end
 
     it "does not give the peer-messages note back when the new worker fails to spawn" do

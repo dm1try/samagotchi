@@ -84,10 +84,15 @@ module Samagotchi
       # From +id+ forward over archived links: +id+ when it is not archived,
       # else the first link after it that is not, or the chain's end (over a
       # pruned anchor's gap too). Only an archived +id+ makes the listing.
-      def first_live(id)
-        return id unless archived?(id)
+      def first_live(id) = to_first_live(id).last
 
-        walk(id, forward: true) { |link| !archived?(link) }.last
+      # The links #first_live walks from +id+, +id+ first, the one it
+      # reaches last (a peer unpair ends the pairing on each).
+      # @return [Array<String>]
+      def to_first_live(id)
+        return [id] unless archived?(id)
+
+        walk(id, forward: true) { |link| !archived?(link) }
       end
 
       # The link after a pruned anchor's gap: the head of a schedule anchored

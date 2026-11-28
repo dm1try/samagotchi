@@ -566,19 +566,87 @@ module Samagotchi
       end
 
       # --- peers (PeerMailbox: the peer's side; PeerReceipts: the worker's)
+      #
+      # The pairing follows the chain (a continue copies it, PeerContinue):
+      # a pair, unpair, list or say of a continued id runs on its chain's
+      # live link (#peer_head) whole, every step keyed on that link, and
+      # names it (+forwarded_to+).
 
-      # Pairs +peer+ with session +id+ (link.json). Refused, nothing
-      # written, when the session was continued or a live worker of it
-      # doesn't take the peer mail (a pairing to it would look done and
-      # not work). The pairing is written under a shared hold of the
-      # session's transition lock, checked again there (#moved_on): a
-      # continue holding it refuses the pair, naming its new link.
+      # Pairs +peer+ with session +id+ (link.json), or with its chain's live
+      # link when +id+ was continued. Refused, nothing written, when the
+      # session is being continued or a live worker of it doesn't take the
+      # peer mail (a pairing to it would look done and not work). The
+      # pairing is written under a shared hold of the session's transition
+      # lock, checked again there (#moved_on): a continue holding it refuses
+      # the pair, naming its new link.
       # @return [PeerPaired]
       # @raise [PeerMailbox::Invalid] a bad name
       # @raise [Session::NotFound] no such session
       def peer_pair(id, peer, address:, from:)
         PeerMailbox.check_name!(peer)
         raise Session::NotFound, id unless Session.exist?(id, **dir)
+
+        head = peer_head(id)
+        paired = pair_on(head, peer, address: address, from: from)
+        head == id ? paired : paired.with(forwarded_to: head)
+      end
+
+      # Ends the pairing (link.json) of +id+ and, when it was continued, of
+      # every link after it to its chain's live link (the one chi sends
+      # from; a link between keeps a copy that deleting the live link would
+      # bring back with the link it un-archives); the messages stay.
+      # Transition hold: none (a removal; refusing it would only make the
+      # owner retry).
+      # @return [PeerUnpaired]
+      def peer_unpair(id, peer)
+        path = Session.exist?(id, **dir) ? SessionChain::Links.new(state_dir: state_dir!).to_first_live(id) : [id]
+        ended = path.map { |link| PeerMailbox.unpair(link, peer, state_dir: state_dir!) }
+        PeerUnpaired.new(unpaired: ended.any?, forwarded_to: (path.last unless path.last == id))
+      end
+
+      # The peers of +id+, or of its chain's live link when it was continued.
+      # @return [Array<PeerRoster::Peer>]
+      def peer_list(id) = PeerRoster.build(Session.exist?(id, **dir) ? peer_head(id) : id, state_dir: state_dir!)
+
+      # A message from +peer+ into session +id+, as a delivery
+      # (SessionInbox.deliver :peer), run on +id+'s chain's live link when
+      # +id+ was continued (#peer_head; the line names it). Refused before
+      # anything is written for a gone session, a continued one whose live
+      # link isn't paired (an older chi's continue: it names that link), no
+      # pairing, a live worker without the peer mail, UNTAKEN_MAX unread;
+      # else, under a shared hold of the link's transition lock (checked
+      # again there, #moved_on: a continue holding it refuses the say, naming
+      # its new link, so no message lands in a mailbox its carry already
+      # read; the pairing read again there too, as the continue copies it),
+      # written inside the delivery's block (a session being deleted refuses
+      # first), which asks for a worker by the message's own +wake+ alone (no
+      # context.wake, no window). Then what chi did, at once when it can't
+      # answer yet, else the receipt within +wait+ seconds (a look every
+      # PeerSay::POLL_SECONDS).
+      # @return [PeerSay]
+      # @raise [PeerMailbox::Invalid] a bad name, an empty or oversized text
+      def peer_say(id, peer, text:, summary:, wake:, re:, wait: 0, sleeper: ->(seconds) { sleep(seconds) },
+                   clock: -> { monotonic })
+        PeerMailbox.check_name!(peer)
+        PeerMailbox.checked_text(text)
+        return PeerSay.new(status: :gone) unless Session.exist?(id, **dir)
+
+        head = peer_head(id)
+        said = say_on(head, id, peer, text: text, summary: summary, wake: wake, re: re, wait: wait, sleeper: sleeper,
+                                      clock: clock)
+        head == id || !said.received? ? said : said.with(forwarded_to: head)
+      end
+
+      private
+
+      # The link a peer command of +id+ runs on: +id+, or, when it is
+      # archived, its chain's first live link from it (SessionChain::Links
+      # #first_live, SessionInbox::Head's walk; the chain's end when every
+      # link after it is archived). Only an archived id lists the sessions.
+      def peer_head(id) = SessionChain::Links.new(state_dir: state_dir!).first_live(id)
+
+      # #peer_pair on the link +id+ (#peer_head's).
+      def pair_on(id, peer, address:, from:)
         if (successor = continued_as(id))
           return PeerPaired.new(status: :continued, next_id: successor.id, in_flight: successor.in_flight?)
         end
@@ -603,37 +671,17 @@ module Samagotchi
         end
       end
 
-      # Ends the pairing (link.json); the messages stay. Transition hold: none
-      # (a removal; the new link's pairing is the peer's, Plugin::Peer#tell_moved).
-      # @return [Boolean] whether there was one
-      def peer_unpair(id, peer) = PeerMailbox.unpair(id, peer, state_dir: state_dir!)
-
-      # @return [Array<PeerRoster::Peer>]
-      def peer_list(id) = PeerRoster.build(id, state_dir: state_dir!)
-
-      # A message from +peer+ into session +id+, as a delivery
-      # (SessionInbox.deliver :peer): refused before anything is written
-      # for a gone session, a continued one, no pairing, a live worker
-      # without the peer mail, UNTAKEN_MAX unread; else, under a shared hold
-      # of the session's transition lock (checked again there, #moved_on: a
-      # continue holding it refuses the say, naming its new link, so no
-      # message lands in a mailbox its carry already read), written inside
-      # the delivery's block (a session being deleted refuses first), which
-      # asks for a worker by the message's own +wake+ alone (no
-      # context.wake, no window). Then what chi did, at once when it can't
-      # answer yet, else the receipt within +wait+ seconds (a look every
-      # PeerSay::POLL_SECONDS).
-      # @return [PeerSay]
-      # @raise [PeerMailbox::Invalid] a bad name, an empty or oversized text
-      def peer_say(id, peer, text:, summary:, wake:, re:, wait: 0, sleeper: ->(seconds) { sleep(seconds) },
-                   clock: -> { monotonic })
-        PeerMailbox.check_name!(peer)
-        PeerMailbox.checked_text(text)
-        return PeerSay.new(status: :gone) unless Session.exist?(id, **dir)
+      # #peer_say on the link +id+ (#peer_head's for +asked+). A live link
+      # with no pairing of a continued +asked+ (an older chi continued it,
+      # copying none) is refused as a continued link, naming it: the peer's
+      # skill pairs again there.
+      def say_on(id, asked, peer, text:, summary:, wake:, re:, wait:, sleeper:, clock:)
         if (successor = continued_as(id))
           return PeerSay.new(status: :continued, next_id: successor.id, in_flight: successor.in_flight?)
         end
-        return PeerSay.new(status: :not_paired) unless PeerMailbox.link(id, peer, state_dir: state_dir!)
+
+        unpaired = id == asked ? PeerSay.new(status: :not_paired) : PeerSay.new(status: :continued, next_id: id)
+        return unpaired if id == asked && !PeerMailbox.link(id, peer, state_dir: state_dir!)
         return PeerSay.new(status: :old_worker) if old_peer_worker?(id)
 
         message = nil
@@ -645,6 +693,7 @@ module Samagotchi
             when SessionChain::Successor
               return PeerSay.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
             end
+            return unpaired unless PeerMailbox.link(id, peer, state_dir: state_dir!)
 
             SessionInbox.deliver(:peer, id, state_dir: state_dir!) do
               message = PeerMailbox.post(id, peer, text: text, summary: summary, wake: wake, re: re, state_dir: state_dir!,
@@ -661,14 +710,26 @@ module Samagotchi
           start_failed = true
           nil
         end
-        return PeerSay.new(status: delivered.wake == :deleting ? :deleting : :gone) if delivered&.refused?
+        return refused_say(id, delivered.wake) if delivered&.refused?
 
         at_once = start_failed ? :start_failed : peer_at_once(id, delivered.wake)
         receipt = at_once ? nil : peer_receipt_within(id, peer, message.serial, wait, sleeper, clock)
         peer_said(id, peer, message.serial, at_once, receipt)
       end
 
-      private
+      # A say the delivery refused, nothing written: a transition's hold
+      # (Hold.under: a continue naming its new link, else busy), a delete,
+      # or the session gone.
+      def refused_say(id, why)
+        case why
+        when :deleting then PeerSay.new(status: :deleting)
+        when :busy then PeerSay.new(status: :busy)
+        when :continued
+          successor = SessionChain::Successor.of(id, state_dir: state_dir!, in_flight: true)
+          successor ? PeerSay.new(status: :continued, next_id: successor.id, in_flight: successor.in_flight?) : PeerSay.new(status: :busy)
+        else PeerSay.new(status: :gone)
+        end
+      end
 
       # Whether +id+'s live worker doesn't take the peer mail (its Bridge
       # features: a read-only look). No live worker: nil (the next one does).

@@ -20,8 +20,10 @@ chi peer pair claude <session id> --address <where chi sends> --from "<who paire
 - Pairing again only replaces the address (a Claude Code restart gives it a new socket).
 - `chi peer unpair claude <id>` ends the pairing. Its messages stay, and chi still reads those it hasn't. The
   peer chip's **Unpair** does the same.
-- `chi peer pair` refuses a session whose live worker is older than the mailbox ("restart the session"), and a
-  session that was continued (it names the new id).
+- `chi peer pair` refuses a session whose live worker is older than the mailbox ("restart the session"). Pairing a
+  session that was continued pairs its chain's live link and names it (`3f2a9c1e  paired with Claude (session
+  1a2b3c4d continued as 3f2a9c1e)`); `unpair` of one ends the old link's pairing and the live link's, and `ls` lists
+  the live link's peers, naming it.
 
 Which agents are peers is the bundles' to say (`chi.peer NAME` in plugin code), never a file's. A message from
 a name no loaded bundle declared is refused with "no bundle in that session declares peer NAME".
@@ -29,10 +31,12 @@ a name no loaded bundle declared is refused with "no bundle in that session decl
 ## Saying something: `chi peer say`
 
 ```sh
-chi peer say claude <id> --wake --re s-ab12cd --summary "validate step 2: VERDICT CHANGES, 2 issues" --wait 8 <<'EOF'
-<the full answer>
-EOF
+chi peer say claude <id> --wake --re s-ab12cd --summary "validate step 2: VERDICT CHANGES, 2 issues" --wait 8 < answer.md
 ```
+
+The skills write the answer to a file first (`$TMPDIR/chi-peer/answer-<ref>.md`) and say it from there, so a say
+refused with "try again in a moment" is run again as it is, without writing the answer twice. They never run it
+again after a `#N received` line or a failure with no line: nothing stops a second write of the same message.
 
 - `--wake` or `--nowake` is required: `--wake` asks chi to run a turn for it (a validate's answer, a question's,
   a message chi should act on now); `--nowake` leaves it as a note for chi's next turn.
@@ -51,13 +55,15 @@ It prints one line, which the skills tell the agent to quote to its user:
 | nothing within the wait | `#12 received · no answer from chi yet` |
 | refused | `refused: no bundle in that session declares peer claude` (exit 1) |
 
-Other messages of the same peer held and unread follow: `· also held: #10, #11 (paused)`. A held message is not
+Other messages of the same peer held and unread follow: `· also held: #10, #11 (paused)`. A say to a session that was
+continued goes to its chain's live link (below), and its line ends `· session continued as 3f2a9c1e: answer there`. A held message is not
 lost: it is a note, and the user's next message lets chi read it. The skills say not to send it again, and not to
 `chi send` past it.
 
-A say is refused, with nothing written, for: no such session; a session being deleted; a continued one (`this
-session was continued as <id>: say it there`); one being continued right now (`this session is being continued as
-<id>: say it there in a moment`: its new link is not saved yet); one busy with another change (`this session is busy
+A say is refused, with nothing written, for: no such session; a session being deleted; a continued one whose live
+link isn't paired (a chain an older chi continued: `this session was continued as <id>: say it there`, naming that
+link); one being continued right now (`this session is being continued as
+<id>: say it again in a moment`: its new link is not saved yet); one busy with another change (`this session is busy
 with another change; try again in a moment`); not paired (`not paired: run the pair script`); an older worker
 (`restart the session`); 200 messages chi hasn't read yet.
 
@@ -95,19 +101,26 @@ run it. `peer.turns: 0` means a peer's message never wakes chi. `context.wake` i
   (`serial`, `offset`, `limit`), which pages it.
 - 200 messages chi hasn't read: further says are refused until it reads them.
 - The mailbox keeps every message chi hasn't taken, and the newest 50 it has.
-- A continued message is cut at 4 KiB in the new link; run `chi peer ls <previous id>` to read the rest.
-- A `chi peer say` sent at the very moment of a continue may stay with the previous session; run
-  `chi peer ls <previous id>` to read it there.
+- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox (its page's
+  peer chip lists it; `chi peer ls` of that id lists the live link's).
+- A `chi peer say` at the moment of a continue is refused (`being continued as <id>: say it again in a moment`, or
+  busy), nothing written, rather than landing in a mailbox the carry already read (the say holds the session's
+  transition lock shared); the peer runs it again.
 
 ## Continuing a session
 
-A continue leaves the pairing and the mailbox with the previous link:
+The pairing follows the chain, and the peer does nothing:
 
-- the new link's `/claude` init task posts the peer a `moved` message with the new id, and the peer pairs again
-  with it, the way it paired before (its skill knows how);
-- a say to the old id is refused, naming the new id;
-- the messages the previous link hadn't read (never taken, or held or noted and not yet read by a turn) reach the
-  new link as **one** note, each text in its peer block.
+- a continue copies each pairing to the new link as it is (the address, who paired, when), so chi's next send goes
+  to the same Claude or Codex session, with the new id in its header;
+- a say, pair, unpair or `ls` to the old id runs on the chain's live link, and the say's line says so
+  (`session continued as <id8>: answer there`); a pairing the continue couldn't copy (a chain an older chi
+  continued) is refused as before, naming the live link, and the skill pairs again there;
+- the messages stay with the previous link, and those it hadn't read (never taken, or held or noted and not yet
+  read by a turn) reach the new link as **one** note, each text in its peer block.
+
+An answer chi asked for that reaches a new link before its first turn waits as a note, held `before a turn`, as it
+does for any link with no turn yet (a Continue with no prompt): the user's first message lets chi read it.
 
 ## Codex's sandbox
 

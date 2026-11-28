@@ -144,7 +144,7 @@ RSpec.describe Samagotchi::Web::App, "peers" do
       expect(body).to include("status" => "paired", "link" => include("peer" => "claude", "address" => "/tmp/s", "from" => "ssh"))
     end
 
-    it "refuses an old worker (409) and a continued session with the next id" do
+    it "refuses an old worker (409); a continued session's pair goes to the chain's live link, named" do
       allow(Samagotchi::WorkerLink).to receive(:live_features).and_return(["restart"])
       expect(call("#{base}/claude/pair", method: "POST", body: {})).to match([409, include("status" => "old_worker")])
 
@@ -152,8 +152,10 @@ RSpec.describe Samagotchi::Web::App, "peers" do
       Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
       successor = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: tmpdir,
                                                   continues: session.id).tap { |s| s.save(state_dir: state_dir) }
-      expect(call("#{base}/claude/pair", method: "POST", body: {}))
-        .to match([409, include("status" => "continued", "next_id" => successor.id)])
+      expect(call("#{base}/claude/pair", method: "POST", body: { address: "/tmp/s" }))
+        .to match([200, include("status" => "paired", "forwarded_to" => successor.id)])
+      expect(Samagotchi::PeerMailbox.link(successor.id, "claude", state_dir: state_dir).address).to eq("/tmp/s")
+      expect(Samagotchi::PeerMailbox.link(session.id, "claude", state_dir: state_dir)).to be_nil
     end
 
     it "answers 404 for no session" do
