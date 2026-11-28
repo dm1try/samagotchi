@@ -8,6 +8,7 @@ require "tmpdir"
 require "yaml"
 require_relative "../../lib/samagotchi/memory_bundle/shas"
 require_relative "compat_wire"
+require_relative "compat_remote"
 require_relative "compat_prompt"
 
 # The logic behind the Rakefile's `bundles:` and `release:` tasks, kept out of
@@ -198,23 +199,25 @@ module ReleaseTools
   end
   private_class_method :write_compat_corpus!
 
-  # What a worker answers its clients (CompatWire: /state, /snapshot idle
-  # and mid-turn, /tail, and the session file it saved) in +staged+/wire/,
-  # recorded twice: the two must be equal, so a field CompatWire.normalise
-  # doesn't pin (a time, a random id) fails here, named by its JSON path.
+  # A worker's answers to its clients (CompatWire: state, snapshot, tail, its
+  # session file) and chi web's to chi --remote (CompatRemote: remote/) in
+  # +staged+/wire/, recorded twice: a field left unpinned (a time, a random
+  # id) differs, named by its JSON path and the pin to add.
   # @return [Array<String>] the files
   def write_compat_wire!(staged, version)
+    files = CompatWire::FILES + CompatRemote::FILES
     Dir.mktmpdir("chi-compat-wire-check-") do |tmp|
       recordings = %w[first second].map do |name|
-        File.join(tmp, name).tap { |dir| CompatWire.record!(dir, version: version) }
+        File.join(tmp, name).tap { |dir| [CompatWire, CompatRemote].each { |recorder| recorder.record!(dir, version: version) } }
       end
-      CompatWire::FILES.each do |name|
+      files.each do |name|
         path = CompatWire.first_difference(*recordings.map { |dir| JSON.parse(File.read(File.join(dir, name))) })
-        raise Error, "compat wire: two recordings of wire/#{name} differ at #{path}: pin it in CompatWire.normalise" if path
+        fix = name.start_with?("#{CompatRemote::DIR}/") ? "CompatRemote.pin" : "CompatWire.normalise"
+        raise Error, "compat wire: two recordings of wire/#{name} differ at #{path}: pin it in #{fix}" if path
       end
       FileUtils.cp_r(recordings.first, File.join(staged, "wire"))
     end
-    CompatWire::FILES.map { |name| File.join(staged, "wire", name) }
+    files.map { |name| File.join(staged, "wire", name) }
   end
   private_class_method :write_compat_wire!
 

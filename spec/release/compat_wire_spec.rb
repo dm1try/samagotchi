@@ -86,7 +86,8 @@ RSpec.describe CompatWire do
     it "writes the recording into wire/ when two recordings agree" do
       paths = ReleaseTools.send(:write_compat_wire!, tmp, "1.2.3")
 
-      expect(paths).to eq(described_class::FILES.map { |name| File.join(tmp, "wire", name) })
+      expect(paths).to eq((described_class::FILES + CompatRemote::FILES).map { |name| File.join(tmp, "wire", name) })
+      expect(read(File.join(tmp, "wire"), "remote/resolve_head.json")).to include("status" => 200, "reply" => include("via" => "head"))
       expect(read(File.join(tmp, "wire"), "state.json")).to include("route" => "state", "status" => 200)
       events = read(File.join(tmp, "wire"), described_class::EVENTS_FILE)
       expect(events.first).to include("type" => "turn_started")
@@ -109,6 +110,20 @@ RSpec.describe CompatWire do
 
       expect { ReleaseTools.send(:write_compat_wire!, tmp, "1.2.3") }
         .to raise_error(ReleaseTools::Error, %r{wire/tail\.json differ at \$\.body\.session_id: pin it in CompatWire\.normalise})
+      expect(File).not_to exist(File.join(tmp, "wire"))
+    end
+
+    it "refuses a remote sample that differs between recordings" do
+      recordings = 0
+      allow(CompatRemote).to receive(:record!).and_wrap_original do |original, dir, **options|
+        original.call(dir, **options).tap do
+          recordings += 1
+          path = File.join(dir, "remote", "info.json")
+          File.write(path, JSON.generate(read(dir, "remote/info.json").merge("pid" => recordings)))
+        end
+      end
+      expect { ReleaseTools.send(:write_compat_wire!, tmp, "1.2.3") }
+        .to raise_error(ReleaseTools::Error, %r{wire/remote/info\.json differ at \$\.pid: pin it in CompatRemote\.pin})
       expect(File).not_to exist(File.join(tmp, "wire"))
     end
   end
