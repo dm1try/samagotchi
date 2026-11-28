@@ -43,6 +43,13 @@ RSpec.describe Samagotchi::SessionStores do
     expect(described_class::MAILBOX).to eq("mailbox/compat-session/claude")
   end
 
+  it "records System 1's saved runs and the context candidates' record in the corpus, beside the sessions folder" do
+    stores = described_class::STORES.select { |store| %w[SystemOne::RunsStore ContextCandidatesLog].include?(store.owner) }
+    expect(stores.map { |store| [store.file, store.cross_version, store.corpus_dir] })
+      .to eq([["runs/", true, "system_one"], ["context_candidates.jsonl", true, described_class::STATE]])
+    expect(described_class::STATE).to eq(".")
+  end
+
   it "marks a cross-version store for the corpus or explains why it cannot be recorded" do
     expect(described_class.corpus_stores.reject { |store| store.corpus_dir || store.corpus_exception? }).to be_empty
     exception = described_class.corpus_stores.find { |store| store.file == "starting" }

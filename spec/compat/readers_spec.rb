@@ -6,10 +6,14 @@ require "samagotchi/bridge/pending_card"
 require "samagotchi/bridge/turn_drawings"
 require "samagotchi/chi_home"
 require "samagotchi/child_move"
+require "samagotchi/context_candidate_choice"
+require "samagotchi/context_candidates_log"
+require "samagotchi/context_judge"
 require "samagotchi/context_sources"
 require "samagotchi/continue_intent"
 require "samagotchi/grants"
 require "samagotchi/guardrails"
+require "samagotchi/guardrails_command"
 require "samagotchi/installed_bundles/record"
 require "samagotchi/memory_bundle/provenance"
 require "samagotchi/objectives_check"
@@ -23,6 +27,9 @@ require "samagotchi/reminder_carry"
 require "samagotchi/reminder_store"
 require "samagotchi/session_continue"
 require "samagotchi/session_stores"
+require "samagotchi/system_one/log"
+require "samagotchi/system_one/record"
+require "samagotchi/system_one/runs_store"
 require "samagotchi/schedules"
 require "samagotchi/session"
 require "samagotchi/session_inbox"
@@ -62,6 +69,11 @@ RSpec.describe "the recorded compatibility corpus" do
   # link.json and in/, PeerReceipts' peer_receipts.json): a later one must
   # hold them.
   let(:peer_mailbox_after) { Gem::Version.new("0.187.0") }
+  # The last release whose corpus has no System 1 logs (SystemOne::Log's
+  # guardrails/judgments.jsonl, RunsStore's system_one/runs/,
+  # ContextCandidatesLog's context_candidates.jsonl): a later one must hold
+  # them.
+  let(:system_one_logs_after) { Gem::Version.new("0.192.0") }
 
   def corpus_version
     versions = Dir.children(compat_root).select do |name|
@@ -181,8 +193,9 @@ RSpec.describe "the recorded compatibility corpus" do
   end
 
   # The stores another chi version shares with this one: an interrupted
-  # continue's move.json, a continue's left.json, stored approvals, and a
-  # participant's grant with its sidecar.
+  # continue's move.json, a continue's left.json, stored approvals and
+  # System 1's judgments beside them, and a participant's grant with its
+  # sidecar.
   def expect_store_files_read(sessions_dir, session_dir, version, since)
     move_path = File.join(session_dir, Samagotchi::ChildMove::INTENT_FILE)
     if recorded?(move_path, version, since)
@@ -210,6 +223,8 @@ RSpec.describe "the recorded compatibility corpus" do
       expect(warnings).to be_empty
     end
 
+    expect_judgments_read(approvals_dir, version)
+
     grants_path = Samagotchi::Grants.path(state_dir: sessions_dir)
     return unless recorded?(grants_path, version, since)
 
@@ -226,6 +241,23 @@ RSpec.describe "the recorded compatibility corpus" do
                                  expires_at: "2026-01-08T00:00:00Z", removed_at: nil)])
   end
 
+  # System 1's judgments log: each judgment joined with its last label, and
+  # git-push's record, which the one deny keeps from auto-allowing.
+  def expect_judgments_read(approvals_dir, version)
+    log = Samagotchi::SystemOne::Log.new(dir: approvals_dir)
+    return unless recorded?(log.path, version, system_one_logs_after)
+
+    entries = log.entries
+    expect(entries.map { |entry| entry.values_at("id", "p", "answer", "question_id") })
+      .to eq([["compat-judgment-1", 0.97, "allow_once", "compat-question"], ["compat-judgment-2", 0.96, "allow_once", nil],
+              ["compat-judgment-3", 0.95, "deny", nil]])
+    record = Samagotchi::SystemOne::Record.new(entries, rule: "git-push")
+    expect(record.qualifies?(threshold: 0.9, min_record: 1)).to be(false)
+    expect(record.summary).to include(asks: 3, labelled: 3, allow_once: 2, deny: 1, no_label: 0)
+    expect(Samagotchi::SystemOne::Record.new(entries, rule: "git-push", repo: "/compat-fixture/.git").summary[:asks]).to eq(3)
+    expect(Samagotchi::GuardrailsCommand::Judged.of(entries).question_ids).to eq("compat-question" => "live")
+  end
+
   def expect_session_stores_read(root, sessions_dir, session_dir, version)
     Samagotchi::SessionStores.corpus_stores.each do |store|
       next if store.corpus_exception?
@@ -235,7 +267,8 @@ RSpec.describe "the recorded compatibility corpus" do
                 Samagotchi::ParticipantPrompts::FILE => participant_prompts_after,
                 Samagotchi::ContinuedFrom::FILE => continued_from_after,
                 Samagotchi::PeerMailbox::LINK_FILE => peer_mailbox_after, "#{Samagotchi::PeerMailbox::IN_DIR}/" => peer_mailbox_after,
-                Samagotchi::PeerReceipts::FILE => peer_mailbox_after }.fetch(store.file, session_stores_after)
+                Samagotchi::PeerReceipts::FILE => peer_mailbox_after, "runs/" => system_one_logs_after,
+                Samagotchi::ContextCandidatesLog::FILE => system_one_logs_after }.fetch(store.file, session_stores_after)
       next unless recorded?(path, version, after)
 
       case store.file
@@ -291,6 +324,32 @@ RSpec.describe "the recorded compatibility corpus" do
         receipts = Samagotchi::PeerReceipts.read("compat-session", state_dir: sessions_dir).peer("claude")
         expect(receipts).to have_attributes(box: "c0ffee", taken: 1)
         expect(receipts.receipt(1)).to have_attributes(state: "held", reason: "peer_turns")
+      when "runs/"
+        runs = Samagotchi::SystemOne::RunsStore.new(root)
+        judgment = "approvals.allow"
+        expect(runs.names).to eq([judgment])
+        lines = runs.lines(judgment)
+        expect(lines.map { |line| line["kind"] }).to eq(%w[run gates acted label])
+        expect(lines.first).to include("id" => "#{judgment}/compat-run", "session_id" => "compat-session")
+        expect(lines.drop(1).map { |line| line["run_id"] }).to all(eq("#{judgment}/compat-run"))
+        expect(lines.last).to include("value" => "allow_once", "by" => "user", "question" => "allow")
+        expect(runs.versions(judgment).map { |line| line.keys.sort })
+          .to eq([%w[criteria_digest instructions_digest questions]])
+        # Last: the purge rewrites the copy.
+        expect(runs.purge_sessions(["compat-session"])).to eq(1)
+        expect(Dir.exist?(File.join(runs.dir, judgment))).to be(false)
+      when "context_candidates.jsonl"
+        log = Samagotchi::ContextCandidatesLog.log_for(sessions_dir)
+        records = Samagotchi::ContextCandidatesLog.records_for(log, "compat-session")
+        expect(records.map { |line| line["kind"] }).to eq(%w[proposed judged carded])
+        expect(Samagotchi::ContextCandidatesLog.statuses(records)).to eq("claude-inbox" => "proposed")
+        expect(Samagotchi::ContextCandidateChoice.carded?(log, "compat-session", "claude-inbox")).to be(true)
+        due = [1, 3, 4].map do |owner_prompts|
+          Samagotchi::ContextJudge.due?(records, "claude-inbox", owner_prompts: owner_prompts, reask_after_turns: 3)
+        end
+        expect(due).to eq([false, false, true])
+        # Last: the purge rewrites the copy.
+        expect(Samagotchi::ContextCandidatesLog.purge_sessions(["compat-session"], state_dir: sessions_dir)).to eq(3)
       when "delegates.json"
         cursor = Samagotchi::Tools::DelegateCursors.get("compat-session", "compat-child", state_dir: sessions_dir)
         expect(cursor).to have_attributes(reply_file: "output/compat-child.json", question_id: "compat-question")

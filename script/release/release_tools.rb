@@ -258,7 +258,7 @@ module ReleaseTools
   # writer: an interrupted continue's move.json (ChildMove.write_intent, in
   # the new link's folder: here COMPAT_SESSION_ID's), what a continue left
   # with the previous link (ContextSources' left.json), the machine-wide
-  # stores (CompatMachineStores: stored approvals) and a
+  # stores (CompatMachineStores: approvals, System 1's logs) and a
   # participant's grant with its sidecar (Grants#issue, Participants'
   # participants.json), the images it uploaded (ParticipantUploads'
   # participant_images.json) and its prompts (ParticipantPrompts'
@@ -278,7 +278,7 @@ module ReleaseTools
     [
       move_path,
       File.join(context.dir, Samagotchi::ContextSources::LEFT_FILE),
-      *CompatMachineStores.write!(sessions_dir),
+      *CompatMachineStores.write!(sessions_dir, at),
       *write_compat_grant!(sessions_dir, at),
       write_compat_session_stores!(sessions_dir, session_dir, at)
     ].flatten
