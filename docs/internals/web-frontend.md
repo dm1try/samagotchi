@@ -82,7 +82,8 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   `open` list (Storage keys); a tap opens or closes it, its height animated unless the viewer prefers no motion.
 - A run is those items and the quiet items (`QUIET`: a `.bubble.hook-notice` but the empty-answer line, a
   `.bubble.note` that is neither a wake's opening `.turn-start` nor a `.peer-answer`, so objectives lines too, and a
-  `.bubble.steer-row`) side by side among `#history`'s children; the `.turn-timing` line passes through it, anything
+  `.bubble.steer-row`) side by side among `#history`'s children; the `.turn-timing` line and an objectives line after
+  a block (`.obj-moves`, `.obj-nomove`: they stay on view) pass through it, anything
   else ends it (a typed prompt, an answer, a card, a time divider, another fold's row). A run of quiet items only gets
   the notes row: `<button class="quiet-notes">` before its first item, "▸ 3 notes · names ⚠ 1", closed, its items
   `.quiet-hidden`. A run of one report or one peer answer only keeps its row. Anything else gets the run line: a
@@ -99,19 +100,25 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   a tap shows the note under it, never stored). A settle redraws an item's row only when its open state, its place in
   a line or its text (the observer's) changed. The line is `role="group"` ("agent run"); a tap on a segment that hides
   the focused row moves the focus to that segment. A segment is per peer by the name it shows (`peerName`). One line at every width: CSS shrinks the notes segment first,
-  then the calls', then the reports', then the peers' (`flex-shrink`); on a phone the line is 44px tall and a segment's tap area is.
+  then the calls', then the reports', then the peers', strictly: their `flex-shrink` is 1e15, 1e10, 1e5 and 1, so a
+  higher rank gives up nothing (under 1/64 px) until the ranks below are at their padding (a proportional ladder cut
+  every segment a little); on a phone the line is 44px tall, a segment's tap area is, and a segment's side padding is
+  6px so the mock-up's "1 report · Claude: changes · 2 calls · 2 notes" fits at 390 px.
 - A finished turn's steps block (`STEPS`: `.turn-work.done[data-end="completed"]`, with a call in its `data-calls`,
-  which `turn_block.js turnEnded` stamps live and on a reload, so no label parses the summary's words) in a run with
-  anything else is the segment "N calls" (the run's blocks' calls summed). Under the line the block is its own row
-  (`.in-line`, indented): today's block, closed, its summary line with the working set's footprint and its count, a
-  tap on it opens the steps. So a footprint in a line is one tap deeper (the owner; [working-set.md](working-set.md)).
-  A block alone (a typed turn), or a run of blocks only, keeps today's look; a cancelled or failed block ends a run
-  and stays visible; a running block (the stage's, or one opened in the history mid-turn, `stage_opened.js`) joins
-  only when its turn ends completed (the stage's hand-off). A notice that left the answer's step beside a typed
-  turn's block makes the line too ("6 calls · 2 notes", the mock-up's first line). A block an older cached
-  `turn_block.js` drew has no `data-calls` and stays out.
-- A run with a steps block inside a superseded Revise version folded to its stub (`revise_stack.js`: every item
-  `.stack-hidden`): its line is hidden with them, and back when the stub opens (a jump into it opens the stub first).
+  which `turn_block.js turnEnded` stamps live and on a reload, so no label parses the summary's words) in a run that
+  holds a report or a peer answer is the segment "N calls" (the calls of the run's blocks on view summed: one a
+  folded Revise version hides doesn't count). Under the line the block is its own row (`.in-line`, indented): today's
+  block, open or closed as it was last left, its summary line with the working set's footprint and its count, a tap
+  on it opens or closes the steps. So a footprint in a line is one tap deeper (the owner; [working-set.md](working-set.md)).
+  A block alone, or beside notes or a steer row only (a typed turn: owner decision (b)), keeps today's look and cuts
+  the notes into a notes row on each side; a cancelled or failed block ends a run and stays visible. A running block
+  stays out: the stage's joins at the hand-off; one opened in the history mid-turn (`stage_asking.js openTurn`, its
+  `data-opened-turn`) is done at its turn's end but joins only when `stage_handoff.js` drops that mark, the hand-off
+  that comes after the end. A block an older cached `turn_block.js` drew has no `data-calls` and stays out.
+- A run inside a superseded Revise version folded to its stub (`revise_stack.js`: every item `.stack-hidden`): its
+  line or notes row is hidden with them (`.quiet-hidden`; a segment that had the focus gives it to the stub), and back
+  when the stub opens (a jump into it opens the stub first). `revise_stack.js`'s divider walk passes over it as over a
+  folded item.
 - A notes row that a report or a peer answer joins becomes the line (a button becomes a div): its open state goes to
   the notes segment, and its focus.
 - Never stored: a reload draws every line and notes row closed; a row opened by hand inside a line shows open once its

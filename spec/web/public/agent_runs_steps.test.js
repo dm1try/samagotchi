@@ -138,14 +138,35 @@ test("a block alone keeps today's look: a typed turn, and a run of blocks only; 
   history.remove();
 });
 
-test("a typed turn's block next to a notice that left its step is a line, as in the mock-up (\"6 calls · 2 notes\")", async () => {
+test("a typed turn's block next to notices or a steer row keeps today's row (owner decision (b)): the notes get today's notes row", async () => {
   const history = page();
   const steps = block({ calls: 6 });
-  history.append(prompt("T1"), steps, notice("check-in: the turn ended"), notice("skills: read the skill"), answer(), timing());
+  const steer = markup('<div class="bubble steer-row">btw: also the docs</div>');
+  history.append(prompt("T1"), notice("x: before"), steps, notice("check-in: the turn ended"), steer, answer(), timing());
   await tick();
-  assert.deepEqual(lines(history).map(words), [["6 calls", "2 notes"]]);
-  assert.ok(hidden(steps));
+  assert.equal(lines(history).length, 0);
+  assert.ok(!hidden(steps) && !steps.classList.contains("in-line"));
+  // The block cuts the notes: one row before it, one after it.
+  const rows = [...history.querySelectorAll(":scope > .quiet-notes")];
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].nextElementSibling.nextElementSibling, steps);
+  assert.equal(steps.nextElementSibling, rows[1]);
   history.remove();
+});
+
+test("an objectives line after a block is passed over: on view, the run not split, the same line with or without it", async () => {
+  for (const cls of ["obj-moves", "obj-nomove"]) {
+    const history = page();
+    const steps = block();
+    const moves = markup(`<div class="${cls}">O1 moved to progress</div>`);
+    // Live order: the block, its objectives line, then the report's row.
+    history.append(notice(), peer(), steps, moves, report(), answer());
+    await tick();
+    assert.deepEqual(lines(history).map(words), [["1 report", "Claude: changes", "2 calls", "1 note"]], cls);
+    assert.ok(!hidden(moves), cls);
+    assert.ok(hidden(steps), cls);
+    history.remove();
+  }
 });
 
 test("a cancelled, a failed and a running block stay out of the line and visible; a running one joins when it ends completed", async () => {
@@ -160,9 +181,12 @@ test("a cancelled, a failed and a running block stay out of the line and visible
     assert.equal(steps.previousElementSibling.matches(".bubble.note.peer-answer"), true, end);
     history.remove();
   }
-  // A running block opened in the history mid-turn (stage_opened.js): out of the line until it ends.
+  // A running turn opened in the history mid-turn (stage_asking.js openTurn
+  // marks its block data-opened-turn): out of the line at its end too; it
+  // joins at the hand-off (stage_handoff.js drops the mark).
   const history = page();
   const running = block({ done: false });
+  running.dataset.openedTurn = "";
   history.append(peer({ turnStart: true }), running);
   await tick();
   assert.equal(lines(history).length, 0);
@@ -170,6 +194,10 @@ test("a cancelled, a failed and a running block stay out of the line and visible
   running.dataset.calls = "1";
   running.dataset.end = "completed";
   running.classList.add("done");
+  await tick();
+  assert.equal(lines(history).length, 0, "ended, not handed off yet");
+  assert.ok(!hidden(running));
+  delete running.dataset.openedTurn;
   await tick();
   assert.deepEqual(lines(history).map(words), [["Claude: changes", "1 call"]]);
   assert.ok(hidden(running));
@@ -289,23 +317,94 @@ test("Revise: a superseded version folded to its stub hides its line with its it
   assert.ok(!hidden(old), "the version opened: its line shows");
   assert.equal(old.dataset.open, "calls");
   assert.ok(!hidden(steps) && !steps.classList.contains("stack-hidden"));
-  history.querySelector(".stack-stub").click();
+  // Folded again while a segment of its line has the focus: the line goes,
+  // the focus moves to the stub.
+  const stub = history.querySelector(".stack-stub");
+  old.querySelector('[data-seg="calls"]').focus();
+  stub.click();
   await tick();
   await tick();
   assert.ok(hidden(old), "folded again: its line goes");
+  assert.ok(document.activeElement === stub, "the focus went to the stub");
   history.remove();
   clearFolds();
 });
 
-test("a participant's turn (no peers on its page): its block alone as today; beside a notice, the same line as the owner's", async () => {
+test("Revise: a notes row inside a folded superseded version is hidden over its stub too", async () => {
+  clearFolds();
+  const history = page();
+  const turn = (id, revises) => {
+    const opening = prompt(id);
+    if (revises) opening.dataset.revises = revises;
+    const said = answer(`answer ${id}`);
+    said.dataset.answerTurn = id;
+    said.dataset.copySource = `answer ${id}`;
+    history.append(opening, block({ end: "canceled" }), notice("x: a"), notice("y: b"), said, timing());
+  };
+  turn("T1");
+  turn("T2", "T1");
+  installReviseStacks({ historyEl: history, sessionId: () => "s1" });
+  await tick();
+  await tick();
+  const [old, top] = [...history.querySelectorAll(":scope > .quiet-notes")];
+  assert.ok(hidden(old) && !hidden(top));
+  history.remove();
+  clearFolds();
+});
+
+test("Revise: a divider between two folded stubs folds into the later one, past a notes row hidden over the earlier", async () => {
+  clearFolds();
+  const history = page();
+  const turn = (id, revises) => {
+    const opening = prompt(id);
+    if (revises) opening.dataset.revises = revises;
+    const said = answer(`answer ${id}`);
+    said.dataset.answerTurn = id;
+    said.dataset.copySource = `answer ${id}`;
+    // The notes last in the version, so its notes row sits just before the divider's walk.
+    history.append(opening, said, timing(), notice("x: a"), notice("y: b"));
+  };
+  turn("T1");
+  history.append(gap());
+  turn("T2", "T1");
+  turn("T3", "T2");
+  installReviseStacks({ historyEl: history, sessionId: () => "s1" });
+  await tick();
+  await tick();
+  assert.ok(history.querySelector(".time-gap").classList.contains("stack-gap"));
+  // Opened and folded again (the walk runs with the notes row hidden): still folded into it.
+  const later = history.querySelectorAll(".stack-stub")[1];
+  later.click();
+  await tick();
+  await tick();
+  assert.ok(!history.querySelector(".time-gap").classList.contains("stack-gap"));
+  later.click();
+  await tick();
+  await tick();
+  assert.ok(history.querySelector(".time-gap").classList.contains("stack-gap"));
+  history.remove();
+  clearFolds();
+});
+
+test("the calls segment counts the blocks on view: one a folded Revise version hides doesn't count", async () => {
+  const first = block({ calls: 2 });
+  const second = block({ calls: 3 });
+  first.classList.add("stack-hidden");
+  assert.equal(segments([report(), first, second]).find((seg) => seg.key === "calls").label, "3 calls");
+  second.classList.add("stack-hidden");
+  assert.equal(segments([report(), first, second]).find((seg) => seg.key === "calls").label, "5 calls", "all hidden: all count");
+});
+
+test("a participant's turn (no peers on its page): its block alone, or beside a notice, as today", async () => {
   const history = page();
   const alone = block({ participant: true });
   history.append(prompt("T1"), alone, answer(), timing());
   const withNote = block({ participant: true, calls: 1 });
   history.append(prompt("T2"), withNote, notice(), answer());
   await tick();
-  assert.ok(!hidden(alone) && !alone.classList.contains("in-line"));
-  assert.deepEqual(lines(history).map(words), [["1 call", "1 note"]]);
+  for (const el of [alone, withNote]) assert.ok(!hidden(el) && !el.classList.contains("in-line"));
+  assert.equal(lines(history).length, 0);
+  assert.equal(history.querySelectorAll(":scope > .quiet-notes").length, 1, "the notice's own notes row");
   history.remove();
 });
 
