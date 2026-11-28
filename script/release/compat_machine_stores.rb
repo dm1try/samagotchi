@@ -124,17 +124,25 @@ module CompatMachineStores
   end
 
   # A candidate's record (ContextCandidatesLog.event): proposed, judged
-  # (the fields ContextJudge.ask writes) and carded.
+  # (the fields ContextJudge.ask writes), carded and — besides the stated
+  # ask — a deferred one beside it, at a higher owner_prompts, so the
+  # re-ask check reads both of the file's reads.
   # @return [String] context_candidates.jsonl
   def write_candidates!(sessions_dir)
     common = { session_id: SESSION_ID, name: "claude-inbox", state_dir: sessions_dir }
     judged = { run_id: "#{Samagotchi::ContextJudge::JUDGMENT}/compat-run", title: "Claude inbox", phase: "turn",
                owner_prompts: 1, p: 0.6, task_p: 0.9, stated: true, would: "offer", mode: "on", threshold: 0.8,
                offer_threshold: 0.5, host: "compat", model: "compat:model", conversation: ["compatibility corpus"] }
+    # The re-ask at owner_prompts 4: asked again past the stated line's
+    # re-ask window, and nothing was stated in it.
+    deferred = { run_id: "#{Samagotchi::ContextJudge::JUDGMENT}/compat-run-2", title: "Claude inbox", phase: "turn",
+                 owner_prompts: 4, p: 0.3, task_p: 0.2, stated: false, mode: "on", threshold: 0.8,
+                 offer_threshold: 0.5, host: "compat", model: "compat:model", conversation: ["compatibility corpus"] }
     written = [
       Samagotchi::ContextCandidatesLog.event("proposed", **common, title: "Claude inbox", by: "compat"),
       Samagotchi::ContextCandidatesLog.event("judged", **common, **judged),
-      Samagotchi::ContextCandidatesLog.event("carded", **common, p: 0.6)
+      Samagotchi::ContextCandidatesLog.event("carded", **common, p: 0.6),
+      Samagotchi::ContextCandidatesLog.event("judged", **common, **deferred)
     ]
     raise Error, "compatibility corpus: a context candidate line wasn't written" unless written.all?
 
