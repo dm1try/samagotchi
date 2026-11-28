@@ -33,6 +33,13 @@ test("rejects export-star instead of silently missing names", () => {
   assert.throws(() => parseExports('export * from "./other.js";', "entry.js"), /entry\.js: export \* is not supported/);
 });
 
+test("ignores backticks inside regex literals and character classes", () => {
+  const regex = ["const ticks = /`/;", "export const AFTER_REGEX = 1;"].join("\n");
+  const characterClass = ["const classes = /[A`]/;", "export const AFTER_CLASS = 1;"].join("\n");
+  assert.deepEqual(parseExports(regex), ["AFTER_REGEX"]);
+  assert.deepEqual(parseExports(characterClass), ["AFTER_CLASS"]);
+});
+
 test("only new exports on baseline modules require an allowance", async () => {
   const tempRoot = await mkdtemp(path.join(tmpdir(), "export-ratchet-"));
   try {

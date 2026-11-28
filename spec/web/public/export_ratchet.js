@@ -1,6 +1,23 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+function regexStartsAt(chars, index) {
+  let previous = index - 1;
+  while (previous >= 0 && /\s/.test(chars[previous])) previous -= 1;
+  if (previous < 0) return true;
+  if ("([{:;,=!?&|+-*%^~<>".includes(chars[previous])) return true;
+  if (/[)\]}A-Za-z0-9_$'"`]/.test(chars[previous])) return false;
+  return true;
+}
+
+function backtickInRegex(chars, index) {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (chars[i] === "\n") return false;
+    if (chars[i] === "/" && regexStartsAt(chars, i)) return true;
+  }
+  return false;
+}
+
 function codeOnly(source) {
   const chars = [...source];
   let state = "code";
@@ -43,6 +60,8 @@ function codeOnly(source) {
       chars[i + 1] = " ";
       i += 1;
       state = "block-comment";
+    } else if (char === "`" && backtickInRegex(chars, i)) {
+      chars[i] = " ";
     } else if (char === "'" || char === "\"" || char === "`") {
       quote = char;
       chars[i] = " ";
