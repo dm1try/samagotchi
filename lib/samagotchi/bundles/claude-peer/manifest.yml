@@ -10,11 +10,13 @@ files:
     description: "Send a part of the work to the paired Claude Code session (claude_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Claude's answer comes as a message with its text"
 plugin:
   file: plugin.rb
-  sha256: sha256:4b1f7f65b516114f1865d224adbac318b27d389d8a4343c502a0c4fc51a0fef2
+  sha256: sha256:14fe3e36e84dd25172fd3fb0dba54a4aa94d4b8cdb4101573431927e84551657
 scripts:
   pair-remote: sha256:d7681f87a194e540b629564f84cad9f2d0a763197502c74614276ef88a8920cc
   pair: sha256:626b1c4acba6b1ab8a9d9615c709d69da6953d89d32469f370c2eaad145a8bb8
   chi-peer-SKILL.md: sha256:e3d5bd01d221a3206e203098bf7e1e1fbbbf72b2124bae744eace1816d8eca0c
+# config.yml bundles: <name>: start_command: the shell line /<peer> start runs in its kitty tab (another key warns)
+settings: [start_command]
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and
 # ctx.peers, and the skill's chi peer pair|say, are the next chi's (an older
 # chi has no chi.peer: the plugin fails to load there).

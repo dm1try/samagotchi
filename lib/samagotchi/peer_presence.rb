@@ -266,6 +266,19 @@ module Samagotchi
       false
     end
 
+    # Removes session +session+'s wait for +peer+ only when it is +mark+
+    # (the one a caller wrote: a /<peer> start whose tab didn't open), never
+    # a newer wait nor a claimed file an announce holds.
+    # @return [Boolean] whether it was removed
+    def drop_wait(peer, session, mark, state_dir: nil)
+      return false unless mark && waiting(peer, session, state_dir: state_dir) == mark
+
+      File.delete(File.join(peer_dir(peer, state_dir: state_dir), WAITING, "#{session}.json"))
+      true
+    rescue Errno::ENOENT, PeerMailbox::Invalid
+      false
+    end
+
     # The pairing of chi session +chi+ with +peer+'s session +peer_session+:
     # one empty file, never rewritten (a resume's refresh lists them).
     def paired!(peer, peer_session, chi, state_dir: nil)

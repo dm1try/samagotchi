@@ -89,6 +89,15 @@ module Samagotchi
       # @return [PeerPresence::PeerWaiting]
       def wait(name) = PeerPresence.wait!(name.to_s, session: session_id!, project: project, state_dir: state_dir)
 
+      # Ends this session's wait for +name+ when it is still +mark+ (the
+      # one #wait returned: a start whose tab didn't open), leaving any other
+      # wait, a claim and any pairing alone (PeerPresence.drop_wait).
+      # @return [Boolean] whether it was removed
+      def stop_waiting(name, mark)
+        id = @host.session_id.call or return false
+        PeerPresence.drop_wait(name.to_s, id, mark, state_dir: state_dir)
+      end
+
       # This session's wait for +name+, stale too (PeerWaiting#stale?), or nil.
       def waiting(name)
         id = @host.session_id.call or return nil

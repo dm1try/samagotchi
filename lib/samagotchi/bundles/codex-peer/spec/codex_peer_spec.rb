@@ -264,6 +264,7 @@ RSpec.describe "The codex-peer plugin", :bundle do
                                                           "#{short}, only when several chi sessions run in its project)",
                                        "checked on Codex 0.162.1")
         expect(card[:actions]).to eq([{ label: "Refresh", command: "/codex" },
+                                      { label: "Start one in kitty (one Codex turn)", command: "/codex start" },
                                       { label: "Install skill", command: "/codex install-skill" }])
       end
 

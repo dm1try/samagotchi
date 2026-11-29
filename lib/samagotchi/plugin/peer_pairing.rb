@@ -35,7 +35,7 @@ module Samagotchi
       def pairing_verb(verb, rest, ctx)
         case verb
         when "pair" then rest.empty? ? pair_here(ctx) : pair_row(ctx, rest)
-        when "show" then rest.empty? ? self.class::USAGE : show_row(ctx, rest)
+        when "show" then rest.empty? ? show_started(ctx) : show_row(ctx, rest)
         when "unpair" then rest.empty? ? unpair_here(ctx) : self.class::USAGE
         end
       end
@@ -249,8 +249,10 @@ module Samagotchi
                               sub: "Start one in this project and it pairs on its own · #{minutes_left(mark)} min left" }],
                            [{ label: "Cancel", command: "#{peer::COMMAND} unpair", row: 0 }]]
                         elsif here.empty?
-                          [[{ title: "No #{peer::APP} session is open in this project", sub: "Start one yourself and it pairs." }],
-                           [{ label: "Wait for one", command: "#{peer::COMMAND} pair", primary: true }]]
+                          [[{ title: "No #{peer::APP} session is open in this project",
+                              sub: "Start one yourself and it pairs, or let chi open one in kitty." }],
+                           [{ label: "Wait for one", command: "#{peer::COMMAND} pair", primary: true },
+                            { label: "Start one in kitty", command: "#{peer::COMMAND} start" }]]
                         else
                           listed = []
                           [here.first(MAX_ROWS).each_with_index.map { |entry, index| entry_row(ctx, entry, listed, index, primary: here.size == 1) },

@@ -11,8 +11,9 @@ RSpec.describe Samagotchi::SessionStores do
     # directory, or passed to JsonlStore, which joins it there.
     # These similarly named constants have paths outside the session sidecar:
     # the context-source catalog, machine-wide approvals/index, plugin payloads,
-    # and the prompt-file name.
-    outside_sidecar = %w[subscriptions.json approvals.json .index.lock chi-peer-SKILL.md AGENTS.md]
+    # the prompt-file name, and a peer bundle's start lock (its plugin session
+    # dir, removed with state.json's row).
+    outside_sidecar = %w[subscriptions.json approvals.json .index.lock chi-peer-SKILL.md AGENTS.md start.lock]
     files = Dir.glob(File.join(__dir__, "../lib/samagotchi/**/*.rb")).flat_map do |path|
       source = File.read(path)
       constants = source.scan(/^\s*((?:[A-Z][A-Z0-9_]*_)?FILE)\s*=\s*"([^"]+)"/)

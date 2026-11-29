@@ -27,7 +27,8 @@ if command == "launch"
   exit 1 if ENV["FAKE_KITTY_LAUNCH_FAILS"]
 
   id = (ids.max || 0) + 1
-  data.first["tabs"] << { "windows" => [{ "id" => id, "title" => "", "cwd" => "", "foreground_processes" => [] }] }
+  # $FAKE_KITTY_LAUNCH_EXITS: its command exits at once, so the window is gone.
+  data.first["tabs"] << { "windows" => [{ "id" => id, "title" => "", "cwd" => "", "foreground_processes" => [] }] } unless ENV["FAKE_KITTY_LAUNCH_EXITS"]
   File.write(canned, JSON.generate(data))
   puts id
   exit 0
