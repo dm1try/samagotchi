@@ -31,6 +31,10 @@ and commands may change between minor versions. How releases are made:
   it), and every delegate report starts closed, a short one too.
 - chi web: delegate reports, peers' answers and background notes side by side show as one closed line, "1 report ·
   Claude: changes · 3 notes"; a tap on a segment shows those rows under it.
+- chi web: a finished turn's steps join that line as "N calls" when a report or a peer's answer is in it ("1 report ·
+  Claude: changes · 2 calls"); a tap shows the steps row as before, the working set's footprint in it. A typed turn's
+  steps, also next to its notes, and cancelled or failed steps look as before. At a narrow width the line cuts the
+  notes first, then the calls, then the reports, then the peers, one at a time.
 
 ### Fixed
 
