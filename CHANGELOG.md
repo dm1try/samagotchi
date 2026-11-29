@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.193.0] - 2026-11-29
+
 ### Added
 
 - coordinator 0.10.0: the coordinator attaches what can change an epic's scope (another team's PR, a pipeline, a
@@ -52,7 +54,9 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - A send answered `not_found` while another session is open now keeps the line in the new-session draft and names
-  the gone session in a toast instead of losing it to the draft sweep.
+  the gone session in a toast instead of losing it to the draft sweep; the toast stays until you dismiss it.
+
+Update with `chi update` (claude-peer 0.8.0, codex-peer 0.7.0, coordinator 0.10.0, mcp 0.9.4).
 
 ## [0.192.0] - 2026-11-28
 
@@ -7070,7 +7074,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.192.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.193.0...HEAD
+[0.193.0]: https://github.com/dm1try/samagotchi/compare/v0.192.0...v0.193.0
 [0.192.0]: https://github.com/dm1try/samagotchi/compare/v0.191.0...v0.192.0
 [0.191.0]: https://github.com/dm1try/samagotchi/compare/v0.190.1...v0.191.0
 [0.190.1]: https://github.com/dm1try/samagotchi/compare/v0.190.0...v0.190.1

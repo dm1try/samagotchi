@@ -9,6 +9,31 @@
     "rowKey",
     "toolName"
   ],
+  "agent_rows.js": [
+    "AGENT_ITEMS",
+    "PEERS",
+    "REPORTS",
+    "drawAgentRow",
+    "drawNoteRow",
+    "isPeer",
+    "isReport",
+    "makeAgentRow",
+    "makeNoteRow",
+    "noteRowWords",
+    "peerName",
+    "peerVerdict",
+    "reportLabel"
+  ],
+  "agent_runs.js": [
+    "AGENT_ROW",
+    "LINE_CLASS",
+    "agentRuns",
+    "installAgentRuns",
+    "lineTemplate",
+    "revealRun",
+    "segmentKey",
+    "segments"
+  ],
   "annotate_actions.js": [
     "actionEnabled",
     "actionLine",
@@ -805,12 +830,6 @@
   "page_view.js": [
     "createPageView"
   ],
-  "pages_group.js": [
-    "createPagesGroup",
-    "filterPages",
-    "pageCardMeta",
-    "pagesGroupTemplate"
-  ],
   "pages_list.js": [
     "PAGES_HASH",
     "createPagesList",
@@ -946,6 +965,10 @@
     "peerNoteTemplate",
     "peerSummaryText",
     "verdictTemplate"
+  ],
+  "peer_row.js": [
+    "peerRowWords",
+    "summaryWithoutVerdict"
   ],
   "peer_text.js": [
     "PEER_FORGED_LINES",
