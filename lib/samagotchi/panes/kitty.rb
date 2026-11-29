@@ -85,6 +85,32 @@ module Samagotchi
         title[2..]
       end
 
+      # The socket #open launches on, of +lists+ ([socket, its `ls`] for
+      # each kitty that answered): the one with a focused OS window, else
+      # the newest socket file (the kitty started last); nil for none.
+      def target(lists)
+        focused = lists.find { |_, ls| focused?(ls) }
+        return focused.first if focused
+
+        lists.map(&:first).max_by { |socket| File.mtime(socket) }
+      rescue SystemCallError
+        lists.map(&:first).last
+      end
+
+      # Whether a `kitty @ ls` has an OS window with the focus.
+      def focused?(ls)
+        data = JSON.parse(ls.to_s)
+        data.is_a?(Array) && data.any? { |os_window| os_window.is_a?(Hash) && os_window["is_focused"] == true }
+      rescue JSON::ParserError
+        false
+      end
+
+      # +text+ as one bracketed paste, its own paste markers taken out (as
+      # the helper's AgentText.text).
+      def bracketed(text)
+        "\e[200~#{text.to_s.gsub("\e[200~", "").gsub("\e[201~", "")}\e[201~"
+      end
+
       # A `<socket>#<window id>` key back into [socket, id]; nil for another.
       def parse(key)
         socket, id = key.to_s.rpartition("#").values_at(0, 2)

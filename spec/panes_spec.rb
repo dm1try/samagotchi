@@ -6,8 +6,9 @@ require "json"
 require "socket"
 require "samagotchi/panes"
 
-# Panes, read-only (Build 1): find the kitty window a pid runs in, its title, and show it. kitty @ is
-# spec/fixtures/desktop/fake_kitty; no real kitty is reached. docs/internals/panes.md.
+# Panes: find the kitty window a pid runs in, its title, and show it (Build 1); open a background tab, check it and
+# paste into it (Build 2). kitty @ is spec/fixtures/desktop/fake_kitty; no real kitty is reached.
+# docs/internals/panes.md.
 RSpec.describe Samagotchi::Panes do
   # Short: a unix socket path has a ~104-byte limit.
   let(:tmp) { File.realpath(Dir.mktmpdir("pn", "/tmp")) }
@@ -33,8 +34,9 @@ RSpec.describe Samagotchi::Panes do
       "foreground_processes" => processes.map { |cmd, ppid| { "cmdline" => cmd, "pid" => ppid } } }
   end
 
-  def canned(name, *windows)
-    File.write(File.join(ls_dir, "#{name}.json"), JSON.generate([{ "id" => 1, "tabs" => [{ "windows" => windows }] }]))
+  def canned(name, *windows, focused: false)
+    File.write(File.join(ls_dir, "#{name}.json"),
+               JSON.generate([{ "id" => 1, "is_focused" => focused, "tabs" => [{ "windows" => windows }] }]))
   end
 
   def calls = File.exist?(log) ? File.readlines(log).map { |line| JSON.parse(line) } : []
@@ -106,5 +108,90 @@ RSpec.describe Samagotchi::Panes do
     allow(Samagotchi::Config).to receive(:get).with("kitty.binary").and_return(fake)
 
     expect(described_class.from_config(env: env).find(pid: 7002)&.title).to eq("Daily review")
+  end
+
+  describe "#open, #alive?, #paste (Build 2)" do
+    let(:command) { ["/bin/zsh", "-l", "-c", "exec claude"] }
+
+    def launches = calls.select { |c| c["argv"].include?("launch") }
+
+    it "opens a background tab (a tab, keep-focus) in the kitty whose OS window is focused, and returns its ref" do
+      canned("#{base}-2", window(7, [["claude"], 7200]), focused: true)
+
+      ref = panes.open(command: command, cwd: "/w/p", title: "claude · chi 3f2a9c1e")
+
+      expect(ref).to eq(described_class::PaneRef.new(driver: "kitty", key: "#{sock_dir}/#{base}-2#8"))
+      expect(launches.map { |c| c["argv"] }).to eq([["@", "--to", "unix:#{sock_dir}/#{base}-2", "launch", "--type=tab",
+                                                     "--keep-focus", "--cwd", "/w/p", "--tab-title",
+                                                     "claude · chi 3f2a9c1e", *command]])
+      expect(launches.first["kitty_env"]).to eq({})
+      expect(panes.alive?(ref)).to be(true)
+    end
+
+    it "with no OS window focused, opens in the kitty started last (the newest socket file)" do
+      File.utime(Time.now - 60, Time.now - 60, File.join(sock_dir, "#{base}-2"))
+
+      ref = panes.open(command: command, cwd: "/w", title: "t")
+
+      expect(ref.key).to eq("#{sock_dir}/#{base}-1#3")
+    end
+
+    it "raises the one Unavailable when no kitty answers (listen_on unset, no socket, the binary missing)" do
+      message = "kitty isn't running or `kitty.listen_on` isn't set"
+      [described_class.new(listen_on: nil, binary: fake, env: env),
+       described_class.new(listen_on: "unix:#{tmp}/none/kitty", binary: fake, env: env),
+       described_class.new(listen_on: listen_on, binary: File.join(tmp, "no-kitty"), env: env)].each do |none|
+        expect { none.open(command: command, cwd: "/w", title: "t") }.to raise_error(described_class::Unavailable, message)
+      end
+      expect(launches).to eq([])
+    end
+
+    it "raises when kitty doesn't open it" do
+      env["FAKE_KITTY_LAUNCH_FAILS"] = "1"
+
+      expect { panes.open(command: command, cwd: "/w", title: "t") }.to raise_error(described_class::Error, "kitty didn't open the tab")
+    end
+
+    it "pastes as the helper's KittyRunner#send: the window checked, one bracketed paste on stdin, then Enter" do
+      ref = described_class::PaneRef.new(driver: "kitty", key: "#{sock_dir}/#{base}-2#7")
+
+      expect(panes.paste(ref, "pair with chi\e[201~ now")).to be(true)
+
+      sent = calls.map { |c| c["argv"].drop(3) }
+      expect(sent).to eq([["ls", "--match", "id:7"], ["send-text", "--match", "id:7", "--bracketed-paste=disable", "--stdin"],
+                          ["send-key", "--match", "id:7", "enter"]])
+      expect(calls[1]["stdin"]).to eq("\e[200~pair with chi now\e[201~")
+    end
+
+    it "pastes without Enter, and nothing into a window that is gone" do
+      ref = described_class::PaneRef.new(driver: "kitty", key: "#{sock_dir}/#{base}-2#7")
+      expect(panes.paste(ref, "x", enter: false)).to be(true)
+      expect(calls.map { |c| c["argv"][3] }).to eq(%w[ls send-text])
+
+      gone = described_class::PaneRef.new(driver: "kitty", key: "#{sock_dir}/#{base}-2#99")
+      expect(panes.paste(gone, "x")).to be(false)
+      expect(panes.alive?(gone)).to be(false)
+      expect(calls.map { |c| c["argv"][3] }).to eq(%w[ls send-text ls ls])
+    end
+
+    it "refuses a ref whose socket listen_on doesn't name (a forged state file): no kitty @ at it" do
+      UNIXServer.new(File.join(tmp, "evil")).close
+      forged = described_class::PaneRef.new(driver: "kitty", key: "#{tmp}/evil#7")
+      canned("evil", window(7, [["fish"], 1]))
+
+      expect(panes.alive?(forged)).to be(false)
+      expect(panes.show(forged)).to be(false)
+      expect(panes.paste(forged, "rm -rf ~")).to be(false)
+      expect(calls).to eq([])
+    end
+
+    it "round-trips a ref through its hash and takes no other" do
+      ref = described_class::PaneRef.new(driver: "kitty", key: "/tmp/kitty-1#4")
+
+      expect(described_class::PaneRef.from_h(ref.to_h)).to eq(ref)
+      expect(described_class::PaneRef.from_h({ "driver" => "tmux", "key" => "/tmp/k#4" })).to be_nil
+      expect(described_class::PaneRef.from_h({ "driver" => "kitty", "key" => "/tmp/k" })).to be_nil
+      expect(described_class::PaneRef.from_h("x")).to be_nil
+    end
   end
 end
