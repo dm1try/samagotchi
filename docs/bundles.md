@@ -1140,7 +1140,8 @@ Claude pairs; without one the bundle costs one tool declaration.
      (your state folder), so Claude isn't asked before reading a long part's
      file. Its **Add the start hook** (`/claude install-hook --yes`) merges one `SessionStart` hook, `[
      "$CLAUDE_CODE_SESSION_ATTENDED" = 1 ] && <chi> peer announce claude 2>/dev/null || true`, into
-     `$CLAUDE_CONFIG_DIR/settings.json` (else `~/.claude/settings.json`), every other key kept;
+     `$CLAUDE_CONFIG_DIR/settings.json` (else `~/.claude/settings.json`), every other key kept, its mode kept, and
+     a symlinked settings.json written at the file it points to (the link stays);
      `/claude install-hook` shows the diff first. chi never changes Claude's settings without that tap (not from
      a tool call or `chi send`). The status card says when the hook points at a chi that is gone.
   2. In Claude Code you say "pair with chi" (an id or chi web URL when several chi sessions run in the project).

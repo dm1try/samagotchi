@@ -428,6 +428,27 @@ RSpec.describe "The claude-peer plugin", :bundle do
           expect(File.read(settings)).to eq("{ not json")
         end
 
+        it "writes through a symlinked settings.json to its file (the link stays: a dotfiles repo's copy stays live)" do
+          FileUtils.mkdir_p(claude_dir)
+          real = File.join(tmpdir, "dotfiles-settings.json")
+          File.write(real, JSON.generate("model" => "opus"))
+          File.symlink(real, settings)
+
+          bundle.command("/claude install-hook --yes", user_typed: true)
+          expect(File.symlink?(settings)).to be(true)
+          expect(JSON.parse(File.read(real))).to include("model" => "opus", "hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command", "command" => line }] }] })
+        end
+
+        it "keeps settings.json's mode (a 0600 file with tokens in its env stays 0600)" do
+          FileUtils.mkdir_p(claude_dir)
+          File.write(settings, JSON.generate("env" => { "TOKEN" => "x" }))
+          File.chmod(0o600, settings)
+
+          bundle.command("/claude install-hook --yes", user_typed: true)
+          expect(File.stat(settings).mode & 0o777).to eq(0o600)
+          expect(hooks_in(settings)).to eq([{ "hooks" => [{ "type" => "command", "command" => line }] }])
+        end
+
         it "replaces a start hook that points at a chi that is gone, and the status card says so until then" do
           FileUtils.mkdir_p(claude_dir)
           old = "[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && /gone/bin/chi peer announce claude 2>/dev/null || true"

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "fileutils"
 require "open3"
 require "shellwords"
 require "tempfile"
@@ -137,8 +138,9 @@ module Samagotchi
       def hook_action = { label: "Add the start hook", command: "#{self.class::COMMAND} install-hook --yes" }
 
       def write_hook(ctx, merged)
-        FileUtils.mkdir_p(File.dirname(settings_file))
-        AtomicFile.write(settings_file, merged)
+        target = settings_target
+        FileUtils.mkdir_p(File.dirname(target))
+        AtomicFile.write(target, merged, perm: (File.stat(target).mode & 0o777 if File.exist?(target)))
         ctx.card(id: "#{self.class::STATUS_CARD}#{HOOK_CARD_SUFFIX}", title: "#{self.class::NAME}'s start hook",
                  body: "Added to `#{settings_file}`. A #{self.class::APP} session started from now on lists itself " \
                        "here; one open now needs a restart (`claude --resume`), or say \"pair with chi\" there.")
@@ -146,6 +148,11 @@ module Samagotchi
       rescue SystemCallError => e
         "#{self.class::COMMAND} install-hook: couldn't write #{settings_file}: #{e.message}"
       end
+
+      # The file the settings live in: a symlinked settings.json (a dotfiles
+      # repo's) is written at its real path, so the link stays a link.
+      # @raise [SystemCallError] a link to nowhere
+      def settings_target = File.symlink?(settings_file) ? File.realpath(settings_file) : settings_file
 
       # `diff -u` of the settings now (none: empty) and the merged ones.
       def settings_diff(current, merged)
