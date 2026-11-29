@@ -794,7 +794,11 @@ prompt starts one on the newest chi), and an older worker without restart
 support needs `chi sessions stop ID`. A stopped session, or one being stopped
 (`chi sessions stop`), is refused at once without asking its worker: "can't
 restart: the session is stopped; only its owner's message starts it again (on
-the newest chi)". The Web UI's
+the newest chi); start it yourself: `chi --resume ID`, or a message from a
+terminal or the web" (`chi --remote NAME --resume ID` with `--remote`). Run by an
+agent (the markers `chi send` reads: CLAUDECODE, CODEX_THREAD_ID, AI_AGENT, a chi
+session's shell) it says "ask your user to start it: …" instead, since an agent's
+`chi -p … --resume` would run as a terminal. The Web UI's
 `POST /api/sessions/:id/restart` does the same (409 with `reason` and `detail`
 when it can't). An attached
 terminal says at the join, in one `chi>` line, when the worker or the terminal

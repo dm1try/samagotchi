@@ -248,9 +248,9 @@ module Samagotchi
         { "session_id" => restarted.session_id, "state" => "restarted", "from_version" => restarted.from_version,
           "version" => restarted.version }
       rescue SessionManager::RestartRefused => e
-        # detail: the refusal's own words (RestartRefused.words), the reason code for clients.
+        # detail: the refusal's own words and the page's next step (RestartRefused#words_for), the reason code for clients.
         { "session_id" => worker.session_id, "state" => "refused", "reason" => e.reason.to_s,
-          "detail" => e.message, "holds" => e.holds.map(&:to_s) }
+          "detail" => e.words_for(agent: false), "holds" => e.holds.map(&:to_s) }
       rescue SessionManager::OwnedByTUI => e
         { "session_id" => worker.session_id, "state" => "owned_by_tui", "detail" => e.message }
       rescue StandardError => e

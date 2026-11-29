@@ -78,6 +78,21 @@ module Samagotchi
         else "not now: #{HOLDS.fetch(reason, reason.to_s.tr("_", " "))}"
         end
       end
+
+      # What the caller adds after the words, by who reads them: a stop
+      # marked's way back ("start it yourself: …" to a person, "ask your
+      # user to start it: …" to an agent, whose own chi -p --resume would
+      # run as a terminal and un-stop it); nil for the other reasons.
+      def self.next_step(reason, session_id, agent:, via: ChiInvocation::HERE)
+        return nil unless reason == :stop_marked
+
+        "#{agent ? "ask your user to start it" : "start it yourself"}: #{via.start_stopped(session_id)}"
+      end
+
+      # The words and, after them, #next_step.
+      def words_for(agent:, via: ChiInvocation::HERE)
+        [message, RestartRefused.next_step(reason, session_id, agent: agent, via: via)].compact.join("; ")
+      end
     end
 
     # What a restart did: the worker's version before and after (nil when

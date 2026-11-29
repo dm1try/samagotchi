@@ -580,7 +580,10 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
 
       expect { remote.restart(session.id) }.to raise_error(Samagotchi::SessionManager::RestartRefused) { |error|
         expect(error.reason).to eq(:stop_marked)
-        expect(error.message).to eq(Samagotchi::SessionManager::RestartRefused.words(session.id, :stop_marked))
+        expect(error.message).to eq(Samagotchi::SessionManager::RestartRefused.words(session.id, :stop_marked, via: remote.invocation))
+        expect(error.words_for(agent: false, via: remote.invocation))
+          .to end_with("start it yourself: `#{remote.invocation.resume(session.id)}`, or a message from a terminal or " \
+                       "chi web on #{remote.invocation.remote}")
       }
     end
 

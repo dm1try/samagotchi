@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "agent_caller"
 require_relative "session"
 require_relative "session_row"
 require_relative "session_manager"
@@ -86,8 +87,9 @@ module Samagotchi
     # @param access [SessionAccess::Local, nil] where the sessions are;
     #   default this machine's (delete, archive and unarchive build their
     #   own unless one is given)
-    def initialize(argv, stdout: $stdout, stderr: $stderr, access: nil)
+    def initialize(argv, stdout: $stdout, stderr: $stderr, access: nil, env: ENV)
       @argv = argv.dup
+      @env = env
       @stdout = stdout
       @stderr = stderr
       @given_access = access
@@ -326,7 +328,9 @@ module Samagotchi
           next false
         rescue Samagotchi::SessionManager::RestartRefused => e
           @stdout.flush
-          @stderr.puts %i[not_running unsupported fallback_held stopped stop_marked deleting failed].include?(e.reason) ? e.message : "session #{id}: #{e.message}"
+          # The next step by who asked: an agent (AgentCaller, as chi send tells) or a person.
+          words = e.words_for(agent: !AgentCaller.send_name(as: nil, env: @env).first.nil?, via: @access.invocation)
+          @stderr.puts %i[not_running unsupported fallback_held stopped stop_marked deleting failed].include?(e.reason) ? words : "session #{id}: #{words}"
           next false
         rescue ArgumentError => e
           @stdout.flush

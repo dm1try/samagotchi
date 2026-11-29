@@ -22,6 +22,13 @@ module Samagotchi
     # chi --resume ID (chi --remote NAME --resume ID).
     def resume(id) = command("--resume #{id}")
 
+    # How a stopped session starts again, after the caller's lead-in
+    # ("start it yourself: …", "ask your user to start it: …"): its resume,
+    # or a message from a terminal or the web. Only its owner's does: an
+    # agent's, a peer's or a schedule's never un-stops it
+    # (SessionInbox::WakePolicy).
+    def start_stopped(id) = "`#{resume(id)}`, or a message from a terminal or #{remote? ? web : "the web"}"
+
     # What shows the session ("… shows it"): its attach.
     def shows(id) = attach(id)
 

@@ -665,6 +665,13 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
       expect(status).to eq(409)
       expect(body).to include("error" => "not_running", "reason" => "not_running", "session_id" => idle.id)
       expect(body["message"]).to eq(body["detail"])
+
+      Samagotchi::Session.mark_stopped(idle.id, state_dir: state_dir)
+      status, body = call("/api/sessions/#{idle.id}/restart", method: "POST", body: {})
+      expect(status).to eq(409)
+      expect(body).to include("error" => "held", "reason" => "stop_marked")
+      expect(body["message"]).to eq(Samagotchi::SessionManager::RestartRefused.words(idle.id, :stop_marked))
+      expect(body["detail"]).to eq("#{body["message"]}; start it yourself: `chi --resume #{idle.id}`, or a message from a terminal or the web")
     end
 
     it "lists an ambiguous continue's sessions" do

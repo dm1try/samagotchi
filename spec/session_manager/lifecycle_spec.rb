@@ -600,6 +600,11 @@ RSpec.describe Samagotchi::SessionManager do
         .to raise_error(described_class::RestartRefused) { |error|
           expect(error.reason).to eq(:stop_marked)
           expect(error.message).to include(described_class::DeliverResult::STOPPED["detail"])
+          expect(error.message).to end_with("#{described_class::DeliverResult::STOPPED["detail"]} (on the newest chi)")
+          expect(error.words_for(agent: false)).to eq("#{error.message}; start it yourself: `chi --resume #{session.id}`, " \
+                                                      "or a message from a terminal or the web")
+          expect(error.words_for(agent: true)).to eq("#{error.message}; ask your user to start it: `chi --resume #{session.id}`, " \
+                                                     "or a message from a terminal or the web")
           expect(error.message).not_to include("SIGSTOP")
         }
       expect(client).not_to have_received(:request_exit)
