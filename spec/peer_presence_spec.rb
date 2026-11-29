@@ -134,6 +134,20 @@ RSpec.describe "PeerPresence" do
     expect(presence.stop_waiting("claude", "chi-0001", state_dir: state_dir)).to be(false)
   end
 
+  it "leaves no empty peer session folder after its last pairing ends (unpair, a refresh's drop); a shared one stays" do
+    one = "c1aude00-0000-4000-8000-000000000001"
+    two = "c1aude00-0000-4000-8000-000000000002"
+    presence.paired!("claude", one, "chi-0001", state_dir: state_dir)
+    presence.paired!("claude", one, "chi-0002", state_dir: state_dir)
+    presence.paired!("claude", two, "chi-0001", state_dir: state_dir)
+
+    expect(presence.unpaired!("claude", "chi-0001", state_dir: state_dir)).to contain_exactly(dir("paired", one, "chi-0001"),
+                                                                                              dir("paired", two, "chi-0001"))
+    expect(Dir.children(dir("paired"))).to eq([one])
+    presence.drop_paired("claude", one, "chi-0002", state_dir: state_dir)
+    expect(Dir.children(dir("paired"))).to eq([])
+  end
+
   it "removes a deleted session's marks and pairing files for every peer" do
     presence.wait!("codex", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
     presence.paired!("claude", "c1aude00-0000-4000-8000-000000000001", "chi-0001", state_dir: state_dir)

@@ -59,7 +59,8 @@ so nothing reads it as a session):
   delete; every other reader treats it as absent, so the line isn't lost. A continue moves it to the new link
   (`PeerContinue#carry_waits`, keeping `at`).
 - `paired/<peer session>/<chi session>`: one empty file per pairing made with a `peer_session`
-  (`Local#pair_on`), never rewritten, removed by unpair and delete. A resume's announce lists it and re-pairs each
+  (`Local#pair_on`), never rewritten, removed by unpair and delete (the peer session's folder too once it is
+  empty: `rmdir`, so a pairing written meanwhile keeps it). A resume's announce lists it and re-pairs each
   through `Local#peer_refresh` (its busy, continue and worker-age rules), only while the chain's live link is still
   that peer session's; else the file is dropped (an unpair, another Claude paired since).
 - **`claim`**: an atomic rename of the wait's file (`<id>.json.claimed-<hex>`). The announce, `--here` and a row's

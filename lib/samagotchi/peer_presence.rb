@@ -265,7 +265,9 @@ module Samagotchi
     def drop_paired(peer, peer_session, chi, state_dir: nil)
       return unless peer_session?(peer_session) && SessionPaths.valid_id?(chi.to_s)
 
-      FileUtils.rm_f(File.join(peer_dir(peer, state_dir: state_dir), PAIRED, peer_session, chi))
+      dir = File.join(peer_dir(peer, state_dir: state_dir), PAIRED, peer_session)
+      FileUtils.rm_f(File.join(dir, chi))
+      rmdir_if_empty(dir)
     end
 
     # Chi session +chi+'s pairing files for +peer+, whichever peer session
@@ -282,10 +284,19 @@ module Samagotchi
         next unless peer_session?(peer_session) && (File.exist?(path) || File.symlink?(path))
 
         FileUtils.rm_f(path)
+        rmdir_if_empty(File.dirname(path))
         path
       end
     rescue PeerMailbox::Invalid, SystemCallError
       []
+    end
+
+    # A peer session's pairing folder once its last pairing ended (rmdir: a
+    # pairing written there meanwhile keeps it, never rm_rf).
+    def rmdir_if_empty(dir)
+      Dir.rmdir(dir)
+    rescue SystemCallError
+      nil
     end
 
     # A superseded session's pairing files, moved to +to+.
