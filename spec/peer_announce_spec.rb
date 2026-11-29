@@ -1,0 +1,273 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "tmpdir"
+require "stringio"
+require "json"
+require "socket"
+require "securerandom"
+require "samagotchi/peer_command"
+require "samagotchi/peer_presence"
+require "samagotchi/session_access/local"
+require "samagotchi/session_manager"
+require "samagotchi/session_row"
+require "samagotchi/worker_link"
+
+# chi peer announce (Claude Code's SessionStart hook) and chi peer pair --here (the pair script with no id): a
+# Claude pairs with the chi session that waits for one, or the one live session of its project, with no id copied
+# by hand. docs/peers.md, Pairing.
+RSpec.describe "chi peer announce and pair --here" do
+  let(:presence) { Samagotchi::PeerPresence }
+  # Short: a socket path has a ~104-byte limit.
+  let(:root) { File.realpath(Dir.mktmpdir("pa", "/tmp")) }
+  let(:state_dir) { File.join(root, "samagotchi", "sessions") }
+  let(:project_dir) { File.join(root, "proj").tap { |d| FileUtils.mkdir_p(d) } }
+  let(:access) { Samagotchi::SessionAccess::Local.new(state_dir: state_dir) }
+  let(:stdout) { StringIO.new }
+  let(:stderr) { StringIO.new }
+  let(:servers) { [] }
+  let(:claude) { "c1aude00-0000-4000-8000-000000000001" }
+  let(:sock) { socket("a") }
+  let(:project) { Samagotchi::MemoryPaths.project_key(project_dir) }
+
+  before do
+    FileUtils.mkdir_p(state_dir)
+    allow(Samagotchi::WorkerLink).to receive(:live_features).and_return(nil)
+  end
+
+  after do
+    servers.each(&:close)
+    FileUtils.remove_entry(root)
+  end
+
+  def socket(name)
+    path = File.join(root, "#{name}.sock")
+    servers << UNIXServer.new(path)
+    path
+  end
+
+  def saved_session(title: nil)
+    Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: project_dir).tap do |s|
+      s.title = title
+      s.save(state_dir: state_dir)
+    end
+  end
+
+  def hook_env(session: claude, address: sock, attended: "1", pid: Process.pid)
+    { "CLAUDE_CODE_SESSION_ATTENDED" => attended, "CLAUDE_CODE_SESSION_ID" => session,
+      "CLAUDE_CODE_MESSAGING_SOCKET" => address, "CLAUDE_PID" => pid.to_s }
+  end
+
+  def announce(env: hook_env, input: { "session_id" => env["CLAUDE_CODE_SESSION_ID"], "cwd" => project_dir, "source" => "startup" })
+    command = Samagotchi::PeerCommand.new(%w[announce claude], stdin: StringIO.new(JSON.generate(input)), stdout: stdout,
+                                                               stderr: stderr, state_dir: state_dir, access: access, env: env)
+    command.run
+  end
+
+  def wait!(session, at: Time.now) = presence.wait!("claude", session: session.id, project: project, state_dir: state_dir, now: at)
+
+  def link(id) = Samagotchi::PeerMailbox.link(id, "claude", state_dir: state_dir)
+
+  describe "announce" do
+    it "lists the Claude here, pairs the one mark of its project and says so in one line (its start context)" do
+      chi = saved_session(title: "Daily review\twith a\ttab")
+      wait!(chi)
+
+      expect(announce).to eq(0)
+
+      expect(stdout.string).to eq("paired with chi #{chi.id[0, 8]} (Daily review with a tab): chi sends parts for you to " \
+                                  "validate; answer with the chi-peer skill\n")
+      expect(stderr.string).to eq("")
+      expect(link(chi.id)).to have_attributes(address: sock, peer_session: claude, from: "Claude Code in #{project_dir}")
+      expect(presence.waiting("claude", chi.id, state_dir: state_dir)).to be_nil
+      expect(presence.find("claude", claude, state_dir: state_dir)).to have_attributes(address: sock, project: project,
+                                                                                       pid: Process.pid, cwd: project_dir)
+    end
+
+    it "does nothing for a headless run (CLAUDE_CODE_SESSION_ATTENDED isn't 1): the mark stays" do
+      chi = saved_session
+      wait!(chi)
+
+      expect(announce(env: hook_env(attended: "0"))).to eq(0)
+
+      expect(stdout.string).to eq("")
+      expect(presence.here("claude", state_dir: state_dir)).to eq([])
+      expect(presence.waiting("claude", chi.id, state_dir: state_dir)).not_to be_nil
+    end
+
+    it "pairs none of two marks of its project and names both" do
+      first = saved_session(title: "Plan")
+      second = saved_session(title: "Review")
+      wait!(first, at: Time.now - 30)
+      wait!(second)
+
+      announce
+
+      expect(stdout.string).to eq("2 chi sessions wait for a Claude Code session here: #{first.id[0, 8]} (Plan), " \
+                                  "#{second.id[0, 8]} (Review); ask your user which, then pair with chi <id>\n")
+      expect([link(first.id), link(second.id)]).to eq([nil, nil])
+    end
+
+    it "two announces, one mark: one pairs, the other prints nothing" do
+      chi = saved_session
+      wait!(chi)
+      other = socket("b")
+
+      announce
+      first = stdout.string.dup
+      stdout.truncate(0)
+      stdout.rewind
+      announce(env: hook_env(session: "c1aude00-0000-4000-8000-000000000002", address: other))
+
+      expect(first).to start_with("paired with chi #{chi.id[0, 8]}")
+      expect(stdout.string).to eq("")
+      expect(link(chi.id).peer_session).to eq(claude)
+    end
+
+    it "gives the mark back when the pairing is refused, and prints nothing" do
+      chi = saved_session
+      wait!(chi)
+      allow(Samagotchi::WorkerLink).to receive(:live_features).and_return(["other"])
+
+      announce
+
+      expect(stdout.string).to eq("")
+      expect(presence.marks("claude", project: project, state_dir: state_dir).map(&:session)).to eq([chi.id])
+    end
+
+    it "a resume refreshes each pairing with the new socket, through the chain, and takes no mark" do
+      chi = saved_session
+      access.peer_pair(chi.id, "claude", address: sock, from: "Claude Code in x", peer_session: claude)
+      waiting = saved_session
+      wait!(waiting)
+      fresh = socket("r")
+
+      announce(env: hook_env(address: fresh), input: { "session_id" => claude, "cwd" => project_dir, "source" => "resume" })
+
+      expect(stdout.string).to eq("chi #{chi.id[0, 8]}: pairing refreshed\n")
+      expect(link(chi.id)).to have_attributes(address: fresh, peer_session: claude, from: "Claude Code in x")
+      expect(link(waiting.id)).to be_nil
+    end
+
+    it "doesn't pair a session back that was unpaired, or paired with another Claude since" do
+      unpaired = saved_session
+      access.peer_pair(unpaired.id, "claude", address: sock, from: "x", peer_session: claude)
+      access.peer_unpair(unpaired.id, "claude")
+      taken = saved_session
+      access.peer_pair(taken.id, "claude", address: sock, from: "x", peer_session: claude)
+      access.peer_pair(taken.id, "claude", address: "/tmp/other.sock", from: "y", peer_session: "c1aude00-0000-4000-8000-000000000003")
+
+      announce(env: hook_env(address: socket("r")), input: { "session_id" => claude, "cwd" => project_dir, "source" => "resume" })
+
+      expect(stdout.string).to eq("")
+      expect(link(unpaired.id)).to be_nil
+      expect(link(taken.id).address).to eq("/tmp/other.sock")
+      expect(presence.paired_sessions("claude", claude, state_dir: state_dir)).to eq([])
+    end
+
+    it "a /clear (a new session id on the same socket) keeps the pairing, renamed to the new id, and prints nothing" do
+      chi = saved_session
+      announce
+      stdout.truncate(0)
+      stdout.rewind
+      access.peer_pair(chi.id, "claude", address: sock, from: "x", peer_session: claude)
+      cleared = "c1aude00-0000-4000-8000-000000000009"
+
+      announce(env: hook_env(session: cleared), input: { "session_id" => cleared, "cwd" => project_dir, "source" => "clear" })
+
+      expect(stdout.string).to eq("")
+      expect(presence.here("claude", state_dir: state_dir).map(&:session)).to eq([cleared])
+      expect(link(chi.id)).to have_attributes(address: sock, peer_session: cleared)
+      expect(presence.paired_sessions("claude", cleared, state_dir: state_dir)).to eq([chi.id])
+    end
+
+    it "exits 0 with nothing printed when chi's state can't be read, or the input is garbage" do
+      FileUtils.chmod(0o500, File.dirname(state_dir))
+      expect(announce).to eq(0)
+      FileUtils.chmod(0o700, File.dirname(state_dir))
+      expect(stdout.string).to eq("")
+
+      command = Samagotchi::PeerCommand.new(%w[announce claude], stdin: StringIO.new("not json"), stdout: stdout,
+                                                                 stderr: stderr, state_dir: state_dir, access: access, env: hook_env.except("CLAUDE_CODE_SESSION_ID"))
+      expect(command.run).to eq(0)
+      expect([stdout.string, stderr.string]).to eq(["", ""])
+    end
+  end
+
+  describe "pair --here" do
+    def pair_here(*extra)
+      Dir.chdir(project_dir) do
+        Samagotchi::PeerCommand.new(["pair", "claude", "--here", "--address", sock, "--from", "Claude Code in #{project_dir}", *extra],
+                                    stdout: stdout, stderr: stderr, state_dir: state_dir, access: access).run
+      end
+    end
+
+    def live_rows(*sessions)
+      rows = sessions.map do |s|
+        instance_double(Samagotchi::SessionRow, id: s.id, cwd: project_dir, title: s.title, desc: "proj · #{s.title}",
+                                                status: "idle", live: true)
+      end
+      allow(access).to receive(:summaries).with(hash_including(live: true)).and_return(rows)
+    end
+
+    it "pairs the session that waits in this project, claiming its mark, with the peer session given" do
+      chi = saved_session
+      wait!(chi)
+
+      expect(pair_here("--peer-session", claude)).to eq(0)
+
+      expect(stdout.string).to eq("#{chi.id[0, 8]}  paired with Claude\n")
+      expect(link(chi.id)).to have_attributes(address: sock, peer_session: claude)
+      expect(presence.waiting("claude", chi.id, state_dir: state_dir)).to be_nil
+    end
+
+    it "else pairs the one live session of this project, the peer session taken from the PeerHere at that address" do
+      announce
+      stdout.truncate(0)
+      stdout.rewind
+      chi = saved_session
+      live_rows(chi)
+
+      expect(pair_here).to eq(0)
+      expect(link(chi.id).peer_session).to eq(claude)
+    end
+
+    it "else exits 1 with the candidates, or says there is no live chi session in this project" do
+      one = saved_session(title: "One")
+      two = saved_session(title: "Two")
+      live_rows(one, two)
+      expect(pair_here).to eq(1)
+      expect(stderr.string).to eq("chi peer pair: 2 live chi sessions in this project: pair with one's id\n  " \
+                                  "#{one.id[0, 8]}  idle  One\n  #{two.id[0, 8]}  idle  Two\n")
+
+      stderr.truncate(0)
+      stderr.rewind
+      live_rows
+      expect(pair_here).to eq(1)
+      expect(stderr.string).to eq("chi peer pair: no live chi session in this project: start one, or pair with an id\n")
+    end
+
+    it "takes no session id with --here, and needs --address" do
+      expect(Samagotchi::PeerCommand.new(%w[pair claude abc --here --address x], stdout: stdout, stderr: stderr,
+                                                                                    state_dir: state_dir, access: access).run).to eq(2)
+      expect(Samagotchi::PeerCommand.new(%w[pair claude --here], stdout: stdout, stderr: stderr, state_dir: state_dir,
+                                                                    access: access).run).to eq(2)
+    end
+  end
+
+  it "pair ID --peer-session writes the peer session into the link" do
+    chi = saved_session
+    Samagotchi::PeerCommand.new(["pair", "claude", chi.id, "--address", sock, "--peer-session", claude], stdout: stdout,
+                                                                                                         stderr: stderr, state_dir: state_dir, access: access).run
+    expect(link(chi.id).peer_session).to eq(claude)
+  end
+
+  it "unpair of a session that only waited says the wait ended (exit 0)" do
+    chi = saved_session
+    wait!(chi)
+
+    expect(Samagotchi::PeerCommand.new(["unpair", "claude", chi.id], stdout: stdout, stderr: stderr, state_dir: state_dir,
+                                                                     access: access).run).to eq(0)
+    expect(stdout.string).to eq("#{chi.id[0, 8]}  stopped waiting for Claude\n")
+  end
+end

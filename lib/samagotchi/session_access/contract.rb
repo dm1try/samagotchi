@@ -156,6 +156,12 @@ module Samagotchi
         "peer pair" => SUPPORTED,
         "peer pair --address" => SUPPORTED,
         "peer pair --from" => SUPPORTED,
+        "peer pair --peer-session" => SUPPORTED,
+        # No id: this machine's marks and live sessions (PeerPairHere); the
+        # pair script says "pair with an id over a remote" itself.
+        "peer pair --here" => LOCAL_ONLY,
+        # Claude Code's start hook lists a Claude on this machine (PeerPresence).
+        "peer announce" => LOCAL_ONLY,
         "peer unpair" => SUPPORTED,
         "peer say" => SUPPORTED,
         "peer say --wake" => SUPPORTED,

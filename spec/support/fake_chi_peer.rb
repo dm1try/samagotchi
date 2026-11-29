@@ -5,8 +5,9 @@ require "fileutils"
 require_relative "fake_executables"
 
 # A fake `chi` for the peer bundles' scripts/pair: `chi peer pair NAME ID
-# [--address ADDR] [--from TEXT]`, every call logged with the CHI_REMOTE it
-# saw. It boots no Ruby, so the script's variants (refusals, remote routing,
+# [--address ADDR] [--from TEXT]` (or `NAME --here …`, which "finds"
+# FAKE_CHI_HERE_ID, default 3f2a9c1e), every call logged with the CHI_REMOTE
+# it saw; it prints chi's line, the id's first 8 then "paired with". It boots no Ruby, so the script's variants (refusals, remote routing,
 # odd cwds) cost a shell each; each pair spec keeps a real chi for the
 # mechanism.
 #
@@ -30,12 +31,13 @@ class FakeChiPeer
     [ "${1:-} ${2:-}" = "peer pair" ] || { echo "fake chi: peer pair only: $*" >&2; exit 64; }
     name=$3 id=$4
     shift 4
-    address= from=
+    address= from= here=
+    [ "$id" != --here ] || { here=1; id=${FAKE_CHI_HERE_ID:-3f2a9c1e}; }
     while [ $# -gt 0 ]; do
-      case $1 in --address) address=$2; shift 2 ;; --from) from=$2; shift 2 ;; *) shift ;; esac
+      case $1 in --address) address=$2; shift 2 ;; --from) from=$2; shift 2 ;; --here) here=1; shift ;; *) shift ;; esac
     done
     printf '%s\n%s\n%s\n' "$id" "$address" "$from" > "$d/pairs/$name"
-    printf '%s  paired with %s\n' "$id" "$name"
+    printf '%s  paired with %s\n' "$(printf '%s' "$id" | cut -c1-8)" "$name"
   SH
 
   attr_reader :path

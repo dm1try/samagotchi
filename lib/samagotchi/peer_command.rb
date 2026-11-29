@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "peer_announce"
 require_relative "peer_mailbox"
+require_relative "peer_pair_here"
 require_relative "peer_say"
 require_relative "peer_roster"
 require_relative "session"
@@ -12,17 +14,22 @@ require_relative "session_access/local"
 
 module Samagotchi
   # `chi peer`: a peer agent's side of a session (PeerMailbox). The pair
-  # scripts run pair; the peer's skill runs say for every message and quotes
-  # the line it prints (what chi did with it, PeerSay); ls is what the owner
-  # or the peer looks at. Through --remote the remote's chi web does the
+  # scripts run pair (pair --here with no id); the peer's skill runs say for
+  # every message and quotes the line it prints (what chi did with it,
+  # PeerSay); ls is what the owner or the peer looks at; announce is Claude
+  # Code's start hook (PeerAnnounce). Through --remote the remote's chi web does the
   # same (SessionAccess::Remote).
   class PeerCommand
     include CLI::Command
 
     USAGE = <<~TEXT
-      Usage: chi peer <pair|unpair|say|ls> [options]
-        pair NAME ID [--address ADDR] [--from TEXT]   pair peer NAME with session ID
-              --address: where chi's sends go (none: it only answers); --from: who paired
+      Usage: chi peer <pair|unpair|say|ls|announce> [options]
+        pair NAME ID [--address ADDR] [--from TEXT] [--peer-session ID]   pair peer NAME with session ID
+              --address: where chi's sends go (none: it only answers); --from: who paired;
+              --peer-session: the peer's own session id (a resume finds its pairings by it)
+        pair NAME --here --address ADDR [--from TEXT] [--peer-session ID]
+              no id: the session that waits for NAME in this folder's project, else its one live session
+        announce NAME                                 Claude Code's start hook: list this Claude here (stdin: the hook's JSON)
         unpair NAME ID                                end the pairing (its messages stay)
         say NAME ID (--wake|--nowake) [--summary TEXT] [--re REF] [-m TEXT] [--wait SECONDS]
               a message from NAME (stdin without -m); prints what chi did with it.
@@ -33,13 +40,17 @@ module Samagotchi
       ID: a session id or unique prefix. Find ids with: chi sessions list [--live]
     TEXT
 
-    SUBCOMMANDS = %w[pair unpair say ls].freeze
+    SUBCOMMANDS = %w[pair unpair say ls announce].freeze
 
     FLAGS = {
       "pair" => CLI::Flags.new(help: HELP_WORDS) do |f|
         f.value "--address"
         f.value "--from"
+        f.value "--peer-session"
+        f.switch "--here"
       end,
+      # The hook passes no flags; anything else is ignored (it prints nothing).
+      "announce" => CLI::Flags.new(help: HELP_WORDS),
       "unpair" => CLI::Flags.new(help: HELP_WORDS),
       "say" => CLI::Flags.new(help: HELP_WORDS) do |f|
         f.switch "--wake"
@@ -56,7 +67,9 @@ module Samagotchi
     # @param access [SessionAccess::Local, SessionAccess::Remote, nil] where
     #   the sessions are; default this machine's, in +state_dir+
     # @param sleeper [#call, nil] a say's wait between two looks (specs)
-    def initialize(argv, stdin: $stdin, stdout: $stdout, stderr: $stderr, state_dir: nil, access: nil, sleeper: nil)
+    # @param env [Hash] announce reads Claude Code's hook env from it
+    def initialize(argv, stdin: $stdin, stdout: $stdout, stderr: $stderr, state_dir: nil, access: nil, sleeper: nil, env: ENV)
+      @env = env
       @argv = argv.dup
       @stdin = stdin
       @stdout = stdout
@@ -74,6 +87,8 @@ module Samagotchi
         return 0
       end
       return usage_error("unknown subcommand #{@sub}") unless SUBCOMMANDS.include?(@sub)
+      # The start hook's: never a word on stderr, always exit 0.
+      return run_announce(@argv[1]) if @sub == "announce"
 
       parsed = parse_flags(FLAGS.fetch(@sub), @argv[1..])
       return parsed if parsed.is_a?(Integer)
@@ -102,17 +117,62 @@ module Samagotchi
     end
 
     def run_pair(options, args)
+      return run_pair_here(options, args) if options[:here]
+
       checked = name_and_id(args)
       return checked if checked.is_a?(Integer)
 
       name, id = checked
-      paired = @access.peer_pair(id, name, address: options[:address], from: options[:from])
+      paired = @access.peer_pair(id, name, address: options[:address], from: options[:from],
+                                           peer_session: options[:peer_session])
+      paired_line(name, id, paired)
+    end
+
+    # The pairing's line ("3f2a9c1e  paired with Claude"), or its refusal.
+    def paired_line(name, id, paired)
       unless paired.status == :paired
         error_line("#{command_name}: #{paired.refusal}")
         return CLI::Exit::FAILED
       end
 
       @stdout.puts("#{(paired.forwarded_to || id)[0, 8]}  paired with #{PeerMailbox.label(name)}#{continued(id, paired.forwarded_to)}")
+      0
+    end
+
+    # pair NAME --here (PeerPairHere): the session that waits in this
+    # folder's project, else its one live session; else exit 1 with the
+    # candidates. A refused pairing gives a claimed mark back.
+    def run_pair_here(options, args)
+      return usage_error("give the peer's NAME and no session ID with --here") unless args.size == 1
+      return usage_error(PeerMailbox.name_problem(args.first)) unless PeerMailbox.valid_name?(args.first)
+      return usage_error("--here needs --address (where chi's sends go)") if options[:address].to_s.empty?
+
+      name = args.first
+      here = PeerPairHere.new(name, access: @access, state_dir: @state_dir)
+      found = here.resolve
+      if found.refusal
+        found.refusal.each_with_index { |line, index| error_line(index.zero? ? "#{command_name}: #{line}" : line) }
+        return CLI::Exit::FAILED
+      end
+
+      paired = begin
+        @access.peer_pair(found.id, name, address: options[:address], from: options[:from],
+                                          peer_session: here.peer_session(options[:peer_session], options[:address]))
+      rescue StandardError
+        PeerPresence.release(found.claim)
+        raise
+      end
+      PeerPresence.release(found.claim) unless paired.status == :paired
+      paired_line(name, found.id, paired)
+    end
+
+    # announce NAME (PeerAnnounce): its lines on stdout, for Claude's start
+    # context; nothing on any failure, exit 0.
+    def run_announce(name)
+      lines = PeerAnnounce.new(name.to_s, stdin: @stdin, env: @env, access: @access, state_dir: @state_dir).run
+      lines.each { |line| @stdout.puts(line) }
+      0
+    rescue StandardError # degrade-ok: the start hook prints nothing on any failure (PeerAnnounce)
       0
     end
 
@@ -125,6 +185,10 @@ module Samagotchi
 
       name, id = checked
       ended = @access.peer_unpair(id, name)
+      if !ended.unpaired && ended.waited
+        @stdout.puts("#{(ended.forwarded_to || id)[0, 8]}  stopped waiting for #{PeerMailbox.label(name)}#{continued(id, ended.forwarded_to)}")
+        return 0
+      end
       unless ended.unpaired
         error_line("#{command_name}: #{(ended.forwarded_to || id)[0, 8]} isn't paired with #{name}#{continued(id, ended.forwarded_to)}")
         return CLI::Exit::FAILED

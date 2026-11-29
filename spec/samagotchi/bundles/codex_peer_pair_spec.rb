@@ -86,8 +86,23 @@ RSpec.describe "The codex-peer pair script" do
     _, err, status = run_pair("http://127.0.0.1:4567/", thread: thread_a)
     expect([status.exitstatus, err]).to eq([2, "pair: no session id in http://127.0.0.1:4567/ (a chi web URL ends in #/s/<id>)\n"])
 
-    _, err, status = Open3.capture3(env, "sh", pair)
-    expect([status.exitstatus, err]).to eq([2, "usage: pair <chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>\n"])
+    _, err, status = Open3.capture3(env.merge("CODEX_THREAD_ID" => thread_a), "sh", pair, "a", "b")
+    expect([status.exitstatus, err]).to eq([2, "usage: pair [<chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>]\n"])
+    expect(fake.calls).to eq([])
+  end
+
+  it "with no id runs chi peer pair --here with the thread, and says the session chi found" do
+    out, err, status = Open3.capture3(env.merge("CODEX_THREAD_ID" => thread_a), "sh", pair, chdir: tmpdir)
+
+    expect([status.exitstatus, err]).to eq([0, ""])
+    expect(out).to eq("paired with chi 3f2a9c1e (thread #{thread_a})\n")
+    expect(fake.calls.map(&:last)).to eq([["peer", "pair", "codex", "--here", "--address", thread_a, "--from", "Codex in #{tmpdir}"]])
+  end
+
+  it "with no id through a remote says to pair with an id, never running chi" do
+    _, err, status = Open3.capture3(env.merge("CODEX_THREAD_ID" => thread_a, "CHI_REMOTE" => "studio"), "sh", pair, chdir: tmpdir)
+    expect([status.exitstatus, err]).to eq([2, "pair: chi is on studio: pair with an id over a remote (its chi web's " \
+                                               "URL, or the id from chi sessions list there)\n"])
     expect(fake.calls).to eq([])
   end
 

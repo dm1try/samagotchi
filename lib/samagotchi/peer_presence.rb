@@ -260,6 +260,14 @@ module Samagotchi
       []
     end
 
+    # The one file of +peer_session+'s pairing of +chi+ (a refresh that found
+    # it no longer paired).
+    def drop_paired(peer, peer_session, chi, state_dir: nil)
+      return unless peer_session?(peer_session) && SessionPaths.valid_id?(chi.to_s)
+
+      FileUtils.rm_f(File.join(peer_dir(peer, state_dir: state_dir), PAIRED, peer_session, chi))
+    end
+
     # Chi session +chi+'s pairing files for +peer+, whichever peer session
     # made them (an unpair, a delete).
     # @return [Array<String>] the paths removed

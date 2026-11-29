@@ -614,6 +614,42 @@ module Samagotchi
         PeerUnpaired.new(unpaired: ended.any?, forwarded_to: (path.last unless path.last == id), waited: waited.any?)
       end
 
+      # A resume's refresh (chi peer announce): +peer+'s pairing of +id+'s
+      # chain's live link, paired again with +address+ when it is still this
+      # +peer_session+'s (#peer_pair: its busy, continue and worker-age
+      # rules), else the pairing's file dropped (an unpair or another peer
+      # session paired it since). nil: no pairing of this peer session's.
+      # @return [PeerPaired, nil] status :same when the address is the one paired
+      def peer_refresh(id, peer, address:, peer_session:)
+        PeerMailbox.check_name!(peer)
+        head = Session.exist?(id, **dir) ? peer_head(id) : nil
+        link = head && PeerMailbox.link(head, peer, state_dir: state_dir!)
+        unless link&.peer_session == peer_session
+          PeerPresence.drop_paired(peer, peer_session, id, state_dir: state_dir!)
+          return nil
+        end
+        return PeerPaired.new(status: :same, link: link, forwarded_to: (head unless head == id)) if link.address == address
+
+        paired = pair_on(head, peer, address: address, from: link.from, peer_session: peer_session)
+        head == id ? paired : paired.with(forwarded_to: head)
+      end
+
+      # A /clear's rename (chi peer announce): +id+'s chain's live link
+      # paired with +peer+'s session +from+ names +to+ instead; its address
+      # and when it paired stay.
+      # @return [Boolean] whether a link was renamed
+      def peer_retag(id, peer, from:, to:)
+        return false unless Session.exist?(id, **dir)
+
+        head = peer_head(id)
+        link = PeerMailbox.link(head, peer, state_dir: state_dir!)
+        return false unless link&.peer_session == from
+
+        PeerMailbox.write_link(head, link.with(peer_session: to), state_dir: state_dir!)
+        PeerPresence.paired!(peer, to, head, state_dir: state_dir!)
+        true
+      end
+
       # The peers of +id+, or of its chain's live link when it was continued.
       # @return [Array<PeerRoster::Peer>]
       def peer_list(id) = PeerRoster.build(Session.exist?(id, **dir) ? peer_head(id) : id, state_dir: state_dir!)
