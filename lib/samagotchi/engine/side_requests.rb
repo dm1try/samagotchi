@@ -107,10 +107,11 @@ module Samagotchi
       # @return [String, IdleClient::Summary] the answer
       def ask_side_model(request, timeout:, max_tokens:, cancel_controller:, model: nil, source: nil, whole: false)
         target = model.nil? ? session_model_recap_target : configured_side_target(model)
-        client = side_model_client(target, timeout)
+        kind = source.to_s.empty? ? "ask" : source.to_s
+        client = side_model_client(target, timeout, kind)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         answer = client.ask(request, max_tokens: max_tokens, cancel_controller: cancel_controller, session_id: @session&.id,
-                                     kind: source.to_s.empty? ? "ask" : source.to_s, on_usage: method(:note_side_usage))
+                                     kind: kind, on_usage: method(:note_side_usage))
         Log.info(:plugins, "ask_model", model: target.label, answer_model: answer.model, chars: answer.text.length,
                                         ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round)
         whole ? answer : answer.text
@@ -134,13 +135,14 @@ module Samagotchi
       end
       private :configured_side_target
 
-      # The IdleClient for +target+ at +timeout+: the last one when both are
-      # the same, else a new one.
-      def side_model_client(target, timeout)
+      # The IdleClient for +target+ at +timeout+, its errors naming +kind+
+      # ("block-fix request failed …"; its HTTP log lines stay the recap's
+      # purpose): the last one when all three are the same, else a new one.
+      def side_model_client(target, timeout, kind)
         @side_client_mutex.synchronize do
-          key = [target, timeout]
+          key = [target, timeout, kind]
           unless @side_client && @side_client_key == key
-            @side_client = IdleClient.for(target, timeout: timeout)
+            @side_client = IdleClient.for(target, timeout: timeout, label: kind)
             @side_client_key = key
           end
           @side_client

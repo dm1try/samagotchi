@@ -109,6 +109,17 @@ RSpec.describe "ctx.ask_model(model:)" do
     expect(engine.instance_variable_get(:@side_client)).not_to equal(first)
   end
 
+  it "names the request's kind in a failure, not the recap's, and keeps a side client per kind" do
+    server.enqueue("/v1/messages", drop: true)
+    expect { ask("fw:kimi-real") }.to raise_error(Samagotchi::Plugin::ModelError, /\(b: malformed chat response/)
+    first = engine.instance_variable_get(:@side_client)
+
+    server.enqueue("/v1/messages", json: message("ok"))
+    other = Samagotchi::Plugin::Context.new(bundle: "other", label: "l", settings: {}, host: engine.send(:plugin_host))
+    other.ask_model(messages: [], prompt: "q?", model: "fw:kimi-real")
+    expect(engine.instance_variable_get(:@side_client)).not_to equal(first)
+  end
+
   describe "in the test kit" do
     it "records the model: a request named (nil: the session's)" do
       recorder = Samagotchi::Testing::Recorder.new
