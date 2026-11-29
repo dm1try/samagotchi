@@ -1666,6 +1666,10 @@ ctx.peers.claim("claude")        # takes the wait before pairing against it (nil
 ctx.peers.claimed?("claude")     # another pairing holds the wait right now (a pair then writes nothing)
 ctx.panes.find(pid: 1234)        # the kitty window a pid runs in (title, cwd), or nil
 ctx.panes.show(pane)             # brings it to the front: only when ctx.user_typed? (else raises)
+ctx.panes.open(command: argv, cwd: dir, title: "…") # a background kitty tab: a PaneRef; only when ctx.user_typed?
+ctx.panes.alive?(ref)            # its window is still there
+ctx.panes.paste(ref, text, enter: true) # one bracketed paste, then Enter: only when ctx.user_typed? (false: gone)
+ctx.peers.stop_waiting("claude", mark) # ends the wait #wait returned, only while it is that one
 ctx.user_typed?                  # this command was typed or tapped by a person at a UI (never chi send or a tool)
 ```
 
@@ -1675,10 +1679,17 @@ the peer's messages. The peer says through `chi peer`, and the worker takes
 the messages; a pairing from chi's side goes through `pair` (the same writer
 as `chi peer pair`, its refusals), against the peers that announced
 themselves here (`here`, [internals/peers.md](internals/peers.md#who-is-here-peerpresence))
-and the session's wait (`wait`, `claim`). `ctx.panes` is read-only
-([internals/panes.md](internals/panes.md)); its `show` moves the user's
-screen, so it runs only under `ctx.user_typed?`, which is also what gates a
-write to another agent's settings. A wait that runs out fires
+and the session's wait (`wait`, `claim`). `ctx.panes`
+([internals/panes.md](internals/panes.md)) finds a pid's window; its `show`,
+`open` and `paste` act as the user on their screen, so they run only under
+`ctx.user_typed?` (else `Plugin::Panes::NotTyped`), which is also what gates a
+write to another agent's settings. `open` raises
+`Samagotchi::Panes::Unavailable` when no kitty answers ("kitty isn't running or
+`kitty.listen_on` isn't set"), its one refusal. Keep a `PaneRef` in your own
+session state (`ctx.session_dir`), never in the mailbox; `ctx.panes` takes a ref
+only on a socket `kitty.listen_on` names, and a caller checks what runs in the
+window before it pastes. The seam is an accident guard: no tool call, `chi send`,
+agent, participant, schedule, delegate or plugin path reaches it. A wait that runs out fires
 `:peer_wait_ended` between turns ([hooks.md](hooks.md#hook-events)). A continue copies the pairing to the new
 link, so its `link` is the previous link's pairing as it was; `left_behind`
 is the one the previous link keeps (the copy's source; an older chi left the

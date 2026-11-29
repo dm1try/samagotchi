@@ -97,7 +97,10 @@ none: waits; several: waits and draws the card, rows by `ctx.card(rows:)`), a ro
 a pairing made meanwhile is named, nothing written; a wait that ended pairs anyway), `show <id8>` (the window found
 live by its pid, `ctx.panes`, only under `ctx.user_typed?`), `unpair`. A bundle whose peer doesn't announce
 (`announces?` false: codex-peer) only waits. claude-peer's start hook (`Plugin::PeerStartHook`, `/claude
-install-hook [--yes]`) is merged into Claude Code's settings.json only under `ctx.user_typed?`.
+install-hook [--yes]`) is merged into Claude Code's settings.json only under `ctx.user_typed?`. `/<peer> start`
+(`Plugin::PeerStart`) writes the wait and opens a kitty tab running the peer: it has no path of its own to pair (the
+started Claude's announce takes the wait; codex-peer's first prompt runs the skill's `--here`); its `PaneRef` lives
+in the bundle's `state.json`, never here ([panes.md](panes.md)).
 
 ## Who is a peer
 

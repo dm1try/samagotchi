@@ -42,7 +42,28 @@ chi peer pair claude <session id> --address <where chi sends> --from "<who paire
 and that card's **Add the start hook** merges it into Claude Code's settings.json, on your tap only. It runs `chi peer announce claude` when an interactive Claude starts (never a
 headless `claude -p`; subagents start no session). With it a Claude restart (`claude --resume`) keeps its pairing
 (its start context says `chi <id8>: pairing refreshed`), and a `/clear` keeps it too. Without it, `/claude pair`
-finds no Claude, and the peer pairs again with "pair with chi" after a restart.
+finds no Claude, and the peer pairs again with "pair with chi" after a restart. The line names the chi of your chi
+home (`ChiShim.path`): run without one (a checkout's `bin/chi`, a state with no chi home) it can point at a chi that
+isn't there, and its `2>/dev/null || true` (a failing hook would show "hook failed" in Claude) hides that; the status
+card says when the line points at a chi that is gone.
+
+**Start one in kitty: `/claude start`.** chi makes the session wait, then opens a background kitty tab titled
+`claude · chi <id8>` in the session's folder, running `claude` through your login shell (the setting
+`bundles: claude-peer: start_command:` replaces it, a shell line, so you can add flags; read when the session's worker
+starts, as every bundle setting is, so restart the session after changing it); the Claude there pairs on its
+own when it starts, through the start hook. The tab opens in the kitty whose window has the focus, else the one
+started last, and never takes the focus. `/claude` then says **Paired · started by chi** with the tab's title and
+**Show** (`/claude show`, which brings the tab to the front); once the tab is closed it says so, with **Start one in
+kitty**. It needs kitty with remote control (`kitty.listen_on`, [configuration.md](configuration.md#desktop-helper-agents-in-kitty-and-tmux)):
+without it, "kitty isn't running or `kitty.listen_on` isn't set", and nothing waits. It refuses on a session already
+paired, and without the start hook ("install the start hook first"). From the phone it works the same while kitty runs
+on the working machine. `/codex start` opens Codex the same way (`bundles: codex-peer: start_command:`, default
+`codex`) with the first prompt "pair with chi", which runs the skill's pair and so spends one Codex turn; it needs no
+hook. Start, Show and pasting into a tab run only from your typing or tap: no tool call, `chi send`, agent, participant,
+schedule or delegate reaches them. A second Start while the first tab is still starting is refused, two at the same
+moment included (they take turns). A tab that closes at once (its command isn't found in the login shell's PATH: it
+runs as `$SHELL -l -c "exec <start_command>"`) is said so, and leaves no wait; after its Claude ended, the status card's
+title reads `claude-peer: ended` and the chip `Claude · ended`.
 
 Who is here is a folder any local process can write (it sits in the mailbox root): a row shows nothing a forger
 can't set, and your Pair is what trusts it, as the pair and say commands are unauthenticated already.

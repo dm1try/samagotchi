@@ -20,8 +20,15 @@ and commands may change between minor versions. How releases are made:
   settings.json on your tap) a `claude --resume` or `/clear` keeps the pairing. `/codex pair` waits for "pair with
   chi" in Codex. New: `chi peer announce`, `chi peer pair --here`, `--peer-session`. Update with `chi update`
   (claude-peer, codex-peer).
+- `/claude start`: chi opens a background kitty tab titled `claude · chi <id8>` in the session's folder, running
+  Claude Code, which pairs on its own when it starts (it needs the start hook and kitty's remote control,
+  `kitty.listen_on`; the command is the new setting `bundles: claude-peer: start_command:`, default `claude`). `/claude`
+  then says "Paired · started by chi" with Show (`/claude show`), and "Its kitty tab is closed" with Start one in kitty
+  after. `/codex start` opens Codex the same way with the first prompt "pair with chi" (one Codex turn). Both run only
+  from your typing or tap (no tool call, `chi send`, agent, schedule or delegate reaches them). Update with `chi update` (claude-peer, codex-peer).
 - Plugins: `ctx.card(rows:)` (a list to pick from, each row with its own buttons), `ctx.peers.pair`, `here`,
-  `wait`, `claim`, `ctx.panes`, `ctx.user_typed?` and the `:peer_wait_ended` event.
+  `wait`, `claim`, `stop_waiting`, `ctx.panes` (`find`, `show`, and `open`, `alive?`, `paste` for a background kitty
+  tab, only under the user-typed seam), `ctx.user_typed?` and the `:peer_wait_ended` event.
 - A model can be `host:served` (`main:served`; a bare `served` is the default host's): the one model the host's
   `/v1/models` lists now. A session saves `served`, so it and its schedules follow when you load another model;
   each turn names the model it ran on, and a change says `host main now serves Y (was X)`. Settings, notes, prices
