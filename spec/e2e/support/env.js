@@ -167,10 +167,13 @@ export async function startEnv({ lan = false, installed = null, proxy = false } 
     await waitFor(`http://127.0.0.1:${fakePort}/v1/models`, "fake_openai.py", fake);
 
     // Nothing from the caller's chi settings leaks in (SAMAGOTCHI_WEB_PORT, …),
-    // nor an agent's markers (a run from Claude Code would send as an agent).
-    const agentMarkers = ["CLAUDECODE", "AI_AGENT", "CODEX_THREAD_ID"];
+    // nor an agent's markers (a run from Claude Code would send as an agent),
+    // nor the caller's Claude Code or Codex (their config folders, a Claude's
+    // CLAUDE_CODE_* session): /claude's cards read and its start hook writes
+    // the config folder, so it is the env's own (below).
+    const agentMarkers = ["CLAUDECODE", "AI_AGENT", "CODEX_THREAD_ID", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
     const childEnv = Object.fromEntries(Object.entries(process.env)
-      .filter(([k]) => !k.startsWith("SAMAGOTCHI_") && !agentMarkers.includes(k)));
+      .filter(([k]) => !k.startsWith("SAMAGOTCHI_") && !k.startsWith("CLAUDE_CODE_") && !agentMarkers.includes(k)));
     // A fake gh (support/fake_gh.sh) for the github-pr bundle's line links:
     // first on PATH, so no scenario reaches GitHub.
     const bin = path.join(root, "bin");
@@ -180,6 +183,8 @@ export async function startEnv({ lan = false, installed = null, proxy = false } 
     Object.assign(childEnv, {
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       HOME: dirs.home,
+      CLAUDE_CONFIG_DIR: path.join(dirs.home, ".claude"),
+      CODEX_HOME: path.join(dirs.home, ".codex"),
       XDG_CONFIG_HOME: dirs.config,
       XDG_STATE_HOME: dirs.state,
       SAMAGOTCHI_ENV: "test",
