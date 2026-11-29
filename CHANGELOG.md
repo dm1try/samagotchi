@@ -35,6 +35,10 @@ and commands may change between minor versions. How releases are made:
   and guardrails go by the model that runs. A host listing none or several refuses it. An alias named `served` is
   ignored. Upgrade every chi that shares your config.yml before writing `served` into it: an older chi sends
   `served` as a model id.
+- `system_one.model: served` judges with whatever `system_one.host` serves now; a judgment the host refuses as not
+  served is asked again once with the model it lists. Approvals' clean record stays as it is across a change (as
+  after a hand edit), and each change logs `system_one_model_changed`. An older chi with `system_one.model: served`
+  gets no judgment at all (every approval goes to you), with only a log line saying why.
 
 ### Changed
 
