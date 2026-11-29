@@ -3,6 +3,7 @@
 require "json"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
+require_relative "../peer_presence"
 require_relative "../peer_roster"
 require_relative "../peer_say"
 require_relative "request_body"
@@ -25,8 +26,9 @@ module Samagotchi
       private
 
       # GET /api/sessions/:id/peers → {peers: [{name, label, paired_at, from,
-      # address, can_send, messages, exchanges}]}: a row per peer with a
-      # mailbox folder (the peer chip's only feed). +exchanges+ joins chi's
+      # address, can_send, messages, exchanges, waiting}]}: a row per peer with a
+      # mailbox folder or a wait (the peer chip's only feed; waiting: {until}
+      # while this session waits for one, #waiting_rows). +exchanges+ joins chi's
       # sends (peer_exchanges.jsonl) with the answers: the log's (an older
       # pairing's) and the mailbox's messages (PeerExchanges.joined,
       # unchanged). +messages+: the newest (PeerRoster), with their receipts
@@ -45,7 +47,20 @@ module Samagotchi
           (entries[peer.name] ||= []).concat(answer_entries(peer))
         end
         rows.each_value { |row| row[:exchanges] = PeerExchanges.joined(entries.fetch(row[:name], [])) }
+        waiting_rows(id, rows)
         json_response(200, { peers: rows.values })
+      end
+
+      # A peer this session waits for (/<peer> pair, PeerPresence): its row
+      # (made when there is none) with waiting: {until}. A stale wait is
+      # absent here, and stays on disk for the session's worker to say it
+      # ran out (PeerWaitExpiry).
+      def waiting_rows(id, rows)
+        PeerPresence.session_marks(id, state_dir: default_state_dir).each do |peer, mark|
+          next if mark.stale?
+
+          (rows[peer] ||= peer_row(peer).merge(exchanges: []))[:waiting] = { until: mark.until_at.utc.iso8601 }
+        end
       end
 
       def peer_row(peer)

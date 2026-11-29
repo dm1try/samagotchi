@@ -2390,14 +2390,17 @@ test("a finished task's wake opens a turn: after a reload an earlier card keeps 
   await expect.poll(order).toEqual(["Read the flagged file", "card", "Start a task", "note"]);
 });
 
-// A peer through its mailbox (claude-peer, docs/peers.md): paired by chi
-// web's route, a send to it (its inbox socket is this test's), a waking
+// A peer through its mailbox (claude-peer, docs/peers.md): two Claude Code
+// sessions announce themselves (chi peer announce, the start hook), /claude
+// pair lists them in a card and the session waits (the waiting chip), a
+// row's Pair pairs it and the chip turns paired; a send to it (its inbox
+// socket is this test's), a waking
 // answer and a held follow-up, the answer a closed row (name, verdict,
 // summary, length) that a tap opens and a reload keeps opened, the send's
 // pill jumping to it open, the chip's list saying what chi did with it
 // ("held · off"), then Unpair from the chip: one tap and a confirm, the
 // chip goes. One scene for the mechanism; the variants are unit tests.
-test("a peer's message through the mailbox: paired by the route, its closed row, the pill's jump, the chip's list says held, Unpair", async ({ page, script, chi, configExtra }) => {
+test("a peer's message through the mailbox: paired from a card's row, its closed row, the pill's jump, the chip's list says held, Unpair", async ({ page, script, chi, configExtra }) => {
   // A delegate's report (a child's 5 s hold) on top of the peer rounds.
   test.setTimeout(60_000);
   chiCli(chi, ["bundle", "install", "claude-peer"]);
@@ -2406,17 +2409,33 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
   fs.rmSync(socket, { force: true });
   const inbox = net.createServer((conn) => conn.resume());
   await new Promise((resolve) => inbox.listen(socket, resolve));
+  // A second Claude here, so /claude pair lists them instead of pairing at once.
+  const other = `/tmp/e2e-peer-${process.pid}-b.sock`;
+  fs.rmSync(other, { force: true });
+  const otherInbox = net.createServer((conn) => conn.resume());
+  await new Promise((resolve) => otherInbox.listen(other, resolve));
+  const announce = (session, address) => chiCli(chi, ["peer", "announce", "claude"], {
+    input: JSON.stringify({ session_id: session, cwd: chi.dirs.project, source: "startup" }),
+    extraEnv: { CLAUDE_CODE_SESSION_ATTENDED: "1", CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_MESSAGING_SOCKET: address,
+                CLAUDE_PID: String(process.pid) },
+  });
   try {
     configExtra("peer:\n  turns: 1\n");
     script("peer_send");
     await send(page, "Say pong");
     await turnEnded(page, 1);
     const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/s\//, ""));
-    const pair = await page.request.post(new URL(`/api/sessions/${id}/peers/claude/pair`, page.url()).href,
-                                         { data: { address: socket, from: "e2e" } });
-    expect(pair.status()).toBe(200);
-    await page.reload();
+    expect(announce("c1aude01-0000-4000-8000-000000000001", socket)).toBe("");
+    expect(announce("c1aude02-0000-4000-8000-000000000002", other)).toBe("");
     const chip = page.locator('.ctx-chip.peer[data-name="peer:claude"]');
+    await page.locator("#prompt").fill("/claude pair");
+    await page.locator("#actionBtn").click();
+    const card = page.locator(`${H} .plugin-card`).filter({ hasText: "Claude Code sessions here" });
+    await expect(card.locator(".card-row")).toHaveCount(3);
+    await expect(chip).toHaveText("Claude · waiting 10 min");
+    await card.locator(".card-row").first().getByRole("button", { name: "Pair" }).click();
+    await expect(chip).toHaveText("Claude · paired");
+    await page.reload();
     await expect(chip).toHaveText("Claude · paired");
     await send(page, "E2E_PEER_SEND phase A");
     await turnEnded(page, 2);
@@ -2560,7 +2579,9 @@ test("a peer's message through the mailbox: paired by the route, its closed row,
     ]));
   } finally {
     inbox.close();
+    otherInbox.close();
     fs.rmSync(socket, { force: true });
+    fs.rmSync(other, { force: true });
     chiCli(chi, ["bundle", "uninstall", "claude-peer"]);
   }
 });

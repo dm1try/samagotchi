@@ -270,8 +270,10 @@ export async function startEnv({ lan = false, installed = null, proxy = false } 
 // The fake serves <fake dir>/script.json to every request: pick a scenario's
 // script before its turn starts.
 // Runs `chi +args+` in the env (its project folder, its state); its stdout.
-export function chiCli(env, args) {
-  return execFileSync(path.join(CHECKOUT, "bin", "chi"), args, { cwd: env.dirs.project, env: env.childEnv, encoding: "utf8" });
+// +input+: its stdin; +extraEnv+: on top of the env's (a Claude Code hook's CLAUDE_*).
+export function chiCli(env, args, { input, extraEnv } = {}) {
+  return execFileSync(path.join(CHECKOUT, "bin", "chi"), args, { cwd: env.dirs.project, env: { ...env.childEnv, ...extraEnv },
+                                                                 encoding: "utf8", input });
 }
 
 // A page script NAME (docs/pages.md) in the env's config with +source+, and

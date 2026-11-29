@@ -1527,6 +1527,13 @@ body.has-session.composer-folded #infoBar{border-top-color:transparent}
 /* A paired peer's one chip (peer_chip.js): waiting in the accent, can't send in warn, answers only dashed. */
 #infoBar .ctx-chip.peer.waiting{color:var(--text);background:var(--accent-bg);border-color:var(--accent-border)}
 #infoBar .ctx-chip.peer.cant-send{color:var(--warn-text);background:var(--warn-bg);border-color:var(--warn-border)}
+/* A peer the session waits for (/claude pair, peer_wait.js): the warning colours, as the mock-up's scene 4. */
+#infoBar .ctx-chip.peer.awaiting{color:var(--warn-text);background:var(--warn-bg);border-color:var(--warn-border)}
+.peer-wait{display:flex;gap:10px;align-items:center;min-width:0;margin-top:4px}
+.peer-wait-txt{flex:1;min-width:0}
+.peer-wait-main{color:var(--text-bright);font-weight:600;overflow-wrap:anywhere}
+.peer-wait-sub{font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+@media (max-width:600px){.peer-wait{flex-wrap:wrap}.peer-wait>button{flex:1 1 100%;min-height:40px;font-size:15px}}
 #infoBar .ctx-chip.peer.answers-only{border-style:dashed}
 /* Its popover (scene 2): the two ways, the last exchanges, its actions; a bottom sheet on a phone. */
 .ctx-popover.peer-pop{gap:12px}

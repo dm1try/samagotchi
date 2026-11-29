@@ -434,6 +434,28 @@ test("Unpair: one confirm, then the pairing ends (its messages stay) and the chi
   c.done();
 });
 
+test("a waited-for peer draws the waiting chip; its Cancel ends the wait with no confirm, and the chip goes", async () => {
+  const unpaired = [];
+  const asks = [];
+  const until = new Date(NOW_MS + 8 * 60_000 - 1000).toISOString();
+  const p = stubPeers([], [], { paired_at: null, can_send: false, address: null, waiting: { until } });
+  const c = chipsControl({ list: async () => ({ sources: [] }), peers: () => p.model, confirm: (q) => { asks.push(q); return true; },
+                           unpair: async (id, name) => { unpaired.push([id, name]); p.state.rows = []; } });
+  await c.ctl.load("s1");
+  const chip = c.el.querySelector('[data-name="peer:claude"]');
+  assert.equal(chip.className, "ctx-chip peer awaiting");
+  assert.equal(chip.textContent.trim(), "Claude · waiting 8 min");
+  chip.click();
+  assert.equal(c.pop.querySelector(".peer-wait-main").textContent, "Waiting for a Claude Code session");
+  c.pop.querySelector('[data-act="cancel"]').click();
+  await c.settle();
+  await c.settle();
+  assert.deepEqual(asks, []);
+  assert.deepEqual(unpaired, [["s1", "claude"]]);
+  assert.equal(c.el.hidden, true);
+  c.done();
+});
+
 test("Unpair that fails says so in a toast; the chip stays", async () => {
   const p = stubPeers();
   const c = chipsControl({ list: async () => ({ sources: [row()] }), peers: () => p.model,

@@ -10,6 +10,7 @@ require "samagotchi/session_manager"
 require "samagotchi/worker_link"
 require "samagotchi/archive_store"
 require "samagotchi/peer_mailbox"
+require "samagotchi/peer_presence"
 require_relative "../support/transition_holder"
 
 # chi web's …/peers routes: the peers model from the two stores (no
@@ -60,6 +61,27 @@ RSpec.describe Samagotchi::Web::App, "peers" do
   end
 
   describe "GET …/peers" do
+    it "gives a peer this session waits for its row with waiting: {until}; a stale wait isn't one, and stays" do
+      at = Time.now.utc - 120
+      Samagotchi::PeerPresence.wait!("claude", session: session.id, project: "p", state_dir: state_dir, now: at)
+      Samagotchi::PeerPresence.wait!("codex", session: session.id, project: "p", state_dir: state_dir, now: at - 700)
+
+      status, body = call(base)
+
+      expect(status).to eq(200)
+      expect(body["peers"]).to eq([{ "name" => "claude", "label" => "Claude", "paired_at" => nil, "from" => nil,
+                                     "address" => nil, "can_send" => false, "messages" => [], "exchanges" => [],
+                                     "waiting" => { "until" => (at + 600).iso8601 } }])
+      expect(Samagotchi::PeerPresence.waiting("codex", session.id, state_dir: state_dir)).not_to be_nil
+    end
+
+    it "Unpair (the waiting chip's Cancel) ends the wait, and says so" do
+      Samagotchi::PeerPresence.wait!("claude", session: session.id, project: "p", state_dir: state_dir)
+
+      expect(call(base + "/claude", method: "DELETE")).to eq([200, { "unpaired" => false, "waited" => true }])
+      expect(Samagotchi::PeerPresence.waiting("claude", session.id, state_dir: state_dir)).to be_nil
+    end
+
     it "gives each mailbox peer its link, its newest messages with their receipts, and its answers as exchanges" do
       Samagotchi::PeerMailbox.pair(session.id, "claude", address: "/tmp/c.sock", from: "claude-code", state_dir: state_dir)
       Samagotchi::PeerExchanges.append(session.id, { t: "sent", peer: "claude", id: "s-a", kind: "validate", title: "plan",
