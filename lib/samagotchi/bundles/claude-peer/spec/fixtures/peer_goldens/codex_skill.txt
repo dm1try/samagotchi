@@ -4,7 +4,7 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nNot installed yet.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nNot installed yet.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
   "actions": [
     {
       "label": "Install",
@@ -249,7 +249,7 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled and up to date.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled and up to date.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
   "actions": [],
   "level": "info",
   "id": "codex-skill"
@@ -260,7 +260,7 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
   "actions": [
     {
       "label": "Replace",
@@ -276,7 +276,7 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
   "actions": [
     {
       "label": "Replace",

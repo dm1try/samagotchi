@@ -4,11 +4,15 @@ nil
 {
   "source": "claude-peer",
   "title": "Claude's chi-peer skill",
-  "body": "Claude Code's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nNot installed yet.\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi doesn't change Claude's settings.",
+  "body": "Claude Code's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nNot installed yet.\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi never changes Claude's settings without your tap.\n\nWith the start hook, a Claude Code session lists itself here when it starts, so `/claude pair` finds it, a wait pairs on its own, and a resume keeps its pairing. It adds one `SessionStart` hook to `<TMP>/home/.claude/settings.json` (the one file it writes), every other key kept:\n\n```sh\n[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && <TMP>/home/state/samagotchi/bin/chi peer announce claude 2>/dev/null || true\n```\n\nTo remove it, delete that SessionStart entry from the file.\n\n/claude install-hook shows the merged file first.",
   "actions": [
     {
       "label": "Install",
       "command": "/claude install-skill --yes"
+    },
+    {
+      "label": "Add the start hook",
+      "command": "/claude install-hook --yes"
     }
   ],
   "level": "info",
@@ -270,8 +274,13 @@ nil
 {
   "source": "claude-peer",
   "title": "Claude's chi-peer skill",
-  "body": "Claude Code's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nInstalled and up to date.\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi doesn't change Claude's settings.",
-  "actions": [],
+  "body": "Claude Code's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nInstalled and up to date.\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi never changes Claude's settings without your tap.\n\nWith the start hook, a Claude Code session lists itself here when it starts, so `/claude pair` finds it, a wait pairs on its own, and a resume keeps its pairing. It adds one `SessionStart` hook to `<TMP>/home/.claude/settings.json` (the one file it writes), every other key kept:\n\n```sh\n[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && <TMP>/home/state/samagotchi/bin/chi peer announce claude 2>/dev/null || true\n```\n\nTo remove it, delete that SessionStart entry from the file.\n\n/claude install-hook shows the merged file first.",
+  "actions": [
+    {
+      "label": "Add the start hook",
+      "command": "/claude install-hook --yes"
+    }
+  ],
   "level": "info",
   "id": "claude-skill"
 }
@@ -281,11 +290,15 @@ nil
 {
   "source": "claude-peer",
   "title": "Claude's chi-peer skill",
-  "body": "Claude Code's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -19,7 +19,7 @@\n <!-- Installed by chi's claude-peer bundle (/claude install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Pair (once per chi session)\n \n When the user says \"pair with chi\" with no id, run it bare:\n \n```\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi doesn't change Claude's settings.",
+  "body": "Claude Code's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -19,7 +19,7 @@\n <!-- Installed by chi's claude-peer bundle (/claude install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Pair (once per chi session)\n \n When the user says \"pair with chi\" with no id, run it bare:\n \n```\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi never changes Claude's settings without your tap.\n\nWith the start hook, a Claude Code session lists itself here when it starts, so `/claude pair` finds it, a wait pairs on its own, and a resume keeps its pairing. It adds one `SessionStart` hook to `<TMP>/home/.claude/settings.json` (the one file it writes), every other key kept:\n\n```sh\n[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && <TMP>/home/state/samagotchi/bin/chi peer announce claude 2>/dev/null || true\n```\n\nTo remove it, delete that SessionStart entry from the file.\n\n/claude install-hook shows the merged file first.",
   "actions": [
     {
       "label": "Replace",
       "command": "/claude install-skill --yes"
+    },
+    {
+      "label": "Add the start hook",
+      "command": "/claude install-hook --yes"
     }
   ],
   "level": "info",
@@ -297,11 +310,15 @@ nil
 {
   "source": "claude-peer",
   "title": "Claude's chi-peer skill",
-  "body": "Claude Code's side: it pairs (`pair with chi <id>`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -19,7 +19,7 @@\n <!-- Installed by chi's claude-peer bundle (/claude install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Pair (once per chi session)\n \n When the user says \"pair with chi\" with no id, run it bare:\n \n```\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi doesn't change Claude's settings.",
+  "body": "Claude Code's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.claude/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -19,7 +19,7 @@\n <!-- Installed by chi's claude-peer bundle (/claude install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Pair (once per chi session)\n \n When the user says \"pair with chi\" with no id, run it bare:\n \n```\n\nSo Claude isn't asked before reading a long part's file, add `Read(~/state/samagotchi/plugins/claude-peer/**)` to Claude Code's permissions (`permissions.allow` in its settings.json); chi never changes Claude's settings without your tap.\n\nWith the start hook, a Claude Code session lists itself here when it starts, so `/claude pair` finds it, a wait pairs on its own, and a resume keeps its pairing. It adds one `SessionStart` hook to `<TMP>/home/.claude/settings.json` (the one file it writes), every other key kept:\n\n```sh\n[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && <TMP>/home/state/samagotchi/bin/chi peer announce claude 2>/dev/null || true\n```\n\nTo remove it, delete that SessionStart entry from the file.\n\n/claude install-hook shows the merged file first.",
   "actions": [
     {
       "label": "Replace",
       "command": "/claude install-skill --yes"
+    },
+    {
+      "label": "Add the start hook",
+      "command": "/claude install-hook --yes"
     }
   ],
   "level": "info",

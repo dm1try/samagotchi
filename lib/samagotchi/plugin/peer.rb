@@ -15,6 +15,7 @@ require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
 require_relative "../peer_note"
 require_relative "peer_pairing"
+require_relative "peer_start_hook"
 
 module Samagotchi
   module Plugin
@@ -73,6 +74,7 @@ module Samagotchi
     # self.class::X: a bare name here would find only this class's.
     class Peer
       include PeerPairing
+      include PeerStartHook
 
       KINDS = %w[validate context question].freeze
       # A part up to this long goes inline: the peer reads it with no file
@@ -307,6 +309,7 @@ module Samagotchi
         when "validate", "context" then rest.strip.empty? ? self.class::USAGE : send_text(ctx, verb, rest)
         when "last" then rest.empty? ? send_last(ctx) : self.class::USAGE
         when "install-skill" then install_skill(ctx, yes: rest == "--yes")
+        when "install-hook" then install_hook(ctx, yes: rest.strip == "--yes")
         when "pair", "show", "unpair" then pairing_verb(verb, rest.strip, ctx)
         else extra_command(verb, rest.strip, ctx) || self.class::USAGE
         end
@@ -548,6 +551,7 @@ module Samagotchi
           lines << "last message from #{peer::NAME} (its text in the conversation): #{message_line(last)}"
         end
         lines << "skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace), then pair again" if skill_differs?(ctx)
+        lines << hook_note if hook_note
         lines << transport_line
         ctx.card(id: peer::STATUS_CARD, title: "#{peer::BUNDLE}: #{paired ? "paired" : "not paired"}",
                  body: lines.join("\n\n"), actions: [{ label: "Refresh", command: peer::COMMAND },
@@ -624,13 +628,19 @@ module Samagotchi
                 elsif current == text then "Installed and up to date."
                 else "Installed, and different from this bundle's (Replace overwrites it):\n\n```diff\n#{diff(target, text)}\n```"
                 end
-        body = ["#{peer::APP}'s side: it pairs (`pair with chi <id>`), answers validates and replies into chi.",
+        body = ["#{peer::APP}'s side: it pairs (`pair with chi`), answers validates and replies into chi.",
                 "target: `#{target}`", state, setup_paragraph(ctx)]
         actions = if current == text
                     []
                   else
                     [{ label: current ? "Replace" : "Install", command: "#{peer::COMMAND} install-skill --yes" }]
                   end
+        if start_hook?
+          hooked = hook_state == :current
+          body << (hooked ? "start hook: added (`#{settings_file}`)" : hook_paragraph)
+          body << "#{peer::COMMAND} install-hook shows the merged file first." unless hooked
+          actions << hook_action unless hooked
+        end
         ctx.card(id: peer::SKILL_CARD, title: "#{peer::NAME}'s chi-peer skill", body: body.join("\n\n"), actions: actions)
         nil
       end

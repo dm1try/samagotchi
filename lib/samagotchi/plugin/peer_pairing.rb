@@ -201,7 +201,8 @@ module Samagotchi
                            listed]
                         end
         title = here.empty? ? peer::NAME : "#{peer::APP} sessions here"
-        body = skill_differs?(ctx) ? "skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace)" : ""
+        notes = [("skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace)" if skill_differs?(ctx)), hook_note]
+        body = notes.compact.join("\n\n")
         ctx.card(id: peer::STATUS_CARD, title: title, body: body, rows: rows, actions: actions + [install_action])
         true
       end

@@ -70,6 +70,11 @@
 }
 === hook
 {
+  "hook": "peer_wait_ended",
+  "priority": 100
+}
+=== hook
+{
   "hook": "before_turn",
   "priority": 100
 }

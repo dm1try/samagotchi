@@ -369,10 +369,85 @@ RSpec.describe "The claude-peer plugin", :bundle do
 
         card = cards.last
         expect(card).to include(id: "claude-skill", title: "Claude's chi-peer skill",
-                                actions: [{ label: "Install", command: "/claude install-skill --yes" }])
+                                actions: [{ label: "Install", command: "/claude install-skill --yes" },
+                                          { label: "Add the start hook", command: "/claude install-hook --yes" }])
         expect(card[:body]).to include("target: `#{target}`", "Not installed yet.", "Read(#{data_dir}/**)",
-                                       "chi doesn't change Claude's settings")
+                                       "chi never changes Claude's settings without your tap")
         expect(File.exist?(target)).to be(false)
+      end
+
+      describe "the start hook (install-hook)" do
+        let(:settings) { File.join(claude_dir, "settings.json") }
+        let(:line) do
+          "[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && #{File.join(ENV.fetch("XDG_STATE_HOME"), "samagotchi", "bin", "chi")} peer announce claude 2>/dev/null || true"
+        end
+
+        def hooks_in(file) = JSON.parse(File.read(file)).dig("hooks", "SessionStart")
+
+        it "shows the exact lines, the merged settings as a diff, the one file it writes and how to remove it" do
+          FileUtils.mkdir_p(claude_dir)
+          File.write(settings, JSON.pretty_generate("model" => "opus", "hooks" => { "Stop" => [] }))
+
+          expect(run("install-hook")).to be_nil
+
+          card = cards.last
+          expect(card).to include(id: "claude-hook", title: "Claude's start hook",
+                                  actions: [{ label: "Add the start hook", command: "/claude install-hook --yes" }])
+          expect(card[:body]).to include("`#{settings}`", line, "```diff", "+", "\"SessionStart\"",
+                                         "To remove it, delete that SessionStart entry")
+          expect(JSON.parse(File.read(settings))).to eq("model" => "opus", "hooks" => { "Stop" => [] })
+        end
+
+        it "--yes merges it into settings.json when the user typed or tapped it, keeping every other key, once" do
+          FileUtils.mkdir_p(claude_dir)
+          File.write(settings, JSON.generate("model" => "opus", "hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command", "command" => "echo hi" }] }] }))
+
+          expect(bundle.command("/claude install-hook --yes", user_typed: true)).to be_nil
+          bundle.command("/claude install-hook --yes", user_typed: true)
+
+          data = JSON.parse(File.read(settings))
+          expect(data["model"]).to eq("opus")
+          expect(hooks_in(settings)).to eq([{ "hooks" => [{ "type" => "command", "command" => "echo hi" }] },
+                                            { "hooks" => [{ "type" => "command", "command" => line }] }])
+          expect(cards.last[:body]).to include("Added to `#{settings}`")
+        end
+
+        it "never writes from a tool call or chi send: only from a command the user typed" do
+          expect(run("install-hook --yes")).to eq("/claude install-hook: it writes Claude Code's settings, so it runs " \
+                                                  "only when you tap Add the start hook or type it")
+          expect(File.exist?(settings)).to be(false)
+        end
+
+        it "writes settings.json when there is none, and refuses one that isn't JSON, writing nothing" do
+          bundle.command("/claude install-hook --yes", user_typed: true)
+          expect(hooks_in(settings)).to eq([{ "hooks" => [{ "type" => "command", "command" => line }] }])
+
+          File.write(settings, "{ not json")
+          expect(bundle.command("/claude install-hook --yes", user_typed: true))
+            .to start_with("/claude install-hook: #{settings} isn't JSON")
+          expect(File.read(settings)).to eq("{ not json")
+        end
+
+        it "replaces a start hook that points at a chi that is gone, and the status card says so until then" do
+          FileUtils.mkdir_p(claude_dir)
+          old = "[ \"$CLAUDE_CODE_SESSION_ATTENDED\" = 1 ] && /gone/bin/chi peer announce claude 2>/dev/null || true"
+          File.write(settings, JSON.generate("hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command", "command" => old }] }] }))
+
+          run
+          expect(cards.last[:body]).to include("the start hook points at a chi that is gone: add it again " \
+                                               "(/claude install-skill, Add the start hook)")
+          bundle.command("/claude install-hook --yes", user_typed: true)
+          expect(hooks_in(settings)).to eq([{ "hooks" => [{ "type" => "command", "command" => line }] }])
+          run
+          expect(cards.last[:body]).not_to include("start hook")
+        end
+
+        it "leaves the Add action off once the hook is there" do
+          bundle.command("/claude install-hook --yes", user_typed: true)
+          run("install-skill")
+          expect(cards.last[:actions]).to eq([{ label: "Install", command: "/claude install-skill --yes" }])
+          expect(cards.last[:body]).to include("start hook: added")
+        end
       end
 
       it "--yes installs it with this bundle's pair script and payload folder written in; then it is up to date" do
@@ -386,7 +461,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
         expect(cards.last[:body]).to include("Installed `#{target}`")
 
         run("install-skill")
-        expect(cards.last).to include(actions: [])
+        expect(cards.last).to include(actions: [{ label: "Add the start hook", command: "/claude install-hook --yes" }])
         expect(cards.last[:body]).to include("Installed and up to date.")
       end
 
@@ -411,7 +486,8 @@ RSpec.describe "The claude-peer plugin", :bundle do
         run("install-skill")
 
         card = cards.last
-        expect(card[:actions]).to eq([{ label: "Replace", command: "/claude install-skill --yes" }])
+        expect(card[:actions]).to eq([{ label: "Replace", command: "/claude install-skill --yes" },
+                                      { label: "Add the start hook", command: "/claude install-hook --yes" }])
         expect(card[:body]).to include("Installed, and different from this bundle's", "```diff\n--- installed\n+++ this bundle's",
                                        "-my own version", "more lines")
       end
