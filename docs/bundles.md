@@ -1124,7 +1124,9 @@ Claude pairs; without one the bundle costs one tool declaration.
   `/claude pair` pairs the one Claude Code session open in this project, else waits 10 minutes and lists them
   (a row each, its kitty window's title, folder and age, with Show and Pair); `/claude pair <id8>` pairs a row,
   `/claude show <id8>` brings its window to the front (only from your typing or tap), `/claude unpair` ends the
-  pairing or the wait. Claude lists itself with the start hook (step 1). Either way the pairing is one
+  pairing or the wait. `/claude start` opens a background kitty tab running Claude Code (the setting
+  `start_command`, default `claude`), which pairs when it starts; `/claude show` alone brings that tab to the front
+  ([peers.md](peers.md#pairing)). Claude lists itself with the start hook (step 1). Either way the pairing is one
   `chi peer pair claude <id> --address <socket>`, the address being its
   per-session inbox socket (`CLAUDE_CODE_MESSAGING_SOCKET`, Claude Code
   2.1.224 or later); its answers come back as messages in the session's
@@ -1194,13 +1196,15 @@ Claude pairs; without one the bundle costs one tool declaration.
   validate or question; one that answers no send has no link back. A `/claude validate …` you type gets no link in the
   conversation (command bubbles aren't kept), its answer still names it.
 - **The session bar** has one chip for the pairing, `Claude · …`, first among
-  the context chips, fed by chi web's `GET …/peers` (the mailbox): `paired`;
+  the context chips, fed by chi web's `GET …/peers` (the mailbox): `ended` first, once the paired Claude is gone
+  (its inbox socket missing, which chi web checks on each read; its status card, from the popover's Status card,
+  has Start one in kitty and Unpair); `paired`;
   `waiting 2m` (a validate or question has no answer yet, its age the send's);
   `answered 3m` with the unread dot (a message no turn has read yet: held or
   noted);
   `can't send` (the last send didn't go through: the Claude session ended or
-  restarted, pair again from Claude, which ends it; chi web can't probe the
-  socket, so a dead inbox shows only after a send hits it); `answers only`,
+  restarted, pair again from Claude, which ends it: a socket that is there but
+  refuses shows only after a send hits it); `answers only`,
   dashed (a pairing with no address: through a remote). Its popover (a bottom
   sheet on a phone) says where chi sends and how it answers, lists the last
   exchanges (time, kind · title or a message's `#N · summary`, `waiting 2m` /
@@ -1413,7 +1417,9 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   when several chi sessions run in the project), and `sh <bundle>/scripts/pair`
   runs `chi peer pair codex [<id>|--here] --address <thread id>` (a re-pair
   refreshes it). `/codex pair` makes the chi session wait 10 minutes for
-  that; Codex doesn't list itself, so there is no list and no Show. Run outside Codex (no
+  that; Codex doesn't list itself, so there is no list and no Show. `/codex start` opens Codex in a background
+  kitty tab (the setting `start_command`, default `codex`) with the first prompt "pair with chi": one Codex turn,
+  and no Codex hook needed. Run outside Codex (no
   `CODEX_THREAD_ID`) it refuses. Codex replies with `chi peer say codex <id>
   --wake --re <the ref: line> --summary … --wait 8` and quotes the line to
   you. The note holds the message's text as claude-peer's does, and Codex can

@@ -41,8 +41,10 @@ module Samagotchi
         entries.each_key { |name| rows[name] ||= peer_row(name) }
         PeerRoster.build(id, state_dir: default_state_dir).each do |peer|
           row = (rows[peer.name] ||= peer_row(peer.name))
+          # Its peer gone (its inbox socket missing): the chip's "ended" (peer-handshake scene 5), and no sends.
+          ended = peer.paired? && PeerMailbox.socket_gone?(peer.address)
           row.merge!(paired_at: peer.paired_at, from: peer.from, address: peer.address,
-                     can_send: peer.paired? && !peer.address.nil?,
+                     can_send: peer.paired? && !peer.address.nil? && !ended, ended: ended,
                      messages: peer.messages.map { |message| message.to_h.merge("words" => PeerRoster.state_words(message.receipt)) })
           (entries[peer.name] ||= []).concat(answer_entries(peer))
         end

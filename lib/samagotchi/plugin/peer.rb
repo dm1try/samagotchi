@@ -15,6 +15,7 @@ require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
 require_relative "../peer_note"
 require_relative "peer_pairing"
+require_relative "peer_start"
 require_relative "peer_start_hook"
 
 module Samagotchi
@@ -74,6 +75,7 @@ module Samagotchi
     # self.class::X: a bare name here would find only this class's.
     class Peer
       include PeerPairing
+      include PeerStart
       include PeerStartHook
 
       KINDS = %w[validate context question].freeze
@@ -158,7 +160,7 @@ module Samagotchi
           "Error: #{e.message}"
         end
         chi.command peer::COMMAND, "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
-                                   "wait for one; validate|context <text>, last: send to it; install-skill: install " \
+                                   "wait for one; start: open one in kitty; validate|context <text>, last: send to it; install-skill: install " \
                                    "#{peer::NAME}'s chi-peer skill", anytime: true do |args, ctx|
           run_command(args.to_s.strip, ctx)
         end
@@ -311,6 +313,7 @@ module Samagotchi
         when "install-skill" then install_skill(ctx, yes: rest == "--yes")
         when "install-hook" then install_hook(ctx, yes: rest.strip == "--yes")
         when "pair", "show", "unpair" then pairing_verb(verb, rest.strip, ctx)
+        when "start" then rest.strip.empty? ? start_here(ctx) : self.class::USAGE
         else extra_command(verb, rest.strip, ctx) || self.class::USAGE
         end
       end
@@ -542,6 +545,7 @@ module Samagotchi
                    "#{peer::NAME} \"pair with chi\" (#{peer::COMMAND} pair waits for it#{id_words})."]
                 end
         paired = !link.nil?
+        rows, row_actions = started_rows(ctx, link) if link
         lines << "last send: #{last_send_line(ctx)}" if id && last_send(ctx)
         if link && !address.empty? && (idle = dormant_for(ctx))
           lines << "quiet #{duration(idle)}: a send from the model asks first"
@@ -553,9 +557,15 @@ module Samagotchi
         lines << "skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace), then pair again" if skill_differs?(ctx)
         lines << hook_note if hook_note
         lines << transport_line
-        ctx.card(id: peer::STATUS_CARD, title: "#{peer::BUNDLE}: #{paired ? "paired" : "not paired"}",
-                 body: lines.join("\n\n"), actions: [{ label: "Refresh", command: peer::COMMAND },
-                                                     { label: "Install skill", command: "#{peer::COMMAND} install-skill" }])
+        actions = Array(row_actions) + [{ label: "Refresh", command: peer::COMMAND }]
+        actions << start_action if !link && id && start_prompt
+        actions << { label: "Install skill", command: "#{peer::COMMAND} install-skill" }
+        state = if link && link_gone?(link) then "ended"
+                elsif paired then "paired"
+                else "not paired"
+                end
+        ctx.card(id: peer::STATUS_CARD, title: "#{peer::BUNDLE}: #{state}",
+                 body: lines.join("\n\n"), actions: actions, rows: rows)
         nil
       end
 

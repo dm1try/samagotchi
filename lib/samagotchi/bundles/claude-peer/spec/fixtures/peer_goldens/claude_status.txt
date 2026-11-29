@@ -32,6 +32,10 @@ nil
       "primary": true
     },
     {
+      "label": "Start one in kitty",
+      "command": "/claude start"
+    },
+    {
       "label": "Install skill",
       "command": "/claude install-skill"
     }
@@ -44,7 +48,7 @@ nil
 === card
 {
   "source": "claude-peer",
-  "title": "claude-peer: paired",
+  "title": "claude-peer: ended",
   "body": "**paired** with a Claude Code session\n\nsocket: `<TMP>/inbox.sock` (**missing**: that Claude session ended or restarted, pair again)\n\nlast message from Claude (its text in the conversation): none yet\n\nThe inbox's format is undocumented: checked on Claude Code 2.1.296. A Claude that bypasses permissions holds peer messages for approval.",
   "actions": [
     {
@@ -84,7 +88,7 @@ nil
 === card
 {
   "source": "claude-peer",
-  "title": "claude-peer: paired",
+  "title": "claude-peer: ended",
   "body": "**paired** with a Claude Code session\n\nsocket: `<TMP>/inbox.sock` (**missing**: that Claude session ended or restarted, pair again)\n\nlast message from Claude (its text in the conversation): none yet\n\nThe inbox's format is undocumented: checked on Claude Code 2.1.296. A Claude that bypasses permissions holds peer messages for approval.",
   "actions": [
     {

@@ -6,23 +6,51 @@ require_relative "panes/kitty"
 
 module Samagotchi
   # Panes: where an agent's own UI runs (a kitty window) and where the human
-  # can walk in. A pane carries no peer message. Read-only here: #list,
-  # #find a pid's window, #show it (focus-window, which moves the user's
-  # screen: Plugin::Peer runs it only under the user-typed seam). One
+  # can walk in. A pane carries no peer message. #list, #find a pid's
+  # window, #show it (focus-window), #open a background tab running a
+  # command, #alive? and #paste into it: show, open and paste act as the
+  # user on their screen, so ctx.panes runs them only under the user-typed
+  # seam (Plugin::Panes, UserTyped). One
   # driver, kitty, through `kitty @ --to unix:<socket>`, with kitty's own
   # KITTY_* variables taken out of its env (as the desktop helper's
   # KittyRunner#kittyEnv does: a worker started from a kitty window must
   # not talk to that one, nor fill in the ${KITTY_PID} kitty keeps
   # literal). kitty.listen_on and kitty.binary are read when used
   # (Config.get is live). No kitty (listen_on unset, not running, the pid
-  # in no window): nothing found, no error. See docs/internals/panes.md.
+  # in no window): nothing found, no error; #open raises the one
+  # Unavailable. See docs/internals/panes.md.
   class Panes
     # A window: its +driver+ ("kitty"), +key+ (`<socket>#<window id>`),
     # +title+ (cleaned), +cwd+ and the +pids+ of its foreground processes.
     Pane = Data.define(:driver, :key, :title, :cwd, :pids)
 
+    # A window #open made: what a caller keeps to show, check or paste
+    # into it later (claude-peer keeps it in its own session state, never in
+    # the mailbox, which any local process may write).
+    PaneRef = Data.define(:driver, :key) do
+      def to_h = { "driver" => driver, "key" => key }
+
+      # nil unless +data+ is a ref's hash with a key Kitty.parse takes.
+      def self.from_h(data)
+        return nil unless data.is_a?(Hash) && data["driver"] == "kitty" && Kitty.parse(data["key"])
+
+        new(driver: "kitty", key: data["key"])
+      end
+    end
+
+    # What #open raises: the message says why, for the user.
+    class Error < StandardError; end
+
+    # No kitty answers: the one refusal of every pane that would open.
+    class Unavailable < Error
+      def initialize(msg = "kitty isn't running or `kitty.listen_on` isn't set") = super
+    end
+
     LS_SECONDS = 2
     SHOW_SECONDS = 5
+    # A launch that takes long may still open its tab: it isn't killed at
+    # SHOW_SECONDS, so a slow kitty doesn't leave a tab no ref names.
+    LAUNCH_SECONDS = 15
 
     # Panes as the config says now.
     def self.from_config(env: ENV)
@@ -57,22 +85,85 @@ module Samagotchi
     # Brings +pane+'s window to the front (its tab, its OS window).
     # @return [Boolean] whether kitty did (false: the window is gone)
     def show(pane)
-      socket, id = Kitty.parse(pane&.key)
-      return false unless socket && pane.driver == "kitty"
+      socket, id = known(pane)
+      return false unless socket
 
       _, ok = kitty(socket, ["focus-window", "--match", "id:#{id}"], SHOW_SECONDS)
       ok
     end
 
+    # Opens a background tab (launch --type=tab --keep-focus: a tab only,
+    # an os-window's --keep-focus doesn't keep it) running +command+ (argv)
+    # in +cwd+, its tab titled +title+, in the kitty whose OS window is
+    # focused, else the one started last (Kitty.target).
+    # @return [PaneRef]
+    # @raise [Unavailable] no kitty answers
+    # @raise [Error] kitty didn't open it
+    def open(command:, cwd:, title:)
+      argv = Array(command).map(&:to_s)
+      raise ArgumentError, "no command to open" if argv.empty? || argv.first.empty?
+
+      lists = Kitty.sockets(@listen_on, @env).filter_map do |socket|
+        out, ok = kitty(socket, ["ls"], LS_SECONDS)
+        [socket, out] if ok
+      end
+      socket = Kitty.target(lists) or raise Unavailable
+
+      out, ok = kitty(socket, ["launch", "--type=tab", "--keep-focus", "--cwd", cwd.to_s, "--tab-title", title.to_s, *argv],
+                      LAUNCH_SECONDS)
+      id = Integer(out.to_s.strip, 10, exception: false)
+      raise Error, "kitty didn't open the tab" unless ok && id
+
+      PaneRef.new(driver: "kitty", key: "#{socket}##{id}")
+    end
+
+    # Whether +ref+'s window is still there (`ls --match id:N` on its socket).
+    def alive?(ref)
+      socket, id = known(ref)
+      return false unless socket
+
+      _, ok = kitty(socket, ["ls", "--match", "id:#{id}"], LS_SECONDS)
+      ok
+    end
+
+    # Pastes +text+ into +ref+'s window as one bracketed paste (the
+    # helper's KittyRunner#send: send-text reports nothing for a gone
+    # window, so #alive? first), then presses Enter when +enter+.
+    # @return [Boolean] whether kitty took it (false: the window is gone)
+    def paste(ref, text, enter: true)
+      return false unless alive?(ref)
+
+      socket, id = known(ref)
+      match = ["--match", "id:#{id}"]
+      _, ok = kitty(socket, ["send-text", *match, "--bracketed-paste=disable", "--stdin"], SHOW_SECONDS,
+                    stdin: Kitty.bracketed(text))
+      return false unless ok
+      return true unless enter
+
+      kitty(socket, ["send-key", *match, "enter"], SHOW_SECONDS).last
+    end
+
     private
 
+    # [socket, window id] of +ref+ (a Pane or a PaneRef) when its socket is
+    # one of listen_on's own (Kitty.sockets), else nil: a ref read back from
+    # a file (a bundle's state.json, which chi's own tools can write) never
+    # aims kitty @ at a socket kitty.listen_on doesn't name.
+    def known(ref)
+      socket, id = Kitty.parse(ref&.key)
+      return nil unless socket && ref.driver == "kitty" && Kitty.sockets(@listen_on, @env).include?(socket)
+
+      [socket, id]
+    end
+
     # [stdout, success] of `kitty @ --to unix:<socket> <args>`, killed past
-    # +seconds+.
-    def kitty(socket, args, seconds)
+    # +seconds+; +stdin+ written to it first.
+    def kitty(socket, args, seconds, stdin: nil)
       return ["", false] if @binary.empty? || !File.executable?(@binary)
 
-      Open3.popen3(@env, @binary, "@", "--to", "unix:#{socket}", *args, unsetenv_others: true, pgroup: true) do |stdin, stdout, stderr, wait|
-        stdin.close
+      Open3.popen3(@env, @binary, "@", "--to", "unix:#{socket}", *args, unsetenv_others: true, pgroup: true) do |input, stdout, stderr, wait|
+        input.write(stdin) if stdin
+        input.close
         reader = Thread.new { stdout.read }
         Thread.new { stderr.read }
         unless wait.join(seconds)

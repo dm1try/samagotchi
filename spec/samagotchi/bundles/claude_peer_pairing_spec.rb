@@ -290,12 +290,13 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
       expect(mark).to be_nil
     end
 
-    it "says none is open, with Wait for one (scene 3)" do
+    it "says none is open, with Wait for one and Start one in kitty (scene 3)" do
       run("/claude")
 
       expect(cards.last).to include(title: "Claude", rows: [{ title: "No Claude Code session is open in this project",
-                                                              sub: "Start one yourself and it pairs." }])
-      expect(cards.last[:actions].first).to eq(label: "Wait for one", command: "/claude pair", primary: true)
+                                                              sub: "Start one yourself and it pairs, or let chi open one in kitty." }])
+      expect(cards.last[:actions].first(2)).to eq([{ label: "Wait for one", command: "/claude pair", primary: true },
+                                                   { label: "Start one in kitty", command: "/claude start" }])
     end
 
     it "says it waits, with the minutes left and Cancel (scene 4)" do

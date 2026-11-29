@@ -234,13 +234,15 @@ RSpec.describe "The claude-peer plugin", :bundle do
     end
 
     describe "alone: the status card" do
-      it "says none is open here when no Claude is paired, with Wait for one; no text of its own (mock-up scene 3)" do
+      it "says none is open here when no Claude is paired, with Wait for one and Start one in kitty; no text of its own (mock-up scene 3)" do
         expect(run).to be_nil
 
         card = cards.last
         expect(card).to include(id: "claude", title: "Claude", body: "",
-                                rows: [{ title: "No Claude Code session is open in this project", sub: "Start one yourself and it pairs." }])
+                                rows: [{ title: "No Claude Code session is open in this project",
+                                         sub: "Start one yourself and it pairs, or let chi open one in kitty." }])
         expect(card[:actions]).to eq([{ label: "Wait for one", command: "/claude pair", primary: true },
+                                      { label: "Start one in kitty", command: "/claude start" },
                                       { label: "Install skill", command: "/claude install-skill" }])
       end
 

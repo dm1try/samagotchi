@@ -76,7 +76,8 @@ class Plugin < Samagotchi::Plugin::Peer
   STATUS_CARD = "codex"
   SKILL_CARD = "codex-skill"
   USAGE = "usage: /codex — whether a Codex session is paired; /codex pair — wait for one (say \"pair with chi\" in " \
-          "Codex); /codex unpair — end the pairing or the wait; /codex validate <text> | context <text> — send the " \
+          "Codex); /codex start — open Codex in a kitty tab, its first prompt \"pair with chi\" (one Codex turn); /codex " \
+          "unpair — end the pairing or the wait; /codex validate <text> | context <text> — send the " \
           "text to it; /codex last — send the last answer as context; /codex install-skill — install Codex's " \
           "chi-peer skill, which pairs"
   # The shipped bundle keeps scripts/ beside plugin.rb; an installed one
@@ -102,6 +103,10 @@ class Plugin < Samagotchi::Plugin::Peer
             description: "The part itself and what to check or ask, as Codex should read it; name the files, " \
                          "functions or diff range to look at. A long text goes to a file Codex reads" }
   }.freeze
+
+  # /codex start's first prompt: Codex has no thread until a message, and
+  # this one runs the skill's no-id pair, which takes the wait.
+  def start_prompt = "pair with chi"
 
   private
 

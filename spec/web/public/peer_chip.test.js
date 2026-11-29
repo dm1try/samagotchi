@@ -67,6 +67,17 @@ test("peerChipModel: each state's words, and the first that applies wins", () =>
   assert.equal(r.title, "paired with no address chi can reach: it answers, chi can't send to it");
 });
 
+test("a peer that ended (its inbox socket gone: the server's ended) reads ended first, whatever else (scene 5)", () => {
+  const gone = group({ ended: true, messages: [message(2, 3)] });
+  const m = peerChipModel(gone, [send("s-1", "validate", "t", 2, "waiting")], NOW);
+  assert.deepEqual([m.label, m.state, m.dot], ["Claude · ended", "ended", false]);
+  assert.equal(m.title, "that Claude session ended: its status card starts another or unpairs");
+  const pop = drawn(peerPopoverTemplate(gone, [], { status: "/claude", now: NOW }));
+  assert.equal(pop.querySelector(".peer-pop-legs > div > span:last-child").textContent,
+    "can't: that Claude session ended (start another from its status card)");
+  assert.ok(pop.querySelector('[data-act="status"]'));
+});
+
 test("no exchanges (an older chi web, a send not in the list): never can't send", () => {
   assert.equal(peerChipModel(group(), [], NOW).state, "paired");
   // An unclaimed answer is no send: it doesn't make the chip wait or fail.
