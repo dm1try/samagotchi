@@ -11,6 +11,7 @@ require_relative "../log"
 require_relative "../model_notes"
 require_relative "../model_profile"
 require_relative "../prompt_note"
+require_relative "../served_lookup"
 require_relative "../system_prompt"
 
 module Samagotchi
@@ -18,7 +19,8 @@ module Samagotchi
     # The model: its names and refs, identity and notes, /model's switch (and
     # the context it shows after), the profile (ModelBinding's, forwarded) and
     # the loop it runs on. Writes @client, @default_model_name,
-    # @last_context_status, @chat_backend; reads @model_binding, @host_registry,
+    # @last_context_status, @chat_backend, @served_start_choice, @served_failure;
+    # reads @model_binding, @host_registry,
     # @kernel, @metrics, @prompt_builder.
     module ModelsPart
       # The backend for the next turn: the loop the effective model's host speaks.
@@ -46,8 +48,9 @@ module Samagotchi
         model = effective_model
         entry = model.entry
         host = entry && "host #{entry.name}, #{entry.url || "#{entry.host}:#{entry.port}"}"
-        SystemPrompt::ModelIdentity.new(ref: model.ref, host: host, key: @model_binding.model_key,
-                                        served: model.prompt_served, fallback_key: @model_binding.fallback_model_key)
+        SystemPrompt::ModelIdentity.new(ref: model.turn_ref, host: host, key: @model_binding.model_key,
+                                        served: model.prompt_served, fallback_key: @model_binding.fallback_model_key,
+                                        served_ref: model.served_ref? ? model.ref : nil)
       end
 
       # The model notes for the effective model (ModelNotes): matched on its
@@ -103,11 +106,49 @@ module Samagotchi
         summary = FailureLine.for(error)
         return summary unless error.is_a?(LLM::ProviderError) && error.host
 
+        served = served_failure_line(error)
+        return served if served
+
         note = @host_registry.alias_note(effective_model_name)
         note && note.end_with?("on host #{error.host}") ? "#{summary} (#{note})" : summary
       rescue StandardError => e
         EffectiveModel::Unresolved.fallback(:alias_note_failed, effective_model_name, e, summary)
       end
+
+      # A served model's turn the host refused as not served
+      # (BadRequest#model_not_served?: it swapped models mid-turn): one forced
+      # re-list names what it serves now, and the next turn's start follows
+      # it. nil for any other failure or model.
+      # @return [String, nil]
+      # Kept for its error: the turn's note and its end event (and the
+      # one-shot's line) ask for the same failure, and one re-list answers.
+      def served_failure_line(error)
+        return nil unless error.is_a?(LLM::BadRequest) && error.model_not_served?
+
+        kept_error, kept_line = @served_failure
+        return kept_line if kept_error.equal?(error)
+
+        line = served_failure_text
+        @served_failure = [error, line]
+        line
+      rescue StandardError => e
+        EffectiveModel::Unresolved.fallback(:served_failure_line_failed, effective_model_name, e, nil)
+      end
+      private :served_failure_line
+
+      def served_failure_text
+        name = effective_model_name
+        return nil unless @host_registry.served?(name)
+
+        was = @model_binding.served_id
+        now = @host_registry.refresh_served!(name, max_age: 0)
+        host = @host_registry.served_entry(name).name
+        line = "host #{host} no longer serves #{was || ServedRef::WORD}"
+        return "#{line} (it serves #{now.id} now): send again to continue on #{now.id}" if now&.id && now.id != was
+
+        "#{line}: #{now&.refusal || "send again once it serves a model"}"
+      end
+      private :served_failure_text
 
       # +name+'s resolved ref (ModelRef#ref).
       def model_ref_for(name)
@@ -150,7 +191,9 @@ module Samagotchi
       # The model id sent for +full_ref+ (its alias applied, the host prefix
       # off): HostRegistry#sent_model_id, never resolving.
       def bare_model_name(full_ref)
-        @host_registry.sent_model_id(full_ref)
+        # The effective model's own served pin: the id the turn runs on.
+        served_id = full_ref == effective_model_name ? @model_binding.served_id : nil
+        @host_registry.sent_model_id(full_ref, served_id: served_id)
       end
 
       # The memory overlay keys follow the model sent (ModelBinding#sync_model_key!).
@@ -184,6 +227,8 @@ module Samagotchi
         resolved = ModelProfile.check_host!(ModelProfile.required_model_name(model_name), hosts: @host_registry.entries)
         choice = ModelChoice.new(name: resolved, typed: typed.to_s.strip.empty? ? model_name : typed.to_s.strip)
         @model_binding.switch!(choice)
+        # A served ref keys with the id known now; the next turn start compares with it.
+        @model_binding.pin_served!(@host_registry.cached_served_id(resolved))
         sync_model_key!
         @prompt_builder.reset!
         # The notes the new model's prompt loads at its next build, so /model,
@@ -203,6 +248,87 @@ module Samagotchi
         end
         ref
       end
+
+      # A turn's start on a served model (main:served): the host listed now
+      # (HostRegistry#refresh_served!, max_age 0: one bounded GET), and a
+      # change since the id the session keyed with works as a /model nobody
+      # typed (#follow_served!). Run before :turn_started, so its cut_after is
+      # the new model's; the caller calls the answer after the emit, where
+      # it raises an image error.
+      # @return [#call] raises what the turn fails with, else sends the
+      #   notice of a change (if any)
+      def served_turn_start
+        notice = follow_served!
+        # The choice this start listed and pinned for (#generate_model).
+        @served_start_choice = @model_binding.choice
+        -> { hook_notify(notice, :info, "model") if notice }
+      rescue StandardError => e
+        -> { raise e }
+      end
+      private :served_turn_start
+
+      # Lists a served model's host and follows a change: a refusal (it
+      # lists none or several) raises ServedLookup::Refused, a failed listing
+      # with nothing known raises its error (today's host-down line); a
+      # failed listing with an id known keeps it (the request then fails or
+      # retries on today's path). A change pins the new id (ModelBinding#follow!:
+      # a --profile stays) and resets what /model resets, without writing
+      # the session's model or config.yml.
+      # @return [String, nil] the notice "host main now serves Y (was X)",
+      #   nil without a change or when nothing was known before
+      def follow_served!
+        name = effective_model_name
+        now = @host_registry.refresh_served!(name, max_age: 0)
+        return nil unless now
+        raise ServedLookup::Refused, now.refusal if now.refusal
+        # A Stop cut the listing: the turn's stop checks end it.
+        return nil if now.error.is_a?(LLM::RequestCancelled)
+        raise served_listing_error(name, now.error) if now.id.nil? && now.error
+
+        was = @model_binding.served_id
+        return nil if now.id.nil? || now.id == was
+
+        @model_binding.follow!(now.id)
+        sync_model_key!
+        @prompt_builder.reset!
+        record_prompt_notes(model_notes) if @session
+        record_prompt_parts([])
+        sync_kernel_client!
+        @client.invalidate_context_window!
+        @metrics.forget_model_reports!
+        @last_context_status = nil
+        announce_switched_context!
+        Log.info(:model, "served_changed", host: @host_registry.served_entry(name).name, id: now.id, was: was)
+        was && "host #{@host_registry.served_entry(name).name} now serves #{now.id} (was #{was})"
+      end
+      private :follow_served!
+
+      # What a turn-start listing that failed with nothing known raises: a
+      # provider error as it is (its own line: can't reach host …),
+      # anything else (a native host's "model listing failed") as a refusal
+      # naming the host, never a chi error.
+      def served_listing_error(name, error)
+        return error if error.is_a?(LLM::ProviderError)
+
+        ServedLookup::Refused.new("host #{@host_registry.served_entry(name).name} couldn't list its models: " \
+                                  "#{error.message.to_s[0, 200]}")
+      end
+      private :served_listing_error
+
+      # The model generate sends with (#effective_model). A served model
+      # this turn's start didn't list for (a hook switched to main:served
+      # after it: its pin came from a cache, maybe a week-old saved list) is
+      # listed first (max_age 30) and pinned, so generate's reads agree.
+      # @return [EffectiveModel]
+      def generate_model
+        name = effective_model_name
+        if !@model_binding.choice.equal?(@served_start_choice) && @host_registry.served?(name)
+          @model_binding.pin_served!(@host_registry.refresh_served!(name, max_age: 30)&.id)
+          sync_model_key!
+        end
+        effective_model
+      end
+      private :generate_model
 
       # After /model: how full the context is on the new model's window,
       # before its first turn: the last turn's count (the old model's
@@ -244,9 +370,13 @@ module Samagotchi
       # the effective model; false before any (or when the ref can't be told).
       def model_switched_since_last_turn?
         last = @metrics.last_model_ref
+        name = effective_model_name
+        # A served model nothing is known of yet: not switched (an unknown ref's answer).
+        return false if @host_registry.served?(name) && @model_binding.served_id.nil? && @host_registry.cached_served_id(name).nil?
+
         # The ref generations are counted under (#generation_model_ref), read
         # without a resolve: session= calls this, and it must hold on a broken one.
-        !last.nil? && last != @host_registry.turn_ref(effective_model_name)
+        !last.nil? && last != @host_registry.turn_ref(name, served_id: @model_binding.served_id)
       rescue StandardError => e
         Log.warn(:model, "switch_check_failed", error: e.class.name, msg: e.message.to_s[0, 200])
         false

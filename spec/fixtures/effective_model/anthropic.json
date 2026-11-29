@@ -80,7 +80,8 @@
     "host": "host ant, http://127.0.0.1:PORT",
     "key": "claude-x",
     "served": null,
-    "fallback_key": null
+    "fallback_key": null,
+    "served_ref": null
   },
   "guardrail_model_name": "claude-x",
   "bare_model_name": "claude-x",

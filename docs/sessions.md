@@ -137,7 +137,7 @@ chi sessions clean --dry-run --days 7            # test sessions older than 7 da
 | `written_by` | The chi version that saved the file last (see *Which chi a worker runs*). | `Session#save` |
 | `id` | The uuid; also the file name. Required. | `Session.new_session` |
 | `mode` | `assist`, the only mode. Required. | `SessionManager.spawn_session` |
-| `model_name` | The resolved model ref (an alias applied; `host:id` when it names a host), so a resume keeps the model. Required. | creation, `/model` |
+| `model_name` | The resolved model ref (an alias applied; `host:id` when it names a host), so a resume keeps the model. A `served` ref is saved as written (`main:served`, never the id it resolved to): each turn resolves it again, and the turn's records name the id. Required. | creation, `/model` |
 | `model_typed` | The name it was typed as when that differs (an alias), for the `models:` lookup after a resume; `null` otherwise. | creation, `/model` |
 | `working_directory` | The folder the session runs in. Required. | creation |
 | `messages` | The conversation (symbol keys in memory, strings on disk). While a turn runs, a save writes the turn's checkpoint here instead (`TurnCheckpoint`). | the Engine, per turn |

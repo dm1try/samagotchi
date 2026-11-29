@@ -96,7 +96,8 @@ module Samagotchi
           raise self::Unresolved.new(:model_host_mismatch, model: model, host_ref: host_ref, named: named)
         end
 
-        model = host_registry.sent_model_id(model) if parsed
+        # A bare `served` is host_ref's own (ServedLookup on that host).
+        model = host_registry.sent_model_id(model, host: entry.name) if parsed
       elsif parsed && !parsed.host_name
         model = host_registry.sent_model_id(model)
       end

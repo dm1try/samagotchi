@@ -3,6 +3,7 @@
 require_relative "effective_model"
 require_relative "model_overlay"
 require_relative "model_profile"
+require_relative "served_ref"
 
 module Samagotchi
   # An Engine's model choice (ModelChoice: the model as given and as typed)
@@ -38,6 +39,9 @@ module Samagotchi
       @resolution = nil
       @model_key = nil
       @fallback_model_key = nil
+      # A served choice starts on the id known now (no request): what the
+      # overlay key and notes key with until the first turn start lists.
+      @pin = [choice, registry.cached_served_id(choice.name)]
     end
 
     # @return [ModelChoice] the model turns run on now
@@ -51,8 +55,17 @@ module Samagotchi
     # @return [String, nil]
     attr_reader :model_key, :fallback_model_key
 
-    # Moves to +choice+ (Engine#switch_model!): the given profile and the
-    # kept resolution go with the old one.
+    # The id a served choice (main:served) runs on: the one the last turn
+    # start listed (#follow!), seeded at start and by a switch with the id
+    # known then (#pin_served!); nil for any other model, or while nothing
+    # is known. Every read of the effective model passes it
+    # (EffectiveModel.of's served_id:), so one turn sees one id even when a
+    # side ask re-lists the host meanwhile.
+    # @return [String, nil]
+    def served_id = served_id_for(@choice)
+
+    # Moves to +choice+ (Engine#switch_model!): the given profile, the kept
+    # resolution and the served pin go with the old one.
     def switch!(choice)
       @mutex.synchronize do
         # One assignment: a reader on another thread sees the old pair or the new one.
@@ -60,7 +73,34 @@ module Samagotchi
         # A profile given to .new was for the starting model.
         @given_profile = nil
         @resolution = nil
+        @pin = nil
       end
+    end
+
+    # A served choice's host now serves +id+ (Engine#follow_served!): a new
+    # choice object of the same name and typed name, so the profile kept by
+    # identity is dropped, pinned to +id+. Unlike #switch!, a given profile
+    # (--profile) stays: nobody typed /model.
+    def follow!(id)
+      @mutex.synchronize do
+        @choice = ModelChoice.new(name: @choice.name, typed: @choice.typed)
+        @resolution = nil
+        @pin = [@choice, id]
+      end
+    end
+
+    # Pins the served choice to +id+ without the resets (the id a start or a
+    # switch keyed with; nil while nothing was known).
+    def pin_served!(id)
+      @mutex.synchronize { @pin = [@choice, id] }
+    end
+
+    # The pin for +choice+: the binding's when it was set for that choice.
+    # The pin and its choice are one value (one read, no lock: the profile's
+    # apply runs under the mutex and may read the model).
+    def served_id_for(choice)
+      choice_pinned, id = @pin
+      choice_pinned.equal?(choice) ? id : nil
     end
 
     # Which profile the effective model gets and where that came from
@@ -86,7 +126,7 @@ module Samagotchi
       given = @given_profile
       return ModelProfile::Resolution.new(profile: given, source: :given, detail: nil, retry: false) if given
 
-      EffectiveModel.of(@registry, choice).profile_resolution
+      EffectiveModel.of(@registry, choice, served_id: served_id_for(choice)).profile_resolution
     end
 
     # Keeps +resolution+ as +choice+'s and applies it, unless the model
@@ -131,7 +171,9 @@ module Samagotchi
     def sync_model_key!
       choice = @choice
       @model_key = ModelOverlay.key_for(@bare_name.call(choice.name))
-      typed_key = ModelOverlay.key_for(@registry.parse_qualified_model(choice.typed).last)
+      typed = @registry.parse_qualified_model(choice.typed).last
+      # A typed `served` keyed nothing: the id it resolves to is the key.
+      typed_key = ServedRef.word?(typed) ? nil : ModelOverlay.key_for(typed)
       @fallback_model_key = typed_key == @model_key ? nil : typed_key
     end
   end

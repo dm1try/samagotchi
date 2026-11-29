@@ -21,17 +21,21 @@ module Samagotchi
     # @param registry [HostRegistry] the Engine's (never replaced)
     # @param choice   [#call] → the ModelChoice turns run on now (/model moves it)
     # @param session  [#call] → the Engine's Session, nil before one
-    def initialize(registry:, choice:, session:)
+    # @param served_id [#call] (choice) → the id a served choice is pinned to
+    #   (ModelBinding#served_id_for), nil for none
+    def initialize(registry:, choice:, session:, served_id: ->(_choice) {})
       @registry = registry
       @choice = choice
       @session = session
+      @served_id = served_id
     end
 
     # The effective model now (EffectiveModel.of): resolved on each call,
     # never kept (config.yml, a model listing and another process's saved
-    # lists all move a resolve). Raises as HostRegistry#resolve does.
+    # lists all move a resolve), a served choice on the id its turn pinned.
+    # Raises as HostRegistry#resolve does.
     # @return [EffectiveModel]
-    def effective_model(choice = @choice.call) = EffectiveModel.of(@registry, choice)
+    def effective_model(choice = @choice.call) = EffectiveModel.of(@registry, choice, served_id: @served_id.call(choice))
 
     # The block's answer for the effective model, or +fallback+ when the
     # model doesn't resolve: the readers whose rescue always covered the

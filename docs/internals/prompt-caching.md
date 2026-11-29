@@ -310,6 +310,10 @@ is prefilled once. The native and the chat loop use the same plan.
    send their line with `--yes`: typing the flag, or the Set, is the choice. A plugin command asks
    through `ctx.cache_confirm(line, changed:)` (cost `:full`: its prompt section is in the stable part), with the
    sender's flag `SessionCommands#run` gives it (`CacheConfirm.asking`), and returns `[text, confirm]`.
+   A `served` model (`main:served`) whose host now serves another model restarts the prompt as a `/model` does
+   (`Engine#follow_served!` at the turn's start: the system prompt rebuilt), without asking: nobody chose it, and
+   the server's KV cache is the old model's anyway. Its per-turn check is one `GET /v1/models` before the prompt is
+   built; an unchanged answer changes no byte.
 7. **No wall-clock time rendered at wire time.** A history entry's `at` (`MessageTime::KEY`, when it happened) is
    display-only: no wire format reads it, and a guard spec checks that `ChatLoop#wire_messages` and
    `Prompt.format_with_images` give the same bytes with and without it (`spec/message_time_history_spec.rb`). A

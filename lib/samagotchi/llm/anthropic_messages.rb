@@ -244,8 +244,9 @@ module Samagotchi
       # (max_input_tokens, max_tokens, capabilities) and the OpenAI shape a
       # gateway or Splash serves here are both read (ModelListing).
       # @return [Array<ModelInfo>]
-      def list_models
-        list_model_pages(headers: { "anthropic-version" => API_VERSION }) do |after|
+      # @param cancel_controller [CancellationController, nil] a Stop cuts it
+      def list_models(cancel_controller: nil)
+        list_model_pages(headers: { "anthropic-version" => API_VERSION }, cancel_controller: cancel_controller) do |after|
           URI("#{@base_url}/v1/models?#{URI.encode_www_form({ limit: 1000, after_id: after }.compact)}")
         end
       end

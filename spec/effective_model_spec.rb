@@ -191,4 +191,45 @@ RSpec.describe Samagotchi::EffectiveModel do
     expect(seen).not_to be_empty
     expect(seen.uniq - legit).to eq([])
   end
+
+  describe "a served ref (oai:served)" do
+    def listed(id)
+      allow(registry).to receive(:probe_models)
+        .and_return([Samagotchi::LLM::ModelInfo.new(id: id, context_window: nil, supports_tools: nil, raw: {})])
+      registry.refresh_served!("oai:served")
+    end
+
+    it "reads every setting by the id its host serves, with the price and the turn ref" do
+      listed("gpt-x")
+      model = described_class.of(registry, choice("oai:served"))
+
+      expect(model.bare).to eq("gpt-x")
+      expect(model.names).to eq(%w[gpt-x])
+      expect(model.sampling_summary).to include("temperature=0.3")
+      expect(model.price).to eq(registry.find_entry("oai").models["gpt-x"].price)
+      expect(model.served_ref?).to be(true)
+      expect(model.ref).to eq("oai:served")
+      expect(model.turn_ref).to eq("oai:gpt-x")
+    end
+
+    it "takes a pinned id over the lookup" do
+      listed("gpt-x")
+
+      expect(described_class.of(registry, choice("oai:served"), served_id: "shared-m").bare).to eq("shared-m")
+    end
+
+    it "is the word on the host's client while nothing is known, with no raise and no request" do
+      allow(registry).to receive(:probe_models).and_raise("no request")
+      model = described_class.of(registry, choice("oai:served"))
+
+      expect(model.bare).to eq("served")
+      expect(model.client).to be(registry.find_entry("oai").client)
+      expect(model.turn_ref).to eq("oai:served")
+      expect(model.sampling).to eq(Samagotchi::SamplingSettings::EMPTY)
+    end
+
+    it "keeps turn_ref the stored ref for every other model" do
+      expect(described_class.of(registry, choice("oai:gpt-x")).turn_ref).to eq("oai:gpt-x")
+    end
+  end
 end

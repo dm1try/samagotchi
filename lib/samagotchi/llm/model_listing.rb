@@ -49,6 +49,25 @@ module Samagotchi
         nil
       end
 
+      # The cached list while it is fresh (models_ttl), else nil: never a
+      # GET (ServedLookup#cached, a Bridge read).
+      # @return [Array<ModelInfo>, nil]
+      def models_if_fresh
+        now = monotonic
+        @models_mutex.synchronize { @models if @models_at && (now - @models_at) < @models_ttl }
+      end
+
+      # Takes +models+ as the cached list, listed just now elsewhere (the
+      # served lookup's probe listing): the window and vision lookups read
+      # it without a GET of their own.
+      def store_models!(models)
+        @models_mutex.synchronize do
+          @models = Array(models)
+          @models_at = monotonic
+          @models_failure_at = nil
+        end
+      end
+
       private
 
       def init_model_listing(models_ttl)

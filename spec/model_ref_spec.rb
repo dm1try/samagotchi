@@ -34,6 +34,12 @@ RSpec.describe Samagotchi::ModelRef do
 
     def parse(raw) = described_class.parse(raw, hosts: hosts, aliases: aliases)
 
+    it "parses served as any id (ServedRef tells it apart)" do
+      ref = parse("box:served")
+      expect([ref.host_name, ref.id, ref.ref]).to eq(%w[box served box:served])
+      expect(parse("served").ref).to eq("served")
+    end
+
     it "takes a host from the ref" do
       ref = parse("box:gemma-small")
       expect([ref.host_name, ref.id, ref.ref]).to eq(%w[box gemma-small box:gemma-small])
@@ -330,6 +336,24 @@ RSpec.describe Samagotchi::ModelRef do
     it "warns at start that aliases don't chain" do
       problems = Samagotchi::Config.validate_yaml_sections(YAML.safe_load(config))
       expect(problems.grep(/model_aliases/)).to eq(["config: model_aliases.chain points to the alias 'small'; aliases don't chain, so 'small' is sent as written"])
+    end
+
+    context "with the reserved word served" do
+      let(:config) { super().sub("  chain: small\n", "  chain: small\n  Served: box:gemma-small\n  splash: box:served\n") }
+
+      it "ignores an alias named served, warning at start; an alias to box:served stays" do
+        expect(Samagotchi::ConfigFile.model_aliases).not_to have_key("served")
+        expect(Samagotchi::ConfigFile.model_aliases["splash"]).to eq("box:served")
+        problems = Samagotchi::Config.validate_yaml_sections(YAML.safe_load(config))
+        expect(problems).to include("config: model_aliases.Served: `served` is reserved (the model a host serves now); alias ignored")
+        expect(registry.model_ref("box:served").id).to eq("served")
+        expect(registry.model_ref("splash").ref).to eq("box:served")
+      end
+
+      it "refuses an alias named served" do
+        expect(Samagotchi::ConfigFile.model_alias_error("served", "box:x")).to eq("alias name 'served' is reserved")
+        expect(Samagotchi::ConfigFile::SERVED_WORD).to eq(Samagotchi::ServedRef::WORD)
+      end
     end
 
     it "#9 /models shows an alias for box:gemma-small only under box", step: :F2 do

@@ -344,6 +344,24 @@ module Samagotchi
       raise "#{LABEL} model listing failed (#{@host}:#{@port}): #{e.message}"
     end
 
+    # #list_models as one bounded GET: the /props probe's short timeouts, no
+    # retry (ServedLookup's turn-start listing: a host that is down fails
+    # fast, and the turn's own request says so).
+    def list_models_probe
+      uri = URI("#{@scheme}://#{@host}:#{@port}#{MODELS_PATH}")
+      response = @http.fetch(uri, Net::HTTP::Get.new(uri), retries: false, log_fields: { purpose: "models" },
+                                  open_timeout: CONTEXT_WINDOW_PROBE_OPEN_TIMEOUT,
+                                  read_timeout: CONTEXT_WINDOW_PROBE_READ_TIMEOUT,
+                                  cancel_controller: Client.probe_cancel)
+      clear_props_failures!
+      parsed = JSON.parse(response.body.to_s)
+      parsed.fetch("data", parsed)
+    rescue LLM::ProviderError, LLM::RequestCancelled
+      raise
+    rescue StandardError => e
+      raise "#{LABEL} model listing failed (#{@host}:#{@port}): #{e.message}"
+    end
+
     # What the running server says about itself (/props), as a ServerProps.
     # One GET with short
     # timeouts and no retry: it runs before generation and must never hold up

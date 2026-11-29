@@ -22,6 +22,12 @@ and commands may change between minor versions. How releases are made:
   (claude-peer, codex-peer).
 - Plugins: `ctx.card(rows:)` (a list to pick from, each row with its own buttons), `ctx.peers.pair`, `here`,
   `wait`, `claim`, `ctx.panes`, `ctx.user_typed?` and the `:peer_wait_ended` event.
+- A model can be `host:served` (`main:served`; a bare `served` is the default host's): the one model the host's
+  `/v1/models` lists now. A session saves `served`, so it and its schedules follow when you load another model;
+  each turn names the model it ran on, and a change says `host main now serves Y (was X)`. Settings, notes, prices
+  and guardrails go by the model that runs. A host listing none or several refuses it. An alias named `served` is
+  ignored. Upgrade every chi that shares your config.yml before writing `served` into it: an older chi sends
+  `served` as a model id.
 
 ### Changed
 

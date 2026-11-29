@@ -226,9 +226,10 @@ module Samagotchi
       # @return [Hash] frozen
       def thinking_off_refused_fields = {}.freeze
 
+      # @param cancel_controller [CancellationController, nil] a Stop cuts it
       # @return [Array<ModelInfo>] the host's models (every page)
-      def list_models
-        list_model_pages { |after| URI("#{@base_url}/models#{"?after=#{URI.encode_www_form_component(after)}" if after}") }
+      def list_models(cancel_controller: nil)
+        list_model_pages(cancel_controller: cancel_controller) { |after| URI("#{@base_url}/models#{"?after=#{URI.encode_www_form_component(after)}" if after}") }
       end
 
       def self.served_model(payload)

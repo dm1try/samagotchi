@@ -82,7 +82,8 @@
     "host": "host main, 127.0.0.1:PORT",
     "key": "gemma-x",
     "served": "qwen-served-q4",
-    "fallback_key": "splash"
+    "fallback_key": "splash",
+    "served_ref": null
   },
   "guardrail_model_name": "gemma-x",
   "bare_model_name": "gemma-x",

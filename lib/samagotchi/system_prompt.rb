@@ -44,8 +44,11 @@ module Samagotchi
     # what a llama.cpp server says it serves when that differs (else nil).
     # fallback_key: the key an alias typed for the model used to key overlays
     # by (read when +key+ has none, as memory_read does); not shown.
-    ModelIdentity = Data.define(:ref, :host, :key, :served, :fallback_key) do
-      def initialize(ref:, host:, key:, served: nil, fallback_key: nil) = super
+    # served_ref: the session's ref when it is a served one (main:served:
+    # whatever the host serves now), +ref+ then the host and the id it
+    # resolved to; else nil.
+    ModelIdentity = Data.define(:ref, :host, :key, :served, :fallback_key, :served_ref) do
+      def initialize(ref:, host:, key:, served: nil, fallback_key: nil, served_ref: nil) = super
     end
 
     # Always auto-loaded from the system scope unless muted (B-light).
@@ -929,12 +932,16 @@ module Samagotchi
         model = @model_lookup.call
         return nil unless model && !model.ref.to_s.empty?
 
-        details = [model.host, model.key && "model key #{model.key}", model.served && "the server says it serves #{model.served}"]
+        served_ref = model.respond_to?(:served_ref) ? model.served_ref : nil
+        served_host = served_ref.to_s.include?(":") ? "host #{served_ref.split(":").first}" : "its host"
+        details = [served_ref && "#{served_ref}: whatever #{served_host} serves",
+                   model.host, model.key && "model key #{model.key}", model.served && "the server says it serves #{model.served}"]
         details = details.compact.reject(&:empty?)
         where = details.empty? ? "" : " (#{details.join("; ")})"
+        changes = served_ref ? "it changes when the host's model does, or with /model" : "it changes only with /model"
         "Model: this session runs on #{model.ref}#{where}.\n" \
           "Asked which model you are, answer with this line, not from training: a fine-tuned model often knows only " \
-          "its base model's name, but this session runs what is named here; it changes only with /model. " \
+          "its base model's name, but this session runs what is named here; #{changes}. " \
           "Guidance for this model only goes in a model note: a memory named model_notes_<name> whose first line is " \
           "`models: <glob on this model's id or key>`."
       end
