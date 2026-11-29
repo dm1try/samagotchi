@@ -12,6 +12,7 @@ require_relative "../worker_presence"
 require_relative "../parent_report"
 require_relative "../cli/exit"
 require_relative "../launch_mode"
+require_relative "../panes"
 require_relative "live_region"
 require_relative "plain_surface"
 require_relative "attached_loop"
@@ -119,6 +120,7 @@ module Samagotchi
         commands << "#{ThinkingCommand::NAME} #{thinking} --yes" if (attach || resume) && thinking
         first_command = commands.size > 1 ? commands : commands.first
         $stderr.puts(format(VERBOSE_RUNNING, Log.path)) if running_before
+        marked = mark_window(client) unless connector
         surface = open_surface
         tail = (start_log_tail(surface, client.session_id) if verbose && Log.path)
         options = { screen: surface, client_id: client_id(connector), first_prompt: prompt,
@@ -146,10 +148,38 @@ module Samagotchi
         report_ended(ended)
         ended
       ensure
+        unmark_window if marked
         link&.close
         # Every way out (Ctrl-D, /exit, the worker gone, an error, Ctrl-C or
         # a signal): only kill -9 leaves it to its worker (and the sweep).
         end_scratch(client.session_id, state_dir: state_dir, quiet: !$!.nil?) if scratch && client
+      end
+
+      # Marks this terminal's kitty window as +client+'s session's attached TUI:
+      # the user var Panes::SESSION_VAR, "<session id>:<this pid>", which
+      # /<peer> start opens its pane next to (Panes#find_var). Only inside
+      # kitty (KITTY_WINDOW_ID) on a terminal (a piped stdout never gets the
+      # escape); never for a --remote attach (its session's worker never
+      # sees this kitty). Written before the live region owns the screen.
+      # @return [Boolean] whether it wrote the mark (#unmark_window clears it)
+      def mark_window(client, out: $stdout, env: ENV)
+        return false if env["KITTY_WINDOW_ID"].to_s.empty? || !out.tty?
+
+        out.write(Panes::Kitty.user_var(Panes::SESSION_VAR, Panes.session_mark(client.session_id, Process.pid)))
+        out.flush
+        true
+      rescue IOError, SystemCallError
+        false
+      end
+
+      # Unsets the mark (#mark_window) as the TUI leaves, after its live
+      # region closed; a stdout gone by then leaves it (a later find skips a
+      # mark whose pid no longer runs there).
+      def unmark_window(out: $stdout)
+        out.write(Panes::Kitty.user_var(Panes::SESSION_VAR, nil))
+        out.flush
+      rescue IOError, SystemCallError
+        nil
       end
 
       # Whether +session_id+'s worker runs now (nil: a new session).
