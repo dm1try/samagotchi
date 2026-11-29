@@ -170,6 +170,29 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
       expect(link.peer_session).to eq(two.session)
     end
 
+    it "writes nothing while another pairing holds the wait's claim (an announce between its claim and its pair)" do
+      run("/claude pair")
+      one = claude(1)
+      claude(2)
+      claim = presence.claim("claude", session.id, state_dir: state_dir)
+      refusal = "/claude pair: a Claude Code session is pairing with this session now: /claude shows which"
+
+      expect(run("/claude pair #{one.session[0, 8]}")).to eq(refusal)
+      expect(link).to be_nil
+      presence.release(claim)
+      expect(mark).not_to be_nil
+    end
+
+    it "with the one Claude here, writes nothing either while a claim is held" do
+      run("/claude pair")
+      claude(1)
+      claim = presence.claim("claude", session.id, state_dir: state_dir)
+
+      expect(run("/claude pair")).to eq("/claude pair: a Claude Code session is pairing with this session now: /claude shows which")
+      expect(link).to be_nil
+      presence.release(claim)
+    end
+
     it "pairs anyway when the wait had ended, and says so" do
       claude(1)
       two = claude(2)

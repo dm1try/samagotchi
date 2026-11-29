@@ -44,6 +44,8 @@ module Samagotchi
       # list them. An existing pairing refuses (no silent replace); one whose
       # peer is gone ends first, and the reply says so.
       def pair_here(ctx)
+        return pairing_now if ctx.peers.claimed?(self.class::PEER)
+
         gone = end_gone_pairing(ctx)
         return paired_already(ctx) if gone == :live
 
@@ -73,6 +75,10 @@ module Samagotchi
       def pair_row(ctx, id8)
         self.class
         entry = here_entry(ctx, id8) or return gone_line("pair", id8)
+        # Another pairing (an announce, a --here) between its claim and its
+        # pair: the mark is hidden then, and pairing too would race it.
+        return pairing_now if ctx.peers.claimed?(self.class::PEER)
+
         # Before the claim: an unpair ends the wait, its claimed mark too.
         gone = end_gone_pairing(ctx)
         joined(gone == :live ? nil : gone, pair_row_claimed(ctx, entry))
@@ -148,6 +154,11 @@ module Samagotchi
       def joined(first, line)
         text = [first, line].compact.join("; ")
         text.empty? ? nil : text
+      end
+
+      def pairing_now
+        peer = self.class
+        "#{peer::COMMAND} pair: a #{peer::APP} session is pairing with this session now: #{peer::COMMAND} shows which"
       end
 
       def paired_already(ctx)

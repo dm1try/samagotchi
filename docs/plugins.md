@@ -1663,6 +1663,7 @@ ctx.peers.pair("claude", address: "/tmp/…sock", from: "…", peer_session: "�
 ctx.peers.unpair("claude")       # => PeerUnpaired (unpaired:, waited:): ends the pairing and the wait
 ctx.peers.wait("claude")         # this session waits 10 min for one; .waiting(name): the wait (stale? until_at)
 ctx.peers.claim("claude")        # takes the wait before pairing against it (nil: none to take); .release(claim)
+ctx.peers.claimed?("claude")     # another pairing holds the wait right now (a pair then writes nothing)
 ctx.panes.find(pid: 1234)        # the kitty window a pid runs in (title, cwd), or nil
 ctx.panes.show(pane)             # brings it to the front: only when ctx.user_typed? (else raises)
 ctx.user_typed?                  # this command was typed or tapped by a person at a UI (never chi send or a tool)

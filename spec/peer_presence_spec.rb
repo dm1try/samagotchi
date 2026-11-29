@@ -120,6 +120,19 @@ RSpec.describe "PeerPresence" do
     expect(presence.claim("claude", "chi-0001", state_dir: state_dir, now: now + 601)).to be_nil
   end
 
+  it "says a mark is claimed while a pairing holds it, not once it is back, nor a claimed leftover past its 10 minutes" do
+    presence.wait!("claude", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
+    expect(presence.claimed?("claude", "chi-0001", state_dir: state_dir, now: now)).to be(false)
+
+    claim = presence.claim("claude", "chi-0001", state_dir: state_dir, now: now)
+    expect(presence.claimed?("claude", "chi-0001", state_dir: state_dir, now: now)).to be(true)
+    expect(presence.claimed?("claude", "chi-0002", state_dir: state_dir, now: now)).to be(false)
+    expect(presence.claimed?("claude", "chi-0001", state_dir: state_dir, now: now + 601)).to be(false)
+
+    presence.release(claim)
+    expect(presence.claimed?("claude", "chi-0001", state_dir: state_dir, now: now)).to be(false)
+  end
+
   it "ends a session's wait, its claimed leftover too, and its pairings' files (unpair, delete)" do
     presence.wait!("claude", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
     presence.claim("claude", "chi-0001", state_dir: state_dir, now: now)

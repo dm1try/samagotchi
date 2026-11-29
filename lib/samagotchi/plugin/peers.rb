@@ -102,6 +102,13 @@ module Samagotchi
         PeerPresence.claim(name.to_s, id, state_dir: state_dir)
       end
 
+      # Whether another pairing holds this session's wait for +name+ now
+      # (PeerPresence.claimed?): a pair then writes nothing.
+      def claimed?(name)
+        id = @host.session_id.call or return false
+        PeerPresence.claimed?(name.to_s, id, state_dir: state_dir)
+      end
+
       # A claim whose pairing didn't pair, given back.
       def release(claim) = PeerPresence.release(claim)
 

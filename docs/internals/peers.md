@@ -65,7 +65,9 @@ so nothing reads it as a session):
   that peer session's; else the file is dropped (an unpair, another Claude paired since).
 - **`claim`**: an atomic rename of the wait's file (`<id>.json.claimed-<hex>`). The announce, `--here` and a row's
   Pair claim before they pair; anything but `:paired` renames it back; a pairing that paired ends the link's wait
-  (and any claimed leftover of a crash).
+  (and any claimed leftover of a crash). While a claim is held the mark is only its claimed file, which `waiting`
+  and `marks` don't read: `claimed?` (a claimed file with a fresh `at`) is what the other paths ask, and they write
+  nothing while it is true (`/claude pair`, a row's Pair, `--here`).
 
 `SessionStores` rows: `waiting/<id>.json` (`continue: :peers`) and `paired/<peer session>/<id>`, both removal
 `:peer_presence` (`RemovalPart#remove_files`), not cross-version.

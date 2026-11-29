@@ -210,6 +210,27 @@ module Samagotchi
       nil
     end
 
+    # Whether a pairing holds session +session+'s mark for +peer+ now (a
+    # claim taken, its pair not done): while it does, the mark is only its
+    # claimed file, so #waiting and #marks don't see it. A claimed leftover
+    # past its 10 minutes (a crash) isn't held.
+    def claimed?(peer, session, state_dir: nil, now: Time.now)
+      return false unless SessionPaths.valid_id?(session.to_s)
+
+      dir = File.join(peer_dir(peer, state_dir: state_dir), WAITING)
+      return false unless real_dir?(dir)
+
+      prefix = "#{session}.json#{CLAIMED}"
+      Dir.children(dir).any? do |name|
+        next false unless name.start_with?(prefix)
+
+        mark = read_mark(File.join(dir, name), session)
+        mark && !mark.stale?(now)
+      end
+    rescue PeerMailbox::Invalid, SystemCallError
+      false
+    end
+
     # A claim whose pairing didn't pair: the mark back, unless a new one
     # took its place.
     def release(claim)
