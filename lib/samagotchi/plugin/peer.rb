@@ -168,6 +168,13 @@ module Samagotchi
         # Its messages in the mailbox are this peer's: its notes, its wake
         # budget and lines (peer.turns).
         chi.peer peer::PEER
+        # A /<peer> pair wait that ran out (the worker's PeerWaitExpiry):
+        # one line, between turns.
+        chi.on(:peer_wait_ended) do |event, ctx|
+          next unless event[:peer].to_s == peer::PEER
+
+          ctx.notify("No #{peer::APP} session came in #{event[:minutes] || 10} min; #{peer::COMMAND} pair to wait again.")
+        end
         chi.on(:before_turn) do |event|
           @lock.synchronize do
             @before_turn = Array(event[:messages])

@@ -182,6 +182,13 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
     end
   end
 
+  it "says once that a wait ran out, as the bundle's line (between turns; no turn, nothing in the history)" do
+    bundle.fire(:peer_wait_ended, peer: "claude", session_id: session.id, minutes: 10)
+    bundle.fire(:peer_wait_ended, peer: "codex", session_id: session.id, minutes: 10)
+
+    expect(bundle.notices.map(&:text)).to eq(["No Claude Code session came in 10 min; /claude pair to wait again."])
+  end
+
   describe "/claude unpair" do
     it "ends the pairing; with only a wait, ends the wait" do
       run("/claude pair")

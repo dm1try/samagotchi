@@ -27,11 +27,13 @@ module Samagotchi
   #                         call is about to open: event[:refs] attaches refs to the asking
   #                         reply (QuestionAsked)
   #   :after_tool_call    — after tool execution, before result injection
+  #   :peer_wait_ended    — between turns: a /<peer> pair wait ran out with no peer
+  #                         (PeerWaitExpiry): {peer:, session_id:, minutes:}
   module Hooks
     # Every event a hook can be registered for, in a turn's order
     # (docs/hooks.md). Plugin::Api#on takes any symbol: `chi bundle check`
     # warns on one not here.
     EVENTS = %i[session_start before_turn before_generation generation_progress after_generation before_tool_call
-                question_asked after_tool_call after_turn session_end].freeze
+                question_asked after_tool_call after_turn session_end peer_wait_ended].freeze
   end
 end
