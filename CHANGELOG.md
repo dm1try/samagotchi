@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.194.0] - 2026-11-29
+
 ### Added
 
 - Pairing chi with Claude Code without copying an id: `/claude pair` pairs the one Claude Code session open in the
@@ -78,6 +80,8 @@ and commands may change between minor versions. How releases are made:
 
 - Web: a `chi-ui` block chi couldn't draw no longer stays on "asking for a fix…" when the fix fails: it says "a fix
   didn't help", and its Ask in chat puts the sentence in the composer again (it did nothing).
+
+Update with `chi update` (claude-peer 0.9.0, codex-peer 0.8.0, the dev profile 0.7.12).
 
 ## [0.193.0] - 2026-11-29
 
@@ -7145,7 +7149,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.193.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.194.0...HEAD
+[0.194.0]: https://github.com/dm1try/samagotchi/compare/v0.193.0...v0.194.0
 [0.193.0]: https://github.com/dm1try/samagotchi/compare/v0.192.0...v0.193.0
 [0.192.0]: https://github.com/dm1try/samagotchi/compare/v0.191.0...v0.192.0
 [0.191.0]: https://github.com/dm1try/samagotchi/compare/v0.190.1...v0.191.0

@@ -63,10 +63,18 @@ module Samagotchi
         "ctx.card(between_turns:)" => "0.183.0",
         "chi.peer" => "0.188.0",
         "ctx.peers" => "0.188.0",
-        "ctx.turn_interactive?" => "0.193.0"
-        # Unreleased (peer handshake, moved up with its version at the release: docs/releasing.md): "ctx.card(rows:)",
-        # "ctx.peers.pair", "ctx.peers.unpair", "ctx.peers.here", "ctx.peers.wait", "ctx.peers.waiting",
-        # "ctx.peers.claim", "ctx.peers.release", "ctx.peers.stop_waiting", "ctx.panes", "ctx.user_typed".
+        "ctx.turn_interactive?" => "0.193.0",
+        "ctx.card(rows:)" => "0.194.0",
+        "ctx.peers.pair" => "0.194.0",
+        "ctx.peers.unpair" => "0.194.0",
+        "ctx.peers.here" => "0.194.0",
+        "ctx.peers.wait" => "0.194.0",
+        "ctx.peers.waiting" => "0.194.0",
+        "ctx.peers.claim" => "0.194.0",
+        "ctx.peers.release" => "0.194.0",
+        "ctx.peers.stop_waiting" => "0.194.0",
+        "ctx.panes" => "0.194.0",
+        "ctx.user_typed" => "0.194.0"
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

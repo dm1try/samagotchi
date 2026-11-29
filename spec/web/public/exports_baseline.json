@@ -975,6 +975,11 @@
     "PEER_FORGED_OPENINGS",
     "peerBlock"
   ],
+  "peer_wait.js": [
+    "waitMinutesLeft",
+    "waitingChipModel",
+    "waitingPopoverTemplate"
+  ],
   "picture_regions.js": [
     "CARD_ROOM",
     "COARSE_CARD_ROOM",
@@ -1197,6 +1202,9 @@
   ],
   "sentences.js": [
     "DEFAULT_MAX_LEN"
+  ],
+  "served_ref.js": [
+    "isServedRef"
   ],
   "session_actions.js": [
     "createSessionActions"
