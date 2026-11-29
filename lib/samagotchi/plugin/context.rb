@@ -10,6 +10,7 @@ require_relative "../hook_question"
 require_relative "../idle_client"
 require_relative "../tool_ids"
 require_relative "../cache_confirm"
+require_relative "../user_typed"
 require_relative "service"
 require_relative "side_question"
 
@@ -31,6 +32,7 @@ module Samagotchi
     autoload :Sessions, File.expand_path("sessions", __dir__)
     autoload :AttachedContext, File.expand_path("attached_context", __dir__)
     autoload :Peers, File.expand_path("peers", __dir__)
+    autoload :Panes, File.expand_path("panes", __dir__)
     # ctx.http's file needs only json and uri (net/http loads with the first
     # real request); autoloaded so a bundle can name HttpError at load time.
     autoload :Http, File.expand_path("http", __dir__)
@@ -295,6 +297,13 @@ module Samagotchi
         @host.cache_confirm&.call(line.to_s, changed ? true : false)
       end
 
+      # Whether the command running on this thread was typed by a person at
+      # a UI (the web, a card's button there, an attached TUI): never chi
+      # send (the model's own shell can run it), a tool call, a delegate or
+      # a participant. What acts as the user on their screen, or writes
+      # another agent's settings, runs only then (UserTyped).
+      def user_typed? = UserTyped.typed?
+
       # Whether the session is a `chi scratch` one (deleted when it ends).
       def scratch? = !!@host.scratch&.call
 
@@ -429,11 +438,15 @@ module Samagotchi
       # @param id [String, nil] an earlier card's id to replace it
       # @param between_turns [Boolean] never a running turn's: shown outside
       #   the turn's block while one runs (from a thread of the plugin's own)
+      # @param rows [Array<Hash>, nil] {title:, sub:}: a list to pick from,
+      #   each row's buttons the actions with its index as +row:+ (up to 3
+      #   a row, apart from the card's own 6)
       # @return [String] the card's id
       # @raise [ArgumentError] no title, a bad level or action
-      def card(title:, body: "", actions: [], level: :info, id: nil, between_turns: false)
+      def card(title:, body: "", actions: [], level: :info, id: nil, between_turns: false, rows: nil)
         shown = { source: @bundle, title: title, body: body, actions: actions, level: level, id: id }
         shown[:between_turns] = true if between_turns
+        shown[:rows] = rows unless rows.nil?
         @host.card.call(**shown)
       end
 
@@ -587,6 +600,12 @@ module Samagotchi
       def context
         @context ||= AttachedContext.new(@host, bundle: @bundle)
       end
+
+      # The panes where agents' own UIs run (Samagotchi::Panes: kitty
+      # windows), read now from the config. #show moves the user's screen,
+      # so it runs only in a command they typed (#user_typed?).
+      # @return [Panes]
+      def panes = Panes.new
 
       # This session's peers: a pairing and a peer's messages (Peers).
       # @return [Peers]

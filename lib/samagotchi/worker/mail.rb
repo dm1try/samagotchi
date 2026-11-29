@@ -2,17 +2,30 @@
 
 require_relative "../log"
 require_relative "../peer_receipts"
+require_relative "../peer_wait_expiry"
 
 module Samagotchi
   class Worker
     # A peer's mail on the worker's side: the absorb and the mail wake turn
     # it may start (WorkerInbound#absorb_mail), the hold a pass gives, and
     # the receipts' end of every turn (PeerReceipts#turn_ended), and the
-    # peer wake count's save (#save_peer_wakes). Reads
+    # peer wake count's save (#save_peer_wakes), and a /<peer> pair wait
+    # that ran out (#expire_peer_waits, from #idle_pass). Reads
     # @inbound, @exit_claim and @peer_receipts, and @unmarked_this_turn
     # (#run_wake sets it). See docs/internals/peers.md.
     module MailPart
       private
+
+      # This session's /<peer> pair waits past their 10 minutes, between
+      # turns (PeerWaitExpiry): removed, and the peer's bundle says so once
+      # (Engine#peer_wait_ended). A failure is logged; the loop goes on.
+      def expire_peer_waits
+        @peer_waits ||= PeerWaitExpiry.new(session_id: @session_id, state_dir: @state_dir, registry: @engine.peer_registry,
+                                           on_ended: ->(peer) { @engine.peer_wait_ended(peer) })
+        @peer_waits.call
+      rescue StandardError => e
+        Log.exception(:peer, "peer_wait_expiry_failed", e, sid: @session_id)
+      end
 
       # A peer's mail (WorkerInbound#absorb_mail), and the mail wake turn it
       # may start. A failure to read or write it (or in that turn) is logged:

@@ -753,6 +753,15 @@ button.peer-state{cursor:pointer}
 .card-body>pre:only-child{background:transparent;border:none;padding:0;font-family:inherit;font-size:inherit}
 .card-body :not(pre)>code{background:var(--bg-inset);border:1px solid var(--border);border-radius:4px;padding:1px 3px;font-size:.88em}
 .card-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+/* A card's rows (card.js cardRowsTemplate): a list to pick from, each row its title, sub line and own buttons; on a phone the buttons take the row's width. */
+.card-rows{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.card-row{display:flex;gap:10px;align-items:center;min-width:0}
+.card-row+.card-row{border-top:1px solid var(--border);padding-top:8px}
+.card-row-txt{flex:1;min-width:0}
+.card-row-title{color:var(--text-bright);font-weight:600;overflow-wrap:anywhere}
+.card-row-sub{font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+.card-row-acts{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:600px){.card-row{flex-wrap:wrap}.card-row-acts{flex:1 1 100%}.card-row-acts .card-action{flex:1;min-height:40px;font-size:15px}}
 .card-action{font-size:12.5px;padding:4px 10px}
 /* A url action (card.js): an anchor that looks like the card's buttons; the line under the row names its host. */
 .card-link{display:inline-block;font-size:12.5px;padding:4px 10px;border-radius:8px;background:var(--bg-raised);color:var(--text-2);text-decoration:none;transition:filter .12s ease}
@@ -1518,6 +1527,13 @@ body.has-session.composer-folded #infoBar{border-top-color:transparent}
 /* A paired peer's one chip (peer_chip.js): waiting in the accent, can't send in warn, answers only dashed. */
 #infoBar .ctx-chip.peer.waiting{color:var(--text);background:var(--accent-bg);border-color:var(--accent-border)}
 #infoBar .ctx-chip.peer.cant-send{color:var(--warn-text);background:var(--warn-bg);border-color:var(--warn-border)}
+/* A peer the session waits for (/claude pair, peer_wait.js): the warning colours, as the mock-up's scene 4. */
+#infoBar .ctx-chip.peer.awaiting{color:var(--warn-text);background:var(--warn-bg);border-color:var(--warn-border)}
+.peer-wait{display:flex;gap:10px;align-items:center;min-width:0;margin-top:4px}
+.peer-wait-txt{flex:1;min-width:0}
+.peer-wait-main{color:var(--text-bright);font-weight:600;overflow-wrap:anywhere}
+.peer-wait-sub{font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+@media (max-width:600px){.peer-wait{flex-wrap:wrap}.peer-wait>button{flex:1 1 100%;min-height:40px;font-size:15px}}
 #infoBar .ctx-chip.peer.answers-only{border-style:dashed}
 /* Its popover (scene 2): the two ways, the last exchanges, its actions; a bottom sheet on a phone. */
 .ctx-popover.peer-pop{gap:12px}

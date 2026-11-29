@@ -684,3 +684,14 @@ test("a wake's context_added draws its note as the turn's opening, as a reload d
   assert.ok(!plain.matches(".turn-start"));
   assert.equal(plain.dataset.openingId, undefined);
 });
+
+test("a peer bundle's card or line reads the peers again (/claude pair's list, a wait that ran out); another's doesn't", () => {
+  let reads = 0;
+  const page = fakePage();
+  const handlers = createStreamHandlers({ ...page.deps, peers: { refresh: () => { reads += 1; } } });
+  handlers.hook_notice({ hook: "plugin.rb (bundle claude-peer)", text: "No Claude Code session came in 10 min; /claude pair to wait again." });
+  handlers.hook_notice({ hook: "plugin.rb (bundle check-in)", text: "x" });
+  handlers.card({ id: "c1", source: "claude-peer", title: "Claude Code sessions here", rows: [{ title: "a" }], actions: [] });
+  handlers.card({ id: "c2", source: "btw", title: "x", actions: [] });
+  assert.equal(reads, 2);
+});

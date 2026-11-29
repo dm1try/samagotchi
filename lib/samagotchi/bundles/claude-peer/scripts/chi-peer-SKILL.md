@@ -19,19 +19,40 @@ headless review run.
 <!-- Installed by chi's claude-peer bundle (/claude install-skill); a newer
      bundle installs a newer copy. -->
 
-## Pair (once per chi session, again after this session restarts)
+## Pair (once per chi session)
 
-The chi session id is the `<id>` in `http://127.0.0.1:4567/#/s/<id>` (a unique
-prefix works; the URL works too). Run:
+When the user says "pair with chi" with no id, run it bare:
+
+```sh
+sh "__CHI_PEER_PAIR__"
+```
+
+It pairs with the chi session that waits for a Claude in this project (the
+user typed `/claude pair` there), else with the one chi session of this
+project that runs now. When it lists several instead (exit 1), show the list
+to the user and ask which one; then pair with that id. When that chi session is
+paired with another Claude that is still open, it refuses (exit 1) and replaces
+nothing: tell the user to run `/claude unpair` there first (pairing with its id
+replaces that pairing; do that only when the user says so). One paired with a
+Claude that has ended is replaced, and the pair says so.
+
+With an id: the chi session id is the `<id>` in
+`http://127.0.0.1:4567/#/s/<id>` (a unique prefix works; the URL works too):
 
 ```sh
 sh "__CHI_PEER_PAIR__" <chi session id or URL>
 ```
 
-It pairs this session with the chi session (`chi peer pair claude <id>`, with
-this session's inbox socket, `$CLAUDE_CODE_MESSAGING_SOCKET`, as the address
-chi sends to). Running it again only refreshes the socket. The socket changes
-when this Claude session restarts: pair again then.
+It pairs this session with the chi session (`chi peer pair claude`, with this
+session's inbox socket, `$CLAUDE_CODE_MESSAGING_SOCKET`, as the address chi
+sends to, and this session's id). Running it again only refreshes the socket.
+
+The socket changes when this Claude session restarts (`claude --resume`).
+With chi's start hook installed (`/claude install-skill` in chi, "Add the
+start hook") the pairing follows by itself: the start context says `chi <id8>:
+pairing refreshed`. Without it, pair again after a restart. A start context
+line `paired with chi <id8> (<title>)` means the hook paired this session with
+a chi session that waited: there is nothing to run.
 
 Tell the user it's paired, and that in chi they can say "send this to Claude
 for validation" or "give Claude this as context", or type

@@ -2,12 +2,17 @@
 # pair: pair this Claude Code session with a chi session (chi's claude-peer
 # bundle). Run from Claude Code, which sets CLAUDE_CODE_MESSAGING_SOCKET:
 #
-#   sh <bundle dir>/scripts/pair <chi session id, prefix or chi web URL>
+#   sh <bundle dir>/scripts/pair [<chi session id, prefix or chi web URL>]
 #
 # It pairs (`chi peer pair claude <id> --address <socket>`): the address is
 # this session's inbox socket, where chi's claude_send tool writes; Claude's
-# answers go to the session's mailbox (`chi peer say claude <id>`). Again
-# after a Claude restart, it only refreshes the socket. CHI names the chi
+# answers go to the session's mailbox (`chi peer say claude <id>`), and the
+# pairing names this Claude's session id (--peer-session
+# CLAUDE_CODE_SESSION_ID), so a resume's start hook refreshes it. With no
+# id (`chi peer pair claude --here`): the chi session that waits for a
+# Claude in this folder's project, else its one live session; else chi
+# lists them and exits 1. Again after a Claude restart, it only refreshes
+# the socket. CHI names the chi
 # command (default: chi on the PATH). Through a remote (CHI_REMOTE, or
 # --remote NAME in CHI) chi there can't reach this machine's socket: it pairs
 # for answers only (no address), and says so. With --inbox-socket PATH the
@@ -17,7 +22,7 @@
 set -eu
 
 usage() {
-  echo "usage: pair [--inbox-socket PATH] <chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>" >&2
+  echo "usage: pair [--inbox-socket PATH] [<chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>]" >&2
   exit 2
 }
 
@@ -44,7 +49,8 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-[ -n "$target" ] || usage
+# --inbox-socket names the remote end of a forward: only with an id.
+[ -n "$target" ] || [ -z "$inbox" ] || usage
 
 # A relative path would be chi's cwd, not the forward's remote end: the
 # plugin's check refuses it, so refuse it here with the reason.
@@ -62,6 +68,8 @@ if [ -z "$sock" ]; then
 fi
 
 chi=${CHI:-chi}
+# This Claude's own session id: the pairing names it (a resume's refresh).
+psess=${CLAUDE_CODE_SESSION_ID:-}
 
 # The remote, as SessionAccess::Dispatch names it: a --remote NAME (or
 # --remote=NAME) word in CHI, the last one, beats CHI_REMOTE (trimmed; blank:
@@ -80,6 +88,21 @@ for word in $chi; do
   esac
 done
 
+# No id: chi finds the session here (--here), on this machine only.
+if [ -z "$target" ]; then
+  if [ -n "$via" ]; then
+    echo "pair: chi is on $remote: pair with an id over a remote (its chi web's URL, or the id from chi sessions list there)" >&2
+    exit 2
+  fi
+  if [ -n "$psess" ]; then
+    out=$($chi peer pair claude --here --address "$sock" --from "Claude Code in $PWD" --peer-session "$psess") || exit 1
+  else
+    out=$($chi peer pair claude --here --address "$sock" --from "Claude Code in $PWD") || exit 1
+  fi
+  echo "paired with chi ${out%% *} (socket $sock)"
+  exit 0
+fi
+
 case "$target" in
   http://* | https://*)
     id=$(printf '%s\n' "$target" | sed -n 's|.*/s/\([0-9A-Za-z-][0-9A-Za-z-]*\).*|\1|p')
@@ -91,7 +114,7 @@ esac
 # Without a socket chi can reach, chi can't send here: a pairing with no
 # address (Claude's answers only).
 if [ -n "$via" ] && [ -z "$inbox" ]; then
-  $chi peer pair claude "$id" --from "Claude Code in $PWD (on another machine)" >/dev/null
+  $chi peer pair claude "$id" --from "Claude Code in $PWD (on another machine)" ${psess:+--peer-session "$psess"} >/dev/null
   ask=$chi
   [ "$via" = chi ] || ask="CHI_REMOTE=$remote $chi"
   printf '%s\n' "pair: chi is on $remote, so chi can't send to this Claude session (claude_send needs its socket on chi's machine): paired with chi $id for answers only. Answer chi with $ask peer say claude $id; chi's replies reach you only when the user relays them (or asks you to run $ask send --wait $id)"
@@ -100,9 +123,9 @@ if [ -n "$via" ] && [ -z "$inbox" ]; then
 fi
 
 if [ -z "$inbox" ]; then
-  $chi peer pair claude "$id" --address "$sock" --from "Claude Code in $PWD" >/dev/null
+  $chi peer pair claude "$id" --address "$sock" --from "Claude Code in $PWD" ${psess:+--peer-session "$psess"} >/dev/null
   echo "paired with chi $id (socket $sock)"
 else
-  $chi peer pair claude "$id" --address "$inbox" --from "Claude Code in $PWD, over ssh (its socket $sock)" >/dev/null
+  $chi peer pair claude "$id" --address "$inbox" --from "Claude Code in $PWD, over ssh (its socket $sock)" ${psess:+--peer-session "$psess"} >/dev/null
   echo "paired with chi $id (socket $inbox on chi's machine, forwarded to this Claude's $sock)"
 fi

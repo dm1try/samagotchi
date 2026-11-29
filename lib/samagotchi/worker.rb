@@ -546,6 +546,7 @@ module Samagotchi
       leaving = @exit_claim.taken? && leave_on_request
       return left(leaving) if leaving
 
+      expire_peer_waits
       @participant_gate.watch
       @waker.wait(idle_wait)
       nil

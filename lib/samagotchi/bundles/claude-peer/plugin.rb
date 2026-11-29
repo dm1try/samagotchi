@@ -38,7 +38,11 @@ require "samagotchi/plugin/peer"
 # keep what was completed); `/claude install-skill` shows a card with
 # Claude's chi-peer skill's target and an Install action (`--yes`), the card
 # being the user's consent: the copy happens in-process, where no guardrail
-# sees it. The skill is scripts/chi-peer-SKILL.md beside this file, with the
+# sees it; and "Add the start hook…" (`/claude install-hook`: the merged
+# settings as a diff), whose card's Add (`--yes`, only on the user's own
+# tap) merges the SessionStart hook that runs `chi
+# peer announce claude` into Claude Code's settings.json. `/claude pair`
+# pairs with a Claude Code session here, no id copied (Plugin::PeerPairing). The skill is scripts/chi-peer-SKILL.md beside this file, with the
 # installed scripts/pair path and the payload folder written in.
 #
 # In the web, selecting text offers "Confirm with Claude" (chi.annotation):
@@ -69,9 +73,11 @@ class Plugin < Samagotchi::Plugin::Peer
   CHECKED_ON = "Claude Code 2.1.296"
   STATUS_CARD = "claude"
   SKILL_CARD = "claude-skill"
-  USAGE = "usage: /claude — whether a Claude Code session is paired; /claude validate <text> | context <text> — send " \
-          "the text to it; /claude last — send the last answer as context; /claude install-skill — install Claude's " \
-          "chi-peer skill, which pairs"
+  USAGE = "usage: /claude — whether a Claude Code session is paired (else the ones here); /claude pair — pair the one " \
+          "here, or wait for one and list them; /claude pair <id8> — pair that one; /claude show <id8> — bring its kitty " \
+          "window to the front; /claude unpair — end the pairing or the wait; /claude validate <text> | context <text> — " \
+          "send the text to it; /claude last — send the last answer as context; /claude install-skill — install Claude's " \
+          "chi-peer skill, which pairs; /claude install-hook [--yes] — Claude Code's start hook, which lists a Claude here"
   # The shipped bundle keeps scripts/ beside plugin.rb; an installed one
   # has plugin/plugin.rb and scripts/ beside plugin/.
   SCRIPTS_DIRS = [File.join(__dir__, "scripts"), File.expand_path("../scripts", __dir__)].freeze
@@ -94,6 +100,18 @@ class Plugin < Samagotchi::Plugin::Peer
             description: "The part itself and what to check or ask, as Claude should read it; name the files, " \
                          "functions or diff range to look at. A long text goes to a file Claude reads" }
   }.freeze
+
+  # Claude lists itself here (its start hook, chi peer announce): /claude
+  # pair finds the sessions open in this project.
+  def announces? = true
+
+  # Its inbox socket missing: that Claude ended (a resume pairs again with a
+  # new one). No address (answers only) isn't gone.
+  def link_gone?(link) = link.socket_gone?
+
+  # Its start hook (Claude Code's SessionStart: chi peer announce claude),
+  # added to settings.json from the skill card's "Add the start hook".
+  def start_hook? = true
 
   # The one JSON line Claude Code's inbox socket takes.
   def line(content) = "#{JSON.generate(type: "user", message: { role: "user", content: content })}\n"
@@ -118,7 +136,7 @@ class Plugin < Samagotchi::Plugin::Peer
   def setup_paragraph(ctx)
     rule = "Read(#{tilde(ctx.data_dir)}/**)"
     "So Claude isn't asked before reading a long part's file, add `#{rule}` to Claude Code's permissions " \
-      "(`permissions.allow` in its settings.json); chi doesn't change Claude's settings."
+      "(`permissions.allow` in its settings.json); chi never changes Claude's settings without your tap."
   end
 
   # Claude Code's config folder: CLAUDE_CONFIG_DIR, else ~/.claude.

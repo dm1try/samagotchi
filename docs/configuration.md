@@ -182,7 +182,8 @@ or `chi web` restart.
 | `broadcast.*` | Next `chi broadcast` | Each broadcast invocation reads its targeting and triage settings. |
 | `update.gem`, `update.bundles`, `update.desktop` | Next `chi update` | The command reads which components to update when it runs. |
 | `update.notify`, `update.check_hours`, `update.min_age_hours`, `update.auto`, `update.restart` | `chi web` start | The update checker starts with chi web; restart it to apply changes. |
-| `kitty.*`, `tmux.*` | `chi desktop upgrade` or desktop update | These settings are copied into the desktop helper's launch file. |
+| `kitty.listen_on`, `kitty.binary` | Next pane lookup; `chi desktop upgrade` or desktop update for the helper | Read live by the worker each time it looks for a pane (`/claude pair`'s list, `/claude show`: [Panes](internals/panes.md)); copied by `chi desktop upgrade` into the desktop helper's launch file. |
+| `kitty.agents`, `tmux.*` | `chi desktop upgrade` or desktop update | These settings are copied into the desktop helper's launch file. |
 | `model.profile`, `reasoning_history` | Not from config.yml | These are CLI/environment settings; `models:` and `hosts:` provide their model- and host-specific forms. |
 
 ### Per-session settings

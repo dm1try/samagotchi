@@ -1,6 +1,6 @@
 ---
 name: codex-peer
-version: 0.7.0
+version: 0.8.0
 scope: system
 description: "Pair this session with an OpenAI Codex CLI session you work with: the codex_send tool and /codex send it a part of the work (a plan step, a diff, a finding) to validate or as context, with codex queue, and Codex's answer comes back as a message with its text (chi peer say); /codex install-skill installs Codex's chi-peer skill, which pairs"
 trust_level: reviewed
@@ -10,11 +10,13 @@ files:
     description: "Send a part of the work to the paired Codex CLI session (codex_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Codex's answer comes as a message with its text"
 plugin:
   file: plugin.rb
-  sha256: sha256:2a1998dac902d5eb5987ef0d90121688a08acc74d640292fe0893ac95e69ca37
+  sha256: sha256:2b0a0a0864e3aeae859ee0b893f6891cb03e0ec7c1ce19a06ef2b48b97f1aeb6
 scripts:
-  pair: sha256:ce80efa7ce0b8c1cd2ae430ea9a9a7a44119905f598e985dcefb325df4f2ed84
-  chi-peer-SKILL.md: sha256:b24ec6ee3b5b3de6a69fa4b347dbc3593bba03a7f3602f9120c00d2b2e9b1024
+  pair: sha256:0f6b91e0fc3cd0f3730bd4fa49c8694666158b7d1a720f796510361c63e7a009
+  chi-peer-SKILL.md: sha256:1fa60a7ce4069794f488f996b8e37f7df920370bed8bb2b9b1e7156258243d85
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and
 # ctx.peers, and the skill's chi peer pair|say, are the next chi's (an older
 # chi has no chi.peer: the plugin fails to load there).
 requires_chi: ">= 0.188.0"
+# The pair script's no-id form (chi peer pair --here), --peer-session, /<peer> pair and the start hook are the next chi's.
+requires_chi_next: true

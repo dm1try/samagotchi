@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../session_protection"
+require_relative "../peer_presence"
 require_relative "../session_stores"
 require_relative "running_tasks"
 
@@ -478,6 +479,8 @@ module Samagotchi
             removed.concat(ContextSources.remove_session(id, state_dir: state_dir))
           when :peer_mailbox
             removed.concat(PeerMailbox.remove_session(id, state_dir: state_dir))
+          when :peer_presence
+            removed.concat(PeerPresence.remove_session(id, state_dir: state_dir))
           when :participants
             Participants.end_sessions([id], by: "delete", state_dir: state_dir)
           when :system_one_runs

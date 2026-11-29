@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "spec_helper"
+require "samagotchi/peer_presence"
 require "samagotchi/worker_link"
 require "samagotchi/session_access/local"
 require "samagotchi/session_manager"
@@ -256,6 +257,58 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       expect(say).to have_attributes(status: :received, forwarded_to: nil)
       expect(say.line("claude")).not_to include("continued")
       expect(access.peer_pair(previous.id, "claude", address: nil, from: "spec")).to have_attributes(status: :paired, forwarded_to: nil)
+    end
+  end
+
+  describe "pairing with a peer session (PeerPresence)" do
+    let(:presence) { Samagotchi::PeerPresence }
+    # A fresh one each: the mailbox sits beside the tmpdir (dirname), shared by examples.
+    let(:claude) { SecureRandom.uuid }
+
+    it "writes the pairing's file for the peer session and ends the session's wait" do
+      session = saved_session
+      presence.wait!("claude", session: session.id, project: "p", state_dir: tmpdir)
+
+      paired = access.peer_pair(session.id, "claude", address: "/tmp/c.sock", from: "spec", peer_session: claude)
+
+      expect(paired.status).to eq(:paired)
+      expect(paired.link.peer_session).to eq(claude)
+      expect(presence.paired_sessions("claude", claude, state_dir: tmpdir)).to eq([session.id])
+      expect(presence.waiting("claude", session.id, state_dir: tmpdir)).to be_nil
+    end
+
+    it "writes no file and keeps the wait when the pairing is refused" do
+      session = saved_session
+      presence.wait!("claude", session: session.id, project: "p", state_dir: tmpdir)
+      allow(access).to receive(:old_peer_worker?).with(session.id).and_return(true)
+
+      expect(access.peer_pair(session.id, "claude", address: "/tmp/c.sock", from: "spec", peer_session: claude).status)
+        .to eq(:old_worker)
+      expect(presence.paired_sessions("claude", claude, state_dir: tmpdir)).to eq([])
+      expect(presence.waiting("claude", session.id, state_dir: tmpdir)).not_to be_nil
+    end
+
+    it "unpair ends the wait and the pairing's files too, and says a wait ended with no pairing" do
+      session = saved_session
+      access.peer_pair(session.id, "claude", address: "/tmp/c.sock", from: "spec", peer_session: claude)
+
+      expect(access.peer_unpair(session.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: true))
+      expect(presence.paired_sessions("claude", claude, state_dir: tmpdir)).to eq([])
+
+      presence.wait!("claude", session: session.id, project: "p", state_dir: tmpdir)
+      expect(access.peer_unpair(session.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: false, waited: true))
+      expect(presence.waiting("claude", session.id, state_dir: tmpdir)).to be_nil
+    end
+
+    it "a delete removes the session's marks and pairing files" do
+      session = saved_session
+      presence.wait!("codex", session: session.id, project: "p", state_dir: tmpdir)
+      presence.paired!("claude", claude, session.id, state_dir: tmpdir)
+
+      Samagotchi::SessionManager.delete_session(session.id, state_dir: tmpdir)
+
+      expect(presence.session_marks(session.id, state_dir: tmpdir)).to eq([])
+      expect(presence.paired_sessions("claude", claude, state_dir: tmpdir)).to eq([])
     end
   end
 

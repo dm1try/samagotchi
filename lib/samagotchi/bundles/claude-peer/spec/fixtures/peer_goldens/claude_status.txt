@@ -4,7 +4,7 @@ nil
 {
   "source": "claude-peer",
   "title": "claude-peer: not paired",
-  "body": "**not paired.** In Claude Code, install the chi-peer skill (Install skill below), then tell Claude \"pair with chi \".\n\nThe inbox's format is undocumented: checked on Claude Code 2.1.296. A Claude that bypasses permissions holds peer messages for approval.",
+  "body": "**not paired.** In Claude Code, install the chi-peer skill (Install skill below), then tell Claude \"pair with chi\" (/claude pair waits for it).\n\nThe inbox's format is undocumented: checked on Claude Code 2.1.296. A Claude that bypasses permissions holds peer messages for approval.",
   "actions": [
     {
       "label": "Refresh",
@@ -23,12 +23,13 @@ nil
 === card
 {
   "source": "claude-peer",
-  "title": "claude-peer: not paired",
-  "body": "**not paired.** In Claude Code, install the chi-peer skill (Install skill below), then tell Claude \"pair with chi <SHORT>\".\n\nThe inbox's format is undocumented: checked on Claude Code 2.1.296. A Claude that bypasses permissions holds peer messages for approval.",
+  "title": "Claude",
+  "body": "",
   "actions": [
     {
-      "label": "Refresh",
-      "command": "/claude"
+      "label": "Wait for one",
+      "command": "/claude pair",
+      "primary": true
     },
     {
       "label": "Install skill",

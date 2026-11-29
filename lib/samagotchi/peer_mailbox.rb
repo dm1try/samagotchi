@@ -16,6 +16,7 @@ module Samagotchi
   # worker did with each message, is PeerReceipts, in the session's own
   # folder).
   #   <session id>/<peer>/link.json        PeerLink: the pairing (chi peer pair)
+  #   .here/                               PeerPresence: who is here, who waits (not a session id)
   #   <session id>/<peer>/in/<serial>.json PeerMessage: one message (chi peer say)
   #   <session id>/<peer>/lock             the say's, while it picks a serial and writes
   # No head file: the next serial is max(the newest file, taken) + 1, and
@@ -56,16 +57,32 @@ module Samagotchi
     class Full < Invalid; end
 
     # A pairing: the +peer+'s name, the +address+ chi's sends go to (nil:
-    # answers only), when it was made and by whom (+from+, free text).
-    PeerLink = Data.define(:peer, :address, :paired_at, :from) do
-      def to_h = { "peer" => peer, "address" => address, "paired_at" => paired_at, "from" => from }
+    # answers only), when it was made and by whom (+from+, free text), and
+    # the peer's own session id when the pairing knows it (+peer_session+:
+    # Claude Code's session id, stable across a resume; PeerPresence). An
+    # older chi drops +peer_session+ on its continue and its re-pair.
+    PeerLink = Data.define(:peer, :address, :paired_at, :from, :peer_session) do
+      def initialize(peer:, address:, paired_at:, from:, peer_session: nil) = super
+
+      # Its address an inbox socket path that is no socket now (that Claude
+      # ended). A thread id (Codex) or no address (answers only) never is.
+      def socket_gone?
+        path = address.to_s.strip
+        path.start_with?("/") && !File.socket?(path)
+      end
+
+      def to_h
+        base = { "peer" => peer, "address" => address, "paired_at" => paired_at, "from" => from }
+        peer_session ? base.merge("peer_session" => peer_session) : base
+      end
 
       # @return [PeerLink, nil] nil for a value of the wrong shape
       def self.from_h(data)
         return nil unless data.is_a?(Hash) && data["peer"].is_a?(String) && data["paired_at"].is_a?(String)
-        return nil unless [data["address"], data["from"]].all? { |value| value.nil? || value.is_a?(String) }
+        return nil unless [data["address"], data["from"], data["peer_session"]].all? { |value| value.nil? || value.is_a?(String) }
 
-        new(peer: data["peer"], address: data["address"], paired_at: data["paired_at"], from: data["from"])
+        new(peer: data["peer"], address: data["address"], paired_at: data["paired_at"], from: data["from"],
+            peer_session: data["peer_session"])
       end
     end
 
@@ -188,8 +205,9 @@ module Samagotchi
 
     # Pairs +peer+ with the session: link.json written whole, the in folder made.
     # @return [PeerLink]
-    def pair(session_id, peer, address:, from:, state_dir: nil, now: Time.now)
-      link = PeerLink.new(peer: peer, address: address&.to_s, paired_at: now.utc.iso8601, from: from&.to_s)
+    def pair(session_id, peer, address:, from:, peer_session: nil, state_dir: nil, now: Time.now)
+      link = PeerLink.new(peer: peer, address: address&.to_s, paired_at: now.utc.iso8601, from: from&.to_s,
+                          peer_session: peer_session&.to_s)
       write_link(session_id, link, state_dir: state_dir)
     end
 

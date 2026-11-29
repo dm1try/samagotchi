@@ -24,15 +24,20 @@ module Samagotchi
       # @param source [String] who shows it (a bundle's name)
       # @param actions [Array<Hash>] {label:, command:}, a line the session
       #   runs as typed (D3), or {label:, url:}, an http(s) address a UI opens
-      #   (it sends nothing; Plugin::Card.build checks it)
+      #   (it sends nothing; Plugin::Card.build checks it); row: N makes it
+      #   row N's button
+      # @param rows [Array<Hash>, nil] {title:, sub:}: a list to pick from
       # @return [String] the card's id
       # @raise [ArgumentError] a card without a title, or a bad action
-      def show_card(source:, title:, body: "", actions: [], level: :info, id: nil, between_turns: false)
+      def show_card(source:, title:, body: "", actions: [], level: :info, id: nil, between_turns: false, rows: nil)
         if between_turns && turn_running?
-          return running_anytime { show_card(source: source, title: title, body: body, actions: actions, level: level, id: id) }
+          return running_anytime do
+            show_card(source: source, title: title, body: body, actions: actions, level: level, id: id, rows: rows)
+          end
         end
 
-        card = Plugin::Card.build(source: source, title: title, body: body, actions: actions, level: level, id: id)
+        card = Plugin::Card.build(source: source, title: title, body: body, actions: actions, level: level, id: id,
+                                  rows: rows)
         command = Thread.current[running_command_key]
         card[:command] = command if command
         @event_routes.route(card, **EventRoutes::CARD_MARKS)

@@ -153,11 +153,12 @@ module Samagotchi
     end
   end
 
-  # What chi peer unpair did: whether there was a pairing (+unpaired+) and,
-  # when the id was continued, the chain's live link it ended
-  # (+forwarded_to+).
-  PeerUnpaired = Data.define(:unpaired, :forwarded_to) do
-    def initialize(unpaired:, forwarded_to: nil) = super
+  # What chi peer unpair did: whether there was a pairing (+unpaired+),
+  # whether a wait for the peer ended (+waited+: /claude pair's mark,
+  # PeerPresence) and, when the id was continued, the chain's live link it
+  # ended (+forwarded_to+).
+  PeerUnpaired = Data.define(:unpaired, :forwarded_to, :waited) do
+    def initialize(unpaired:, forwarded_to: nil, waited: false) = super
   end
 
   PeerSay::STATUSES = %w[received gone deleting continued busy not_paired old_worker full].freeze

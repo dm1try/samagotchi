@@ -11,6 +11,7 @@ require "samagotchi/objectives"
 require "samagotchi/note_delivery"
 require "samagotchi/tools/delegate_cursor"
 require "samagotchi/peer_mailbox"
+require "samagotchi/peer_presence"
 require "samagotchi/peer_receipts"
 require "samagotchi/session_access/local"
 require_relative "support/worker_links"
@@ -745,6 +746,17 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(mailbox.serials(previous.id, "claude", state_dir: tmpdir)).to eq([1, 2, 3, 4])
       expect(mailbox.serials(link.id, "claude", state_dir: tmpdir)).to eq([])
       expect(Samagotchi::PeerReceipts.taken(previous.id, "claude", state_dir: tmpdir)).to eq(3)
+    end
+
+    it "moves the previous link's wait for a peer to the new link, keeping when it started" do
+      at = Time.now.utc - 120
+      Samagotchi::PeerPresence.wait!("claude", session: previous.id, project: "p", state_dir: tmpdir, now: at)
+
+      link = continue(previous.id)
+
+      expect(Samagotchi::PeerPresence.waiting("claude", previous.id, state_dir: tmpdir)).to be_nil
+      expect(Samagotchi::PeerPresence.waiting("claude", link.id, state_dir: tmpdir))
+        .to have_attributes(session: link.id, at: at.iso8601)
     end
 
     it "copies every pairing as it is, with no message to carry" do

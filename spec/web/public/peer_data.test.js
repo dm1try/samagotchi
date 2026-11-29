@@ -122,3 +122,15 @@ test("a second answer to one send (an unclaimed row of its own) still names that
   peers.touch();
   assert.equal(changes, 2);
 });
+
+test("the tick runs while a peer is waited for (a /claude pair mark), so the chip turns paired with no focus", async () => {
+  const win = fakeWin();
+  const rows = { peers: [{ name: "claude", label: "Claude", exchanges: [], waiting: { until: "2026-11-29T12:08:00Z" } }] };
+  const peers = createPeers({ sessionId: () => "s1", hasPeer: () => true, list: async () => rows, win });
+  await peers.refresh();
+  assert.equal(win.intervals.size, 1);
+  rows.peers[0] = { name: "claude", label: "Claude", exchanges: [], paired_at: "2026-11-29T12:01:00Z" };
+  await [...win.intervals.values()][0].fn();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(win.intervals.size, 0);
+});

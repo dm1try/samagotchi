@@ -10,8 +10,10 @@ and `RE_RE` (a send ref).
 **The peer's side, `<state>/samagotchi/mailbox/<session id>/<peer>/`** (`PeerMailbox`): the only folder a
 sandboxed peer writes, beside the sessions folder and apart from it.
 
-- `link.json`: `PeerLink(peer, address, paired_at, from)`; `address` nil: answers only. `chi peer pair` writes it
-  whole; `unpair` removes only it.
+- `link.json`: `PeerLink(peer, address, paired_at, from, peer_session)`; `address` nil: answers only;
+  `peer_session` (written only when set, read by `from_h`, so a continue's copy keeps it) the peer's own session id.
+  `chi peer pair` writes it whole; `unpair` removes only it (and, `Local#peer_unpair`, the session's wait and
+  pairing files below). An older chi drops `peer_session` on its continue and its re-pair.
 - `in/<serial>.json`: `PeerMessage(serial, text, summary, wake, re, at)`, one file per message, written whole
   (`AtomicFile`; its temp name never matches `FILE_RE`).
 - `lock`: the say's, while it picks a serial and writes (`flock`, opened `NOFOLLOW`).
@@ -37,6 +39,65 @@ newest serial it took. The CLI and chi web only read it.
 `SessionStores` rows: `link.json`, `in/`, `lock` (removal `:peer_mailbox`: a delete removes the session's
 mailbox folder) and `peer_receipts.json` (`:session_files`); a continue copies `link.json` to the new link and
 leaves the rest with the previous one (below).
+
+## Who is here: `PeerPresence`
+
+`<state>/samagotchi/mailbox/.here/<peer>/`, inside the mailbox root on purpose (the one folder a sandboxed peer may
+write; the `chi-mailbox` guardrail denies chi's own tools any write there; `SessionPaths.valid_id?` rejects `.here`,
+so nothing reads it as a session):
+
+- `<peer session>.json`: `PeerHere(peer, session, address, cwd, project, pid, at)`, written whole by `chi peer
+  announce` only. `project` is `MemoryPaths.project_key` of the cwd, computed once; `pid` is `CLAUDE_PID` (the
+  socket's file-name number as fallback). Live: the pid alive and the address a socket, and a socket named
+  `<n>.sock` (Claude Code's) `n == pid` (a forged entry can't borrow a real Claude's pid, its title and its Show).
+  A dead one is removed by whoever reads the folder. A live one on the same address under another session id is superseded by the announce
+  (a `/clear` gives Claude a new session id on the same socket): removed, its pairing files moved, its links'
+  `peer_session` renamed (`Local#peer_retag`).
+- `waiting/<chi session>.json`: `PeerWaiting(session, project, at)`, a 10-minute wait (`WAIT_SECONDS`); an `at` in
+  the future or unparsable is stale, and `marks` (what an announce and `--here` pair against) skips an archived
+  session's (stale on read: archiving leaves the file). **A stale wait is removed only by its session's worker** (`PeerWaitExpiry`, from
+  `Worker::MailPart#expire_peer_waits` in `idle_pass`: removed, and once per wait `:peer_wait_ended`, the bundle's
+  `ctx.notify` line; a session paired meanwhile, or a peer no bundle declares, gets no line), its unpair and its
+  delete; every other reader treats it as absent, so the line isn't lost. A continue moves it to the new link
+  (`PeerContinue#carry_waits`, keeping `at`).
+- `paired/<peer session>/<chi session>`: one empty file per pairing made with a `peer_session`
+  (`Local#pair_on`), never rewritten, removed by unpair and delete (the peer session's folder too once it is
+  empty: `rmdir`, so a pairing written meanwhile keeps it). A resume's announce lists it and re-pairs each
+  through `Local#peer_refresh` (its busy, continue and worker-age rules), only while the chain's live link is still
+  that peer session's; else the file is dropped (an unpair, another Claude paired since).
+- **`claim`**: an atomic rename of the wait's file (`<id>.json.claimed-<hex>`). The announce, `--here` and a row's
+  Pair claim before they pair; anything but `:paired` renames it back; a pairing that paired ends the link's wait
+  (and any claimed leftover of a crash). While a claim is held the mark is only its claimed file, which `waiting`
+  and `marks` don't read: `claimed?` (a claimed file with a fresh `at`) is what the other paths ask, and they write
+  nothing while it is true (`/claude pair`, a row's Pair, `--here`).
+
+`SessionStores` rows: `waiting/<id>.json` (`continue: :peers`) and `paired/<peer session>/<id>`, both removal
+`:peer_presence` (`RemovalPart#remove_files`), not cross-version.
+
+**`chi peer announce NAME`** (`PeerAnnounce`): Claude Code's `SessionStart` hook. Nothing unless
+`CLAUDE_CODE_SESSION_ATTENDED` is 1 (a headless or nested `claude -p` is 0; subagents fire no `SessionStart`).
+It writes the `PeerHere` (superseding), refreshes its pairings (`chi <id8>: pairing refreshed`), and when it has
+none takes the one fresh wait of its project (`paired with chi <id8> (<title>): …`; two or more: names them, pairs
+none). Its stdout enters Claude's start context; any failure prints nothing and exits 0. Measured 0.13 s on the
+Studio.
+
+**`chi peer pair NAME --here`** (`PeerPairHere`): the fresh wait of this folder's project (claimed), else the one
+session of that project (by `project_key`, not a path prefix) a worker runs now, else exit 1 with the candidates.
+A mark or live session another pairing holds (`claimed?`, or the one mark's claim lost) exits 1 rather than falling
+back; a chosen session whose chain's live link is paired with another peer (another address, and another peer
+session when both are named: the same socket after a `/clear` is the same Claude) exits 1 too, "unpair there
+first" (owner: `--here` never replaces a live one; a pair with an id does). One whose peer is gone
+(`PeerLink#socket_gone?`: an absolute socket path that is no socket now; claude-peer's `link_gone?` is the same
+rule) is replaced, as `/claude pair` ends it: its pairing file dropped and a stderr line (the pair script reads
+stdout's first word). A Codex thread id is never gone, so Codex keeps the refusal.
+The pair scripts run it with no id (refused over a remote by the script itself).
+
+**From chi's side** (`Plugin::PeerPairing`, `ctx.peers.here/pair/wait/claim`): `/claude pair` (one here: pairs;
+none: waits; several: waits and draws the card, rows by `ctx.card(rows:)`), a row's `pair <id8>` (claims first:
+a pairing made meanwhile is named, nothing written; a wait that ended pairs anyway), `show <id8>` (the window found
+live by its pid, `ctx.panes`, only under `ctx.user_typed?`), `unpair`. A bundle whose peer doesn't announce
+(`announces?` false: codex-peer) only waits. claude-peer's start hook (`Plugin::PeerStartHook`, `/claude
+install-hook [--yes]`) is merged into Claude Code's settings.json only under `ctx.user_typed?`.
 
 ## Who is a peer
 
@@ -204,11 +265,13 @@ starts empty).
 
 `Web::PeerRoutes` (all `:owner`, a participant gets 403):
 
-- `GET …/peers` → `{peers: [{name, label, paired_at, from, address, can_send, messages, exchanges}]}`: one row per
-  mailbox folder (`PeerRoster`), its newest 20 messages with their receipts and `words`
+- `GET …/peers` → `{peers: [{name, label, paired_at, from, address, can_send, messages, exchanges, waiting}]}`: one
+  row per mailbox folder (`PeerRoster`), and one per peer this session waits for, with `waiting: {until}` (a fresh
+  wait only: `#waiting_rows`; the page's waiting chip, `peer_wait.js`), its newest 20 messages with their receipts and `words`
   (`PeerRoster.state_words`), and `exchanges` (`PeerExchanges.joined` over chi's sends and the messages as answer
   lines). No text.
-- `GET …/peers/NAME/messages/SERIAL` (the text and its receipt); `DELETE …/peers/NAME` (Unpair); `POST
+- `GET …/peers/NAME/messages/SERIAL` (the text and its receipt); `DELETE …/peers/NAME` (Unpair, and the waiting
+  chip's Cancel: `Local#peer_unpair` ends the wait too; `waited: true` says one ended); `POST
   …/peers/NAME/pair` and `…/say` (the remote's; the say waits here).
 
 The page's peer chip is fed by `GET …/peers` alone ([web-frontend.md](web-frontend.md), The peer exchange).

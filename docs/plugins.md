@@ -1030,6 +1030,17 @@ ctx.card(id: id, title: "Build finished", body: "no warnings left")  # replaces 
   needs chi 0.183.0: set `requires_chi: ">= 0.183.0"` in the bundle by hand
   (`chi bundle check` can't see an action's keys); an older chi refuses the
   card with `ArgumentError`.
+- `rows:` (optional) is a list to pick from, up to 8 `{title:, sub:}` (one line each, control characters taken out): the web draws each row with
+  its title, its sub line under it and its own buttons, the actions whose `row:` is its index (0-based), up to 3 a
+  row and apart from the card's 6; the terminal prints each row, its `→` lines indented under it. An action with
+  `primary: true` is drawn solid in the web (the others are ghost buttons). claude-peer's "Claude Code sessions
+  here" is one: a row per Claude, Show and Pair on each. A card with rows is never a notice.
+
+  ```ruby
+  ctx.card(title: "Claude Code sessions here", rows: [{ title: "coordinator", sub: "~/p/s · started 3 h ago" }],
+           actions: [{ label: "Show", command: "/claude show 1a2b3c4d", row: 0 },
+                     { label: "Pair", command: "/claude pair 1a2b3c4d", row: 0 }])
+  ```
 - `level:` is `:info` or `:warn` (the warning colour).
 - An `:info` card with no actions and a body of one short line (up to 160
   characters) is a notice: the web shows it as a one-line row,
@@ -1040,7 +1051,7 @@ ctx.card(id: id, title: "Build finished", body: "no warnings left")  # replaces 
   web updates the card in place; the terminal prints it again, marked
   `(updated)`. A card that waits for something (a model's answer) shows
   first, then is replaced.
-- A bad card (no title, a bad level or action) raises `ArgumentError`.
+- A bad card (no title, a bad level, action or row) raises `ArgumentError`.
 
 Where it shows:
 
@@ -1647,12 +1658,28 @@ ctx.peers.left_behind("claude")  # the previous link's pairing, in a continue's 
 ctx.peers.message("claude", 12)  # => #<data PeerMessage serial=12, text="…", summary="…", wake=true, re="s-ab12cd", at="…"> or nil
 ctx.peers.message("claude", 3, box: "1a2b3c4d") # box: the note's box, or the continued session's id8 (its mailbox)
 ctx.peers.last_message("claude") # the newest message still in the mailbox, or nil
+ctx.peers.here("claude")         # the live Claude Code sessions of this project that announced themselves (PeerHere)
+ctx.peers.pair("claude", address: "/tmp/…sock", from: "…", peer_session: "…") # => PeerPaired (status :paired, or a refusal)
+ctx.peers.unpair("claude")       # => PeerUnpaired (unpaired:, waited:): ends the pairing and the wait
+ctx.peers.wait("claude")         # this session waits 10 min for one; .waiting(name): the wait (stale? until_at)
+ctx.peers.claim("claude")        # takes the wait before pairing against it (nil: none to take); .release(claim)
+ctx.peers.claimed?("claude")     # another pairing holds the wait right now (a pair then writes nothing)
+ctx.panes.find(pid: 1234)        # the kitty window a pid runs in (title, cwd), or nil
+ctx.panes.show(pane)             # brings it to the front: only when ctx.user_typed? (else raises)
+ctx.user_typed?                  # this command was typed or tapped by a person at a UI (never chi send or a tool)
 ```
 
 What a peer bundle reads of its peer's side of the session (the mailbox,
 [peers.md](peers.md)): the pairing (`address` nil: the peer answers only) and
-the peer's messages. Read only: the peer pairs and says through `chi peer`,
-and the worker takes the messages. A continue copies the pairing to the new
+the peer's messages. The peer says through `chi peer`, and the worker takes
+the messages; a pairing from chi's side goes through `pair` (the same writer
+as `chi peer pair`, its refusals), against the peers that announced
+themselves here (`here`, [internals/peers.md](internals/peers.md#who-is-here-peerpresence))
+and the session's wait (`wait`, `claim`). `ctx.panes` is read-only
+([internals/panes.md](internals/panes.md)); its `show` moves the user's
+screen, so it runs only under `ctx.user_typed?`, which is also what gates a
+write to another agent's settings. A wait that runs out fires
+`:peer_wait_ended` between turns ([hooks.md](hooks.md#hook-events)). A continue copies the pairing to the new
 link, so its `link` is the previous link's pairing as it was; `left_behind`
 is the one the previous link keeps (the copy's source; an older chi left the
 new link unpaired). Needs the next chi.

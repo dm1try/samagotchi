@@ -30,7 +30,7 @@ RSpec.describe Samagotchi::SessionStores do
     expect(Samagotchi::SessionManager::SESSION_STATE_STORES).to eq(described_class.removal_stores)
     expect(Samagotchi::SessionManager::SESSION_STATE_STORES)
       .to contain_exactly(:session_files, :plugin_session_state, :context_sources, :participants, :system_one_runs,
-                          :context_candidates_log, :peer_mailbox)
+                          :context_candidates_log, :peer_mailbox, :peer_presence)
   end
 
   it "registers the peer mailbox's files (the peer's folder) and the worker's receipts (the session's)" do
@@ -41,6 +41,15 @@ RSpec.describe Samagotchi::SessionStores do
               ["lock", "PeerMailbox", :peer_mailbox, false, nil],
               ["peer_receipts.json", "PeerReceipts", :session_files, true, described_class::SIDE_CAR]])
     expect(described_class::MAILBOX).to eq("mailbox/compat-session/claude")
+  end
+
+  it "registers the peers here (PeerPresence): a session's wait, carried by a continue, and its pairings' files" do
+    stores = described_class::STORES.select { |store| store.owner == "PeerPresence" }
+    expect(stores.map { |store| [store.file, store.removal, store.cross_version, store.continue] })
+      .to eq([["waiting/<id>.json", :peer_presence, false, :peers],
+              ["paired/<peer session>/<id>", :peer_presence, false,
+               "a pairing's file names the link that paired; a resume pairs through the chain's live link"]])
+    expect(stores.map(&:corpus_exception)).to all(include("outside the session's folder"))
   end
 
   it "records System 1's saved runs and the context candidates' record in the corpus, beside the sessions folder" do

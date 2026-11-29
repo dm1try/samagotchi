@@ -280,13 +280,17 @@ module Samagotchi
       # @param confirm [Boolean] sent by a person at a web tab or a TUI, who
       #   can answer ctx.cache_confirm (false: chi send, a delegate); a line
       #   with --yes never asks, as in chi
-      def command(line, confirm: false)
+      # @param user_typed [Boolean] typed by a person at a UI (ctx.user_typed?;
+      #   false: chi send, a tool call, a delegate)
+      def command(line, confirm: false, user_typed: false)
         entry = commands.lookup(line)
         raise ArgumentError, "no command matches #{line.inspect}" unless entry
         raise ArgumentError, "#{entry.name} is chi's own command, not the bundle's" if entry.source == "core"
 
         args = line.to_s.strip.delete_prefix(entry.name).strip
-        failing { CacheConfirm.asking(confirm && !CacheConfirm.split(args).last) { entry.handler.call(args) } }
+        failing do
+          UserTyped.as(user_typed) { CacheConfirm.asking(confirm && !CacheConfirm.split(args).last) { entry.handler.call(args) } }
+        end
       end
 
       # Call a registered tool as chi's dispatch does: its handler gets the

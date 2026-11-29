@@ -150,6 +150,9 @@ and it lands in a session running there.
 
 ## Agents in kitty and tmux
 
+The helper keeps its own list of kitty windows; chi's worker reads kitty itself for claude-peer's Show
+([internals/panes.md](internals/panes.md): the same `kitty.listen_on` and `kitty.binary`, read live there).
+
 The panel can also send to agent CLIs (claude, codex, gemini, aider, …) running in
 [kitty](https://sw.kovidgoyal.net/kitty/) windows or [tmux](https://github.com/tmux/tmux) panes, next to chi
 sessions. Each is off until you set it up; both can be on.

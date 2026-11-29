@@ -44,4 +44,38 @@ RSpec.describe Samagotchi::Plugin::Card do
     end
     expect { build(actions: [{ url: "https://a.example" }]) }.to raise_error(ArgumentError, /needs a label/)
   end
+
+  it "takes a row's control characters out (a forged cwd's escape sequence never reaches a terminal)" do
+    card = build(rows: [{ title: "\e]0;owned\a~/p\e[2J", sub: "a\u0085b\u007fc" }])
+
+    expect(card[:rows]).to eq([{ title: "]0;owned ~/p [2J", sub: "a b c" }])
+  end
+
+  it "takes rows: each a title and a sub line, its actions the ones that name it (row:)" do
+    card = build(rows: [{ title: " coordinator ", sub: "~/p/s · started 3 h ago" }, { "title" => "plan" }],
+                 actions: [{ label: "Show", command: "/claude show 1a2b3c4d", row: 0 },
+                           { label: "Pair", command: "/claude pair 1a2b3c4d", row: 0, primary: true },
+                           { label: "Pair", command: "/claude pair 5e6f7a8b", row: 1 },
+                           { label: "Cancel", command: "/claude unpair" }])
+    expect(card[:rows]).to eq([{ title: "coordinator", sub: "~/p/s · started 3 h ago" }, { title: "plan", sub: "" }])
+    expect(card[:actions]).to eq([{ label: "Show", command: "/claude show 1a2b3c4d", row: 0 },
+                                  { label: "Pair", command: "/claude pair 1a2b3c4d", row: 0, primary: true },
+                                  { label: "Pair", command: "/claude pair 5e6f7a8b", row: 1 },
+                                  { label: "Cancel", command: "/claude unpair" }])
+    expect(build).not_to have_key(:rows)
+  end
+
+  it "counts a row's actions apart from the card's own 6, and refuses a bad row or one that isn't there" do
+    rows = Array.new(8) { |i| { title: "r#{i}" } }
+    actions = rows.each_index.flat_map { |i| [{ command: "/s #{i}", row: i }, { command: "/p #{i}", row: i }] }
+    expect(build(rows: rows, actions: actions + Array.new(6) { { command: "/x" } })[:actions].size).to eq(22)
+    expect { build(rows: rows + [{ title: "r8" }]) }.to raise_error(ArgumentError, /at most 8 rows/)
+    expect { build(rows: [{ title: " " }]) }.to raise_error(ArgumentError, /a row needs a title or a sub line/)
+    expect(build(rows: [{ sub: "waiting 10 min" }])[:rows]).to eq([{ title: "", sub: "waiting 10 min" }])
+    expect { build(rows: ["x"]) }.to raise_error(ArgumentError, /a card row is a Hash/)
+    expect { build(rows: [{ title: "a" }], actions: [{ command: "/x", row: 1 }]) }.to raise_error(ArgumentError, /row 1 isn't one/)
+    expect { build(actions: [{ command: "/x", row: 0 }]) }.to raise_error(ArgumentError, /row 0 isn't one/)
+    expect { build(rows: [{ title: "a" }], actions: Array.new(4) { { command: "/x", row: 0 } }) }
+      .to raise_error(ArgumentError, /at most 3 actions in a row/)
+  end
 end

@@ -1120,7 +1120,11 @@ validate or as context, and Claude's answer comes back into chi. This is
 Claude with the context it has, not a fresh review run. Nothing runs until a
 Claude pairs; without one the bundle costs one tool declaration.
 
-- **Pairing is Claude's.** chi can't see Claude's inbox, so Claude pairs:
+- **Pairing:** `/claude pair` in chi, or "pair with chi" in Claude, no id copied ([peers.md](peers.md#pairing)).
+  `/claude pair` pairs the one Claude Code session open in this project, else waits 10 minutes and lists them
+  (a row each, its kitty window's title, folder and age, with Show and Pair); `/claude pair <id8>` pairs a row,
+  `/claude show <id8>` brings its window to the front (only from your typing or tap), `/claude unpair` ends the
+  pairing or the wait. Claude lists itself with the start hook (step 1). Either way the pairing is one
   `chi peer pair claude <id> --address <socket>`, the address being its
   per-session inbox socket (`CLAUDE_CODE_MESSAGING_SOCKET`, Claude Code
   2.1.224 or later); its answers come back as messages in the session's
@@ -1134,10 +1138,16 @@ Claude pairs; without one the bundle costs one tool declaration.
      guardrail sees it: the button is your consent. The card also offers the
      Claude Code permission rule `Read(~/.local/state/samagotchi/plugins/claude-peer/**)`
      (your state folder), so Claude isn't asked before reading a long part's
-     file; chi never writes Claude's settings.
-  2. In Claude Code you say "pair with chi <id or chi web URL>". The skill runs
-     `sh <bundle>/scripts/pair <id or URL>`, one `chi peer pair`. A re-pair
-     after a Claude restart only refreshes the socket; Claude's messages stay.
+     file. Its **Add the start hook…** (`/claude install-hook`) shows the merged settings as a diff, and that card's
+     **Add the start hook** (`/claude install-hook --yes`) merges one `SessionStart` hook, `[
+     "$CLAUDE_CODE_SESSION_ATTENDED" = 1 ] && <chi> peer announce claude 2>/dev/null || true`, into
+     `$CLAUDE_CONFIG_DIR/settings.json` (else `~/.claude/settings.json`), every other key kept, its mode kept, and
+     a symlinked settings.json written at the file it points to (the link stays);
+     chi never changes Claude's settings without that tap (not from
+     a tool call or `chi send`). The status card says when the hook points at a chi that is gone.
+  2. In Claude Code you say "pair with chi" (an id or chi web URL when several chi sessions run in the project).
+     The skill runs `sh <bundle>/scripts/pair [<id or URL>]`, one `chi peer pair`. With the start hook a Claude
+     restart or `/clear` keeps the pairing; without it, pair again after a restart. Claude's messages stay.
   3. Claude answers a validate or a question with `chi peer say claude <id>
      --wake --re <the ref: line> --summary … --wait 8`, which wakes chi, and
      quotes to you the line it prints (`#12 received · woke chi`, or why chi
@@ -1399,9 +1409,11 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   bundle's `scripts/chi-peer-SKILL.md` to
   `$CODEX_HOME/skills/chi-peer/SKILL.md` (else `~/.codex/…`), with the
   installed `scripts/pair` path, the payload folder and the writable root
-  written in; in Codex you say "pair with chi <id or chi web URL>", and
-  `sh <bundle>/scripts/pair` runs `chi peer pair codex <id> --address
-  <thread id>` (a re-pair refreshes it). Run outside Codex (no
+  written in; in Codex you say "pair with chi" (with an id or chi web URL
+  when several chi sessions run in the project), and `sh <bundle>/scripts/pair`
+  runs `chi peer pair codex [<id>|--here] --address <thread id>` (a re-pair
+  refreshes it). `/codex pair` makes the chi session wait 10 minutes for
+  that; Codex doesn't list itself, so there is no list and no Show. Run outside Codex (no
   `CODEX_THREAD_ID`) it refuses. Codex replies with `chi peer say codex <id>
   --wake --re <the ref: line> --summary … --wait 8` and quotes the line to
   you. The note holds the message's text as claude-peer's does, and Codex can

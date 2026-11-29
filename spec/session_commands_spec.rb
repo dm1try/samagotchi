@@ -139,6 +139,19 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/hello")).to be(false)
     end
 
+    it "tells a bundle's command whether a person typed it at a UI (UserTyped: the web, a TUI; not chi send)" do
+      seen = []
+      engine.command_registry.register("/who", "who", source: "b") { |_args| seen << Samagotchi::UserTyped.typed? }
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+      commands.run("/who", user_ui: true)
+      commands.run("/who")
+      commands.run("/who", user_ui: false)
+
+      expect(seen).to eq([true, false, false])
+      expect(Samagotchi::UserTyped.typed?).to be(false)
+    end
+
     it "runs a bundle's command with no output as nil, and a raise as an error" do
       engine.command_registry.register("/quiet", "nothing", source: "b") { |_args| nil }
       engine.command_registry.register("/boom", "raises", source: "b") { |_args| raise "nope" }

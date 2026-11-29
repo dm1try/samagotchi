@@ -3,6 +3,7 @@
 require "json"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
+require_relative "../peer_presence"
 require_relative "../peer_roster"
 require_relative "../peer_say"
 require_relative "request_body"
@@ -25,8 +26,9 @@ module Samagotchi
       private
 
       # GET /api/sessions/:id/peers → {peers: [{name, label, paired_at, from,
-      # address, can_send, messages, exchanges}]}: a row per peer with a
-      # mailbox folder (the peer chip's only feed). +exchanges+ joins chi's
+      # address, can_send, messages, exchanges, waiting}]}: a row per peer with a
+      # mailbox folder or a wait (the peer chip's only feed; waiting: {until}
+      # while this session waits for one, #waiting_rows). +exchanges+ joins chi's
       # sends (peer_exchanges.jsonl) with the answers: the log's (an older
       # pairing's) and the mailbox's messages (PeerExchanges.joined,
       # unchanged). +messages+: the newest (PeerRoster), with their receipts
@@ -45,7 +47,20 @@ module Samagotchi
           (entries[peer.name] ||= []).concat(answer_entries(peer))
         end
         rows.each_value { |row| row[:exchanges] = PeerExchanges.joined(entries.fetch(row[:name], [])) }
+        waiting_rows(id, rows)
         json_response(200, { peers: rows.values })
+      end
+
+      # A peer this session waits for (/<peer> pair, PeerPresence): its row
+      # (made when there is none) with waiting: {until}. A stale wait is
+      # absent here, and stays on disk for the session's worker to say it
+      # ran out (PeerWaitExpiry).
+      def waiting_rows(id, rows)
+        PeerPresence.session_marks(id, state_dir: default_state_dir).each do |peer, mark|
+          next if mark.stale?
+
+          (rows[peer] ||= peer_row(peer).merge(exchanges: []))[:waiting] = { until: mark.until_at.utc.iso8601 }
+        end
       end
 
       def peer_row(peer)
@@ -77,18 +92,21 @@ module Samagotchi
         json_response(200, message.to_h.merge("receipt" => receipt&.to_h))
       end
 
-      # DELETE /api/sessions/:id/peers/:name (Unpair) → {unpaired: whether
-      # there was a pairing, forwarded_to: the chain's live link it ended too,
-      # when the session was continued}; the messages stay.
+      # DELETE /api/sessions/:id/peers/:name (Unpair, and the waiting chip's
+      # Cancel: Local#peer_unpair ends the session's wait for the peer too)
+      # → {unpaired: whether there was a pairing, waited: whether a wait
+      # ended, forwarded_to: the chain's live link it ended too, when the
+      # session was continued}; the messages stay.
       def handle_peer_unpair(_req, id, name)
         @session_class.load(id, state_dir: default_state_dir)
         return invalid_peer(name) unless PeerMailbox.valid_name?(name)
 
         ended = session_access.peer_unpair(id, name)
-        json_response(200, { unpaired: ended.unpaired, forwarded_to: ended.forwarded_to }.compact)
+        json_response(200, { unpaired: ended.unpaired, waited: (true if ended.waited), forwarded_to: ended.forwarded_to }.compact)
       end
 
-      # POST /api/sessions/:id/peers/:name/pair {address, from} → 200
+      # POST /api/sessions/:id/peers/:name/pair {address, from, peer_session}
+      # → 200
       # {status: "paired", link, forwarded_to: the chain's live link it
       # paired, when the session was continued}; 409 {status: continued
       # (next_id) | old_worker, detail}.
@@ -96,12 +114,12 @@ module Samagotchi
         body = body_hash(req, RequestBody::CONTEXT_PUSH_BODY_LIMIT) or return error_response(400, "invalid_json", "invalid JSON body")
         return invalid_peer(name) unless PeerMailbox.valid_name?(name)
 
-        address, from = body.values_at("address", "from")
-        unless [address, from].all? { |value| value.nil? || value.is_a?(String) }
-          return error_response(400, "invalid_fields", "address and from are strings")
+        address, from, peer_session = body.values_at("address", "from", "peer_session")
+        unless [address, from, peer_session].all? { |value| value.nil? || value.is_a?(String) }
+          return error_response(400, "invalid_fields", "address, from and peer_session are strings")
         end
 
-        paired = session_access.peer_pair(id, name, address: address, from: from)
+        paired = session_access.peer_pair(id, name, address: address, from: from, peer_session: peer_session)
         if paired.status == :paired
           return json_response(200, { status: "paired", link: paired.link.to_h, forwarded_to: paired.forwarded_to }.compact)
         end

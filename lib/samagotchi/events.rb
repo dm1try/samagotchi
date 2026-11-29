@@ -56,6 +56,7 @@ module Samagotchi
       merged_input: :row,
       objectives_updated: :state,
       participants_changed: :state,
+      peer_wait_ended: :internal,
       pending_input_merged: :row,
       plugin_init_finished: :state,
       plugin_init_started: :state,

@@ -2,7 +2,11 @@
 # pair: pair this Codex CLI session with a chi session (chi's codex-peer
 # bundle). Run from Codex, which sets CODEX_THREAD_ID:
 #
-#   sh <bundle dir>/scripts/pair <chi session id, prefix or chi web URL>
+#   sh <bundle dir>/scripts/pair [<chi session id, prefix or chi web URL>]
+#
+# With no id (`chi peer pair codex --here`): the chi session that waits for
+# a Codex in this folder's project (/codex pair), else its one live
+# session; else chi lists them and exits 1.
 #
 # It pairs (`chi peer pair codex <id> --address <thread>`): the address is
 # this session's thread id (chi's codex_send tool runs
@@ -21,13 +25,15 @@
 set -eu
 
 usage() {
-  echo "usage: pair <chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>" >&2
+  echo "usage: pair [<chi session id or URL (http://127.0.0.1:4567/#/s/<id>)>]" >&2
   exit 2
 }
 
-[ $# -eq 1 ] || usage
-case "$1" in
+[ $# -le 1 ] || usage
+id=
+case "${1:-}" in
   -h | --help) usage ;;
+  "") ;;
   http://* | https://*)
     id=$(printf '%s\n' "$1" | sed -n 's|.*/s/\([0-9A-Za-z-][0-9A-Za-z-]*\).*|\1|p')
     [ -n "$id" ] || { echo "pair: no session id in $1 (a chi web URL ends in #/s/<id>)" >&2; exit 2; }
@@ -99,6 +105,19 @@ pair() {
     fail "$out"
   fi
 }
+
+# No id: chi finds the session here (--here), on this machine only.
+if [ -z "$id" ]; then
+  if [ -n "$via" ]; then
+    echo "pair: chi is on $remote: pair with an id over a remote (its chi web's URL, or the id from chi sessions list there)" >&2
+    exit 2
+  fi
+  if ! out=$($chi peer pair codex --here --address "$thread" --from "Codex in $PWD" 2>&1); then
+    fail "$out"
+  fi
+  echo "paired with chi ${out%% *} (thread $thread)"
+  exit 0
+fi
 
 if [ -n "$via" ]; then
   pair --from "Codex in $PWD (on another machine)"

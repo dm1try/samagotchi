@@ -75,7 +75,8 @@ class Plugin < Samagotchi::Plugin::Peer
   THREAD_ID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
   STATUS_CARD = "codex"
   SKILL_CARD = "codex-skill"
-  USAGE = "usage: /codex — whether a Codex session is paired; /codex validate <text> | context <text> — send the " \
+  USAGE = "usage: /codex — whether a Codex session is paired; /codex pair — wait for one (say \"pair with chi\" in " \
+          "Codex); /codex unpair — end the pairing or the wait; /codex validate <text> | context <text> — send the " \
           "text to it; /codex last — send the last answer as context; /codex install-skill — install Codex's " \
           "chi-peer skill, which pairs"
   # The shipped bundle keeps scripts/ beside plugin.rb; an installed one
