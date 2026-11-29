@@ -9,17 +9,21 @@ require_relative "session_chain"
 module Samagotchi
   # `chi peer pair NAME --here`: the pair script with no id ("pair with
   # chi"). Which session: the one fresh mark of this folder's project
-  # (claimed first), else the one session of that project a worker runs
+  # (claimed first); else, of the sessions of that project a worker runs
   # now (by MemoryPaths.project_key, so a worktree's session counts: not
-  # `sessions list --cwd`, a path-prefix filter), else none, with the
+  # `sessions list --cwd`, a path-prefix filter), the one already paired
+  # with this peer (by its peer session, or by this address: a Codex its
+  # start hook paired, whose older script passes no --peer-session), the
+  # pairing kept as it is (+same+), else the only one; else none, with the
   # candidates. Also the path of a Claude started before its start hook.
   class PeerPairHere
     # What it found: +id+ to pair (and the +claim+ taken on its mark), or a
     # +refusal+ (its lines: the first one the reason, then the candidates);
     # +gone+: the pairing on +id+'s chain whose peer is gone, which this
-    # pairing replaces.
-    Found = Data.define(:id, :claim, :refusal, :gone) do
-      def initialize(id:, claim:, refusal:, gone: nil) = super
+    # pairing replaces; +same+: the pairing (a PeerLink) of +id+, a live
+    # session, with this peer already, which wins.
+    Found = Data.define(:id, :claim, :refusal, :gone, :same) do
+      def initialize(id:, claim:, refusal:, gone: nil, same: nil) = super
     end
     # A pairing whose peer is gone (PeerLink#socket_gone?): +link+, on the
     # chain's live link +head+.
@@ -41,8 +45,8 @@ module Samagotchi
     # replaced, named in +gone+.
     # @return [Found]
     def resolve(peer_session: nil, address: nil)
-      found = pick
-      return found if found.refusal
+      found = pick(peer_session: peer_session, address: address)
+      return found if found.refusal || found.same
 
       head, link = other_pairing(found.id, peer_session, address)
       return found unless link
@@ -63,10 +67,12 @@ module Samagotchi
 
     private
 
-    # The one fresh mark (claimed), else the one live session; a mark
+    # The one fresh mark (claimed), else the live session of the project
+    # already paired with this peer, else the one live session; a mark
     # another pairing holds now (hidden from #marks while claimed) is
-    # refused, never passed over for the live one.
-    def pick
+    # refused, never passed over for the live one. A stopped session's
+    # pairing never wins (a resumed Codex keeps its thread for days).
+    def pick(peer_session:, address:)
       project = MemoryPaths.project_key(@cwd)
       marks = PeerPresence.marks(@peer, project: project, state_dir: @state_dir, now: @now.call)
       if marks.size == 1
@@ -76,6 +82,8 @@ module Samagotchi
         return refused("#{marks.size} chi sessions wait for #{PeerMailbox.label(@peer)} in this project: pair with one's id",
                        marks.map { |mark| "  #{mark.session[0, 8]}  waiting  #{PeerAnnounce.title_of(mark.session, state_dir: @state_dir)}".rstrip })
       end
+      paired = paired_here(project, peer_session, address) and return paired
+
       found = live(project)
       found.id && PeerPresence.claimed?(@peer, found.id, state_dir: @state_dir, now: @now.call) ? pairing_now(found.id) : found
     rescue MemoryPaths::ProjectIdConflict, ArgumentError => e
@@ -99,11 +107,30 @@ module Samagotchi
       [head, link]
     end
 
-    def live(project)
-      cache = {}
-      rows = @access.summaries(live: true, include_tests: true).select do |row|
-        cache.fetch(row.cwd) { cache[row.cwd] = key_of(row.cwd) } == project
+    # Found with +same+: the live session of +project+ whose pairing with
+    # this peer is this +peer_session+'s or at this +address+; nil: none.
+    def paired_here(project, peer_session, address)
+      project_rows(project).each do |row|
+        link = PeerMailbox.link(row.id, @peer, state_dir: @state_dir) or next
+        next unless (peer_session && link.peer_session == peer_session) || (!address.to_s.empty? && link.address.to_s == address.to_s)
+
+        return Found.new(id: row.id, claim: nil, refusal: nil, same: link)
       end
+      nil
+    end
+
+    # The live sessions of +project+ (read once).
+    def project_rows(project)
+      @project_rows ||= begin
+        cache = {}
+        @access.summaries(live: true, include_tests: true).select do |row|
+          cache.fetch(row.cwd) { cache[row.cwd] = key_of(row.cwd) } == project
+        end
+      end
+    end
+
+    def live(project)
+      rows = project_rows(project)
       return Found.new(id: rows.first.id, claim: nil, refusal: nil) if rows.size == 1
       return refused("no live chi session in this project: start one, or pair with an id", []) if rows.empty?
 

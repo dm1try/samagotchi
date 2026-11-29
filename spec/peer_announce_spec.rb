@@ -494,6 +494,65 @@ RSpec.describe "chi peer announce and pair --here" do
       expect(link(chi.id).peer_session).to eq(claude)
     end
 
+    context "with a session of the project paired with this peer already (codex-peer's start hook)" do
+      let(:thread) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
+
+      def codex_here(*extra)
+        Dir.chdir(project_dir) do
+          Samagotchi::PeerCommand.new(["pair", "codex", "--here", "--address", thread, "--from", "Codex in #{project_dir}", *extra],
+                                      stdout: stdout, stderr: stderr, state_dir: state_dir, access: access).run
+        end
+      end
+
+      it "says paired with it (:same, nothing written), with or without --peer-session, over two live sessions" do
+        hooked = saved_session(title: "Hooked")
+        other = saved_session(title: "Other")
+        live_rows(hooked, other)
+        access.peer_pair(hooked.id, "codex", address: thread, from: "Codex in #{project_dir}", peer_session: thread)
+        before = File.read(File.join(Samagotchi::PeerMailbox.peer_dir(hooked.id, "codex", state_dir: state_dir), "link.json"))
+        allow(access).to receive(:peer_pair).and_call_original
+
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(codex_here).to eq(0)
+
+        expect(stdout.string).to eq("#{hooked.id[0, 8]}  paired with Codex\n" * 2)
+        expect(stderr.string).to eq("")
+        expect(access).not_to have_received(:peer_pair)
+        expect(File.read(File.join(Samagotchi::PeerMailbox.peer_dir(hooked.id, "codex", state_dir: state_dir), "link.json"))).to eq(before)
+        expect(Samagotchi::PeerMailbox.link(other.id, "codex", state_dir: state_dir)).to be_nil
+      end
+
+      it "never lets a stopped session's pairing win: the mark another session waits with pairs, else the one live one" do
+        stopped = saved_session(title: "Stopped")
+        waiting = saved_session(title: "Waiting")
+        access.peer_pair(stopped.id, "codex", address: thread, from: "x", peer_session: thread)
+        presence.wait!("codex", session: waiting.id, project: project, state_dir: state_dir)
+        live_rows(waiting)
+
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(stdout.string).to eq("#{waiting.id[0, 8]}  paired with Codex\n")
+        expect(presence.waiting("codex", waiting.id, state_dir: state_dir)).to be_nil
+
+        stdout.truncate(0)
+        stdout.rewind
+        access.peer_unpair(waiting.id, "codex")
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(stdout.string).to eq("#{waiting.id[0, 8]}  paired with Codex\n")
+        expect(Samagotchi::PeerMailbox.link(waiting.id, "codex", state_dir: state_dir).peer_session).to eq(thread)
+      end
+
+      it "pairs the same session again, keeping its peer session, when only its address changed" do
+        hooked = saved_session
+        live_rows(hooked)
+        access.peer_pair(hooked.id, "codex", address: "019a1b2c-3d4e-7f80-9abc-000000000000", from: "x", peer_session: thread)
+
+        expect(codex_here).to eq(1) # no --peer-session and another address: another Codex's pairing
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(Samagotchi::PeerMailbox.link(hooked.id, "codex", state_dir: state_dir)).to have_attributes(address: thread,
+                                                                                                          peer_session: thread)
+      end
+    end
+
     it "takes no session id with --here, and needs --address" do
       expect(Samagotchi::PeerCommand.new(%w[pair claude abc --here --address x], stdout: stdout, stderr: stderr,
                                                                                     state_dir: state_dir, access: access).run).to eq(2)

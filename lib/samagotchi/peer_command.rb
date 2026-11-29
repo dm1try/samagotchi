@@ -129,9 +129,10 @@ module Samagotchi
       paired_line(name, id, paired)
     end
 
-    # The pairing's line ("3f2a9c1e  paired with Claude"), or its refusal.
+    # The pairing's line ("3f2a9c1e  paired with Claude"; :same, a pairing
+    # kept as it was, says the same), or its refusal.
     def paired_line(name, id, paired)
-      unless paired.status == :paired
+      unless %i[paired same].include?(paired.status)
         error_line("#{command_name}: #{paired.refusal}")
         return CLI::Exit::FAILED
       end
@@ -155,6 +156,14 @@ module Samagotchi
       if found.refusal
         found.refusal.each_with_index { |line, index| error_line(index.zero? ? "#{command_name}: #{line}" : line) }
         return CLI::Exit::FAILED
+      end
+      if (same = found.same)
+        # The project's session already paired with this peer wins: kept as
+        # it is when nothing changed, else paired again with this address
+        # and peer session (its own, when none was given).
+        peer_session ||= same.peer_session
+        kept = same.address.to_s == options[:address].to_s && same.peer_session == peer_session
+        return paired_line(name, found.id, PeerPaired.new(status: :same, link: same)) if kept
       end
 
       paired = begin
