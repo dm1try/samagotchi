@@ -282,13 +282,14 @@ module Samagotchi
       # chi web's create) can name it (`--wait --turn T ID`). nil for a
       # session created idle, and for one saved before the field existed.
       SessionField.plain("first_turn_id", nil, optional: true),
-      # Who sent that prompt when no person did (a ClientId: a delegating
-      # parent's delegate:<parent8>, a schedule's chain link
-      # system:schedule:<id>): the first turn's origin, so the command
-      # intake treats it as theirs (CommandIntake) and last_turn names
-      # them. nil for a person's prompt (chi send --new, the web, a TUI, a
-      # continue) and an idle session. Set once, by spawn_session; a
-      # continue and a fork don't carry it.
+      # Who sent that prompt (a ClientId): any sender that is no human's
+      # (a delegating parent's delegate:<parent8>, a schedule's chain link
+      # system:schedule:<id>, an agent's agent:<name>) and an interactive
+      # one (a web tab's web:…, a TUI's tui:…): the first turn's origin, so
+      # the command intake treats it as theirs (CommandIntake) and
+      # last_turn names them. nil for chi send --new, a continue, an idle
+      # session and a file saved before interactive ids were kept. Set
+      # once, by spawn_session; a continue and a fork don't carry it.
       SessionField.plain("first_turn_client_id", nil, optional: true),
       # The agent that drives this session (agent:<name>, a ClientId): the
       # one that created it (spawn_session, a prompt or none), or the one

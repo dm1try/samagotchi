@@ -1,0 +1,397 @@
+# frozen_string_literal: true
+
+require "json"
+require "time"
+require_relative "session"
+require_relative "session_paths"
+require_relative "analytics_file"
+require_relative "bridge/card_store"
+require_relative "client_id"
+require_relative "guardrails/approval"
+require_relative "system_one/approval_choice"
+require_relative "hook_label"
+require_relative "session_window"
+require_relative "model_ref"
+require_relative "message_time"
+require_relative "steer"
+require_relative "paths"
+
+module Samagotchi
+  # How one project's sessions went over the last days, as counts: the reader
+  # behind a page's `runtime.sessions` (Pages::Runtime#sessions, docs/pages.md).
+  # It reads the files other parts write, read-only and without a lock: the
+  # session file (Session.list's summaries, and each message's kind, source,
+  # author and time, never its text), analytics.json (SessionMetrics' turn
+  # and tool records) and cards.json (Bridge::CardStore's entries, by its
+  # constants). Every field is optional, as AnalyticsFile says every reader
+  # must treat it: a missing one counts as 0. A file that doesn't read adds
+  # 1 to +unreadable+ and the rest counts on.
+  #
+  # Its values hold counts, ids, times, model names, the project's name and
+  # tilded path, failure_kind words and the keys of the name-keyed Hashes:
+  # no message text, tool output, command, title or failure message
+  # (spec/session_stats_spec.rb's allow-list). TurnExcerpts is the one text
+  # reader.
+  #
+  # The window: the turns that started in the last DAYS days (capped by
+  # session.retention_days, SessionWindow), and what belongs to them (tool
+  # records and cards by turn id, messages by their own time, a question
+  # without a turn id by when it was asked); an entry with neither is left
+  # out. At most MAX_SESSIONS sessions (lowered by session.max_count),
+  # counted after the project filter.
+  module SessionStats
+    DAYS = 14
+    MAX_SESSIONS = 500
+    DAY_SECONDS = 86_400
+
+    # A failed turn's kind, from its failure line (summary, else message,
+    # else error class) by the first rule that matches; "none" when it has
+    # no line at all. Only the word is kept, never the line.
+    FAILURE_KINDS = %w[host_model_not_found host_rejected host_error timeout host_unreachable context_overflow
+                       empty_answer other none].freeze
+    FAILURE_RULES = [
+      ["host_model_not_found", /HTTP 404.*not found/i],
+      ["host_rejected", /HTTP 4\d\d/],
+      ["host_error", /HTTP 5\d\d/],
+      ["timeout", /timed? ?out|timeout|first token/i],
+      ["host_unreachable", /connection refused|ECONNREFUSED|could not connect/i],
+      ["context_overflow", /context|too long|exceed/i],
+      ["empty_answer", /empty/i]
+    ].freeze
+
+    # Who stopped a canceled turn: you (the user's Stop or Ctrl-C, a
+    # participant's cancel included), a hook, the worker going mid-turn
+    # (SessionMetrics#running_turn_record's worker_stopped: interrupted,
+    # never a cancel), or anything else.
+    CANCELS = %w[you hook interrupted other].freeze
+    YOU_REASONS = %w[user ctrl_c].freeze
+    INTERRUPTED = "worker_stopped"
+
+    # An approval asked under no rule id.
+    NO_RULE = "(no rule)"
+    # The counts each rule's approvals get (SessionCounts#approvals_by_rule).
+    APPROVAL_COUNTS = %w[asked once wide denied unanswered by_parent].freeze
+
+    # A project: the root's basename, the root as shown (~ for the home),
+    # and how many of its sessions are in the window.
+    Project = Data.define(:name, :path, :session_count)
+
+    # One turn that started in the window. +status+ as saved ("completed",
+    # "failed", "canceled"), +cancel+ one of CANCELS (nil when it ran to its
+    # end), +cancel_bundle+ the hook's bundle ("hook" when the record names
+    # none), +automatic+ an origin no person's, +model+ the model (its ref
+    # without the host when the record has no model: a failed turn's),
+    # +cost+ reported plus estimated, the tool counts from the turn's tool
+    # records, +failure_kind+ one of FAILURE_KINDS (nil unless failed).
+    TurnCounts = Data.define(:id, :started_at, :status, :cancel, :cancel_bundle, :automatic, :model, :cost,
+                             :tool_calls, :tool_errors, :tool_calls_by_tool, :tool_errors_by_tool, :failure_kind,
+                             :context_used_tokens)
+
+    # One session: its windowed turns (TurnCounts) and what else it counts
+    # in the window. +approvals_by_rule+ is rule => {"asked", "once", "wide",
+    # "denied", "unanswered", "by_parent"}; +cards_at_cap+ / +notices_at_cap+
+    # say its cards.json holds as many cards (or notices) as it keeps, so
+    # those counts are lower bounds; +side_cost+ the side requests' cost, a
+    # session total (not windowed); +schedule_id+ the schedule whose chain
+    # link it is (system:schedule:<id>), else nil.
+    SessionCounts = Data.define(:id, :created_at, :updated_at, :model_name, :delegate, :chain_link, :turns,
+                                :tool_calls_by_tool, :tool_errors_by_tool, :blocked, :auto_allowed, :mid_turn_lines,
+                                :steers_by_source, :approvals_by_rule, :cards_at_cap, :hook_notices_by_bundle,
+                                :notices_at_cap, :context_window, :side_cost, :schedule_id)
+
+    # What runtime.sessions returns. +project+ nil when no session in the
+    # window has one; +picked_by+ "folder" (the folder asked for named it)
+    # or "newest" (the newest session a person started); +projects+ the
+    # other projects seen, most sessions first; +sessions+ newest updated
+    # first; +since+ the window's start (ISO 8601 UTC); +sessions_capped+
+    # when more matched than were read; +unreadable+ the files that didn't read.
+    Listing = Data.define(:project, :picked_by, :projects, :sessions, :since, :sessions_capped, :unreadable)
+
+    # The listing step (SessionStats.window): the project's kept summaries
+    # (Session.list's, newest updated first) and the full root they share.
+    # Core API, not a page value: other readers of "this project's sessions
+    # in the window" start here.
+    Window = Data.define(:project_root, :project, :picked_by, :projects, :summaries, :since, :capped, :unreadable)
+
+    module_function
+
+    # @param project [String, nil] a folder: its project (a worktree's
+    #   repository, a `chi project init` folder) is read; nil, or a folder in
+    #   no project, reads the newest session a person started's project
+    # @param now [Time]
+    # @return [Window]
+    def window(project: nil, now: Time.now)
+      since = now - (SessionWindow.days(DAYS) * DAY_SECONDS)
+      max = SessionWindow.max_sessions(max: MAX_SESSIONS)
+      state_dir = Session.default_state_dir
+      files = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}")).size
+      listed = Session.list(state_dir: state_dir, include_archived: true, sort: "updated_at", order: "desc")
+      kept = listed.reject { |s| s.test_run || s.scratch }.select { |s| (at = time(s.updated_at)) && at >= since }
+      cache = {}
+      roots = kept.to_h { |s| [s.id, s.project_root(cache: cache)] }
+      root, picked_by = pick_root(project, kept, roots, cache)
+      mine = root ? kept.select { |s| roots[s.id] == root } : []
+      others = kept.group_by { |s| roots[s.id] }.except(nil, root)
+                   .map { |other, sessions| project_of(other, sessions.size) }
+                   .sort_by { |p| [-p.session_count, p.name, p.path] }
+      Window.new(project_root: root, project: root && project_of(root, mine.size), picked_by: picked_by,
+                 projects: others.freeze, summaries: mine.first(max).freeze, since: since.utc.iso8601,
+                 capped: mine.size > max, unreadable: [files - listed.size, 0].max)
+    end
+
+    # The window and each kept session's counts.
+    # @return [Listing]
+    def read(project: nil, now: Time.now)
+      found = window(project: project, now: now)
+      since = Time.iso8601(found.since)
+      hosts = configured_hosts
+      unreadable = found.unreadable
+      sessions = found.summaries.map do |summary|
+        counts, unread = session_counts(summary, since: since, hosts: hosts)
+        unreadable += unread
+        counts
+      end
+      Listing.new(project: found.project, picked_by: found.picked_by, projects: found.projects,
+                  sessions: sessions.freeze, since: found.since, sessions_capped: found.capped, unreadable: unreadable)
+    end
+
+    # One session's counts over the window (what .read does per kept
+    # session; not the runtime's API).
+    # @param summary [Session] a Session.list summary
+    # @param since [Time]
+    # @param hosts [Hash] config.yml's hosts (a model ref's host prefix)
+    # @return [Array(SessionCounts, Integer)] the counts, and how many of its
+    #   files didn't read
+    def session_counts(summary, since:, hosts: configured_hosts)
+      dir = Session.session_dir(summary.id)
+      analytics = AnalyticsFile.read(dir)
+      unreadable = analytics.nil? && File.exist?(AnalyticsFile.path(dir)) ? 1 : 0
+      analytics ||= {}
+      records = hashes(analytics["turn_records"]).select { |t| (at = time(t["started_at"])) && at >= since }
+      turn_ids = records.to_h { |t| [t["id"], true] }.except(nil)
+      tools = hashes(analytics["tool_records"]).select { |r| turn_ids.key?(r["turn_id"]) }
+      by_turn = tools.group_by { |r| r["turn_id"] }
+      lines, steers, unread_messages = message_counts(summary.id, since)
+      cards, unread_cards = card_counts(dir, turn_ids, since)
+      counts = SessionCounts.new(
+        id: summary.id, created_at: summary.created_at, updated_at: summary.updated_at, model_name: summary.model_name,
+        delegate: summary.delegate?, chain_link: !summary.continues.to_s.empty?,
+        turns: records.map { |t| turn_counts(t, by_turn.fetch(t["id"], []), hosts) }.freeze,
+        tool_calls_by_tool: tally(tools), tool_errors_by_tool: tally(tools.select { |r| r["status"] == "error" }),
+        blocked: tools.count { |r| r["status"] == "blocked" }, auto_allowed: tools.count { |r| r["guardrail"] },
+        mid_turn_lines: lines, steers_by_source: steers, **cards,
+        context_window: analytics["context"].is_a?(Hash) ? number(analytics["context"]["window_tokens"]) : nil,
+        side_cost: side_cost(analytics["side"]), schedule_id: schedule_id(summary.first_turn_client_id)
+      )
+      [counts, unreadable + unread_messages + unread_cards]
+    end
+
+    # config.yml's hosts, by name ({} with none).
+    def configured_hosts
+      hosts = ConfigFile.section("hosts")
+      hosts.is_a?(Hash) ? hosts : {}
+    end
+
+    # The project +project+'s folder is in, else the newest kept session a
+    # person started's, else the newest kept session with a root's.
+    # @return [Array(String, String)] the root and how it was picked, or [nil, nil]
+    def pick_root(project, kept, roots, cache)
+      unless project.to_s.empty?
+        root = ProjectScope.root_for(File.expand_path(project.to_s), cache: cache)
+        return [root, "folder"] if root
+      end
+      with_root = kept.select { |s| roots[s.id] }
+      newest = with_root.find { |s| person_started?(s) } || with_root.first
+      newest ? [roots[newest.id], "newest"] : [nil, nil]
+    end
+
+    # A session a person started: not a delegate, and its first prompt's
+    # sender is none (an older file, an idle start, a continue, chi send)
+    # or the owner's (a web tab, a TUI: ClientId.owner?).
+    def person_started?(summary)
+      return false if summary.delegate?
+
+      sender = summary.first_turn_client_id
+      sender.nil? || ClientId.owner?(sender)
+    end
+
+    def project_of(root, count) = Project.new(name: File.basename(root), path: Paths.tilde(root), session_count: count)
+
+    def turn_counts(record, tools, hosts)
+      status = record["status"].to_s
+      cancel = cancel_of(status, record["cancellation_reason"].to_s)
+      bundle = record["cancelled_by"].to_s
+      bundle = "hook" if bundle.empty?
+      TurnCounts.new(
+        id: record["id"], started_at: record["started_at"], status: status, cancel: cancel,
+        cancel_bundle: cancel == "hook" ? bundle : nil,
+        automatic: record["automatic"] == true, model: model_of(record, hosts), cost: cost_of(record),
+        tool_calls: tools.size, tool_errors: tools.count { |r| r["status"] == "error" },
+        tool_calls_by_tool: tally(tools), tool_errors_by_tool: tally(tools.select { |r| r["status"] == "error" }),
+        failure_kind: status == "failed" ? failure_kind(record["failure"]) : nil,
+        context_used_tokens: number(record["context_used_tokens"])
+      )
+    end
+
+    # CANCELS' word for a turn, nil for one that wasn't canceled.
+    def cancel_of(status, reason)
+      return "interrupted" if reason == INTERRUPTED || status == INTERRUPTED
+      return nil unless status == "canceled"
+      return "you" if YOU_REASONS.include?(reason)
+
+      reason == "hook" ? "hook" : "other"
+    end
+
+    # The record's model, else its model_ref without a configured host's
+    # prefix ("main:org/model:Q4" is "org/model:Q4"; "org/model:Q4" stays).
+    def model_of(record, hosts)
+      model = record["model"]
+      return model if model.is_a?(String) && !model.empty?
+
+      ref = record["model_ref"]
+      return nil unless ref.is_a?(String) && !ref.empty?
+
+      ModelRef.split(ref, hosts: hosts).last
+    end
+
+    # Reported plus estimated: a generation has one or the other
+    # (SessionMetrics::Cost). String keys, as analytics.json reads.
+    def cost_of(record) = number(record["cost"]).to_f + number(record["cost_estimate"]).to_f
+
+    # @param failure [Hash, nil] a turn record's failure
+    # @return [String] a FAILURE_KINDS word
+    def failure_kind(failure)
+      failure = {} unless failure.is_a?(Hash)
+      line = %w[summary message error_class].map { |key| failure[key] }.find { |v| v.is_a?(String) && !v.strip.empty? }
+      return "none" unless line
+
+      line = line.scrub
+      FAILURE_RULES.find { |_, pattern| pattern.match?(line) }&.first || "other"
+    end
+
+    # The user's mid-turn lines (input with no source, author or turn start)
+    # and the plugins' steers by source, whose time is in the window. Only
+    # kind, source, author, turn_start and the time are looked at.
+    # @return [Array(Integer, Hash, Integer)] lines, steers, unreadable files
+    def message_counts(id, since)
+      data = JSON.parse(File.read(Session.session_file(id)))
+      messages = data.is_a?(Hash) && data["messages"].is_a?(Array) ? data["messages"] : []
+      lines = 0
+      steers = Hash.new(0)
+      messages.each do |message|
+        next unless message.is_a?(Hash)
+        next unless (at = time(message[MessageTime::KEY.to_s])) && at >= since
+
+        case message["kind"]
+        when Steer::INPUT_KIND
+          lines += 1 if %w[source author turn_start].none? { |key| message[key] }
+        when Steer::KIND then steers[message["source"].to_s] += 1
+        end
+      end
+      [lines, steers.to_h.freeze, 0]
+    rescue JSON::ParserError, SystemCallError
+      [0, {}.freeze, 1]
+    end
+
+    # cards.json's approvals by rule and hook notices by bundle in the
+    # window, and whether it is at either cap. Read raw (symbol keys, String
+    # types), as `chi guardrails replay` reads it; a version other than
+    # CardStore's (2) doesn't read.
+    # @return [Array(Hash, Integer)] the SessionCounts members, unreadable files
+    def card_counts(dir, turn_ids, since)
+      path = File.join(dir, Bridge::CardStore::FILE)
+      return [empty_cards, 0] unless File.exist?(path)
+
+      data = JSON.parse(File.read(path), symbolize_names: true)
+      unless data.is_a?(Hash) && data[:version] == Bridge::CardStore::FORMAT_VERSION && data[:entries].is_a?(Array)
+        return [empty_cards, 1]
+      end
+
+      entries = data[:entries].grep(Hash)
+      in_window = entries.select { |entry| entry_in_window?(entry, turn_ids, since) }
+      notice_types = Bridge::CardStore::NOTICE_TYPES.map(&:to_s)
+      llm_types = Bridge::CardStore::LLM_CONTEXT_TYPES.map(&:to_s)
+      types = entries.map { |entry| entry[:type].to_s }
+      [{ approvals_by_rule: approvals(in_window), hook_notices_by_bundle: hook_notices(in_window),
+         cards_at_cap: types.count { |t| !notice_types.include?(t) && !llm_types.include?(t) } >= Bridge::CardStore::CAPACITY,
+         notices_at_cap: types.count { |t| notice_types.include?(t) } >= Bridge::CardStore::CAPACITY }, 0]
+    rescue JSON::ParserError, SystemCallError
+      [empty_cards, 1]
+    end
+
+    def empty_cards
+      { approvals_by_rule: {}.freeze, hook_notices_by_bundle: {}.freeze, cards_at_cap: false, notices_at_cap: false }
+    end
+
+    # An entry of a windowed turn; a question with no turn id by when it
+    # was asked; any other entry without one is left out.
+    def entry_in_window?(entry, turn_ids, since)
+      return turn_ids.key?(entry[:turn_id]) unless entry[:turn_id].nil?
+      return false unless entry[:type] == "question" && entry[:pending_question].is_a?(Hash)
+
+      (at = time(entry[:pending_question][:created_at])) && at >= since
+    end
+
+    def approvals(entries)
+      rows = Hash.new { |hash, rule| hash[rule] = APPROVAL_COUNTS.to_h { |count| [count, 0] } }
+      entries.each do |entry|
+        next unless entry[:type] == "question" && entry[:pending_question].is_a?(Hash)
+
+        facts = Guardrails::ApprovalFacts.from_h(entry[:pending_question][:approval])
+        next unless facts
+
+        row = rows[facts.rule.to_s.empty? ? NO_RULE : facts.rule.to_s]
+        row["asked"] += 1
+        answer = entry[:answer]
+        next row["unanswered"] += 1 if entry[:cancelled] || !answer.is_a?(Hash)
+
+        index = Array(answer[:selected_indices]).first
+        label = SystemOne::ApprovalLabel.choice(index.is_a?(Integer) ? index : nil, Array(facts.scopes))
+        row[{ "allow_once" => "once", "allow_wide" => "wide" }.fetch(label, "denied")] += 1
+        row["by_parent"] += 1 if answer[:by] == "parent_agent"
+      end
+      rows.transform_values(&:freeze).freeze
+    end
+
+    # Hook notices by bundle (HookLabel.source). A label that is neither a
+    # bundle hook's nor one word (a hook's failure line) is skipped.
+    def hook_notices(entries)
+      counts = Hash.new(0)
+      entries.each do |entry|
+        next unless entry[:type] == "hook_notice"
+
+        label = entry[:hook].to_s
+        source = HookLabel.source(label)
+        next if source == label && (label.empty? || label.match?(/\s/))
+
+        counts[source] += 1
+      end
+      counts.to_h.freeze
+    end
+
+    def side_cost(side)
+      return 0.0 unless side.is_a?(Hash)
+
+      number(side["cost_sum"]).to_f + number(side["cost_estimate_sum"]).to_f
+    end
+
+    def schedule_id(sender)
+      return nil unless sender.is_a?(String) && sender.start_with?(ClientId::SCHEDULE_PREFIX)
+
+      id = sender.delete_prefix(ClientId::SCHEDULE_PREFIX)
+      id.empty? ? nil : id
+    end
+
+    def tally(records) = records.map { |r| r["tool"].to_s }.tally.freeze
+
+    def hashes(value) = value.is_a?(Array) ? value.grep(Hash) : []
+
+    def number(value) = value.is_a?(Numeric) ? value : nil
+
+    def time(value)
+      value.is_a?(String) ? Time.iso8601(value) : nil
+    rescue ArgumentError
+      nil
+    end
+  end
+end
