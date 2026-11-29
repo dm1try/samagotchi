@@ -261,7 +261,7 @@ module Samagotchi
       # The session's settings on its effective model (SessionModelSettings),
       # read at use: /model moves the choice, #session= the session.
       @model_settings = SessionModelSettings.new(registry: @host_registry, choice: -> { @model_binding.choice },
-                                                 session: -> { @session })
+                                                 session: -> { @session }, served_id: ->(choice) { @model_binding.served_id_for(choice) })
       # An injected client (specs) stands in for every host's client.
       @host_registry.client_override = client if client
       @client = effective_model.client
@@ -590,7 +590,7 @@ module Samagotchi
 
     # The turn endings' builders (see #initialize for when).
     def build_turn_endings
-      TurnEndings.new(failure_summary: ->(error) { failure_summary(error) })
+      TurnEndings.new(failure_summary: ->(error) { failure_summary(error) }, served_line: ->(error) { served_failure_line(error) })
     end
     private :build_turn_endings
 
@@ -1102,6 +1102,7 @@ module Samagotchi
       image_refs, image_error = turn_image_refs(session, images)
       # Emit turn_started event
       bind_metrics(session)
+      served_started = served_turn_start # a served model's host listed, a change followed: cut_after is the new model's
       turn_started = { type: :turn_started, session_id: session.id, prompt: turn.prompt, turn_id: turn.id, at: turn.at }
       turn_started[:continue] = true if turn.continue
       turn_started[:resumed] = true if turn.resumed?
@@ -1113,6 +1114,8 @@ module Samagotchi
                           participant_mode_fields(turn.context))
       emit_event(turn.on_event, turn.tag(turn_started))
       raise image_error if image_error
+
+      served_started.call
 
       # On mode's ask starts here too; the turn joins it before
       # apply_toolkit! below, so its latency hides behind the probes and
@@ -1234,8 +1237,8 @@ module Samagotchi
     # Ask the effective model's backend.
     def generate(turn, max_iterations:, max_tool_output_chars:, pending_input:)
       # One resolve for the request: nothing runs between these reads that
-      # could change what a resolve gives (the hooks ran before).
-      model = effective_model
+      # could change what a resolve gives (the hooks ran before; a served model is pinned first).
+      model = generate_model
       sync_kernel_client!(model)
       # The id the host is sent (HostRegistry#sent_model_id's, from this
       # resolve); host selection already done via active client.

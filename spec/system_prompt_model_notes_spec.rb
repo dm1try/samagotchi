@@ -49,6 +49,17 @@ RSpec.describe "System prompt model notes" do
     end
   end
 
+  it "matches a served model's notes, overlay and heading on the id its host serves" do
+    note("model_notes_gemma", "models: gemma-*\nGEMMA NOTE\n")
+    allow(registry).to receive(:probe_models)
+      .and_return([Samagotchi::LLM::ModelInfo.new(id: "gemma-small", context_window: nil, supports_tools: nil, raw: {})])
+    registry.refresh_served!("box:served")
+    prompt = engine("box:served").system_prompt
+
+    expect(prompt).to include("Model notes (for box:gemma-small, scope=system):\n\n## model_notes_gemma\nGEMMA NOTE")
+    expect(prompt).to include("GEMMA IDENTITY OVERLAY")
+  end
+
   it "stacks the system scope's notes, then the project's, each scope under its own heading" do
     project = Samagotchi::MemoryPaths.project_dir
     FileUtils.mkdir_p(project)

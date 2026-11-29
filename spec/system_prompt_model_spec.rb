@@ -35,6 +35,17 @@ RSpec.describe "Engine#system_prompt names the model" do
     expect(prompt).to include("Guidance for this model only goes in a model note: a memory named model_notes_<name>")
   end
 
+  it "names a served model's resolved id and main:served, and that it changes with the host's model" do
+    allow(registry).to receive(:probe_models)
+      .and_return([Samagotchi::LLM::ModelInfo.new(id: "Qwen-X", context_window: nil, supports_tools: nil, raw: {})])
+    registry.refresh_served!("oai:served")
+
+    expect(model_lines(engine("oai:served").system_prompt)).to include(
+      "Model: this session runs on oai:Qwen-X (oai:served: whatever host oai serves; host oai, oai.test:8000; " \
+      "model key qwen-x).\n"
+    ).and include("this session runs what is named here; it changes when the host's model does, or with /model.")
+  end
+
   it "sits before the working directory and the session id" do
     e = engine("box:gemma-small")
     e.session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd)

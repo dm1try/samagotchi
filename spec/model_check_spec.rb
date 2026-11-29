@@ -279,3 +279,37 @@ RSpec.describe Samagotchi::ModelProfile, ".model_warning" do
     expect(check("box:nosuch")).to be_nil
   end
 end
+
+# A served ref (main:served) at spawn time: never "doesn't list model
+# served"; a warning only when the host doesn't list exactly one model.
+RSpec.describe Samagotchi::ModelProfile, ".model_warning of a served ref" do
+  let(:state_home) { Dir.mktmpdir("model-check-served") }
+  let(:hosts) { %w[main box].to_h { |name| [name, Samagotchi::HostConfig.new(name: name)] } }
+
+  around { |example| with_env("XDG_STATE_HOME" => state_home) { example.run } }
+
+  after { FileUtils.rm_rf(state_home) }
+
+  def check(name, ids) = described_class.model_warning(name, hosts: hosts, relist: ->(_host, _env) { ids })
+
+  it "says nothing when the host lists one model, from a saved list as from a re-list" do
+    expect(check("main:served", %w[inkling-q8])).to be_nil
+
+    Samagotchi::ModelListStore.save("box", %w[qwen-x])
+    expect(described_class.model_warning("box:served", hosts: hosts, relist: ->(*) { raise "no re-list" })).to be_nil
+  end
+
+  it "says nothing when the host can't be listed (the worker's turn says so)" do
+    expect(check("main:served", nil)).to be_nil
+  end
+
+  it "warns when the host lists several, or none from a fresh saved list" do
+    expect(check("main:served", %w[a b])).to eq(
+      "host main lists 2 models (a, b); served needs exactly one: pick one with /model; started it anyway"
+    )
+  end
+
+  it "checks a bare served on the default host" do
+    expect(check("served", %w[a b])).to start_with("host main lists 2 models")
+  end
+end

@@ -829,7 +829,10 @@ module Samagotchi
 
           "config: model_aliases.#{name} points to the alias '#{inner}'; aliases don't chain, so '#{inner}' is sent as written"
         end
-        slash + chains + hosts.keys.filter_map { |name| family_host_problem(name.to_s) }
+        served = aliases.keys.select { |name| name.to_s.strip.casecmp?(ConfigFile::SERVED_WORD) }.map do |name|
+          "config: model_aliases.#{name}: `served` is reserved (the model a host serves now); alias ignored"
+        end
+        slash + chains + served + hosts.keys.filter_map { |name| family_host_problem(name.to_s) }
       end
 
       # Model families whose ids carry a ':' tag on Ollama and friends
@@ -1397,7 +1400,8 @@ module Samagotchi
 
       raw.each_with_object({}) do |(k, v), result|
         key = k.to_s.strip
-        next if key.empty?
+        # `served` is reserved (ServedRef): main:served never goes through an alias.
+        next if key.empty? || key.casecmp?(SERVED_WORD)
 
         val = v.to_s.strip
         next if val.empty?
@@ -1411,6 +1415,10 @@ module Samagotchi
     # Words /model takes as arguments (clear/default/none/off reset the
     # runtime model), so no alias may be named after one.
     RESERVED_MODEL_ALIASES = %w[clear default none off].freeze
+    # The model value "whatever the host serves now" (ServedRef::WORD, kept
+    # equal by its spec; not required here, the config loads light): never
+    # an alias name.
+    SERVED_WORD = "served"
 
     # What is wrong with +alias_name+ as an alias for +target+, or nil.
     def model_alias_error(alias_name, target)
@@ -1418,7 +1426,7 @@ module Samagotchi
       return "alias name is required" if alias_key.empty?
 
       lowered_key = alias_key.downcase
-      return "alias name '#{alias_key}' is reserved" if RESERVED_MODEL_ALIASES.include?(lowered_key)
+      return "alias name '#{alias_key}' is reserved" if RESERVED_MODEL_ALIASES.include?(lowered_key) || lowered_key == SERVED_WORD
       return "alias name must not contain whitespace" if alias_key.match?(/\s/)
       return "alias name must not start with '-'" if alias_key.start_with?("-")
       return "alias name must not contain '/'" if alias_key.include?("/")

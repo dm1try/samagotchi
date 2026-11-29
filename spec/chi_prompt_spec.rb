@@ -144,6 +144,46 @@ RSpec.describe "chi -p --non-interactive" do
     server&.stop
   end
 
+  # A served model (the default host's `served`) on a host that lists two:
+  # the refusal is the turn's failure line, as a provider error's is.
+  it "fails a served model's turn on a host listing several with the refusal and the --resume line" do
+    server = FakeProviderServer.new
+    server.start
+    server.default("/models", json: { "data" => [{ "id" => "a" }, { "id" => "b" }] })
+    Dir.mktmpdir do |dir|
+      env = chi_env(dir, server).merge("SAMAGOTCHI_DEFAULT_MODEL" => "served")
+      out, err, status = run_or_fork_chi("-p", "hi", "--non-interactive", spawn: false, env: env, chdir: dir)
+
+      expect(status.exitstatus).to eq(1), err
+      expect(out).to eq("")
+      lines = err.lines.map(&:chomp)
+      expect(lines).to include("Error: host default lists 2 models (a, b); served needs exactly one: pick one with /model")
+      expect(lines.last).to start_with("chi: the session is kept with your prompt")
+      expect(server.requests.map(&:path)).not_to include("/completion")
+    end
+  ensure
+    server&.stop
+  end
+
+  # A native host whose listing answers but can't be read, with nothing
+  # known: a refusal naming the host, never a chi error.
+  it "fails a served model's turn whose host's listing can't be read with a line naming the host" do
+    server = FakeProviderServer.new
+    server.start
+    server.default("/models", body: "not a model list")
+    Dir.mktmpdir do |dir|
+      env = chi_env(dir, server).merge("SAMAGOTCHI_DEFAULT_MODEL" => "served")
+      _out, err, status = run_or_fork_chi("-p", "hi", "--non-interactive", spawn: false, env: env, chdir: dir)
+
+      expect(status.exitstatus).to eq(1), err
+      expect(err).to include("Error: host default couldn't list its models: ")
+      expect(err).not_to include("chi error")
+      expect(server.requests.count { |r| r.path == "/models" }).to eq(1)
+    end
+  ensure
+    server&.stop
+  end
+
   # A failed first turn: the session line comes first, then the error, then
   # how to go on; the session is kept with the prompt, so --resume retries.
   it "says before the error which session it is, and after it that the session is kept" do

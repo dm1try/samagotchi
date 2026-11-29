@@ -241,6 +241,8 @@ module Samagotchi
       hosts ||= Samagotchi::HostConfig.all(env: env)
       lists ||= Samagotchi::ModelListStore
       parsed = Samagotchi::HostConfig.model_ref(model_name, env: env, hosts: hosts)
+      return served_warning(parsed, hosts, env, lists, relist, now) if Samagotchi::ServedRef.served?(parsed)
+
       host = parsed.host_name
       return nil unless host
       # Declared under hosts.<name>.models: served whatever the host lists.
@@ -269,6 +271,39 @@ module Samagotchi
       # No answer (failed, timed out, listed nothing): the saved list stands.
       unknown_model_message(parsed.id, host, list.ids)
     end
+
+    # A served ref's spawn-time check (main:served; a bare one is the default
+    # host's): never "doesn't list model served". Its host's list, saved less
+    # than SERVED_LIST_MAX_AGE ago or re-listed once (bounded as a miss's
+    # re-list), warns only when it isn't exactly one id
+    # (ServedLookup.refusal); no answer warns nothing: the worker's turn
+    # says so itself.
+    # @return [String, nil]
+    def self.served_warning(parsed, hosts, env, lists, relist, now)
+      require_relative "served_lookup"
+      host = parsed.host_name || default_host_name(hosts)
+      return nil unless host
+
+      saved = lists.read(env: env)[host]
+      ids = saved.ids if saved && saved.age(now: now) < SERVED_LIST_MAX_AGE
+      ids ||= relist_or_nil(relist || default_relist(hosts), host, env)
+      return nil unless ids
+
+      refusal = Samagotchi::ServedLookup.refusal(host, ids)
+      refusal && "#{refusal}; started it anyway"
+    end
+    private_class_method :served_warning
+
+    # Seconds a saved list stands for a served ref's spawn check.
+    SERVED_LIST_MAX_AGE = 60
+
+    # The host a bare ref goes to when none lists it: "default", else the
+    # first configured (HostRegistry#default_entry).
+    def self.default_host_name(hosts)
+      names = hosts.keys.map { |key| key.to_s.strip.downcase }
+      names.include?("default") ? "default" : names.first
+    end
+    private_class_method :default_host_name
 
     # How long a miss's re-list may take before it is treated as failed: a
     # spawn (`chi send --new --model`, delegate) warns from the saved list

@@ -103,6 +103,86 @@ RSpec.describe Samagotchi::HostRegistry do
     end
   end
 
+  describe "a served ref (main:served: the one model the host lists now)" do
+    let(:listed) { [%w[inkling-q4]] }
+    let(:probes) { [] }
+
+    before do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return({ "splash" => "box:served" })
+      allow(registry).to receive(:probe_models) do |entry|
+        probes << entry.name
+        listed.first.map { |id| Samagotchi::LLM::ModelInfo.new(id: id, context_window: nil, supports_tools: nil, raw: {}) }
+      end
+    end
+
+    it "sends the word, on its host and the host's client, while nothing is known: no request, no raise" do
+      target = registry.resolve("box:served")
+
+      expect(target.entry.name).to eq("box")
+      expect(target.bare_model).to eq("served")
+      expect(target.client).to be(registry.find_entry("box").client)
+      expect(registry.turn_ref("box:served")).to eq("box:served")
+      expect(probes).to be_empty
+    end
+
+    it "resolves to the id a listing found, for every reader of the sent id" do
+      expect(registry.refresh_served!("box:served").id).to eq("inkling-q4")
+
+      expect(registry.resolve("box:served").bare_model).to eq("inkling-q4")
+      expect(registry.sent_model_id("box:served")).to eq("inkling-q4")
+      expect(registry.turn_ref("box:served")).to eq("box:inkling-q4")
+      expect(registry.model_ref("box:served").ref).to eq("box:served")
+    end
+
+    it "takes a pinned id over the lookup, and ignores a pin for any other ref" do
+      registry.refresh_served!("box:served")
+
+      expect(registry.resolve("box:served", served_id: "pinned").bare_model).to eq("pinned")
+      expect(registry.sent_model_id("box:served", served_id: "pinned")).to eq("pinned")
+      expect(registry.resolve("box:gemma", served_id: "pinned").bare_model).to eq("gemma")
+    end
+
+    it "goes to the default host when bare, in any case" do
+      registry.refresh_served!("Served")
+
+      expect(probes).to eq(%w[default])
+      expect(registry.resolve("SERVED").entry.name).to eq("default")
+      expect(registry.sent_model_id("served")).to eq("inkling-q4")
+    end
+
+    it "follows through an alias of it" do
+      registry.refresh_served!("splash")
+
+      expect(registry.resolve("splash")).to have_attributes(bare_model: "inkling-q4")
+      expect(registry.resolve("splash").entry.name).to eq("box")
+    end
+
+    it "leaves its own names out of the models: lookup names, keeping an alias's" do
+      registry.refresh_served!("box:served")
+
+      expect(registry.lookup_names("box:served", resolved: "box:served")).to eq(%w[inkling-q4])
+      expect(registry.lookup_names("splash", resolved: "box:served")).to eq(%w[splash inkling-q4])
+    end
+
+    it "lets a Stop (the thread's probe cancel) cut the turn-start listing" do
+      allow(registry).to receive(:probe_models).and_call_original
+      chat = described_class.new(hosts_config: { "main" => { url: "http://127.0.0.1:9/v1", api: "openai" } })
+      stopped = Samagotchi::CancellationController.new.tap { |c| c.cancel!(:user_interrupt) }
+      before = Samagotchi::Client.swap_probe_cancel(stopped)
+      begin
+        expect { chat.probe_models(chat.find_entry("main")) }.to raise_error(Samagotchi::LLM::RequestCancelled)
+        expect(chat.refresh_served!("main:served").error).to be_a(Samagotchi::LLM::RequestCancelled)
+      ensure
+        Samagotchi::Client.swap_probe_cancel(before)
+      end
+    end
+
+    it "is no served ref for an id that only contains the word" do
+      expect(registry.served?("box:served-q4")).to be(false)
+      expect(registry.refresh_served!("box:gemma")).to be_nil
+    end
+  end
+
   describe "#alias_note" do
     it "says what an alias became and on which host; nil for a plain id" do
       allow(Samagotchi::ConfigFile).to receive(:model_aliases)

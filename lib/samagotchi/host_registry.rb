@@ -6,6 +6,8 @@ require_relative "log"
 require_relative "model_ref"
 require_relative "client"
 require_relative "model_list_store"
+require_relative "served_lookup"
+require_relative "served_ref"
 require_relative "llm/adapters"
 require_relative "llm/dialect"
 
@@ -216,6 +218,9 @@ module Samagotchi
       @cache = nil
       @cache_at = nil
       @model_index = nil # downcased model_id => [host_name] in hosts: order
+      # What each host serves now, for a `served` ref (ServedLookup).
+      @served = ServedLookup.new(lister: ->(entry) { probe_models(entry) }, adapter: ->(entry) { listing_adapter(entry) },
+                                 env: env, clock: @clock)
     end
 
     attr_reader :entries
@@ -245,10 +250,14 @@ module Samagotchi
     # Thinking, SamplingSettings, VisionSupport and ModelProfile all take these.
     # @param target [ModelTarget, nil] the resolved model's target (resolved when not given)
     # @return [Array<String>]
+    # A served ref's own names (`served`, `main:served`) are left out: the
+    # resolved id (the target's bare model) is what its models: entry is
+    # under. An alias of main:served stays (its entry applies to any model).
     def lookup_names(typed, resolved: nil, target: nil)
       target ||= resolve(resolved || typed)
       [typed, model_ref(typed).ref, resolved, parse_qualified_model(typed).last, target.bare_model]
-        .map { |name| name.to_s.strip }.reject(&:empty?).uniq
+        .map { |name| name.to_s.strip }.reject(&:empty?)
+        .reject { |name| ServedRef.literal?(name, hosts: @entries) }.uniq
     end
 
     # The host a model name, alias or host:model ref goes to and the model
@@ -260,8 +269,14 @@ module Samagotchi
     # process's listing: a worker spawned with --model never lists) has
     # it, the same way; else the default host (no discovery here, the
     # latency budget). Never by a substring.
-    def host_for_model(raw_model)
+    #
+    # A served ref (ServedRef: main:served; a bare one is the default
+    # host's) goes to its host with +served_id+ when given (a turn's pin),
+    # else the id ServedLookup#cached knows, else the word itself: never a
+    # request, never a raise.
+    def host_for_model(raw_model, served_id: nil)
       ref = model_ref(raw_model)
+      return served_target(ref, served_id) if ServedRef.served?(ref)
       # ModelRef names a host only when it is one of ours
       return [find_entry(ref.host_name), ref.id] if ref.host_name
 
@@ -299,14 +314,7 @@ module Samagotchi
     def list_models_for(entry)
       return adapter_for(entry).list_models if entry.chat? && !@client_override
 
-      Array(client_for(entry).list_models).map do |raw|
-        if raw.is_a?(Hash)
-          id = raw["id"] || raw[:id] || raw["model"] || raw["name"]
-          LLM::ModelInfo.new(id: id.to_s, context_window: nil, supports_tools: nil, raw: raw)
-        else
-          LLM::ModelInfo.new(id: raw.to_s, context_window: nil, supports_tools: nil, raw: {})
-        end
-      end
+      raw_infos(client_for(entry).list_models)
     end
 
     # List one host's models and save them to ModelListStore: what
@@ -338,9 +346,63 @@ module Samagotchi
     # the name sent to the server (host_for_model).
     # @param raw_model [String] a model name, alias or host:model ref
     # @return [ModelTarget]
-    def resolve(raw_model)
-      entry, bare = host_for_model(raw_model)
+    # @param served_id [String, nil] a served ref's id as the turn pinned it
+    #   (ignored for any other ref)
+    def resolve(raw_model, served_id: nil)
+      entry, bare = host_for_model(raw_model, served_id: served_id)
       ModelTarget.new(model: raw_model, entry: entry, bare_model: bare, client: client_for(entry))
+    end
+
+    # The host entry a served ref goes to: its own host, else the default
+    # one (a bare `served`, or +host+: a hosts: name a side setting gives).
+    # @return [HostEntry]
+    def served_entry(raw, host: nil)
+      ref = raw.is_a?(ModelRef) ? raw : model_ref(raw)
+      (ref.host_name && find_entry(ref.host_name)) || (host && find_entry(host)) || default_entry
+    end
+
+    # Whether +raw+ is a served ref (ServedRef.served?, the alias applied).
+    def served?(raw) = ServedRef.served?(model_ref(raw))
+
+    # A served ref's id with no request (ServedLookup#cached), nil when
+    # nothing is known or +raw+ isn't one.
+    # @return [String, nil]
+    def cached_served_id(raw, host: nil)
+      ref = model_ref(raw)
+      ServedRef.served?(ref) ? @served.cached(served_entry(ref, host: host)) : nil
+    end
+
+    # Lists a served ref's host unless it was listed less than +max_age+
+    # seconds ago (ServedLookup#refresh!; bounded, no retry).
+    # @return [ServedLookup::Resolution, nil] nil when +raw+ isn't a served ref
+    def refresh_served!(raw, max_age: 0, host: nil)
+      ref = model_ref(raw)
+      return nil unless ServedRef.served?(ref)
+
+      @served.refresh!(served_entry(ref, host: host), max_age: max_age)
+    end
+
+    # Forget a served ref's listing (the next turn's start lists again).
+    def invalidate_served!(raw, host: nil)
+      ref = model_ref(raw)
+      @served.invalidate!(served_entry(ref, host: host)) if ServedRef.served?(ref)
+    end
+
+    # The models +entry+'s host lists now, as one bounded request: a probe
+    # adapter (short timeouts, no retry, as SelfReport's) on a chat host, the
+    # Client's #list_models_probe on a native one. Never the turn adapter's
+    # list (its retries and turn timeouts). A Stop cuts it (the thread's
+    # Client.probe_cancel: a turn's controller). Raises on failure.
+    # @return [Array<LLM::ModelInfo>]
+    def probe_models(entry)
+      if entry.chat? && !@client_override
+        return LLM::Adapters.for(entry, open_timeout: Client::CONTEXT_WINDOW_PROBE_OPEN_TIMEOUT,
+                                        timeout: Client::CONTEXT_WINDOW_PROBE_READ_TIMEOUT, retries: false,
+                                        env: @env).list_models(cancel_controller: Client.probe_cancel)
+      end
+
+      client = client_for(entry)
+      raw_infos(client.respond_to?(:list_models_probe) ? client.list_models_probe : client.list_models)
     end
 
     # What the alias +raw_model+ became, for an error that names only the
@@ -365,18 +427,32 @@ module Samagotchi
     # resolve breaks. Equal to resolve(raw).bare_model.
     # @param raw [String] a model name, alias or host:model ref
     # @return [String]
-    def sent_model_id(raw)
-      model_ref(raw).id
+    #
+    # A served ref's id is +served_id+ (a turn's pin) when given, else the
+    # one ServedLookup#cached knows (on its host, or +host+'s for a bare
+    # one), else the word `served`.
+    # @return [String]
+    def sent_model_id(raw, served_id: nil, host: nil)
+      ref = model_ref(raw)
+      return ref.id unless ServedRef.served?(ref)
+
+      served_id || @served.cached(served_entry(ref, host: host)) || ref.id
     end
     alias bare_name sent_model_id
 
     # The ref a turn's generations are counted under (SessionMetrics'
-    # per-model segments, the switch check) for +raw+: today the stored ref
-    # (ModelRef#ref). Like #sent_model_id, never resolving. See
-    # EffectiveModel#turn_ref, its value on a resolved model.
+    # per-model segments, the switch check) for +raw+: the stored ref
+    # (ModelRef#ref), or for a served ref the host and the id it resolves to
+    # ("main:q8"; the stored ref while nothing is known). Like
+    # #sent_model_id, never resolving. See EffectiveModel#turn_ref, its value
+    # on a resolved model.
     # @return [String]
-    def turn_ref(raw)
-      model_ref(raw).ref
+    def turn_ref(raw, served_id: nil)
+      ref = model_ref(raw)
+      return ref.ref unless ServedRef.served?(ref)
+
+      id = served_id || @served.cached(served_entry(ref))
+      id ? "#{served_entry(ref).name}:#{id}" : ref.ref
     end
 
     # +raw+ parsed against these hosts and config.yml's aliases.
@@ -491,6 +567,30 @@ module Samagotchi
     # #detail: "connection refused", "request failed after …"): every line
     # that shows it names the host itself.
     def list_error(error) = error.is_a?(LLM::ProviderError) ? error.detail : error.message
+
+    # A raw server list (Client#list_models: the server's own shape) as ModelInfo.
+    def raw_infos(list)
+      Array(list).map do |raw|
+        if raw.is_a?(Hash)
+          id = raw["id"] || raw[:id] || raw["model"] || raw["name"]
+          LLM::ModelInfo.new(id: id.to_s, context_window: nil, supports_tools: nil, raw: raw)
+        else
+          LLM::ModelInfo.new(id: raw.to_s, context_window: nil, supports_tools: nil, raw: {})
+        end
+      end
+    end
+
+    # [entry, id] for a served +ref+ (#host_for_model).
+    def served_target(ref, served_id)
+      entry = served_entry(ref)
+      [entry, served_id || @served.cached(entry) || ref.id]
+    end
+
+    # A chat host's turn adapter, whose cached list the served lookup reads
+    # and primes; nil on a native host or under a client override.
+    def listing_adapter(entry)
+      entry.chat? && !@client_override ? adapter_for(entry) : nil
+    end
 
     # Save a host's just-listed models on disk, for the processes that spawn
     # a worker without listing (`chi send --new --model`, delegate):

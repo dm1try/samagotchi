@@ -49,14 +49,16 @@ module Samagotchi
       # Every page of the host's model list (MAX_MODEL_PAGES at most): the
       # block gives a page's URI for the last page's last_id (nil first).
       # @return [Array<ModelInfo>]
-      def list_model_pages(headers: {})
+      # @param cancel_controller [CancellationController, nil] a Stop cuts the listing
+      def list_model_pages(headers: {}, cancel_controller: nil)
         models = []
         after = nil
         MAX_MODEL_PAGES.times do
           uri = yield(after)
           request = Net::HTTP::Get.new(uri)
           headers.each { |name, value| request[name] = value }
-          body = parse_json(@http.fetch(uri, request, log_fields: { purpose: "models" }).body, "model list")
+          body = parse_json(@http.fetch(uri, request, cancel_controller: cancel_controller, log_fields: { purpose: "models" }).body,
+                            "model list")
           models.concat(model_entries(body).map { |raw| model_info(raw) })
           break unless body.is_a?(Hash) && body["has_more"] && body["last_id"]
 

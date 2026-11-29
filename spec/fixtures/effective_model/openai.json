@@ -80,7 +80,8 @@
     "host": "host oai, http://127.0.0.1:PORT/v1",
     "key": "gpt-x",
     "served": null,
-    "fallback_key": null
+    "fallback_key": null,
+    "served_ref": null
   },
   "guardrail_model_name": "gpt-x",
   "bare_model_name": "gpt-x",

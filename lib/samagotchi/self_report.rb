@@ -258,7 +258,9 @@ module Samagotchi
     def fallback_model_key(model, key, env)
       Degrade.call(:model, "fallback_key_unresolved") do
         typed = session_typed_model(env) || model
-        typed_key = ModelOverlay.key_for(registry(env).parse_qualified_model(typed).last)
+        typed_name = registry(env).parse_qualified_model(typed).last
+        # A typed `served` keys nothing of its own (ModelBinding#sync_model_key!).
+        typed_key = ServedRef.word?(typed_name) ? nil : ModelOverlay.key_for(typed_name)
         typed_key == key ? nil : typed_key
       end
     end

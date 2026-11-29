@@ -22,8 +22,11 @@ module Samagotchi
     def self.failure_line(error) = FailureLine.for(error)
 
     # @param failure_summary [#call] (error) → a failed turn's one line (Engine#failure_summary)
-    def initialize(failure_summary:)
+    # @param served_line [#call] (error) → a served model's not-served line
+    #   (it serves Y now: send again), else nil; the turn's note takes it too
+    def initialize(failure_summary:, served_line: ->(_error) {})
       @failure_summary = failure_summary
+      @served_line = served_line
     end
 
     # Why a turn stopped, from its end event (LastTurn::STOP_FACTS), for a
@@ -103,7 +106,8 @@ module Samagotchi
 
       steps = LLM::FailedTurn.progress(turn.session.messages, kept)
       error.kept_steps = steps if steps && error.is_a?(LLM::FailedTurn) && LLM::FailedTurn.keeps_work?(error)
-      TurnNote.replace_trailing(kept, TurnNote.failed(self.class.failure_line(error), continued: turn.continue, steps: steps))
+      line = @served_line.call(error) || self.class.failure_line(error)
+      TurnNote.replace_trailing(kept, TurnNote.failed(line, continued: turn.continue, steps: steps))
     end
 
     # Called after #failed_messages, which marks the error's kept steps.

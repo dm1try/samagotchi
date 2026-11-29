@@ -280,7 +280,7 @@ module Samagotchi
       begin
         result = @engine.run_turn(session, prompt, on_event: events, max_iterations: max_iterations,
                                                    cancel_controller: nil, images: ImageInput.extract(prompt))
-      rescue LLM::ProviderError, ImageStore::Error => e
+      rescue LLM::ProviderError, ImageStore::Error, ServedLookup::Refused => e
         return one_shot_failed(session, e)
       rescue Interrupt
         return one_shot_interrupted(session)

@@ -9,6 +9,7 @@ require_relative "model_profile"
 require_relative "reasoning_history"
 require_relative "sampling_settings"
 require_relative "served_model"
+require_relative "served_ref"
 require_relative "steer_cut"
 require_relative "steer_cut_after"
 require_relative "thinking"
@@ -39,9 +40,12 @@ module Samagotchi
     # @param choice [ModelChoice]
     # @param models [Hash{String => ModelSettings}, nil] one models: map for
     #   many models (a picker); ModelSettings.all at each read by default
+    # @param served_id [String, nil] a served ref's id as the turn pinned it
+    #   (ModelBinding#served_id): it wins over the registry's lookup
     # @raise what HostRegistry#resolve raises
-    def self.of(registry, choice, models: nil)
-      target = registry.resolve(choice.name)
+    def self.of(registry, choice, models: nil, served_id: nil)
+      # Only with a pin: a registry stand-in (a picker's, a spec's) takes the name alone.
+      target = served_id ? registry.resolve(choice.name, served_id: served_id) : registry.resolve(choice.name)
       names = registry.lookup_names(choice.typed, resolved: choice.name, target: target)
       new(registry: registry, name: choice.name, typed: choice.typed, target: target, names: names,
           lookup: ModelLookup.for(target, names: names, models: models, env: registry.env))
@@ -96,9 +100,19 @@ module Samagotchi
     # The resolved ref a session stores (ModelRef#ref): no resolve.
     def ref = registry.model_ref(name).ref
 
+    # Whether the model is a served ref (main:served: whatever its host
+    # serves now; ServedRef).
+    def served_ref? = ServedRef.served?(registry.model_ref(name))
+
     # The ref this model's generations are counted under (SessionMetrics'
-    # per-model segments, Engine#generation_model_ref): today #ref.
-    def turn_ref = ref
+    # per-model segments, Engine#generation_model_ref): #ref, or for a
+    # served ref the host and the id it resolved to ("main:q8"; #ref while
+    # nothing is known).
+    def turn_ref
+      return ref unless served_ref? && !ServedRef.word?(bare)
+
+      "#{host_name}:#{bare}"
+    end
 
     # The configured request parameters (hosts: and models: sampling).
     def sampling
