@@ -591,12 +591,21 @@ test("a reload after a question answered mid-turn draws the reason and its card 
     said: document.querySelector("#history .bubble.said .said-text")?.textContent || "",
     extras: document.querySelector("#turnStage .ts-extras").children.length,
   }));
+  // The reason shows its raw text until the page's render answers
+  // (stage_opened.js reasonBubble, POST /api/render): each read waits for it.
+  const saidRendered = () => expect(page.locator("#history .bubble.said .said-text.markdown")).toHaveCount(1);
+  await saidRendered();
   const live = await drawn();
   expect(live.history).toEqual(["bubble user", "turn-work", "bubble said", "bubble question answered"]);
   expect(live.said).toContain("I can start from either file");
   await page.reload();
   await expect(page.locator("#history .bubble.said + .bubble.question.answered")).toHaveCount(1);
+  await saidRendered();
   expect(await drawn()).toEqual(live);
+  // The stage holds the running turn: the read's drawing left it unmarked
+  // (stage_missing.js; the re-read's reset before it saw the stage empty).
+  // Read once, not polled: a later check would clear a mark the render left.
+  expect(await stageEl(page).getAttribute("data-stage-missing")).toBeNull();
   await expect(stageEl(page)).not.toHaveClass(/held-wait/);
   await page.mouse.move(0, 0);
   await expect(page.locator("#history .turn-timing:not(.live)")).toHaveCount(1, { timeout: 15_000 });
