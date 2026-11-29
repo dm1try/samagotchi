@@ -85,7 +85,8 @@ Studio.
 session of that project (by `project_key`, not a path prefix) a worker runs now, else exit 1 with the candidates.
 A mark or live session another pairing holds (`claimed?`, or the one mark's claim lost) exits 1 rather than falling
 back; a chosen session whose chain's live link is paired with another peer (another address, and another peer
-session when both are named: the same socket after a `/clear` is the same Claude) exits 1 too, "unpair there first" (owner: `--here` never replaces; a pair with an id does).
+session when both are named: the same socket after a `/clear` is the same Claude) exits 1 too, "unpair there
+first" (owner: `--here` never replaces; a pair with an id does).
 The pair scripts run it with no id (refused over a remote by the script itself).
 
 **From chi's side** (`Plugin::PeerPairing`, `ctx.peers.here/pair/wait/claim`): `/claude pair` (one here: pairs;

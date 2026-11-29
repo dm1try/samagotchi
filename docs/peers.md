@@ -32,7 +32,8 @@ chi peer pair claude <session id> --address <where chi sends> --from "<who paire
 
 - `--address` is where chi's sends go: Claude Code's inbox socket, Codex's thread id. A pairing without one
   answers only: the peer can say, chi can't send to it (a peer on another machine with no forwarded socket).
-- Pairing again only replaces the address. `--peer-session` names the peer's own session (Claude's pair script
+- Pairing again with an id replaces the pairing whole: its address, who paired (`--from`) and its peer session
+  (dropped when not passed). `--peer-session` names the peer's own session (Claude's pair script
   passes `CLAUDE_CODE_SESSION_ID`): it is how a restart finds its pairing.
 
 **Claude's start hook.** A Claude Code session lists itself here only with claude-peer's start hook: the
