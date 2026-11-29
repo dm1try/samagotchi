@@ -431,6 +431,14 @@ a bare id to another host, and another process's saved model lists change what a
   lets `#target` refuse with no request). A retry gets what is left of the first ask's timeout. `ServedLookup`
   remembers a failed listing for 30 s (`FAILED_TTL`) for callers with `max_age` > 0, so a down host fails them
   fast; a turn's start (max_age 0) always lists.
+  The UIs read the id with no request: `EffectiveModel#served_id` (the pin, else the lookup), as the session
+  state's `model_served` (`EngineSnapshots`), `/stats`' `served_ref`/`model_served`, `Engine#served_model_id`
+  (`/model`'s `main:served → <id>`, a `:command_ran`'s `model_served`); after that they follow each
+  `:generation_completed`'s `requested_model` (the sent id) while the model is served: an id came with it
+  (`model_served`; an alias of main:served too, whose `:command_ran` `model_name` is the alias typed) or it is a
+  served ref (`ServedRef.stored?`, `served_ref.js isServedRef`). The info bar's `served · <id>` needs only the id. chi web without a worker takes the last turn record's `model_ref`
+  (`SessionShow#saved_model_served`). The pickers' row is `ModelCatalog`'s (`served_row`: a `HostListing` whose
+  own ids are exactly one, `ServedLookup.one_id`; `web_models` names a served default by it).
 - Readers on other threads: the Bridge (`/state`, `/stats`, the SSE reset, a steer's cut wait), the worker's
   command thread, the recap thread, plugin threads.
 - `ModelChoice` (`ModelBinding#choice`) holds the name and the typed name as **one value**, so a reader never pairs
