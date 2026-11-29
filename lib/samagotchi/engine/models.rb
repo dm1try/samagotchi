@@ -147,9 +147,10 @@ module Samagotchi
       # @return [ModelProfile::Resolution]
       def profile_resolution = @model_binding.profile_resolution
 
-      # The model id sent for +full_ref+ (its alias applied, the host prefix off).
+      # The model id sent for +full_ref+ (its alias applied, the host prefix
+      # off): HostRegistry#sent_model_id, never resolving.
       def bare_model_name(full_ref)
-        @host_registry.bare_name(full_ref)
+        @host_registry.sent_model_id(full_ref)
       end
 
       # The memory overlay keys follow the model sent (ModelBinding#sync_model_key!).
@@ -243,7 +244,9 @@ module Samagotchi
       # the effective model; false before any (or when the ref can't be told).
       def model_switched_since_last_turn?
         last = @metrics.last_model_ref
-        !last.nil? && last != effective_model_ref
+        # The ref generations are counted under (#generation_model_ref), read
+        # without a resolve: session= calls this, and it must hold on a broken one.
+        !last.nil? && last != @host_registry.turn_ref(effective_model_name)
       rescue StandardError => e
         Log.warn(:model, "switch_check_failed", error: e.class.name, msg: e.message.to_s[0, 200])
         false

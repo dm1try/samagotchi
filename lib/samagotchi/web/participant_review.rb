@@ -133,7 +133,7 @@ module Samagotchi
         ref = (state.is_a?(Hash) && state["model_name"]) || session.model_name
         return nil if ref.to_s.empty?
 
-        name = host_registry.bare_name(ref.to_s)
+        name = host_registry.sent_model_id(ref.to_s)
         name.to_s.empty? ? nil : Redact.text(name.to_s, viewer)
       rescue StandardError
         nil

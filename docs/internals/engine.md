@@ -395,7 +395,16 @@ a bare id to another host, and another process's saved model lists change what a
   the hooks) and one in `generate` (after them); `system_prompt`, `steer_cut_after` and the warm-up take their own;
   `stats_snapshot` and `session_state_snapshot` (`EngineSnapshots`, `engine_snapshots.rb`) one each.
 - Never resolved (they hold on a broken resolve): `effective_model_ref`, `bare_model_name`, `guardrail_model_name`,
-  `sync_model_key!`, `served_model(probe: false)`.
+  `sync_model_key!`, `served_model(probe: false)`, `model_switched_since_last_turn?`.
+- **The id a host is sent has one source**: `HostRegistry#sent_model_id(raw)` (`#bare_name` is its alias), read
+  from the parsed ref only (the alias applied, a known host prefix off; no resolve, no model index or saved list,
+  no request), and equal to `resolve(raw).bare_model`. Readers that hold an `EffectiveModel` take `#bare` (the
+  wire in `generate`, `append_tool_loads`' `tool_changes?`, `served_model_for` with a model); the never-resolving
+  ones take `sent_model_id` (`bare_model_name`, so `guardrail_model_name` and `ModelBinding#sync_model_key!`;
+  `served_model_for` without a model, `Web::App#saved_served_model`, `Web::ParticipantReview`, `SelfReport`'s
+  overlay key and notes, and `IdleTarget.resolve` for a recap or triage setting that names a host). A turn's
+  generations are counted under `EffectiveModel#turn_ref` (`generation_model_ref`), and the switch check compares
+  `HostRegistry#turn_ref` without a resolve; both are the stored ref (`ModelRef#ref`) today.
 - Readers on other threads: the Bridge (`/state`, `/stats`, the SSE reset, a steer's cut wait), the worker's
   command thread, the recap thread, plugin threads.
 - `ModelChoice` (`ModelBinding#choice`) holds the name and the typed name as **one value**, so a reader never pairs

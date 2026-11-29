@@ -230,7 +230,7 @@ module Samagotchi
     # engine keys memory_write current_model_only): which `<name>.<key>.md`
     # overlays are this model's.
     def model_key_for(model, env)
-      ModelOverlay.key_for(registry(env).bare_name(model)) || "-"
+      ModelOverlay.key_for(registry(env).sent_model_id(model)) || "-"
     rescue StandardError
       ModelOverlay.key_for(model) || "-"
     end
@@ -241,7 +241,7 @@ module Samagotchi
     # without any. Read from the memories dirs now: a session's prompt
     # takes them at its next build (/stats names the ones it carries).
     def model_notes_for(model, env)
-      bare = registry(env).bare_name(model)
+      bare = registry(env).sent_model_id(model)
       key = ModelOverlay.key_for(bare)
       notes = ModelNotes.for(name: bare, key: key, fallback_key: fallback_model_key(model, key, env),
                              muted: session_muted(env), env: env, warn: false)

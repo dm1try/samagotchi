@@ -85,6 +85,8 @@ module Samagotchi
 
     def entry = target.entry
     def client = target.client
+    # The id the host is sent (HostRegistry#sent_model_id's, from this
+    # resolve): what a turn's wire, settings and checks name.
     def bare = target.bare_model
     def host_name = entry.name
 
@@ -93,6 +95,10 @@ module Samagotchi
 
     # The resolved ref a session stores (ModelRef#ref): no resolve.
     def ref = registry.model_ref(name).ref
+
+    # The ref this model's generations are counted under (SessionMetrics'
+    # per-model segments, Engine#generation_model_ref): today #ref.
+    def turn_ref = ref
 
     # The configured request parameters (hosts: and models: sampling).
     def sampling

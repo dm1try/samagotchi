@@ -67,6 +67,42 @@ RSpec.describe Samagotchi::HostRegistry do
     end
   end
 
+  describe "#sent_model_id (the one source of the id a host is sent)" do
+    before do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases)
+        .and_return({ "small" => "box:gemma-small", "plain" => "gemma-x" })
+    end
+
+    shapes = {
+      "a bare id" => %w[Gemma-4B-it Gemma-4B-it Gemma-4B-it],
+      "a host:id ref" => ["box:gemma4-26b", "gemma4-26b", "box:gemma4-26b"],
+      "an alias naming a host" => ["small", "gemma-small", "box:gemma-small"],
+      "an alias naming none" => %w[plain gemma-x gemma-x],
+      "a host-qualified alias" => ["box:small", "gemma-small", "box:gemma-small"],
+      "an unknown prefix" => ["nohost:m1", "nohost:m1", "nohost:m1"]
+    }
+
+    shapes.each do |shape, (raw, id, ref)|
+      it "is what resolve sends for #{shape} (#{raw}), and the turn ref is the stored ref" do
+        expect(registry.sent_model_id(raw)).to eq(id)
+        expect(registry.sent_model_id(raw)).to eq(registry.resolve(raw).bare_model)
+        expect(registry.bare_name(raw)).to eq(id)
+        expect(registry.turn_ref(raw)).to eq(ref)
+        expect(registry.turn_ref(raw)).to eq(registry.model_ref(raw).ref)
+      end
+    end
+
+    it "never resolves, looks a bare id up, or asks a host" do
+      allow(registry).to receive(:resolve).and_raise(RuntimeError, "registry broken")
+      allow(registry).to receive(:hosts_with_model).and_raise(RuntimeError, "no lookup")
+      allow(registry).to receive(:list_models_for).and_raise(RuntimeError, "no listing")
+
+      expect(registry.sent_model_id("Gemma-4B-it")).to eq("Gemma-4B-it")
+      expect(registry.sent_model_id("small")).to eq("gemma-small")
+      expect(registry.turn_ref("small")).to eq("box:gemma-small")
+    end
+  end
+
   describe "#alias_note" do
     it "says what an alias became and on which host; nil for a plain id" do
       allow(Samagotchi::ConfigFile).to receive(:model_aliases)

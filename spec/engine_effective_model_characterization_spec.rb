@@ -173,6 +173,50 @@ RSpec.describe "Engine effective model (characterization)" do
     { raises: e.class.name, message: e.message }
   end
 
+  # The id a host is sent, read by every reader that names it (the wire,
+  # the turn's settings, the guardrails' name, the overlay key): one value,
+  # the parsed ref's id (alias applied, host prefix off).
+  describe "the id sent to the host" do
+    def turn_once(engine, session, row)
+      enqueue_reply(row)
+      engine.run_turn(session, "say ok")
+    rescue StandardError
+      nil
+    end
+
+    EffectiveModelConfigs::ROWS.merge("bare default host" => "qwen-small", "host alias" => "main:splash").each do |row, model|
+      it "is the same for every reader on the #{row} model (#{model})" do
+        engine = engine_for(model)
+        session = session_for(engine, model)
+        settings = record_turn_settings(engine)
+        wire = EffectiveModelConfigs::ROWS.key?(row) ? row : "llama"
+        turn_once(engine, session, wire)
+        sent = registry.model_ref(model).id
+
+        expect(registry.sent_model_id(model)).to eq(sent)
+        expect(engine.bare_model_name(model)).to eq(sent)
+        expect(engine.guardrail_model_name).to eq(sent)
+        expect(engine.model_key).to eq(Samagotchi::ModelOverlay.key_for(sent))
+        expect(engine.send(:effective_model).bare).to eq(sent)
+        expect(settings.last&.model_name).to eq(sent)
+        body = row == "down" ? nil : request_body(wire)
+        expect(body["model"]).to eq(sent) if body&.key?("model")
+        expect(engine.send(:effective_model).turn_ref).to eq(engine.effective_model_ref)
+      end
+    end
+
+    it "checks for a switch since the last turn without a resolve (session= calls it)" do
+      engine = engine_for("box:qwen-small")
+      session_for(engine, "box:qwen-small")
+      allow(engine.metrics).to receive(:last_model_ref).and_return("box:other")
+      allow(registry).to receive(:resolve).and_raise(RuntimeError, "registry broken")
+
+      expect(engine.send(:model_switched_since_last_turn?)).to be(true)
+      allow(engine.metrics).to receive(:last_model_ref).and_return("box:qwen-small")
+      expect(engine.send(:model_switched_since_last_turn?)).to be(false)
+    end
+  end
+
   describe "when the effective model stops resolving (HostRegistry#resolve raises)" do
     let(:engine) { engine_for("box:qwen-small") }
     let(:session) { session_for(engine, "box:qwen-small") }
