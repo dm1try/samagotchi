@@ -34,12 +34,15 @@ RSpec.describe "Starting a peer in kitty", :bundle do
   let(:fake_kitty) { File.expand_path("../../fixtures/desktop/fake_kitty", __dir__) }
   let(:servers) { [] }
   let(:id8) { session.id[0, 8] }
+  # codex-peer's hooks.json is under it (never the owner's ~/.codex).
+  let(:codex_home) { File.join(tmpdir, "codex-home") }
 
   before do
     allow(Samagotchi::Config).to receive(:get).and_call_original
     allow(Samagotchi::Config).to receive(:get).with("kitty.listen_on").and_return(listen_on)
     allow(Samagotchi::Config).to receive(:get).with("kitty.binary").and_return(fake_kitty)
-    stub_const("ENV", ENV.to_h.merge("FAKE_KITTY_LS" => ls_dir, "FAKE_KITTY_LOG" => log, "SHELL" => "/bin/sh"))
+    stub_const("ENV", ENV.to_h.merge("FAKE_KITTY_LS" => ls_dir, "FAKE_KITTY_LOG" => log, "SHELL" => "/bin/sh",
+                                     "CODEX_HOME" => codex_home))
     # The tab's second look (a command that closes it at once) without the wait.
     Samagotchi::Plugin::PeerStart.settle_seconds = 0
   end
@@ -346,6 +349,26 @@ RSpec.describe "Starting a peer in kitty", :bundle do
                "turn): it pairs when Codex runs it (waiting 10 min)")
       expect(mark("codex")).not_to be_nil
       expect(launches.last.last(4)).to eq(["/bin/sh", "-l", "-c", "exec codex pair\\ with\\ chi"])
+    end
+
+    it "works with the start hook stale or current (its first prompt pairs either way); only a current one adds the " \
+       "review hint" do
+      kitty_running
+      opened = "opened a kitty tab \"codex · chi #{id8}\" running `codex` with the first prompt \"pair with chi\" (one " \
+               "Codex turn): it pairs when Codex runs it (waiting 10 min)"
+      FileUtils.mkdir_p(codex_home)
+      File.write(File.join(codex_home, "hooks.json"),
+                 JSON.generate("hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command",
+                                                                               "command" => "/gone/bin/chi peer announce codex" }] }] }))
+
+      expect(codex.command("/codex start", user_typed: true)).to eq(opened)
+      codex.command("/codex unpair", user_typed: true)
+
+      codex.command("/codex install-hook --yes", user_typed: true)
+      expect(codex.command("/codex start", user_typed: true))
+        .to eq("#{opened}; if Codex shows Hooks need review, Show its tab and answer it")
+      expect(mark("codex")).not_to be_nil
+      expect(launches.size).to eq(2)
     end
 
     it "is refused from a chi send-run command, and with kitty not running leaves no wait" do

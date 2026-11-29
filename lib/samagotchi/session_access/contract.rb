@@ -160,7 +160,7 @@ module Samagotchi
         # No id: this machine's marks and live sessions (PeerPairHere); the
         # pair script says "pair with an id over a remote" itself.
         "peer pair --here" => LOCAL_ONLY,
-        # Claude Code's start hook lists a Claude on this machine (PeerPresence).
+        # The peers' start hooks (Claude Code's, Codex's) pair on this machine (PeerPresence).
         "peer announce" => LOCAL_ONLY,
         "peer unpair" => SUPPORTED,
         "peer say" => SUPPORTED,

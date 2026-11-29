@@ -26,6 +26,16 @@ and commands may change between minor versions. How releases are made:
   then says "Paired · started by chi" with Show (`/claude show`), and "Its kitty tab is closed" with Start one in kitty
   after; the chip reads "Claude · ended" once the paired Claude is gone. `/codex start` opens Codex the same way with the first prompt "pair with chi" (one Codex turn). Both run only
   from your typing or tap (no tool call, `chi send`, agent, schedule or delegate reaches them). Update with `chi update` (claude-peer, codex-peer).
+- codex-peer's start hook: the `/codex install-skill` card's **Add the start hook…** shows the merged
+  `~/.codex/hooks.json` (or `$CODEX_HOME`'s) as a diff, and its Add appends `chi peer announce codex` there on your tap
+  (never `config.toml`, every other hook kept in its place). With it, a new Codex in the project pairs with a session
+  that waits (`/codex pair`, `/codex start`) at its first message, whatever it says; a `codex exec` or a resume never
+  takes the wait (chi reads the session's rollout, checked on Codex 0.172.0), and a Codex subagent should not (untested:
+  the check fails closed unless its `thread_source` and `originator` match); a `/new` likely takes it, as a new window
+  does. Codex asks you to review
+  the hook at its next start (Review hooks, or `/hooks`) and skips it until you trust it; a `/codex start` tab stops
+  on that screen the first time (Show it). "pair with chi" in a Codex already paired says paired, even with two live
+  chi sessions in the project. Update with `chi update` (codex-peer).
 - Plugins: `ctx.card(rows:)` (a list to pick from, each row with its own buttons), `ctx.peers.pair`, `here`,
   `wait`, `claim`, `stop_waiting`, `ctx.panes` (`find`, `show`, and `open`, `alive?`, `paste` for a background kitty
   tab, only under the user-typed seam), `ctx.user_typed?` and the `:peer_wait_ended` event.

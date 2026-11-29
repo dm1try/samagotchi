@@ -1404,7 +1404,7 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   (absolute: config.toml doesn't expand `~`), `--yes` makes the folder so the
   root exists when Codex restarts, and the pair script names the line when a
   write is refused ("Operation not permitted"). chi never edits Codex's
-  config. Reading a payload file needs nothing: the default sandbox reads
+  config.toml. Reading a payload file needs nothing: the default sandbox reads
   anywhere. With chi on this machine no network is needed: a say writes
   files, and chi wakes on them (a stopped worker can't be started from inside
   the sandbox: the say says so, and chi reads the message at its next start). Through a remote it is the other way
@@ -1415,11 +1415,18 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   installed `scripts/pair` path, the payload folder and the writable root
   written in; in Codex you say "pair with chi" (with an id or chi web URL
   when several chi sessions run in the project), and `sh <bundle>/scripts/pair`
-  runs `chi peer pair codex [<id>|--here] --address <thread id>` (a re-pair
+  runs `chi peer pair codex [<id>|--here] --address <thread id> --peer-session <thread id>` (a re-pair
   refreshes it). `/codex pair` makes the chi session wait 10 minutes for
   that; Codex doesn't list itself, so there is no list and no Show. `/codex start` opens Codex in a background
   kitty tab (the setting `start_command`, default `codex`) with the first prompt "pair with chi": one Codex turn,
-  and no Codex hook needed. Run outside Codex (no
+  with or without the start hook. The card's **Add the start hook…** (`/codex install-hook`) shows the merged
+  `$CODEX_HOME/hooks.json` (else `~/.codex/hooks.json`) as a diff, and that card's **Add the start hook**
+  (`/codex install-hook --yes`, only on your tap: not from a tool call or `chi send`) appends one `SessionStart`
+  group, `<chi> peer announce codex 2>/dev/null || true`, every other hook kept in its place; never `config.toml`.
+  With it, a new interactive Codex in the project pairs with a waiting session at its first message (never a
+  `codex exec` or a resume; a subagent should not, untested), and the skill's "pair with chi" then says paired. Codex asks you to review
+  the hook at its next start (Review hooks, or `/hooks`) and skips it until you trust it; a `/codex start` tab
+  stops on that screen the first time (Show it). See [peers.md](peers.md) (Codex's start hook). Run outside Codex (no
   `CODEX_THREAD_ID`) it refuses. Codex replies with `chi peer say codex <id>
   --wake --re <the ref: line> --summary … --wait 8` and quotes the line to
   you. The note holds the message's text as claude-peer's does, and Codex can

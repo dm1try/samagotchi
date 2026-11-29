@@ -362,16 +362,26 @@ RSpec.describe "The codex-peer plugin", :bundle do
 
       before { ENV["CODEX_HOME"] = codex_dir }
 
-      it "shows a card with the target, an Install action and the writable_roots line to add, writing nothing" do
+      it "shows a card with the target, an Install action, the writable_roots line and the start hook, writing nothing" do
         expect(run("install-skill")).to be_nil
 
         card = cards.last
         expect(card).to include(id: "codex-skill", title: "Codex's chi-peer skill",
-                                actions: [{ label: "Install", command: "/codex install-skill --yes" }])
+                                actions: [{ label: "Install", command: "/codex install-skill --yes" },
+                                          { label: "Add the start hook…", command: "/codex install-hook" }])
         expect(card[:body]).to include("target: `#{target}`", "Not installed yet.",
                                        "`#{File.join(codex_dir, "config.toml")}`", "[sandbox_workspace_write]\n#{roots}",
-                                       "restart Codex", "chi doesn't change Codex's settings")
+                                       "restart Codex", "chi never changes Codex's settings without your tap; Codex " \
+                                                        "reviews the start hook itself",
+                                       "a new Codex in this project pairs with a session that waits",
+                                       "`#{File.join(codex_dir, "hooks.json")}`", "Codex reviews it before it runs")
+        expect(card[:body]).not_to include("a resume keeps its pairing", "lists itself here")
         expect(File.exist?(target)).to be(false)
+      end
+
+      it "names install-hook in its usage" do
+        expect(plugin_class::USAGE).to include("/codex install-hook [--yes] — Codex's start hook")
+        expect(run("frob")).to include("/codex install-hook [--yes]")
       end
 
       it "--yes installs it with this bundle's pair script, payload folder and writable root written in, and makes the root" do
@@ -387,7 +397,7 @@ RSpec.describe "The codex-peer plugin", :bundle do
         expect(cards.last[:body]).to include("Installed `#{target}`", "\"pair with chi #{short}\"")
 
         run("install-skill")
-        expect(cards.last).to include(actions: [])
+        expect(cards.last).to include(actions: [{ label: "Add the start hook…", command: "/codex install-hook" }])
         expect(cards.last[:body]).to include("Installed and up to date.")
       end
 
@@ -422,7 +432,8 @@ RSpec.describe "The codex-peer plugin", :bundle do
         run("install-skill")
 
         card = cards.last
-        expect(card[:actions]).to eq([{ label: "Replace", command: "/codex install-skill --yes" }])
+        expect(card[:actions]).to eq([{ label: "Replace", command: "/codex install-skill --yes" },
+                                      { label: "Add the start hook…", command: "/codex install-hook" }])
         expect(card[:body]).to include("Installed, and different from this bundle's", "```diff\n--- installed\n+++ this bundle's",
                                        "-my own version", "more lines")
       end

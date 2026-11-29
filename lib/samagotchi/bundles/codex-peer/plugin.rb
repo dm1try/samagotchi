@@ -42,8 +42,17 @@ require "samagotchi/plugin/peer"
 # scripts/pair path, the payload folder and chi's mailbox folder written
 # in. The card shows the writable_roots line Codex's config.toml needs for
 # pairing and replies (its default sandbox can't write chi's state); chi
-# never edits Codex's config. Installing makes the mailbox folder, so the
-# root exists when Codex next starts.
+# never edits Codex's config.toml. Installing makes the mailbox folder, so
+# the root exists when Codex next starts. Its "Add the start hook…"
+# (`/codex install-hook`: the merged hooks.json as a diff; its card's Add,
+# `--yes`, only on the user's own tap) appends the SessionStart hook that
+# runs `chi peer announce codex` to $CODEX_HOME/hooks.json, never its
+# trust: Codex reviews a new or changed hook itself at its next start
+# (chi never adds a trust flag), and skips it until then. With it, a new
+# interactive Codex in the project pairs with a waiting session (/codex
+# pair, /codex start) at its first message; a `codex exec` or a resume
+# never does, and a subagent should not (untested; CodexRollout fails
+# closed).
 #
 # In the web, selecting text offers "Confirm with Codex" (chi.annotation):
 # it fills the composer with
@@ -76,10 +85,11 @@ class Plugin < Samagotchi::Plugin::Peer
   STATUS_CARD = "codex"
   SKILL_CARD = "codex-skill"
   USAGE = "usage: /codex — whether a Codex session is paired; /codex pair — wait for one (say \"pair with chi\" in " \
-          "Codex); /codex start — open Codex in a kitty tab, its first prompt \"pair with chi\" (one Codex turn); /codex " \
-          "unpair — end the pairing or the wait; /codex validate <text> | context <text> — send the " \
-          "text to it; /codex last — send the last answer as context; /codex install-skill — install Codex's " \
-          "chi-peer skill, which pairs"
+          "Codex, or, with the start hook, anything in a new Codex); /codex start — open Codex in a kitty tab, its first " \
+          "prompt \"pair with chi\" (one Codex turn); /codex unpair — end the pairing or the wait; /codex validate " \
+          "<text> | context <text> — send the text to it; /codex last — send the last answer as context; /codex " \
+          "install-skill — install Codex's chi-peer skill, which pairs; /codex install-hook [--yes] — Codex's start " \
+          "hook, which pairs a new Codex with a waiting session at its first message"
   # The shipped bundle keeps scripts/ beside plugin.rb; an installed one
   # has plugin/plugin.rb and scripts/ beside plugin/.
   SCRIPTS_DIRS = [File.join(__dir__, "scripts"), File.expand_path("../scripts", __dir__)].freeze
@@ -108,7 +118,46 @@ class Plugin < Samagotchi::Plugin::Peer
   # this one runs the skill's no-id pair, which takes the wait.
   def start_prompt = "pair with chi"
 
+  # Its start hook (Codex's SessionStart: chi peer announce codex), added to
+  # hooks.json from the skill card's "Add the start hook".
+  def start_hook? = true
+
+  # /codex start's first prompt pairs with or without the hook.
+  def start_needs_hook? = false
+
   private
+
+  # Codex's user hooks file (Codex reads $CODEX_HOME/hooks.json; inline
+  # [hooks] in config.toml and a project's .codex/hooks.json aren't read
+  # here).
+  def hook_file = File.join(peer_dir, "hooks.json")
+
+  # No sh test: Codex gives the hook no env to tell a headless run by (it
+  # runs under Codex's app-server daemon), so chi boots and the announce's
+  # gate (startup, the rollout) says no. `2>/dev/null || true`: a failing
+  # hook shows the user an error, and under CHI_REMOTE (the daemon's env)
+  # bin/chi exits 2 before chi peer runs.
+  def start_hook_line = "#{hook_chi} peer announce #{PEER} 2>/dev/null || true"
+
+  def hook_paragraph
+    "With the start hook, a new Codex in this project pairs with a session that waits (`/codex pair`, `/codex " \
+      "start`) at its first message, whatever it says: no \"pair with chi\" turn. A `codex exec` or a resume never " \
+      "takes the wait, and an open Codex still pairs with \"pair with chi\". It adds one `#{EVENT}` " \
+      "hook to `#{hook_file}` (the one file it writes; never config.toml), every other hook kept in its place:" \
+      "\n\n```sh\n#{start_hook_line}\n```\n\nCodex reviews it before it runs: at its next start choose Review " \
+      "hooks (or `/hooks`) and trust it; until then Codex skips it. To remove it, delete that #{EVENT} entry from " \
+      "the file."
+  end
+
+  def hook_written_line
+    "Added to `#{hook_file}`. Codex asks you to review it the next time it starts: choose Review hooks (or `/hooks`) " \
+      "and trust it; until then Codex skips it. A Codex started with `/codex start` stops on that screen in its " \
+      "background tab the first time: Show it."
+  end
+
+  def hook_stale_tail = ", then trust it in Codex (it is a changed hook)"
+
+  def start_review_hint = "if Codex shows Hooks need review, Show its tab and answer it"
 
   # The paired Codex's thread id: the pairing's address.
   def check_hint!(hint)
@@ -128,7 +177,8 @@ class Plugin < Samagotchi::Plugin::Peer
   def setup_paragraph(ctx)
     "Codex's default sandbox can't write chi's state, and pairing and replies do: add to " \
       "`#{File.join(peer_dir, "config.toml")}` (into its `[sandbox_workspace_write]` section if it has one), " \
-      "then restart Codex:\n\n```toml\n#{roots_line(ctx)}\n```\n\nchi doesn't change Codex's settings."
+      "then restart Codex:\n\n```toml\n#{roots_line(ctx)}\n```\n\nchi never changes Codex's settings without " \
+      "your tap; Codex reviews the start hook itself."
   end
 
   def installed_line(short) = "Restart Codex if it is running, then say \"pair with chi #{short}\"."

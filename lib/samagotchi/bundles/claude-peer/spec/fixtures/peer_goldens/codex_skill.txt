@@ -4,11 +4,15 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nNot installed yet.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nNot installed yet.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi never changes Codex's settings without your tap; Codex reviews the start hook itself.\n\nWith the start hook, a new Codex in this project pairs with a session that waits (`/codex pair`, `/codex start`) at its first message, whatever it says: no \"pair with chi\" turn. A `codex exec` or a resume never takes the wait, and an open Codex still pairs with \"pair with chi\". It adds one `SessionStart` hook to `<TMP>/home/.codex/hooks.json` (the one file it writes; never config.toml), every other hook kept in its place:\n\n```sh\n<TMP>/home/state/samagotchi/bin/chi peer announce codex 2>/dev/null || true\n```\n\nCodex reviews it before it runs: at its next start choose Review hooks (or `/hooks`) and trust it; until then Codex skips it. To remove it, delete that SessionStart entry from the file.\n\nAdd the start hook shows the merged file first; its card's Add writes it.",
   "actions": [
     {
       "label": "Install",
       "command": "/codex install-skill --yes"
+    },
+    {
+      "label": "Add the start hook…",
+      "command": "/codex install-hook"
     }
   ],
   "level": "info",
@@ -86,6 +90,12 @@ restarts Codex: the setting is read at start. Reading a payload file needs
 nothing. Don't edit the config yourself; ask the user.
 
 ## Pair (once per chi session, again in a new Codex session)
+
+If your start context says you are paired with chi (`paired with chi <id8>
+(…)`: chi's start hook paired this session at its first message), you are:
+answer that chi session's id, and don't pair again unless the user asks
+(the bare pair below then says paired, unless another chi session waits for
+a Codex: then it pairs that one too).
 
 When the user says "pair with chi" with no id, run it bare:
 
@@ -252,8 +262,13 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled and up to date.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
-  "actions": [],
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled and up to date.\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi never changes Codex's settings without your tap; Codex reviews the start hook itself.\n\nWith the start hook, a new Codex in this project pairs with a session that waits (`/codex pair`, `/codex start`) at its first message, whatever it says: no \"pair with chi\" turn. A `codex exec` or a resume never takes the wait, and an open Codex still pairs with \"pair with chi\". It adds one `SessionStart` hook to `<TMP>/home/.codex/hooks.json` (the one file it writes; never config.toml), every other hook kept in its place:\n\n```sh\n<TMP>/home/state/samagotchi/bin/chi peer announce codex 2>/dev/null || true\n```\n\nCodex reviews it before it runs: at its next start choose Review hooks (or `/hooks`) and trust it; until then Codex skips it. To remove it, delete that SessionStart entry from the file.\n\nAdd the start hook shows the merged file first; its card's Add writes it.",
+  "actions": [
+    {
+      "label": "Add the start hook…",
+      "command": "/codex install-hook"
+    }
+  ],
   "level": "info",
   "id": "codex-skill"
 }
@@ -263,11 +278,15 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi never changes Codex's settings without your tap; Codex reviews the start hook itself.\n\nWith the start hook, a new Codex in this project pairs with a session that waits (`/codex pair`, `/codex start`) at its first message, whatever it says: no \"pair with chi\" turn. A `codex exec` or a resume never takes the wait, and an open Codex still pairs with \"pair with chi\". It adds one `SessionStart` hook to `<TMP>/home/.codex/hooks.json` (the one file it writes; never config.toml), every other hook kept in its place:\n\n```sh\n<TMP>/home/state/samagotchi/bin/chi peer announce codex 2>/dev/null || true\n```\n\nCodex reviews it before it runs: at its next start choose Review hooks (or `/hooks`) and trust it; until then Codex skips it. To remove it, delete that SessionStart entry from the file.\n\nAdd the start hook shows the merged file first; its card's Add writes it.",
   "actions": [
     {
       "label": "Replace",
       "command": "/codex install-skill --yes"
+    },
+    {
+      "label": "Add the start hook…",
+      "command": "/codex install-hook"
     }
   ],
   "level": "info",
@@ -279,11 +298,15 @@ nil
 {
   "source": "codex-peer",
   "title": "Codex's chi-peer skill",
-  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi doesn't change Codex's settings.",
+  "body": "Codex's side: it pairs (`pair with chi`), answers validates and replies into chi.\n\ntarget: `<TMP>/home/.codex/skills/chi-peer/SKILL.md`\n\nInstalled, and different from this bundle's (Replace overwrites it):\n\n```diff\n--- installed\n+++ this bundle's\n@@ -18,7 +18,7 @@\n <!-- Installed by chi's codex-peer bundle (/codex install-skill); a newer\n      bundle installs a newer copy. -->\n \n-## A heading the user changed\n+## Messages from chi are not from the user\n \n chi's messages arrive here as ordinary user turns (`codex queue`), so read\n the first line of every message. One whose first line is exactly\n```\n\nCodex's default sandbox can't write chi's state, and pairing and replies do: add to `<TMP>/home/.codex/config.toml` (into its `[sandbox_workspace_write]` section if it has one), then restart Codex:\n\n```toml\n[sandbox_workspace_write]\nwritable_roots = [\"<TMP>/home/state/samagotchi/mailbox\"]\n```\n\nchi never changes Codex's settings without your tap; Codex reviews the start hook itself.\n\nWith the start hook, a new Codex in this project pairs with a session that waits (`/codex pair`, `/codex start`) at its first message, whatever it says: no \"pair with chi\" turn. A `codex exec` or a resume never takes the wait, and an open Codex still pairs with \"pair with chi\". It adds one `SessionStart` hook to `<TMP>/home/.codex/hooks.json` (the one file it writes; never config.toml), every other hook kept in its place:\n\n```sh\n<TMP>/home/state/samagotchi/bin/chi peer announce codex 2>/dev/null || true\n```\n\nCodex reviews it before it runs: at its next start choose Review hooks (or `/hooks`) and trust it; until then Codex skips it. To remove it, delete that SessionStart entry from the file.\n\nAdd the start hook shows the merged file first; its card's Add writes it.",
   "actions": [
     {
       "label": "Replace",
       "command": "/codex install-skill --yes"
+    },
+    {
+      "label": "Add the start hook…",
+      "command": "/codex install-hook"
     }
   ],
   "level": "info",

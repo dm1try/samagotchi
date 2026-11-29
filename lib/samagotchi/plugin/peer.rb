@@ -647,7 +647,7 @@ module Samagotchi
                   end
         if start_hook?
           hooked = hook_state == :current
-          body << (hooked ? "start hook: added (`#{settings_file}`)" : hook_paragraph)
+          body << (hooked ? "start hook: added (`#{hook_file}`)" : hook_paragraph)
           # Its button opens the hook's card, the merged file as a diff, whose
           # own Add writes it (the plan: the diff before the write).
           body << "Add the start hook shows the merged file first; its card's Add writes it." unless hooked

@@ -17,7 +17,7 @@ module Samagotchi
   # scripts run pair (pair --here with no id); the peer's skill runs say for
   # every message and quotes the line it prints (what chi did with it,
   # PeerSay); ls is what the owner or the peer looks at; announce is Claude
-  # Code's start hook (PeerAnnounce). Through --remote the remote's chi web does the
+  # Code's and Codex's start hook (PeerAnnounce). Through --remote the remote's chi web does the
   # same (SessionAccess::Remote).
   class PeerCommand
     include CLI::Command
@@ -28,8 +28,10 @@ module Samagotchi
               --address: where chi's sends go (none: it only answers); --from: who paired;
               --peer-session: the peer's own session id (a resume finds its pairings by it)
         pair NAME --here --address ADDR [--from TEXT] [--peer-session ID]
-              no id: the session that waits for NAME in this folder's project, else its one live session
-        announce NAME                                 Claude Code's start hook: list this Claude here (stdin: the hook's JSON)
+              no id: the session that waits for NAME in this folder's project, else its live session paired
+              with this peer already (said paired), else its one live session
+        announce NAME                                 a peer's start hook (stdin: the hook's JSON): claude lists this Claude
+                                                      here; codex pairs a new interactive Codex with a waiting session
         unpair NAME ID                                end the pairing (its messages stay)
         say NAME ID (--wake|--nowake) [--summary TEXT] [--re REF] [-m TEXT] [--wait SECONDS]
               a message from NAME (stdin without -m); prints what chi did with it.
@@ -128,9 +130,10 @@ module Samagotchi
       paired_line(name, id, paired)
     end
 
-    # The pairing's line ("3f2a9c1e  paired with Claude"), or its refusal.
+    # The pairing's line ("3f2a9c1e  paired with Claude"; :same, a pairing
+    # kept as it was, says the same), or its refusal.
     def paired_line(name, id, paired)
-      unless paired.status == :paired
+      unless %i[paired same].include?(paired.status)
         error_line("#{command_name}: #{paired.refusal}")
         return CLI::Exit::FAILED
       end
@@ -155,6 +158,14 @@ module Samagotchi
         found.refusal.each_with_index { |line, index| error_line(index.zero? ? "#{command_name}: #{line}" : line) }
         return CLI::Exit::FAILED
       end
+      if (same = found.same)
+        # The project's session already paired with this peer wins: kept as
+        # it is when nothing changed, else paired again with this address
+        # and peer session (its own, when none was given).
+        peer_session ||= same.peer_session
+        kept = same.address.to_s == options[:address].to_s && same.peer_session == peer_session
+        return paired_line(name, found.id, PeerPaired.new(status: :same, link: same)) if kept
+      end
 
       paired = begin
         @access.peer_pair(found.id, name, address: options[:address], from: options[:from],
@@ -177,7 +188,7 @@ module Samagotchi
                  "(no inbox at #{old.address}): that pairing ended")
     end
 
-    # announce NAME (PeerAnnounce): its lines on stdout, for Claude's start
+    # announce NAME (PeerAnnounce): its lines on stdout, for the peer's start
     # context; nothing on any failure, exit 0.
     def run_announce(name)
       lines = PeerAnnounce.new(name.to_s, stdin: @stdin, env: @env, access: @access, state_dir: @state_dir).run

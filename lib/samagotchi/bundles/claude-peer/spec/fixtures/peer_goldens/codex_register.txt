@@ -84,4 +84,4 @@
   "priority": 100
 }
 === USAGE
-usage: /codex — whether a Codex session is paired; /codex pair — wait for one (say "pair with chi" in Codex); /codex start — open Codex in a kitty tab, its first prompt "pair with chi" (one Codex turn); /codex unpair — end the pairing or the wait; /codex validate <text> | context <text> — send the text to it; /codex last — send the last answer as context; /codex install-skill — install Codex's chi-peer skill, which pairs
+usage: /codex — whether a Codex session is paired; /codex pair — wait for one (say "pair with chi" in Codex, or, with the start hook, anything in a new Codex); /codex start — open Codex in a kitty tab, its first prompt "pair with chi" (one Codex turn); /codex unpair — end the pairing or the wait; /codex validate <text> | context <text> — send the text to it; /codex last — send the last answer as context; /codex install-skill — install Codex's chi-peer skill, which pairs; /codex install-hook [--yes] — Codex's start hook, which pairs a new Codex with a waiting session at its first message

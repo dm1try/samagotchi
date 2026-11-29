@@ -79,7 +79,26 @@ so nothing reads it as a session):
 It writes the `PeerHere` (superseding), refreshes its pairings (`chi <id8>: pairing refreshed`), and when it has
 none takes the one fresh wait of its project (`paired with chi <id8> (<title>): …`; two or more: names them, pairs
 none). Its stdout enters Claude's start context; any failure prints nothing and exits 0. Measured 0.13 s on the
-Studio.
+Studio. Who the peer is comes from a reader returning one `PeerAnnounce::Announcer` (session, address, cwd, project,
+pid, `lists_itself`, `from`, `app`): Claude's above, and Codex's for `announce codex`:
+
+- **Codex's** (codex-peer's start hook, appended to `$CODEX_HOME/hooks.json`): stdin only. It needs
+  `hook_event_name: SessionStart`, `source: startup` (never `resume`, `clear`, `compact`, `fork`), a `session_id`
+  `PeerPresence.peer_session?` takes and an absolute `cwd`; then `CodexRollout.interactive_start?` on
+  `transcript_path`. The address and the peer session are the thread id; it writes no `PeerHere` (no pid, no socket:
+  `PeerPresence.live?` can't hold, and the TUI's hook runs in Codex's app-server daemon, which outlives every window),
+  so a thread with a pairing (`paired_sessions` + `peer_refresh` `:same`) takes nothing, else the mark as above
+  (`from: "Codex in <cwd>"`). Under the daemon's `CHI_REMOTE` bin/chi exits 2 first; the line's `|| true` hides it.
+  An older chi with this line exits at the `CLAUDE_CODE_SESSION_ATTENDED` gate (silent).
+- **`CodexRollout`** (checked on Codex 0.172.0, undocumented): line 1 of the rollout (`type: session_meta`) passes
+  only with `payload.originator == "codex-tui"`, `payload.thread_source == "user"`, a string `payload.source` and
+  `payload.id == session_id` (an allowlist: `codex_exec`, a subagent, anything missing fail closed). The file is
+  lstat'ed (a regular file, no link followed, opened `NOFOLLOW`) and its real path must be under the real
+  `<codex home>/sessions`, the codex home being the hook env's `CODEX_HOME` (the daemon's), else `~/.codex`. Line 1
+  is ~19 KB (`base_instructions`), so it is read to the first newline within `LINE_MAX_BYTES` (1 MiB), never
+  `PeerPresence::FILE_MAX_BYTES`. The hook fires 1–2 s after the file is born, so a missing file, a 0-byte one or a
+  line with no newline yet is tried `TRIES` (10) × `TRY_SECONDS` (0.1 s), then given up silently. A headless `exec`
+  boots chi and exits at this gate (~0.4 s wall, 0.16 s CPU, on the Studio).
 
 **`chi peer pair NAME --here`** (`PeerPairHere`): the fresh wait of this folder's project (claimed), else the one
 session of that project (by `project_key`, not a path prefix) a worker runs now, else exit 1 with the candidates.
@@ -90,16 +109,27 @@ first" (owner: `--here` never replaces a live one; a pair with an id does). One 
 (`PeerLink#socket_gone?`: an absolute socket path that is no socket now; claude-peer's `link_gone?` is the same
 rule) is replaced, as `/claude pair` ends it: its pairing file dropped and a stderr line (the pair script reads
 stdout's first word). A Codex thread id is never gone, so Codex keeps the refusal.
-The pair scripts run it with no id (refused over a remote by the script itself).
+Before the live fallback (a fresh mark still pairs first), a live session of the project whose chain's link is
+paired with this peer already, by this peer session or at this address (codex-peer's start hook paired it; an older
+pair script passes no `--peer-session`), wins: `PeerPairHere::Found#same`, and `PeerCommand` says it paired
+(`PeerPaired` `:same`, nothing written) or, when the address or peer session changed, pairs it again (keeping its
+peer session when none was given). A stopped session's pairing never wins (a resumed Codex keeps its thread).
+The pair scripts run it with no id (refused over a remote by the script itself); codex-peer's passes
+`--peer-session "$thread"`.
 
 **From chi's side** (`Plugin::PeerPairing`, `ctx.peers.here/pair/wait/claim`): `/claude pair` (one here: pairs;
 none: waits; several: waits and draws the card, rows by `ctx.card(rows:)`), a row's `pair <id8>` (claims first:
 a pairing made meanwhile is named, nothing written; a wait that ended pairs anyway), `show <id8>` (the window found
 live by its pid, `ctx.panes`, only under `ctx.user_typed?`), `unpair`. A bundle whose peer doesn't announce
-(`announces?` false: codex-peer) only waits. claude-peer's start hook (`Plugin::PeerStartHook`, `/claude
-install-hook [--yes]`) is merged into Claude Code's settings.json only under `ctx.user_typed?`. `/<peer> start`
+(`announces?` false: codex-peer) only waits. The start hook (`Plugin::PeerStartHook`, `/<peer> install-hook
+[--yes]`) is merged only under `ctx.user_typed?`: claude-peer's into Claude Code's settings.json, codex-peer's into
+Codex's hooks.json (the bundle's `#hook_file`, `#start_hook_line`, `#hook_paragraph`, `#hook_written_line`,
+`#hook_stale_tail`); `#with_hook` replaces an announce line in place, else appends a group, never reorders (Codex's
+trust is `[hooks.state."<file>:session_start:<group>:<hook>"]` in config.toml, index-keyed, which chi never writes). `/<peer> start`
 (`Plugin::PeerStart`) writes the wait and opens a kitty tab running the peer: it has no path of its own to pair (the
-started Claude's announce takes the wait; codex-peer's first prompt runs the skill's `--here`); its `PaneRef` lives
+started Claude's announce takes the wait; codex-peer's first prompt runs the skill's `--here`, or its start hook
+takes the wait at that prompt; `#start_needs_hook?`: claude true, codex false, and codex's opened line adds
+`#start_review_hint` while its hook is current); its `PaneRef` lives
 in the bundle's `state.json`, never here ([panes.md](panes.md)).
 
 ## Who is a peer

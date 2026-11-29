@@ -194,6 +194,178 @@ RSpec.describe "chi peer announce and pair --here" do
     end
   end
 
+  # codex-peer's start hook: Codex gives the hook stdin only; the rollout's first line (a real one, ~19 KB) says a
+  # fresh interactive Codex. Never a real Codex: CODEX_HOME is a tmpdir.
+  describe "announce codex" do
+    let(:fixture) { File.read(File.expand_path("fixtures/codex_rollout/session_meta_tui.jsonl", __dir__)) }
+    let(:thread) { JSON.parse(fixture).dig("payload", "id") }
+    let(:codex_home) { File.join(root, "codex") }
+    let(:rollout) do
+      File.join(codex_home, "sessions", "2026", "11", "29").then do |day|
+        FileUtils.mkdir_p(day)
+        File.join(day, "rollout-2026-11-29T18-32-39-#{thread}.jsonl")
+      end
+    end
+    let(:codex_env) { { "CODEX_HOME" => codex_home } }
+
+    before { stub_const("Samagotchi::CodexRollout::TRY_SECONDS", 0) }
+
+    def codex_link(id) = Samagotchi::PeerMailbox.link(id, "codex", state_dir: state_dir)
+    def codex_wait!(session, at: Time.now) = presence.wait!("codex", session: session.id, project: project, state_dir: state_dir, now: at)
+
+    def codex_input(**over)
+      { "session_id" => thread, "transcript_path" => rollout, "cwd" => project_dir, "hook_event_name" => "SessionStart",
+        "model" => "gpt-6", "permission_mode" => "default", "source" => "startup" }.merge(over.transform_keys(&:to_s))
+    end
+
+    def announce_codex(input: codex_input, env: codex_env)
+      Samagotchi::PeerCommand.new(%w[announce codex], stdin: StringIO.new(JSON.generate(input)), stdout: stdout, stderr: stderr,
+                                                      state_dir: state_dir, access: access, env: env).run
+    end
+
+    def rollout_line(**payload)
+      data = JSON.parse(fixture)
+      data["payload"].merge!(payload.transform_keys(&:to_s))
+      File.write(rollout, "#{JSON.generate(data)}\n")
+    end
+
+    it "takes the one mark of its project from a fresh interactive Codex, with its thread as address and peer session" do
+      File.write(rollout, fixture)
+      chi = saved_session(title: "Daily review")
+      codex_wait!(chi)
+
+      expect(announce_codex).to eq(0)
+
+      expect(stdout.string).to eq("paired with chi #{chi.id[0, 8]} (Daily review): chi sends parts for you to validate; " \
+                                  "answer with the chi-peer skill\n")
+      expect(stderr.string).to eq("")
+      expect(codex_link(chi.id)).to have_attributes(address: thread, peer_session: thread, from: "Codex in #{project_dir}")
+      expect(presence.waiting("codex", chi.id, state_dir: state_dir)).to be_nil
+      expect(presence.paired_sessions("codex", thread, state_dir: state_dir)).to eq([chi.id])
+      expect(presence.here("codex", state_dir: state_dir)).to eq([])
+    end
+
+    it "ignores Claude's env (no CLAUDE_CODE_SESSION_ATTENDED needed), and Claude's announce ignores a Codex's stdin" do
+      File.write(rollout, fixture)
+      chi = saved_session
+      codex_wait!(chi)
+
+      announce(env: {}, input: codex_input)
+      expect(stdout.string).to eq("")
+      expect(announce_codex(env: codex_env.merge("CLAUDE_CODE_SESSION_ATTENDED" => "0"))).to eq(0)
+      expect(stdout.string).to start_with("paired with chi #{chi.id[0, 8]}")
+    end
+
+    it "takes no mark from a codex exec, an exec resume, a resume, a clear, another thread_source or another id" do
+      chi = saved_session
+      codex_wait!(chi)
+
+      rollout_line(originator: "codex_exec", source: "exec")
+      announce_codex
+      File.write(rollout, fixture)
+      %w[resume clear compact fork].each { |source| announce_codex(input: codex_input(source: source)) }
+      announce_codex(input: codex_input(hook_event_name: "UserPromptSubmit"))
+      rollout_line(thread_source: "subagent")
+      announce_codex
+      rollout_line(id: "019a1b2c-0000-7000-8000-000000000000")
+      announce_codex
+
+      expect(stdout.string).to eq("")
+      expect(codex_link(chi.id)).to be_nil
+      expect(presence.waiting("codex", chi.id, state_dir: state_dir)).not_to be_nil
+    end
+
+    it "takes no mark for a symlinked rollout, one outside <codex home>/sessions (CODEX_HOME's, else ~/.codex), or an " \
+       "unreadable or missing one" do
+      chi = saved_session
+      codex_wait!(chi)
+      real = File.join(root, "real.jsonl")
+      File.write(real, fixture)
+      File.symlink(real, rollout)
+      announce_codex
+      announce_codex(input: codex_input(transcript_path: real))
+
+      File.delete(rollout)
+      File.write(rollout, fixture)
+      allow(Dir).to receive(:home).and_return(File.join(root, "home"))
+      announce_codex(env: {}) # ~/.codex is another folder: this rollout is outside it
+      File.chmod(0o000, rollout)
+      announce_codex unless Process.uid.zero?
+      File.delete(rollout)
+      announce_codex
+
+      expect(stdout.string).to eq("")
+      expect(presence.waiting("codex", chi.id, state_dir: state_dir)).not_to be_nil
+    end
+
+    it "reads ~/.codex without CODEX_HOME" do
+      home = File.join(root, "home")
+      allow(Dir).to receive(:home).and_return(home)
+      day = File.join(home, ".codex", "sessions", "2026").tap { |d| FileUtils.mkdir_p(d) }
+      File.write(File.join(day, "r.jsonl"), fixture)
+      chi = saved_session
+      codex_wait!(chi)
+
+      announce_codex(input: codex_input(transcript_path: File.join(day, "r.jsonl")), env: {})
+      expect(stdout.string).to start_with("paired with chi #{chi.id[0, 8]}")
+    end
+
+    it "names two marks, pairing neither" do
+      File.write(rollout, fixture)
+      first = saved_session(title: "Plan")
+      second = saved_session(title: "Review")
+      codex_wait!(first, at: Time.now - 30)
+      codex_wait!(second)
+
+      announce_codex
+
+      expect(stdout.string).to eq("2 chi sessions wait for a Codex session here: #{first.id[0, 8]} (Plan), " \
+                                  "#{second.id[0, 8]} (Review); ask your user which, then pair with chi <id>\n")
+      expect([codex_link(first.id), codex_link(second.id)]).to eq([nil, nil])
+    end
+
+    it "takes no mark for a thread that has a pairing, and gives a refused pairing's mark back" do
+      File.write(rollout, fixture)
+      paired = saved_session
+      access.peer_pair(paired.id, "codex", address: thread, from: "Codex in x", peer_session: thread)
+      waiting = saved_session
+      codex_wait!(waiting)
+
+      announce_codex
+      expect(stdout.string).to eq("")
+      expect(codex_link(waiting.id)).to be_nil
+
+      access.peer_unpair(paired.id, "codex")
+      allow(Samagotchi::WorkerLink).to receive(:live_features).and_return(["other"])
+      announce_codex
+      expect(stdout.string).to eq("")
+      expect(presence.marks("codex", project: project, state_dir: state_dir).map(&:session)).to eq([waiting.id])
+    end
+
+    it "exits 0 with nothing printed when chi's state can't be read" do
+      File.write(rollout, fixture)
+      chi = saved_session
+      codex_wait!(chi)
+      FileUtils.chmod(0o000, state_dir)
+
+      expect(announce_codex).to eq(0)
+      FileUtils.chmod(0o700, state_dir)
+      expect([stdout.string, stderr.string]).to eq(["", ""])
+    end
+
+    it "exits 0 with nothing printed for garbage stdin or a garbage rollout" do
+      File.write(rollout, "{ not json\n")
+      chi = saved_session
+      codex_wait!(chi)
+
+      expect(announce_codex).to eq(0)
+      command = Samagotchi::PeerCommand.new(%w[announce codex], stdin: StringIO.new("not json"), stdout: stdout, stderr: stderr,
+                                                                state_dir: state_dir, access: access, env: codex_env)
+      expect(command.run).to eq(0)
+      expect([stdout.string, stderr.string]).to eq(["", ""])
+    end
+  end
+
   describe "pair --here" do
     def pair_here(*extra)
       Dir.chdir(project_dir) do
@@ -320,6 +492,65 @@ RSpec.describe "chi peer announce and pair --here" do
 
       expect(pair_here("--peer-session", claude)).to eq(0)
       expect(link(chi.id).peer_session).to eq(claude)
+    end
+
+    context "with a session of the project paired with this peer already (codex-peer's start hook)" do
+      let(:thread) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
+
+      def codex_here(*extra)
+        Dir.chdir(project_dir) do
+          Samagotchi::PeerCommand.new(["pair", "codex", "--here", "--address", thread, "--from", "Codex in #{project_dir}", *extra],
+                                      stdout: stdout, stderr: stderr, state_dir: state_dir, access: access).run
+        end
+      end
+
+      it "says paired with it (:same, nothing written), with or without --peer-session, over two live sessions" do
+        hooked = saved_session(title: "Hooked")
+        other = saved_session(title: "Other")
+        live_rows(hooked, other)
+        access.peer_pair(hooked.id, "codex", address: thread, from: "Codex in #{project_dir}", peer_session: thread)
+        before = File.read(File.join(Samagotchi::PeerMailbox.peer_dir(hooked.id, "codex", state_dir: state_dir), "link.json"))
+        allow(access).to receive(:peer_pair).and_call_original
+
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(codex_here).to eq(0)
+
+        expect(stdout.string).to eq("#{hooked.id[0, 8]}  paired with Codex\n" * 2)
+        expect(stderr.string).to eq("")
+        expect(access).not_to have_received(:peer_pair)
+        expect(File.read(File.join(Samagotchi::PeerMailbox.peer_dir(hooked.id, "codex", state_dir: state_dir), "link.json"))).to eq(before)
+        expect(Samagotchi::PeerMailbox.link(other.id, "codex", state_dir: state_dir)).to be_nil
+      end
+
+      it "never lets a stopped session's pairing win: the mark another session waits with pairs, else the one live one" do
+        stopped = saved_session(title: "Stopped")
+        waiting = saved_session(title: "Waiting")
+        access.peer_pair(stopped.id, "codex", address: thread, from: "x", peer_session: thread)
+        presence.wait!("codex", session: waiting.id, project: project, state_dir: state_dir)
+        live_rows(waiting)
+
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(stdout.string).to eq("#{waiting.id[0, 8]}  paired with Codex\n")
+        expect(presence.waiting("codex", waiting.id, state_dir: state_dir)).to be_nil
+
+        stdout.truncate(0)
+        stdout.rewind
+        access.peer_unpair(waiting.id, "codex")
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(stdout.string).to eq("#{waiting.id[0, 8]}  paired with Codex\n")
+        expect(Samagotchi::PeerMailbox.link(waiting.id, "codex", state_dir: state_dir).peer_session).to eq(thread)
+      end
+
+      it "pairs the same session again, keeping its peer session, when only its address changed" do
+        hooked = saved_session
+        live_rows(hooked)
+        access.peer_pair(hooked.id, "codex", address: "019a1b2c-3d4e-7f80-9abc-000000000000", from: "x", peer_session: thread)
+
+        expect(codex_here).to eq(1) # no --peer-session and another address: another Codex's pairing
+        expect(codex_here("--peer-session", thread)).to eq(0)
+        expect(Samagotchi::PeerMailbox.link(hooked.id, "codex", state_dir: state_dir)).to have_attributes(address: thread,
+                                                                                                          peer_session: thread)
+      end
     end
 
     it "takes no session id with --here, and needs --address" do

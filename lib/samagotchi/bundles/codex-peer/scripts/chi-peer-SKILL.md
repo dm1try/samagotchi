@@ -59,6 +59,12 @@ nothing. Don't edit the config yourself; ask the user.
 
 ## Pair (once per chi session, again in a new Codex session)
 
+If your start context says you are paired with chi (`paired with chi <id8>
+(…)`: chi's start hook paired this session at its first message), you are:
+answer that chi session's id, and don't pair again unless the user asks
+(the bare pair below then says paired, unless another chi session waits for
+a Codex: then it pairs that one too).
+
 When the user says "pair with chi" with no id, run it bare:
 
 ```sh

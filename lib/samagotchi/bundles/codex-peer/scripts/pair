@@ -6,10 +6,12 @@
 #
 # With no id (`chi peer pair codex --here`): the chi session that waits for
 # a Codex in this folder's project (/codex pair), else its one live
-# session; else chi lists them and exits 1.
+# session; else chi lists them and exits 1. With no session waiting, a
+# live one codex-peer's start hook paired with this thread wins: it says
+# paired.
 #
-# It pairs (`chi peer pair codex <id> --address <thread>`): the address is
-# this session's thread id (chi's codex_send tool runs
+# It pairs (`chi peer pair codex <id> --address <thread> --peer-session
+# <thread>`): the address and the peer session are this session's thread id (chi's codex_send tool runs
 # `codex queue --thread <id>` with it); Codex's answers go to the session's
 # mailbox (`chi peer say codex <id>`). Again later, it only refreshes the
 # thread id. CHI names the chi command (default: chi on the PATH). Through a
@@ -112,7 +114,7 @@ if [ -z "$id" ]; then
     echo "pair: chi is on $remote: pair with an id over a remote (its chi web's URL, or the id from chi sessions list there)" >&2
     exit 2
   fi
-  if ! out=$($chi peer pair codex --here --address "$thread" --from "Codex in $PWD" 2>&1); then
+  if ! out=$($chi peer pair codex --here --address "$thread" --peer-session "$thread" --from "Codex in $PWD" 2>&1); then
     fail "$out"
   fi
   echo "paired with chi ${out%% *} (thread $thread)"
@@ -127,5 +129,5 @@ if [ -n "$via" ]; then
   exit 0
 fi
 
-pair --address "$thread" --from "Codex in $PWD"
+pair --address "$thread" --peer-session "$thread" --from "Codex in $PWD"
 echo "paired with chi $id (thread $thread)"
