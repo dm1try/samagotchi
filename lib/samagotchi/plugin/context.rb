@@ -429,11 +429,15 @@ module Samagotchi
       # @param id [String, nil] an earlier card's id to replace it
       # @param between_turns [Boolean] never a running turn's: shown outside
       #   the turn's block while one runs (from a thread of the plugin's own)
+      # @param rows [Array<Hash>, nil] {title:, sub:}: a list to pick from,
+      #   each row's buttons the actions with its index as +row:+ (up to 3
+      #   a row, apart from the card's own 6)
       # @return [String] the card's id
       # @raise [ArgumentError] no title, a bad level or action
-      def card(title:, body: "", actions: [], level: :info, id: nil, between_turns: false)
+      def card(title:, body: "", actions: [], level: :info, id: nil, between_turns: false, rows: nil)
         shown = { source: @bundle, title: title, body: body, actions: actions, level: level, id: id }
         shown[:between_turns] = true if between_turns
+        shown[:rows] = rows unless rows.nil?
         @host.card.call(**shown)
       end
 

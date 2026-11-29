@@ -1030,6 +1030,17 @@ ctx.card(id: id, title: "Build finished", body: "no warnings left")  # replaces 
   needs chi 0.183.0: set `requires_chi: ">= 0.183.0"` in the bundle by hand
   (`chi bundle check` can't see an action's keys); an older chi refuses the
   card with `ArgumentError`.
+- `rows:` (optional) is a list to pick from, up to 8 `{title:, sub:}` (one line each): the web draws each row with
+  its title, its sub line under it and its own buttons, the actions whose `row:` is its index (0-based), up to 3 a
+  row and apart from the card's 6; the terminal prints each row, its `→` lines indented under it. An action with
+  `primary: true` is drawn solid in the web (the others are ghost buttons). claude-peer's "Claude Code sessions
+  here" is one: a row per Claude, Show and Pair on each. A card with rows is never a notice.
+
+  ```ruby
+  ctx.card(title: "Claude Code sessions here", rows: [{ title: "coordinator", sub: "~/p/s · started 3 h ago" }],
+           actions: [{ label: "Show", command: "/claude show 1a2b3c4d", row: 0 },
+                     { label: "Pair", command: "/claude pair 1a2b3c4d", row: 0 }])
+  ```
 - `level:` is `:info` or `:warn` (the warning colour).
 - An `:info` card with no actions and a body of one short line (up to 160
   characters) is a notice: the web shows it as a one-line row,
@@ -1040,7 +1051,7 @@ ctx.card(id: id, title: "Build finished", body: "no warnings left")  # replaces 
   web updates the card in place; the terminal prints it again, marked
   `(updated)`. A card that waits for something (a model's answer) shows
   first, then is replaced.
-- A bad card (no title, a bad level or action) raises `ArgumentError`.
+- A bad card (no title, a bad level, action or row) raises `ArgumentError`.
 
 Where it shows:
 

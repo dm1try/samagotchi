@@ -64,6 +64,7 @@ module Samagotchi
         "chi.peer" => "0.188.0",
         "ctx.peers" => "0.188.0",
         "ctx.turn_interactive?" => "0.193.0"
+        # Unreleased (peer handshake, moved up with its version at the release: docs/releasing.md): "ctx.card(rows:)".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

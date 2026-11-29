@@ -250,3 +250,27 @@ test("isNoticeCard: a url action keeps a card a framed card, as a command one do
   assert.equal(isNoticeCard({ title: "Sign in", body: "short", actions: [{ label: "Open", url: "https://a.example/" }] }), false);
   assert.equal(isNoticeCard({ title: "Sign in", body: "short", actions: [{ label: "Open", url: "javascript:x" }] }), true);
 });
+
+test("cardTemplate: rows, each its title and sub line with its own buttons (row:), then the card's own; a primary one is solid", () => {
+  const rowsCard = {
+    title: "Claude Code sessions here", body: "", source: "claude-peer",
+    rows: [{ title: "coordinator", sub: "~/p/s · started 3 h ago" }, { title: "~/p/s", sub: "" }],
+    actions: [{ label: "Show", command: "/claude show 1a2b", row: 0 }, { label: "Pair", command: "/claude pair 1a2b", row: 0 },
+              { label: "Pair", command: "/claude pair 5e6f", row: 1, primary: true }, { label: "Cancel", command: "/claude unpair" }],
+  };
+  assert.equal(cardInnerHtml(rowsCard),
+    '<div class="card-head"><span class="card-title">Claude Code sessions here</span><span class="card-source">claude-peer</span></div>' +
+    '<div class="card-rows">' +
+    '<div class="card-row"><div class="card-row-txt"><div class="card-row-title">coordinator</div><div class="card-row-sub">~/p/s · started 3 h ago</div></div>' +
+    '<div class="card-row-acts"><button type="button" class="card-action ghost" data-command="/claude show 1a2b" title="/claude show 1a2b">Show</button>' +
+    '<button type="button" class="card-action ghost" data-command="/claude pair 1a2b" title="/claude pair 1a2b">Pair</button></div></div>' +
+    '<div class="card-row"><div class="card-row-txt"><div class="card-row-title">~/p/s</div></div>' +
+    '<div class="card-row-acts"><button type="button" class="card-action" data-command="/claude pair 5e6f" title="/claude pair 5e6f">Pair</button></div></div>' +
+    '</div>' +
+    '<div class="card-actions"><button type="button" class="card-action ghost" data-command="/claude unpair" title="/claude unpair">Cancel</button></div>' +
+    '<div class="card-error hidden"></div>');
+});
+
+test("isNoticeCard: a card with rows is never a notice", () => {
+  assert.equal(isNoticeCard({ title: "Claude", body: "x", rows: [{ title: "a" }], actions: [] }), false);
+});

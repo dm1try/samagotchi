@@ -345,7 +345,7 @@ module Samagotchi
       def anchor = @running_turn || @turn_log.last
 
       def add_card(event)
-        card = event.slice(:type, :id, :source, :title, :body, :level, :actions, :command)
+        card = event.slice(:type, :id, :source, :title, :body, :level, :actions, :rows, :command)
         index = @entries.index { |entry| entry[:type] == :card && entry[:id] == card[:id] }
         if index
           # Replaced where it was: the first one's place stays, and whose it is

@@ -141,6 +141,24 @@ RSpec.describe Samagotchi::TerminalUI::EventRenderer do
       expect(view.lines.last.split("\n")).to eq(["┌ Hello · sample-plugin", "│ → Open sign-in page", url, "└"])
     end
 
+    it "prints a card's rows, each with its actions under it, then the card's own" do
+      renderer.call(card.merge(body: "", rows: [{ title: "coordinator", sub: "~/p/s · 3 h ago" }, { title: "plan", sub: "" }],
+                               actions: [{ label: "Show", command: "/claude show 1a2b", row: 0 },
+                                         { label: "Pair", command: "/claude pair 1a2b", row: 0 },
+                                         { label: "Pair", command: "/claude pair 5e6f", row: 1 },
+                                         { label: "Cancel", command: "/claude unpair" }]))
+      expect(view.lines.last.split("\n")).to eq([
+        "┌ Hello · sample-plugin",
+        "│ coordinator · ~/p/s · 3 h ago",
+        "│   → /claude show 1a2b  Show",
+        "│   → /claude pair 1a2b  Pair",
+        "│ plan",
+        "│   → /claude pair 5e6f  Pair",
+        "│ → /claude unpair  Cancel",
+        "└"
+      ])
+    end
+
     it "prints a card shown again under its id, marked (updated)" do
       renderer.call(card)
       renderer.call(card.merge(title: "Hello 2", body: "", actions: []))

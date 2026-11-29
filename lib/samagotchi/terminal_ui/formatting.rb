@@ -373,7 +373,7 @@ module Samagotchi
       # source, the body as wrapped plain text (no terminal markdown), and
       # one `→ <command>` line per action, the label after it when it says
       # more. +updated+: a card shown again under its id.
-      # @param card [Hash] title:, source:, body:, level:, actions:
+      # @param card [Hash] title:, source:, body:, level:, actions:, rows:
       # @param width [Integer, nil] columns (#card_width by default)
       def card_block(card, updated: false, width: nil)
         width = [(width || card_width).to_i, 24].max
@@ -385,17 +385,26 @@ module Samagotchi
         head += paint(" · #{source}", 90) unless source.empty?
         lines = [head]
         wrap_plain(strip_markdown(card[:body].to_s), width - 2).each { |line| lines << (line.empty? ? rail : "#{rail} #{line}") }
-        Array(card[:actions]).each do |action|
-          next lines.concat(card_url_lines(action, rail)) if action[:url] && !action[:command]
-
-          command = action[:command].to_s
-          label = action[:label].to_s
-          line = "#{rail} #{paint("→ #{command}", 36)}"
-          line += paint("  #{label}", 90) unless label.empty? || label == command
-          lines << line
+        actions = Array(card[:actions])
+        Array(card[:rows]).each_with_index do |row, index|
+          lines << "#{rail} #{[row[:title], row[:sub]].map(&:to_s).reject(&:empty?).join(" · ")}"
+          actions.select { |action| action[:row] == index }.each { |action| lines.concat(card_action_lines(action, rail, "  ")) }
         end
+        actions.reject { |action| action[:row] }.each { |action| lines.concat(card_action_lines(action, rail)) }
         lines << paint("└", 90)
         lines.join("\n")
+      end
+
+      # One action's lines: `→ <command>`, the label after it when it says
+      # more (+indent+: a row's).
+      def card_action_lines(action, rail, indent = "")
+        return card_url_lines(action, rail) if action[:url] && !action[:command]
+
+        command = action[:command].to_s
+        label = action[:label].to_s
+        line = "#{rail} #{indent}#{paint("→ #{command}", 36)}"
+        line += paint("  #{label}", 90) unless label.empty? || label == command
+        [line]
       end
 
       # A url action: "→ <label>" on the rail, then the address on its own
