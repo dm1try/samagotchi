@@ -8,16 +8,38 @@ peer chip. How it is built: [internals/peers.md](internals/peers.md).
 
 ## Pairing
 
-The peer pairs from its side, with its `chi-peer` skill (`/claude install-skill` or `/codex install-skill`
-installs it). Its pair script runs one command:
+There are two ways in, and neither needs a session id copied by hand:
+
+- **In chi: `/claude pair`.** With exactly one Claude Code session open in this project it pairs at once. With
+  none, the session waits 10 minutes: the next Claude you start in the project pairs on its own, and its start
+  context says `paired with chi 3f2a9c1e (<title>)`. With several, the session waits and a card lists them, a row
+  each (its kitty window's title, folder and age) with **Show** (brings that window to the front) and **Pair**.
+  `/claude` alone shows the same list, or that none is open, or the wait. `/claude unpair` (or the chip's Unpair,
+  or the waiting chip's Cancel) ends the pairing or the wait. When a wait runs out, one line says so: "No Claude
+  Code session came in 10 min; /claude pair to wait again." `/codex pair` only waits: Codex doesn't list itself.
+- **In the peer: "pair with chi".** Its `chi-peer` skill (`/claude install-skill` or `/codex install-skill`
+  installs it) runs its pair script with no id, `chi peer pair claude --here …`: it pairs with the session that
+  waits in this project, else the one chi session of this project that runs now, else it lists them and the peer
+  asks you which. With an id it pairs that session:
 
 ```sh
-chi peer pair claude <session id> --address <where chi sends> --from "<who paired>"
+chi peer pair claude <session id> --address <where chi sends> --from "<who paired>" [--peer-session <its id>]
 ```
 
 - `--address` is where chi's sends go: Claude Code's inbox socket, Codex's thread id. A pairing without one
   answers only: the peer can say, chi can't send to it (a peer on another machine with no forwarded socket).
-- Pairing again only replaces the address (a Claude Code restart gives it a new socket).
+- Pairing again only replaces the address. `--peer-session` names the peer's own session (Claude's pair script
+  passes `CLAUDE_CODE_SESSION_ID`): it is how a restart finds its pairing.
+
+**Claude's start hook.** A Claude Code session lists itself here only with claude-peer's start hook: the
+`/claude install-skill` card's **Add the start hook** shows the exact line and merges it into Claude Code's
+settings.json, on your tap only. It runs `chi peer announce claude` when an interactive Claude starts (never a
+headless `claude -p`; subagents start no session). With it a Claude restart (`claude --resume`) keeps its pairing
+(its start context says `chi <id8>: pairing refreshed`), and a `/clear` keeps it too. Without it, `/claude pair`
+finds no Claude, and the peer pairs again with "pair with chi" after a restart.
+
+Who is here is a folder any local process can write (it sits in the mailbox root): a row shows nothing a forger
+can't set, and your Pair is what trusts it, as the pair and say commands are unauthenticated already.
 - `chi peer unpair claude <id>` ends the pairing. Its messages stay, and chi still reads those it hasn't. The
   peer chip's **Unpair** does the same.
 - `chi peer pair` refuses a session whose live worker is older than the mailbox ("restart the session"). Pairing a

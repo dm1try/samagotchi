@@ -8,7 +8,23 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Pairing chi with Claude Code without copying an id: `/claude pair` pairs the one Claude Code session open in the
+  project, else waits 10 minutes (the next Claude you start pairs on its own) and lists them, each with Show (its
+  kitty window to the front) and Pair; in Claude, "pair with chi" with no id pairs the session that waits, else
+  the project's one live session. The waiting chip counts down and has Cancel; a wait that runs out says so in one
+  line. With claude-peer's start hook (the skill card's **Add the start hook**, merged into Claude Code's
+  settings.json on your tap) a `claude --resume` or `/clear` keeps the pairing. `/codex pair` waits for "pair with
+  chi" in Codex. New: `chi peer announce`, `chi peer pair --here`, `--peer-session`. Update with `chi update`
+  (claude-peer, codex-peer).
+- Plugins: `ctx.card(rows:)` (a list to pick from, each row with its own buttons), `ctx.peers.pair`, `here`,
+  `wait`, `claim`, `ctx.panes`, `ctx.user_typed?` and the `:peer_wait_ended` event.
+
 ### Changed
+
+- `kitty.listen_on` and `kitty.binary` are read live by the worker too (claude-peer's Show), besides the desktop
+  helper's copy.
 
 - A stopped session's refusals say how to start it again: an agent's `chi sessions restart` and `chi send` on a stopped
   session end "ask your user to start it: `chi --resume ID`, or a message from a terminal or the web", and a peer's

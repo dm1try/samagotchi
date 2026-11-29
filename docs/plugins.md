@@ -1658,12 +1658,27 @@ ctx.peers.left_behind("claude")  # the previous link's pairing, in a continue's 
 ctx.peers.message("claude", 12)  # => #<data PeerMessage serial=12, text="…", summary="…", wake=true, re="s-ab12cd", at="…"> or nil
 ctx.peers.message("claude", 3, box: "1a2b3c4d") # box: the note's box, or the continued session's id8 (its mailbox)
 ctx.peers.last_message("claude") # the newest message still in the mailbox, or nil
+ctx.peers.here("claude")         # the live Claude Code sessions of this project that announced themselves (PeerHere)
+ctx.peers.pair("claude", address: "/tmp/…sock", from: "…", peer_session: "…") # => PeerPaired (status :paired, or a refusal)
+ctx.peers.unpair("claude")       # => PeerUnpaired (unpaired:, waited:): ends the pairing and the wait
+ctx.peers.wait("claude")         # this session waits 10 min for one; .waiting(name): the wait (stale? until_at)
+ctx.peers.claim("claude")        # takes the wait before pairing against it (nil: none to take); .release(claim)
+ctx.panes.find(pid: 1234)        # the kitty window a pid runs in (title, cwd), or nil
+ctx.panes.show(pane)             # brings it to the front: only when ctx.user_typed? (else raises)
+ctx.user_typed?                  # this command was typed or tapped by a person at a UI (never chi send or a tool)
 ```
 
 What a peer bundle reads of its peer's side of the session (the mailbox,
 [peers.md](peers.md)): the pairing (`address` nil: the peer answers only) and
-the peer's messages. Read only: the peer pairs and says through `chi peer`,
-and the worker takes the messages. A continue copies the pairing to the new
+the peer's messages. The peer says through `chi peer`, and the worker takes
+the messages; a pairing from chi's side goes through `pair` (the same writer
+as `chi peer pair`, its refusals), against the peers that announced
+themselves here (`here`, [internals/peers.md](internals/peers.md#who-is-here-peerpresence))
+and the session's wait (`wait`, `claim`). `ctx.panes` is read-only
+([internals/panes.md](internals/panes.md)); its `show` moves the user's
+screen, so it runs only under `ctx.user_typed?`, which is also what gates a
+write to another agent's settings. A wait that runs out fires
+`:peer_wait_ended` between turns ([hooks.md](hooks.md#hook-events)). A continue copies the pairing to the new
 link, so its `link` is the previous link's pairing as it was; `left_behind`
 is the one the previous link keeps (the copy's source; an older chi left the
 new link unpaired). Needs the next chi.
