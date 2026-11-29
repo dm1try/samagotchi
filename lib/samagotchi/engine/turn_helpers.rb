@@ -64,7 +64,7 @@ module Samagotchi
       # SessionMetrics keys its per-model segments on it. nil when it can't be
       # named (the turn's record then has none).
       def generation_model_ref(model)
-        model.ref
+        model.turn_ref
       rescue StandardError => e
         Log.warn(:turn, "model_ref_failed", error: e.class.name, msg: e.message.to_s[0, 200])
         nil

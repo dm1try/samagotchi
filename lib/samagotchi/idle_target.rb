@@ -96,9 +96,9 @@ module Samagotchi
           raise self::Unresolved.new(:model_host_mismatch, model: model, host_ref: host_ref, named: named)
         end
 
-        model = parsed.id if parsed
+        model = host_registry.sent_model_id(model) if parsed
       elsif parsed && !parsed.host_name
-        model = parsed.id
+        model = host_registry.sent_model_id(model)
       end
       raise self::Unresolved.new(:incomplete, model: model, host_ref: host_ref) if blank(base_url).nil? || blank(model).nil?
 

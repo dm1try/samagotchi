@@ -173,13 +173,14 @@ module Samagotchi
 
     # See Engine#served_model. A report for another name (before a /model switch)
     # doesn't count. Without a model (EffectiveModel), no probe. A remote
-    # chat host has no /props: nil until a turn. The name asked is never
-    # resolved (HostRegistry#bare_name), so it holds on a broken resolve.
+    # chat host has no /props: nil until a turn. The name asked is the id
+    # sent: the model's own (EffectiveModel#bare) when given, else never
+    # resolved (HostRegistry#sent_model_id), so it holds on a broken resolve.
     # Only bare_model_name and the snapshot lookup are left to fail here:
     # the probe's failure is EffectiveModel#served_from_props's.
     def served_model_for(snapshot, model: nil)
       Degrade.call(:model, "served_model_unreadable", fallback: [nil, nil]) do
-        asked = bare_model_name(model ? model.name : effective_model_name)
+        asked = model ? model.bare : bare_model_name(effective_model_name)
         return [snapshot[:served_model], asked] if snapshot[:served_model] && snapshot[:served_model_for] == asked
         return [nil, nil] unless model
 

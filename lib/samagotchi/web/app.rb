@@ -1286,7 +1286,7 @@ module Samagotchi
           return {} unless served.is_a?(String) && !served.empty? && !model.empty?
 
           registry = host_registry
-          asked = registry.bare_name(model)
+          asked = registry.sent_model_id(model)
           return {} unless persisted["served_model_for"] == asked
 
           { served_model: served, served_model_for: asked, served_expected_by: saved_served_expected_by(registry, model, served) }

@@ -1237,9 +1237,9 @@ module Samagotchi
       # could change what a resolve gives (the hooks ran before).
       model = effective_model
       sync_kernel_client!(model)
-      # Route model name as bare (without host prefix) to the server;
-      # host selection already done via active client.
-      bare_for_backend = bare_model_name(model.name)
+      # The id the host is sent (HostRegistry#sent_model_id's, from this
+      # resolve); host selection already done via active client.
+      bare_for_backend = model.bare
       # The turn's settings, set once here into its context (with the model
       # key and name the gate and memory_read use: frozen now, after the
       # hooks that may switch the model), which goes down the backend's

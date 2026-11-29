@@ -356,10 +356,27 @@ module Samagotchi
       "#{ref.alias_name} is an alias: #{target.bare_model} on host #{target.entry.name}"
     end
 
-    # The model id sent for +full_ref+: its alias applied, a known host
-    # prefix stripped ("box:gemma" → "gemma").
-    def bare_name(full_ref)
-      model_ref(full_ref).id
+    # The model id a host is sent for +raw+ (and what readers that name the
+    # model compare or key by: the wire, the guardrails' models: rules, the
+    # memory overlay key, the served-model mismatch, a side target): its
+    # alias applied, a known host prefix stripped ("box:gemma" → "gemma").
+    # The one source of that id, read from the parsed ref only: no resolve,
+    # no model index or saved list, never a request, so it answers when a
+    # resolve breaks. Equal to resolve(raw).bare_model.
+    # @param raw [String] a model name, alias or host:model ref
+    # @return [String]
+    def sent_model_id(raw)
+      model_ref(raw).id
+    end
+    alias bare_name sent_model_id
+
+    # The ref a turn's generations are counted under (SessionMetrics'
+    # per-model segments, the switch check) for +raw+: today the stored ref
+    # (ModelRef#ref). Like #sent_model_id, never resolving. See
+    # EffectiveModel#turn_ref, its value on a resolved model.
+    # @return [String]
+    def turn_ref(raw)
+      model_ref(raw).ref
     end
 
     # +raw+ parsed against these hosts and config.yml's aliases.
