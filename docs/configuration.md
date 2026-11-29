@@ -239,7 +239,9 @@ A few environment variables are not settings (no config.yml key, no flag):
 A model's settings come in layers, and the first one set wins. Every surface reads them the same way: a turn,
 `/model` and `/stats`, `chi self`, the web's chips and the start page's ⚙ panel, and a session list's ctx %. A
 `models:` entry is looked up under each name the model goes by, the most specific first: the name as typed (an
-alias), the alias's target (`host:id`), the part after a host prefix, then the id the host is asked for.
+alias), the alias's target (`host:id`), the part after a host prefix, then the id the host is asked for. A `served` model
+(`main:served`, below) is looked up under the id its host serves now: key per-family settings by that id, not by
+`served` or an alias of it (an alias's entry would apply to every model the host loads).
 
 | Setting | Order, first set wins |
 |---|---|
@@ -1039,6 +1041,45 @@ The check applies wherever the model comes in: `--model`, `default.model`, an
 alias, `/model`, `chi send --new --model`, the web's new-session model and a
 delegate's model. Any other unknown prefix (`nosuch:x`) is sent to the default
 host as the model id.
+
+### The model a host serves now (`served`)
+
+A local server that serves one model at a time (Splash, a single-model llama-server or vLLM) can be named by
+what it serves now instead of by an id: `host:served` (`main:served`; a bare `served` is the default host's). Then
+a model swap on the server needs no config edit, and the sessions (and their schedules) follow it.
+
+```yaml
+default:
+  model: main:served
+model_aliases:
+  splash: main:served
+```
+
+- **What it resolves to:** the one id the host's own `/v1/models` lists now. The declared ids
+  (`hosts.<name>.models`, below) never count. A host that lists none or several (OpenRouter, a gateway,
+  api.anthropic.com) refuses it: the turn fails with `host main lists 3 models (a, b, c); served needs exactly one:
+  pick one with /model`.
+- **Saved as written:** a session saves `main:served`, never the id, so a resumed, continued, forked or scheduled
+  session resolves again. Each turn records the model it ran on (`/stats` has a segment per id).
+- **Checked at each turn's start:** one short `GET /v1/models` before the turn's prompt is built (a few ms on a
+  local host; never on a page or Bridge read, which show the id last listed). A change works like a `/model` nobody
+  typed: the prompt is rebuilt, the overlays, notes and profile follow, and the turn shows `host main now serves Y
+  (was X)`. A `--profile` given at start stays.
+- **A swap mid-turn:** the host refuses the next request, and the turn fails with `host main no longer serves X (it
+  serves Y now): send again to continue on Y`. The next turn follows.
+- **A host that is down** keeps the id last known (the turn then fails as before, `can't reach host main …`).
+- **Settings key by the id it runs** (sampling, thinking, window, profile, prices, model notes, overlays,
+  `guardrails.small_models`), as if you had typed that id.
+- **The system prompt** names both: "this session runs on main:q8 (main:served: whatever host main serves; …)".
+- **Thinking replay on `api: anthropic`** (the `splash-msg` host above, where `reasoning_history` defaults to `all`):
+  a served change replays the earlier turns' thinking to the new model as `/model` does.
+- **The word is reserved:** an alias named `served` is ignored with a warning at start.
+- **Sessions pinned to an explicit id don't follow**; `/model main:served` moves one.
+
+Upgrade every chi that reads this config.yml before writing `served` into it: an older chi sends `served` as the
+model id, and its turns fail.
+
+This is not the `served:` key of a declared model (next section), which lists the ids a gateway may answer with.
 
 ### Models a host serves but doesn't list
 
@@ -2282,7 +2323,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 
 | Setting | Default | CLI | What it does |
 |---|---|---|---|
-| `default.model` | (required) | `--model` | The model a new session starts with; `host:model` pins a host. |
+| `default.model` | (required) | `--model` | The model a new session starts with; `host:model` pins a host; `host:served` is whatever that host serves now (The model a host serves now). |
 | `default.input` | none | | Text pre-filled at the first prompt (a trailing space is kept); `--no-default-input` skips it. See [CLI](cli.md). |
 | `default.max_tokens` | server's | yes | Most tokens one generation may produce (`n_predict` on a native llama.cpp host; OpenRouter: 32768 when unset). |
 | `model.profile` | none | `--profile` | Prompt profile for every model (`qwen36`, `gemma4`); env and CLI only. See "Prompt profile". |
