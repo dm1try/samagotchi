@@ -297,6 +297,22 @@ module Samagotchi
         refs.empty? ? pending.except(key) : pending.merge(key => refs)
       end
 
+      # The id a served session (main:served) last ran on, for a session no
+      # worker runs: its last turn record's model_ref ("main:<id>",
+      # analytics.json) when that names the served ref's host; nil otherwise.
+      def saved_model_served(session, persisted)
+        Degrade.call(:web, "model_served_unreadable") do
+          registry = host_registry
+          model = session.model_name.to_s
+          next nil if !persisted.is_a?(Hash) || model.empty? || !registry.served?(model)
+
+          ref = Array(persisted["turn_records"]).reverse_each.map { |r| r.is_a?(Hash) ? r["model_ref"].to_s : "" }.find { |r| !r.empty? }
+          prefix = "#{registry.served_entry(model).name}:"
+          id = ref&.start_with?(prefix) ? ref.delete_prefix(prefix) : nil
+          id unless id.nil? || id.empty? || ServedRef.word?(id)
+        end
+      end
+
       # The session file's prompt parts as the wire has them ([] for a file
       # without the field).
       def saved_prompt_parts(session) = Array(session.prompt_parts).map(&:to_h)
@@ -312,6 +328,8 @@ module Samagotchi
         if snapshot
           session_json = session_json.merge(served_model: snapshot["served_model"], served_model_for: snapshot["served_model_for"],
                                             served_expected_by: snapshot["served_expected_by"])
+          # A served model's id now; an older worker's snapshot has none.
+          session_json = session_json.merge(model_served: snapshot["model_served"]) if snapshot["model_served"]
           # The model notes its prompt carries now (a /model there changes them).
           session_json = session_json.merge(prompt_notes: snapshot["prompt_notes"]) if snapshot["prompt_notes"].is_a?(Array)
           # And the sizes of its parts (the head view's "From the start"); an
@@ -325,6 +343,8 @@ module Samagotchi
           session_json = session_json.merge(context_status: snapshot["context_status"]) if snapshot.key?("context_status")
         else
           session_json = session_json.merge(saved_served_model(session, persisted), prompt_parts: saved_prompt_parts(session))
+          served_id = saved_model_served(session, persisted)
+          session_json = session_json.merge(model_served: served_id) if served_id
         end
         # The per-session settings' chips (the info bar's ⚙ chip: llm ctx, think
         # and reasoning; the tools chip): the worker's, else worked out here from the

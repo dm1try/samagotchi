@@ -213,9 +213,14 @@ $ chi models
 gemma-4                          # the default (default.model), first
 splash:incoai/Qwen3.8-27B-Splash # another host's id: host:id
 openrouter:qwen/qwen3.8-27b
+main:served → Qwen3.8-27B-Splash # a host listing one model: what it serves now
 small -> box:gemma-small         # an alias and the ref it resolves to
 $ chi models qwen                # only the names containing "qwen" (any case)
 ```
+
+- A host whose own `/v1/models` lists exactly one id also offers `host:served` (printed `host:served → <id>`, its
+  host's first name), which follows whatever that host serves; `--model main:served` takes it (see
+  [configuration](configuration.md#the-model-a-host-serves-now-served)). A host listing several or none offers none.
 
 - A host's ids declared under `hosts.<name>.models` (see
   [configuration](configuration.md#models-a-host-serves-but-doesnt-list)) come first under that host, listed or not,
@@ -226,7 +231,8 @@ $ chi models qwen                # only the names containing "qwen" (any case)
 - Each run lists anew (no cache); `--timeout S` caps the wait for the hosts (default 4 s). A host that fails or doesn't
   answer in time is noted on stderr (`chi models: box: no answer in 4 s`).
 - `--format json` prints one object: `default` (and `default_typed` when it was set as an alias), `default_host`,
-  `models` (`name`, `host`, `id`, and `configured: true` on an id declared under `hosts.<name>.models`,
+  `models` (`name`, `host`, `id`, `served: true` on a `host:served` row (its `id` the one the host lists),
+  `configured: true` on an id declared under `hosts.<name>.models`,
   `unavailable: true` too when that host failed to list its models), `aliases` (`name`, `ref`, `host`) and `warnings`. The desktop helper's model
   chooser reads it.
 - Exit 0 when any host listed its models, 1 when none did (the default and declared names still print), 2 on a
@@ -2030,6 +2036,7 @@ In interactive assist mode, you can switch the request model without restarting:
 - `/model --default <name>`: set session model and persist as new default (`default.model`) in `config.yml` for future sessions (supports `host:model` full ref). It writes only the file: an exported `SAMAGOTCHI_DEFAULT_MODEL` (or `--model`) still wins over it.
 - `/model <name> --alias <alias>`: create alias for current effective model (alias value may be bare or `host:model`).
 - `/model`: show the effective model (and default when diverged: `runtime model: <effective> (default: <default>, profile=<name>, <source>)`, e.g. `profile=qwen36, server (chat_template)`). When the session's prompt carries model notes the line ends with `; notes: model_notes_deepseek (system, 612 chars)`; a switch's `runtime model set to …` names the new model's ([Memory](memory.md#model-notes)).
+- `/model main:served`: follow whatever host `main` serves now (configuration.md, "The model a host serves now"); a bare `/model` then shows `runtime model: main:served → <id>`, the id it runs on now.
 - `/model clear` (or `default`/`none`/`off`): clear the session override, reverting to the configured default.
 - Once the session has a model reply, a switch to another model asks first from a web tab or a TUI (the new model
   has no cache of the conversation): the reply names the line with `--yes` that applies it, flags and all
@@ -2038,7 +2045,7 @@ In interactive assist mode, you can switch the request model without restarting:
 - `/guardrails`: the guardrail rules (by source), what failed to load, your stored approvals, and System 1's
   recent auto-allows; `/guardrails revoke N` removes approval N and `/guardrails wrong [N]` flags an auto-allow
   this session should have been asked about (see [Guardrails](guardrails.md)).
-- `/models`: list model ids aggregated across all `hosts:` (an alias shows next to its id: a bare alias on every host listing the id, a `host:model` one only under its host; grouped `host (host:port):` with per-host `unreachable` warnings, e.g. an unset `api_key_env`; lists cached 60s, 10 minutes for a remote host; lazy — no startup prefill). Ids the host declares under `hosts.<name>.models` come first, as `rr/x (config)`, and don't count toward the cap; an unreachable host keeps them, under its warning, as `rr/x (config, host down)`. At most 20 ids per host, then `… and N more`; `/models <text>` lists every id containing `<text>` (any case), e.g. `/models qwen` on OpenRouter.
+- `/models`: list model ids aggregated across all `hosts:` (an alias shows next to its id: a bare alias on every host listing the id, a `host:model` one only under its host; grouped `host (host:port):` with per-host `unreachable` warnings, e.g. an unset `api_key_env`; lists cached 60s, 10 minutes for a remote host; lazy — no startup prefill). Ids the host declares under `hosts.<name>.models` come first, as `rr/x (config)`, and don't count toward the cap; an unreachable host keeps them, under its warning, as `rr/x (config, host down)`. At most 20 ids per host, then `… and N more`; `/models <text>` lists every id containing `<text>` (any case), e.g. `/models qwen` on OpenRouter. A host whose own listing names exactly one id starts with `served → <id>` (with its aliases, e.g. `(alias: splash)` for `splash: main:served`), the name `host:served` takes; an alias of `host:served` is never listed as an orphan.
 
 Notes:
 

@@ -21,6 +21,14 @@ module Samagotchi
     # Whether +name+ is the word itself.
     def word?(name) = name.to_s.strip.casecmp?(WORD)
 
+    # Whether +ref+, a stored ref (ModelRef#ref: its alias applied, "host:id"
+    # when it names a host), is a served one: `served` or `<host>:served`.
+    # No hosts needed: what the UIs ask of a session's model_name.
+    def stored?(ref)
+      text = ref.to_s.strip
+      word?(text) || text.match?(/\A[^:]+:#{WORD}\z/i)
+    end
+
     # Whether +name+ is written as a served ref (`served`, `main:served`)
     # before any alias: what HostRegistry#lookup_names leaves out (an alias
     # of main:served stays: a models: entry keyed by it applies).

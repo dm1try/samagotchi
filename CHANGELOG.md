@@ -53,6 +53,11 @@ and commands may change between minor versions. How releases are made:
   take `served` too, and the session's own served model is followed between turns: each asks the model the host
   lists now. A recap or `ctx.ask_model` the host refuses as not served is asked once more with the new one; a
   broadcast lists the host just before it asks. A `recap.model: main:served` is no longer resolved once at start.
+- chi web's model picker, `chi models` and `/models` offer `host:served` for a host serving one model, as that
+  host's first row (`served`, now `<id>`; `chi models --format json` marks it `served: true`), and a served session
+  shows the id it runs on: `served · <id>` in the info bar, `model=main:served·<id>` in the status row,
+  `main:served → <id>` in `/model` and `chi self`, a `model:` line in `/stats`. A worker from before this release
+  shows `main:served` as it is until it restarts.
 
 ### Changed
 

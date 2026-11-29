@@ -202,4 +202,13 @@ RSpec.describe Samagotchi::ServedLookup do
 
     expect(lookup.cached(entry)).to be_nil
   end
+
+  it "counts a listing's ids stripped, once each, no blanks: one is the id a served row runs on" do
+    infos = [" q8 ", "q8", "", "q4"].map { |id| Samagotchi::LLM::ModelInfo.new(id: id, context_window: nil, supports_tools: nil, raw: {}) }
+
+    expect(described_class.ids_of(infos)).to eq(%w[q8 q4])
+    expect(described_class.one_id(infos.first(3))).to eq("q8")
+    expect(described_class.one_id(infos)).to be_nil
+    expect(described_class.one_id([])).to be_nil
+  end
 end

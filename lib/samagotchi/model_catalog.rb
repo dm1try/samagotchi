@@ -10,13 +10,16 @@ module Samagotchi
     # host: the host that listed (or declares) the id; ref: the name
     # `--model` takes for it (see .spell); configured: declared under
     # hosts.<name>.models (HostModel.rows); unavailable: a declared id of a
-    # host that failed to list its models (still pickable).
-    Row = Data.define(:host, :id, :ref, :configured, :unavailable) do
-      def initialize(host:, id:, ref:, configured: false, unavailable: false) = super
+    # host that failed to list its models (still pickable); served: the
+    # host's `served` row (ref "host:served", id the one id it lists now).
+    Row = Data.define(:host, :id, :ref, :configured, :unavailable, :served) do
+      def initialize(host:, id:, ref:, configured: false, unavailable: false, served: false) = super
     end
     # rows: the default host's first, then the others by name, each host's
-    # declared ids first (HostModel.rows; a host that failed keeps only
-    # those); warnings: "host: error" per host that failed.
+    # served row first (a host whose own listing names exactly one id:
+    # ServedLookup.one_id, never its declared ids), then its declared ids
+    # (HostModel.rows; a host that failed keeps only those); warnings:
+    # "host: error" per host that failed.
     Listing = Data.define(:rows, :warnings)
 
     module_function
@@ -32,6 +35,7 @@ module Samagotchi
       results.keys.sort_by { |name| [name == default_host ? 0 : 1, name] }.each do |host|
         error = results[host].error
         warnings << "#{host}: #{error}" if error
+        rows << served_row(host, results[host]) if served_id(results[host])
         host_rows.fetch(host, []).each do |row|
           id = row.id
           next if id.strip.empty? || (!row.configured && id.end_with?(":batch"))
@@ -41,6 +45,16 @@ module Samagotchi
         end
       end
       Listing.new(rows: rows, warnings: warnings)
+    end
+
+    # The one id +data+ (a HostListing) lists, nil when it failed or lists
+    # none or several: a `served` ref on that host would run on it.
+    def served_id(data) = data.error ? nil : ServedLookup.one_id(data.models)
+
+    # +host+'s served row: "host:served" (any host, the default too: one
+    # spelling everywhere), running on the id it lists now.
+    def served_row(host, data)
+      Row.new(host: host, id: served_id(data), ref: "#{host}:#{ServedRef::WORD}", served: true)
     end
 
     # A listed id as a ref that routes back to its host: bare on the
@@ -65,6 +79,7 @@ module Samagotchi
         hash = { name: row.ref, host: row.host, id: row.id }
         hash[:configured] = true if row.configured
         hash[:unavailable] = true if row.unavailable
+        hash[:served] = true if row.served
         shadow = shadowed_by(row, registry)
         shadow ? hash.merge(shadowed_by: shadow) : hash
       end
@@ -73,8 +88,11 @@ module Samagotchi
         aliases: aliases(registry), warnings: listing.warnings }
     end
 
-    # The alias (or the ref) that takes +row+'s name elsewhere, or nil.
+    # The alias (or the ref) that takes +row+'s name elsewhere, or nil
+    # (never for a served row: `served` is reserved, no alias takes it).
     def shadowed_by(row, registry)
+      return nil if row.served
+
       target = registry.resolve(row.ref)
       return nil if target.entry.name == row.host && target.bare_model == row.id
 
@@ -85,9 +103,51 @@ module Samagotchi
       return [nil, nil] if name.to_s.strip.empty?
 
       ref = registry.model_ref(name)
-      target = registry.resolve(name)
-      row = rows.find { |r| r.host == target.entry.name && r.id.casecmp?(target.bare_model) }
+      row = served_default_row(name, rows, registry)
+      unless ServedRef.served?(ref)
+        target = registry.resolve(name)
+        row = rows.find { |r| !r.served && r.host == target.entry.name && r.id.casecmp?(target.bare_model) }
+      end
       [row ? row.ref : ref.ref, ref.alias_name ? name.to_s.strip : nil]
+    end
+
+    # The served row a served default (`served`, `main:served`, an alias of
+    # one) names: its host's, nil when it has none or +name+ isn't served.
+    def served_default_row(name, rows, registry)
+      return nil unless registry.served?(name)
+
+      host = registry.served_entry(name).name
+      rows.find { |r| r.served && r.host == host }
+    end
+
+    # GET /api/models' models and default (chi web's picker): the web's own
+    # spelling, kept as it was (bare on the default host, "host:id"
+    # elsewhere), a served row as "host:served" with served: true and its id.
+    # The default the payload names: a served default is its row's name;
+    # one no row matches is unshifted ({name:, host: nil, id: name}).
+    # @param listing [Listing, nil] nil: the hosts are still listing
+    # @return [Array(Array<Hash>, String, nil)] the models and the default
+    def web_models(listing, registry:, default:)
+      default_host = registry.default_entry&.name
+      models = Array(listing&.rows).map do |row|
+        model = { name: web_name(row, default_host), host: row.host, id: row.id }
+        model[:configured] = true if row.configured
+        model[:unavailable] = true if row.unavailable
+        model[:served] = true if row.served
+        model
+      end
+      served = default && listing ? served_default_row(default, listing.rows, registry) : nil
+      default = served.ref if served
+      models.unshift({ name: default, host: nil, id: default }) if default && models.none? { |m| m[:name].casecmp?(default) }
+      [models, default]
+    end
+
+    # A row's name on chi web: a served row's ref, a default-host id bare,
+    # another host's "host:id".
+    def web_name(row, default_host)
+      return row.ref if row.served
+
+      row.host == default_host ? row.id : "#{row.host}:#{row.id}"
     end
 
     # config.yml's aliases, each under the host its target goes to: the

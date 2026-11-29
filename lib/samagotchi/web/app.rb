@@ -1160,33 +1160,21 @@ module Samagotchi
 
       def handle_models(_req)
         default = Degrade.call(:web, "default_model_unresolved") { ModelProfile.required_model_name }
-        models = []
         warnings = []
         begin
           registry = host_registry
           results = await_model_lists(registry)
-          if results.nil?
-            warnings << "the hosts are still listing their models"
-          else
-            default_host = registry.default_entry&.name
-            listing = ModelCatalog.listing(results, registry: registry)
-            warnings.concat(listing.warnings)
-            # the web's own spelling, kept as it was: bare on the default host
-            listing.rows.each do |row|
-              model = { name: row.host == default_host ? row.id : "#{row.host}:#{row.id}", host: row.host, id: row.id }
-              model[:configured] = true if row.configured
-              model[:unavailable] = true if row.unavailable
-              models << model
-            end
-          end
+          warnings << "the hosts are still listing their models" if results.nil?
+          listing = results && ModelCatalog.listing(results, registry: registry)
+          warnings.concat(listing.warnings) if listing
+          # The web's spelling, the served rows, the default (ModelCatalog.web_models).
+          models, default = ModelCatalog.web_models(listing, registry: registry, default: default)
         rescue StandardError => e
           warnings << e.message
         end
-        if default && models.none? { |m| m[:name].casecmp?(default) }
-          models.unshift({ name: default, host: nil, id: default })
-        end
+        models ||= default ? [{ name: default, host: nil, id: default }] : []
         add_sampling(models, registry)
-        payload = { default: default, models: models }
+        payload = { default: default, models: models, default_host: registry&.default_entry&.name }
         payload[:warning] = warnings.join("; ") unless warnings.empty?
         toolkits = toolkits_listing(registry)
         payload[:toolkits] = toolkits if toolkits

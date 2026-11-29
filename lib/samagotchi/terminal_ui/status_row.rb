@@ -19,6 +19,8 @@ module Samagotchi
       #                         the first message's preview), or nil
       #   model, default_model  the model in use, and the config's default
       #                         (named beside another model)
+      #   model_served          the id a served model (main:served) runs on
+      #                         now, or nil (shown as main:served·<id>)
       #   served                [served, asked, expected]: what the server said it
       #                         served for the name asked (ServedModel), and
       #                         the host whose served: expects it (or nil)
@@ -32,7 +34,7 @@ module Samagotchi
       #                         records them as used)
       #   muted                 its --mute list
       #   running               a turn runs: the row trails STEER_HINT
-      FIELDS = %i[title model default_model served parent_id children participants context used_memories preloaded muted
+      FIELDS = %i[title model default_model model_served served parent_id children participants context used_memories preloaded muted
                   running].freeze
 
       # The tail while a turn runs: where a typed line goes (the next step)
@@ -73,7 +75,8 @@ module Samagotchi
       #   another model
       def take_state(state, default_model: nil)
         fields = { served: state[:served_model] ? [state[:served_model], state[:served_model_for], state[:served_expected_by]] : nil }
-        fields.merge!(model: state[:model_name], default_model: default_model) if state[:model_name]
+        # model_served: an older worker's state has none (the plain ref shows).
+        fields.merge!(model: state[:model_name], default_model: default_model, model_served: state[:model_served]) if state[:model_name]
         STATE_LISTS.each { |field, key| fields[field] = Array(state[key]) if state.key?(key) }
         fields[:parent_id] = state[:parent_id] if state.key?(:parent_id)
         fields[:title] = state[:title] if state.key?(:title)
@@ -98,9 +101,22 @@ module Samagotchi
         when :used_memories_updated then update(used_memories: Array(event[:used_memory_names]))
         when :generation_completed
           update(served: [event[:served_model], event[:requested_model], event[:served_expected_by]]) if event[:served_model]
+          # A served model's generation was asked for the id it runs on now.
+          update(model_served: event[:requested_model]) if event[:requested_model] && served_model?
         when :turn_started then update(running: true)
         when *TURN_END_EVENTS then update(running: false)
         end
+      end
+
+      # Whether the row's model is a served one: a served ref (main:served),
+      # or one the worker named an id for (an alias of main:served, whose
+      # command_ran model_name is the alias typed). Required here, not at
+      # load: the testing kit loads this file (sandbox_spec's count).
+      def served_model?
+        return true if @values[:model_served]
+
+        require_relative "../served_ref"
+        ServedRef.stored?(@values[:model])
       end
 
       # Whether the row is drawn at all (status.line): a UI computes what
@@ -127,7 +143,8 @@ module Samagotchi
         model_text = ""
         if model
           model_text = status_model_text(model, @values[:default_model], served: served, served_for: served_for,
-                                                                         expected: expected.is_a?(String))
+                                                                         expected: expected.is_a?(String),
+                                                                         model_served: @values[:model_served])
         end
         segments = [title_text(@values[:title], width),
                     model_text,

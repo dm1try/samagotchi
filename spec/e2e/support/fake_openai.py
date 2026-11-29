@@ -18,7 +18,8 @@
 # "branches" pick another iteration list by the first user message (a delegated child's task; see _script), or with
 # "when_last" by the last one (a queued turn's prompt).
 # /v1/models lists "fake-script" (or serves <dir>/models.json when there is one, e.g. with
-# "architecture": {"input_modalities": ["text"]} for a text-only model);
+# "architecture": {"input_modalities": ["text"]} for a text-only model; a scripted stream then names its one id as the
+# model it served);
 # no upstream needed. With <dir>/served (a model id), a chat request for any other model answers Splash's 404
 # {"error":{"code":"model_not_found",…}} (a host that serves one model: the `served` model value's smoke).
 # 503_then_script: one 503 with Retry-After: 3 (a provider retry the UIs show), then flips to script.
@@ -147,7 +148,14 @@ class H(http.server.BaseHTTPRequestHandler):
         def w(obj):
             c = ("data: " + json.dumps(obj) + "\n\n").encode()
             self.wfile.write(b"%x\r\n%s\r\n" % (len(c), c)); self.wfile.flush()
-        ch = lambda d, f=None: {"id": "x", "object": "chat.completion.chunk", "model": "fake-script", "choices": [{"index": 0, "delta": d, "finish_reason": f}]}
+        # The model it says it served: fake-script, or the one id <dir>/models.json lists (a single-model host
+        # answers with the model it loaded, as Splash does).
+        name = "fake-script"
+        try:
+            ids = [m.get("id") for m in json.load(open(os.path.join(DIR, "models.json"))).get("data", [])]
+            if len(ids) == 1: name = ids[0]
+        except (OSError, ValueError, AttributeError): pass
+        ch = lambda d, f=None: {"id": "x", "object": "chat.completion.chunk", "model": name, "choices": [{"index": 0, "delta": d, "finish_reason": f}]}
         thinking = it.get("thinking") or ""
         if it.get("thinking_file"):
             lines = open(os.path.join(SCRIPTS, it["thinking_file"])).read().split("\n")
@@ -179,7 +187,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 w(ch({"tool_calls": [{"index": i, "id": "call_%d_%d" % (done, i), "type": "function",
                                       "function": {"name": tool["name"], "arguments": json.dumps(tool.get("arguments") or {})}}]}))
             w(ch({}, "tool_calls" if tools else "stop"))
-            w({"id": "x", "object": "chat.completion.chunk", "model": "fake-script", "choices": [],
+            w({"id": "x", "object": "chat.completion.chunk", "model": name, "choices": [],
                "usage": {"prompt_tokens": 100 + 50 * done, "completion_tokens": 20, "total_tokens": 120 + 50 * done}})
             c = b"data: [DONE]\n\n"; self.wfile.write(b"%x\r\n%s\r\n0\r\n\r\n" % (len(c), c)); self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):

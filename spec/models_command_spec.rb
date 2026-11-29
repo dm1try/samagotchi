@@ -64,6 +64,22 @@ RSpec.describe Samagotchi::ModelsCommand do
     expect(waits).to eq([{ force: true, wait: 1.5 }])
   end
 
+  context "with a host listing one model" do
+    let(:lists) { { "default" => %w[gemma-4 qwen3:8b], "box" => %w[q8] } }
+
+    it "prints its served name with the id it runs on, once also as the default; the JSON marks it served" do
+      expect(run(default_name: "box:served")).to eq(0)
+      expect(out.string.lines.map(&:chomp)).to eq(["box:served → q8", "gemma-4", "default:qwen3:8b", "box:q8", "small -> box:big"])
+
+      out.truncate(0)
+      out.rewind
+      run("--format", "json", default_name: "box:served")
+      payload = JSON.parse(out.string)
+      expect(payload["default"]).to eq("box:served")
+      expect(payload["models"]).to include({ "name" => "box:served", "host" => "box", "id" => "q8", "served" => true })
+    end
+  end
+
   context "with ids declared under hosts.<name>.models" do
     let(:registry) do
       Samagotchi::HostRegistry.new(hosts_config: {

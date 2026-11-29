@@ -955,15 +955,54 @@ const MANY_MODELS = {
   ],
 };
 
+// The model value `served`: host main (the fake) lists one model, so the
+// picker offers main:served; a session on it names the id it runs on, and
+// follows a swap (models.json) at its next turn's start, with the notice.
+test("a host serving one model offers served: the picker and the info bar name what it runs on, and follow a swap", async ({ page, script, chi }) => {
+  script("plain");
+  const listed = path.join(chi.dirs.fake, "models.json");
+  try {
+    const button = page.locator("#modelPick");
+    await button.click();
+    const row = page.locator("#modelList .model-option").filter({ hasText: /^served/ });
+    await expect(row).toHaveText(/^servednow (fake-script|fake-q8)$/);
+    await expect(row).toHaveAttribute("title", /^follows what host main serves/);
+    await row.click();
+    await expect(button).toHaveText(/^served \(now (fake-script|fake-q8)\)$/);
+    // Starts on fake-q8 and swaps back to fake-script (no models.json), so the
+    // host ends as the other tests know it.
+    fs.writeFileSync(listed, JSON.stringify({ data: [{ id: "fake-q8" }] }));
+    await send(page, "Served hello");
+    await turnEnded(page, 1);
+    const infoModel = page.locator("#infoText .meta .model-name");
+    await expect(infoModel).toHaveText("served · fake-q8");
+    await expect(infoModel).toHaveAttribute("title", /^main:served → fake-q8/);
+
+    fs.rmSync(listed, { force: true });
+    await send(page, "Served again");
+    await turnEnded(page, 2);
+    await expect(infoModel).toHaveText("served · fake-script");
+    await expect(page.locator(`${H} .hook-notice`).filter({ hasText: "host main now serves fake-script (was fake-q8)" })).toHaveCount(1);
+    const chats = fs.readFileSync(path.join(chi.dirs.fake, "requests.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l))
+      .filter((r) => r.p.endsWith("/chat/completions")).map((r) => JSON.parse(r.body).model);
+    expect(chats.slice(-2)).toEqual(["fake-q8", "fake-script"]);
+  } finally {
+    fs.rmSync(listed, { force: true });
+  }
+});
+
 test("the model picker lists chi web's models; searching 'deepseek4.1 fla' picks the flash with ⏎, Recent keeps two picks, Esc changes nothing", async ({ page, script }) => {
   const button = page.locator("#modelPick");
   const panel = page.locator("#modelPanel");
   const search = page.locator("#modelSearch");
   const options = page.locator("#modelList .model-option");
-  // chi web's own /api/models: the fake model alone.
+  // chi web's own /api/models: the fake model, and main:served (the fake
+  // lists one id). Not the exact list: the served test's swap may still be
+  // in chi web's cached listing (60 s), with fake-q8 listed too.
   await expect(button).toHaveText("fake-script");
   await button.click();
-  await expect(options).toHaveText(["fake-scriptdefault"]);
+  await expect(options.filter({ hasText: /^servednow / })).toHaveCount(1);
+  await expect(options.filter({ hasText: /^fake-scriptdefault$/ })).toHaveCount(1);
   await search.press("Escape");
   await expect(panel).toBeHidden();
 

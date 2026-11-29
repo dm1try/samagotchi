@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { isServedRef } from "../../../lib/samagotchi/web/public/served_ref.js";
 import { clip, leadTrimmed, previewOf, relativeTime, escapeHtml, normalize, modelLabel, recapLabel, canStopSession, goneSessionNotice, withLiveStatus, withoutWorker, recapPlace, promptNotesChip, wallClock, fullTime, agoText, gapText, GAP_SECONDS } from "../../../lib/samagotchi/web/public/format.js";
 
 test("escapeHtml escapes HTML metacharacters", () => {
@@ -86,6 +87,24 @@ test("modelLabel keeps the model when the served name is the same or extends it,
   assert.deepEqual(modelLabel("openrouter:z-ai/glm-5.2:free", null, null), plain);
   assert.deepEqual(modelLabel("m", "M-2026-01-01", "m"), { text: "m", title: "m", mismatch: false });
   assert.equal(modelLabel("a".repeat(50), null, null).text, "a".repeat(40));
+});
+
+test("modelLabel names a served ref by the id it runs on now; without one (an older worker) the ref", () => {
+  assert.deepEqual(modelLabel("main:served", "q8", "q8", null, "q8"),
+    { text: "served · q8", title: "main:served → q8 (what the host served at the last turn or listing)", mismatch: false });
+  assert.deepEqual(modelLabel("main:served", null, null, null, null), { text: "main:served", title: "main:served", mismatch: false });
+  // An alias of main:served (command_ran's model_name is the alias typed): its id says it is served.
+  assert.deepEqual(modelLabel("splash", null, null, null, "q4"),
+    { text: "served · q4", title: "splash → q4 (what the host served at the last turn or listing)", mismatch: false });
+  // The server serving another id than the one asked still marks it.
+  assert.equal(modelLabel("main:served", "qwen-x", "q8", null, "q8").mismatch, true);
+  // The id without its org, so a long one fits the bar's 40.
+  assert.equal(modelLabel("served", null, null, null, "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL").text, "served · Inkling-2-Mini-GGUF:UD-Q8_K_XL");
+});
+
+test("isServedRef: served or host:served, any case; not an id that only ends so", () => {
+  for (const name of ["served", "main:served", "Main:SERVED", " lab:served "]) assert.equal(isServedRef(name), true, name);
+  for (const name of ["", null, "main:q8", "served-x", "a:b:served", "main/served"]) assert.equal(isServedRef(name), false, String(name));
 });
 
 test("modelLabel keeps the model asked for, no marker, when the served one is expected (served:)", () => {

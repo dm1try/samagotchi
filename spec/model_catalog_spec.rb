@@ -39,22 +39,24 @@ RSpec.describe Samagotchi::ModelCatalog do
 
       expect(listing.rows.map { |row| [row.host, row.id] }).to eq([
         %w[default gemma-4], %w[default qwen3:8b], %w[default x:free], %w[default openai/gpt-4o],
-        %w[default shadowed-id], %w[default big], %w[box big], %w[qwen3 qwen3-14b]
+        %w[default shadowed-id], %w[default big], %w[box big], %w[qwen3 qwen3-14b], %w[qwen3 qwen3-14b]
       ])
+      # qwen3 lists one id: its served row comes first (box's :batch id counts, so box has none).
+      expect(listing.rows.select(&:served).map(&:ref)).to eq(["qwen3:served"])
       expect(listing.warnings).to eq([])
     end
 
     it "spells a default-host id bare unless it has a ':', and every other host's as host:id" do
       refs = described_class.listing(results, registry: registry).rows.map(&:ref)
 
-      expect(refs).to eq(%w[gemma-4 default:qwen3:8b default:x:free openai/gpt-4o shadowed-id big box:big qwen3:qwen3-14b])
+      expect(refs).to eq(%w[gemma-4 default:qwen3:8b default:x:free openai/gpt-4o shadowed-id big box:big qwen3:served qwen3:qwen3-14b])
     end
 
     it "notes a host's error as a warning" do
       listing = described_class.listing({ "default" => Samagotchi::HostRegistry::HostListing.new(models: [info("a")]),
                                           "box" => Samagotchi::HostRegistry::HostListing.new(models: [], error: "connection refused") }, registry: registry)
 
-      expect(listing.rows.map(&:ref)).to eq(["a"])
+      expect(listing.rows.map(&:ref)).to eq(%w[default:served a])
       expect(listing.warnings).to eq(["box: connection refused"])
     end
   end
@@ -75,7 +77,7 @@ RSpec.describe Samagotchi::ModelCatalog do
       listing = described_class.listing(results, registry: registry)
 
       expect(listing.rows.map { |r| [r.ref, r.configured, r.unavailable] })
-        .to eq([["gemma-4", false, false], ["box:rr/X", true, false], ["box:big", true, false],
+        .to eq([["default:served", false, false], ["gemma-4", false, false], ["box:rr/X", true, false], ["box:big", true, false],
                 ["box:small", false, false], ["down:rr/z", true, true]])
       expect(listing.warnings).to eq(["down: connection refused"])
     end
@@ -83,7 +85,8 @@ RSpec.describe Samagotchi::ModelCatalog do
     it "adds configured: true to those rows in the JSON payload, and unavailable: true to a down host's" do
       models = described_class.payload(results, registry: registry, default_name: "gemma-4")[:models]
 
-      expect(models.first(3)).to eq([{ name: "gemma-4", host: "default", id: "gemma-4" },
+      expect(models.first(4)).to eq([{ name: "default:served", host: "default", id: "gemma-4", served: true },
+                                     { name: "gemma-4", host: "default", id: "gemma-4" },
                                      { name: "box:rr/X", host: "box", id: "rr/X", configured: true },
                                      { name: "box:big", host: "box", id: "big", configured: true }])
       expect(models.last).to eq({ name: "down:rr/z", host: "down", id: "rr/z", configured: true, unavailable: true })
@@ -102,7 +105,7 @@ RSpec.describe Samagotchi::ModelCatalog do
     it "routes every offered row back to the host and id that listed it" do
       offered = payload[:models].reject { |row| row[:shadowed_by] }
 
-      expect(offered.size).to eq(7)
+      expect(offered.size).to eq(8)
       offered.each do |row|
         target = registry.resolve(row[:name])
         expect([target.entry.name, target.bare_model]).to eq([row[:host], row[:id]]), row[:name]
@@ -138,6 +141,61 @@ RSpec.describe Samagotchi::ModelCatalog do
 
       expect(described_class.payload(failing, registry: registry, default_name: "gemma-4")[:warnings])
         .to eq(["box: no answer in 4 s"])
+    end
+  end
+
+  # A host whose own listing names exactly one id gets a "host:served" row
+  # (the model value `served`: whatever it serves now).
+  describe "the served row" do
+    let(:registry) do
+      Samagotchi::HostRegistry.new(hosts_config: {
+        "main" => { host: "localhost", port: 8080, models: Samagotchi::HostModel.parse_map(%w[q4 q8 qwen-x], "main") },
+        "lab" => { host: "lab.test", port: 8081 },
+        "down" => { host: "down.test", port: 8084 }
+      }, env: {})
+    end
+    let(:aliases) { { "splash" => "main:served" } }
+    let(:lists) { { "main" => %w[q8], "lab" => %w[a b], "down" => [] } }
+
+    before { allow(registry.entries["down"].client).to receive(:list_models).and_raise("connection refused") }
+
+    it "is offered for a host listing one id, whatever it declares, first under it; never for several or a failed one" do
+      rows = described_class.listing(results, registry: registry).rows
+
+      expect(rows.select(&:served).map { |r| [r.ref, r.host, r.id] }).to eq([%w[main:served main q8]])
+      expect(rows.first.ref).to eq("main:served")
+    end
+
+    it "is never shadowed, and a served default (bare, host:served or an alias of it) is its row" do
+      payload = described_class.payload(results, registry: registry, default_name: "main:served")
+
+      expect(payload[:models].first).to eq({ name: "main:served", host: "main", id: "q8", served: true })
+      expect(payload[:default]).to eq("main:served")
+      expect(described_class.payload(results, registry: registry, default_name: "served")[:default]).to eq("main:served")
+      expect(described_class.payload(results, registry: registry, default_name: "splash"))
+        .to include(default: "main:served", default_typed: "splash")
+      # The id it resolves to keeps its own row as the default's name.
+      expect(described_class.payload(results, registry: registry, default_name: "q8")[:default]).to eq("q8")
+      expect(described_class.payload(results, registry: registry, default_name: "lab:served")[:default]).to eq("lab:served")
+    end
+
+    it "is in chi web's models as host:served with its id, and a served default is named by it, not unshifted" do
+      listing = described_class.listing(results, registry: registry)
+      %w[served main:served splash].each do |default|
+        models, named = described_class.web_models(listing, registry: registry, default: default)
+
+        expect(named).to eq("main:served"), default
+        expect(models.count { |m| m[:name] == "main:served" }).to eq(1)
+        expect(models.first).to eq({ name: "main:served", host: "main", id: "q8", served: true })
+      end
+      models, named = described_class.web_models(listing, registry: registry, default: "lab:served")
+      expect(named).to eq("lab:served")
+      expect(models.first).to eq({ name: "lab:served", host: nil, id: "lab:served" })
+    end
+
+    it "leaves chi web's default as it was while the hosts are still listing" do
+      expect(described_class.web_models(nil, registry: registry, default: "main:served"))
+        .to eq([[{ name: "main:served", host: nil, id: "main:served" }], "main:served"])
     end
   end
 end

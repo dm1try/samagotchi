@@ -324,6 +324,9 @@ module Samagotchi
         event = { type: :command_ran, **command.event_fields, status: status, output: command_output_shown(text),
                   changed: changed.map(&:to_s), model_name: @engine.effective_model_name }
         event[:anytime] = true if anytime
+        # A served model's id now (the UIs' "served · <id>"); none for any other.
+        served_id = @engine.served_model_id if @engine.respond_to?(:served_model_id)
+        event[:model_served] = served_id if served_id
         # The session's title after /title (nil: cleared), for the TUIs' row.
         event[:title] = @engine.session&.title if changed.include?(:title)
         # Its line was shown at its command_queued (waits: turn_end).

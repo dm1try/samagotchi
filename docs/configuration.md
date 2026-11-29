@@ -1084,6 +1084,15 @@ model_aliases:
   (not a broadcast's), within what is left of the first ask's time. A host that is down fails these fast for 30 s
   after a failed listing (a turn's start always lists). A `base_url:` recap or triage names no host, so
   `served` means nothing there.
+- **Where you see it:** chi web's model picker, `chi models` and `/models` offer `host:served` for a host whose own
+  listing names exactly one model, as its host's first row: the picker shows `served` with `now <id>` (its tooltip
+  says the id is as of the hosts' last listing, up to 60 s old), `chi models` prints `main:served → <id>`,
+  `/models` prints `served → <id>` under the host, with any alias of it (`--format json` marks the row
+  `served: true`). A host listing none or several gets no such row. A served session's info bar shows
+  `served · <id>` (its tooltip `main:served → <id>`), the status row `model=main:served·<id>`, `/model`
+  `runtime model: main:served → <id>`, `/stats` a `model:` line `main:served (now <id>)`, and `chi self`
+  `main:served → <id>` (or why it can't run). The id is what the session ran on last (a session no worker runs:
+  its last turn's), and changes at the next generation after a swap.
 - **Aliases of one model count as several:** Splash's `--served-model-name` names are listed as more
   `/v1/models` entries (each with `root:` the loaded id), and such a host is refused like any other listing
   several. Pick one id with `/model`, or drop the extra names.

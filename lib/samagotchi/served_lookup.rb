@@ -61,6 +61,19 @@ module Samagotchi
       "host #{host} lists #{ids.size} models (#{names}); served needs exactly one: pick one with /model"
     end
 
+    # The ids a listing names (LLM::ModelInfo list): stripped, no blanks,
+    # each once. What "exactly one" counts, here and on the pickers.
+    # @return [Array<String>]
+    def self.ids_of(models) = Array(models).map { |model| model.id.to_s.strip }.reject(&:empty?).uniq
+
+    # The one id +models+ names, nil for none or several: the id a served
+    # ref on that host resolves to (the pickers' served row).
+    # @return [String, nil]
+    def self.one_id(models)
+      ids = ids_of(models)
+      ids.size == 1 ? ids.first : nil
+    end
+
     # @param lister [#call] (entry, timeout: seconds when capped,
     #   cancel_controller: when given) → the
     #   LLM::ModelInfo list the host lists now; raises on failure
@@ -125,7 +138,7 @@ module Samagotchi
         return Resolution.new(id: previous_id(listed) || cached(entry), error: e)
       end
       @mutex.synchronize { @failed.delete(entry.name) }
-      ids = models.map { |model| model.id.to_s.strip }.reject(&:empty?).uniq
+      ids = self.class.ids_of(models)
       kept = record(entry, ids, started)
       return resolution(entry, kept) unless kept.equal?(ids)
 

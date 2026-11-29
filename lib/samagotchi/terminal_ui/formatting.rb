@@ -644,14 +644,16 @@ module Samagotchi
       # +served+ / +served_for+: the model the server said it served for the
       # name asked (see Engine#served_model); shown first when it's another
       # model, unless +expected+ (the host's served: names it).
-      def status_model_text(model, default_model, served: nil, served_for: nil, expected: false)
+      # +model_served+: a served model's id now (main:served·<id>).
+      def status_model_text(model, default_model, served: nil, served_for: nil, expected: false, model_served: nil)
         if !expected && ServedModel.differs?(served_for, served)
           asked = model.to_s.length > STATUS_ASKED_MAX ? "#{model.to_s[0, STATUS_ASKED_MAX - 1]}…" : model
           return "model=#{served} (served; asked #{asked})"
         end
-        return "model=#{model}" if default_model.nil? || model == default_model
+        shown = model_served ? "#{model}·#{model_served}" : model
+        return "model=#{shown}" if default_model.nil? || model == default_model
 
-        "model=#{model} (default: #{default_model})"
+        "model=#{shown} (default: #{default_model})"
       end
 
       # @param estimate [Hash, nil] the kernel's estimate ({est_pct:, bucket:})
@@ -723,6 +725,9 @@ module Samagotchi
                           end
 
         lines = []
+        # A served model (main:served): the id it runs on now; the segments
+        # below are per id.
+        lines << "model:            #{snapshot[:served_ref]} (now #{snapshot[:model_served]})" if snapshot[:model_served]
         lines << "turns:            #{snapshot[:turns]}"
         lines << "tool calls:       #{snapshot[:tool_calls_total]} (#{snapshot[:tool_errors]} errors)"
         unless snapshot[:tool_calls_by_tool].to_a.empty?

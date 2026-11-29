@@ -40,6 +40,11 @@ RSpec.describe Samagotchi::ModelRef do
       expect(parse("served").ref).to eq("served")
     end
 
+    it "tells a stored served ref (served, host:served, any case) from an id, with no hosts" do
+      expect(%w[served box:served BOX:Served].map { |r| Samagotchi::ServedRef.stored?(r) }).to all(be(true))
+      expect(["box:q8", "served-x", "a:b:served", "", nil].map { |r| Samagotchi::ServedRef.stored?(r) }).to all(be(false))
+    end
+
     it "takes a host from the ref" do
       ref = parse("box:gemma-small")
       expect([ref.host_name, ref.id, ref.ref]).to eq(%w[box gemma-small box:gemma-small])
@@ -363,7 +368,7 @@ RSpec.describe Samagotchi::ModelRef do
       allow(registry).to receive(:list_all_models).and_return(registry.cached_results)
       lines = commands.run("/models").output.lines(chomp: true)
       expect(lines).to include("box (box.test:8081):", "qwen3 (qwen.test:8082):")
-      expect(lines.grep(/gemma-small/)).to eq(["  gemma-small (alias: small, tiny)", "  gemma-small (alias: small)"])
+      expect(lines.grep(/gemma-small/).grep_v(/served →/)).to eq(["  gemma-small (alias: small, tiny)", "  gemma-small (alias: small)"])
     end
   end
 end
