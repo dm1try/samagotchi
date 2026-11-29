@@ -485,13 +485,13 @@ module Samagotchi
         reply.json["released"] != false
       end
 
-      # @return [SessionManager::Restarted]
-      def restart(id)
-        reply = request(:post, "#{session_path(id)}/restart")
+      # @return [SessionManager::Restarted] +start_stopped+ is always sent (chi web takes none as a person's: the page's)
+      def restart(id, start_stopped: false)
+        reply = request(:post, "#{session_path(id)}/restart", body: { start_stopped: start_stopped == true })
         raise_refusal(reply) unless reply.status == 200
 
         SessionManager::Restarted.new(session_id: reply.json["session_id"] || id, from_version: reply.json["from_version"],
-                                      version: reply.json["version"])
+                                      version: reply.json["version"], was_stopped: (true if reply.json["was_stopped"] == true))
       end
 
       # @return [SessionManager::ArchiveResult] the reply's lists coerced to arrays

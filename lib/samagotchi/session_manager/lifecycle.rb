@@ -24,7 +24,10 @@ module Samagotchi
     # :fallback_held (disk-visible work blocks an unresponsive-worker restart),
     # :stopped (its worker, +pid+, is SIGSTOPped: neither the ask nor a TERM
     # reaches it until it is continued), :stop_marked (the session is stopped,
-    # or being stopped: `chi sessions stop`, no successor would come),
+    # or being stopped: `chi sessions stop`, no successor would come; only an
+    # agent's restart or chi web's after an update: a person's starts it
+    # again), :still_stopping (a person's restart waited STOP_WAIT for a
+    # stopping worker to leave),
     # :deleting (a deleter holds the lock: the session is going), or
     # :failed (the worker answered something else or didn't release).
     class RestartRefused < StandardError
@@ -63,6 +66,8 @@ module Samagotchi
             "a restart: continue it#{" with `kill -CONT #{pid}`" if pid}#{where}, then restart again"
         when :stop_marked
           "session #{session_id} can't restart: #{DeliverResult::STOPPED["detail"]} (on the newest chi)"
+        when :still_stopping
+          "session #{session_id} is still stopping; restart it again in a moment"
         when :deleting
           "session #{session_id} can't restart: #{DeliverResult::DELETING["detail"]}"
         when :not_running
@@ -96,8 +101,10 @@ module Samagotchi
     end
 
     # What a restart did: the worker's version before and after (nil when
-    # the new worker hadn't published its Bridge within the wait).
-    Restarted = Struct.new(:session_id, :from_version, :version, keyword_init: true)
+    # the new worker hadn't published its Bridge within the wait);
+    # was_stopped true when it started a stopped session again (no worker
+    # before: from_version nil).
+    Restarted = Struct.new(:session_id, :from_version, :version, :was_stopped, keyword_init: true)
 
     RESTART_WAIT = 10.0
     # A TERMed worker writes its recap on leave (an LLM call) while it still
@@ -131,13 +138,19 @@ module Samagotchi
       # worker (POST /exit restart: true), which leaves only when nothing would
       # be lost and starts its successor. If the worker cannot be asked, stop
       # it without a stop marker and resume only when disk shows no work to lose.
+      # A stopped session (stop marked) is refused :stop_marked, unless
+      # +start_stopped+ (a person's restart: the CLI with no agent, the web's
+      # Restart): then it is started again as `chi --resume` does (the stop
+      # cleared, a worker spawned; a stopping one once its worker has left,
+      # else :still_stopping). Its delegates the stop stopped stay stopped.
+      # @param start_stopped [Boolean] start a stopped session again
       # @return [Restarted]
       # @raise [OwnedByTUI] a one-turn chi run owns the session
       # @raise [RestartRefused]
       # @raise [ArgumentError] no such session
-      def restart_session(session_id, state_dir: nil, wait: RESTART_WAIT, client_id: ClientId::CLI_RESTART)
+      def restart_session(session_id, state_dir: nil, wait: RESTART_WAIT, client_id: ClientId::CLI_RESTART, start_stopped: false)
         sd = state_dir || Session.default_state_dir
-        Session.load(session_id, state_dir: sd) # ArgumentError for none
+        session = Session.load(session_id, state_dir: sd) # ArgumentError for none
         # The lifecycle precheck is ALLOWED[:restart] for the state read now
         # (a stop marked refuses before the worker is asked); the op-local
         # checks (SIGSTOP, features, the Bridge's reply, the fallback) are here.
@@ -150,6 +163,10 @@ module Samagotchi
         # A stopped worker answers neither the ask (READ_TIMEOUT) nor the
         # fallback's TERM (FALLBACK_STOP_WAIT): say so now, not after ~70 s.
         raise RestartRefused.new(session_id, :stopped, pid: owner.pid) if owner&.worker? && ProcessGroup.stopped?(owner.pid)
+        # A scratch session's worker comes only from its terminal (ScratchSession).
+        if cell == :stop_marked && start_stopped && !session.scratch
+          return start_stopped_again(session_id, stopping: reading.state == :stopping, state_dir: sd, wait: wait)
+        end
         raise RestartRefused.new(session_id, cell) if SessionLifecycle.verdict(:restart, cell) == :refused
 
         link = reading.presence.link
@@ -183,6 +200,24 @@ module Samagotchi
         changed = fresh.live? && (fresh.epoch != sidecar.epoch || fresh.started_at != sidecar.started_at)
         version = fresh.version if changed
         Restarted.new(session_id: session_id, from_version: sidecar.version, version: version)
+      end
+
+      # A person's restart of a stopped session: what `chi --resume` does,
+      # without a terminal. A stopping one waits (STOP_WAIT) for its worker
+      # to leave first; resume_session clears the stop and spawns (or finds
+      # the worker another start brought), and any live Bridge within +wait+
+      # is the new worker's: there was none.
+      # @raise [RestartRefused] :still_stopping
+      private def start_stopped_again(session_id, stopping:, state_dir:, wait:)
+        if stopping && !wait_for_owner_release(session_id, timeout: STOP_WAIT, state_dir: state_dir)
+          raise RestartRefused.new(session_id, :still_stopping)
+        end
+
+        resume_session(session_id, state_dir: state_dir)
+        Log.info(:worker, "restart_stopped", sid: session_id, stopping: stopping)
+        fresh = WorkerLink.await(session_id, session_dir: Session.session_dir(session_id, state_dir: state_dir),
+                                             timeout: wait, unlink: false, interval: 0.1)
+        Restarted.new(session_id: session_id, from_version: nil, version: (fresh.version if fresh.live?), was_stopped: true)
       end
 
       private def restart_fallback(session_id, owner:, sidecar:, state_dir:, wait:, why:, error: nil)

@@ -481,10 +481,10 @@ RSpec.describe Samagotchi::SessionAccess::Local do
   it "passes no state_dir: on when it has none (the callees' default)" do
     allow(Samagotchi::SessionManager).to receive(:restart_session)
     described_class.new.restart("abc")
-    expect(Samagotchi::SessionManager).to have_received(:restart_session).with("abc")
+    expect(Samagotchi::SessionManager).to have_received(:restart_session).with("abc", start_stopped: false)
 
     access.restart("abc")
-    expect(Samagotchi::SessionManager).to have_received(:restart_session).with("abc", state_dir: tmpdir)
+    expect(Samagotchi::SessionManager).to have_received(:restart_session).with("abc", start_stopped: false, state_dir: tmpdir)
   end
 
   it "resolves a prefix to a session that exists, and refuses one that doesn't" do

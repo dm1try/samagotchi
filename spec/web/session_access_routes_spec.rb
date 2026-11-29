@@ -666,12 +666,29 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
       expect(body).to include("error" => "not_running", "reason" => "not_running", "session_id" => idle.id)
       expect(body["message"]).to eq(body["detail"])
 
+      # An agent's chi --remote says start_stopped: false: a stop marked is refused.
       Samagotchi::Session.mark_stopped(idle.id, state_dir: state_dir)
-      status, body = call("/api/sessions/#{idle.id}/restart", method: "POST", body: {})
+      status, body = call("/api/sessions/#{idle.id}/restart", method: "POST", body: { start_stopped: false })
       expect(status).to eq(409)
       expect(body).to include("error" => "held", "reason" => "stop_marked")
       expect(body["message"]).to eq(Samagotchi::SessionManager::RestartRefused.words(idle.id, :stop_marked))
       expect(body["detail"]).to eq("#{body["message"]}; start it yourself: `chi --resume #{idle.id}`, or a message from a terminal or the web")
+    end
+
+    # The page's Restart (no start_stopped in its body) is a person's: a stopped session starts again.
+    it "starts a stopped session again on a restart that doesn't say start_stopped: false" do
+      stopped = make
+      Samagotchi::Session.mark_stopped(stopped.id, state_dir: state_dir)
+      allow(Samagotchi::SessionManager).to receive(:spawn_worker_for_session)
+      fresh = Samagotchi::WorkerSidecar.new(port: 4200, started_at: "t2", version: "0.19.0")
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(Samagotchi::WorkerLink::Live.new(sidecar: fresh))
+
+      status, body = call("/api/sessions/#{stopped.id}/restart", method: "POST", body: {})
+
+      expect([status, body]).to eq([200, { "status" => "restarted", "session_id" => stopped.id, "from_version" => nil,
+                                           "version" => "0.19.0", "was_stopped" => true }])
+      expect(Samagotchi::SessionManager).to have_received(:spawn_worker_for_session)
+      expect(Samagotchi::Session.stopped_marker?(stopped.id, state_dir: state_dir)).to be(false)
     end
 
     it "lists an ambiguous continue's sessions" do

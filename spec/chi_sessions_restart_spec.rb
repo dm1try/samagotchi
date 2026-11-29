@@ -124,23 +124,36 @@ RSpec.describe "chi sessions restart" do
       expect(err).to eq("session #{session.id} has no running worker; the next prompt starts one on the newest chi\n")
     end
 
-    it "refuses a session whose stop is marked, saying how it starts again (the real thing, no stubs)" do
+    # A person's restart starts a stopped session again (as chi --resume,
+    # without a terminal); an agent's is refused: its user starts it.
+    it "starts a stopped session again for a person and refuses an agent, saying how it starts again" do
       session = saved_session
       Samagotchi::Session.mark_stopped(session.id, state_dir: Samagotchi::Session.default_state_dir)
-
-      _out, err, status = run_restart(session.id)
+      allow(Samagotchi::SessionManager).to receive(:spawn_worker_for_session)
+      fresh = Samagotchi::WorkerSidecar.new(port: 4200, started_at: "t2", version: "0.19.0")
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(Samagotchi::WorkerLink::Live.new(sidecar: fresh))
       invocation = (backend_access(state_dir) if respond_to?(:backend_access))&.invocation || Samagotchi::ChiInvocation::HERE
-
-      expect(status).to eq(1)
-      expect(err).to eq("session #{session.id} can't restart: " \
-                        "#{Samagotchi::SessionManager::DeliverResult::STOPPED["detail"]} (on the newest chi); " \
-                        "start it yourself: #{invocation.start_stopped(session.id)}\n")
-      expect(err).to include("`#{invocation.resume(session.id)}`")
 
       # An agent's chi -p --resume would run as a terminal and un-stop it: it is told to ask its user.
       _out, err, status = run_restart(session.id, env: { "CLAUDECODE" => "1" })
       expect(status).to eq(1)
-      expect(err).to end_with("(on the newest chi); ask your user to start it: #{invocation.start_stopped(session.id)}\n")
+      expect(err).to eq("session #{session.id} can't restart: " \
+                        "#{Samagotchi::SessionManager::DeliverResult::STOPPED["detail"]} (on the newest chi); " \
+                        "ask your user to start it: #{invocation.start_stopped(session.id)}\n")
+      expect(Samagotchi::SessionManager).not_to have_received(:spawn_worker_for_session)
+
+      out, err, status = run_restart(session.id)
+      expect([out, err, status]).to eq(["Started session #{session.id} again on chi 0.19.0.\n", "", 0])
+      expect(Samagotchi::SessionManager).to have_received(:spawn_worker_for_session)
+      expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: state_dir)).to be(false)
+    end
+
+    it "says a stopped session started again is still starting when its worker hadn't published its Bridge yet" do
+      session = saved_session
+      allow(Samagotchi::SessionManager).to receive(:restart_session)
+        .and_return(Samagotchi::SessionManager::Restarted.new(session_id: session.id, version: nil, was_stopped: true))
+
+      expect(run_restart(session.id).first).to eq("Starting session #{session.id} again; its worker is still starting.\n")
     end
 
     it "refuses a stopped (SIGSTOPped) real worker at once, saying how to continue it, and leaves it be" do

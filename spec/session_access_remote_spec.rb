@@ -587,6 +587,19 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       }
     end
 
+    # A person's restart starts a stopped session again; an agent's says
+    # start_stopped: false (chi web takes none as a person's: the page's).
+    it "sends start_stopped in the restart's body and reads was_stopped back" do
+      access, calls = scripted([200, { status: "restarted", session_id: "s-1", from_version: nil, version: "0.19.0",
+                                       was_stopped: true }])
+
+      result = access.restart("s-1", start_stopped: true)
+      expect(result.to_h).to eq(session_id: "s-1", from_version: nil, version: "0.19.0", was_stopped: true)
+      access.restart("s-1")
+      bodies = calls.select { |_m, path, _o| path.end_with?("/restart") }.map { |_m, _p, opts| opts[:body] }
+      expect(bodies).to eq([{ start_stopped: true }, { start_stopped: false }])
+    end
+
     it "carries a deleting refusal as its own reason, in the words of this machine's chi" do
       session = make(owner: Samagotchi::OwnerLock::DELETING)
 

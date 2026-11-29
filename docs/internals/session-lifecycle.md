@@ -96,7 +96,8 @@ state. A cell is `:go`, `:wait` or the decider's own refusal reason; `SessionLif
   write, a `:none` row, still goes in). The other literal operations read none (archive's column is `archivable!`,
   its checks; `archive_session` takes the lock after them).
 - **Literal columns** (`LITERAL`): resume (`resume_session`), restart (`restart_session`: `stop_marked` in every
-  state with the stop marked: stopping, stopped, stopped_starting), stop (`stop_session`),
+  state with the stop marked: stopping, stopped, stopped_starting; refused for an agent's restart and an update's,
+  started again for a person's, the op-local `start_stopped:` branch below), stop (`stop_session`),
   archive (`archivable!`), delete (`release_for_delete!`, without a stop), sched_chain and sched_same
   (`Schedules#busy_reason`; `worker_busy` is "its worker is starting or leaving", `deleting` the delivery's "the
   session is being deleted", `worker_newer` `WorkerLink::Skew#short_message`) and attach
@@ -115,7 +116,13 @@ owner read through `session_owner`) and `ALLOWED[:restart]`: `owned_by_tui` rais
 raises `RestartRefused` with it as the reason (`starting`, `not_running`, `stop_marked`, `deleting`), `fallback` goes to
 `restart_fallback` (skew, a stuck start) and `go` asks the live worker. Its op-local checks stay where they were: the
 SIGSTOP check (`:stopped`, the worker's pid: a different condition with its own words, before the table's refusal),
-the worker's `restart` feature, the Bridge's reply and the fallback's holds. The matrix still drives it, so its
+the worker's `restart` feature, the Bridge's reply and the fallback's holds. The `start_stopped:` branch is op-local
+too (the table's `stop_marked` cell names the state; the caller picks the answer): a person's restart (the CLI when
+`AgentCaller` finds no agent, the web's `POST …/restart` unless its body says `"start_stopped": false`) on a
+`stop_marked` cell, after the SIGSTOP check, calls `resume_session` (the stop cleared, a worker spawned) and awaits
+any live Bridge (`Restarted#was_stopped`); a stopping one first waits `wait_for_owner_release` (`STOP_WAIT`), else
+`RestartRefused :still_stopping`. A scratch session keeps the refusal; `Web::UpdateOps#restart_one` passes none (an
+update never undoes a stop). The matrix still drives it, so its
 column is pinned against the precheck and the op-local paths together.
 
 A schedule's busy check (`Schedules#busy_reason`, `schedules/busy_part.rb`) is the second: it reads `WorkerPresence`

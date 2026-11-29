@@ -526,16 +526,23 @@ module Samagotchi
       # POST /api/sessions/:id/restart: hand the session to a new worker on
       # the newest chi installed (SessionManager.restart_session). 200
       # {status: "restarted", session_id, from_version, version} (version nil:
-      # the new worker is still starting; its bridge_up follows); 409
+      # the new worker is still starting; its bridge_up follows), with
+      # was_stopped: true when a stopped session was started again; 409
       # {error: "held" | "not_running" | "unsupported" | "failed", reason, detail} in words (a stopped
-      # worker: held, reason stopped, its pid; a stop marked: held, reason stop_marked;
-      # deleting: held, reason deleting); 409
-      # owned_by_tui; 404.
-      def handle_restart(_req, id)
-        result = @manager.restart_session(id, state_dir: @state_dir, client_id: ClientId::WEB_RESTART)
+      # worker: held, reason stopped, its pid; a stop marked and the body
+      # {start_stopped: false} (an agent's chi --remote): held, reason
+      # stop_marked; a stopping worker that didn't leave: held, reason
+      # still_stopping; deleting: held, reason deleting); 409
+      # owned_by_tui; 404. Without that body (the page's Restart, a
+      # person's chi --remote) a stopped session is started again.
+      def handle_restart(req, id)
+        body = parse_json(request_body(req, 4096))
+        start_stopped = !(body.is_a?(Hash) && body["start_stopped"] == false)
+        result = @manager.restart_session(id, state_dir: @state_dir, client_id: ClientId::WEB_RESTART,
+                                              start_stopped: start_stopped)
         @hub&.touch(id)
         json_response(200, { status: "restarted", session_id: id, from_version: result.from_version,
-                             version: result.version })
+                             version: result.version, **({ was_stopped: true } if result.was_stopped) })
       rescue SessionManager::RestartRefused => e
         error = %i[not_running unsupported failed].include?(e.reason) ? e.reason.to_s : "held"
         # detail: for the person at the page (its next step); message: the words alone.

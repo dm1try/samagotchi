@@ -237,6 +237,27 @@ RSpec.describe Samagotchi::Web::UpdateOps do
       expect(frames).to all(include(operation: "workers", auto: true))
     end
 
+    # An update must not undo a stop: only a person's restart starts a stopped session again.
+    context "with the real manager" do
+      let(:manager) { Samagotchi::SessionManager }
+
+      it "leaves a stopped session stopped: its row is refused stop_marked" do
+        session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: "/tmp")
+                                     .tap { |s| s.save(state_dir: state_dir) }
+        Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+        worker = Samagotchi::LiveVersions::Worker.new(session_id: session.id, version: "0.122.0", restart: true)
+        allow(Samagotchi::LiveVersions).to receive(:stale_workers).and_return([worker])
+        allow(Samagotchi::SessionManager).to receive(:spawn_worker_for_session)
+
+        result = ops.restart_workers(wait: true)
+
+        expect(result.rows.map { |row| row.values_at("session_id", "state", "reason") })
+          .to eq([[session.id, "refused", "stop_marked"]])
+        expect(Samagotchi::SessionManager).not_to have_received(:spawn_worker_for_session)
+        expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: state_dir)).to be(true)
+      end
+    end
+
     it "leaves a worker its select refuses as a skipped row, without asking the worker to restart" do
       workers = %w[go stay].map do |id|
         Samagotchi::LiveVersions::Worker.new(session_id: id, version: "0.122.0", restart: true)

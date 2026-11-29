@@ -4104,7 +4104,7 @@ RSpec.describe Samagotchi::Web::App do
       expect(JSON.parse(body.first)).to eq("status" => "restarted", "session_id" => session.id,
                                            "from_version" => "0.18.1", "version" => "0.19.0")
       expect(Samagotchi::SessionManager).to have_received(:restart_session)
-        .with(session.id, state_dir: state_dir, client_id: "web:restart")
+        .with(session.id, state_dir: state_dir, client_id: "web:restart", start_stopped: true)
     end
 
     it "answers POST /restart with 409 and the reason in words when it can't" do
