@@ -62,13 +62,26 @@ RSpec.describe Samagotchi::PeerSay do
   it "says why it doesn't wait, at once" do
     { running: "chi is in a turn: it reads this when the turn ends",
       starting: "chi is starting",
-      stopped: "chi is stopped: it reads this at its next start",
+      stopped: "chi is stopped: it reads this when its user starts it",
       archived: "this session is archived: it reads this if you reopen it",
       owned: "a one-turn chi run has this session: it reads this at its next start",
       start_failed: "chi's worker isn't running and couldn't be started from here: it reads this at its next start",
       no_turn: "chi hasn't had a turn yet: it reads this with its first" }.each do |wake, words|
       expect(say(wake: wake).line("claude")).to eq("#12 received · #{words}")
     end
+  end
+
+  it "names a stopped session's chi --resume, spelled where the line is drawn, on the link it went to" do
+    id = "1a2b3c4d-0000-4000-8000-000000000000"
+    next_id = "9f8e7d6c-0000-4000-8000-000000000000"
+    stopped = "#12 received · chi is stopped: it reads this when its user starts it"
+
+    expect(say(wake: :stopped).line("claude", id: id)).to eq("#{stopped} (chi --resume 1a2b3c4d)")
+    expect(say(wake: :stopped).line("claude", id: id, via: Samagotchi::ChiInvocation.new(remote: "studio")))
+      .to eq("#{stopped} (chi --remote studio --resume 1a2b3c4d)")
+    expect(say(wake: :stopped, forwarded_to: next_id).line("claude", id: id))
+      .to start_with("#{stopped} (chi --resume 9f8e7d6c) · session continued as 9f8e7d6c")
+    expect(say(wake: :archived).line("claude", id: id)).to eq("#12 received · this session is archived: it reads this if you reopen it")
   end
 
   it "says nothing came in the wait" do

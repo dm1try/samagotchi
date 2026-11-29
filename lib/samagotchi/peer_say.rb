@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "chi_invocation"
 require_relative "peer_mailbox"
 require_relative "peer_receipts"
 require_relative "session_chain/successor"
@@ -35,11 +36,13 @@ module Samagotchi
 
     def received? = status == :received
 
-    # The line for +peer+ (its name): "#12 received · woke chi".
-    def line(peer)
+    # The line for +peer+ (its name): "#12 received · woke chi". +id+: the
+    # session said to, and +via+ how its commands are spelled where the
+    # line is drawn: a stopped session's line names its chi --resume.
+    def line(peer, id: nil, via: ChiInvocation::HERE)
       return PeerSay.refusal(status, peer, next_id, in_flight: in_flight) unless received?
 
-      parts = ["##{serial} received", tail(peer)]
+      parts = ["##{serial} received", tail(peer, forwarded_to || id, via)]
       parts << "also held: #{PeerSay.held_list(earlier)}" unless earlier.empty?
       parts << "session continued as #{forwarded_to[0, 8]}: answer there" if forwarded_to
       parts.join(" · ")
@@ -98,7 +101,8 @@ module Samagotchi
 
     private
 
-    def tail(peer)
+    def tail(peer, id, via)
+      return "#{PeerSay::AT_ONCE.fetch(wake)} (#{via.resume(id[0, 8])})" if wake == :stopped && id
       return PeerSay::AT_ONCE.fetch(wake) if wake
       return "no answer from chi yet" unless receipt
 
@@ -165,7 +169,9 @@ module Samagotchi
   PeerSay::AT_ONCE = {
     running: "chi is in a turn: it reads this when the turn ends",
     starting: "chi is starting",
-    stopped: "chi is stopped: it reads this at its next start",
+    # Only its owner's message starts it again (a peer's never does): the
+    # line adds its chi --resume when it knows the session.
+    stopped: "chi is stopped: it reads this when its user starts it",
     archived: "this session is archived: it reads this if you reopen it",
     owned: "a one-turn chi run has this session: it reads this at its next start",
     start_failed: "chi's worker isn't running and couldn't be started from here: it reads this at its next start",

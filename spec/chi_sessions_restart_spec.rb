@@ -37,11 +37,11 @@ RSpec.describe "chi sessions restart" do
 
   # `chi sessions restart IDS` in this process: on this machine, or with
   # --remote against chi web (RemoteBackend.both) once backend_access is set.
-  def run_restart(*ids)
+  def run_restart(*ids, env: {})
     out = StringIO.new
     err = StringIO.new
     access = respond_to?(:backend_access) ? backend_access(state_dir) : nil
-    status = Samagotchi::SessionsCommand.new(["restart", *ids], stdout: out, stderr: err, access: access).run
+    status = Samagotchi::SessionsCommand.new(["restart", *ids], stdout: out, stderr: err, access: access, env: env).run
     [out.string, err.string, status]
   end
 
@@ -129,10 +129,18 @@ RSpec.describe "chi sessions restart" do
       Samagotchi::Session.mark_stopped(session.id, state_dir: Samagotchi::Session.default_state_dir)
 
       _out, err, status = run_restart(session.id)
+      invocation = (backend_access(state_dir) if respond_to?(:backend_access))&.invocation || Samagotchi::ChiInvocation::HERE
 
       expect(status).to eq(1)
       expect(err).to eq("session #{session.id} can't restart: " \
-                        "#{Samagotchi::SessionManager::DeliverResult::STOPPED["detail"]} (on the newest chi)\n")
+                        "#{Samagotchi::SessionManager::DeliverResult::STOPPED["detail"]} (on the newest chi); " \
+                        "start it yourself: #{invocation.start_stopped(session.id)}\n")
+      expect(err).to include("`#{invocation.resume(session.id)}`")
+
+      # An agent's chi -p --resume would run as a terminal and un-stop it: it is told to ask its user.
+      _out, err, status = run_restart(session.id, env: { "CLAUDECODE" => "1" })
+      expect(status).to eq(1)
+      expect(err).to end_with("(on the newest chi); ask your user to start it: #{invocation.start_stopped(session.id)}\n")
     end
 
     it "refuses a stopped (SIGSTOPped) real worker at once, saying how to continue it, and leaves it be" do

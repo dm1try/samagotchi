@@ -84,6 +84,11 @@ module Samagotchi
       # (DeliverResult::STOPPED / ARCHIVED: only a person's message does).
       def wake_refused? = DeliverResult::WAKE_REFUSALS.include?(error)
 
+      # A stopped session's refusal (DeliverResult::STOPPED): only ever a
+      # non-owner's, since the owner's message un-stops it. chi send adds
+      # how its user starts it again (ChiInvocation#start_stopped).
+      def stopped? = error == DeliverResult::STOPPED["error"]
+
       # A session being deleted (DeliverResult::DELETING): nothing went in.
       def deleting? = error == DeliverResult::DELETING["error"]
 

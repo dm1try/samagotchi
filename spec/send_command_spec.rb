@@ -254,6 +254,22 @@ RSpec.describe Samagotchi::SendCommand do
         expect(run_env({}, "--driver", "claude", "-m", "x", "abc")).to eq(2)
       end
 
+      # The rule stays (only the owner's message un-stops it); the line says
+      # how the agent's user starts it again.
+      it "is refused by a stopped session, saying how its user starts it" do
+        a = make
+        Samagotchi::Session.mark_stopped(a.id, state_dir: tmpdir)
+        allow(Process).to receive(:spawn)
+
+        via = backend_access(tmpdir)&.invocation || Samagotchi::ChiInvocation::HERE
+        expect(run_env({ "CLAUDECODE" => "1" }, "-m", "hi", short(a))).to eq(1)
+        expect(out.string).to eq("#{short(a)}  refused: #{Samagotchi::SessionManager::DeliverResult::STOPPED["detail"]}; " \
+                                 "ask your user to start it: #{via.start_stopped(a.id)}\n")
+        expect(via.start_stopped(a.id)).to start_with("`#{via.resume(a.id)}`, or a message from a terminal or ")
+        expect(Process).not_to have_received(:spawn)
+        expect(Samagotchi::Session.stopped_marker?(a.id, state_dir: tmpdir)).to be(true)
+      end
+
       it "refuses an --as that is not a name" do
         expect(run_env({}, "--as", "two words", "-m", "hi", "abc")).to eq(2)
         expect(err.string).to include("--as takes a name")
@@ -1113,6 +1129,8 @@ RSpec.describe Samagotchi::SendCommand do
     it "prints help" do
       expect(run("--help")).to eq(0)
       expect(out.string).to include("Usage: chi send", "-m TEXT", "chi sessions list --live")
+      # Only the owner's message un-stops a session; the header says so.
+      expect(out.string.gsub(/\s+/, " ")).to include("Yours starts a stopped session's worker (an agent's doesn't: see --as)")
     end
   end
 
