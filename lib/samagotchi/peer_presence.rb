@@ -4,6 +4,7 @@ require "fileutils"
 require "json"
 require "securerandom"
 require "time"
+require_relative "archive_store"
 require_relative "atomic_file"
 require_relative "peer_mailbox"
 require_relative "session_paths"
@@ -181,10 +182,13 @@ module Samagotchi
     end
 
     # The fresh marks of +project+ for +peer+ (a stale or claimed one isn't
-    # one; none is removed), oldest first.
+    # one, nor an archived session's: stale on read; none is removed),
+    # oldest first.
     # @return [Array<PeerWaiting>]
     def marks(peer, project:, state_dir: nil, now: Time.now)
+      sessions = state_dir || SessionPaths.default_state_dir
       all_marks(peer, state_dir: state_dir).select { |mark| mark.project == project && !mark.stale?(now) }
+                                           .reject { |mark| ArchiveStore.archived?(SessionPaths.session_dir(mark.session, state_dir: sessions)) }
                                            .sort_by { |mark| [mark.at, mark.session] }
     end
 

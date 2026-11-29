@@ -116,6 +116,15 @@ RSpec.describe "PeerPresence" do
     expect(presence.live?(here("c1aude00-0000-4000-8000-000000000003", address: socket("named")))).to be(true)
   end
 
+  it "takes an archived session's wait for a stale one: no mark of the project pairs it" do
+    presence.wait!("claude", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
+    presence.wait!("claude", session: "chi-0002", project: "proj_1", state_dir: state_dir, now: now)
+    FileUtils.mkdir_p(File.join(state_dir, "chi-0002"))
+    File.write(File.join(state_dir, "chi-0002", "archived"), JSON.generate("archived_at" => now.iso8601))
+
+    expect(presence.marks("claude", project: "proj_1", state_dir: state_dir, now: now).map(&:session)).to eq(["chi-0001"])
+  end
+
   it "claims a mark once (an atomic rename), gives a refused one back, and refuses a stale one" do
     presence.wait!("claude", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
 

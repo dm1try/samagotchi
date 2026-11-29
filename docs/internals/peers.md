@@ -49,12 +49,13 @@ so nothing reads it as a session):
 - `<peer session>.json`: `PeerHere(peer, session, address, cwd, project, pid, at)`, written whole by `chi peer
   announce` only. `project` is `MemoryPaths.project_key` of the cwd, computed once; `pid` is `CLAUDE_PID` (the
   socket's file-name number as fallback). Live: the pid alive and the address a socket, and a socket named
-  `<n>.sock` (Claude Code's) `n == pid` (a forged entry can't borrow a real Claude's pid, its title and its Show). A dead one is removed by
-  whoever reads the folder. A live one on the same address under another session id is superseded by the announce
+  `<n>.sock` (Claude Code's) `n == pid` (a forged entry can't borrow a real Claude's pid, its title and its Show).
+  A dead one is removed by whoever reads the folder. A live one on the same address under another session id is superseded by the announce
   (a `/clear` gives Claude a new session id on the same socket): removed, its pairing files moved, its links'
   `peer_session` renamed (`Local#peer_retag`).
 - `waiting/<chi session>.json`: `PeerWaiting(session, project, at)`, a 10-minute wait (`WAIT_SECONDS`); an `at` in
-  the future or unparsable is stale. **A stale wait is removed only by its session's worker** (`PeerWaitExpiry`, from
+  the future or unparsable is stale, and `marks` (what an announce and `--here` pair against) skips an archived
+  session's (stale on read: archiving leaves the file). **A stale wait is removed only by its session's worker** (`PeerWaitExpiry`, from
   `Worker::MailPart#expire_peer_waits` in `idle_pass`: removed, and once per wait `:peer_wait_ended`, the bundle's
   `ctx.notify` line; a session paired meanwhile, or a peer no bundle declares, gets no line), its unpair and its
   delete; every other reader treats it as absent, so the line isn't lost. A continue moves it to the new link
