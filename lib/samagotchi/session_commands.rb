@@ -7,6 +7,7 @@ require_relative "served_model"
 require_relative "prompt_note"
 require_relative "turn_flow"
 require_relative "cache_confirm"
+require_relative "user_typed"
 require_relative "tools/execute"
 require_relative "tools/builtins"
 require_relative "context_candidate_choice"
@@ -182,7 +183,7 @@ module Samagotchi
     private
 
     def dispatch(entry, text, confirm:, as_parent:, user_ui:)
-      return run_bundle_command(entry, text, confirm: confirm) unless entry.source == "core"
+      return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui) unless entry.source == "core"
 
       # Only commands that may ask take the flag.
       return send(entry.id, text, confirm: confirm) if CONFIRMING.include?(entry.id)
@@ -204,11 +205,12 @@ module Samagotchi
     # or [output, CacheConfirm::Confirm or nil] for a change that asks
     # first (ctx.cache_confirm), and a raise is an error result. The
     # sender's +confirm+ (false once the line has --yes) reaches
-    # ctx.cache_confirm through the thread (CacheConfirm.asking).
-    def run_bundle_command(entry, text, confirm: false)
+    # ctx.cache_confirm through the thread (CacheConfirm.asking), and
+    # +user_ui+ (a person at a UI typed it) ctx.user_typed? (UserTyped).
+    def run_bundle_command(entry, text, confirm: false, user_ui: false)
       args = text.delete_prefix(entry.name).strip
       _, yes = CacheConfirm.split(args)
-      output, ask = bundle_reply(CacheConfirm.asking(confirm && !yes) { entry.handler.call(args) })
+      output, ask = bundle_reply(UserTyped.as(user_ui) { CacheConfirm.asking(confirm && !yes) { entry.handler.call(args) } })
       reply(output, confirm: ask)
     rescue StandardError => e
       reply("#{entry.name}: #{e.class}: #{e.message}", status: :error)

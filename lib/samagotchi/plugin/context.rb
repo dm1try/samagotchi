@@ -10,6 +10,7 @@ require_relative "../hook_question"
 require_relative "../idle_client"
 require_relative "../tool_ids"
 require_relative "../cache_confirm"
+require_relative "../user_typed"
 require_relative "service"
 require_relative "side_question"
 
@@ -294,6 +295,13 @@ module Samagotchi
 
         @host.cache_confirm&.call(line.to_s, changed ? true : false)
       end
+
+      # Whether the command running on this thread was typed by a person at
+      # a UI (the web, a card's button there, an attached TUI): never chi
+      # send (the model's own shell can run it), a tool call, a delegate or
+      # a participant. What acts as the user on their screen, or writes
+      # another agent's settings, runs only then (UserTyped).
+      def user_typed? = UserTyped.typed?
 
       # Whether the session is a `chi scratch` one (deleted when it ends).
       def scratch? = !!@host.scratch&.call
