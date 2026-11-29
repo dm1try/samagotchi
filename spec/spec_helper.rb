@@ -132,6 +132,12 @@ at_exit { FileUtils.rm_rf(SPEC_XDG_STATE_HOME) }
 SPEC_TAILSCALE_CLI = File.join(SPEC_XDG_STATE_HOME, "no-real-tailscale")
 ENV["SAMAGOTCHI_TAILSCALE_CLI"] = SPEC_TAILSCALE_CLI
 
+# Panes (claude-peer's Show and Start) never reach the developer's running
+# kitty, which could open a tab or paste into a live shell: the spec config
+# has no kitty.listen_on, and this keeps their env's out too. A spec that
+# needs kitty stubs Config.get("kitty.*") with spec/fixtures/desktop/fake_kitty.
+ENV.delete("SAMAGOTCHI_KITTY_LISTEN_ON")
+
 # And a spawned worker's project env (ProjectEnv) never asks the developer's
 # mise: the mise it runs is this missing file (no project env), unless a
 # spec points it at a fake one.
