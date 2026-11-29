@@ -77,18 +77,21 @@ module Samagotchi
         json_response(200, message.to_h.merge("receipt" => receipt&.to_h))
       end
 
-      # DELETE /api/sessions/:id/peers/:name (Unpair) → {unpaired: whether
-      # there was a pairing, forwarded_to: the chain's live link it ended too,
-      # when the session was continued}; the messages stay.
+      # DELETE /api/sessions/:id/peers/:name (Unpair, and the waiting chip's
+      # Cancel: Local#peer_unpair ends the session's wait for the peer too)
+      # → {unpaired: whether there was a pairing, waited: whether a wait
+      # ended, forwarded_to: the chain's live link it ended too, when the
+      # session was continued}; the messages stay.
       def handle_peer_unpair(_req, id, name)
         @session_class.load(id, state_dir: default_state_dir)
         return invalid_peer(name) unless PeerMailbox.valid_name?(name)
 
         ended = session_access.peer_unpair(id, name)
-        json_response(200, { unpaired: ended.unpaired, forwarded_to: ended.forwarded_to }.compact)
+        json_response(200, { unpaired: ended.unpaired, waited: (true if ended.waited), forwarded_to: ended.forwarded_to }.compact)
       end
 
-      # POST /api/sessions/:id/peers/:name/pair {address, from} → 200
+      # POST /api/sessions/:id/peers/:name/pair {address, from, peer_session}
+      # → 200
       # {status: "paired", link, forwarded_to: the chain's live link it
       # paired, when the session was continued}; 409 {status: continued
       # (next_id) | old_worker, detail}.
@@ -96,12 +99,12 @@ module Samagotchi
         body = body_hash(req, RequestBody::CONTEXT_PUSH_BODY_LIMIT) or return error_response(400, "invalid_json", "invalid JSON body")
         return invalid_peer(name) unless PeerMailbox.valid_name?(name)
 
-        address, from = body.values_at("address", "from")
-        unless [address, from].all? { |value| value.nil? || value.is_a?(String) }
-          return error_response(400, "invalid_fields", "address and from are strings")
+        address, from, peer_session = body.values_at("address", "from", "peer_session")
+        unless [address, from, peer_session].all? { |value| value.nil? || value.is_a?(String) }
+          return error_response(400, "invalid_fields", "address, from and peer_session are strings")
         end
 
-        paired = session_access.peer_pair(id, name, address: address, from: from)
+        paired = session_access.peer_pair(id, name, address: address, from: from, peer_session: peer_session)
         if paired.status == :paired
           return json_response(200, { status: "paired", link: paired.link.to_h, forwarded_to: paired.forwarded_to }.compact)
         end

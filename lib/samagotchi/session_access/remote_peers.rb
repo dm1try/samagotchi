@@ -16,9 +16,11 @@ module Samagotchi
       PEER_SAY_SLACK = 30
 
       # @return [PeerPaired]
-      def peer_pair(id, peer, address:, from:)
+      def peer_pair(id, peer, address:, from:, peer_session: nil)
         PeerMailbox.check_name!(peer)
-        reply = peer_request(:post, "#{session_path(id)}/peers/#{peer}/pair", body: { address: address, from: from })
+        body = { address: address, from: from }
+        body[:peer_session] = peer_session if peer_session
+        reply = peer_request(:post, "#{session_path(id)}/peers/#{peer}/pair", body: body)
         case reply.status
         when 200
           link = PeerMailbox::PeerLink.from_h(reply.json["link"]) or raise RemoteFailed, "#{@entry.label}: no link in its answer"
@@ -30,13 +32,14 @@ module Samagotchi
         end
       end
 
-      # @return [PeerUnpaired] (an older chi web names no +forwarded_to+)
+      # @return [PeerUnpaired] (an older chi web names no +forwarded_to+ or +waited+)
       def peer_unpair(id, peer)
         PeerMailbox.check_name!(peer)
         reply = peer_request(:delete, "#{session_path(id)}/peers/#{peer}")
         raise_refusal(reply) unless reply.status == 200
 
-        PeerUnpaired.new(unpaired: reply.json["unpaired"] == true, forwarded_to: PeerSay.id_or_nil(reply.json["forwarded_to"]))
+        PeerUnpaired.new(unpaired: reply.json["unpaired"] == true, forwarded_to: PeerSay.id_or_nil(reply.json["forwarded_to"]),
+                         waited: reply.json["waited"] == true)
       end
 
       # @return [Array<PeerRoster::Peer>]

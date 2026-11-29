@@ -2,6 +2,7 @@
 
 require_relative "peer_mailbox"
 require_relative "peer_note"
+require_relative "peer_presence"
 require_relative "peer_receipts"
 require_relative "session_inbox"
 require_relative "log"
@@ -39,6 +40,7 @@ module Samagotchi
     # @return [Integer] how many messages the note holds
     def carry(from:, to:, state_dir:)
       carry_links(from, to, state_dir)
+      carry_waits(from, to, state_dir)
       rows = unread(from, state_dir: state_dir)
       return 0 if rows.empty?
 
@@ -53,6 +55,14 @@ module Samagotchi
       PeerMailbox.carry_links(from: from, to: to, state_dir: state_dir)
     rescue StandardError => e
       Log.warn(:peer, "peer_continue_links_failed", sid: to, from: from, error: e.class.name, msg: e.message.to_s[0, 200])
+      []
+    end
+
+    # +from+'s waits for a peer (/claude pair's mark), moved to +to+.
+    def carry_waits(from, to, state_dir)
+      PeerPresence.carry(from: from, to: to, state_dir: state_dir)
+    rescue StandardError => e
+      Log.warn(:peer, "peer_continue_wait_failed", sid: to, from: from, error: e.class.name, msg: e.message.to_s[0, 200])
       []
     end
 

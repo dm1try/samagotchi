@@ -77,6 +77,19 @@ RSpec.describe "PeerMailbox" do
       expect(mailbox.links(id, state_dir: state_dir).map(&:peer)).to eq(%w[claude codex])
     end
 
+    it "keeps the peer session a pairing names (peer_session), only when set, through a continue's copy" do
+      mailbox.pair(id, "claude", address: "/tmp/c.sock", from: "x", peer_session: "c1aude00-0000-4000-8000-000000000001",
+                                 state_dir: state_dir)
+      mailbox.pair(id, "codex", address: nil, from: nil, state_dir: state_dir)
+      link = mailbox.link(id, "claude", state_dir: state_dir)
+
+      expect(link.peer_session).to eq("c1aude00-0000-4000-8000-000000000001")
+      expect(link.to_h).to include("peer_session" => "c1aude00-0000-4000-8000-000000000001")
+      expect(mailbox.link(id, "codex", state_dir: state_dir).to_h).not_to have_key("peer_session")
+      mailbox.carry_links(from: id, to: "sess-0002", state_dir: state_dir)
+      expect(mailbox.link("sess-0002", "claude", state_dir: state_dir)).to eq(link)
+    end
+
     it "reads a link.json with wrong field types as no link" do
       dir = mailbox.peer_dir(id, "claude", state_dir: state_dir)
       FileUtils.mkdir_p(dir)

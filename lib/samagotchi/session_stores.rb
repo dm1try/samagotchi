@@ -79,6 +79,15 @@ module Samagotchi
                 continue: MAILBOX_STAYS, corpus_dir: MAILBOX),
       Store.new(file: "lock", owner: "PeerMailbox", removal: :peer_mailbox, cross_version: false,
                 continue: "a lock is not session data", corpus_dir: nil),
+      # Who is here and who waits (PeerPresence): <state>/mailbox/.here/<peer>/.
+      # A wait follows a continue (SessionContinue :peers); a pairing's file
+      # names the link that paired.
+      Store.new(file: "waiting/<id>.json", owner: "PeerPresence", removal: :peer_presence, cross_version: false,
+                continue: :peers, corpus_dir: nil,
+                corpus_exception: "a 10-minute mark, outside the session's folder: no older reader"),
+      Store.new(file: "paired/<peer session>/<id>", owner: "PeerPresence", removal: :peer_presence, cross_version: false,
+                continue: "a pairing's file names the link that paired; a resume pairs through the chain's live link",
+                corpus_dir: nil, corpus_exception: "an empty file outside the session's folder: no older reader"),
       # What the worker did with each peer message (PeerReceipts).
       Store.new(file: "peer_receipts.json", owner: "PeerReceipts", removal: :session_files, cross_version: true,
                 continue: MAILBOX_STAYS, corpus_dir: SIDE_CAR),

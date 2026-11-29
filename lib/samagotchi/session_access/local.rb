@@ -16,6 +16,7 @@ require_relative "../worker_inbound"
 require_relative "../context_sources"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
+require_relative "../peer_presence"
 require_relative "../peer_receipts"
 require_relative "../peer_roster"
 require_relative "../peer_say"
@@ -580,15 +581,19 @@ module Samagotchi
       # pairing is written under a shared hold of the session's transition
       # lock, checked again there (#moved_on): a continue holding it refuses
       # the pair, naming its new link.
+      # +peer_session+, the peer's own session id when the pairing knows it
+      # (PeerPresence): a pairing that paired writes its file
+      # (paired/<peer session>/<link>, how a resume finds its pairings).
+      # Any pairing that paired ends the link's wait for +peer+.
       # @return [PeerPaired]
       # @raise [PeerMailbox::Invalid] a bad name
       # @raise [Session::NotFound] no such session
-      def peer_pair(id, peer, address:, from:)
+      def peer_pair(id, peer, address:, from:, peer_session: nil)
         PeerMailbox.check_name!(peer)
         raise Session::NotFound, id unless Session.exist?(id, **dir)
 
         head = peer_head(id)
-        paired = pair_on(head, peer, address: address, from: from)
+        paired = pair_on(head, peer, address: address, from: from, peer_session: peer_session)
         head == id ? paired : paired.with(forwarded_to: head)
       end
 
@@ -598,11 +603,15 @@ module Samagotchi
       # bring back with the link it un-archives); the messages stay.
       # Transition hold: none (a removal; refusing it would only make the
       # owner retry).
+      # Its wait for +peer+ ends too (the chip's Cancel is this route), and
+      # the pairing files of each link (PeerPresence).
       # @return [PeerUnpaired]
       def peer_unpair(id, peer)
         path = Session.exist?(id, **dir) ? SessionChain::Links.new(state_dir: state_dir!).to_first_live(id) : [id]
         ended = path.map { |link| PeerMailbox.unpair(link, peer, state_dir: state_dir!) }
-        PeerUnpaired.new(unpaired: ended.any?, forwarded_to: (path.last unless path.last == id))
+        waited = path.map { |link| PeerPresence.stop_waiting(peer, link, state_dir: state_dir!) }
+        path.each { |link| PeerPresence.unpaired!(peer, link, state_dir: state_dir!) }
+        PeerUnpaired.new(unpaired: ended.any?, forwarded_to: (path.last unless path.last == id), waited: waited.any?)
       end
 
       # The peers of +id+, or of its chain's live link when it was continued.
@@ -647,7 +656,7 @@ module Samagotchi
       def peer_head(id) = SessionChain::Links.new(state_dir: state_dir!).first_live(id)
 
       # #peer_pair on the link +id+ (#peer_head's).
-      def pair_on(id, peer, address:, from:)
+      def pair_on(id, peer, address:, from:, peer_session: nil)
         if (successor = continued_as(id))
           return PeerPaired.new(status: :continued, next_id: successor.id, in_flight: successor.in_flight?)
         end
@@ -660,7 +669,9 @@ module Samagotchi
             next PeerPaired.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
           end
 
-          link = PeerMailbox.pair(id, peer, address: address, from: from, state_dir: state_dir!)
+          link = PeerMailbox.pair(id, peer, address: address, from: from, peer_session: peer_session, state_dir: state_dir!)
+          PeerPresence.paired!(peer, peer_session, id, state_dir: state_dir!) if peer_session
+          PeerPresence.stop_waiting(peer, id, state_dir: state_dir!)
           location = ContextSources.session_location(id, state_dir: state_dir!)
           # These are exactly the bundles' LEGACY_INBOX and LEGACY_OUTBOX names.
           ["#{peer}-inbox", "#{peer}-outbox"].each do |name|
