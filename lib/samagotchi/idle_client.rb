@@ -53,19 +53,21 @@ module Samagotchi
     #   summarize thread can't outlive the recap attempt by minutes.
     # @param purpose [String] what the requests are for, in the HTTP log
     #   lines and error messages ("recap", "broadcast")
+    # @param label [String] names the requests in error messages ("block-fix
+    #   request failed …": an Engine side request's kind); default: +purpose+
     # @param api [Symbol] the wire to talk (LLM::Adapters; IdleTarget#api)
     # @param auth [Symbol, nil] the header the key goes in (IdleTarget#auth)
     # @param dialect [String, nil] a Messages host's dialect (IdleTarget#dialect)
     # @param price [ModelPrice, nil] the model's price on its host
     #   (IdleTarget#price), on each SideUsage the on_usage callbacks get
     def initialize(model:, base_url: nil, api_key_env: nil, timeout: DEFAULT_TIMEOUT_SECONDS, env: ENV, purpose: "recap",
-                   api: :openai, auth: nil, dialect: nil, price: nil)
+                   label: purpose, api: :openai, auth: nil, dialect: nil, price: nil)
       @model = model
       @price = price
       # A recap is best-effort: one short attempt, no retries. The idle job
       # tries again after the next activity, never on its own. Only the
       # Messages adapter takes a dialect.
-      @chat = LLM::Adapters.build(api: api, base_url: base_url.to_s, host_name: purpose, api_key_env: api_key_env,
+      @chat = LLM::Adapters.build(api: api, base_url: base_url.to_s, host_name: label, api_key_env: api_key_env,
                                   auth: auth, stream: false, retries: false, timeout: timeout, env: env, purpose: purpose,
                                   **(dialect ? { dialect: dialect } : {}))
     end

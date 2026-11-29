@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { failBlock } from "../../../lib/samagotchi/web/public/block_watch.js";
 import { createBlockFix, GIVE_UP_MS, postFix, wireBlockFix } from "../../../lib/samagotchi/web/public/block_fix.js";
 import { DRAWN } from "../../../lib/samagotchi/web/public/block_source.js";
+import { installCopy } from "../../../lib/samagotchi/web/public/copy.js";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const pre = (src, lang = "mermaid", attrs = "") => `<pre data-lang="${lang}"${attrs}><code>${src}\n</code></pre>`;
@@ -432,4 +433,54 @@ test("postFix: 202 is running, a refusal its status; wireBlockFix only on the ow
   assert.equal(wireBlockFix({ viewer: viewer(true), ...args }), null);
   delete document.body.dataset.blockFix;
   assert.equal(wireBlockFix({ viewer: viewer(true), ...args }), null);
+});
+
+// copy.js wraps an answer's <pre> in a .code-wrap on the next frame; a
+// chi-ui block the server refused fails at once (inline_widgets.js
+// needsDraw, in block_watch.js's observer microtask), so its line is
+// already after the <pre> and stays outside the wrap. The line must still
+// settle (the worker's word, the give-up) and its Ask in chat still fill.
+function wrapLikeCopy(root) {
+  const had = globalThis.MutationObserver;
+  globalThis.MutationObserver = had || class { observe() {} };
+  try { installCopy(root); } finally { globalThis.MutationObserver = had; }
+}
+
+test("a block wrapped by copy.js after its line was placed: the worker's word and the give-up still settle the line", async () => {
+  const { root, fix, timers } = setup(bubble("t1", pre("type: picks", "chi-ui")));
+  const block = root.querySelector("pre");
+  fail(block);
+  const note = root.querySelector(".block-note");
+  wrapLikeCopy(root);
+  assert.ok(block.parentElement.classList.contains("code-wrap"));
+  await settle();
+  assert.equal(note.dataset.fix, "asking");
+  assert.equal(timers.live.size, 1, "a 202 arms the give-up");
+  fix.onEvent({ turn_id: "t1", state: "failed" });
+  assert.equal(note.dataset.fix, "nohelp");
+  assert.ok(note.querySelector(".block-fix-ask"));
+});
+
+test("a block wrapped by copy.js after its line was placed: Ask in chat fills the composer", async () => {
+  const { root, filled } = setup(bubble("t1", pre("type: picks", "chi-ui", " data-block-fix-failed")));
+  const block = root.querySelector("pre");
+  fail(block);
+  wrapLikeCopy(root);
+  await settle();
+  const button = root.querySelector(".block-note .block-fix-ask");
+  assert.ok(button);
+  button.click();
+  assert.equal(filled.length, 1);
+});
+
+test("a block that fails after copy.js wrapped it: the line is in the wrap and the worker's word settles it", async () => {
+  const { root, fix } = setup(bubble("t1", pre("type: picks", "chi-ui")));
+  wrapLikeCopy(root);
+  const block = root.querySelector("pre");
+  fail(block);
+  await settle();
+  const note = root.querySelector(".block-note");
+  assert.equal(note.parentElement, block.parentElement);
+  fix.onEvent({ turn_id: "t1", state: "failed" });
+  assert.equal(note.dataset.fix, "nohelp");
 });

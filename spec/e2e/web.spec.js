@@ -2880,6 +2880,29 @@ test("a broken chi-ui block in the newest answer is asked for again and draws, l
   await check();
 });
 
+// A fix that doesn't help (the side answer is refused too): the line leaves
+// "asking for a fix…" for "a fix didn't help" with Ask in chat, live and after
+// a reload, and Ask in chat puts the sentence in the composer (never sends).
+test("a broken chi-ui block whose fix fails says a fix didn't help, and Ask in chat fills the composer", async ({ page, script }) => {
+  const note = () => page.locator("#history .bubble.output").last().locator(".block-note:not(.fixed)");
+  const check = async () => {
+    await expect(note()).toHaveCount(1);
+    await expect(note()).toHaveAttribute("data-fix", "nohelp", { timeout: 15_000 });
+    await expect(note().locator(".block-fix-ask")).toHaveCount(1);
+  };
+  script("block_fix_failed");
+  await send(page, "Which store?");
+  await turnEnded(page, 1);
+  await check();
+  await page.reload();
+  await turnEnded(page, 1);
+  await check();
+  await page.locator("#prompt").fill("");
+  await note().locator(".block-fix-ask").click();
+  await expect(page.locator("#prompt")).toHaveValue(/^The chi-ui block in your answer didn't draw/);
+  await expect(page.locator("#history .bubble.user")).toHaveCount(1);
+});
+
 // A long streamed answer: its block lands in the stage first and the hand-off
 // moves it to #history, whose scroller is another, so its watch has to move too.
 test("a block in a long streamed answer draws after the stage hands it to the history", async ({ page, script }) => {
