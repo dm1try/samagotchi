@@ -47,6 +47,30 @@ home (`ChiShim.path`): run without one (a checkout's `bin/chi`, a state with no 
 isn't there, and its `2>/dev/null || true` (a failing hook would show "hook failed" in Claude) hides that; the status
 card says when the line points at a chi that is gone.
 
+**Codex's start hook.** codex-peer has one too: the `/codex install-skill` card's **Add the start hook…** shows the
+exact line (`<chi> peer announce codex 2>/dev/null || true`) and the merged `$CODEX_HOME/hooks.json` (else
+`~/.codex/hooks.json`) as a diff, and its card's **Add the start hook** appends it there on your tap: the one file it
+writes, never `config.toml`, every other hook kept in its place (Codex keys a hook's trust by its place). With it, a
+new Codex in this project pairs with a session that waits (`/codex pair`, `/codex start`) at its **first message**,
+whatever it says ("look at the failing spec"), so no turn goes to "pair with chi"; its start context says `paired with
+chi <id8> (<title>): …`. Codex fires the hook with the first message, never while it sits idle, so a Codex already open
+still pairs with "pair with chi". A `codex exec` (a Codex builder, a review run), an `exec resume` and a `codex resume`
+never take the wait: chi reads the first line of the session's rollout file and pairs only a fresh interactive Codex
+(checked on Codex 0.172.0). A Codex subagent should not take it either (untested: the check fails closed unless its
+`thread_source` and `originator` match an interactive Codex's). A `/new` in a Codex window starts a new thread, which
+likely takes the wait, as a new window does. There is no list of Codex sessions in `/codex pair` (a Codex can't be told alive, nor
+shown).
+- **Review it in Codex.** Codex asks you to review a new or changed hook the next time it starts ("Hooks need
+  review": choose Review hooks, or `/hooks` later, and trust it); until then it skips the hook, silently. chi never
+  writes Codex's trust and never passes a trust-bypass flag. A Codex started by `/codex start` stops on that screen
+  in its background tab the first time: its opened line says so; Show the tab and answer it.
+- A line pointing at a chi that is gone (a moved chi home) shows on the status card; adding it again changes the hook,
+  so Codex asks for the review again.
+- Codex runs an interactive session's hooks in its app-server daemon, with the env of the Codex that started the
+  daemon: a `CHI_REMOTE` there makes chi exit before the announce, and `2>/dev/null || true` hides it (nothing pairs,
+  nothing shows). The card reads only `$CODEX_HOME/hooks.json`: an announce line you put in `config.toml`'s `[hooks]`
+  or a project's `.codex/hooks.json` isn't seen (the card offers to add it).
+
 **Start one in kitty: `/claude start`.** chi makes the session wait, then opens a background kitty tab titled
 `claude · chi <id8>` in the session's folder, running `claude` through your login shell (the setting
 `bundles: claude-peer: start_command:` replaces it, a shell line, so you can add flags; read when the session's worker
@@ -59,7 +83,7 @@ without it, "kitty isn't running or `kitty.listen_on` isn't set", and nothing wa
 paired, and without the start hook ("install the start hook first"). From the phone it works the same while kitty runs
 on the working machine. `/codex start` opens Codex the same way (`bundles: codex-peer: start_command:`, default
 `codex`) with the first prompt "pair with chi", which runs the skill's pair and so spends one Codex turn; it needs no
-hook. Start, Show and pasting into a tab run only from your typing or tap: no tool call, `chi send`, agent, participant,
+hook (with Codex's start hook, the hook pairs at that first message and the skill's pair says paired). Start, Show and pasting into a tab run only from your typing or tap: no tool call, `chi send`, agent, participant,
 schedule or delegate reaches them. A second Start while the first tab is still starting is refused, two at the same
 moment included (they take turns). A tab that closes at once (its command isn't found in the login shell's PATH: it
 runs as `$SHELL -l -c "exec <start_command>"`) is said so, and leaves no wait; after its Claude ended, the status card's
