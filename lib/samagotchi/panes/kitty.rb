@@ -4,6 +4,10 @@ require "json"
 
 module Samagotchi
   class Panes
+    # panes.rb requires this file before it defines Pane: an autoload, not a
+    # circular require, for a load of this file alone.
+    autoload :Pane, File.expand_path("../panes", __dir__)
+
     # kitty's pure parts, ported from the desktop helper's Kitty.swift as
     # they are (socketPath, socketName, the window list) and
     # AgentText.cleanTitle: which files are sockets of a listen_on, and a
