@@ -563,6 +563,23 @@ RSpec.describe Samagotchi::SelfReport do
       expect(server.requests.map(&:path)).to eq(["/v1/models"])
     end
 
+    it "names what a served model runs on now, after one listing the later rows read too" do
+      allow(Samagotchi::ModelProfile).to receive(:required_model_name).and_return("main:served")
+      server.default("/v1/models", json: { data: [{ id: "spec-model" }] })
+
+      fields = described_class.fields(env: env).to_h
+      expect(fields["model"]).to eq("main:served → spec-model (default)")
+      expect(fields["model key"]).to eq(Samagotchi::ModelOverlay.key_for("spec-model"))
+      expect(fields["served model"]).to eq("up: spec-model")
+    end
+
+    it "says why a served model can't run on a host listing several" do
+      allow(Samagotchi::ModelProfile).to receive(:required_model_name).and_return("main:served")
+      server.default("/v1/models", json: { data: [{ id: "a" }, { id: "b" }] })
+
+      expect(field("model")).to eq("main:served (host main lists 2 models (a, b)) (default)")
+    end
+
     it "marks the configured model when the list doesn't have it" do
       serve_models(json: { data: [{ id: "other" }] })
 

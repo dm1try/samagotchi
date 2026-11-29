@@ -6,6 +6,7 @@ require "tmpdir"
 require "yaml"
 require "samagotchi/engine"
 require "samagotchi/session"
+require "samagotchi/terminal_ui/formatting"
 require "samagotchi/memory_bundle/system_bundle"
 require_relative "support/fake_provider_server"
 
@@ -52,6 +53,12 @@ RSpec.describe "Engine on a served model (main:served)" do
     path = File.join(tmp, "config", "samagotchi", "config.yml")
     FileUtils.mkdir_p(File.dirname(path))
     File.write(path, YAML.dump(config))
+  end
+
+  def with_aliases(aliases)
+    path = File.join(tmp, "config", "samagotchi", "config.yml")
+    File.write(path, YAML.dump(YAML.safe_load_file(path).merge("model_aliases" => aliases)))
+    yield
   end
 
   def serve_models(*ids) = server.default("/v1/models", json: { "object" => "list", "data" => ids.map { |id| { "id" => id } } })
@@ -155,6 +162,86 @@ RSpec.describe "Engine on a served model (main:served)" do
     expect(engine.send(:generation_model_ref, engine.send(:effective_model))).to eq("main:inkling-q8")
     started = events.index { |e| e[:type] == :turn_started }
     expect(events.index { |e| e[:type] == :hook_notice }).to be > started
+  end
+
+  describe "what the UIs read (Phase 3: surfaces)" do
+    def commands(default_model: "main:served")
+      Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine), default_model: default_model)
+    end
+
+    it "names the id it runs on in the session state, /stats, /model and each generation, following a swap" do
+      session
+      expect(engine.session_state_snapshot[:model_served]).to be_nil
+      events = []
+      turn(events: events)
+      expect(engine.session_state_snapshot).to include(model_name: "main:served", model_served: "inkling-q4")
+      expect(engine.served_model_id).to eq("inkling-q4")
+      expect(commands.run("/model").output).to start_with("runtime model: main:served → inkling-q4")
+
+      serve_models("inkling-q8")
+      turn("again", events: events)
+      expect(engine.session_state_snapshot[:model_served]).to eq("inkling-q8")
+      # The UIs follow a swap through each generation's requested_model.
+      expect(events.select { |e| e[:type] == :generation_completed }.map { |e| e[:requested_model] }).to eq(%w[inkling-q4 inkling-q8])
+      stats = engine.stats_snapshot
+      expect(stats).to include(served_ref: "main:served", model_served: "inkling-q8")
+      expect(Samagotchi::TerminalUI::Formatting.format_session_metrics(stats).lines.first)
+        .to eq("model:            main:served (now inkling-q8)\n")
+    end
+
+    # A :command_ran's model_name is the name typed (ModelChoice#name), so the
+    # UIs take a served model from its model_served, which an alias has too.
+    it "names the id for an alias of main:served, whose name stays the alias typed" do
+      with_aliases("splash" => "main:served") do
+        turn
+        engine.switch_model!("splash")
+
+        expect([engine.effective_model_name, engine.effective_model_ref]).to eq(%w[splash main:served])
+        expect(engine.served_model_id).to eq("inkling-q4")
+        expect(Samagotchi::ServedRef.stored?(engine.effective_model_name)).to be(false)
+      end
+    end
+
+    it "names no id for an explicit model" do
+      engine.switch_model!("main:inkling-q8")
+
+      expect(engine.session_state_snapshot[:model_served]).to be_nil
+      expect(engine.served_model_id).to be_nil
+      expect(engine.stats_snapshot).not_to have_key(:model_served)
+      expect(commands.run("/model").output).to start_with("runtime model: main:inkling-q8 (")
+    end
+
+    it "lists the served row in /models, with an alias of main:served on it and never as an orphan" do
+      with_aliases("splash" => "main:served", "gone" => "main:nope") do
+        lines = commands.run("/models").output.lines(chomp: true)
+
+        expect(lines.index("  served → inkling-q4 (alias: splash)")).to eq(lines.index { |l| l.start_with?("main (") } + 1)
+        expect(lines).to include("  gone -> main:nope")
+        expect(lines.grep(/splash ->/)).to be_empty
+      end
+    end
+
+    # A pin: the registry downcases host names, so this passed before
+    # served_models_line downcased its alias key too.
+    context "with a host named in upper case (Main)" do
+      let(:extra_config) do
+        { "default" => { "model" => "Main:served" }, "model_aliases" => { "splash" => "Main:served" },
+          "hosts" => { "Main" => { "url" => server.base_url, "api" => "openai", "models" => %w[inkling-q4] } } }
+      end
+
+      it "still shows an alias of Main:served on its served row" do
+        @engine = Samagotchi::Engine.new(host_registry: registry, model_name: "Main:served")
+
+        expect(commands(default_model: "Main:served").run("/models").output.lines(chomp: true))
+          .to include("  served → inkling-q4 (alias: splash)")
+      end
+    end
+
+    it "offers no served row in /models for a host listing several models" do
+      serve_models("inkling-q4", "inkling-q8")
+
+      expect(commands.run("/models").output).not_to include("served →")
+    end
   end
 
   it "names the resolved model and main:served in the system prompt" do

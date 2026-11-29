@@ -109,10 +109,16 @@ module Samagotchi
     # served ref the host and the id it resolved to ("main:q8"; #ref while
     # nothing is known).
     def turn_ref
-      return ref unless served_ref? && !ServedRef.word?(bare)
-
-      "#{host_name}:#{bare}"
+      id = served_id
+      id ? "#{host_name}:#{id}" : ref
     end
+
+    # A served ref's id as resolved (the turn's pin, else what its host's
+    # last listing knows; no request), nil for any other model or while
+    # nothing is known: the UIs' "served · <id>" (session state's
+    # model_served).
+    # @return [String, nil]
+    def served_id = served_ref? && !ServedRef.word?(bare) ? bare : nil
 
     # The configured request parameters (hosts: and models: sampling).
     def sampling

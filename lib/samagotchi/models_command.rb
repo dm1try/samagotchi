@@ -22,7 +22,9 @@ module Samagotchi
       Usage: chi models [--format text|json] [--timeout S] [TEXT]
         Lists the models every configured host offers, as the names
         --model takes: the default first, a default-host id bare, another
-        host's as host:id, then the aliases as "name -> ref". A host that
+        host's as host:id, a host listing one model also as
+        "host:served → id" (it follows what the host serves), then the
+        aliases as "name -> ref". A host that
         fails or doesn't answer in time is noted on stderr; the ids
         declared under its hosts.<name>.models are still listed.
         TEXT          only the names containing it (any case)
@@ -105,10 +107,12 @@ module Samagotchi
     # @param down_hosts [Array<String>] hosts that failed but declare ids
     def print_text(payload, down_hosts)
       default = payload[:default]
-      names = payload[:models].reject { |m| m[:shadowed_by] }.map { |m| m[:name] }
+      rows = payload[:models].reject { |m| m[:shadowed_by] }
+      # A served row names the id it runs on now: "main:served → q8".
+      shown = ->(name) { (row = rows.find { |m| m[:served] && m[:name] == name }) ? "#{name} → #{row[:id]}" : name }
       shown_default = default && (payload[:filter].nil? || default.downcase.include?(payload[:filter].downcase))
-      @stdout.puts(default) if shown_default
-      (names - [default]).each { |name| @stdout.puts(name) }
+      @stdout.puts(shown.call(default)) if shown_default
+      (rows.map { |m| m[:name] } - [default]).each { |name| @stdout.puts(shown.call(name)) }
       payload[:aliases].each { |a| @stdout.puts("#{a[:name]} -> #{a[:ref]}") }
       payload[:warnings].each do |w|
         kept = down_hosts.any? { |host| w.start_with?("#{host}: ") }

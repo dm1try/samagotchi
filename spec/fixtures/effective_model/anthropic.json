@@ -114,6 +114,7 @@
     "served_model",
     "served_model_for",
     "served_expected_by",
+    "model_served",
     "context_status",
     "llm_context",
     "thinking",

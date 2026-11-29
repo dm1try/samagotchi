@@ -79,6 +79,9 @@ module Samagotchi
                                 **setting_chips(SessionSetting::STATS, model),
                                 prompt_notes: prompt_notes.map(&:to_h), prompt_files: prompt_builder.prompt_files,
                                 price_host: model.host_name)
+      # A served model: its ref and the id it runs on now (/stats' model line).
+      served_id = served_id_of(model)
+      snapshot = snapshot.merge(served_ref: model.ref, model_served: served_id) if served_id
       kit_prompt = kit_prompt_stats
       snapshot = snapshot.merge(kit_prompt: kit_prompt) if kit_prompt
       # The plugins' prompt sections the built prompt holds ({bundle:, name:}).
@@ -133,6 +136,8 @@ module Samagotchi
     #     without the probe)
     #   :served_expected_by [String, nil] the host whose models: entry names
     #     that served model under served: (#served_expected_by)
+    #   :model_served  [String, nil] the id a served model (main:served) runs
+    #     on now (EffectiveModel#served_id), nil for any other model
     #   :recap_enabled [Boolean]   whether an idle recap is configured, with
     #     :recap_min_user_turns and :recap_inactivity_seconds (nil when not)
     #   :participants  [Array<Hash>] who is in the review now ({id:, name:,
@@ -162,6 +167,7 @@ module Samagotchi
         served_model: served_pair[0],
         served_model_for: served_pair[1],
         served_expected_by: model&.served_expected_by(served_pair[0]),
+        model_served: served_id_of(model),
         context_status: last_context_status&.dup || saved_context_status(metrics[:context], model: model),
         **setting_chips(SessionSetting::ALL, model),
         recap_enabled: !recap.nil?,
@@ -186,6 +192,12 @@ module Samagotchi
 
         model.served_from_props(asked)
       end
+    end
+
+    # +model+'s served id (EffectiveModel#served_id), nil for none or when
+    # +model+ is nil or can't say (never raises: the session state).
+    def served_id_of(model)
+      Degrade.call(:model, "served_id_unreadable") { model&.served_id }
     end
 
     # The next turn's kit prompt text for /stats: its kit and its estimated

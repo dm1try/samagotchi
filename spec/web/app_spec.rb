@@ -1816,6 +1816,29 @@ RSpec.describe Samagotchi::Web::App do
       it "is left out when it answered another model (before a /model)" do
         expect(opened(saved_session("work:rr/x", served: "other", served_for: "rr/old"))).not_to include("served_model")
       end
+
+      it "names a served session's id from its last turn on that host (model_ref), else none" do
+        session = saved_session("work:served", served: nil, served_for: nil)
+        dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir)
+        records = [{ "model_ref" => "work:q4" }, { "model_ref" => "work:q8" }, { "model_ref" => nil }]
+        File.write(File.join(dir, "analytics.json"), JSON.generate("turn_records" => records))
+        expect(opened(session)).to include("model_served" => "q8")
+
+        File.write(File.join(dir, "analytics.json"), JSON.generate("turn_records" => [{ "model_ref" => "other:q8" }]))
+        expect(opened(session)).not_to have_key("model_served")
+        expect(opened(saved_session("work:rr/x", served: nil, served_for: nil))).not_to have_key("model_served")
+      end
+    end
+
+    it "copies a live served session's id from its worker's state; an older worker's state has none" do
+      app = build_app(manager: FakeResponsesManager.new, state_dir: Dir.mktmpdir)
+      live = { "snapshot" => { "messages" => [], "event_seq" => 1, "event_id" => "1-e1" },
+               "session_state_snapshot" => { "status" => "idle", "model_name" => "main:served", "model_served" => "q8" } }
+      stub_worker(app, live)
+      expect(JSON.parse(app.call(env_for("/api/sessions/s1"))[2].first).dig("session", "model_served")).to eq("q8")
+
+      live["session_state_snapshot"].delete("model_served")
+      expect(JSON.parse(app.call(env_for("/api/sessions/s1"))[2].first)["session"]).not_to have_key("model_served")
     end
 
     it "names the LLM context strategy the next turn runs under: the live worker's, else read from the session file" do
@@ -3203,6 +3226,9 @@ RSpec.describe Samagotchi::Web::App do
 
     def default_entry = Struct.new(:name).new(@default_host)
     def cached_results = @cached
+    # A served ref (main:served, a bare one: the default host's), as HostRegistry#served? / #served_entry.
+    def served?(raw) = Samagotchi::ServedRef.word?(raw.to_s.split(":").last)
+    def served_entry(raw) = Struct.new(:name).new(raw.to_s.include?(":") ? raw.to_s.split(":").first : @default_host)
     # What an EffectiveModel reads its layers with.
     def env = ENV
   end
@@ -3259,7 +3285,7 @@ RSpec.describe Samagotchi::Web::App do
                                          "box" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("qwen3.6")]) },
                                        entries: { "box" => Samagotchi::HostRegistry::HostEntry.new(name: "box", models: declared) })
 
-      expect(models_payload(registry)["models"].drop(1))
+      expect(models_payload(registry)["models"].reject { |m| m["served"] }.drop(1))
         .to eq([{ "name" => "box:rr/x", "host" => "box", "id" => "rr/x", "configured" => true },
                 { "name" => "box:qwen3.6", "host" => "box", "id" => "qwen3.6" }])
     end
@@ -3280,7 +3306,7 @@ RSpec.describe Samagotchi::Web::App do
 
       payload = models_payload(registry)
 
-      expect(payload["models"].map { |m| m.except("llm_context", "thinking") }).to eq(
+      expect(payload["models"].reject { |m| m["served"] }.map { |m| m.except("llm_context", "thinking") }).to eq(
         [{ "name" => "Gemma-4B-it", "host" => "default", "id" => "Gemma-4B-it" },
          { "name" => "work:qwen", "host" => "work", "id" => "qwen", "sampling" => "temperature=0.6 (hosts.work)" }]
       )
@@ -3355,8 +3381,28 @@ RSpec.describe Samagotchi::Web::App do
 
       payload = models_payload(registry)
 
-      expect(payload["models"].map { |m| m["name"] }).to eq(%w[Gemma-4B-it])
+      # The default host lists one id: its served row first; the down host has none.
+      expect(payload["models"].map { |m| m["name"] }).to eq(%w[default:served Gemma-4B-it])
       expect(payload["warning"]).to eq("cloud: connection refused")
+    end
+
+    it "offers host:served for a host listing one id, with that id; a served default is that row, named so" do
+      registry = FakeModelRegistry.new({
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("q8")]),
+        "lab" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("a"), model_info("b")])
+      })
+      allow(Samagotchi::ModelProfile).to receive(:required_model_name).and_return("served")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return({})
+
+      payload = models_payload(registry)
+
+      expect(payload["default"]).to eq("default:served")
+      expect(payload["default_host"]).to eq("default")
+      expect(payload["models"].map { |m| m.slice("name", "host", "id", "served") }).to eq([
+        { "name" => "default:served", "host" => "default", "id" => "q8", "served" => true },
+        { "name" => "q8", "host" => "default", "id" => "q8" }, { "name" => "lab:a", "host" => "lab", "id" => "a" },
+        { "name" => "lab:b", "host" => "lab", "id" => "b" }
+      ])
     end
 
     it "keeps a down host's declared ids, unavailable, next to its warning" do
@@ -3367,7 +3413,7 @@ RSpec.describe Samagotchi::Web::App do
 
       payload = models_payload(registry)
 
-      expect(payload["models"].drop(1))
+      expect(payload["models"].drop(2))
         .to eq([{ "name" => "cloud:rr/x", "host" => "cloud", "id" => "rr/x", "configured" => true, "unavailable" => true }])
       expect(payload["warning"]).to eq("cloud: connection refused")
     end
@@ -3375,7 +3421,7 @@ RSpec.describe Samagotchi::Web::App do
     it "answers the default alone with a warning when the registry fails" do
       payload = models_payload(FakeModelRegistry.new(RuntimeError.new("no config")))
 
-      expect(payload.except("toolkits")).to eq("default" => "Gemma-4B-it", "warning" => "no config",
+      expect(payload.except("toolkits")).to eq("default" => "Gemma-4B-it", "warning" => "no config", "default_host" => "default",
                                                "models" => [{ "name" => "Gemma-4B-it", "host" => nil, "id" => "Gemma-4B-it" }])
     end
 
@@ -3454,7 +3500,7 @@ RSpec.describe Samagotchi::Web::App do
         payload = models_payload(registry)
 
         expect(payload).not_to have_key("toolkits")
-        expect(payload["models"].map { |m| m["name"] }).to eq(%w[Gemma-4B-it])
+        expect(payload["models"].map { |m| m["name"] }).to eq(%w[default:served Gemma-4B-it])
       end
     end
   end

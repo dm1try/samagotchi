@@ -19,6 +19,15 @@ function args(over = {}) {
   };
 }
 
+test("a served model's line names the id it runs on now; a state without it (an older worker) the ref", () => {
+  const state = { ...emptySessionState(), status: "idle", model: "main:served", dir: "/p" };
+  assert.equal(sessionBar(args({ state: { ...state, modelServed: "q8" } })).bar.model.text, "served · q8");
+  assert.equal(sessionBar(args({ state })).bar.model.text, "main:served");
+  // The mismatch pair still lands where it did.
+  const served = { ...state, modelServed: "q8", served: ["qwen-x", "q8", null] };
+  assert.equal(sessionBar(args({ state: served })).bar.model.mismatch, true);
+});
+
 test("no session: the buttons hidden, no line", () => {
   const { buttons, bar } = sessionBar(args({ id: null }));
   assert.equal(bar, null);

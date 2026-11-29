@@ -40,6 +40,12 @@ module Samagotchi
         model_ref_for(effective_model_name)
       end
 
+      # The id a served model (main:served) runs on now (EffectiveModel#served_id:
+      # the turn's pin, else the host's last listing; no request), nil for
+      # any other model, while nothing is known, or when it doesn't resolve.
+      # A :command_ran's model_served.
+      def served_model_id = @model_settings.model_setting(nil, &:served_id)
+
       # The effective model as the system prompt names it (SystemPrompt::ModelIdentity):
       # the ref, its host, the overlay key and, for a local llama.cpp host
       # only, the model its /props names when that differs. Never a new

@@ -209,13 +209,30 @@ module Samagotchi
     # "splash:x (this session abcd1234; default main:y)", "main:y (this
     # session abcd1234, the default)", or outside a session "main:y (default)".
     def model_label(model, default, env)
-      return "#{model} (default)" unless session_model(env)
+      shown = served_label(model, env)
+      return "#{shown} (default)" unless session_model(env)
 
       id = env[PARENT_SESSION_ENV].to_s
       session = id.empty? || id == "chi" ? "this session" : "this session #{id[0, 8]}"
-      return "#{model} (#{session}, the default)" if default && same_model?(model, default, env)
+      return "#{shown} (#{session}, the default)" if default && same_model?(model, default, env)
 
-      "#{model} (#{session}; default #{default || "not configured"})"
+      "#{shown} (#{session}; default #{default || "not configured"})"
+    end
+
+    # A served model (main:served) with what its host serves now, from one
+    # bounded listing ("main:served → q8"), or why it can't run ("main:served
+    # (host main lists 3 models (a, b, c))"); any other model as it is. The
+    # listing goes first, so the rows after it (model key, host, served
+    # model) read the id it found.
+    def served_label(model, env)
+      now = registry(env).refresh_served!(model, max_age: 0)
+      return model unless now
+      return "#{model} → #{now.id}" if now.id
+      return "#{model} (#{now.refusal.split(";").first})" if now.refusal
+
+      "#{model} (unknown: #{now.error&.message.to_s[0, 80]})"
+    rescue StandardError => e
+      "#{model} (unknown: #{e.class})"
     end
 
     def same_model?(one, other, env)

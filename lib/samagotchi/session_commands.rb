@@ -200,6 +200,13 @@ module Samagotchi
     # The resolved ref (what the session stores and --alias/--default write).
     def model_name = @engine.effective_model_ref
 
+    # The model as /model shows it: a served one with the id it runs on now
+    # ("main:served → q8"), else its ref.
+    def model_shown
+      id = Degrade.call(:model, "served_id_unreadable") { @engine.served_model_id }
+      id ? "#{model_name} → #{id}" : model_name
+    end
+
     # A bundle plugin's command: its handler gets the text after the name
     # (--yes kept); what it returns is the output (nil: nothing to show),
     # or [output, CacheConfirm::Confirm or nil] for a change that asks
@@ -613,9 +620,9 @@ module Samagotchi
     def model_command(input, confirm: false)
       suffix = input.delete_prefix(MODEL_COMMAND).strip
       if suffix.empty?
-        return ["runtime model: #{model_name}#{model_note}#{served_note}#{sampling_note}#{steer_cut_after_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", false] if @default_model.nil? || model_name == @engine.model_ref_for(@default_model)
+        return ["runtime model: #{model_shown}#{model_note}#{served_note}#{sampling_note}#{steer_cut_after_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", false] if @default_model.nil? || model_name == @engine.model_ref_for(@default_model)
 
-        return ["runtime model: #{model_name}#{model_note("default: #{@default_model}")}#{served_note}#{sampling_note}#{steer_cut_after_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", false]
+        return ["runtime model: #{model_shown}#{model_note("default: #{@default_model}")}#{served_note}#{sampling_note}#{steer_cut_after_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", false]
       end
 
       # Parse flags: --default and --alias <name> / --alias=<name> (tolerant order)
@@ -866,9 +873,11 @@ module Samagotchi
 
           (row.configured ? declared : shown) << [row, identifier]
         end
-        next if declared.empty? && shown.empty?
+        served_line = served_models_line(hname, data, by_model, needle)
+        next if declared.empty? && shown.empty? && !served_line
 
         lines << "#{host_label}:" unless data.error
+        lines << served_line if served_line
         hidden = needle.empty? ? [shown.size - MODELS_PER_HOST, 0].max : 0
         (declared + shown.first(shown.size - hidden)).each do |row, identifier|
           raw = row.info&.raw || {}
@@ -891,7 +900,10 @@ module Samagotchi
         end
       end
       # Warnings for unreachable hosts are already in lines; no failover
-      orphans = aliases.reject { |_, model_id| seen.include?(model_id.downcase) || seen.include?(registry.parse_qualified_model(model_id).last.downcase) }
+      # A served target (main:served) is no orphan: it names no listed id.
+      orphans = aliases.reject do |_, model_id|
+        registry.served?(model_id) || seen.include?(model_id.downcase) || seen.include?(registry.parse_qualified_model(model_id).last.downcase)
+      end
       unless orphans.empty? || !needle.empty?
         lines << ""
         lines << "orphan aliases (target not discovered):"
@@ -901,6 +913,24 @@ module Samagotchi
       lines.join("\n")
     rescue StandardError => e
       "unable to list models: #{e.message}"
+    end
+
+    # A host's served row for /models ("  served → q8 (alias: splash)"):
+    # only when its own listing names exactly one id (ServedLookup.one_id),
+    # and +needle+ is blank or in `served` or the id; nil otherwise. An
+    # alias of host:served (or of a bare `served`, on the default host)
+    # shows on it.
+    def served_models_line(hname, data, by_model, needle)
+      # Here, not at load: the testing kit loads this file, not the registry's.
+      require_relative "served_lookup"
+      id = data.error ? nil : ServedLookup.one_id(data.models)
+      return nil unless id && (needle.empty? || ServedRef::WORD.include?(needle) || id.downcase.include?(needle))
+
+      # by_model's keys are downcased (the registry downcases host names too).
+      aliases = by_model.fetch("#{hname}:#{ServedRef::WORD}".downcase, [])
+      aliases += by_model.fetch(ServedRef::WORD, []) if hname == @engine.host_registry.default_entry&.name
+      base = "  #{ServedRef::WORD} → #{id}"
+      aliases.empty? ? base : "#{base} (alias: #{aliases.uniq.join(", ")})"
     end
 
     # OpenRouter lists a "<id>:batch" variant next to many ids (71 of 457 on

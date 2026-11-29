@@ -220,6 +220,16 @@ test("generation_started and generation_completed set the window, served model a
   assert.ok(page.names().includes("turnDom.generationCompleted"));
 });
 
+test("generation_completed: a served model's id follows the id asked for; another model's stays unset", () => {
+  const { page, handlers } = fakePage();
+  page.open("s2", { model: "main:served", modelServed: "q4" });
+  handlers.generation_completed({ served_model: "q8", requested_model: "q8" });
+  assert.equal(page.current.modelServed, "q8");
+  page.open("s3", { model: "main:q4", modelServed: null });
+  handlers.generation_completed({ requested_model: "q4" });
+  assert.equal(page.current.modelServed, null);
+});
+
 test("turn_completed appends an unstreamed answer from turn_summary.output", async () => {
   const { page, handlers } = fakePage();
   await handlers.turn_completed({ turn_summary: { output: "answer", empty_answer: null } });
@@ -413,6 +423,24 @@ test("command_ran: a /model run sets the open session's model and draws its bubb
   assert.equal(page.current.model, "new");
   assert.equal(page.current.served, null);
   assert.deepEqual(page.names(), ["updateInfoBar", "addCommandBubble"]);
+});
+
+test("command_ran: a served model's id comes with the model; a switch to another model clears it", async () => {
+  const { page, handlers } = fakePage();
+  page.open("s2", { model: "main:q4" });
+  await handlers.command_ran({ line: "/model main:served", output: "ok", model_name: "main:served", model_served: "q8", client_id: ME });
+  assert.deepEqual([page.current.model, page.current.modelServed], ["main:served", "q8"]);
+  await handlers.command_ran({ line: "/model main:q4", output: "ok", model_name: "main:q4", client_id: ME });
+  assert.deepEqual([page.current.model, page.current.modelServed], ["main:q4", null]);
+});
+
+test("an alias of main:served: command_ran's id shows it as served, and each generation's id follows", async () => {
+  const { page, handlers } = fakePage();
+  page.open("s2", { model: "main:q4" });
+  await handlers.command_ran({ line: "/model splash", output: "ok", model_name: "splash", model_served: "q4", client_id: ME });
+  assert.deepEqual([page.current.model, page.current.modelServed], ["splash", "q4"]);
+  handlers.generation_completed({ served_model: "q8", requested_model: "q8" });
+  assert.equal(page.current.modelServed, "q8");
 });
 
 test("command_ran: this tab's busy command comes back into an empty composer, not another tab's or over a draft", async () => {

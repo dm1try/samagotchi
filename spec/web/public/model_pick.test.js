@@ -279,3 +279,51 @@ test("modelsFailedText: silent in a session (no picker shown), after an aborted 
   assert.equal(modelsFailedText(Object.assign(new Error("aborted"), { name: "AbortError" })), "");
   assert.equal(modelsFailedText(new TypeError("Failed to fetch"), { leaving: true }), "");
 });
+
+// A host listing one model gets a "host:served" row (it follows that host).
+const servedPayload = {
+  default: "llama:served",
+  default_host: "llama",
+  models: [
+    { name: "llama:served", host: "llama", id: "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL", served: true },
+    { name: "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL", host: "llama", id: "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL" },
+    { name: "lab:served", host: "lab", id: "q8", served: true },
+    { name: "lab:q8", host: "lab", id: "q8" },
+  ],
+};
+
+test("a served row shows the id served, runs on servedId, and sits with its host (the default one by default_host)", () => {
+  const r = modelRows(servedPayload);
+  assert.deepEqual(r[0], { name: "llama:served", host: "llama", id: "served", servedId: "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL", served: true, isDefaultHost: true });
+  assert.equal(r[2].isDefaultHost, false);
+  const groups = groupRows(r);
+  assert.deepEqual(groups.map((g) => [g.host, g.rows.map((x) => x.name)]), [
+    ["llama", ["llama:served", "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL"]], ["lab", ["lab:served", "lab:q8"]],
+  ]);
+});
+
+test("a served row's note, title and button name what it runs on now; the real row of that id keeps its own", () => {
+  const r = modelRows(servedPayload);
+  assert.equal(rowNote(r[0], "llama:served"), "default · now Inkling-2-Mini-GGUF:UD-Q8_K_XL");
+  assert.equal(rowNote(r[2], "llama:served"), "now q8");
+  assert.match(rowTitle(r[2]), /^follows what host lab serves \(now q8, as of the hosts' last listing, ≤ 60 s\)/);
+  assert.equal(shortName(r[0], r), "served (now Inkling-2-Mini-GGUF:UD-Q8_K_XL)");
+  assert.equal(shortName(r[2], r), "lab · served (now q8)");
+  assert.equal(shortName(r[3], r), "lab · q8");
+  assert.equal(pickModel(r, servedPayload.default, null), "llama:served");
+  assert.deepEqual(matchModels(r, "served").map((m) => m.row.name), ["llama:served", "lab:served"]);
+});
+
+test("a served row keeps its sampling, llm_context and thinking (the start page's ⚙ summaries)", () => {
+  const llm = { strategy: "stale" };
+  const thinking = { level: "low" };
+  const [row] = modelRows({
+    default_host: "lab",
+    models: [{ name: "lab:served", host: "lab", id: "q8", served: true, sampling: "temperature=0.2", llm_context: llm, thinking }],
+  });
+  assert.deepEqual(row, {
+    name: "lab:served", host: "lab", id: "served", servedId: "q8", served: true, isDefaultHost: true,
+    sampling: "temperature=0.2", llm_context: llm, thinking,
+  });
+  assert.match(rowTitle(row), /; sampling: temperature=0\.2$/);
+});

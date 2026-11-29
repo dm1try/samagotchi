@@ -89,6 +89,15 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
     expect(attached.model_name).to eq("m1")
   end
 
+  it "takes a served model's id with the model a command names, and none for another model" do
+    status = attached.instance_variable_get(:@status)
+    feed(ran(line: "/model main:served", changed: ["model"], model_name: "main:served", model_served: "q8"))
+    expect([attached.model_name, status[:model_served]]).to eq(%w[main:served q8])
+
+    feed(ran(line: "/model main:q4", changed: ["model"], model_name: "main:q4"))
+    expect([attached.model_name, status[:model_served]]).to eq(["main:q4", nil])
+  end
+
   it "says a refused command waits for the turn to end, and puts ours back into the prompt" do
     reader = double("reader", prefill: true)
     attached.instance_variable_set(:@reader, reader)

@@ -69,7 +69,8 @@ module Samagotchi
 
           # After the output, so the status row changes with the line saying why.
           served = @status[:model] == event[:model_name] ? @status[:served] : nil
-          @status.update(model: event[:model_name], default_model: default_model_name, served: served)
+          @status.update(model: event[:model_name], default_model: default_model_name, served: served,
+                         model_served: event[:model_served])
         end
 
         # Our change that asks first (CacheConfirm) puts its --yes line in the

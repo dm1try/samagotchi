@@ -37,6 +37,34 @@ RSpec.describe Samagotchi::TerminalUI::StatusRow do
     expect(surface.slots[:status]).to eq(["status> model=ornith (served; asked m1)"])
   end
 
+  describe "a served model (main:served)" do
+    it "names the id it runs on from the session state, and follows each generation's id" do
+      row.take_state({ model_name: "main:served", model_served: "q4" }, default_model: "main:served")
+      expect(surface.slots[:status]).to eq(["status> model=main:served·q4"])
+
+      row.take_event({ type: :generation_completed, requested_model: "q8", served_model: "q8" })
+      expect(surface.slots[:status]).to eq(["status> model=main:served·q8"])
+    end
+
+    it "follows each generation's id for an alias of main:served (the name its command_ran gave)" do
+      row.update(model: "splash", model_served: "q4")
+      expect(surface.slots[:status]).to eq(["status> model=splash·q4"])
+
+      row.take_event({ type: :generation_completed, requested_model: "q8", served_model: "q8" })
+      expect(surface.slots[:status]).to eq(["status> model=splash·q8"])
+    end
+
+    it "shows the plain ref for a state without the id (an older worker), and takes no id for another model" do
+      row.take_state({ model_name: "main:served" })
+      expect(surface.slots[:status]).to eq(["status> model=main:served"])
+
+      row.take_state({ model_name: "main:q4", model_served: nil })
+      row.take_event({ type: :generation_completed, requested_model: "q4" })
+      expect(row[:model_served]).to be_nil
+      expect(surface.slots[:status]).to eq(["status> model=main:q4"])
+    end
+  end
+
   it "redraws only when its text changes" do
     row.update(model: "m1")
     row.update(model: "m1", used_memories: [])
