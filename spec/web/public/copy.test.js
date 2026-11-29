@@ -85,6 +85,23 @@ test("showsAnswer: the streamed bubble by its text, a rendered one by its kept s
   assert.equal(showsAnswer(other, message, norm), false);
 });
 
+test("installCopy: a block's lines right after its <pre> go into its wrap, before the copy button; a wrap is never wrapped again", () => {
+  const history = document.createElement("div");
+  history.innerHTML = '<div class="bubble output"><pre><code>a</code></pre><div class="block-note"></div><div class="block-note fixed"></div><p>after</p></div>';
+  document.body.appendChild(history);
+  const had = globalThis.MutationObserver;
+  globalThis.MutationObserver = had || class { observe() {} };
+  try {
+    installCopy(history);
+    installCopy(history);
+  } finally { globalThis.MutationObserver = had; }
+  const wraps = history.querySelectorAll(".code-wrap");
+  assert.equal(wraps.length, 1);
+  assert.deepEqual([...wraps[0].children].map((el) => el.className), ["", "block-note", "block-note fixed", "copy-btn copy-code"]);
+  assert.equal(wraps[0].nextElementSibling.tagName, "P");
+  history.remove();
+});
+
 test("installCopy: code blocks get a copy button in answers and delegate reports, not in a typed prompt", () => {
   const history = document.createElement("div");
   history.innerHTML = '<div class="bubble output"><pre><code>a</code></pre></div>'

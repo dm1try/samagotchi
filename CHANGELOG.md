@@ -18,6 +18,11 @@ and commands may change between minor versions. How releases are made:
   finishes); an agent's restart still asks its user, and chi web's restart after an update leaves stopped sessions
   stopped.
 
+### Fixed
+
+- Web: a `chi-ui` block chi couldn't draw no longer stays on "asking for a fix…" when the fix fails: it says "a fix
+  didn't help", and its Ask in chat puts the sentence in the composer again (it did nothing).
+
 ## [0.193.0] - 2026-11-29
 
 ### Added

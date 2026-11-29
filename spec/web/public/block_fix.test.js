@@ -472,3 +472,15 @@ test("a block wrapped by copy.js after its line was placed: Ask in chat fills th
   button.click();
   assert.equal(filled.length, 1);
 });
+
+test("a block that fails after copy.js wrapped it: the line is in the wrap and the worker's word settles it", async () => {
+  const { root, fix } = setup(bubble("t1", pre("type: picks", "chi-ui")));
+  wrapLikeCopy(root);
+  const block = root.querySelector("pre");
+  fail(block);
+  await settle();
+  const note = root.querySelector(".block-note");
+  assert.equal(note.parentElement, block.parentElement);
+  fix.onEvent({ turn_id: "t1", state: "failed" });
+  assert.equal(note.dataset.fix, "nohelp");
+});
