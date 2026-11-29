@@ -129,7 +129,8 @@ RSpec.describe Samagotchi::PeerCommand do
     it "says chi is stopped" do
       Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
       expect(run("say", "claude", session.id, "--wake", "-m", "hi", "--wait", "8")).to eq(0)
-      expect(stdout.string).to eq("#1 received · chi is stopped: it reads this at its next start\n")
+      expect(stdout.string).to eq("#1 received · chi is stopped: it reads this when its user starts it " \
+                                  "(chi --resume #{session.id[0, 8]})\n")
     end
 
     it "says the session is archived" do

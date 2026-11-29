@@ -51,7 +51,7 @@ It prints one line, which the skills tell the agent to quote to its user:
 | started a turn | `#12 received · woke chi` |
 | held it | `#12 received · held: 3 peer turns in a row (peer.turns) · waits for the user's next message` |
 | took it as background | `#12 received · noted` |
-| can't say yet | `#12 received · chi is in a turn: it reads this when the turn ends`, `chi is stopped: …`, `this session is archived: …`, `chi's worker isn't running and couldn't be started from here: …` |
+| can't say yet | `#12 received · chi is in a turn: it reads this when the turn ends`, `chi is stopped: it reads this when its user starts it (chi --resume 1a2b3c4d)` (a peer's say never starts a stopped session), `this session is archived: …`, `chi's worker isn't running and couldn't be started from here: …` |
 | nothing within the wait | `#12 received · no answer from chi yet` |
 | refused | `refused: no bundle in that session declares peer claude` (exit 1) |
 

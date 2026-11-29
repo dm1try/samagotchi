@@ -154,7 +154,7 @@ module Samagotchi
         return CLI::Exit::FAILED
       end
 
-      @stdout.puts(said.line(name))
+      @stdout.puts(said.line(name, id: id, via: @access.invocation))
       said.receipt&.state == "refused" ? CLI::Exit::FAILED : 0
     end
 
