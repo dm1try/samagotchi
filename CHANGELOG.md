@@ -16,6 +16,11 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- A stopped session's refusals say how to start it again: `chi sessions restart` on a stopped session ends
+  "start it yourself: `chi --resume ID`, or a message from a terminal or the web" (run by an agent, and in an agent's
+  `chi send`, "ask your user to start it: …"), and a peer's say reads `chi is stopped: it reads this when its user
+  starts it (chi --resume <id8>)` (with `--remote`, `chi --remote NAME --resume …`). The rule is the same: only the owner's message
+  starts a stopped session.
 - Peers: a continue takes the Claude or Codex pairing along, and the peer does nothing: no `moved` message, no pair
   script, no turn of its own spent on it. chi's next send names the new id; a `chi peer say`, `pair`, `unpair` or `ls` to
   the old id runs on the new session, and the say's line ends `session continued as <id8>: answer there`. A chain an
