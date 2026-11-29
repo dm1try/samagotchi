@@ -194,4 +194,100 @@ RSpec.describe Samagotchi::Panes do
       expect(described_class::PaneRef.from_h("x")).to be_nil
     end
   end
+
+  # /claude start next to the session's attached chi TUI (peer-start-pane): the window it marked, a launch there.
+  describe "#find_var, #open next_to:" do
+    let(:command) { ["/bin/zsh", "-l", "-c", "exec claude"] }
+    let(:sid) { "3f2a9c1e-0000-4000-8000-000000000001" }
+
+    def launches = calls.select { |c| c["argv"].include?("launch") }
+
+    def marked(id, pid, mark: "#{sid}:#{pid}", **opts)
+      window(id, [%w[ruby chi], pid], **opts).merge("user_vars" => { "chi_session" => mark })
+    end
+
+    # One OS window, a tab per entry: [layout, focused, windows].
+    def tabs(name, *entries)
+      File.write(File.join(ls_dir, "#{name}.json"),
+                 JSON.generate([{ "id" => 1, "is_focused" => true, "tabs" => entries.map do |layout, focused, windows|
+                   { "layout" => layout, "is_focused" => focused, "windows" => windows }
+                 end }]))
+    end
+
+    it "reads each window's user vars and its tab's layout and focus from ls" do
+      tabs("#{base}-1", ["splits", true, [marked(1, 8001)]], ["fat", false, [window(2)]])
+
+      one, two = panes.list.first(2)
+      expect(one).to have_attributes(vars: { "chi_session" => "#{sid}:8001" }, tab_layout: "splits", tab_focused: true)
+      expect(two).to have_attributes(vars: {}, tab_layout: "fat", tab_focused: false)
+      expect(panes.find(pid: 7200)).to have_attributes(vars: {}, tab_layout: "", tab_focused: false) # ls without them
+    end
+
+    it "finds the session's marked window only while the marking TUI's pid runs in it, the focused tab's first" do
+      tabs("#{base}-1", ["fat", false, [marked(1, 8001)]], ["tall", true, [window(2), marked(3, 8003)]],
+           ["fat", false, [marked(4, 8004, mark: "#{sid}:9999")]], # a TUI killed hard: a shell runs there now
+           ["fat", false, [marked(5, 8005, mark: "x#{sid}:8005")]], ["fat", false, [marked(6, 8006, mark: sid)]])
+
+      expect(panes.find_var("chi_session", sid).key).to eq("#{sock_dir}/#{base}-1#3")
+
+      tabs("#{base}-1", ["fat", false, [marked(1, 8001)]], ["tall", true, [marked(4, 8004, mark: "#{sid}:9999")]])
+      expect(panes.find_var("chi_session", sid).key).to eq("#{sock_dir}/#{base}-1#1")
+      expect(panes.find_var("chi_session", "3f2a.*")).to be_nil # the id is matched as text, anchored
+      expect(panes.find_var("chi_session", "")).to be_nil
+      expect(panes.find_var("chi_session", "other")).to be_nil
+    end
+
+    it "opens a window in the marked window's tab, on its own socket: a split in the splits layout" do
+      tabs("#{base}-1", ["splits", false, [marked(1, 8001)]])
+      chi = panes.find_var("chi_session", sid)
+
+      ref = panes.open(command: command, cwd: "/w/p", title: "claude · chi 3f2a9c1e", next_to: chi)
+
+      expect(ref).to eq(described_class::PaneRef.new(driver: "kitty", key: "#{sock_dir}/#{base}-1#2"))
+      expect(launches.map { |c| c["argv"] }).to eq([["@", "--to", "unix:#{sock_dir}/#{base}-1", "launch", "--type=window",
+                                                     "--match", "window_id:1", "--next-to", "id:1", "--location=split",
+                                                     "--keep-focus", "--cwd", "/w/p", *command]])
+      expect(launches.first["kitty_env"]).to eq({})
+      expect(panes.alive?(ref)).to be(true)
+    end
+
+    it "takes the layout's slot after it in any other layout (fat, tall…)" do
+      tabs("#{base}-1", ["fat", false, [marked(1, 8001)]])
+
+      panes.open(command: command, cwd: "/w", title: "t", next_to: panes.find_var("chi_session", sid))
+
+      expect(launches.first["argv"]).to include("--location=neighbor")
+    end
+
+    it "raises SplitFailed when kitty refuses it (the window gone, a kitty without --next-to), Error on a timeout" do
+      tabs("#{base}-1", ["fat", false, [marked(1, 8001)]])
+      chi = panes.find_var("chi_session", sid)
+      tabs("#{base}-1", ["fat", false, [window(2)]])
+
+      expect { panes.open(command: command, cwd: "/w", title: "t", next_to: chi) }.to raise_error(described_class::SplitFailed)
+
+      tabs("#{base}-1", ["fat", false, [marked(1, 8001)]])
+      old_kitty = described_class.new(listen_on: listen_on, binary: fake, env: env.merge("FAKE_KITTY_SPLIT_FAILS" => "1"))
+      expect { old_kitty.open(command: command, cwd: "/w", title: "t", next_to: chi) }.to raise_error(described_class::SplitFailed)
+
+      slow = described_class.new(listen_on: listen_on, binary: fake, env: env.merge("FAKE_KITTY_LAUNCH_SLEEP" => "5"))
+      stub_const("#{described_class}::LAUNCH_SECONDS", 0.3)
+      expect { slow.open(command: command, cwd: "/w", title: "t", next_to: chi) }
+        .to raise_error(an_instance_of(described_class::Error).and(having_attributes(message: "kitty didn't open the window")))
+    end
+
+    it "launches next to no window on a socket listen_on doesn't name" do
+      UNIXServer.new(File.join(tmp, "evil")).close
+      forged = panes.find(pid: 7200).with(key: "#{tmp}/evil#7")
+
+      expect { panes.open(command: command, cwd: "/w", title: "t", next_to: forged) }.to raise_error(described_class::SplitFailed)
+      expect(launches).to eq([])
+    end
+  end
+
+  it "writes the user-var escape kitty reads: the value base64, no = to unset it" do
+    expect(described_class::Kitty.user_var("chi_session", "s1:42")).to eq("\e]1337;SetUserVar=chi_session=czE6NDI=\a")
+    expect(described_class::Kitty.user_var("chi_session", nil)).to eq("\e]1337;SetUserVar=chi_session\a")
+    expect(described_class.session_mark("s1", 42)).to eq("s1:42")
+  end
 end

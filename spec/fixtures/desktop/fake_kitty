@@ -5,9 +5,12 @@
 # Appends {argv, stdin, kitty_env} as a JSON line to $FAKE_KITTY_LOG (kitty_env: the KITTY_* variables it got)
 # and answers `ls` from $FAKE_KITTY_LS/<socket basename>.json: no file = a dead socket (exit 1); `ls --match id:N`,
 # `focus-window`, `send-text` and `send-key --match id:N` exit 1 when that socket has no window N. A canned window
-# may carry a "pid" and foreground_processes[].pid, an OS window "is_focused", as kitty's do. `launch` adds a
-# window (the next free id) to the socket's first OS window, in a tab of its own, and prints its id; with
-# $FAKE_KITTY_LAUNCH_FAILS set it exits 1.
+# may carry a "pid", foreground_processes[].pid and "user_vars", a tab "layout" and "is_focused", an OS window
+# "is_focused", as kitty's do. `launch` adds a window (the next free id) to the socket's first OS window, in a tab
+# of its own, and prints its id; with `--match window_id:N` it adds it to window N's tab instead, and exits 1 when
+# that socket has no window N (kitty's MatchError). With $FAKE_KITTY_LAUNCH_FAILS set every launch exits 1, with
+# $FAKE_KITTY_SPLIT_FAILS a launch with --next-to does (a kitty that refuses it); $FAKE_KITTY_LAUNCH_SLEEP: seconds
+# a launch sleeps first.
 require "json"
 
 args = ARGV.map { |arg| arg.dup.force_encoding(Encoding::UTF_8) }
@@ -24,11 +27,23 @@ data = JSON.parse(File.read(canned, encoding: "UTF-8"))
 ids = data.flat_map { |os| os["tabs"].flat_map { |tab| tab["windows"].map { |w| w["id"] } } }
 
 if command == "launch"
+  sleep(Float(ENV["FAKE_KITTY_LAUNCH_SLEEP"])) if ENV["FAKE_KITTY_LAUNCH_SLEEP"] # sleep-ok: a slow kitty launch
   exit 1 if ENV["FAKE_KITTY_LAUNCH_FAILS"]
+  exit 1 if ENV["FAKE_KITTY_SPLIT_FAILS"] && args.include?("--next-to")
 
+  match = args.include?("--match") ? args[args.index("--match") + 1].to_s : nil
+  tab = nil
+  if match
+    target = Integer(match.delete_prefix("window_id:"), 10, exception: false)
+    tab = data.flat_map { |os| os["tabs"] }.find { |t| t["windows"].any? { |w| w["id"] == target } }
+    exit 1 unless match.start_with?("window_id:") && tab
+  end
   id = (ids.max || 0) + 1
+  window = { "id" => id, "title" => "", "cwd" => "", "foreground_processes" => [] }
   # $FAKE_KITTY_LAUNCH_EXITS: its command exits at once, so the window is gone.
-  data.first["tabs"] << { "windows" => [{ "id" => id, "title" => "", "cwd" => "", "foreground_processes" => [] }] } unless ENV["FAKE_KITTY_LAUNCH_EXITS"]
+  unless ENV["FAKE_KITTY_LAUNCH_EXITS"]
+    tab ? tab["windows"] << window : data.first["tabs"] << { "windows" => [window] }
+  end
   File.write(canned, JSON.generate(data))
   puts id
   exit 0
