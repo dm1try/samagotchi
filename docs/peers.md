@@ -100,14 +100,14 @@ it. So a message the peer starts on its own (no `--re` naming one of chi's sends
 chi while its cache is cold: they wait as notes for the user's next message (`held: chi's cache is cold`, the chip's
 `held · cold`, and the TUI and the web say it once). "Cold" is all of:
 
-- chi's requests carry cache breakpoints, so the host keeps a cache with a TTL (a Claude model through an OpenAI-style
-  host such as OpenRouter, or an `api: anthropic` host whose dialect sends them); a local model has no remote TTL and
-  is never held;
+- chi's model is a Claude model on a remote host, whose requests carry cache breakpoints, so the host keeps a cache
+  with a TTL (through an OpenAI-style host such as OpenRouter, or a remote `api: anthropic` host whose dialect sends
+  them); a local model has no remote TTL and is never held, whatever its API;
 - the last turn ended longer ago than `cache.ttl` (5 minutes, or an hour with `1h`);
 - the conversation is over 20,000 tokens (the size the last turn saved); a smaller one is cheap to read again.
 
-An answer chi asked for (its `--re` names a send chi made to that peer, in this session or the one it continues)
-wakes chi cold or warm, and so does a batch holding one. Anything chi can't tell (no turn yet, no saved size) counts
+An answer chi asked for (its `--re` names a send chi made to that peer, in this session or the one it continues,
+that no earlier message answered) wakes chi cold or warm, and so does a batch holding one. Anything chi can't tell (no turn yet, no saved size) counts
 as warm.
 
 ## Quiet pairings

@@ -119,15 +119,18 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   contents are refused as `invalid` and move `taken`.
 - **The cold hold** (`MailPart#cold_hold?`, `PeerCold`): none of the batch's asking messages is an answer chi asked
   for that doesn't agree (`PeerCold.asked_for?`: its `re` is a `sent` row of `peer_exchanges.jsonl` for that peer,
-  in this session or `Session#continues`; an unreadable log counts as asked), and `PeerCold.cold?`: the host keeps a
-  TTL'd cache (`Engine#remote_cache_ttl`: the chat adapter's `cache_breakpoints?`, `OpenAIChat` for a remote Claude
-  model's chat requests, `AnthropicMessages` for a dialect with breakpoints not refused; `PromptCache.ttl_seconds`;
+  in this session or `Session#continues`, that no earlier message of the peer's claimed, as `PeerExchanges.joined`
+  pairs them: one answer claims a send, so an old or repeated `re` is held; a log that is there and can't be read,
+  `PeerExchanges.read!`, counts as asked), and `PeerCold.cold?`: the host keeps a
+  TTL'd cache (`Engine#remote_cache_ttl`: the chat adapter's `cache_breakpoints?`, a remote Claude model's chat
+  requests, through `OpenAIChat`, or `AnthropicMessages` with a dialect whose breakpoints weren't refused; `PromptCache.ttl_seconds`;
   nil on a local model), `Session#last_turn`'s `ended_at` is older than it (a `ContinueOffer` stamp or a failed
   turn's taken as it is: never earlier than the last request), and `analytics.json`'s `context.used_tokens` is above
   `PeerCold::FLOOR_TOKENS` (20,000). No `ended_at`, no count or an unparsable time: warm. Side requests (recap,
   `ctx.ask_model`) go through `IdleClient` with no breakpoints, so they neither read nor refresh the cache: the
   turn's end is the cache's last refresh. Its one-time notice is its own (`WorkerWakes#notice_peer_cold!`, reset by
-  interactive input), apart from the budget's.
+  interactive input), apart from the budget's. The notices' once-flags are the worker's, not saved: a new worker
+  (an idle exit, a restart) can say a held message once more, though the count it reads (`peer_wakes`) is saved.
 - **The wake turn:** `MailWake(peer, turn_id, plain_note, agreed)`, run by `WakeTurnsPart#run_mail_wake_turn`
   through `run_wake`. The one-time hook notice for a held message (`WorkerInbound#peer_held`) is the TUI's and
   the web's.
@@ -170,7 +173,9 @@ previous link's pairing, the one the copy came from.
 A model's send to a dormant pairing (`Peer#quiet_check!`, `by: "model"` only): the newest of the link's `paired_at`,
 `last-send.json`, the `sent` rows of `peer_exchanges.jsonl` and the peer's newest message, over this session and
 `ctx.continues` (one hop: the copied pairing keeps its `paired_at` and the new link's logs start empty), is older than
-`peer.quiet_minutes`. In a turn with `ctx.turn_interactive?` (the turn's origin `ClientId.interactive?`) it asks
+`peer.quiet_minutes`. In a turn with `ctx.turn_interactive?` (the turn's origin `ClientId.interactive?`; a person's first prompt
+from a web tab or a TUI keeps that screen's id, `Session#first_turn_client_id`, and a Continue tap on a step-limit
+offer continues an interactive offer turn as its screen's, `ContinueOffer#continue_client`) it asks
 through `ctx.ask_user` (Send tagged `:spend`); in any other turn `ask_user` would block with nobody to answer
 (`QuestionDesk` waits with no timeout), so it raises `SendError` at once. A Don't send (or no answer) is remembered
 until the next `before_turn`. The tools' descriptions don't change (no prompt rebuild).
