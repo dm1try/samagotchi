@@ -14,6 +14,7 @@ require_relative "guardrails/parent_policy"
 require_relative "host_registry"
 require_relative "session"
 require_relative "system_one"
+require_relative "system_one/approval_choice"
 
 module Samagotchi
   # `chi guardrails`: the guardrails' own maintenance commands, on this
@@ -317,16 +318,9 @@ module Samagotchi
     # What the user did, as the log's label: the scope they took, a denial
     # when the answer is not one of the offered scopes, none for an ask that
     # was cancelled (docs/guardrails.md, "System 1").
+    # (SystemOne::ApprovalLabel.choice, which the live label uses too.)
     def label_for(answer, scopes)
-      index = answer[:selected_indices]&.first
-      return "deny" if index.nil?
-
-      scopes = Array(scopes)
-      if index < scopes.size
-        scopes[index] == "once" ? "allow_once" : "allow_wide"
-      else
-        "deny"
-      end
+      SystemOne::ApprovalLabel.choice(answer[:selected_indices]&.first, Array(scopes))
     end
 
     # Judge one ask, write its two lines unless this is a dry run, and return
