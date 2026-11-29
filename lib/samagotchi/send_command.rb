@@ -63,11 +63,11 @@ module Samagotchi
              chi send --wait [--timeout S] [--format json] [-m TEXT] [--image PATH]... (--new | ID)
              chi send --queue --wait [--timeout S] [--format json] [-m TEXT] ID
              chi send --wait [--timeout S] [--format json] [--turn T] ID
-        Sends a message to each session, as if typed in it: a turn starts,
-        or a running one takes it at its next step. A stopped session's
-        worker starts. A session that was continued: the newest link of its
-        chain gets it (OLD → NEW (continued)), and the old link stays
-        archived; one being continued right now waits a moment for its new
+        Sends a message to each session, as if typed in it: a turn starts, or a
+        running one takes it at its next step. Yours starts a stopped session's
+        worker (an agent's doesn't: see --as). A session that was continued: the
+        newest link of its chain gets it (OLD → NEW (continued)), and the old
+        link stays archived; one being continued now waits a moment for its new
         link. A chain's first id is a stable address for it.
         A session command (/model x, !cmd) runs as the command; --wait
         then has no reply to wait for (exit 0, status command).
@@ -858,7 +858,7 @@ module Samagotchi
         return deliver(again, prompt, deadline: deadline, &before) if again
       end
       unless result.accepted?
-        @info.puts("#{short}  #{result.refusal_text}")
+        @info.puts("#{short}  #{result.refusal_text}#{"; ask your user to start it: #{@access.invocation.start_stopped(id)}" if result.stopped?}")
         return false
       end
 

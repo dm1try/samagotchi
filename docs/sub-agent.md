@@ -57,8 +57,9 @@ before: a pipe alone is not a marker, so your own script or cron line stays your
 The id is self-declared, as `cli:send` is: a convention for an honest agent, not a
 security boundary. Every Claude Code session is `claude` unless it passes `--as`.
 
-An agent's message can't restart a stopped session (`refused: the session is
-stopped; only its owner's message starts it again`), bring back an archived one,
+An agent's message can't restart a stopped session (``refused: the session is
+stopped; only its owner's message starts it again; ask your user to start it:
+`chi --resume ID`, or a message from a terminal or the web``), bring back an archived one,
 or run a `!` line (refused with the shell-line text). It may send session commands
 (`/model x`, `/thinking low`); its `/continue yes` goes in as `chi answer`'s, held to
 `guardrails.parent_answers`.
@@ -67,8 +68,9 @@ or run a `!` line (refused with the shell-line text). It may send session comman
   Code), or the one you named (`chi send --new --driver NAME`, `/driver NAME` at a
   terminal or the web), drives it: its messages are as `chi send`'s were. No extra
   line, never counted; each resets the wake budget and releases the delegate
-  reports held back, as your message does (but never brings back an archived
-  session). A continue keeps the chain's driver; a fork and a delegate child have
+  reports held back, as your message does. It is still an agent's message: it
+  never starts a stopped session or brings back an archived one; that takes
+  yours. A continue keeps the chain's driver; a fork and a delegate child have
   none. Sessions an agent started before this change have no driver: name it with
   `/driver claude` once.
 - **A visitor.** Any other agent's message, and another chi session's
