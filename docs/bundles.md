@@ -1196,13 +1196,15 @@ Claude pairs; without one the bundle costs one tool declaration.
   validate or question; one that answers no send has no link back. A `/claude validate …` you type gets no link in the
   conversation (command bubbles aren't kept), its answer still names it.
 - **The session bar** has one chip for the pairing, `Claude · …`, first among
-  the context chips, fed by chi web's `GET …/peers` (the mailbox): `paired`;
+  the context chips, fed by chi web's `GET …/peers` (the mailbox): `ended` first, once the paired Claude is gone
+  (its inbox socket missing, which chi web checks on each read; its status card, from the popover's Status card,
+  has Start one in kitty and Unpair); `paired`;
   `waiting 2m` (a validate or question has no answer yet, its age the send's);
   `answered 3m` with the unread dot (a message no turn has read yet: held or
   noted);
   `can't send` (the last send didn't go through: the Claude session ended or
-  restarted, pair again from Claude, which ends it; chi web can't probe the
-  socket, so a dead inbox shows only after a send hits it); `answers only`,
+  restarted, pair again from Claude, which ends it: a socket that is there but
+  refuses shows only after a send hits it); `answers only`,
   dashed (a pairing with no address: through a remote). Its popover (a bottom
   sheet on a phone) says where chi sends and how it answers, lists the last
   exchanges (time, kind · title or a message's `#N · summary`, `waiting 2m` /

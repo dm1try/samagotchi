@@ -66,10 +66,7 @@ module Samagotchi
 
       # Its address an inbox socket path that is no socket now (that Claude
       # ended). A thread id (Codex) or no address (answers only) never is.
-      def socket_gone?
-        path = address.to_s.strip
-        path.start_with?("/") && !File.socket?(path)
-      end
+      def socket_gone? = PeerMailbox.socket_gone?(address)
 
       def to_h
         base = { "peer" => peer, "address" => address, "paired_at" => paired_at, "from" => from }
@@ -152,6 +149,14 @@ module Samagotchi
     BadFile = Data.define(:serial, :reason)
 
     module_function
+
+    # Whether a pairing's +address+ is an inbox socket path that is no
+    # socket now (that Claude ended: PeerLink#socket_gone?, chi web's
+    # "ended" chip). A thread id (Codex) or no address never is.
+    def socket_gone?(address)
+      path = address.to_s.strip
+      path.start_with?("/") && !File.socket?(path)
+    end
 
     # <state dir>/mailbox; +state_dir+ is the sessions dir (SessionPaths.default_state_dir).
     def root(state_dir: nil)

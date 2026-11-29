@@ -1007,7 +1007,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   document would close it).
 - `peer_chip.js` (pure): a paired peer in the session bar. `peerGroups(peers)` gives one group per peer of the
   model that is paired (`paired_at`; an unpaired one keeps its messages but has no chip): `{key: "peer:<name>", name,
-  label, peer}`. `peerChipModel` is the chip, the first state that applies: answers only (`can_send` false: a pairing
+  label, peer}`. `peerChipModel` is the chip, the first state that applies: ended (the server's `ended`: a paired peer's inbox socket
+  is gone, `PeerMailbox.socket_gone?`, and `can_send` false with it; no kitty call and no bundle state read in chi web), answers only (`can_send` false: a pairing
   with no address), can't send (the newest send `failed` and the pairing not renewed since, `paired_at` past the failed
   send's time ends it, `cantSend`), waiting (the newest validate/question `waiting`, its age the send's), answered
   (its newest message unread: no receipt, `held` or `noted`; with the dot), paired. A peer the read doesn't name, an

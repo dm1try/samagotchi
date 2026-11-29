@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "socket"
 require "tmpdir"
 require "json"
 require "rack/mock"
@@ -82,6 +83,20 @@ RSpec.describe Samagotchi::Web::App, "peers" do
       expect(Samagotchi::PeerPresence.waiting("claude", session.id, state_dir: state_dir)).to be_nil
     end
 
+    it "says a paired Claude whose inbox socket is there isn't ended, and a Codex (a thread id) never is" do
+      dir = Dir.mktmpdir("ps", "/tmp")
+      server = UNIXServer.new(File.join(dir, "c.sock"))
+      Samagotchi::PeerMailbox.pair(session.id, "claude", address: File.join(dir, "c.sock"), from: "c", state_dir: state_dir)
+      Samagotchi::PeerMailbox.pair(session.id, "codex", address: "0199a1b2-0000-7000-8000-000000000001", from: "x",
+                                                        state_dir: state_dir)
+
+      ended = call(base).last["peers"].to_h { |row| [row["name"], row["ended"]] }
+      expect(ended).to eq("claude" => false, "codex" => false)
+    ensure
+      server&.close
+      FileUtils.rm_rf(dir) if dir
+    end
+
     it "gives each mailbox peer its link, its newest messages with their receipts, and its answers as exchanges" do
       Samagotchi::PeerMailbox.pair(session.id, "claude", address: "/tmp/c.sock", from: "claude-code", state_dir: state_dir)
       Samagotchi::PeerExchanges.append(session.id, { t: "sent", peer: "claude", id: "s-a", kind: "validate", title: "plan",
@@ -96,7 +111,8 @@ RSpec.describe Samagotchi::Web::App, "peers" do
       status, body = call(base)
       expect(status).to eq(200)
       peer = body["peers"].find { |row| row["name"] == "claude" }
-      expect(peer).to include("label" => "Claude", "from" => "claude-code", "address" => "/tmp/c.sock", "can_send" => true)
+      expect(peer).to include("label" => "Claude", "from" => "claude-code", "address" => "/tmp/c.sock", "can_send" => false,
+                              "ended" => true) # /tmp/c.sock is no socket: that Claude is gone, chi can't send
       expect(peer.keys).not_to include("inbox", "outbox")
       expect(peer["paired_at"]).to match(/\A\d{4}-/)
       expect(peer["messages"].map { |m| [m["serial"], m.dig("receipt", "state"), m["words"]] })

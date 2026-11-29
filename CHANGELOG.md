@@ -24,7 +24,7 @@ and commands may change between minor versions. How releases are made:
   Claude Code, which pairs on its own when it starts (it needs the start hook and kitty's remote control,
   `kitty.listen_on`; the command is the new setting `bundles: claude-peer: start_command:`, default `claude`). `/claude`
   then says "Paired · started by chi" with Show (`/claude show`), and "Its kitty tab is closed" with Start one in kitty
-  after. `/codex start` opens Codex the same way with the first prompt "pair with chi" (one Codex turn). Both run only
+  after; the chip reads "Claude · ended" once the paired Claude is gone. `/codex start` opens Codex the same way with the first prompt "pair with chi" (one Codex turn). Both run only
   from your typing or tap (no tool call, `chi send`, agent, schedule or delegate reaches them). Update with `chi update` (claude-peer, codex-peer).
 - Plugins: `ctx.card(rows:)` (a list to pick from, each row with its own buttons), `ctx.peers.pair`, `here`,
   `wait`, `claim`, `stop_waiting`, `ctx.panes` (`find`, `show`, and `open`, `alive?`, `paste` for a background kitty
