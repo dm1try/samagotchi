@@ -1030,7 +1030,7 @@ ctx.card(id: id, title: "Build finished", body: "no warnings left")  # replaces 
   needs chi 0.183.0: set `requires_chi: ">= 0.183.0"` in the bundle by hand
   (`chi bundle check` can't see an action's keys); an older chi refuses the
   card with `ArgumentError`.
-- `rows:` (optional) is a list to pick from, up to 8 `{title:, sub:}` (one line each): the web draws each row with
+- `rows:` (optional) is a list to pick from, up to 8 `{title:, sub:}` (one line each, control characters taken out): the web draws each row with
   its title, its sub line under it and its own buttons, the actions whose `row:` is its index (0-based), up to 3 a
   row and apart from the card's 6; the terminal prints each row, its `→` lines indented under it. An action with
   `primary: true` is drawn solid in the web (the others are ghost buttons). claude-peer's "Claude Code sessions

@@ -45,6 +45,12 @@ RSpec.describe Samagotchi::Plugin::Card do
     expect { build(actions: [{ url: "https://a.example" }]) }.to raise_error(ArgumentError, /needs a label/)
   end
 
+  it "takes a row's control characters out (a forged cwd's escape sequence never reaches a terminal)" do
+    card = build(rows: [{ title: "\e]0;owned\a~/p\e[2J", sub: "a\u0085b\u007fc" }])
+
+    expect(card[:rows]).to eq([{ title: "]0;owned ~/p [2J", sub: "a b c" }])
+  end
+
   it "takes rows: each a title and a sub line, its actions the ones that name it (row:)" do
     card = build(rows: [{ title: " coordinator ", sub: "~/p/s · started 3 h ago" }, { "title" => "plan" }],
                  actions: [{ label: "Show", command: "/claude show 1a2b3c4d", row: 0 },

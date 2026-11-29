@@ -70,7 +70,9 @@ module Samagotchi
         end
       end
 
-      def one_line(text, max) = text.to_s.gsub(/\s+/, " ").strip[0, max]
+      # Control characters out (a row's text may come from a file any local
+      # process writes, and the TUI prints it), whitespace collapsed.
+      def one_line(text, max) = text.to_s.gsub(/[[:cntrl:]]/, " ").gsub(/\s+/, " ").strip[0, max]
 
       # @raise [ArgumentError] not a Hash, both or neither of command / url,
       #   a bad command, a url that isn't http(s) with a host (no userinfo,
