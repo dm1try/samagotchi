@@ -4,6 +4,7 @@ require_relative "memory_paths"
 require_relative "peer_announce"
 require_relative "peer_mailbox"
 require_relative "peer_presence"
+require_relative "session_chain"
 
 module Samagotchi
   # `chi peer pair NAME --here`: the pair script with no id ("pair with
@@ -26,20 +27,17 @@ module Samagotchi
       @now = now
     end
 
+    # +peer_session+ and +address+ are this peer's: a session paired with
+    # another peer session is refused (owner: never replaced silently; a
+    # pair with its id still replaces), the same one pairs again.
     # @return [Found]
-    def resolve
-      project = MemoryPaths.project_key(@cwd)
-      marks = PeerPresence.marks(@peer, project: project, state_dir: @state_dir, now: @now.call)
-      if marks.size == 1
-        claim = PeerPresence.claim(@peer, marks.first.session, state_dir: @state_dir, now: @now.call)
-        return Found.new(id: marks.first.session, claim: claim, refusal: nil) if claim
-      elsif marks.size > 1
-        return refused("#{marks.size} chi sessions wait for #{PeerMailbox.label(@peer)} in this project: pair with one's id",
-                       marks.map { |mark| "  #{mark.session[0, 8]}  waiting  #{PeerAnnounce.title_of(mark.session, state_dir: @state_dir)}".rstrip })
-      end
-      live(project)
-    rescue MemoryPaths::ProjectIdConflict, ArgumentError => e
-      refused("can't tell this folder's project (#{e.message}): pair with an id", [])
+    def resolve(peer_session: nil, address: nil)
+      found = pick
+      return found if found.refusal
+      return found unless paired_elsewhere?(found.id, peer_session, address)
+
+      PeerPresence.release(found.claim)
+      refused("chi #{found.id[0, 8]} is paired with another #{PeerMailbox.label(@peer)} already; /#{@peer} unpair there first", [])
     end
 
     # The peer session pairing from +address+: the one given, else the
@@ -52,6 +50,42 @@ module Samagotchi
     end
 
     private
+
+    # The one fresh mark (claimed), else the one live session; a mark
+    # another pairing holds now (hidden from #marks while claimed) is
+    # refused, never passed over for the live one.
+    def pick
+      project = MemoryPaths.project_key(@cwd)
+      marks = PeerPresence.marks(@peer, project: project, state_dir: @state_dir, now: @now.call)
+      if marks.size == 1
+        claim = PeerPresence.claim(@peer, marks.first.session, state_dir: @state_dir, now: @now.call)
+        return claim ? Found.new(id: marks.first.session, claim: claim, refusal: nil) : pairing_now(marks.first.session)
+      elsif marks.size > 1
+        return refused("#{marks.size} chi sessions wait for #{PeerMailbox.label(@peer)} in this project: pair with one's id",
+                       marks.map { |mark| "  #{mark.session[0, 8]}  waiting  #{PeerAnnounce.title_of(mark.session, state_dir: @state_dir)}".rstrip })
+      end
+      found = live(project)
+      found.id && PeerPresence.claimed?(@peer, found.id, state_dir: @state_dir, now: @now.call) ? pairing_now(found.id) : found
+    rescue MemoryPaths::ProjectIdConflict, ArgumentError => e
+      refused("can't tell this folder's project (#{e.message}): pair with an id", [])
+    end
+
+    def pairing_now(id)
+      refused("a #{PeerMailbox.label(@peer)} is pairing with chi #{id[0, 8]} now: try again, or pair with its id", [])
+    end
+
+    # The chain's live link of +id+ paired with this peer from another
+    # peer: not this address (the same socket is the same Claude, a /clear's
+    # new session id too) and, when both are named, another peer session
+    # (a resume's new socket).
+    def paired_elsewhere?(id, peer_session, address)
+      head = SessionChain::Links.new(state_dir: @state_dir).first_live(id) || id
+      link = PeerMailbox.link(head, @peer, state_dir: @state_dir) or return false
+      return false if !address.to_s.empty? && link.address.to_s == address.to_s
+      return link.peer_session != peer_session if link.peer_session && peer_session
+
+      true
+    end
 
     def live(project)
       cache = {}

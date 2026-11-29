@@ -14,7 +14,7 @@ plugin:
 scripts:
   pair-remote: sha256:d7681f87a194e540b629564f84cad9f2d0a763197502c74614276ef88a8920cc
   pair: sha256:626b1c4acba6b1ab8a9d9615c709d69da6953d89d32469f370c2eaad145a8bb8
-  chi-peer-SKILL.md: sha256:f9573e3340c4a458c23d5da9c2f8bcf712a16a349beed94e19babbd46f977a93
+  chi-peer-SKILL.md: sha256:e40f0116b498007528aa82717e42298faa4dde4e7e5c1c06047daf08005dd85d
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and
 # ctx.peers, and the skill's chi peer pair|say, are the next chi's (an older
 # chi has no chi.peer: the plugin fails to load there).

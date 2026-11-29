@@ -22,7 +22,9 @@ There are two ways in, and neither needs a session id copied by hand:
 - **In the peer: "pair with chi".** Its `chi-peer` skill (`/claude install-skill` or `/codex install-skill`
   installs it) runs its pair script with no id, `chi peer pair claude --here …`: it pairs with the session that
   waits in this project, else the one chi session of this project that runs now, else it lists them and the peer
-  asks you which. With an id it pairs that session:
+  asks you which. A session paired with another Claude already is refused ("/claude unpair there first"), never
+  replaced; one another pairing is taking right now is refused too ("try again"). With an id it pairs that session
+  (replacing its pairing):
 
 ```sh
 chi peer pair claude <session id> --address <where chi sends> --from "<who paired>" [--peer-session <its id>]

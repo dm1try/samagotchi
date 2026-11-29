@@ -247,6 +247,51 @@ RSpec.describe "chi peer announce and pair --here" do
       expect(stderr.string).to eq("chi peer pair: no live chi session in this project: start one, or pair with an id\n")
     end
 
+    it "writes nothing while another pairing holds the one mark's claim (it is hidden then: no live fallback)" do
+      chi = saved_session
+      live_rows(chi)
+      wait!(chi)
+      claim = presence.claim("claude", chi.id, state_dir: state_dir)
+
+      expect(pair_here).to eq(1)
+      expect(stderr.string).to eq("chi peer pair: a Claude is pairing with chi #{chi.id[0, 8]} now: try again, or pair with its id\n")
+      expect(link(chi.id)).to be_nil
+      presence.release(claim)
+
+      stderr.truncate(0)
+      stderr.rewind
+      allow(presence).to receive(:claim).and_return(nil) # the one mark's claim lost between marks and claim
+      expect(pair_here).to eq(1)
+      expect(stderr.string).to start_with("chi peer pair: a Claude is pairing with chi #{chi.id[0, 8]} now")
+      expect(link(chi.id)).to be_nil
+    end
+
+    it "refuses the session paired with another Claude already, never replacing it; the same Claude pairs again" do
+      chi = saved_session
+      live_rows(chi)
+      Samagotchi::PeerMailbox.pair(chi.id, "claude", address: socket("b"), from: "Claude Code in /w",
+                                                     peer_session: "c1aude00-0000-4000-8000-000000000002", state_dir: state_dir)
+
+      expect(pair_here("--peer-session", claude)).to eq(1)
+      expect(stderr.string).to eq("chi peer pair: chi #{chi.id[0, 8]} is paired with another Claude already; " \
+                                  "/claude unpair there first\n")
+      expect(link(chi.id).peer_session).to eq("c1aude00-0000-4000-8000-000000000002")
+
+      Samagotchi::PeerMailbox.pair(chi.id, "claude", address: socket("c"), from: "x", peer_session: claude, state_dir: state_dir)
+      expect(pair_here("--peer-session", claude)).to eq(0)
+      expect(link(chi.id).address).to eq(sock)
+    end
+
+    it "pairs the same Claude again after a /clear with no start hook (a new session id on the same socket)" do
+      chi = saved_session
+      live_rows(chi)
+      Samagotchi::PeerMailbox.pair(chi.id, "claude", address: sock, from: "x", peer_session: "c1aude00-0000-4000-8000-000000000002",
+                                                     state_dir: state_dir)
+
+      expect(pair_here("--peer-session", claude)).to eq(0)
+      expect(link(chi.id).peer_session).to eq(claude)
+    end
+
     it "takes no session id with --here, and needs --address" do
       expect(Samagotchi::PeerCommand.new(%w[pair claude abc --here --address x], stdout: stdout, stderr: stderr,
                                                                                     state_dir: state_dir, access: access).run).to eq(2)

@@ -149,7 +149,8 @@ module Samagotchi
 
       name = args.first
       here = PeerPairHere.new(name, access: @access, state_dir: @state_dir)
-      found = here.resolve
+      peer_session = here.peer_session(options[:peer_session], options[:address])
+      found = here.resolve(peer_session: peer_session, address: options[:address])
       if found.refusal
         found.refusal.each_with_index { |line, index| error_line(index.zero? ? "#{command_name}: #{line}" : line) }
         return CLI::Exit::FAILED
@@ -157,7 +158,7 @@ module Samagotchi
 
       paired = begin
         @access.peer_pair(found.id, name, address: options[:address], from: options[:from],
-                                          peer_session: here.peer_session(options[:peer_session], options[:address]))
+                                          peer_session: peer_session)
       rescue StandardError
         PeerPresence.release(found.claim)
         raise

@@ -68,7 +68,10 @@ sh "__CHI_PEER_PAIR__"
 It pairs with the chi session that waits for a Codex in this project (the
 user typed `/codex pair` there), else with the one chi session of this
 project that runs now. When it lists several instead (exit 1), show the list
-to the user and ask which one; then pair with that id.
+to the user and ask which one; then pair with that id. When that chi session is
+paired with another Codex already, it refuses (exit 1) and replaces nothing:
+tell the user to run `/codex unpair` there first (pairing with its id replaces
+that pairing; do that only when the user says so).
 
 With an id: the chi session id is the `<id>` in
 `http://127.0.0.1:4567/#/s/<id>` (a unique prefix works; the URL works too).
