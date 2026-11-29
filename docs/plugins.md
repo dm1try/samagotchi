@@ -1645,6 +1645,7 @@ a quiet `chi.init` task.
 ctx.peers.link("claude")         # => #<data PeerLink peer="claude", address="/tmp/…sock", paired_at="…", from="…"> or nil
 ctx.peers.left_behind("claude")  # the previous link's pairing, in a continue's new link; else nil
 ctx.peers.message("claude", 12)  # => #<data PeerMessage serial=12, text="…", summary="…", wake=true, re="s-ab12cd", at="…"> or nil
+ctx.peers.message("claude", 3, box: "1a2b3c4d") # box: the note's box, or the continued session's id8 (its mailbox)
 ctx.peers.last_message("claude") # the newest message still in the mailbox, or nil
 ```
 

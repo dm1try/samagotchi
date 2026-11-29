@@ -25,6 +25,8 @@ and commands may change between minor versions. How releases are made:
   turns it off), you are asked first ("Claude last heard from chi 2 h ago: its session may be cold. Send?") in a turn
   you started from the web or a TUI; in a schedule's, a delegate's or a wake turn the send is refused at once and the
   model told you decide. A `/claude …` you type never asks, and the pairing stays.
+- Peers: a peer's message cut at 4 KiB in a continue's note now says how chi reads the rest (`claude_read` with the
+  previous session as its box) instead of pointing at `chi peer ls`, which never printed it.
 - Peers: `peer.turns` counts across a worker restart, so a peer that speaks every 40 minutes is held after its wakes
   as one that speaks every minute is.
 - Peers: a continue takes the Claude or Codex pairing along, and the peer does nothing: no `moved` message, no pair

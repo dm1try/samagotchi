@@ -186,7 +186,9 @@ no line it is not (a say has no idempotency key, so a second run writes a second
 (`PeerMailbox.carry_links`: `address`, `from` and `paired_at` kept), whether or not anything is unread; then the
 previous link's messages never taken and those whose receipts are still `held` or `noted`, in the worker's order,
 become one note in the new link (`NOTE_SOURCE` "peer messages"), each text in its peer block and cut past 4 KiB,
-within the inbox's note limit, with no `<peer>_read` pointer. Each part is best effort (logged, the link starts
+within the inbox's note limit; a cut text ends pointing at `<peer>_read(serial: N, box: "<previous id8>")`, which
+`Plugin::Peers#message` reads from the link this session continues (that id's first 8 as the box; one hop, this
+session's own chain only). Each part is best effort (logged, the link starts
 without it). The previous link's mailbox, `taken` and receipts are only read, so there is no undo: the copies are
 in the new link's mailbox folder, which a failed continue's delete removes (`discard_failed_link` →
 `delete_session` → `:peer_mailbox`). The previous link keeps its own `link.json`. Forwarded answers that name a

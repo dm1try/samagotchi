@@ -136,8 +136,9 @@ also asks when the peer was busy with its own work and is warm: it can't see the
   (`serial`, `offset`, `limit`), which pages it.
 - 200 messages chi hasn't read: further says are refused until it reads them.
 - The mailbox keeps every message chi hasn't taken, and the newest 50 it has.
-- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox (its page's
-  peer chip lists it; `chi peer ls` of that id lists the live link's).
+- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox, and the
+  cut says how chi reads it whole: `claude_read(serial: N, box: "<previous id8>")` (`codex_read` for Codex), which
+  reads from the session this one continues.
 - A `chi peer say` at the moment of a continue is refused (`being continued as <id>: say it again in a moment`, or
   busy), nothing written, rather than landing in a mailbox the carry already read (the say holds the session's
   transition lock shared); the peer runs it again.

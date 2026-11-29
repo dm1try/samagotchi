@@ -379,6 +379,24 @@ RSpec.describe Samagotchi::Plugin::Peer do
     expect(chi.inits).to eq([])
   end
 
+  it "reads a message the previous link kept by its id's first 8 as the box (a continue's cut), and no other link's" do
+    previous = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
+                                  .tap { |s| s.save(state_dir: state_dir) }
+    other = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
+                               .tap { |s| s.save(state_dir: state_dir) }
+    [previous, other].each do |link|
+      Samagotchi::PeerMailbox.post(link.id, "echo", text: "the whole text of #{link.id[0, 8]}", summary: nil, wake: false,
+                                                    re: nil, state_dir: state_dir)
+    end
+    session.continues = previous.id
+    session.save(state_dir: state_dir)
+
+    expect(plugin.read_message(ctx, { "serial" => 1, "box" => previous.id[0, 8] }))
+      .to include("the whole text of #{previous.id[0, 8]}")
+    expect(plugin.read_message(ctx, { "serial" => 1, "box" => other.id[0, 8] })).to start_with("Error: no message #1")
+    expect(plugin.read_message(ctx, { "serial" => 1 })).to start_with("Error: no message #1")
+  end
+
   describe "a dormant pairing (peer.quiet_minutes)" do
     # Before the real time: the logs' stamps are real.
     let(:paired_at) { Time.at(Time.now.to_i - (6 * 3600)).utc }
