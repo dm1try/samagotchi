@@ -141,8 +141,10 @@ module Samagotchi
 
       # @param hint [String, nil] what to try, added to the summary
       def initialize(message = nil, context_overflow: false, tools_unsupported: false, reasoning_refused: false,
-                     thinking_signature: false, thinking_binding_unsupported: false, sampling_refused: false, hint: nil, **)
+                     thinking_signature: false, thinking_binding_unsupported: false, sampling_refused: false, hint: nil,
+                     model_not_served: false, **)
         @sampling_refused = sampling_refused
+        @model_not_served = model_not_served
         @context_overflow = context_overflow
         @tools_unsupported = tools_unsupported
         @reasoning_refused = reasoning_refused
@@ -182,6 +184,11 @@ module Samagotchi
       # reasoning_refused? although it says "thinking": ChatLoop asks again
       # without those fields instead.
       def sampling_refused? = @sampling_refused
+
+      # The host doesn't serve the model asked for now (ProviderErrors.not_served?):
+      # Splash's chat 404 code model_not_found, its System 1's 422 "not served
+      # by this endpoint". A served ref's turn names what it serves instead.
+      def model_not_served? = @model_not_served
 
       def kind = :bad_request
 
@@ -453,6 +460,12 @@ module Samagotchi
       # does not exist", "model X-1 not found" (unquoted, an id-like word,
       # checked after the match). Bounded quantifiers: a server's long token
       # can't make the match quadratic (Ruby 3.3 has no regex memoization).
+      # A host's answer for a model it doesn't serve now (Splash's System 1:
+      # 422 "model X is not served by this endpoint").
+      NOT_SERVED_RE = /not served by this endpoint/i
+      # The error.code a chat endpoint gives for it (Splash's
+      # /v1/chat/completions: 404 {"error":{"code":"model_not_found"}}).
+      NOT_SERVED_CODE = "model_not_found"
       MODEL_NOT_FOUND_RE = /model\s+(?:["'`]([^"'`\s]{1,#{HINT_ID_MAX}})["'`]|([^"'`\s]{1,#{HINT_ID_MAX}}))\s+(?:was\s+)?(?:not found|does not exist)/i
       # The ids a 404 lists after "Available models:".
       AVAILABLE_MODELS_RE = /available models?:\s*(.+)\z/im
@@ -500,8 +513,10 @@ module Samagotchi
           else
             OutOfCredits.new(text, **options)
           end
-        when 404 then bad_request(text, status, message, options.merge(hint: model_hint(error_message(body, limit: nil))))
-        when 400..499 then bad_request(text, status, message, options)
+        when 404
+          bad_request(text, status, message, options.merge(hint: model_hint(error_message(body, limit: nil)),
+                                                           model_not_served: not_served?(message, body)))
+        when 400..499 then bad_request(text, status, message, options.merge(model_not_served: not_served?(message, body)))
         when 500..599
           ServerError.new(text, retryable: RETRYABLE_SERVER_STATUSES.include?(status),
                                 retry_after: parse_retry_after(retry_after), **options)
@@ -535,7 +550,23 @@ module Samagotchi
         from_error_json(body.to_s, host: host)
       end
 
-      # A BadRequest for a 4xx, with its predicates from +message+.
+      # Whether a 4xx says the model isn't served now: its message matches
+      # NOT_SERVED_RE, its error.code is NOT_SERVED_CODE, or it is Splash's
+      # Messages answer (error.type not_found_error, "model X not found").
+      # Never a bare 404 (a wrong path, a proxy's page).
+      def not_served?(message, body)
+        return true if NOT_SERVED_RE.match?(message.to_s)
+
+        parsed = parse_json(body.to_s)
+        error = parsed["error"] if parsed.is_a?(Hash)
+        return false unless error.is_a?(Hash)
+
+        error["code"] == NOT_SERVED_CODE ||
+          (error["type"] == "not_found_error" && MODEL_NOT_FOUND_RE.match?(message.to_s))
+      end
+
+      # A BadRequest for a 4xx, with its predicates from +message+ (and
+      # +options+' model_not_served:, from the body).
       def bad_request(text, status, message, options)
         tools = TOOLS_UNSUPPORTED_RE.match?(message)
         signature = THINKING_SIGNATURE_RE.match?(message)

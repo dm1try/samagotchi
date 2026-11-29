@@ -30,3 +30,9 @@ llama.cpp's answer to an image part when it runs without `--mmproj` (the message
 no local server without an mmproj was at hand). `openrouter_error_404_no_image.hand-written.json` has the
 text OpenRouter users report for an image sent to a text-only model; it was not recorded, to keep test
 images off a remote provider until the V12 smoke.
+
+Splash (the owner's local server, 2026-11-29, read-only probes by the coordinator for the `served` model value):
+`splash_not_served.json` (+ `.status`, 404) is `/v1/chat/completions`' answer for a model it doesn't serve now, as
+the probe gave it, with the unloaded id filled in. `splash_models.hand-written.json` has the one id `/v1/models`
+listed then; the body around it is hand-written (only the id was recorded). Splash's System 1 (`/v1/systemone`)
+answers 422 `model <id> is not served by this endpoint` instead (spec/system_one/http_backend_spec.rb).

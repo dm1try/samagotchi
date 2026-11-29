@@ -534,3 +534,40 @@ RSpec.describe Samagotchi::LLM::ProviderError do
     end
   end
 end
+
+RSpec.describe Samagotchi::LLM::BadRequest, "#model_not_served?" do
+  def response(status, body) = Samagotchi::LLM::ProviderErrors.from_response(status: status, body: body, host: "main")
+
+  def fixture(name) = File.read(File.expand_path("../fixtures/providers/openai/#{name}", __dir__))
+
+  it "is true for Splash's chat 404 (code model_not_found)" do
+    error = response(404, fixture("splash_not_served.json"))
+
+    expect(error).to be_a(described_class)
+    expect(error.model_not_served?).to be(true)
+  end
+
+  it "is true for the code however the status was read (an SSE or 200-body error object maps it by type)" do
+    error = Samagotchi::LLM::ProviderErrors.from_error_body(fixture("splash_not_served.json"), host: "main")
+
+    expect(error.model_not_served?).to be(true)
+  end
+
+  it "is true for Splash's Messages 404 (not_found_error, model X not found)" do
+    body = File.read(File.expand_path("../fixtures/providers/anthropic/splash_error_404_unknown_model.json", __dir__))
+
+    expect(response(404, body).model_not_served?).to be(true)
+  end
+
+  it "is true for System 1's 422 text" do
+    body = JSON.generate(detail: [{ loc: %w[body model], msg: "model q is not served by this endpoint" }])
+
+    expect(response(422, body).model_not_served?).to be(true)
+  end
+
+  it "is false for a bare 404, another 422 and a 404 that only says not found" do
+    expect(response(404, "Not Found").model_not_served?).to be(false)
+    expect(response(422, JSON.generate(detail: [{ msg: "field required" }])).model_not_served?).to be(false)
+    expect(response(404, JSON.generate(error: { message: "Model 'x-1' not found" })).model_not_served?).to be(false)
+  end
+end
