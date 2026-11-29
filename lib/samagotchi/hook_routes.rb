@@ -2,6 +2,7 @@
 
 require_relative "cut"
 require_relative "event_routes"
+require_relative "hook_label"
 require_relative "hooks"
 require_relative "log"
 
@@ -59,9 +60,9 @@ module Samagotchi
     end
 
     # What a steer is attributed to: the bundle of a bundle hook's label
-    # ("<file> (bundle <name>)"), the label of any other.
+    # ("<file> (bundle <name>)"), the label of any other (HookLabel.source).
     def source(hook)
-      hook.to_s[/\(bundle (.+)\)\z/, 1] || hook.to_s
+      HookLabel.source(hook)
     end
 
     # One line to the user (:hook_notice). During a turn it is a turn

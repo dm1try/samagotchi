@@ -8,6 +8,7 @@ require_relative "cli/exit"
 require_relative "cli/flags"
 require_relative "config"
 require_relative "session"
+require_relative "session_window"
 require_relative "system_one/log"
 require_relative "toolkit"
 require_relative "tool_response"
@@ -72,9 +73,9 @@ module Samagotchi
     def command_name = "chi toolkit report"
 
     def report(requested_days)
-      days = effective_days(requested_days)
+      days = SessionWindow.days(requested_days, max: MAX_DAYS)
       cutoff = @now - (days * 86_400)
-      max_sessions = [MAX_SESSIONS, positive_config("session.max_count", MAX_SESSIONS)].min
+      max_sessions = SessionWindow.max_sessions(max: MAX_SESSIONS)
       sessions = Session.list(state_dir: @sessions_dir, sort: "updated_at", order: "desc",
                               limit: max_sessions, include_archived: true)
       session_summaries = sessions.to_h { |session| [session.id, session] }
@@ -120,17 +121,6 @@ module Samagotchi
         file: ToolkitSuggest::FILE,
         warn: ->(reason) { @stderr.puts("chi toolkit report: #{reason}") }
       )
-    end
-
-    def effective_days(requested)
-      retention = Config.get("session.retention_days").to_i
-      cap = retention.positive? ? [retention, MAX_DAYS].min : MAX_DAYS
-      [requested, cap].min
-    end
-
-    def positive_config(key, fallback)
-      value = Config.get(key).to_i
-      value.positive? ? value : fallback
     end
 
     def timestamp(value)

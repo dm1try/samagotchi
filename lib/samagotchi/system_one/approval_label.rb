@@ -38,12 +38,10 @@ module Samagotchi
           return Label.new(value: "deny", by: "parent", strength: "weak")
         end
 
-        value = if allowed
-                  scopes[index] == "once" ? "allow_once" : "allow_wide"
-                else
-                  "deny"
-                end
-        Label.new(value: value, by: "user", strength: "strong")
+        # Required here, not at load: one more file at load would take the
+        # testing kit past its budget (spec/samagotchi/testing/sandbox_spec.rb).
+        require_relative "approval_choice"
+        Label.new(value: choice(index, scopes), by: "user", strength: "strong")
       end
 
       # On the saved run +id+ names; an id from before runs has none.
