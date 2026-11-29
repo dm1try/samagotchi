@@ -38,8 +38,9 @@ require "samagotchi/plugin/peer"
 # keep what was completed); `/claude install-skill` shows a card with
 # Claude's chi-peer skill's target and an Install action (`--yes`), the card
 # being the user's consent: the copy happens in-process, where no guardrail
-# sees it; and "Add the start hook" (`/claude install-hook --yes`, only on
-# the user's own tap), which merges the SessionStart hook that runs `chi
+# sees it; and "Add the start hook…" (`/claude install-hook`: the merged
+# settings as a diff), whose card's Add (`--yes`, only on the user's own
+# tap) merges the SessionStart hook that runs `chi
 # peer announce claude` into Claude Code's settings.json. `/claude pair`
 # pairs with a Claude Code session here, no id copied (Plugin::PeerPairing). The skill is scripts/chi-peer-SKILL.md beside this file, with the
 # installed scripts/pair path and the payload folder written in.

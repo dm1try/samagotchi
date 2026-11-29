@@ -638,8 +638,10 @@ module Samagotchi
         if start_hook?
           hooked = hook_state == :current
           body << (hooked ? "start hook: added (`#{settings_file}`)" : hook_paragraph)
-          body << "#{peer::COMMAND} install-hook shows the merged file first." unless hooked
-          actions << hook_action unless hooked
+          # Its button opens the hook's card, the merged file as a diff, whose
+          # own Add writes it (the plan: the diff before the write).
+          body << "Add the start hook shows the merged file first; its card's Add writes it." unless hooked
+          actions << { label: "Add the start hook…", command: "#{peer::COMMAND} install-hook" } unless hooked
         end
         ctx.card(id: peer::SKILL_CARD, title: "#{peer::NAME}'s chi-peer skill", body: body.join("\n\n"), actions: actions)
         nil

@@ -14,7 +14,7 @@ module Samagotchi
     # `chi peer announce claude`, so a Claude lists itself here, takes a
     # wait and follows a resume): `/<peer> install-hook` shows the exact
     # line, the merged settings as a diff, the one file it writes and how to
-    # remove it; `--yes` (the skill card's "Add the start hook") merges it
+    # remove it; `--yes` (that card's "Add the start hook") merges it
     # into the peer's user settings.json, keeping every other key, and only
     # in a command the user typed or tapped (ctx.user_typed?: it writes
     # another agent's settings). A bundle opts in with #start_hook? (codex-

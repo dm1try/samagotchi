@@ -370,10 +370,19 @@ RSpec.describe "The claude-peer plugin", :bundle do
         card = cards.last
         expect(card).to include(id: "claude-skill", title: "Claude's chi-peer skill",
                                 actions: [{ label: "Install", command: "/claude install-skill --yes" },
-                                          { label: "Add the start hook", command: "/claude install-hook --yes" }])
+                                          { label: "Add the start hook…", command: "/claude install-hook" }])
         expect(card[:body]).to include("target: `#{target}`", "Not installed yet.", "Read(#{data_dir}/**)",
                                        "chi never changes Claude's settings without your tap")
         expect(File.exist?(target)).to be(false)
+      end
+
+      it "its Add the start hook shows the merged diff first, and writes nothing until that card's own Add" do
+        run("install-skill")
+        bundle.command(cards.last[:actions].last[:command], user_typed: true)
+
+        expect(cards.last).to include(id: "claude-hook", actions: [{ label: "Add the start hook", command: "/claude install-hook --yes" }])
+        expect(cards.last[:body]).to include("```diff")
+        expect(File.exist?(File.join(claude_dir, "settings.json"))).to be(false)
       end
 
       describe "the start hook (install-hook)" do
@@ -482,7 +491,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
         expect(cards.last[:body]).to include("Installed `#{target}`")
 
         run("install-skill")
-        expect(cards.last).to include(actions: [{ label: "Add the start hook", command: "/claude install-hook --yes" }])
+        expect(cards.last).to include(actions: [{ label: "Add the start hook…", command: "/claude install-hook" }])
         expect(cards.last[:body]).to include("Installed and up to date.")
       end
 
@@ -508,7 +517,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
 
         card = cards.last
         expect(card[:actions]).to eq([{ label: "Replace", command: "/claude install-skill --yes" },
-                                      { label: "Add the start hook", command: "/claude install-hook --yes" }])
+                                      { label: "Add the start hook…", command: "/claude install-hook" }])
         expect(card[:body]).to include("Installed, and different from this bundle's", "```diff\n--- installed\n+++ this bundle's",
                                        "-my own version", "more lines")
       end

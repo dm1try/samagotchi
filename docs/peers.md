@@ -36,8 +36,8 @@ chi peer pair claude <session id> --address <where chi sends> --from "<who paire
   passes `CLAUDE_CODE_SESSION_ID`): it is how a restart finds its pairing.
 
 **Claude's start hook.** A Claude Code session lists itself here only with claude-peer's start hook: the
-`/claude install-skill` card's **Add the start hook** shows the exact line and merges it into Claude Code's
-settings.json, on your tap only. It runs `chi peer announce claude` when an interactive Claude starts (never a
+`/claude install-skill` card's **Add the start hook…** shows the exact line and the merged settings as a diff,
+and that card's **Add the start hook** merges it into Claude Code's settings.json, on your tap only. It runs `chi peer announce claude` when an interactive Claude starts (never a
 headless `claude -p`; subagents start no session). With it a Claude restart (`claude --resume`) keeps its pairing
 (its start context says `chi <id8>: pairing refreshed`), and a `/clear` keeps it too. Without it, `/claude pair`
 finds no Claude, and the peer pairs again with "pair with chi" after a restart.
