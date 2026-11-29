@@ -1,17 +1,29 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "codex_rollout"
 require_relative "memory_paths"
 require_relative "peer_mailbox"
 require_relative "peer_presence"
 require_relative "session"
 
 module Samagotchi
-  # `chi peer announce NAME`: Claude Code's SessionStart hook (claude-peer's
-  # start hook, `/claude install-skill`'s "Add the start hook"). Its stdout
-  # enters Claude's start context, so what it prints costs no turn. It:
-  # 1. does nothing unless CLAUDE_CODE_SESSION_ATTENDED is 1 (a headless
-  #    run, a nested `claude -p`; subagents fire no SessionStart);
+  # `chi peer announce NAME`: a peer's SessionStart hook (the peer bundles'
+  # start hook, `/<peer> install-skill`'s "Add the start hook"). Its stdout
+  # enters the peer's start context, so what it prints costs no turn.
+  # Who the peer is comes from one of two readers (an Announcer):
+  # - Claude Code's (`announce claude`, any name but codex): nothing unless
+  #   CLAUDE_CODE_SESSION_ATTENDED is 1 (a headless run, a nested
+  #   `claude -p`; subagents fire no SessionStart); its socket is the
+  #   address; it lists itself here and refreshes its pairings;
+  # - Codex's (`announce codex`): the hook's stdin only (Codex gives the
+  #   hook no env of its own: it runs under Codex's app-server daemon), a
+  #   SessionStart with source startup whose rollout's first line says an
+  #   interactive Codex (CodexRollout); the thread id is the address; it
+  #   lists nothing (no pid, no socket: PeerPresence.live? can't hold) and
+  #   only takes a mark (steps 3 and 4: a thread with a pairing takes none).
+  # For Claude it:
+  # 1. reads Claude's hook env (above);
   # 2. lists this Claude here (PeerPresence::PeerHere), superseding a live
   #    entry on the same socket under another session id (a /clear): its
   #    pairing files and its links' peer_session move to the new id;
@@ -31,27 +43,38 @@ module Samagotchi
     STDIN_MAX_BYTES = 65_536
     STDIN_SECONDS = 2
 
+    # The peer that announces: its +session+ (the peer's own id), the
+    # +address+ chi sends to, its +cwd+ and +project+, its +pid+ (0: none),
+    # whether it +lists_itself+ here (a PeerHere), who paired (+from+) and
+    # what a line calls it (+app+: "Claude Code", "Codex").
+    Announcer = Data.define(:session, :address, :cwd, :project, :pid, :lists_itself, :from, :app)
+
     # @param access [SessionAccess::Local]
-    def initialize(peer, stdin:, env:, access:, state_dir:, now: -> { Time.now })
+    # @param sleeper [#call] CodexRollout's wait between tries
+    def initialize(peer, stdin:, env:, access:, state_dir:, now: -> { Time.now }, sleeper: ->(seconds) { sleep(seconds) })
       @peer = peer
       @stdin = stdin
       @env = env
       @access = access
       @state_dir = state_dir
       @now = now
+      @sleeper = sleeper
     end
 
-    # @return [Array<String>] the lines for Claude's start context (none: say nothing)
+    # @return [Array<String>] the lines for the peer's start context (none: say nothing)
     def run
-      return [] unless PeerMailbox.valid_name?(@peer) && @env["CLAUDE_CODE_SESSION_ATTENDED"] == "1"
+      return [] unless PeerMailbox.valid_name?(@peer)
 
-      entry = this_peer or return []
-      superseded = PeerPresence.announce!(entry, state_dir: @state_dir)
-      superseded.each { |old| retag(old, entry.session) }
-      refreshed = refresh(entry)
+      announcer = this_peer or return []
+      if announcer.lists_itself
+        entry = here_entry(announcer)
+        superseded = PeerPresence.announce!(entry, state_dir: @state_dir)
+        superseded.each { |old| retag(old, entry.session) }
+      end
+      refreshed = refresh(announcer)
       return refreshed.lines if refreshed.paired
 
-      take_mark(entry)
+      take_mark(announcer)
     rescue StandardError, ScriptError # degrade-ok: any failure says nothing to Claude (its start context)
       []
     end
@@ -81,17 +104,53 @@ module Samagotchi
     # or already on this socket): no mark is taken.
     Refreshed = Data.define(:paired, :lines)
 
-    # This Claude as PeerHere, from the hook's stdin and env; nil when
-    # something it needs is missing.
-    def this_peer
+    # The Codex peer's name: its reader is #codex_peer.
+    CODEX = "codex"
+
+    # This peer as an Announcer; nil when it isn't one to announce (a
+    # headless run) or something it needs is missing.
+    def this_peer = @peer == CODEX ? codex_peer : claude_peer
+
+    # Claude Code, from the hook's stdin and env.
+    def claude_peer
+      return nil unless @env["CLAUDE_CODE_SESSION_ATTENDED"] == "1"
+
       input = read_input
       session = input["session_id"].is_a?(String) ? input["session_id"] : @env["CLAUDE_CODE_SESSION_ID"]
       address = @env["CLAUDE_CODE_MESSAGING_SOCKET"].to_s
       return nil unless PeerPresence.peer_session?(session) && address.start_with?("/")
 
       cwd = [input["cwd"], @env["CLAUDE_PROJECT_DIR"]].find { |dir| dir.is_a?(String) && dir.start_with?("/") } || Dir.pwd
-      PeerPresence::PeerHere.new(peer: @peer, session: session, address: address, cwd: cwd, project: project_of(cwd),
-                                 pid: pid_of(address), at: @now.call.utc.iso8601)
+      Announcer.new(session: session, address: address, cwd: cwd, project: project_of(cwd), pid: pid_of(address),
+                    lists_itself: true, from: "Claude Code in #{cwd}", app: "Claude Code")
+    end
+
+    # Codex, from the hook's stdin alone: a SessionStart with source
+    # startup (never a resume, clear, compact or fork) whose rollout says a
+    # fresh interactive Codex (CodexRollout). Its address is its thread id.
+    def codex_peer
+      input = read_input
+      session = input["session_id"]
+      cwd = input["cwd"]
+      return nil unless input["hook_event_name"] == "SessionStart" && input["source"] == "startup" &&
+                        PeerPresence.peer_session?(session) && cwd.is_a?(String) && cwd.start_with?("/")
+      return nil unless CodexRollout.interactive_start?(input["transcript_path"], session: session, codex_home: codex_home,
+                                                                                  sleeper: @sleeper)
+
+      Announcer.new(session: session, address: session, cwd: cwd, project: project_of(cwd), pid: 0, lists_itself: false,
+                    from: "Codex in #{cwd}", app: "Codex")
+    end
+
+    # The hook env's CODEX_HOME (the daemon's: the env of the Codex that
+    # started it), else ~/.codex.
+    def codex_home
+      dir = @env["CODEX_HOME"].to_s.strip
+      dir.empty? ? File.join(Dir.home, ".codex") : File.expand_path(dir)
+    end
+
+    def here_entry(announcer)
+      PeerPresence::PeerHere.new(peer: @peer, session: announcer.session, address: announcer.address, cwd: announcer.cwd,
+                                 project: announcer.project, pid: announcer.pid, at: @now.call.utc.iso8601)
     end
 
     # CLAUDE_PID, else the number in the socket's name (cc-socks/<pid>.sock).
@@ -159,10 +218,10 @@ module Samagotchi
 
       marks = PeerPresence.marks(@peer, project: entry.project, state_dir: @state_dir, now: @now.call)
       return [] if marks.empty?
-      return [several(marks)] if marks.size > 1
+      return [several(marks, entry.app)] if marks.size > 1
 
       claim = PeerPresence.claim(@peer, marks.first.session, state_dir: @state_dir, now: @now.call) or return []
-      paired = @access.peer_pair(marks.first.session, @peer, address: entry.address, from: "Claude Code in #{entry.cwd}",
+      paired = @access.peer_pair(marks.first.session, @peer, address: entry.address, from: entry.from,
                                                            peer_session: entry.session)
       unless paired.status == :paired
         PeerPresence.release(claim)
@@ -177,9 +236,9 @@ module Samagotchi
       []
     end
 
-    def several(marks)
+    def several(marks, app)
       names = marks.map { |mark| self.class.named(mark.session, state_dir: @state_dir) }
-      "#{marks.size} chi sessions wait for a Claude Code session here: #{names.join(", ")}; ask your user which, then " \
+      "#{marks.size} chi sessions wait for a #{app} session here: #{names.join(", ")}; ask your user which, then " \
         "pair with chi <id>"
     end
   end

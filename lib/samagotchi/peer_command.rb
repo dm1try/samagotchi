@@ -17,7 +17,7 @@ module Samagotchi
   # scripts run pair (pair --here with no id); the peer's skill runs say for
   # every message and quotes the line it prints (what chi did with it,
   # PeerSay); ls is what the owner or the peer looks at; announce is Claude
-  # Code's start hook (PeerAnnounce). Through --remote the remote's chi web does the
+  # Code's and Codex's start hook (PeerAnnounce). Through --remote the remote's chi web does the
   # same (SessionAccess::Remote).
   class PeerCommand
     include CLI::Command
@@ -29,7 +29,8 @@ module Samagotchi
               --peer-session: the peer's own session id (a resume finds its pairings by it)
         pair NAME --here --address ADDR [--from TEXT] [--peer-session ID]
               no id: the session that waits for NAME in this folder's project, else its one live session
-        announce NAME                                 Claude Code's start hook: list this Claude here (stdin: the hook's JSON)
+        announce NAME                                 a peer's start hook (stdin: the hook's JSON): claude lists this Claude
+                                                      here; codex pairs a new interactive Codex with a waiting session
         unpair NAME ID                                end the pairing (its messages stay)
         say NAME ID (--wake|--nowake) [--summary TEXT] [--re REF] [-m TEXT] [--wait SECONDS]
               a message from NAME (stdin without -m); prints what chi did with it.
@@ -177,7 +178,7 @@ module Samagotchi
                  "(no inbox at #{old.address}): that pairing ended")
     end
 
-    # announce NAME (PeerAnnounce): its lines on stdout, for Claude's start
+    # announce NAME (PeerAnnounce): its lines on stdout, for the peer's start
     # context; nothing on any failure, exit 0.
     def run_announce(name)
       lines = PeerAnnounce.new(name.to_s, stdin: @stdin, env: @env, access: @access, state_dir: @state_dir).run
