@@ -85,7 +85,7 @@ class Plugin < Samagotchi::Plugin::Peer
   STATUS_CARD = "codex"
   SKILL_CARD = "codex-skill"
   USAGE = "usage: /codex — whether a Codex session is paired; /codex pair — wait for one (say \"pair with chi\" in " \
-          "Codex, or, with the start hook, anything in a new Codex); /codex start — open Codex in a kitty tab, its first " \
+          "Codex, or, with the start hook, anything in a new Codex); /codex start — open Codex in a kitty window, its first " \
           "prompt \"pair with chi\" (one Codex turn); /codex unpair — end the pairing or the wait; /codex validate " \
           "<text> | context <text> — send the text to it; /codex last — send the last answer as context; /codex " \
           "install-skill — install Codex's chi-peer skill, which pairs; /codex install-hook [--yes] — Codex's start " \
@@ -152,12 +152,12 @@ class Plugin < Samagotchi::Plugin::Peer
   def hook_written_line
     "Added to `#{hook_file}`. Codex asks you to review it the next time it starts: choose Review hooks (or `/hooks`) " \
       "and trust it; until then Codex skips it. A Codex started with `/codex start` stops on that screen in its " \
-      "background tab the first time: Show it."
+      "kitty window the first time: Show it."
   end
 
   def hook_stale_tail = ", then trust it in Codex (it is a changed hook)"
 
-  def start_review_hint = "if Codex shows Hooks need review, Show its tab and answer it"
+  def start_review_hint = "if Codex shows Hooks need review, Show its window and answer it"
 
   # The paired Codex's thread id: the pairing's address.
   def check_hint!(hint)

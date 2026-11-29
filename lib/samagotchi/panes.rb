@@ -232,8 +232,9 @@ module Samagotchi
       Open3.popen3(@env, @binary, "@", "--to", "unix:#{socket}", *args, unsetenv_others: true, pgroup: true) do |input, stdout, stderr, wait|
         input.write(stdin) if stdin
         input.close
-        reader = Thread.new { stdout.read }
-        Thread.new { stderr.read }
+        # A kill past +seconds+ closes the pipes under the readers: quietly.
+        reader = Thread.new { stdout.read }.tap { |thread| thread.report_on_exception = false }
+        Thread.new { stderr.read }.report_on_exception = false
         unless wait.join(seconds)
           kill(wait.pid)
           return ["", :timeout]

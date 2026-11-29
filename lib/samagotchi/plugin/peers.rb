@@ -90,7 +90,7 @@ module Samagotchi
       def wait(name) = PeerPresence.wait!(name.to_s, session: session_id!, project: project, state_dir: state_dir)
 
       # Ends this session's wait for +name+ when it is still +mark+ (the
-      # one #wait returned: a start whose tab didn't open), leaving any other
+      # one #wait returned: a start whose window didn't open), leaving any other
       # wait, a claim and any pairing alone (PeerPresence.drop_wait).
       # @return [Boolean] whether it was removed
       def stop_waiting(name, mark)

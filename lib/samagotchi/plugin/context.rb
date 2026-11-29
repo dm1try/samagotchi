@@ -618,10 +618,11 @@ module Samagotchi
       end
 
       # The panes where agents' own UIs run (Samagotchi::Panes: kitty
-      # windows), read now from the config. #show moves the user's screen,
+      # windows), read now from the config; #open(in: :pane) opens next to
+      # this session's attached chi terminal. #show moves the user's screen,
       # so it runs only in a command they typed (#user_typed?).
       # @return [Panes]
-      def panes = Panes.new
+      def panes = Panes.new(session_id: session_id)
 
       # This session's peers: a pairing and a peer's messages (Peers).
       # @return [Peers]
