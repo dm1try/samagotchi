@@ -117,6 +117,17 @@ test("Restart asks first, marks the session restarting while it runs, and says h
   assert.deepEqual(refused.restarts, []);
 });
 
+// A stopped session (one being stopped, its worker still on the old chi) is started again.
+test("Restart of a stopped session says it started again", async () => {
+  for (const [reply, text] of [[{ version: "0.19.0", was_stopped: true }, "Started again on chi 0.19.0"],
+                               [{ version: null, was_stopped: true }, "Starting again: its worker is starting"]]) {
+    const h = harness({ restartSession: async () => reply });
+    h.notices.notice({ version: "0.18.0", installed: "0.19.0" });
+    await h.notices.restart();
+    assert.equal(h.shown.at(-1).text, text);
+  }
+});
+
 test("Restart: no badge, or a worker that can't restart itself, asks nothing", async () => {
   const none = harness();
   await none.notices.restart();

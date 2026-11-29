@@ -318,19 +318,23 @@ module Samagotchi
     def restart(ids)
       return usage_error("give session ids") if ids.empty?
 
+      # Who asked (AgentCaller, as chi send tells): a person's restart starts a
+      # stopped session again; an agent's is refused, its next step to ask its user.
+      agent = !AgentCaller.send_name(as: nil, env: @env).first.nil?
       ok = ids.uniq.map do |given|
         begin
           id = @access.resolve_id(given)
-          result = @access.restart(id)
+          result = @access.restart(id, start_stopped: !agent)
         rescue Samagotchi::SessionManager::OwnedByTUI => e
           @stdout.flush
           @stderr.puts e.message
           next false
         rescue Samagotchi::SessionManager::RestartRefused => e
           @stdout.flush
-          # The next step by who asked: an agent (AgentCaller, as chi send tells) or a person.
-          words = e.words_for(agent: !AgentCaller.send_name(as: nil, env: @env).first.nil?, via: @access.invocation)
-          @stderr.puts %i[not_running unsupported fallback_held stopped stop_marked deleting failed].include?(e.reason) ? words : "session #{id}: #{words}"
+          # The next step by who asked.
+          words = e.words_for(agent: agent, via: @access.invocation)
+          named = %i[not_running unsupported fallback_held stopped stop_marked still_stopping deleting failed].include?(e.reason)
+          @stderr.puts named ? words : "session #{id}: #{words}"
           next false
         rescue ArgumentError => e
           @stdout.flush
@@ -344,6 +348,11 @@ module Samagotchi
     end
 
     def restarted_line(result)
+      if result.was_stopped
+        return "Starting session #{result.session_id} again; its worker is still starting." unless result.version
+
+        return "Started session #{result.session_id} again on chi #{result.version}."
+      end
       return "Restarting session #{result.session_id}; its new worker is still starting." unless result.version
 
       from = result.from_version && result.from_version != result.version ? " (was #{result.from_version})" : ""

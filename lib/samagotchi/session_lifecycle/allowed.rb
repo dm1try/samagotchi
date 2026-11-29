@@ -32,8 +32,10 @@ module Samagotchi
     # worker_newer is WorkerLink::Skew#short_message (Schedules::BusyPart's
     # BUSY_WORDS; Schedules#busy_cell reads these two columns). Resume's live is "a
     # worker holds it"; restart's fallback is its unresponsive-worker path,
-    # its stop_marked a stop marked and its deleting a deleter holds the lock
-    # (it reads this table: restart_session's precheck); attach's gone_* are
+    # its stop_marked a stop marked (refused, or with start_stopped, a
+    # person's restart, started again: restart_session's op-local branch)
+    # and its deleting a deleter holds the lock (it reads this table:
+    # restart_session's precheck); attach's gone_* are
     # LocalLink's [:gone, why]. absent's delete and schedule cells are
     # unreachable (a gone session is refused before the gate). Resolution (a
     # chain's head, a continue's successor) stays outside: these are the

@@ -791,16 +791,21 @@ approval, queued prompt, or running background task; otherwise it says to run
 `chi sessions stop ID`, then send any prompt. That fallback drops reminders,
 and may lose a running `/btw` and other in-memory state. A session with no running worker needs no restart (its next
 prompt starts one on the newest chi), and an older worker without restart
-support needs `chi sessions stop ID`. A stopped session, or one being stopped
-(`chi sessions stop`), is refused at once without asking its worker: "can't
-restart: the session is stopped; only its owner's message starts it again (on
-the newest chi); start it yourself: `chi --resume ID`, or a message from a
-terminal or the web" (`chi --remote NAME --resume ID` with `--remote`). Run by an
-agent (the markers `chi send` reads: CLAUDECODE, CODEX_THREAD_ID, AI_AGENT, a chi
-session's shell) it says "ask your user to start it: …" instead, since an agent's
-`chi -p … --resume` would run as a terminal. The Web UI's
-`POST /api/sessions/:id/restart` does the same (409 with `reason` and `detail`
-when it can't). An attached
+support needs `chi sessions stop ID`. A stopped session (`chi sessions stop`)
+is started again, as `chi --resume ID` does without a terminal: "Started session
+ID again on chi X." (or "Starting session ID again; its worker is still
+starting."); one being stopped starts once its worker has left, or, if it is
+still leaving after 10 s, "is still stopping; restart it again in a moment".
+Its delegates the stop stopped stay stopped. Run by an agent (the markers `chi
+send` reads: CLAUDECODE, CODEX_THREAD_ID, AI_AGENT, a chi session's shell) the
+restart of a stopped session is refused at once: "can't restart: the session is
+stopped; only its owner's message starts it again (on the newest chi); ask your
+user to start it: `chi --resume ID`, or a message from a terminal or the web"
+(`chi --remote NAME --resume ID` with `--remote`), since only its owner starts a
+stopped session. chi web's restart after an update leaves stopped sessions
+stopped. The Web UI's `POST /api/sessions/:id/restart` does the same (a body
+`{"start_stopped": false}` is an agent's; 409 with `reason` and `detail` when it
+can't; `was_stopped: true` in the 200 when it started a stopped session). An attached
 terminal says at the join, in one `chi>` line, when the worker or the terminal
 runs an older chi than the newest installed (the worker moves with `chi
 sessions restart ID`, the terminal with `/detach` and `chi --attach ID`), and

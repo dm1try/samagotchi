@@ -314,7 +314,8 @@ module Samagotchi
       def stop(id, wait:) = SessionManager.stop_session(id, wait: wait, **dir)
 
       # @return [SessionManager::Restarted]
-      def restart(id) = SessionManager.restart_session(id, **dir)
+      # @param start_stopped [Boolean] a person's restart: start a stopped session again
+      def restart(id, start_stopped: false) = SessionManager.restart_session(id, start_stopped: start_stopped, **dir)
 
       # @return [SessionManager::ArchiveResult]
       # @param stop_tasks [Boolean] stop the background tasks it or a

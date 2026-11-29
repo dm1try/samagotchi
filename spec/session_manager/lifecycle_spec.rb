@@ -345,7 +345,7 @@ RSpec.describe Samagotchi::SessionManager do
       result = described_class.restart_session(session.id, state_dir: tmpdir, wait: 2, client_id: "web:restart")
 
       expect(client).to have_received(:request_exit).with(client_id: "web:restart", restart: true)
-      expect(result.to_h).to eq(session_id: session.id, from_version: "0.18.1", version: "0.19.0")
+      expect(result.to_h).to eq(session_id: session.id, from_version: "0.18.1", version: "0.19.0", was_stopped: nil)
     end
 
     it "falls back to TERM and resume when the live Bridge refuses connections, without a stop marker" do
@@ -359,7 +359,7 @@ RSpec.describe Samagotchi::SessionManager do
 
       result = described_class.restart_session(session.id, state_dir: tmpdir, wait: 0.1)
 
-      expect(result.to_h).to eq(session_id: session.id, from_version: "0.18.1", version: "0.19.0")
+      expect(result.to_h).to eq(session_id: session.id, from_version: "0.18.1", version: "0.19.0", was_stopped: nil)
       expect(Process).to have_received(:kill).with("TERM", worker.pid)
       expect(described_class).to have_received(:resume_session).with(session.id, state_dir: tmpdir)
       expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: tmpdir)).to be(false)
@@ -378,7 +378,7 @@ RSpec.describe Samagotchi::SessionManager do
 
       result = described_class.restart_session(session.id, state_dir: tmpdir, wait: 0.1)
 
-      expect(result.to_h).to eq(session_id: session.id, from_version: "0.18.1", version: "0.19.0")
+      expect(result.to_h).to eq(session_id: session.id, from_version: "0.18.1", version: "0.19.0", was_stopped: nil)
       expect(Process).to have_received(:kill).with("TERM", worker.pid)
       expect(described_class).to have_received(:resume_session).with(session.id, state_dir: tmpdir)
       expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: tmpdir)).to be(false)
@@ -613,6 +613,75 @@ RSpec.describe Samagotchi::SessionManager do
       allow(Samagotchi::WorkerLink).to receive(:resolve).and_call_original
       expect { described_class.restart_session(session.id, state_dir: tmpdir) }
         .to raise_error(described_class::RestartRefused) { |error| expect(error.reason).to eq(:stop_marked) }
+    end
+
+    # A person's restart (start_stopped: true) starts a stopped session
+    # again, as `chi --resume` does: the stop cleared, a worker spawned.
+    context "with start_stopped" do
+      let(:fresh) { old_sidecar.with(port: 4200, started_at: "t2", version: "0.19.0") }
+
+      before do
+        Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
+        allow(described_class).to receive(:spawn_worker_for_session)
+        allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(fresh))
+        allow(client).to receive(:request_exit)
+      end
+
+      it "starts a stopped session again: the stop cleared, a worker spawned" do
+        allow(described_class).to receive(:session_owner).and_return(nil)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(none_link)
+
+        result = described_class.restart_session(session.id, state_dir: tmpdir, wait: 0.1, start_stopped: true)
+
+        expect(described_class).to have_received(:spawn_worker_for_session)
+        expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: tmpdir)).to be(false)
+        expect(result.was_stopped).to be(true)
+        expect(result.from_version).to be_nil
+        expect(result.version).to eq("0.19.0")
+        expect(client).not_to have_received(:request_exit)
+      end
+
+      it "still refuses a stopped session without start_stopped" do
+        allow(described_class).to receive(:session_owner).and_return(nil)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(none_link)
+
+        expect { described_class.restart_session(session.id, state_dir: tmpdir) }
+          .to raise_error(described_class::RestartRefused) { |error| expect(error.reason).to eq(:stop_marked) }
+        expect(described_class).not_to have_received(:spawn_worker_for_session)
+        expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: tmpdir)).to be(true)
+      end
+
+      it "starts a stopping session once its worker has left" do
+        allow(described_class).to receive(:session_owner).and_return(worker, worker, nil)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(live_link(old_sidecar))
+
+        result = described_class.restart_session(session.id, state_dir: tmpdir, wait: 0.1, start_stopped: true)
+
+        expect(described_class).to have_received(:spawn_worker_for_session)
+        expect(result.was_stopped).to be(true)
+        expect(client).not_to have_received(:request_exit)
+      end
+
+      it "refuses a stopping session whose worker doesn't leave within STOP_WAIT: still stopping" do
+        stub_const("Samagotchi::SessionManager::STOP_WAIT", 0.05)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(live_link(old_sidecar))
+
+        expect { described_class.restart_session(session.id, state_dir: tmpdir, start_stopped: true) }
+          .to raise_error(described_class::RestartRefused) { |error|
+            expect(error.reason).to eq(:still_stopping)
+            expect(error.message).to eq("session #{session.id} is still stopping; restart it again in a moment")
+          }
+        expect(described_class).not_to have_received(:spawn_worker_for_session)
+      end
+
+      it "still refuses a SIGSTOPped stopping worker" do
+        allow(Samagotchi::ProcessGroup).to receive(:stopped?).with(worker.pid).and_return(true)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(live_link(old_sidecar))
+
+        expect { described_class.restart_session(session.id, state_dir: tmpdir, start_stopped: true) }
+          .to raise_error(described_class::RestartRefused) { |error| expect(error.reason).to eq(:stopped) }
+        expect(described_class).not_to have_received(:spawn_worker_for_session)
+      end
     end
 
     it "refuses a session being deleted before asking its worker" do

@@ -10,11 +10,13 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- A stopped session's refusals say how to start it again: `chi sessions restart` on a stopped session ends
-  "start it yourself: `chi --resume ID`, or a message from a terminal or the web" (run by an agent, and in an agent's
-  `chi send`, "ask your user to start it: …"), and a peer's say reads `chi is stopped: it reads this when its user
-  starts it (chi --resume <id8>)` (with `--remote`, `chi --remote NAME --resume …`). The rule is the same: only the owner's message
-  starts a stopped session.
+- A stopped session's refusals say how to start it again: an agent's `chi sessions restart` and `chi send` on a stopped
+  session end "ask your user to start it: `chi --resume ID`, or a message from a terminal or the web", and a peer's
+  say reads `chi is stopped: it reads this when its user starts it (chi --resume <id8>)` (with `--remote`,
+  `chi --remote NAME --resume …`). The rule is the same: only the owner's message starts a stopped session.
+- `chi sessions restart` and the web's Restart start a stopped session again (one being stopped, once its stop
+  finishes); an agent's restart still asks its user, and chi web's restart after an update leaves stopped sessions
+  stopped.
 
 ## [0.193.0] - 2026-11-29
 
