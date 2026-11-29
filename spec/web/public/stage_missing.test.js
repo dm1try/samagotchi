@@ -81,6 +81,28 @@ test("a running read with a turn and its replay draws the turn: no mark, no warn
   assert.deepEqual(page.warnings, []);
 });
 
+// A re-read of a running session (a reload, a stream reset: session_sync.js
+// resync) resets the turn view, then draws the read, in one task: the reset's
+// clearStage checks a stage the read hasn't filled yet. The render's check
+// clears that mark, and no line goes for it.
+test("a re-read mid-turn: the reset before its render leaves no mark and no line", async () => {
+  const page = pageFor();
+  const read = show({
+    currentTurn: { turn_id: "t1", prompt: "do it", status: "running" },
+    replay: [{ type: "turn_started", turn_id: "t1", prompt: "do it", started_at: "2026-11-15T12:00:00.000Z" }],
+  });
+  page.view.renderSessionView(read);
+  await settle();
+  assert.ok(page.turnDom.holds(), "the first read's turn is on the stage");
+  page.turnDom.reset();
+  assert.equal(marked(page), "1", "between the reset and the render the stage holds nothing");
+  page.view.renderSessionView(read);
+  assert.equal(marked(page), undefined, "the render's check clears it");
+  await settle();
+  assert.ok(page.turnDom.holds(), "the read's turn is on the stage again");
+  assert.deepEqual(page.warnings, []);
+});
+
 test("current_turn with no turn_started in the replay: the bare stage and the line", async () => {
   const page = pageFor();
   page.view.renderSessionView(show({
@@ -151,6 +173,8 @@ test("a stage the composer covers: marked covered, and nothing else", async () =
   assert.equal(page.missing.check(), "covered");
   assert.equal(marked(page), "covered");
   assert.ok(page.turnDom.holds(), "the turn is still on the stage: only its place is wrong");
+  // The line goes after the task's own work (sayLater).
+  await settle();
   assert.match(page.warnings[0], /stage-missing s1 \(covered\).*stage_row=910\.\.940 composer_top=700 window=800/);
 });
 

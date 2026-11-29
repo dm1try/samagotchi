@@ -681,7 +681,9 @@ row. It also marks the stage `data-stage-missing`: `"1"` when it holds no turn, 
 its status row's rect is off the window or below the composer card's top edge (the user's own tall or folded
 composer: reported, not fixed), and warns once per visit with counts only — `live_read`, whether `current_turn`
 came, the replay's event types with their counts, the last replayed end event's turn id beside the running turn's,
-the stage's and the composer's rects and the composer's saved floor and fold. The show's `live_read`
+the stage's and the composer's rects and the composer's saved floor and fold. The line waits for the task's own work
+(a microtask): a re-read resets the turn view and draws its read in one task (`session_sync.js resync`), so the
+reset's check sees the stage before the read filled it, and the render's check clears that mark before any line. The show's `live_read`
 (`SessionShow#live_snapshot`: "ok", "none", "failed") says whether the snapshot read that fills the page came from
 a live worker; chi web logs the why and the elapsed ms when it did not (bridge.md, The show). The e2e stage check
 (`spec/e2e/support/fixtures.js`) reads the mark.
