@@ -48,7 +48,8 @@ so nothing reads it as a session):
 
 - `<peer session>.json`: `PeerHere(peer, session, address, cwd, project, pid, at)`, written whole by `chi peer
   announce` only. `project` is `MemoryPaths.project_key` of the cwd, computed once; `pid` is `CLAUDE_PID` (the
-  socket's file-name number as fallback). Live: the pid alive and the address a socket. A dead one is removed by
+  socket's file-name number as fallback). Live: the pid alive and the address a socket, and a socket named
+  `<n>.sock` (Claude Code's) `n == pid` (a forged entry can't borrow a real Claude's pid, its title and its Show). A dead one is removed by
   whoever reads the folder. A live one on the same address under another session id is superseded by the announce
   (a `/clear` gives Claude a new session id on the same socket): removed, its pairing files moved, its links'
   `peer_session` renamed (`Local#peer_retag`).

@@ -145,9 +145,12 @@ module Samagotchi
     end
 
     # Its pid alive and its address a socket that exists (a crashed Claude
-    # leaves its socket file).
+    # leaves its socket file). A socket named <n>.sock (Claude Code's, by
+    # its pid) must be +pid+'s: a forged entry with a real Claude's pid and
+    # its own socket would borrow that Claude's window title and Show.
     def live?(entry)
       return false unless entry.pid.positive? && File.socket?(entry.address)
+      return false if (named = File.basename(entry.address)[/\A(\d+)\.sock\z/, 1]) && Integer(named, 10) != entry.pid
 
       Process.kill(0, entry.pid)
       true

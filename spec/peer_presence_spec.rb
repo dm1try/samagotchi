@@ -107,6 +107,15 @@ RSpec.describe "PeerPresence" do
       .to eq([%w[claude chi-0002]])
   end
 
+  it "ignores an entry whose socket is named for another pid (<pid>.sock, Claude Code's): a forger can't borrow a window" do
+    own = here(address: socket(Process.pid.to_s))
+    borrowed = here("c1aude00-0000-4000-8000-000000000002", address: socket((Process.pid + 1).to_s))
+
+    expect(presence.live?(own)).to be(true)
+    expect(presence.live?(borrowed)).to be(false)
+    expect(presence.live?(here("c1aude00-0000-4000-8000-000000000003", address: socket("named")))).to be(true)
+  end
+
   it "claims a mark once (an atomic rename), gives a refused one back, and refuses a stale one" do
     presence.wait!("claude", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
 
