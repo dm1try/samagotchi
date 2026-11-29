@@ -831,7 +831,7 @@ module Samagotchi
       recap = RecapSetup.build(@recap_kwarg, turn_state: @turn_state, messages_json: -> { messages_json_for_recap },
                                              emit_recap: ->(**fields) { emit_recap(**fields) },
                                              on_usage: ->(usage) { note_side_usage(usage) }, host_registry: @host_registry,
-                                             session_target: -> { session_model_recap_target },
+                                             session_target: ->(**opts) { session_model_recap_target(**opts) },
                                              session_id: -> { @session&.id }, state_dir: -> { session_state_dir },
                                              session_config: -> { @session&.settings&.core })
       recap.awaiting_continue = @recap_awaiting_continue if recap && @recap_awaiting_continue

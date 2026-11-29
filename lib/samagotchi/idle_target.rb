@@ -73,7 +73,7 @@ module Samagotchi
 
       label = model.to_s
       parsed = model && host_registry.model_ref(model)
-      return of_model(host_registry, model) unless host_named?(model: model, host_ref: host_ref, base_url: base_url,
+      return of_model(host_registry, model) unless fixes_host?(model: model, host_ref: host_ref, base_url: base_url,
                                                                host_registry: host_registry)
 
       host_ref ||= parsed.host_name if parsed && base_url.nil?
@@ -107,16 +107,35 @@ module Samagotchi
           dialect: dialect, price: entry && price_of(entry, model))
     end
 
-    # Whether the settings fix a host (+base_url+, +host_ref+, or a model
-    # ref naming one), so resolving them once holds; a model alone that
-    # names none goes where a bare --model goes, which a host's model list
-    # decides (resolve it at each request).
+    # Whether resolving the settings once holds: they fix a host
+    # (+base_url+, +host_ref+, or a model ref naming one) and the model isn't
+    # a served one (ServedRef: its id is whatever the host serves now, so it
+    # is resolved at each request, as a model alone that names no host is:
+    # that goes where a bare --model goes, which a host's model list decides).
     def self.host_named?(model:, host_ref:, base_url:, host_registry:)
+      return false if blank(base_url).nil? && served_model?(model, host_registry)
+
+      fixes_host?(model: model, host_ref: host_ref, base_url: base_url, host_registry: host_registry)
+    end
+
+    # Whether +model+ is a served ref (main:served, a bare served;
+    # HostRegistry#served?, so this file requires nothing: the testing kit
+    # loads it).
+    def self.served_model?(model, host_registry)
+      model = blank(model)
+      !model.nil? && host_registry.served?(model)
+    end
+
+    # Whether the settings fix a host (+base_url+, +host_ref+, or a model
+    # ref naming one): #resolve then goes by that host, else where a bare
+    # --model goes.
+    def self.fixes_host?(model:, host_ref:, base_url:, host_registry:)
       return true if blank(base_url) || blank(host_ref)
 
       model = blank(model)
       !model.nil? && !host_registry.model_ref(model).host_name.nil?
     end
+    private_class_method :fixes_host?
 
     def self.blank(value)
       text = value.to_s.strip

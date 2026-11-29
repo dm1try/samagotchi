@@ -1075,6 +1075,16 @@ model_aliases:
   a served change replays the earlier turns' thinking to the new model as `/model` does.
 - **The word is reserved:** an alias named `served` is ignored with a warning at start.
 - **Sessions pinned to an explicit id don't follow**; `/model main:served` moves one.
+- **Side requests follow too:** System 1 (`system_one.model: served`), `recap.model`, `broadcast.triage_model`,
+  `ctx.ask_model(model:)` (btw, a block fix, the objectives' check) take `served` like a session's model. They
+  list the host at most every 30 s (a broadcast lists once, in its own process, and a recap asks the id last
+  listed), and a host that refuses the id as not served is listed again and asked once more with the new one
+  (not a broadcast's), within what is left of the first ask's time. A host that is down fails these fast for 30 s
+  after a failed listing (a turn's start always lists). A `base_url:` recap or triage names no host, so
+  `served` means nothing there.
+- **Aliases of one model count as several:** Splash's `--served-model-name` names are listed as more
+  `/v1/models` entries (each with `root:` the loaded id), and such a host is refused like any other listing
+  several. Pick one id with `/model`, or drop the extra names.
 
 Upgrade every chi that reads this config.yml before writing `served` into it: an older chi sends `served` as the
 model id, and its turns fail.
@@ -2337,7 +2347,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `server.first_token_timeout` | 120 remote, off local | | Seconds to the first token; `0` = off. `hosts.<name>.first_token_timeout` wins. |
 | `server.stream_idle_timeout` | 120 remote, off local | | Seconds a stream that showed something may go without more; `0` = off. `hosts.<name>.stream_idle_timeout` wins. |
 | `recap.enabled` | on | | `false` (or `recap: false`) turns the idle recap off. Per session too: `--set recap.enabled=false`, or `/recap off` in the session (see "Per-session settings"). |
-| `recap.model` | session's | yes | Model that writes the recap: an id, alias or `host:model` (the host then picks where to ask; a bare id goes where a bare `--model` goes). |
+| `recap.model` | session's | yes | Model that writes the recap: an id, alias or `host:model` (the host then picks where to ask; a bare id goes where a bare `--model` goes). `main:served` (or `served` with `recap.host_ref`) asks what the host serves now (the id last listed; a not-served refusal lists and asks once more). |
 | `recap.host_ref` | session's | yes | A `hosts:` name to ask (`host:` is accepted too, also a host name, not a model ref). |
 | `recap.base_url` | none | yes | An OpenAI API base to ask instead (`http://h:8081/v1`). |
 | `recap.inactivity` | `180` | yes | Idle seconds before a recap. |
