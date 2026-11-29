@@ -152,8 +152,9 @@ module Samagotchi
         sd = state_dir || Session.default_state_dir
         session = Session.load(session_id, state_dir: sd) # ArgumentError for none
         # The lifecycle precheck is ALLOWED[:restart] for the state read now
-        # (a stop marked refuses before the worker is asked); the op-local
-        # checks (SIGSTOP, features, the Bridge's reply, the fallback) are here.
+        # (a stop marked refuses, or with start_stopped starts it again, before
+        # any worker is asked); the op-local checks (SIGSTOP, start_stopped,
+        # features, the Bridge's reply, the fallback) are here.
         reading = SessionLifecycle.read(session_id, state_dir: sd, owner: session_owner(session_id, state_dir: sd))
         cell = SessionLifecycle.allowed(:restart, reading.state)
         raise OwnedByTUI, session_id if cell == :owned_by_tui

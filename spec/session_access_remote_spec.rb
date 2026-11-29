@@ -609,6 +609,17 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       }
     end
 
+    it "carries a still-stopping refusal as its own reason" do
+      session = make
+      allow(Samagotchi::SessionManager).to receive(:restart_session)
+        .and_raise(Samagotchi::SessionManager::RestartRefused.new(session.id, :still_stopping))
+
+      expect { remote.restart(session.id, start_stopped: true) }.to raise_error(Samagotchi::SessionManager::RestartRefused) { |error|
+        expect(error.reason).to eq(:still_stopping)
+        expect(error.message).to eq("session #{session.id} is still stopping; restart it again in a moment")
+      }
+    end
+
     it "carries fallback holds and prints the remote stop command" do
       session = make
       refusal = Samagotchi::SessionManager::RestartRefused.new(session.id, :fallback_held, holds: [:turn_running])
