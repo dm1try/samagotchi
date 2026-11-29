@@ -25,6 +25,11 @@ module Samagotchi
       # nothing and only waits.
       def announces? = false
 
+      # Whether +link+'s peer is gone for good (claude-peer: its inbox socket
+      # missing), so a pair ends it instead of refusing. false keeps every
+      # pairing (codex-peer: a closed session still takes sends).
+      def link_gone?(_link) = false
+
       private
 
       def pairing_verb(verb, rest, ctx)
@@ -36,11 +41,17 @@ module Samagotchi
       end
 
       # /<peer> pair: one here pairs at once; none waits; several wait and
-      # list them. An existing pairing refuses (no silent replace).
+      # list them. An existing pairing refuses (no silent replace); one whose
+      # peer is gone ends first, and the reply says so.
       def pair_here(ctx)
-        peer = self.class
-        return paired_already(ctx) if ctx.peers.link(peer::PEER)
+        gone = end_gone_pairing(ctx)
+        return paired_already(ctx) if gone == :live
 
+        joined(gone, pair_or_wait(ctx))
+      end
+
+      def pair_or_wait(ctx)
+        peer = self.class
         unless announces?
           ctx.peers.wait(peer::PEER)
           return "waiting for a #{peer::APP} session (#{wait_minutes} min): say \"pair with chi\" in #{peer::NAME} " \
@@ -60,8 +71,15 @@ module Samagotchi
       # to a pairing made meanwhile: nothing written, it says which. No
       # wait to claim (timed out, cancelled, never): it pairs anyway.
       def pair_row(ctx, id8)
-        peer = self.class
+        self.class
         entry = here_entry(ctx, id8) or return gone_line("pair", id8)
+        # Before the claim: an unpair ends the wait, its claimed mark too.
+        gone = end_gone_pairing(ctx)
+        joined(gone == :live ? nil : gone, pair_row_claimed(ctx, entry))
+      end
+
+      def pair_row_claimed(ctx, entry)
+        peer = self.class
         ended = ctx.peers.waiting(peer::PEER)&.stale?
         claim = ctx.peers.claim(peer::PEER)
         if (link = ctx.peers.link(peer::PEER))
@@ -113,6 +131,23 @@ module Samagotchi
         return "stopped waiting for a #{peer::APP} session" if ended.waited
 
         "#{peer::COMMAND} unpair: not paired"
+      end
+
+      # The pairing ended when its peer is gone (#link_gone?): the line that
+      # says so; :live when it is there; nil without one.
+      def end_gone_pairing(ctx)
+        peer = self.class
+        link = ctx.peers.link(peer::PEER) or return nil
+        return :live unless link_gone?(link)
+
+        ctx.peers.unpair(peer::PEER)
+        "the paired #{peer::APP} session was gone (no inbox at #{link.address}), so its pairing ended"
+      end
+
+      # "<first>; <line>", either alone, or nil (a card drawn, nothing ended).
+      def joined(first, line)
+        text = [first, line].compact.join("; ")
+        text.empty? ? nil : text
       end
 
       def paired_already(ctx)

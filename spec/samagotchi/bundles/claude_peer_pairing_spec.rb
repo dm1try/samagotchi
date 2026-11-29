@@ -94,11 +94,37 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
     end
 
     it "refuses on a session already paired, with the pairing and how to unpair" do
-      bundle.pair_peer("claude", address: "/tmp/x.sock", from: "Claude Code in /w")
+      live = File.join(tmpdir, "live.sock")
+      servers << UNIXServer.new(live)
+      bundle.pair_peer("claude", address: live, from: "Claude Code in /w")
 
       expect(run("/claude pair")).to eq("/claude pair: paired already, with Claude Code in /w; unpair first " \
                                         "(/claude unpair, or the chip's Unpair)")
       expect(mark).to be_nil
+    end
+
+    it "ends a pairing whose Claude is gone (its socket missing), says so, and pairs the one here" do
+      gone = File.join(tmpdir, "gone.sock")
+      bundle.pair_peer("claude", address: gone, from: "Claude Code in /w")
+      one = claude(1)
+
+      expect(run("/claude pair")).to eq("the paired Claude Code session was gone (no inbox at #{gone}), so its pairing " \
+                                        "ended; paired with Claude Code in #{tilde(tmpdir)}: chi sends to it now")
+      expect(link).to have_attributes(address: one.address, peer_session: one.session)
+    end
+
+    it "with that gone pairing and none here, ends it and waits" do
+      bundle.pair_peer("claude", address: File.join(tmpdir, "gone.sock"), from: "Claude Code in /w")
+
+      expect(run("/claude pair")).to end_with("so its pairing ended; waiting for a Claude Code session: start one in this project (10 min)")
+      expect(link).to be_nil
+      expect(mark).not_to be_nil
+    end
+
+    it "keeps a pairing with no address (answers only): it isn't gone, it refuses" do
+      bundle.pair_peer("claude", address: "", from: "Claude Code in /w")
+
+      expect(run("/claude pair")).to start_with("/claude pair: paired already")
     end
 
     it "never lists a dead Claude, and removes it" do
@@ -131,6 +157,17 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
       expect(run("/claude pair #{two.session[0, 8]}")).to eq("/claude pair: a Claude just paired: #{one.session[0, 8]}")
       expect(link.peer_session).to eq(one.session)
       presence.release(claim)
+    end
+
+    it "ends a pairing whose Claude is gone before it pairs the row's, and says so" do
+      claude(1)
+      two = claude(2)
+      gone = File.join(tmpdir, "gone.sock")
+      bundle.pair_peer("claude", address: gone, from: "Claude Code in /w")
+
+      expect(run("/claude pair #{two.session[0, 8]}")).to eq("the paired Claude Code session was gone (no inbox at #{gone}), so its " \
+                                                              "pairing ended; paired with Claude Code in #{tilde(tmpdir)}: chi sends to it now")
+      expect(link.peer_session).to eq(two.session)
     end
 
     it "pairs anyway when the wait had ended, and says so" do

@@ -16,7 +16,9 @@ There are two ways in, and neither needs a session id copied by hand:
   each (its kitty window's title, folder and age) with **Show** (brings that window to the front) and **Pair**.
   `/claude` alone shows the same list, or that none is open, or the wait. `/claude unpair` (or the chip's Unpair,
   or the waiting chip's Cancel) ends the pairing or the wait. When a wait runs out, one line says so: "No Claude
-  Code session came in 10 min; /claude pair to wait again." `/codex pair` only waits: Codex doesn't list itself.
+  Code session came in 10 min; /claude pair to wait again." On a session already paired, `/claude pair` refuses
+  ("unpair first"), unless that Claude is gone (its inbox socket missing): then the pairing ends, the reply says so,
+  and it pairs or waits as above. `/codex pair` only waits: Codex doesn't list itself, and its pairing is never gone.
 - **In the peer: "pair with chi".** Its `chi-peer` skill (`/claude install-skill` or `/codex install-skill`
   installs it) runs its pair script with no id, `chi peer pair claude --here …`: it pairs with the session that
   waits in this project, else the one chi session of this project that runs now, else it lists them and the peer
