@@ -27,8 +27,11 @@ A bad file is a `BadFile` with its reason. A directory link is never followed: a
 listed, `serials` reads a linked folder as empty and `post` refuses one.
 
 **chi's side, `sessions/<id>/peer_receipts.json`** (`PeerReceipts`), written only by the session's worker, on
-its loop thread: `{peers: {<peer>: {box, taken, receipts}}}`, `Receipt(serial, state, reason, turn, outcome,
-at)`. `box` is 6 random hex the worker mints (and writes at once) with a peer's first message; `taken` is the
+its loop thread: `{peers: {<peer>: {box, taken, receipts}}, peer_wakes}`, `Receipt(serial, state, reason, turn,
+outcome, at)`. `peer_wakes` is `WorkerWakes#peer_in_a_row` (the `peer.turns` count), saved at each change
+(`Worker::MailPart#save_peer_wakes`, given to `WorkerWakes` as `on_peer_count`: each `count!(peer: true)` and the
+reset in `human_input!(interactive: true)`, all on the loop thread) and read at the worker's start; absent is 0 (a
+0.192.0 file; an older worker's write drops it: a reset). `box` is 6 random hex the worker mints (and writes at once) with a peer's first message; `taken` is the
 newest serial it took. The CLI and chi web only read it.
 
 `SessionStores` rows: `link.json`, `in/`, `lock` (removal `:peer_mailbox`: a delete removes the session's
@@ -104,7 +107,7 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   plus `box`), its text by `PeerNote.body` (a wake note up to the tool output cap, a plain one up to
   `PeerNote::HELD_CHARS`; over it, `PeerNote.message_text` points at `<peer>_read(serial: N)`).
 - **Wake:** the batch wakes when a message in it asked, `peer.turns` is above 0 (else `held: off`), the caller
-  gave no `hold:` and `WorkerWakes#wake_hold(peer: !agreed)` is nil. The turn starts at the batch's last note;
+  gave no `hold:`, the cache isn't cold (else `held: cold`, below) and `WorkerWakes#wake_hold(peer: !agreed)` is nil. The turn starts at the batch's last note;
   its wake line, its origin (`peer:<name>`, `ClientId::PEER_PREFIX`) and the count come from the newest message
   that asked; an agreeing one (`VERDICT OK`) counts toward `session.max_wakes` only. In the start grace nothing
   is taken and `mail_wake_waiting?` joins `idle_wait`'s check.
@@ -114,6 +117,20 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   note already in the conversation doesn't wake.
 - **An unreadable file** (a transient read error) raises and the batch retries on the next pass; a bad file's
   contents are refused as `invalid` and move `taken`.
+- **The cold hold** (`MailPart#cold_hold?`, `PeerCold`): none of the batch's asking messages is an answer chi asked
+  for that doesn't agree (`PeerCold.asked_for?`: its `re` is a `sent` row of `peer_exchanges.jsonl` for that peer,
+  in this session or `Session#continues`, that no earlier message of the peer's claimed, as `PeerExchanges.joined`
+  pairs them: one answer claims a send, so an old or repeated `re` is held; a log that is there and can't be read,
+  `PeerExchanges.read!`, counts as asked), and `PeerCold.cold?`: the host keeps a
+  TTL'd cache (`Engine#remote_cache_ttl`: the chat adapter's `cache_breakpoints?`, a remote Claude model's chat
+  requests, through `OpenAIChat`, or `AnthropicMessages` with a dialect whose breakpoints weren't refused; `PromptCache.ttl_seconds`;
+  nil on a local model), `Session#last_turn`'s `ended_at` is older than it (a `ContinueOffer` stamp or a failed
+  turn's taken as it is: never earlier than the last request), and `analytics.json`'s `context.used_tokens` is above
+  `PeerCold::FLOOR_TOKENS` (20,000). No `ended_at`, no count or an unparsable time: warm. Side requests (recap,
+  `ctx.ask_model`) go through `IdleClient` with no breakpoints, so they neither read nor refresh the cache: the
+  turn's end is the cache's last refresh. Its one-time notice is its own (`WorkerWakes#notice_peer_cold!`, reset by
+  interactive input), apart from the budget's. The notices' once-flags are the worker's, not saved: a new worker
+  (an idle exit, a restart) can say a held message once more, though the count it reads (`peer_wakes`) is saved.
 - **The wake turn:** `MailWake(peer, turn_id, plain_note, agreed)`, run by `WakeTurnsPart#run_mail_wake_turn`
   through `run_wake`. The one-time hook notice for a held message (`WorkerInbound#peer_held`) is the TUI's and
   the web's.
@@ -153,6 +170,16 @@ pairing is copied (below), and the next send's header names the new id. (An olde
 `moved` message; the skills still name it as chi's, and don't reply to it.) `ctx.peers.left_behind` reads the
 previous link's pairing, the one the copy came from.
 
+A model's send to a dormant pairing (`Peer#quiet_check!`, `by: "model"` only): the newest of the link's `paired_at`,
+`last-send.json`, the `sent` rows of `peer_exchanges.jsonl` and the peer's newest message, over this session and
+`ctx.continues` (one hop: the copied pairing keeps its `paired_at` and the new link's logs start empty), is older than
+`peer.quiet_minutes`. In a turn with `ctx.turn_interactive?` (the turn's origin `ClientId.interactive?`; a person's first prompt
+from a web tab or a TUI keeps that screen's id, `Session#first_turn_client_id`, and a Continue tap on a step-limit
+offer continues an interactive offer turn as its screen's, `ContinueOffer#continue_client`) it asks
+through `ctx.ask_user` (Send tagged `:spend`); in any other turn `ask_user` would block with nobody to answer
+(`QuestionDesk` waits with no timeout), so it raises `SendError` at once. A Don't send (or no answer) is remembered
+until the next `before_turn`. The tools' descriptions don't change (no prompt rebuild).
+
 The skills (`scripts/chi-peer-SKILL.md`) say an answer from a file (`$TMPDIR/chi-peer/answer-<ref>.md`, `chi peer
 say … < file`): a say refused with "try again" is run again as it is; after a `#N received` line or a failure with
 no line it is not (a say has no idempotency key, so a second run writes a second message).
@@ -164,7 +191,9 @@ no line it is not (a say has no idempotency key, so a second run writes a second
 (`PeerMailbox.carry_links`: `address`, `from` and `paired_at` kept), whether or not anything is unread; then the
 previous link's messages never taken and those whose receipts are still `held` or `noted`, in the worker's order,
 become one note in the new link (`NOTE_SOURCE` "peer messages"), each text in its peer block and cut past 4 KiB,
-within the inbox's note limit, with no `<peer>_read` pointer. Each part is best effort (logged, the link starts
+within the inbox's note limit; a cut text ends pointing at `<peer>_read(serial: N, box: "<previous id8>")`, which
+`Plugin::Peers#message` reads from the link this session continues (that id's first 8 as the box; one hop, this
+session's own chain only). Each part is best effort (logged, the link starts
 without it). The previous link's mailbox, `taken` and receipts are only read, so there is no undo: the copies are
 in the new link's mailbox folder, which a failed continue's delete removes (`discard_failed_link` →
 `delete_session` → `:peer_mailbox`). The previous link keeps its own `link.json`. Forwarded answers that name a

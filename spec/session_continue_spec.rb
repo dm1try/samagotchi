@@ -792,7 +792,8 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       link = continue(previous.id)
 
       text = notes_of(link.id).find { |note| note[:source] == Samagotchi::PeerContinue::NOTE_SOURCE }[:text]
-      expect(text).to include("chi peer ls #{previous.id}")
+      expect(text).to include("read it with claude_read(serial: 1, box: \"#{previous.id[0, 8]}\")")
+      expect(text).not_to include("chi peer ls")
     end
 
     it "takes a say to the previous link into the new one, whose line names it" do

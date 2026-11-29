@@ -358,7 +358,7 @@ module ReleaseTools
   private_class_method :write_compat_session_stores!
 
   # A peer's pairing and one message (PeerMailbox, the peer's folder) and
-  # the worker's receipt for it (PeerReceipts, the session's folder).
+  # the worker's receipt and peer wake count (PeerReceipts, the session's).
   # @return [Array<String>] the stores' paths
   def write_compat_peer_mail!(sessions_dir, at)
     id = COMPAT_SESSION_ID
@@ -367,7 +367,7 @@ module ReleaseTools
                                                re: "s-compat", state_dir: sessions_dir, now: at)
     receipt = Samagotchi::PeerReceipts::Receipt.new(serial: 1, state: "held", reason: "peer_turns", at: COMPAT_STAMP)
     peer = Samagotchi::PeerReceipts::Peer.new(box: "c0ffee", taken: 1, receipts: [receipt])
-    Samagotchi::PeerReceipts.write(id, Samagotchi::PeerReceipts::Book.new(peers: { "claude" => peer }), state_dir: sessions_dir)
+    Samagotchi::PeerReceipts.write(id, Samagotchi::PeerReceipts::Book.new(peers: { "claude" => peer }, peer_wakes: 2), state_dir: sessions_dir)
     peer_dir = Samagotchi::PeerMailbox.peer_dir(id, "claude", state_dir: sessions_dir)
     [File.join(peer_dir, Samagotchi::PeerMailbox::LINK_FILE), "#{File.join(peer_dir, Samagotchi::PeerMailbox::IN_DIR)}/",
      Samagotchi::PeerReceipts.path(id, state_dir: sessions_dir)]

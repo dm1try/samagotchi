@@ -233,6 +233,17 @@ RSpec.describe Samagotchi::LLM::AnthropicMessages do
       expect(sent.to_s).not_to include("cache_split")
     end
 
+    it "says a remote host's chat requests for a Claude model carry breakpoints; a local host's, another model's, " \
+       "a side request's and a cache-free dialect's don't" do
+      build = ->(**more) { described_class.new(base_url: server.root_url, host_name: "msg", env: env, stream: false, **more) }
+      remote = build.call(remote: true)
+      expect([remote.cache_breakpoints?("claude-sonnet-4"), remote.cache_breakpoints?("glm-5"),
+              build.call.cache_breakpoints?("claude-sonnet-4"),
+              build.call(remote: true, purpose: "recap").cache_breakpoints?("claude-sonnet-4"),
+              build.call(remote: true, dialect: "fireworks").cache_breakpoints?("claude-sonnet-4")])
+        .to eq([true, false, false, false, false])
+    end
+
     it "sets no breakpoints on a side request (purpose other than chat)" do
       answer
       side = described_class.new(base_url: server.root_url, host_name: "recap", env: env, stream: false, purpose: "recap",

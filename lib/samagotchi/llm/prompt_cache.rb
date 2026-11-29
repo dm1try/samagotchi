@@ -47,6 +47,11 @@ module Samagotchi
         CONTROL
       end
 
+      # How long a host keeps a breakpoint's cache after its last read, in
+      # seconds, under cache.ttl (#control): an hour for 1h, else 5 minutes.
+      # @return [Integer]
+      def ttl_seconds = control[:ttl] == "1h" ? 3600 : 300
+
       # Whether +model+ (the bare id a host is asked for) names a Claude model.
       def claude?(model) = model.to_s.match?(/claude/i)
 

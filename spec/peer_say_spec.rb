@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "samagotchi/peer_roster"
 require "samagotchi/peer_say"
 require "samagotchi/worker_wakes"
 
@@ -46,6 +47,9 @@ RSpec.describe Samagotchi::PeerSay do
         .to eq("#12 received · held: chi's worker is leaving · it reads this at its next start")
       expect(say(receipt: receipt("held", reason: "exit")).line("claude"))
         .to eq("#12 received · held: chi is exiting · it reads this at its next start")
+      expect(say(receipt: receipt("held", reason: "cold")).line("claude"))
+        .to eq("#12 received · held: chi's cache is cold · waits for the user's next message")
+      expect(Samagotchi::PeerRoster.state_words(receipt("held", reason: "cold"))).to eq("held · cold")
     end
 
     it "says read and ended when the say saw the receipt move on" do

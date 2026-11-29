@@ -1244,7 +1244,10 @@ Claude pairs; without one the bundle costs one tool declaration.
   chi fixes what Claude flagged or disagrees and sends again, up to
   `peer.turns` (3) wake turns in a row, and a `VERDICT OK` answer wakes chi
   once to close the round (carry on, or tell you what was agreed). Only a
-  message you type in the web or a TUI starts the count again.
+  message you type in the web or a TUI starts the count again. A message
+  Claude starts while chi's cache is cold waits for your next message
+  ([peers.md](peers.md#a-cold-cache)), and a send the model starts after
+  30 quiet minutes asks you first ([peers.md](peers.md#quiet-pairings)).
 - **The skill.** `skill_claude_peer` (system scope) tells the model to send
   only when you ask or to reply in a peer turn, to pick the part rather than
   the session, not to wait or poll, and how to read Claude's answer in its
@@ -1434,8 +1437,8 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   guardrails rule with `tool: codex_send` (see the claude-peer section).
 - **The peer loop** works as claude-peer's: Codex is declared a peer
   (`chi.peer codex`), its messages wake chi up to `peer.turns` turns in a
-  row, and `VERDICT OK` wakes chi once to close the round; `codex_read`
-  reads a long message. Needs the chi that has the mailbox; an older
+  row, and `VERDICT OK` wakes chi once to close the round, with the same
+  cold hold and quiet ask; `codex_read` reads a long message. Needs the chi that has the mailbox; an older
   codex-peer fails to load there with "upgrade this bundle".
 - **A continue** works as claude-peer's: the pairing is copied to the new
   session, Codex is told nothing, and its say to the old id goes to the new

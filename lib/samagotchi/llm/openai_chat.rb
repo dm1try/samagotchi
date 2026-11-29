@@ -243,6 +243,11 @@ module Samagotchi
         provider.is_a?(String) && !provider.strip.empty? ? provider : nil
       end
 
+      # Whether this client's requests for +model+ carry prompt-cache
+      # breakpoints (#cache_breakpoints: a Claude model's chat requests to a
+      # remote host), so the host's cache has a TTL (cache.ttl).
+      def cache_breakpoints?(model) = @remote && @purpose == "chat" && PromptCache.claude?(model)
+
       private
 
       def request_body(messages, tools, model, options, session_id)

@@ -7,7 +7,8 @@ module Samagotchi
   class Worker
     # A peer's mail on the worker's side: the absorb and the mail wake turn
     # it may start (WorkerInbound#absorb_mail), the hold a pass gives, and
-    # the receipts' end of every turn (PeerReceipts#turn_ended). Reads
+    # the receipts' end of every turn (PeerReceipts#turn_ended), and the
+    # peer wake count's save (#save_peer_wakes). Reads
     # @inbound, @exit_claim and @peer_receipts, and @unmarked_this_turn
     # (#run_wake sets it). See docs/internals/peers.md.
     module MailPart
@@ -46,6 +47,15 @@ module Samagotchi
         @peer_receipts.turn_started(id)
       rescue SystemCallError, IOError => e
         Log.exception(:worker, "peer_receipts_failed", e)
+      end
+
+      # WorkerWakes' on_peer_count: the peer wake turns in a row, saved so
+      # the next worker starts from them (PeerReceipts#peer_wakes=). Logged,
+      # never raised: a lost save is a reset of the count.
+      def save_peer_wakes(count)
+        @peer_receipts.peer_wakes = count
+      rescue SystemCallError, IOError => e
+        Log.exception(:worker, "peer_wakes_not_saved", e)
       end
 
       def settle_peer_turn(id, result, error)

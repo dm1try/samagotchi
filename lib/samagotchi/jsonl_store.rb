@@ -25,16 +25,27 @@ module Samagotchi
       end
     end
 
-    # Every line that reads as a Hash, oldest first; none with no file.
+    # Every line that reads as a Hash, oldest first; none with no file, or
+    # one that can't be read.
     # @return [Array<Hash>]
     def lines(session_dir)
+      lines!(session_dir)
+    rescue SystemCallError
+      []
+    end
+
+    # #lines, but a file that is there and can't be read raises: for a
+    # reader that must tell "nothing logged" from "can't tell".
+    # @return [Array<Hash>]
+    # @raise [SystemCallError] anything but a missing file
+    def lines!(session_dir)
       File.readlines(File.join(session_dir, file), chomp: true).filter_map do |raw|
         line = JSON.parse(raw)
         line if line.is_a?(Hash)
       rescue JSON::ParserError
         nil
       end
-    rescue SystemCallError
+    rescue Errno::ENOENT, Errno::ENOTDIR
       []
     end
 

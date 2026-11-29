@@ -187,13 +187,14 @@ module Samagotchi
     "queued" => "a message is queued ahead of it",
     "exit" => "chi is exiting",
     "leaving" => "chi's worker is leaving",
-    "before_turn" => "a turn is starting"
+    "before_turn" => "a turn is starting",
+    "cold" => "chi's cache is cold"
   }.freeze
   # And until when it waits.
   PeerSay::HELD_UNTIL = {
     "off" => "waits for the user's next message", "paused" => "waits for the user's next message",
     "continue" => "waits for the user's next message", "max_wakes" => "waits for the user's next message",
-    "peer_turns" => "waits for the user's next message",
+    "peer_turns" => "waits for the user's next message", "cold" => "waits for the user's next message",
     "queued" => "chi reads it in its next turn", "before_turn" => "chi reads it in that turn",
     "exit" => "it reads this at its next start", "leaving" => "it reads this at its next start"
   }.freeze
@@ -201,6 +202,6 @@ module Samagotchi
   PeerSay::SHORT_WORDS = {
     "off" => "off", "paused" => "paused", "continue" => "continue offer", "max_wakes" => "max wakes",
     "peer_turns" => "peer turns", "queued" => "queued", "exit" => "exit", "leaving" => "leaving",
-    "before_turn" => "before a turn"
+    "before_turn" => "before a turn", "cold" => "cold"
   }.freeze
 end

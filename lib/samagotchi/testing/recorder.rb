@@ -45,6 +45,9 @@ module Samagotchi
         usage: nil,
         # ctx.turn_author and the hooks' author: (a participant's "p:<id>"), nil for the owner.
         turn_author: nil,
+        # ctx.turn_interactive?: the running turn is the owner's from a web tab
+        # or a TUI (false: a schedule's, a delegate's, a wake turn, chi send's).
+        turn_interactive: true,
         # ctx.cache_confirm: whether the session has a model reply (a cache
         # to restart), and the context size its confirm names (nil: none).
         history: false, context_tokens: nil,

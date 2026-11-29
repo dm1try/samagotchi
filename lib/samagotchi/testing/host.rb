@@ -65,6 +65,7 @@ module Samagotchi
           cost: -> { cost(recorder[:cost]) },
           usage: -> { usage(recorder[:usage]) },
           turn_author: -> { recorder[:turn_author] },
+          turn_interactive: -> { recorder[:turn_interactive] == true },
           cache_confirm: lambda { |line, changed|
             CacheConfirm.ask(line: line, cost: :full, changed: changed,
                              engine: CacheEngine.new(recorder[:history], recorder[:context_tokens]))

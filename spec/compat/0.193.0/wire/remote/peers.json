@@ -1,0 +1,21 @@
+{
+  "method": "GET",
+  "path": "/api/sessions/compat-wire/peers",
+  "query": {},
+  "reply": {
+    "peers": [
+      {
+        "address": "http://127.0.0.1:4321",
+        "can_send": true,
+        "exchanges": [],
+        "from": "compat",
+        "label": "Claude",
+        "messages": [],
+        "name": "claude",
+        "paired_at": "2026-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "request": null,
+  "status": 200
+}

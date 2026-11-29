@@ -1,10 +1,12 @@
 # frozen_string_literal: true
 
 require_relative "../config"
+require_relative "../degrade"
 require_relative "../effective_model"
 require_relative "../failure_line"
 require_relative "../llm/backend"
 require_relative "../llm/errors"
+require_relative "../llm/prompt_cache"
 require_relative "../log"
 require_relative "../model_notes"
 require_relative "../model_profile"
@@ -247,6 +249,21 @@ module Samagotchi
         false
       end
       private :model_switched_since_last_turn?
+
+      # How long the effective model's host keeps this session's prompt
+      # cache, in seconds (cache.ttl: PromptCache.ttl_seconds), when its chat
+      # requests carry breakpoints (its chat host's adapter's
+      # cache_breakpoints?); nil when they carry none: a local model, a host
+      # that sends none, no model. The peer mail's cold hold reads it
+      # (WorkerInbound::MailPart).
+      # @return [Integer, nil]
+      def remote_cache_ttl
+        Degrade.call(:model, "remote_cache_ttl_unknown") do
+          model = effective_model
+          adapter = model.chat? ? @host_registry.adapter_for(model.entry) : nil
+          LLM::PromptCache.ttl_seconds if adapter.respond_to?(:cache_breakpoints?) && adapter.cache_breakpoints?(model.bare)
+        end
+      end
 
       private
 

@@ -49,7 +49,7 @@ It prints one line, which the skills tell the agent to quote to its user:
 | What chi did | The line |
 |---|---|
 | started a turn | `#12 received · woke chi` |
-| held it | `#12 received · held: 3 peer turns in a row (peer.turns) · waits for the user's next message` |
+| held it | `#12 received · held: 3 peer turns in a row (peer.turns) · waits for the user's next message`, `held: chi's cache is cold · waits for the user's next message` |
 | took it as background | `#12 received · noted` |
 | can't say yet | `#12 received · chi is in a turn: it reads this when the turn ends`, `chi is stopped: it reads this when its user starts it (chi --resume 1a2b3c4d)` (a peer's say never starts a stopped session), `this session is archived: …`, `chi's worker isn't running and couldn't be started from here: …` |
 | nothing within the wait | `#12 received · no answer from chi yet` |
@@ -77,8 +77,8 @@ The worker takes the peer's messages in order, between turns, and writes one rec
 - then `read` once a turn starts with it in the conversation, and `completed`, `failed` or `stopped` when that
   turn ends.
 
-Held reasons: `off` (`peer.turns` is 0), `paused` (after a failed wake turn), `continue` (a continue offer waits),
-`max_wakes`, `peer turns`, `queued`, `exit`, `leaving`, `before a turn`.
+Held reasons: `off` (`peer.turns` is 0), `cold` (chi's cache is cold: below), `paused` (after a failed wake turn),
+`continue` (a continue offer waits), `max_wakes`, `peer turns`, `queued`, `exit`, `leaving`, `before a turn`.
 
 `chi peer ls <id>` lists each peer, its pairing and its newest messages with their receipts; the peer chip's list
 shows the same words (`held · peer turns`, `read`, `completed`).
@@ -89,7 +89,42 @@ A peer's messages may wake chi `peer.turns` times in a row (default 3) with noth
 `session.max_wakes`. Past it they wait as notes, the say's line says so, and the TUI and the web say it once. A
 message whose summary ends its round with `VERDICT OK` wakes chi once more to close it, held only by
 `session.max_wakes`. Only input typed in the web or a TUI resets the count: `chi send` does not, since a peer can
-run it. `peer.turns: 0` means a peer's message never wakes chi. `context.wake` is attached context's only.
+run it. The count outlives the worker (an idle exit, a restart), so a peer that speaks every 40 minutes is held after
+`peer.turns` wakes as one that speaks every minute is. `peer.turns: 0` means a peer's message never wakes chi.
+`context.wake` is attached context's only.
+
+## A cold cache
+
+A turn on a cold prompt cache reads the whole conversation again at the write price, where a warm one pays a tenth of
+it. So a message the peer starts on its own (no `--re` naming one of chi's sends) and a `VERDICT OK` closer don't wake
+chi while its cache is cold: they wait as notes for the user's next message (`held: chi's cache is cold`, the chip's
+`held · cold`, and the TUI and the web say it once). "Cold" is all of:
+
+- chi's model is a Claude model on a remote host, whose requests carry cache breakpoints, so the host keeps a cache
+  with a TTL (through an OpenAI-style host such as OpenRouter, or a remote `api: anthropic` host whose dialect sends
+  them); a local model has no remote TTL and is never held, whatever its API;
+- the last turn ended longer ago than `cache.ttl` (5 minutes, or an hour with `1h`);
+- the conversation is over 20,000 tokens (the size the last turn saved); a smaller one is cheap to read again.
+
+An answer chi asked for (its `--re` names a send chi made to that peer, in this session or the one it continues,
+that no earlier message answered) wakes chi cold or warm, and so does a batch holding one. Anything chi can't tell (no turn yet, no saved size) counts
+as warm.
+
+## Quiet pairings
+
+When chi's model sends to a peer it hasn't exchanged anything with for `peer.quiet_minutes` (30 by default; 0 turns
+this off), the peer's own session may have gone cold too, so you decide. "Exchanged" is the pairing, a send to it, or
+a message from it, also in the session this one continues. Then:
+
+- in a turn you started from the web or a TUI, you get a question: "Claude last heard from chi 2 h ago: its session
+  may be cold. Send?" (Send / Don't send; a parent agent can't answer Send). Don't send holds for the rest of that
+  turn, so the model trying again doesn't ask again;
+- in any other turn (a schedule's, a delegate's, a wake turn, `chi send`'s) nobody is there to answer: the send is
+  refused at once and the model is told you decide;
+- a `/claude …` or `/codex …` you type never asks.
+
+The pairing stays paired; `/claude` (or `/codex`) shows `quiet 2 h: a send from the model asks first`. The timer
+also asks when the peer was busy with its own work and is warm: it can't see the peer's cache.
 
 `peer.turns` replaced `context.peer_turns` (no alias): rename it in config.yml.
 
@@ -101,8 +136,9 @@ run it. `peer.turns: 0` means a peer's message never wakes chi. `context.wake` i
   (`serial`, `offset`, `limit`), which pages it.
 - 200 messages chi hasn't read: further says are refused until it reads them.
 - The mailbox keeps every message chi hasn't taken, and the newest 50 it has.
-- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox (its page's
-  peer chip lists it; `chi peer ls` of that id lists the live link's).
+- A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox, and the
+  cut says how chi reads it whole: `claude_read(serial: N, box: "<previous id8>")` (`codex_read` for Codex), which
+  reads from the session this one continues.
 - A `chi peer say` at the moment of a continue is refused (`being continued as <id>: say it again in a moment`, or
   busy), nothing written, rather than landing in a mailbox the carry already read (the say holds the session's
   transition lock shared); the peer runs it again.
