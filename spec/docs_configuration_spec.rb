@@ -85,7 +85,8 @@ RSpec.describe "docs/configuration.md YAML examples and settings table" do
     web_start: "`chi web` start",
     next_empty_answer_retry: "Next empty-answer retry",
     next_history_access: "Next history access",
-    next_matching_turn_display_poll_write: "Next matching turn, display, poll or write"
+    next_matching_turn_display_poll_write: "Next matching turn, display, poll or write",
+    next_pane_lookup: "Next pane lookup"
   }.freeze
   applies_rows = lambda do
     text = File.read(doc_path).split(/^## When a change applies$/, 2).last

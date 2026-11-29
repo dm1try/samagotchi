@@ -89,7 +89,7 @@ module Samagotchi
       new_session session_creation worker_start next_broadcast next_retention_sweep next_invocation next_lifecycle_decision
       next_matching_use next_tool_or_approval process_start next_context_poll prompt_rebuild next_turn_start
       next_request_or_turn_end next_update desktop_update web_start next_cli_run next_empty_answer_retry
-      next_history_access next_matching_turn_display_poll_write
+      next_history_access next_matching_turn_display_poll_write next_pane_lookup
     ].freeze
 
     # llm_context.policy's default: the sentence forget_outputs' description
@@ -365,8 +365,9 @@ module Samagotchi
                 check: ->(value) { "at least 0" unless value >= 0 }),
       # The desktop helper's kitty targets (Desktop::MacOS.kitty_settings, one of its terminal_settings): listen_on copied from kitty.conf (unset = none),
       # the kitty binary, and the foreground programs listed, "|"-separated (a YAML list works too; "*" = every window).
-      Entry.new(key: "kitty.listen_on",          yaml_path: %w[kitty listen_on],          type: :string, default: nil,              expose: %i[env config], lifecycle: :desktop_update),
-      Entry.new(key: "kitty.binary",             yaml_path: %w[kitty binary],             type: :string, default: "/Applications/kitty.app/Contents/MacOS/kitty", expose: %i[env config], lifecycle: :desktop_update),
+      # listen_on and binary are also read live by a worker's Panes (/claude show, the sessions here list).
+      Entry.new(key: "kitty.listen_on",          yaml_path: %w[kitty listen_on],          type: :string, default: nil,              expose: %i[env config], lifecycle: :next_pane_lookup),
+      Entry.new(key: "kitty.binary",             yaml_path: %w[kitty binary],             type: :string, default: "/Applications/kitty.app/Contents/MacOS/kitty", expose: %i[env config], lifecycle: :next_pane_lookup),
       Entry.new(key: "kitty.agents",             yaml_path: %w[kitty agents],             type: :string, default: DESKTOP_AGENTS,   expose: %i[env config], lifecycle: :desktop_update),
       # Its tmux targets (Desktop::MacOS.tmux_settings): off until enabled; the tmux binary (unset = the tmux on
       # chi's PATH when the launch file is written) and the foreground programs listed, as kitty.agents.
