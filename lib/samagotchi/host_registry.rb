@@ -219,7 +219,7 @@ module Samagotchi
       @cache_at = nil
       @model_index = nil # downcased model_id => [host_name] in hosts: order
       # What each host serves now, for a `served` ref (ServedLookup).
-      @served = ServedLookup.new(lister: ->(entry) { probe_models(entry) }, adapter: ->(entry) { listing_adapter(entry) },
+      @served = ServedLookup.new(lister: ->(entry, **opts) { probe_models(entry, **opts) }, adapter: ->(entry) { listing_adapter(entry) },
                                  env: env, clock: @clock)
     end
 
@@ -374,12 +374,23 @@ module Samagotchi
 
     # Lists a served ref's host unless it was listed less than +max_age+
     # seconds ago (ServedLookup#refresh!; bounded, no retry).
+    # +timeout+ (seconds) caps the listing's timeouts (System 1's deadline);
+    # +cancel_controller+ cuts it (a judgment's Stop).
     # @return [ServedLookup::Resolution, nil] nil when +raw+ isn't a served ref
-    def refresh_served!(raw, max_age: 0, host: nil)
+    def refresh_served!(raw, max_age: 0, host: nil, timeout: nil, cancel_controller: nil)
       ref = model_ref(raw)
       return nil unless ServedRef.served?(ref)
 
-      @served.refresh!(served_entry(ref, host: host), max_age: max_age)
+      @served.refresh!(served_entry(ref, host: host), max_age: max_age, timeout: timeout, cancel_controller: cancel_controller)
+    end
+
+    # Why a served ref can't run, as this registry's last listing of its host
+    # said (none or several models; ServedLookup#cached_refusal), with no
+    # request; nil when it can, nothing was listed yet, or +raw+ isn't one.
+    # @return [String, nil]
+    def cached_served_refusal(raw, host: nil)
+      ref = model_ref(raw)
+      ServedRef.served?(ref) ? @served.cached_refusal(served_entry(ref, host: host)) : nil
     end
 
     # Forget a served ref's listing (the next turn's start lists again).
@@ -393,12 +404,14 @@ module Samagotchi
     # Client's #list_models_probe on a native one. Never the turn adapter's
     # list (its retries and turn timeouts). A Stop cuts it (the thread's
     # Client.probe_cancel: a turn's controller). Raises on failure.
+    # +timeout+ (seconds) lowers the chat probe's timeouts; +cancel_controller+
+    # (a judgment's) cuts it instead of the thread's.
     # @return [Array<LLM::ModelInfo>]
-    def probe_models(entry)
+    def probe_models(entry, timeout: nil, cancel_controller: nil)
       if entry.chat? && !@client_override
-        return LLM::Adapters.for(entry, open_timeout: Client::CONTEXT_WINDOW_PROBE_OPEN_TIMEOUT,
-                                        timeout: Client::CONTEXT_WINDOW_PROBE_READ_TIMEOUT, retries: false,
-                                        env: @env).list_models(cancel_controller: Client.probe_cancel)
+        return LLM::Adapters.for(entry, open_timeout: [Client::CONTEXT_WINDOW_PROBE_OPEN_TIMEOUT, timeout].compact.min,
+                                        timeout: [Client::CONTEXT_WINDOW_PROBE_READ_TIMEOUT, timeout].compact.min, retries: false,
+                                        env: @env).list_models(cancel_controller: cancel_controller || Client.probe_cancel)
       end
 
       client = client_for(entry)

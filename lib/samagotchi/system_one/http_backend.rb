@@ -4,7 +4,9 @@ require "json"
 require "uri"
 require_relative "../config"
 require_relative "../llm/api_key"
+require_relative "../llm/errors"
 require_relative "../llm/http"
+require_relative "../log"
 require_relative "answer"
 require_relative "question"
 require_relative "errors"
@@ -19,8 +21,41 @@ module Samagotchi
     # Works for Splash (a local `api: openai` host serving /v1/systemone)
     # and for the hosted Jev API the same way; a host whose api isn't
     # openai is refused.
+    #
+    # `system_one.model: served` (ServedRef's bare word) judges with the one
+    # model system_one.host lists now: #target reads the registry's lookup
+    # (no request), #ask lists at most every SERVED_MAX_AGE seconds within
+    # its deadline, and a 422 "not served" (the host swapped models) is
+    # asked again once with the id a re-list names, while RETRY_MIN_MS of
+    # the deadline is left. Any other model is sent as written, never
+    # retried.
     class HttpBackend
       DEFAULT_TIMEOUT_MS = 2000
+      # ServedRef::WORD, as ConfigFile has it (served_ref.rb isn't loaded
+      # here: the testing kit loads this file and counts its requires).
+      SERVED = ConfigFile::SERVED_WORD
+      # How old a `served` listing may be before an ask lists again.
+      SERVED_MAX_AGE = 30
+      # The least time left (ms) a not-served retry is still worth.
+      RETRY_MIN_MS = 300
+
+      # host => the served id System 1 last asked with, in this process: a
+      # change logs system_one_model_changed once (the clean record stays
+      # model-blind; the log says when the judge changed).
+      @served_seen = {}
+      @served_seen_mutex = Mutex.new
+
+      # Records +id+ as +host+'s served judge; logs when it changed.
+      def self.note_served(host, id)
+        was = @served_seen_mutex.synchronize { @served_seen.fetch(host, nil).tap { @served_seen[host] = id } }
+        return if was.nil? || was == id
+
+        Samagotchi::Log.warn(:guardrails, "system_one_model_changed", host: host, was: was, now: id,
+                                                                      echo: "[samagotchi:guardrails] system one: host #{host} now serves #{id} (was #{was})")
+      end
+
+      # Forget what note_served saw (specs).
+      def self.reset_served_seen! = @served_seen_mutex.synchronize { @served_seen.clear }
 
       # @param host_registry [HostRegistry] where the host is looked up
       # @param host [String] the hosts: entry name
@@ -37,7 +72,9 @@ module Samagotchi
       end
 
       # @param observer [#call, nil] told (**facts) the model it resolved,
-      #   before the request, then what the response said beside the parsed
+      #   before the request (again with the retried id after a not-served
+      #   422: the last one told is the one that answered), then what the
+      #   response said beside the parsed
       #   answers: served_model:, raw: (each answer as sent, score legends
       #   and all) and usage: (Splash's input_tokens, output_tokens)
       # @return [Hash{String => Answer}] one Answer per question, nil for a
@@ -47,19 +84,32 @@ module Samagotchi
       # @raise [BackendError] the request failed, the status isn't 200, or
       #   the body isn't a usable response
       def ask(state:, questions:, cancel_controller: nil, observer: nil)
+        started = now
         entry, model = target
+        model = served_model(started, cancel_controller) if served?
         observer&.call(model: model)
         url = "#{entry.openai_base_url.to_s.chomp("/")}/systemone"
         questions = SystemOne.normalize_questions(questions)
-        body = { model: model, state: state, questions: questions.to_h { |question| [question.id, question.to_wire] } }
-        request = json_post(url, body)
-        response = http(entry).fetch(URI(url), request, retries: false, check_status: false, cancel_controller: cancel_controller,
-                                     log_fields: { purpose: "system_one", model: model })
+        wire = questions.to_h { |question| [question.id, question.to_wire] }
+        post = lambda do |asked|
+          http(entry, remaining(started)).fetch(URI(url), json_post(url, { model: asked, state: state, questions: wire }),
+                                                retries: false, check_status: false, cancel_controller: cancel_controller,
+                                                log_fields: { purpose: "system_one", model: asked })
+        end
+        response = post.call(model)
 
         status = response.code.to_i
+        if (retried = not_served_retry(status, response.body, model, started, cancel_controller))
+          model = retried
+          observer&.call(model: model)
+          response = post.call(model)
+          status = response.code.to_i
+        end
         unless status == 200
           raise BackendError, "#{@host}: #{status} #{error_detail(response.body)}"
         end
+
+        self.class.note_served(@host, model) if served?
 
         data = reply_of(response.body)
         answers = data["answers"]
@@ -84,11 +134,63 @@ module Samagotchi
 
         model = @model || host_model(entry)
         raise UnsupportedHost, "host #{@host} names no model for System One" if model.nil? || model.empty?
+        return [entry, model] unless served?
 
-        [entry, model]
+        refusal = @host_registry.cached_served_refusal(SERVED, host: @host)
+        raise UnsupportedHost, refusal if refusal
+
+        # Nothing known yet: the word, and the ask lists.
+        [entry, @host_registry.cached_served_id(SERVED, host: @host) || model]
       end
 
       private
+
+      # Whether the model is ServedRef's word (`served`, any case).
+      def served? = !@model.nil? && @model.casecmp?(SERVED)
+
+      # The id the host serves now, listed when the lookup's is older than
+      # SERVED_MAX_AGE, within what is left of the deadline.
+      # @raise [UnsupportedHost] it lists none or several models
+      # @raise [BackendError] the listing failed and no id is known
+      # A run whose listing failed or was refused records `served` as its
+      # model (the configured value; nothing was asked).
+      def served_model(started, cancel_controller)
+        resolution = @host_registry.refresh_served!(SERVED, max_age: SERVED_MAX_AGE, host: @host,
+                                                            timeout: remaining(started), cancel_controller: cancel_controller)
+        raise UnsupportedHost, resolution.refusal if resolution.refusal
+        return resolution.id if resolution.id
+
+        raise BackendError, "#{@host}: couldn't list its models (#{resolution.error&.message.to_s[0, 200]})"
+      end
+
+      # The id to ask again with after a 422 "not served"
+      # (LLM::ProviderErrors::NOT_SERVED_RE) for a served model: a forced
+      # re-list's, when it names another single id and RETRY_MIN_MS of the
+      # deadline is left; else nil (the 422 stands).
+      def not_served_retry(status, body, model, started, cancel_controller)
+        return nil unless served? && status == 422 && LLM::ProviderErrors::NOT_SERVED_RE.match?(error_detail(body))
+
+        now_id = nil
+        if time_left?(started)
+          now_id = @host_registry.refresh_served!(SERVED, max_age: 0, host: @host, timeout: remaining(started),
+                                                  cancel_controller: cancel_controller)&.id
+        end
+        retry_id = now_id if now_id && now_id != model && time_left?(started)
+        Samagotchi::Log.info(:guardrails, "system_one_not_served", host: @host, model: model, now: now_id, retried: !retry_id.nil?)
+        retry_id
+      end
+
+      # Whether RETRY_MIN_MS of the deadline is left.
+      def time_left?(started) = remaining(started) * 1000 >= RETRY_MIN_MS
+
+      # The ask's whole limit, in seconds.
+      def limit_seconds = (@timeout_ms.positive? ? @timeout_ms : DEFAULT_TIMEOUT_MS) / 1000.0
+
+      # Seconds left of the ask's limit, measured from +started+ (never
+      # below a millisecond: a request still gets a timeout).
+      def remaining(started) = [limit_seconds - (now - started), 0.001].max
+
+      def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       # The host's first model: whatever hosts.<name>.models holds, in the
       # shape the registry has it in (HostModel by id, or as written).
@@ -100,10 +202,9 @@ module Samagotchi
         first.respond_to?(:id) ? first.id : first.to_s
       end
 
-      # One attempt, closed on the timeout: a judgment is worth at most
-      # timeout_ms, not a retry chain.
-      def http(entry)
-        seconds = @timeout_ms.positive? ? @timeout_ms / 1000.0 : DEFAULT_TIMEOUT_MS / 1000.0
+      # One attempt, closed on +seconds+ (what is left of timeout_ms): a
+      # judgment is worth at most timeout_ms, not a retry chain.
+      def http(entry, seconds)
         open_timeout = [seconds, Config.positive_seconds("server.open_timeout")].min
         LLM::HTTP.new(label: entry.name, open_timeout: open_timeout, read_timeout: seconds,
                       retry_policy: LLM::HTTP::RetryPolicy.none,

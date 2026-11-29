@@ -6,6 +6,7 @@ require_relative "../idle_target"
 require_relative "../log"
 require_relative "../objectives_check"
 require_relative "../objectives_track"
+require_relative "../served_ref"
 require_relative "../session"
 require_relative "../system_one/recorder"
 require_relative "../system_one/runs"
@@ -18,6 +19,11 @@ module Samagotchi
     # @side_client_mutex); reads @metrics, @session, @host_registry.
     # The recorder (SystemOne::Recorder) is the turn stages' recording seam.
     module SideRequestsPart
+      # How old a served listing a side ask may go by (seconds).
+      SIDE_SERVED_MAX_AGE = 30
+      # The least time left (seconds) a side ask's not-served retry is worth.
+      SIDE_RETRY_MIN_SECONDS = 1
+
       # Count one side request (a recap, a plugin's ctx.ask_model: IdleClient's
       # on_usage) in the session's side line, apart from its turns' totals.
       # Folded and announced as :side_usage under the event lock, so the side
@@ -105,18 +111,64 @@ module Samagotchi
       # (#note_side_usage) under +source+, the asking bundle's name.
       # @param whole [Boolean] return the IdleClient::Summary (its cut_off)
       # @return [String, IdleClient::Summary] the answer
+      #
+      # A served model (ServedRef: the session's, or +model+) is listed first
+      # when the last listing is SIDE_SERVED_MAX_AGE old; a host that refuses
+      # it as not served (it swapped models) is re-listed and asked once
+      # more when the listing names another id. Any other model is asked as
+      # it is, once.
+      # @raise [IdleClient::SummarizeError] the request failed, or a served
+      #   host lists none or several models
       def ask_side_model(request, timeout:, max_tokens:, cancel_controller:, model: nil, source: nil, whole: false)
-        target = model.nil? ? session_model_recap_target : configured_side_target(model)
+        target = side_target(model, max_age: SIDE_SERVED_MAX_AGE)
         kind = source.to_s.empty? ? "ask" : source.to_s
-        client = side_model_client(target, timeout, kind)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        answer = client.ask(request, max_tokens: max_tokens, cancel_controller: cancel_controller, session_id: @session&.id,
-                                     kind: kind, on_usage: method(:note_side_usage))
+        ask = lambda do |asked, limit|
+          side_model_client(asked, limit, kind).ask(request, max_tokens: max_tokens, cancel_controller: cancel_controller,
+                                                             session_id: @session&.id, kind: kind, on_usage: method(:note_side_usage))
+        end
+        answer = begin
+          ask.call(target, timeout)
+        rescue IdleClient::SummarizeError => e
+          raise unless IdleClient.not_served?(e) && (retried = side_target(model, max_age: 0)).model != target.model
+
+          # The retry gets what is left of +timeout+, not a second one.
+          left = timeout.to_f - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+          raise if left < SIDE_RETRY_MIN_SECONDS
+
+          Log.info(:plugins, "ask_model_not_served", model: target.label, was: target.model, now: retried.model)
+          ask.call(target = retried, left)
+        end
         Log.info(:plugins, "ask_model", model: target.label, answer_model: answer.model, chars: answer.text.length,
                                         ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round)
         whole ? answer : answer.text
       end
       private :ask_side_model
+
+      # A side ask's target: the session's model (+model+ nil) or +model+, a
+      # served one listed unless that is less than +max_age+ old.
+      def side_target(model, max_age:)
+        return session_model_recap_target(max_age: max_age) if model.nil?
+
+        side_served!(model, max_age)
+        configured_side_target(model)
+      end
+      private :side_target
+
+      # Lists +name+'s host when it is a served ref (HostRegistry#refresh_served!).
+      # @raise [IdleClient::SummarizeError] the host lists none or several
+      #   models (the word `served` is never sent)
+      # +max_age+ nil: no listing, the last one's refusal only (the recap's
+      # attempt, on the idle scheduler's thread).
+      def side_served!(name, max_age)
+        refusal = if max_age.nil?
+                    @host_registry.cached_served_refusal(name)
+                  else
+                    @host_registry.refresh_served!(name, max_age: max_age)&.refusal
+                  end
+        raise IdleClient::SummarizeError, refusal if refusal
+      end
+      private :side_served!
 
       # The target of ctx.ask_model(model:): +model+ as a turn resolves it,
       # once it is known to name something configured. IdleTarget.of_model
@@ -126,7 +178,7 @@ module Samagotchi
       #   host's model (cached, declared or saved lists; nothing is asked)
       def configured_side_target(model)
         ref = @host_registry.model_ref(model)
-        unless ref.host_name || ref.alias_name || @host_registry.hosts_with_model(ref.id).any?
+        unless ref.host_name || ref.alias_name || ServedRef.served?(ref) || @host_registry.hosts_with_model(ref.id).any?
           raise ArgumentError, "ask_model: unknown model #{model.to_s.inspect} (use a configured host:id, an alias, " \
                                "or a model id one of your hosts lists)"
         end
@@ -152,10 +204,15 @@ module Samagotchi
 
       # The session's current model as a recap target: its host's OpenAI API
       # (native llama.cpp hosts serve /v1/chat/completions too), key variable
-      # and bare model name, as a turn resolves them.
+      # and bare model name, as a turn resolves them. A served model's host is
+      # listed when its last listing is +max_age+ old (a recap after a swap
+      # between turns asks the new id).
       # @return [IdleTarget]
-      def session_model_recap_target
-        IdleTarget.of_model(@host_registry, effective_model_name)
+      # @raise [IdleClient::SummarizeError] a served host lists none or several
+      def session_model_recap_target(max_age: SIDE_SERVED_MAX_AGE)
+        name = effective_model_name
+        side_served!(name, max_age)
+        IdleTarget.of_model(@host_registry, name)
       end
     end
   end

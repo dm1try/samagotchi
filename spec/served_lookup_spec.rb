@@ -40,6 +40,22 @@ RSpec.describe Samagotchi::ServedLookup do
     expect(calls).to eq(%w[main])
   end
 
+  it "remembers a failed listing for 30 s for callers taking an older one, never for a turn's start" do
+    allow(Samagotchi::Log).to receive(:warn)
+    listed[0] = RuntimeError.new("down")
+    expect(lookup.refresh!(entry, max_age: 30).error).to be_a(RuntimeError)
+    expect(lookup.refresh!(entry, max_age: 30).error.message).to eq("down")
+    expect(calls).to eq(%w[main])
+
+    expect(lookup.refresh!(entry, max_age: 0).error).to be_a(RuntimeError)
+    expect(calls).to eq(%w[main main])
+
+    clock_at[0] += 31
+    listed[0] = %w[inkling-q8]
+    expect(lookup.refresh!(entry, max_age: 30).id).to eq("inkling-q8")
+    expect(calls).to eq(%w[main main main])
+  end
+
   it "refuses a host that lists none" do
     listed[0] = []
     resolution = lookup.refresh!(entry)

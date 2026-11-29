@@ -31,6 +31,9 @@ module Samagotchi
       def resolve(host_registry: nil, get: ->(key) { Config.get(key) })
         registry = host_registry || HostRegistry.current
         SETTINGS.each do |model, host_ref, base_url|
+          refusal = get.call(base_url).to_s.strip.empty? && list_served(registry, get.call(model), get.call(host_ref))
+          return Choice.new(target: nil, setting: model, problem: "#{model}: #{refusal}") if refusal
+
           target = IdleTarget.resolve(model: get.call(model), host_ref: get.call(host_ref), base_url: get.call(base_url),
                                       host_registry: registry)
           return Choice.new(target: target, setting: model, problem: nil) if target
@@ -38,10 +41,24 @@ module Samagotchi
           return Choice.new(target: nil, setting: model, problem: problem(e, model, host_ref))
         end
         model = ModelProfile.required_model_name(get.call("default.model"))
+        refusal = list_served(registry, model, nil)
+        return Choice.new(target: nil, setting: "default.model", problem: "default.model: #{refusal}") if refusal
+
         Choice.new(target: IdleTarget.of_model(registry, model), setting: "default.model", problem: nil)
       rescue StandardError => e
         Choice.new(target: nil, setting: "default.model", problem: e.message.to_s.lines.first.to_s.strip[0, 200])
       end
+
+      # A served +model+ (main:served, a bare served on +host_ref+'s host)
+      # listed now: this CLI process knows nothing of what the host serves.
+      # One bounded listing, no retry. @return [String, nil] the refusal
+      # when the host lists none or several models
+      def list_served(registry, model, host_ref)
+        return nil if model.to_s.strip.empty?
+
+        registry.refresh_served!(model.to_s.strip, max_age: 0, host: host_ref.to_s.strip.empty? ? nil : host_ref.to_s.strip)&.refusal
+      end
+      private_class_method :list_served
 
       def problem(error, model_key, host_ref_key)
         case error.reason

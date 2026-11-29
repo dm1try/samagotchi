@@ -1074,7 +1074,19 @@ model_aliases:
 - **Thinking replay on `api: anthropic`** (the `splash-msg` host above, where `reasoning_history` defaults to `all`):
   a served change replays the earlier turns' thinking to the new model as `/model` does.
 - **The word is reserved:** an alias named `served` is ignored with a warning at start.
-- **Sessions pinned to an explicit id don't follow**; `/model main:served` moves one.
+- **Sessions pinned to an explicit id don't follow**: a turn the host refuses as not served fails as before, and
+  when the host lists one other model now the line ends `; host main serves Y now: /model main:served follows it`
+  (one short listing; nothing switches). `/model main:served` moves the session.
+- **Side requests follow too:** System 1 (`system_one.model: served`), `recap.model`, `broadcast.triage_model`,
+  `ctx.ask_model(model:)` (btw, a block fix, the objectives' check) take `served` like a session's model. They
+  list the host at most every 30 s (a broadcast lists once, in its own process, and a recap asks the id last
+  listed), and a host that refuses the id as not served is listed again and asked once more with the new one
+  (not a broadcast's), within what is left of the first ask's time. A host that is down fails these fast for 30 s
+  after a failed listing (a turn's start always lists). A `base_url:` recap or triage names no host, so
+  `served` means nothing there.
+- **Aliases of one model count as several:** Splash's `--served-model-name` names are listed as more
+  `/v1/models` entries (each with `root:` the loaded id), and such a host is refused like any other listing
+  several. Pick one id with `/model`, or drop the extra names.
 
 Upgrade every chi that reads this config.yml before writing `served` into it: an older chi sends `served` as the
 model id, and its turns fail.
@@ -2337,7 +2349,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `server.first_token_timeout` | 120 remote, off local | | Seconds to the first token; `0` = off. `hosts.<name>.first_token_timeout` wins. |
 | `server.stream_idle_timeout` | 120 remote, off local | | Seconds a stream that showed something may go without more; `0` = off. `hosts.<name>.stream_idle_timeout` wins. |
 | `recap.enabled` | on | | `false` (or `recap: false`) turns the idle recap off. Per session too: `--set recap.enabled=false`, or `/recap off` in the session (see "Per-session settings"). |
-| `recap.model` | session's | yes | Model that writes the recap: an id, alias or `host:model` (the host then picks where to ask; a bare id goes where a bare `--model` goes). |
+| `recap.model` | session's | yes | Model that writes the recap: an id, alias or `host:model` (the host then picks where to ask; a bare id goes where a bare `--model` goes). `main:served` (or `served` with `recap.host_ref`) asks what the host serves now (the id last listed; a not-served refusal lists and asks once more). |
 | `recap.host_ref` | session's | yes | A `hosts:` name to ask (`host:` is accepted too, also a host name, not a model ref). |
 | `recap.base_url` | none | yes | An OpenAI API base to ask instead (`http://h:8081/v1`). |
 | `recap.inactivity` | `180` | yes | Idle seconds before a recap. |
@@ -2386,7 +2398,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `guardrails.system_one.threshold` | `0.8` | | The probability an auto-allow needs. config.yml only. |
 | `guardrails.system_one.min_record` | `5` | | How many clean records a rule needs before System 1 is trusted for it: labelled asks of that rule at the threshold the user allowed. config.yml only. |
 | `system_one.host` | none | | The `hosts:` entry serving `/v1/systemone` (a local Splash, or the hosted Jev API); unset: no judgment, by any use of System 1, so nothing auto-allows and every ask goes to the user. Moved from `guardrails.system_one.host`: while any of host, model and timeout_ms is still under `guardrails.system_one`, chi warns and nothing is judged. config.yml only. |
-| `system_one.model` | none | | The judgment model; unset uses the host's first model, and a host that names none has no judgment. Moved from `guardrails.system_one.model`. config.yml only. |
+| `system_one.model` | none | | The judgment model; `served` is the one model `system_one.host` lists now (re-listed at most every 30 s; a not-served 422 is asked again once with the new id); unset uses the host's first model, and a host that names none has no judgment. Moved from `guardrails.system_one.model`. config.yml only. |
 | `system_one.timeout_ms` | `2000` | | Milliseconds one judgment may take; a slower one is no judgment and the ask goes to the user. Moved from `guardrails.system_one.timeout_ms`. config.yml only. |
 | `system_one.runs` | `on` | | Save each System 1 ask and what came of it, under the state dir, as long as sessions last (see [System 1's saved runs](system-one.md)); `off` stops saving. config.yml only. |
 | `log.file` | state dir | yes | See "Debug Log File". |

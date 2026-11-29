@@ -208,6 +208,55 @@ RSpec.describe "Engine on a served model (main:served)" do
     expect(chats.last["model"]).to eq("inkling-q8")
   end
 
+  describe "an explicit id the host no longer serves" do
+    def engine = @engine ||= Samagotchi::Engine.new(host_registry: registry, model_name: "main:inkling-q4")
+
+    def session
+      @session ||= Samagotchi::Session.new_session(mode: "assist", model_name: "main:inkling-q4", working_directory: project).tap do |s|
+        engine.store_model!(s)
+        engine.session = s
+      end
+    end
+
+    def refused_turn
+      server.enqueue("/v1/chat/completions", status: 404, body: FakeProviderServer.fixture("splash_not_served.json"))
+      events = []
+      failed = nil
+      expect { engine.run_turn(session, "hi", on_event: ->(e) { events << e }) }
+        .to raise_error(Samagotchi::LLM::BadRequest) { |error| failed = error }
+      [events.find { |e| e[:type] == :turn_failed }[:summary], failed]
+    end
+
+    it "names the model the host serves now and how to follow it, switching nothing" do
+      serve_models("inkling-q8")
+      summary, failed = refused_turn
+
+      expect(summary).to end_with("; host main serves inkling-q8 now: /model main:served follows it")
+      expect(chats.map { |chat| chat["model"] }).to eq(%w[inkling-q4])
+      expect(session.model_name).to eq("main:inkling-q4")
+      # Asked again (the one-shot's line): the same listing.
+      lists = model_lists
+      expect(engine.failure_summary(failed)).to eq(summary)
+      expect(model_lists).to eq(lists)
+    end
+
+    it "gives no hint when the listing fails, even with an older saved id" do
+      Samagotchi::ModelListStore.save("main", %w[inkling-old])
+      server.default("/v1/models", status: 500, body: "boom")
+      expect(refused_turn.first).not_to include("/model main:served")
+    end
+
+    it "gives no hint when the host lists the refused id itself, or several" do
+      serve_models("inkling-q4")
+      expect(refused_turn.first).not_to include("/model main:served")
+
+      @engine = @session = nil
+      registry.invalidate_served!("main:served")
+      serve_models("a", "b")
+      expect(refused_turn.first).not_to include("/model main:served")
+    end
+  end
+
   describe "a new process with a stale saved list (model_lists.json says q4, the host serves q8)" do
     before { Samagotchi::ModelListStore.save("main", %w[inkling-q4]) }
 

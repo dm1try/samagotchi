@@ -34,6 +34,8 @@ module Samagotchi
     DEFAULT_INACTIVITY_SECONDS = 180.0
     DEFAULT_TIMEOUT_SECONDS = 30.0
     DEFAULT_MIN_USER_TURNS = 2
+    # The least time left (seconds) a not-served retry is worth.
+    RETRY_MIN_SECONDS = 1
     # Above this many tool calls we ask only for a goal/achievement summary
     # (never enumerate calls).
     LARGE_TOOL_THRESHOLD = 10
@@ -314,6 +316,9 @@ module Samagotchi
     #   string (Engine#messages_json_for_recap)
     # @param emit_recap [#call] (recap:, generation:, covered:, created_at:)
     #   announces a written recap (Engine#emit_recap)
+    # @param retarget [#call, nil] → IdleTarget, called once when the host
+    #   refuses the asked model as not served (IdleClient.not_served?): a
+    #   target naming another model is asked once more
     def initialize(turn_state:, messages_json:, emit_recap:, model: nil, base_url: nil, api_key_env: nil, target: nil,
                    inactivity: DEFAULT_INACTIVITY_SECONDS,
                    min_user_turns: DEFAULT_MIN_USER_TURNS,
@@ -323,6 +328,7 @@ module Samagotchi
                    store: nil,
                    session_id: -> {},
                    on_usage: nil,
+                   retarget: nil,
                    clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
       raise ArgumentError, "IdleRecap requires a turn state" unless turn_state
 
@@ -335,6 +341,9 @@ module Samagotchi
       # a dropped recap's too: it was billed (RecapSetup: the Engine's
       # side line).
       @on_usage = on_usage
+      # → a fresh target after the host refused the asked model as not
+      # served (RecapSetup: a served model listed again); nil: no retry.
+      @retarget = retarget
       @target = target || lambda {
         IdleTarget.new(base_url: base_url, api_key_env: api_key_env, model: model, label: model)
       }
@@ -500,7 +509,7 @@ module Samagotchi
       return :nothing_new if prompt.nil?
 
       asked = target
-      @in_flight = { thread: spawn_summarize(client_for(asked), prompt), generation: gen, deadline: @clock.call + @timeout,
+      @in_flight = { thread: spawn_summarize(client_for(asked), prompt, asked), generation: gen, deadline: @clock.call + @timeout,
                      covered: parsed.size, covered_digest: self.class.digest(parsed.last), model: asked.label,
                      previous_title: previous&.dig(:title) }
       :started
@@ -600,9 +609,9 @@ module Samagotchi
     # any kind (a LoadError, a stack overflow too) ends it quietly, logged:
     # no recap this time, and no dead thread's trace on the worker's
     # stderr. A real exit or interrupt goes on as raised.
-    def spawn_summarize(client, prompt)
+    def spawn_summarize(client, prompt, asked)
       Thread.new do
-        client.summarize(prompt, session_id: @session_id.call, on_usage: @on_usage)
+        summarize(client, prompt, asked)
       rescue SystemExit, SignalException
         raise
       rescue Exception => e # rubocop:disable Lint/RescueException -- a recap's failure, whatever it is, is no recap
@@ -610,6 +619,27 @@ module Samagotchi
         Log.exception(:recap, "summarize_failed", e)
         nil
       end
+    end
+
+    # One summarize, and once more on a retarget naming another model when
+    # the host refused +asked+'s as not served (it swapped models). On the
+    # summarize thread: the retry's client is its own (@client stays the
+    # scheduler thread's).
+    # The retry gets what is left of the timeout (the attempt's deadline).
+    def summarize(client, prompt, asked)
+      started = @clock.call
+      client.summarize(prompt, session_id: @session_id.call, on_usage: @on_usage)
+    rescue IdleClient::SummarizeError => e
+      raise unless @retarget && IdleClient.not_served?(e)
+
+      retried = @retarget.call
+      raise if retried.nil? || retried.model == asked.model
+
+      left = @timeout - (@clock.call - started)
+      raise if left < RETRY_MIN_SECONDS
+
+      Log.info(:recap, "recap_not_served", was: asked.model, now: retried.model)
+      (@client_override || IdleClient.for(retried, timeout: left)).summarize(prompt, session_id: @session_id.call, on_usage: @on_usage)
     end
 
     def safe_value(worker)

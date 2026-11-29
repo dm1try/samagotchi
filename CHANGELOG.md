@@ -35,9 +35,19 @@ and commands may change between minor versions. How releases are made:
   and guardrails go by the model that runs. A host listing none or several refuses it. An alias named `served` is
   ignored. Upgrade every chi that shares your config.yml before writing `served` into it: an older chi sends
   `served` as a model id.
+- `system_one.model: served` judges with whatever `system_one.host` serves now; a judgment the host refuses as not
+  served is asked again once with the model it lists. Approvals' clean record stays as it is across a change (as
+  after a hand edit), and each change logs `system_one_model_changed`. An older chi with `system_one.model: served`
+  gets no judgment at all (every approval goes to you), with only a log line saying why.
+- `recap.model`, `broadcast.triage_model` and `ctx.ask_model(model:)` (btw, block fixes, the objectives' check)
+  take `served` too, and the session's own served model is followed between turns: each asks the model the host
+  lists now. A recap or `ctx.ask_model` the host refuses as not served is asked once more with the new one; a
+  broadcast lists the host just before it asks. A `recap.model: main:served` is no longer resolved once at start.
 
 ### Changed
 
+- A turn refused because its model isn't served names the model the host serves now and how to follow it
+  (`; host main serves Y now: /model main:served follows it`); nothing switches on its own.
 - `kitty.listen_on` and `kitty.binary` are read live by the worker too (claude-peer's Show), besides the desktop
   helper's copy.
 

@@ -1119,7 +1119,7 @@ local Splash server, or the hosted Jev API — and its key is that host's own
 ```yaml
 system_one:                  # what every use of System 1 shares
   host: splash               # the hosts: entry serving /v1/systemone
-  model: Qwen3.8-Flash-Next-GSQ-RCO-GGUF:Q2_0   # else the host's first model
+  model: Qwen3.8-Flash-Next-GSQ-RCO-GGUF:Q2_0   # or served (what the host serves now); else the host's first model
   timeout_ms: 2000           # a slower judgment is no judgment
 guardrails:
   system_one:                # approvals' own
@@ -1129,6 +1129,16 @@ guardrails:
     threshold: 0.8           # the probability an auto-allow needs
     min_record: 5            # clean records a rule needs before it is trusted
 ```
+
+`system_one.model: served` judges with whatever `system_one.host` serves now (the one id its `/v1/models` lists,
+as `host:served` does for a session: [configuration.md](configuration.md#the-model-a-host-serves-now-served)).
+`HttpBackend#target` and `/guardrails` read the id last listed, with no request; an ask lists again when that is
+older than 30 s, within `timeout_ms`. A host that swapped models answers the ask `422 model X is not served by
+this endpoint`: the ask re-lists and is asked again once with the new id while 300 ms of `timeout_ms` are left.
+A host listing none or several models is no judgment, and `/guardrails` says why. The clean record stays
+model-blind (as a hand edit of `system_one.model` keeps it): each change of the judge logs
+`system_one_model_changed` (warn, once per change per process), and each saved run names the id that answered.
+Unset still means the host's first declared model.
 
 `SystemOne::Client.from_config(host_registry:, mode:)` reads these on every
 call, so a config.yml change takes effect on the next ask. `mode: off` (the

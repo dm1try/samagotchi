@@ -37,6 +37,10 @@ same `Client` and `Recording`: the API is in [plugins.md](plugins.md#judgments-c
 Only bundles' judgments have settings of their own (`JudgmentSettings`). Core's take no host, model or mode here, whatever
 `system_one.judgments` says: `Record` and `Similar` are model-blind (`Record#initialize` filters by rule, and by repository for a rule in `guardrails.system_one.repo_rules`, never by model), so a model swapped
 for approvals alone would inherit a clean record and could auto-allow. Before any such swap, `Record` and `Similar` have to go by model.
+`system_one.model: served` changes the judge whenever the host loads another model, under the same model-blind record (the owner's
+choice: the speed of a hand edit, no new kind of risk); each saved run's `model` is the id that answered (after a not-served retry, the
+retried one), and the change logs `system_one_model_changed`. A run whose listing failed or was refused (nothing was asked)
+records `served`, the configured value, with the failure.
 
 Core's uses keep their own threads (`ToolkitSuggest::Pending`, `ContextJudge`, the approval path) and contention; only the ask-and-save
 seam is common. A bundle's `judge_later` runs on the Engine's `SideJudgments` under its full name as the kind, so `SideJudgments#join`

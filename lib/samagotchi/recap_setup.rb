@@ -35,7 +35,9 @@ module Samagotchi
     # @param on_usage       [#call] (usage) records a recap request's SideUsage
     #   (Engine#note_side_usage)
     # @param host_registry  [HostRegistry]
-    # @param session_target [#call] → the session's current model as a recap target
+    # @param session_target [#call] (max_age: seconds, optional; nil: no
+    #   listing) → the session's current model as a recap target (a served
+    #   one listed unless that is max_age old)
     # @param session_id     [#call] → String, nil
     # @param state_dir      [#call] → String
     # @param session_config [#call] → the session's own core settings
@@ -63,8 +65,20 @@ module Samagotchi
       model = string_config(kwarg_config, :model) || registry_string("recap.model")
 
       settings = { model: model, host_ref: host_ref, base_url: base_url, host_registry: host_registry }
+      retarget = nil
       target = if base_url.nil? && host_ref.nil? && model.nil?
-                 -> { session_target.call }
+                 # A not-served retry lists the session's served host again.
+                 retarget = -> { session_target.call(max_age: 0) }
+                 # The attempt (on the idle scheduler's thread) lists nothing:
+                 # the id last known, and the retry lists after a swap.
+                 -> { session_target.call(max_age: nil) }
+               elsif base_url.nil? && IdleTarget.served_model?(model, host_registry)
+                 # recap.model: …served: checked once (the warnings), then
+                 # listed and resolved at each attempt.
+                 return nil unless fixed_target(settings)
+
+                 retarget = -> { served_target(settings, list: true) }
+                 -> { served_target(settings, list: false) }
                elsif !IdleTarget.host_named?(**settings)
                  # A model naming no host goes where a bare --model goes
                  # (HostRegistry#host_for_model: the default host unless
@@ -88,9 +102,32 @@ module Samagotchi
         sentences: recap_sentences(string_config(kwarg_config, :sentences) || registry_string("recap.sentences", session: session)),
         store: RecapStore.new(session_id_lookup: -> { session_id.call }, state_dir_lookup: -> { state_dir.call }),
         session_id: -> { session_id.call },
-        on_usage: on_usage
+        on_usage: on_usage,
+        retarget: retarget
       )
     end
+
+    # A served recap model's target, resolved (IdleTarget.resolve) from the
+    # id last known; with +list+ (the not-served retry, on the summarize
+    # thread) its host is listed first. An attempt never lists: it runs on
+    # the idle scheduler's thread, which never waits on a request.
+    # @raise [IdleClient::SummarizeError] the host lists none or several
+    #   models (no recap this time)
+    def self.served_target(settings, list:)
+      registry = settings[:host_registry]
+      refusal = if list
+                  registry.refresh_served!(settings[:model], max_age: 0, host: settings[:host_ref])&.refusal
+                else
+                  registry.cached_served_refusal(settings[:model], host: settings[:host_ref])
+                end
+      if refusal
+        Log.info(:recap, "served_refused", msg: refusal)
+        raise IdleClient::SummarizeError, refusal
+      end
+
+      IdleTarget.resolve(**settings)
+    end
+    private_class_method :served_target
 
     # The recap's pinned host and model (IdleTarget.resolve), or nil after
     # a warning when they can't be resolved (recap stays off).

@@ -25,6 +25,15 @@ module Samagotchi
     # Raised when summarization fails (server down, timeout, malformed body…).
     class SummarizeError < StandardError; end
 
+    # Whether +error+ (a SummarizeError) is the host refusing the model as
+    # not served now (its cause's LLM::BadRequest#model_not_served?): the
+    # host swapped models, and a side ask on a served ref re-lists and asks
+    # once more.
+    def self.not_served?(error)
+      cause = error&.cause
+      cause.respond_to?(:model_not_served?) && cause.model_not_served? ? true : false
+    end
+
     # What #summarize and #ask return: the text and the model that
     # answered (the server's name for it; nil when the reply names none).
     # +top_logprobs+: the first token's alternatives (LLM::TokenLogprob)

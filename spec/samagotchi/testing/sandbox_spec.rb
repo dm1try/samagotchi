@@ -137,7 +137,10 @@ RSpec.describe Samagotchi::Testing::Sandbox do
   #  session_commands requires), 300 with PromptPart (prompt_part.rb, a session field's
   #  value object), 310 with Utf8Scrub (llm/utf8_scrub.rb, the request view's raw-bytes
   #  pass) and FailureLine (failure_line.rb, a failed turn's line and UserError, which
-  #  TurnFlow, ImageStore and ModelProfile read), plus a one-file margin (under 312: up to 311).)
+  #  TurnFlow, ImageStore and ModelProfile read), plus a one-file margin (under 312: up to 311).
+  #  At 311 since served-model Phase 2 (2026-11-29): the margin is used up; the next file needs a
+  #  split or a lazy require, as SystemOne::HttpBackend's ConfigFile::SERVED_WORD and IdleTarget's
+  #  HostRegistry#served? avoid served_ref.rb.)
   it "requires no Engine with the kit, in under 312 chi files" do
     lib = File.expand_path("../../../lib", __dir__)
     script = 'lib = ARGV.fetch(0); require "samagotchi/testing"; ' \

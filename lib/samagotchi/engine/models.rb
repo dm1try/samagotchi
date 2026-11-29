@@ -110,7 +110,8 @@ module Samagotchi
         return served if served
 
         note = @host_registry.alias_note(effective_model_name)
-        note && note.end_with?("on host #{error.host}") ? "#{summary} (#{note})" : summary
+        summary = "#{summary} (#{note})" if note&.end_with?("on host #{error.host}")
+        "#{summary}#{explicit_served_hint(error)}"
       rescue StandardError => e
         EffectiveModel::Unresolved.fallback(:alias_note_failed, effective_model_name, e, summary)
       end
@@ -149,6 +150,39 @@ module Samagotchi
         "#{line}: #{now&.refusal || "send again once it serves a model"}"
       end
       private :served_failure_text
+
+      # An explicit id's turn the host refused as not served
+      # (BadRequest#model_not_served?): when the host lists one other model
+      # now, "; host main serves Y now: /model main:served follows it".
+      # Nothing switches. One bounded listing (an explicit session lists
+      # nothing at its turns, so a cached or saved id could be stale), kept
+      # per error as #served_failure_line is. "" for anything else.
+      # @return [String]
+      def explicit_served_hint(error)
+        return "" unless error.is_a?(LLM::BadRequest) && error.model_not_served?
+
+        kept_error, kept_hint = @served_hint
+        return kept_hint if kept_error.equal?(error)
+
+        hint = explicit_served_hint_text(error)
+        @served_hint = [error, hint]
+        hint
+      end
+      private :explicit_served_hint
+
+      def explicit_served_hint_text(error)
+        name = effective_model_name
+        entry = @host_registry.find_entry(error.host.to_s)
+        return "" if entry.nil? || @host_registry.served?(name)
+
+        # A failed listing's id is an older one (the saved list): no hint.
+        listed = @host_registry.refresh_served!(ServedRef::WORD, max_age: 30, host: entry.name)
+        now = listed&.id
+        return "" if listed.nil? || listed.error || now.nil? || now == bare_model_name(name)
+
+        "; host #{entry.name} serves #{now} now: /model #{entry.name}:served follows it"
+      end
+      private :explicit_served_hint_text
 
       # +name+'s resolved ref (ModelRef#ref).
       def model_ref_for(name)
