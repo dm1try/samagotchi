@@ -418,6 +418,8 @@ a bare id to another host, and another process's saved model lists change what a
   fails with `ModelsPart#served_failure_line` (a forced re-list names the new id, once per error: the turn's note
   via `TurnEndings`' `served_line:`, its end event and the one-shot share it). A hook that switches to a served
   model after the start gets its own listing in `generate_model` (the start's choice is `@served_start_choice`).
+  An explicit id's not-served turn keeps `failure_summary`'s line and adds `ModelsPart#explicit_served_hint` (one
+  bounded listing of that host, kept per error; none when it lists the refused id or several).
   The listing is bounded (1 s open, 2 s read, no retry) and a Stop cuts it (`Client.probe_cancel`).
   Side asks list too, at most every 30 s, and retry once on a not-served refusal when a forced re-list names
   another id (`IdleClient.not_served?`, the `SummarizeError`'s cause): `SideRequestsPart#ask_side_model` (and

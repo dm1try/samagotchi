@@ -1074,7 +1074,9 @@ model_aliases:
 - **Thinking replay on `api: anthropic`** (the `splash-msg` host above, where `reasoning_history` defaults to `all`):
   a served change replays the earlier turns' thinking to the new model as `/model` does.
 - **The word is reserved:** an alias named `served` is ignored with a warning at start.
-- **Sessions pinned to an explicit id don't follow**; `/model main:served` moves one.
+- **Sessions pinned to an explicit id don't follow**: a turn the host refuses as not served fails as before, and
+  when the host lists one other model now the line ends `; host main serves Y now: /model main:served follows it`
+  (one short listing; nothing switches). `/model main:served` moves the session.
 - **Side requests follow too:** System 1 (`system_one.model: served`), `recap.model`, `broadcast.triage_model`,
   `ctx.ask_model(model:)` (btw, a block fix, the objectives' check) take `served` like a session's model. They
   list the host at most every 30 s (a broadcast lists once, in its own process, and a recap asks the id last

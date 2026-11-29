@@ -46,6 +46,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- A turn refused because its model isn't served names the model the host serves now and how to follow it
+  (`; host main serves Y now: /model main:served follows it`); nothing switches on its own.
 - `kitty.listen_on` and `kitty.binary` are read live by the worker too (claude-peer's Show), besides the desktop
   helper's copy.
 
