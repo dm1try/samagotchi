@@ -70,13 +70,14 @@ RSpec.describe "The codex-peer pair script" do
     end
   end
 
-  it "pairs in one chi peer pair, the thread id as the address and its cwd as who paired" do
+  it "pairs in one chi peer pair, the thread id as the address and the peer session, and its cwd as who paired" do
     odd = File.join(tmpdir, "odd\r\u0001dir").tap { |d| FileUtils.mkdir_p(d) }
     out, err, status = run_pair(id, thread: thread_a, chdir: odd)
 
     expect([status.exitstatus, err]).to eq([0, ""])
     expect(out).to eq("paired with chi #{id} (thread #{thread_a})\n")
-    expect(fake.calls.map(&:last)).to eq([["peer", "pair", "codex", id, "--address", thread_a, "--from", "Codex in #{odd}"]])
+    expect(fake.calls.map(&:last)).to eq([["peer", "pair", "codex", id, "--address", thread_a, "--peer-session", thread_a,
+                                           "--from", "Codex in #{odd}"]])
   end
 
   it "refuses outside Codex, a URL without a session and a missing argument, never running chi" do
@@ -96,7 +97,8 @@ RSpec.describe "The codex-peer pair script" do
 
     expect([status.exitstatus, err]).to eq([0, ""])
     expect(out).to eq("paired with chi 3f2a9c1e (thread #{thread_a})\n")
-    expect(fake.calls.map(&:last)).to eq([["peer", "pair", "codex", "--here", "--address", thread_a, "--from", "Codex in #{tmpdir}"]])
+    expect(fake.calls.map(&:last)).to eq([["peer", "pair", "codex", "--here", "--address", thread_a, "--peer-session", thread_a,
+                                           "--from", "Codex in #{tmpdir}"]])
   end
 
   it "with no id through a remote says to pair with an id, never running chi" do

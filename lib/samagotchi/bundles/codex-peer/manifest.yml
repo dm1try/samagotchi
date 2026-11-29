@@ -10,10 +10,10 @@ files:
     description: "Send a part of the work to the paired Codex CLI session (codex_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Codex's answer comes as a message with its text"
 plugin:
   file: plugin.rb
-  sha256: sha256:ecefc2da769a14e80bd59bf1ac61627f8bf75c7d211f82483d5f513c85d31a0a
+  sha256: sha256:c656ff80192292bf9db1321dfd7aa8711687ea4e6c8a83c9251357f86a6076bb
 scripts:
-  pair: sha256:0f6b91e0fc3cd0f3730bd4fa49c8694666158b7d1a720f796510361c63e7a009
-  chi-peer-SKILL.md: sha256:1fa60a7ce4069794f488f996b8e37f7df920370bed8bb2b9b1e7156258243d85
+  pair: sha256:4a85fa6c1109a008db1fa46d1865a2bc80097038145f06ceab674c79af8ef17c
+  chi-peer-SKILL.md: sha256:2d35384d4b779a44ca859c5ada4eaa8abe569add6d9d89330d9fe4a72a66df81
 # config.yml bundles: <name>: start_command: the shell line /<peer> start runs in its kitty tab (another key warns)
 settings: [start_command]
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and

@@ -525,4 +525,92 @@ RSpec.describe "The claude-peer plugin", :bundle do
       end
     end
   end
+
+  # codex-peer's start hook goes through the same PeerStartHook: Codex's
+  # hooks.json, its own line and texts, and the append-only merge (Codex keys
+  # a hook's trust by its group's index). Never a real Codex: CODEX_HOME is a
+  # tmpdir.
+  describe "codex-peer's start hook (hooks.json)" do
+    let(:codex) do
+      shipped_bundle("codex-peer", host: { session_id: session_id, cwd: tmpdir, state_dir: state_dir, messages: messages })
+    end
+    let(:codex_dir) { File.join(tmpdir, "codex-home") }
+    let(:hooks) { File.join(codex_dir, "hooks.json") }
+    let(:line) { "#{File.join(ENV.fetch("XDG_STATE_HOME"), "samagotchi", "bin", "chi")} peer announce codex 2>/dev/null || true" }
+
+    before { ENV["CODEX_HOME"] = codex_dir } # the sandbox puts ENV back
+
+    def hook(command) = { "hooks" => [{ "type" => "command", "command" => command }] }
+    def groups = JSON.parse(File.read(hooks)).dig("hooks", "SessionStart")
+
+    it "shows Codex's line (no sh gate), the merged hooks.json as a diff and Codex's own texts, writing nothing" do
+      expect(codex.command("/codex install-hook")).to be_nil
+
+      card = codex.cards.last
+      expect(card).to include(id: "codex-hook", title: "Codex's start hook",
+                              actions: [{ label: "Add the start hook", command: "/codex install-hook --yes" }])
+      expect(card[:body]).to include("```sh\n#{line}\n```", "`#{hooks}`", "--- hooks.json now", "+++ with the start hook",
+                                     "pairs with a session that waits", "never config.toml",
+                                     "Codex reviews it before it runs", "To remove it, delete that SessionStart entry")
+      expect(card[:body]).not_to include("CLAUDE_CODE_SESSION_ATTENDED", "settings.json", "a resume keeps its pairing")
+      expect(File.exist?(hooks)).to be(false)
+    end
+
+    it "--yes appends one group, every other group in its place (their trust is index-keyed), and says to review it" do
+      FileUtils.mkdir_p(codex_dir)
+      File.write(hooks, JSON.generate("hooks" => { "SessionStart" => [hook("echo a"), hook("echo b")], "Stop" => [hook("echo s")] },
+                                      "x" => 1))
+
+      expect(codex.command("/codex install-hook --yes", user_typed: true)).to be_nil
+
+      data = JSON.parse(File.read(hooks))
+      expect(data).to include("x" => 1, "hooks" => include("Stop" => [hook("echo s")]))
+      expect(groups).to eq([hook("echo a"), hook("echo b"), hook(line)])
+      expect(codex.cards.last[:body]).to eq("Added to `#{hooks}`. Codex asks you to review it the next time it starts: " \
+                                            "choose Review hooks (or `/hooks`) and trust it; until then Codex skips it. A " \
+                                            "Codex started with `/codex start` stops on that screen in its background tab " \
+                                            "the first time: Show it.")
+      codex.command("/codex install-hook --yes", user_typed: true)
+      expect(groups).to eq([hook("echo a"), hook("echo b"), hook(line)])
+    end
+
+    it "replaces a stale line in place, and the status card says to add it again and trust it in Codex" do
+      FileUtils.mkdir_p(codex_dir)
+      old = "/gone/bin/chi peer announce codex 2>/dev/null || true"
+      File.write(hooks, JSON.generate("hooks" => { "SessionStart" => [hook("echo a"), hook(old), hook("echo b")] }))
+
+      codex.command("/codex")
+      expect(codex.cards.last[:body]).to include("the start hook points at a chi that is gone: add it again (/codex " \
+                                                 "install-skill, Add the start hook), then trust it in Codex (it is a " \
+                                                 "changed hook)")
+      codex.command("/codex install-hook --yes", user_typed: true)
+      expect(groups).to eq([hook("echo a"), hook(line), hook("echo b")])
+    end
+
+    it "refuses a hooks that isn't an object, or a SessionStart that isn't a list, rewriting nothing, with the line" do
+      FileUtils.mkdir_p(codex_dir)
+      [{ "hooks" => [hook("echo a")] }, { "hooks" => { "SessionStart" => { "x" => hook("echo a") } } }].each do |data|
+        File.write(hooks, JSON.generate(data))
+
+        expect(codex.command("/codex install-hook --yes", user_typed: true))
+          .to eq("/codex install-hook: #{hooks}'s hooks aren't an object with a SessionStart list, so chi won't rewrite " \
+                 "them: add the line by hand: `#{line}`")
+        expect(JSON.parse(File.read(hooks))).to eq(data)
+      end
+    end
+
+    it "never writes from a tool call or a chi send-run command: only from one the user typed or tapped" do
+      expect(codex.command("/codex install-hook --yes")).to eq("/codex install-hook: it writes Codex's settings, so it " \
+                                                               "runs only when you tap Add the start hook or type it")
+      expect(File.exist?(hooks)).to be(false)
+    end
+
+    it "leaves the Add action off once the hook is there, naming hooks.json" do
+      codex.command("/codex install-hook --yes", user_typed: true)
+      codex.command("/codex install-skill")
+
+      expect(codex.cards.last[:actions]).to eq([{ label: "Install", command: "/codex install-skill --yes" }])
+      expect(codex.cards.last[:body]).to include("start hook: added (`#{hooks}`)")
+    end
+  end
 end

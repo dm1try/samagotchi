@@ -18,8 +18,9 @@ module Samagotchi
     # command), through the user's login shell. claude-peer's Claude pairs
     # on its own (its start hook takes the wait); codex-peer's Codex gets a
     # first prompt, "pair with chi" (#start_prompt), which runs its skill's
-    # no-id pair and so spends one Codex turn. It has no path of its own to
-    # pair. Only in a command the user typed or tapped (it opens a tab on
+    # no-id pair and so spends one Codex turn (with codex-peer's start hook,
+    # the hook pairs at that first message and the skill's pair finds it
+    # paired; with or without the hook, #start_needs_hook?). Only in a command the user typed or tapped (it opens a tab on
     # their screen: ctx.panes.open raises otherwise); a second start while
     # the wait is open and its tab is there is refused (a double tap). The
     # tab's PaneRef is kept in the bundle's own session state (state.json,
@@ -46,6 +47,11 @@ module Samagotchi
       # The first prompt the started peer gets (codex-peer: "pair with
       # chi"); nil: none (claude-peer's hook pairs).
       def start_prompt = nil
+
+      # Whether a started peer needs the start hook to pair (claude-peer: a
+      # Claude can't pair on its own without it); codex-peer's first prompt
+      # pairs with or without one.
+      def start_needs_hook? = true
 
       private
 
@@ -83,7 +89,7 @@ module Samagotchi
       # Without the start hook a Claude started in kitty can't pair on its
       # own (claude-peer: settings.json has no current announce line).
       def start_hook_refusal
-        return nil unless start_hook?
+        return nil unless start_hook? && start_needs_hook?
 
         peer = self.class
         case hook_state
@@ -141,12 +147,23 @@ module Samagotchi
       def opened_line(ctx, title)
         peer = self.class
         line = "opened a kitty tab \"#{title}\" running `#{start_command(ctx)}`"
-        if start_prompt
-          "#{line} with the first prompt \"#{start_prompt}\" (one #{peer::NAME} turn): it pairs when #{peer::NAME} " \
-            "runs it (waiting #{wait_minutes} min)"
-        else
-          "#{line}: it pairs when it starts (waiting #{wait_minutes} min)"
-        end
+        line = if start_prompt
+                 "#{line} with the first prompt \"#{start_prompt}\" (one #{peer::NAME} turn): it pairs when #{peer::NAME} " \
+                   "runs it (waiting #{wait_minutes} min)"
+               else
+                 "#{line}: it pairs when it starts (waiting #{wait_minutes} min)"
+               end
+        hint = start_hook_hint
+        hint ? "#{line}; #{hint}" : line
+      end
+
+      # What the opened line adds while the start hook is there (codex-peer:
+      # Codex may stop on its hook review first); nil: nothing.
+      def start_review_hint = nil
+
+      def start_hook_hint
+        hint = start_review_hint or return nil
+        start_hook? && hook_state == :current ? hint : nil
       end
 
       # The status card's Start one in kitty (codex-peer's: it says the turn
