@@ -107,10 +107,7 @@ class Plugin < Samagotchi::Plugin::Peer
 
   # Its inbox socket missing: that Claude ended (a resume pairs again with a
   # new one). No address (answers only) isn't gone.
-  def link_gone?(link)
-    address = link.address.to_s.strip
-    address.start_with?("/") && !File.socket?(address)
-  end
+  def link_gone?(link) = link.socket_gone?
 
   # Its start hook (Claude Code's SessionStart: chi peer announce claude),
   # added to settings.json from the skill card's "Add the start hook".

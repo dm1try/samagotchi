@@ -282,6 +282,36 @@ RSpec.describe "chi peer announce and pair --here" do
       expect(link(chi.id).address).to eq(sock)
     end
 
+    it "ends a pairing whose Claude is gone (its socket missing), says so on stderr, and pairs this Claude" do
+      chi = saved_session
+      live_rows(chi)
+      old = "c1aude00-0000-4000-8000-000000000002"
+      gone = File.join(root, "gone.sock")
+      Samagotchi::PeerMailbox.pair(chi.id, "claude", address: gone, from: "x", peer_session: old, state_dir: state_dir)
+      presence.paired!("claude", old, chi.id, state_dir: state_dir)
+
+      expect(pair_here("--peer-session", claude)).to eq(0)
+      expect(stdout.string).to eq("#{chi.id[0, 8]}  paired with Claude\n")
+      expect(stderr.string).to eq("chi peer pair: the Claude chi #{chi.id[0, 8]} was paired with is gone (no inbox at #{gone}): " \
+                                  "that pairing ended\n")
+      expect(link(chi.id)).to have_attributes(address: sock, peer_session: claude)
+      expect(presence.paired_sessions("claude", old, state_dir: state_dir)).to eq([])
+    end
+
+    it "keeps refusing over a Codex pairing (a thread id is never gone)" do
+      chi = saved_session
+      live_rows(chi)
+      Samagotchi::PeerMailbox.pair(chi.id, "codex", address: "019a-old-thread", from: "x", state_dir: state_dir)
+      code = Dir.chdir(project_dir) do
+        Samagotchi::PeerCommand.new(%w[pair codex --here --address 019a-new-thread --from Codex], stdout: stdout, stderr: stderr,
+                                                                                                  state_dir: state_dir, access: access).run
+      end
+
+      expect(code).to eq(1)
+      expect(stderr.string).to include("is paired with another Codex already; /codex unpair there first")
+      expect(Samagotchi::PeerMailbox.link(chi.id, "codex", state_dir: state_dir).address).to eq("019a-old-thread")
+    end
+
     it "pairs the same Claude again after a /clear with no start hook (a new session id on the same socket)" do
       chi = saved_session
       live_rows(chi)

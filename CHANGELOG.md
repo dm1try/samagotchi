@@ -13,7 +13,7 @@ and commands may change between minor versions. How releases are made:
 - Pairing chi with Claude Code without copying an id: `/claude pair` pairs the one Claude Code session open in the
   project, else waits 10 minutes (the next Claude you start pairs on its own) and lists them, each with Show (its
   kitty window to the front) and Pair; in Claude, "pair with chi" with no id pairs the session that waits, else
-  the project's one live session (a session paired with another Claude already is refused: unpair there first). A
+  the project's one live session (a session paired with another open Claude is refused: unpair there first). A
   `/claude pair` whose paired Claude is gone (its socket missing) ends that pairing and says so. The waiting chip
   counts down and has Cancel; a wait that runs out says so in one line. With claude-peer's start hook (the skill
   card's **Add the start hook…** shows the merged settings as a diff; its Add merges it into Claude Code's

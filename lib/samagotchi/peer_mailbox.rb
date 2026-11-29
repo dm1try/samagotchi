@@ -64,6 +64,13 @@ module Samagotchi
     PeerLink = Data.define(:peer, :address, :paired_at, :from, :peer_session) do
       def initialize(peer:, address:, paired_at:, from:, peer_session: nil) = super
 
+      # Its address an inbox socket path that is no socket now (that Claude
+      # ended). A thread id (Codex) or no address (answers only) never is.
+      def socket_gone?
+        path = address.to_s.strip
+        path.start_with?("/") && !File.socket?(path)
+      end
+
       def to_h
         base = { "peer" => peer, "address" => address, "paired_at" => paired_at, "from" => from }
         peer_session ? base.merge("peer_session" => peer_session) : base

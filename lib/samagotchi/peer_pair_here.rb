@@ -15,8 +15,15 @@ module Samagotchi
   # candidates. Also the path of a Claude started before its start hook.
   class PeerPairHere
     # What it found: +id+ to pair (and the +claim+ taken on its mark), or a
-    # +refusal+ (its lines: the first one the reason, then the candidates).
-    Found = Data.define(:id, :claim, :refusal)
+    # +refusal+ (its lines: the first one the reason, then the candidates);
+    # +gone+: the pairing on +id+'s chain whose peer is gone, which this
+    # pairing replaces.
+    Found = Data.define(:id, :claim, :refusal, :gone) do
+      def initialize(id:, claim:, refusal:, gone: nil) = super
+    end
+    # A pairing whose peer is gone (PeerLink#socket_gone?): +link+, on the
+    # chain's live link +head+.
+    Gone = Data.define(:head, :link)
 
     # @param access [SessionAccess::Local]
     def initialize(peer, access:, state_dir:, cwd: Dir.pwd, now: -> { Time.now })
@@ -28,13 +35,18 @@ module Samagotchi
     end
 
     # +peer_session+ and +address+ are this peer's: a session paired with
-    # another peer session is refused (owner: never replaced silently; a
-    # pair with its id still replaces), the same one pairs again.
+    # another live peer is refused (owner: never replaced silently; a pair
+    # with its id still replaces), the same one pairs again, and one whose
+    # peer is gone (its socket missing, as /claude pair ends it) is
+    # replaced, named in +gone+.
     # @return [Found]
     def resolve(peer_session: nil, address: nil)
       found = pick
       return found if found.refusal
-      return found unless paired_elsewhere?(found.id, peer_session, address)
+
+      head, link = other_pairing(found.id, peer_session, address)
+      return found unless link
+      return found.with(gone: Gone.new(head: head, link: link)) if link.socket_gone?
 
       PeerPresence.release(found.claim)
       refused("chi #{found.id[0, 8]} is paired with another #{PeerMailbox.label(@peer)} already; /#{@peer} unpair there first", [])
@@ -74,17 +86,17 @@ module Samagotchi
       refused("a #{PeerMailbox.label(@peer)} is pairing with chi #{id[0, 8]} now: try again, or pair with its id", [])
     end
 
-    # The chain's live link of +id+ paired with this peer from another
-    # peer: not this address (the same socket is the same Claude, a /clear's
-    # new session id too) and, when both are named, another peer session
-    # (a resume's new socket).
-    def paired_elsewhere?(id, peer_session, address)
+    # [head, link]: the chain's live link of +id+ and its pairing with
+    # another peer, or [head, nil]: none, or this peer's own (this address:
+    # the same socket is the same Claude, a /clear's new session id too;
+    # else, when both are named, this peer session: a resume's new socket).
+    def other_pairing(id, peer_session, address)
       head = SessionChain::Links.new(state_dir: @state_dir).first_live(id) || id
-      link = PeerMailbox.link(head, @peer, state_dir: @state_dir) or return false
-      return false if !address.to_s.empty? && link.address.to_s == address.to_s
-      return link.peer_session != peer_session if link.peer_session && peer_session
+      link = PeerMailbox.link(head, @peer, state_dir: @state_dir) or return [head, nil]
+      return [head, nil] if !address.to_s.empty? && link.address.to_s == address.to_s
+      return [head, nil] if link.peer_session && peer_session && link.peer_session == peer_session
 
-      true
+      [head, link]
     end
 
     def live(project)

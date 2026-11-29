@@ -23,7 +23,8 @@ There are two ways in, and neither needs a session id copied by hand:
   installs it) runs its pair script with no id, `chi peer pair claude --here …`: it pairs with the session that
   waits in this project, else the one chi session of this project that runs now, else it lists them and the peer
   asks you which. A session paired with another Claude already is refused ("/claude unpair there first"), never
-  replaced; one another pairing is taking right now is refused too ("try again"). With an id it pairs that session
+  replaced, unless that Claude is gone (its inbox socket missing): then the pairing ends, as `/claude pair` ends it,
+  and it says so; one another pairing is taking right now is refused too ("try again"). With an id it pairs that session
   (replacing its pairing):
 
 ```sh

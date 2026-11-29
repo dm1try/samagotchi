@@ -164,7 +164,17 @@ module Samagotchi
         raise
       end
       PeerPresence.release(found.claim) unless paired.status == :paired
+      ended_gone(name, found.gone) if found.gone && paired.status == :paired
       paired_line(name, found.id, paired)
+    end
+
+    # The pairing --here replaced, its peer gone: its pairing file dropped,
+    # and said on stderr (the pair script reads stdout's first word).
+    def ended_gone(name, gone)
+      old = gone.link
+      PeerPresence.drop_paired(name, old.peer_session, gone.head, state_dir: @state_dir) if old.peer_session
+      error_line("#{command_name}: the #{PeerMailbox.label(name)} chi #{gone.head[0, 8]} was paired with is gone " \
+                 "(no inbox at #{old.address}): that pairing ended")
     end
 
     # announce NAME (PeerAnnounce): its lines on stdout, for Claude's start

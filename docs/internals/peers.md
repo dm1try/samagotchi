@@ -86,7 +86,10 @@ session of that project (by `project_key`, not a path prefix) a worker runs now,
 A mark or live session another pairing holds (`claimed?`, or the one mark's claim lost) exits 1 rather than falling
 back; a chosen session whose chain's live link is paired with another peer (another address, and another peer
 session when both are named: the same socket after a `/clear` is the same Claude) exits 1 too, "unpair there
-first" (owner: `--here` never replaces; a pair with an id does).
+first" (owner: `--here` never replaces a live one; a pair with an id does). One whose peer is gone
+(`PeerLink#socket_gone?`: an absolute socket path that is no socket now; claude-peer's `link_gone?` is the same
+rule) is replaced, as `/claude pair` ends it: its pairing file dropped and a stderr line (the pair script reads
+stdout's first word). A Codex thread id is never gone, so Codex keeps the refusal.
 The pair scripts run it with no id (refused over a remote by the script itself).
 
 **From chi's side** (`Plugin::PeerPairing`, `ctx.peers.here/pair/wait/claim`): `/claude pair` (one here: pairs;
