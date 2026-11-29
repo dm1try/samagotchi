@@ -16,6 +16,19 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- Peers: a message Claude or Codex starts on its own (or a `VERDICT OK` closer) while chi's prompt cache has gone cold
+  no longer wakes chi to re-read the whole conversation at the write price: it waits as a note for your next message,
+  the say's line says `held: chi's cache is cold`, the chip `held · cold`. An answer chi asked for still wakes it. Only
+  where chi's requests carry cache breakpoints (Claude models remotely), past `cache.ttl` since the last turn, and on
+  a conversation over 20,000 tokens.
+- Peers: when chi's model sends to a peer it hasn't exchanged anything with for 30 minutes (`peer.quiet_minutes`, 0
+  turns it off), you are asked first ("Claude last heard from chi 2 h ago: its session may be cold. Send?") in a turn
+  you started from the web or a TUI; in a schedule's, a delegate's or a wake turn the send is refused at once and the
+  model told you decide. A `/claude …` you type never asks, and the pairing stays.
+- Peers: a peer's message cut at 4 KiB in a continue's note now says how chi reads the rest (`claude_read` with the
+  previous session as its box) instead of pointing at `chi peer ls`, which never printed it.
+- Peers: `peer.turns` counts across a worker restart, so a peer that speaks every 40 minutes is held after its wakes
+  as one that speaks every minute is.
 - Peers: a continue takes the Claude or Codex pairing along, and the peer does nothing: no `moved` message, no pair
   script, no turn of its own spent on it. chi's next send names the new id; a `chi peer say`, `pair`, `unpair` or `ls` to
   the old id runs on the new session, and the say's line ends `session continued as <id8>: answer there`. A chain an

@@ -79,6 +79,10 @@ RSpec.describe "the recorded compatibility corpus" do
   # stated one (a judged line with stated: false, at a later owner_prompts):
   # a later one must hold it.
   let(:deferred_ask_after) { Gem::Version.new("0.192.0") }
+  # The last release whose corpus has no peer wake count in
+  # peer_receipts.json (PeerReceipts::Book#peer_wakes): a later one must
+  # hold it, and an older one reads as 0.
+  let(:peer_wakes_after) { Gem::Version.new("0.192.0") }
 
   # chi web's show of +id+ draws every turn of its from a line
   # (Bridge::TurnDrawings.cover, then MessageDisplay's stamps).
@@ -318,6 +322,9 @@ RSpec.describe "the recorded compatibility corpus" do
         receipts = Samagotchi::PeerReceipts.read("compat-session", state_dir: sessions_dir).peer("claude")
         expect(receipts).to have_attributes(box: "c0ffee", taken: 1)
         expect(receipts.receipt(1)).to have_attributes(state: "held", reason: "peer_turns")
+        wakes = Samagotchi::PeerReceipts.read("compat-session", state_dir: sessions_dir).peer_wakes
+        expect(wakes).to eq(2).or eq(0)
+        expect(Gem::Version.new(version)).to be <= peer_wakes_after if wakes.zero?
       when "runs/"
         runs = Samagotchi::SystemOne::RunsStore.new(root)
         judgment = "approvals.allow"

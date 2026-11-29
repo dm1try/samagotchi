@@ -17,6 +17,8 @@ require "samagotchi/context_absorber"
 require "samagotchi/peer_mailbox"
 require "samagotchi/peer_receipts"
 require "samagotchi/peer_registry"
+require "samagotchi/peer_exchanges"
+require "samagotchi/peer_cold"
 
 # The worker's mail path (P7, P8): a peer's messages from the mailbox into
 # the conversation, one note each, in order; the receipts; the wake turn.
@@ -73,13 +75,14 @@ RSpec.describe "the worker's peer mail" do
     let(:awaiting) { [false] }
     let(:inbound) { build_inbound }
 
-    def build_inbound(registry: self.registry, receipts: self.receipts)
+    def build_inbound(registry: self.registry, receipts: self.receipts, cache_ttl: nil, wall_clock: -> { Time.now })
       Samagotchi::WorkerInbound.new(
         session: session, state_dir: state_dir, session_dir: session_dir, engine: engine, event_log: engine.event_log,
         turn_state: Samagotchi::TurnState.new(clock: -> { 0.0 }),
         context_absorber: instance_double(Samagotchi::ContextAbsorber, pending: nil, commit: nil), wakes: wakes,
         awaiting_continue: -> { awaiting[0] }, stopped: -> { false }, queue_command: ->(*) {},
-        peer_registry: registry, peer_receipts: receipts, mail_cap: -> { 10_000 }
+        peer_registry: registry, peer_receipts: receipts, mail_cap: -> { 10_000 }, cache_ttl: cache_ttl,
+        wall_clock: wall_clock
       )
     end
 
@@ -186,6 +189,116 @@ RSpec.describe "the worker's peer mail" do
       inbound.absorb_mail
       expect(announced.select { |e| e[:type] == :hook_notice }.map { |e| e[:text] })
         .to eq(["Claude answered again; it waits as a note for your next message (3 wake turns in a row, peer.turns)"])
+    end
+
+    describe "the cold hold (chi's cache is cold)" do
+      let(:ended) { Time.utc(2026, 11, 29, 12, 0, 0) }
+      let(:now) { [ended + 600] }
+      let(:ttl) { [300] }
+      let(:inbound) { build_inbound(cache_ttl: -> { ttl[0] }, wall_clock: -> { now[0] }) }
+
+      before do
+        session.last_turn = Samagotchi::LastTurn.new(outcome: "completed", ended_at: ended.iso8601(3))
+        FileUtils.mkdir_p(session_dir)
+        rewrite_used(50_000)
+        sent("s-real")
+      end
+
+      def sent(id, session_id: session.id, peer: "claude")
+        Samagotchi::PeerExchanges.append(session_id, { peer: peer, t: "sent", id: id, kind: "validate", title: "t" },
+                                         state_dir: state_dir)
+      end
+
+      def rewrite_used(tokens)
+        File.write(File.join(session_dir, "analytics.json"), JSON.generate("context" => { "used_tokens" => tokens }))
+      end
+
+      it "holds a message the peer starts: held: cold, a plain note, no turn, one notice of its own" do
+        announced = []
+        engine.event_log.subscribe(observer: ->(event) { announced << event[:text] if event[:type] == :hook_notice })
+        say("heads-up", re: nil)
+        expect(inbound.absorb_mail).to be_nil
+        say("again", re: nil)
+        expect(inbound.absorb_mail).to be_nil
+        expect(states).to eq(1 => %w[held cold], 2 => %w[held cold])
+        expect(saved_notes.map { |n| n[:turn_start] }).to eq([nil, nil])
+        expect(announced).to eq(["Claude spoke up while chi's cache is cold; it waits as a note for your next message " \
+                                 "(a turn now would read the whole conversation again)"])
+        expect(wakes.peer_in_a_row).to eq(0)
+      end
+
+      it "holds a second answer to a send an earlier message answered (one answer claims a send)" do
+        say("answer", re: "s-real")
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+        say("answer again", re: "s-real")
+        expect(inbound.absorb_mail).to be_nil
+        sent("s-next")
+        say("the next one", re: "s-next")
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+        expect(states).to eq(1 => ["woke"], 2 => %w[held cold], 3 => ["woke"])
+      end
+
+      it "counts an answer as asked for when the send log is there but can't be read" do
+        log = File.join(session_dir, Samagotchi::PeerExchanges::FILE)
+        File.chmod(0o000, log)
+        say("answer", re: "s-real")
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+      ensure
+        File.chmod(0o600, log)
+      end
+
+      it "holds an agreeing closer and a re that names no send of chi's" do
+        say("fine", summary: "step 2: VERDICT OK", re: "s-real")
+        inbound.absorb_mail
+        say("made up", re: "s-bogus")
+        inbound.absorb_mail
+        expect(states).to eq(1 => %w[held cold], 2 => %w[held cold])
+      end
+
+      it "wakes for an answer chi asked for, also one naming the previous link's send, and a batch holding one" do
+        say("answer", re: "s-real")
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+
+        session.continues = "prev-link"
+        sent("s-old", session_id: "prev-link")
+        say("forwarded", re: "s-old")
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+
+        sent("s-third")
+        say("answer", re: "s-third")
+        say("and a heads-up", re: nil)
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+        expect(states.values.uniq).to eq([["woke"]])
+      end
+
+      {
+        "a host with no breakpoints (a local model)" => ->(ctx) { ctx.ttl[0] = nil },
+        "a last turn within the TTL" => ->(ctx) { ctx.now[0] = ctx.ended + 200 },
+        "a conversation under the floor" => ->(ctx) { ctx.rewrite_used(Samagotchi::PeerCold::FLOOR_TOKENS) },
+        "no saved size" => ->(ctx) { File.delete(File.join(ctx.session_dir, "analytics.json")) },
+        "no last turn (a new link)" => ->(ctx) { ctx.session.last_turn = nil },
+        "an unparsable end" => ->(ctx) { ctx.session.last_turn = Samagotchi::LastTurn.new(ended_at: "soon") }
+      }.each do |warm, setup|
+        it "wakes for a message the peer starts with #{warm}" do
+          setup.call(self)
+          say("heads-up", re: nil)
+          expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+        end
+      end
+
+      it "reads cache.ttl's hour, and holds :off ahead of :cold, :cold ahead of the peer budget" do
+        ttl[0] = 3600
+        say("heads-up", re: nil)
+        expect(inbound.absorb_mail).to be_a(Samagotchi::WorkerInbound::MailWake)
+        ttl[0] = 300
+        3.times { wakes.count!(peer: true) }
+        say("two", re: nil)
+        inbound.absorb_mail
+        peer_max[0] = 0
+        say("three", re: nil)
+        inbound.absorb_mail
+        expect(states).to eq(1 => ["woke"], 2 => %w[held cold], 3 => %w[held off])
+      end
     end
 
     it "takes nothing within the start grace when the gate is otherwise open, and says a wake waits" do
@@ -527,6 +640,27 @@ RSpec.describe "the worker's peer mail" do
         _, kwargs, = pop!(turns, "the wake turn after the reset")
         expect(kwargs[:origin].client_id).to eq("peer:claude")
       end
+    end
+
+    it "keeps the peer wake count across a worker restart: three wakes, a restart, the fourth held: peer turns" do
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("peer.turns").and_return(3)
+      start_worker
+      (1..3).each do |serial|
+        say("v#{serial}")
+        pop!(turns, "the wake turn for ##{serial}")
+        wait_for("##{serial}'s receipt to end") { states[serial] == %w[ended completed] }
+      end
+      expect(book.peer_wakes).to eq(3)
+      @thread.kill
+      join!(@thread, "the first worker")
+      start_worker
+      say("v4")
+      wait_for("#4 held") { states[4] == %w[held peer_turns] }
+      expect(turns).to be_empty
+      Samagotchi::SessionManager.write_turn_input(session.id, client_id: "web:tab1", prompt: "go on", state_dir: state_dir)
+      pop!(turns, "the typed turn")
+      wait_for("the reset saved") { book.peer_wakes.zero? }
     end
 
     it "marks a held message read when a typed turn starts, ended: completed when it ends" do

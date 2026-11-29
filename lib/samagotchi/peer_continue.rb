@@ -96,16 +96,19 @@ module Samagotchi
     # frames is quoted), cut past MESSAGE_MAX_BYTES.
     def message_part(peer, message, from)
       label = PeerMailbox.label(peer)
-      text = bounded(message.text, from)
+      text = bounded(message.text, PeerNote.read_pointer(peer, message.serial, box: from.to_s[0, 8]))
       "Message ##{message.serial} from your peer agent #{label}:\n#{"> #{message.summary}\n" if message.summary}" \
         "#{PeerNote.block(label, text)}"
     end
 
-    def bounded(text, from)
+    # +text+ cut past MESSAGE_MAX_BYTES, ending in CUT with +read+: the
+    # <peer>_read call that reads the whole message from the previous link
+    # (its box: the previous id's first 8, Plugin::Peers#message).
+    def bounded(text, read)
       return text if text.bytesize <= MESSAGE_MAX_BYTES
 
       kept = +""
-      cut = CUT % "chi peer ls #{from}"
+      cut = CUT % read
       limit = MESSAGE_MAX_BYTES - cut.bytesize
       text.each_char do |char|
         break if kept.bytesize + char.bytesize > limit

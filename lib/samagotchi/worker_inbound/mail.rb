@@ -8,6 +8,7 @@ require_relative "../client_id"
 require_relative "../context_note"
 require_relative "../log"
 require_relative "../peer_mailbox"
+require_relative "../peer_cold"
 require_relative "../peer_note"
 require_relative "../peer_receipts"
 require_relative "../turn_origin"
@@ -37,7 +38,8 @@ module Samagotchi
     # The fourth inbound kind: a peer's messages from the mailbox
     # (PeerMailbox), one note each, between turns. Mixed into WorkerInbound;
     # reads @session, @engine, @wakes, @awaiting_continue, @stopped,
-    # @peer_registry, @peer_receipts, @mail_cap. See docs/internals/peers.md.
+    # @peer_registry, @peer_receipts, @mail_cap, @cache_ttl, @wall_clock.
+    # See docs/internals/peers.md.
     module MailPart
       # The holds a caller gives (a wake can't run now) and the receipt's
       # reason for each, beside :off and WorkerWakes#wake_hold's.
@@ -70,7 +72,7 @@ module Samagotchi
         taken = items.select(&:taken?)
         asking = taken.select(&:asked).last
         @wakes.pause! if replayed && asking
-        reason = (replayed && asking ? :paused : hold) || (mail_hold(asking) if asking)
+        reason = (replayed && asking ? :paused : hold) || (mail_hold(asking, taken) if asking)
         if asking && reason.nil? && @wakes.in_grace?
           @mail_wake_waiting = true
           return nil
@@ -123,15 +125,31 @@ module Samagotchi
       end
 
       # Why the batch's newest asking message can't wake chi now: :off
-      # (peer.turns is 0), else WorkerWakes#wake_hold's (an agreeing
-      # message is held by session.max_wakes only); nil: it may.
-      def mail_hold(asking)
+      # (peer.turns is 0), :cold (#cold_hold?), else WorkerWakes#wake_hold's
+      # (an agreeing message is held by session.max_wakes only); nil: it may.
+      def mail_hold(asking, batch)
         return :off if @wakes.peer_max.zero?
+        return :cold if cold_hold?(batch)
 
         @wakes.wake_hold(awaiting_continue: @awaiting_continue.call, peer: !agreed?(asking))
       end
 
       def agreed?(item) = PeerNote.agrees?(item&.message&.summary)
+
+      # Whether the batch is held because chi's cache is cold (PeerCold):
+      # none of its asking messages is an answer chi asked for (a +re+
+      # naming one of its sends, PeerCold.asked_for?) that doesn't agree, and
+      # the cache is cold now. An answer chi asked for wakes it cold or warm.
+      def cold_hold?(batch)
+        asked = batch.select(&:asked)
+        return false if asked.any? { |item| !agreed?(item) && asked_for?(item) }
+
+        PeerCold.cold?(ttl: @cache_ttl&.call, last_turn: @session.last_turn, used_tokens: PeerCold.used_tokens(@session_dir),
+                       now: @wall_clock.call)
+      end
+
+      def asked_for?(item) = PeerCold.asked_for?(item.message, item.peer, session_id: @session.id,
+                                                                             continues: @session.continues, state_dir: @state_dir)
 
       # The notes, in order; the last one starts the wake turn (+waking+),
       # with the wake line of the newest message that asked (+asking+).
@@ -204,10 +222,20 @@ module Samagotchi
 
       # The UIs hear once that a peer's message waits for the user's next
       # one when a wake budget held it (as #peer_held does for the context
-      # path).
+      # path), or a cold cache did (its own notice and once-flag).
       def mail_held(asking, reason)
+        return cold_held(PeerMailbox.label(asking.peer)) if asking && reason == :cold
+
         key = { max_wakes: ChildRing::MAX_WAKES_KEY, peer_turns: WorkerWakes::PEER_TURNS_KEY }[reason]
         peer_held(PeerMailbox.label(asking.peer), key) if asking && key
+      end
+
+      def cold_held(label)
+        return unless @wakes.notice_peer_cold!
+
+        @event_log.announce(type: :hook_notice, hook: "context", level: :info, between_turns: true,
+                            text: "#{label} spoke up while chi's cache is cold; it waits as a note for your next " \
+                                  "message (a turn now would read the whole conversation again)")
       end
     end
   end

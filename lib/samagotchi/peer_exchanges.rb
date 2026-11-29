@@ -21,6 +21,13 @@ module Samagotchi
       STORE.lines(Session.session_dir(session_id, state_dir: state_dir))
     end
 
+    # #read, but a log that is there and can't be read raises
+    # (JsonlStore#lines!): the cold hold counts that as asked.
+    # @raise [SystemCallError]
+    def read!(session_id, state_dir:)
+      STORE.lines!(Session.session_dir(session_id, state_dir: state_dir))
+    end
+
     # Process in timestamp order, breaking equal timestamps by append order.
     # Failed sends cannot claim an answer. One answer can claim a send; any
     # further answers remain visible as unclaimed.

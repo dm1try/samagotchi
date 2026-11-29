@@ -238,7 +238,8 @@ is prefilled once. The native and the chat loop use the same plan.
 - **TTL.** Anthropic keeps a breakpoint 5 minutes after its last read; a session the user comes back to later
   writes its prompt again. `cache.ttl: 1h` sends `cache_control: {type: "ephemeral", ttl: "1h"}` on both
   breakpoints (the log line shows `cache=1h`). Off by default: a 1h write costs 2× the input price, a 5m write
-  1.25×, a read 0.1× either way, so 1h pays off only when pauses of 5–60 minutes are common.
+  1.25×, a read 0.1× either way, so 1h pays off only when pauses of 5–60 minutes are common. The peer mail's cold hold
+  reads the same TTL (`PromptCache.ttl_seconds`, `Engine#remote_cache_ttl`: [peers.md](peers.md), The worker's mail path).
 - **Routing.** Every chat request carries a `Session-Id` header, which OpenRouter uses to keep a conversation on
   one provider. `cache.key: session` also sends the session id as `prompt_cache_key` in the body, the field
   OpenAI's API routes and caches by (OpenRouter honours it too); the log line shows `cache_by=session`. Only

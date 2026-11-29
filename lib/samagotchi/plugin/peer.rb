@@ -10,6 +10,7 @@ require "time"
 require_relative "../config"
 require_relative "../paths"
 require_relative "../session"
+require_relative "../session_paths"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
 require_relative "../peer_note"
@@ -91,8 +92,20 @@ module Samagotchi
       # The label line a web quote starts with (annotations.js sourceLabel).
       QUOTE_LABEL = /\AFrom (?:your thinking|your earlier step|the .+ call|my earlier message):\z/
 
+      # A pairing the model sends to after this many minutes with no
+      # exchange is dormant (#quiet_check!); 0 turns the ask off.
+      QUIET_KEY = "peer.quiet_minutes"
+      QUIET_DEFAULT = 30
+      # The dormant send's question's options; Send spends (a parent agent
+      # can't answer it: Guardrails::ParentPolicy).
+      SEND = "Send"
+      DONT_SEND = "Don't send"
+
       # A send that didn't happen; the message says why, for the model or the user.
       class SendError < StandardError; end
+
+      # The time now (#quiet_check!'s clock): specs set it.
+      attr_writer :clock
 
       def initialize(_settings = {})
         @lock = Mutex.new
@@ -100,6 +113,10 @@ module Samagotchi
         # last completed answer this process saw.
         @before_turn = nil
         @last_answer = nil
+        # The user said "Don't send" to a dormant send in the running turn:
+        # its retries are refused without asking again, until the next turn.
+        @declined = false
+        @clock = -> { Time.now }
       end
 
       # A send's id, from what the caller gave (before the title is cut):
@@ -148,7 +165,10 @@ module Samagotchi
         # budget and lines (peer.turns).
         chi.peer peer::PEER
         chi.on(:before_turn) do |event|
-          @lock.synchronize { @before_turn = Array(event[:messages]) }
+          @lock.synchronize do
+            @before_turn = Array(event[:messages])
+            @declined = false
+          end
         end
         chi.on(:after_turn) do |event|
           answer = completed_answer(event[:messages]) if event[:status].to_s == "completed"
@@ -162,7 +182,9 @@ module Samagotchi
       # Sends +text+ to the paired peer: the header, the `ref:` line
       # (.send_id of the args as given and +salt+: the tool row's, so the
       # row and the line name the same send), then the text inline or a
-      # payload file's path. Records it as the last send, with its id.
+      # payload file's path. Records it as the last send, with its id. A
+      # model's send to a dormant pairing asks the user first, or is refused
+      # (#quiet_check!); the user's own (by: "user", /<peer>) never asks.
       # @return [String] what was sent ("sent to Claude: validate · title")
       # @raise [SendError]
       def deliver(ctx, kind:, title:, text:, by: "model", salt: nil)
@@ -175,6 +197,7 @@ module Samagotchi
         send_id = Peer.send_id(kind, title, text, salt)
         id = ctx.session_id or raise SendError, "this session has no id yet: send after its first turn"
         hint = peer_hint!(ctx)
+        quiet_check!(ctx) if by == "model"
         title = one_line(title.strip.empty? ? text.strip.lines.first : title)
         body, where = if text.length <= INLINE_CHARS
                         [text, "inline"]
@@ -384,6 +407,92 @@ module Samagotchi
         address
       end
 
+      # peer.quiet_minutes, 0 or more (0: off); a value that isn't an
+      # integer is the default.
+      def quiet_minutes
+        value = Integer(Config.get(QUIET_KEY), exception: false)
+        value ? [value, 0].max : QUIET_DEFAULT
+      rescue StandardError
+        QUIET_DEFAULT
+      end
+
+      # How long the pairing has been quiet, in seconds, when that is past
+      # peer.quiet_minutes (dormant); nil when it isn't, the setting is 0, or
+      # no exchange has a time.
+      def dormant_for(ctx)
+        quiet = quiet_minutes
+        last = last_exchange_at(ctx)
+        return nil if quiet.zero? || last.nil?
+
+        idle = @clock.call - last
+        idle > quiet * 60 ? idle : nil
+      end
+
+      # A model's send to a dormant pairing (#dormant_for): the peer's own
+      # session may have gone cold too, so the user decides. In a turn they
+      # started from the web or a TUI (ctx.turn_interactive?) it asks, Send
+      # or Don't send; in any other turn (a schedule's, a delegate's, a wake
+      # turn, chi send's) nobody is there to answer, so it is refused at once.
+      # A "Don't send" holds for the rest of the turn.
+      # @raise [SendError]
+      def quiet_check!(ctx)
+        idle = dormant_for(ctx) or return
+        peer = self.class
+        quiet = "#{peer::NAME} and chi have exchanged nothing for #{duration(idle)}: its session may be cold"
+        refused = "Don't send to #{peer::NAME} again in this turn: tell your user what you would send, and they " \
+                  "send it (#{peer::COMMAND} validate or #{peer::COMMAND} context) if they want to."
+        raise SendError, "your user chose not to send to #{peer::NAME} now (#{quiet}). #{refused}" if @lock.synchronize { @declined }
+        raise SendError, "#{quiet}, and only your user decides whether to send now (#{QUIET_KEY}). #{refused}" unless ctx.turn_interactive?
+
+        answer = ctx.ask_user(question: "#{peer::NAME} last heard from chi #{duration(idle)} ago: its session may be cold. Send?",
+                              header: peer::NAME, options: [SEND, DONT_SEND], effects: { SEND => :spend })
+        return if answer && (Array(answer[:selected]).first == SEND || Array(answer[:selected_indices]).first&.zero?)
+
+        @lock.synchronize { @declined = true }
+        raise SendError, "your user chose not to send to #{peer::NAME} now (#{quiet}). #{refused}"
+      end
+
+      # The newest time chi and the peer exchanged anything: the pairing,
+      # chi's sends to it (PeerExchanges, last-send.json) and its messages,
+      # in this session and the one it continues (a continue copies the
+      # pairing with its paired_at, and the new link's logs start empty).
+      # @return [Time, nil]
+      def last_exchange_at(ctx)
+        name = self.class::PEER
+        stamps = [ctx.peers.link(name)&.paired_at, last_send(ctx)&.dig("at")]
+        [ctx.session_id, ctx.continues].compact.each do |id|
+          stamps.concat(PeerExchanges.read(id, state_dir: ctx.session_state_dir)
+                                     .filter_map { |entry| entry["at"] if entry["t"] == "sent" && entry["peer"].to_s == name })
+          stamps << newest_message(id, name, ctx.session_state_dir)&.at
+        end
+        stamps.filter_map { |stamp| time_of(stamp) }.max
+      end
+
+      def newest_message(id, name, state_dir)
+        PeerMailbox.serials(id, name, state_dir: state_dir).reverse_each do |serial|
+          found = PeerMailbox.message(id, name, serial, state_dir: state_dir)
+          return found if found
+        end
+        nil
+      rescue PeerMailbox::Invalid, SessionPaths::InvalidId
+        nil
+      end
+
+      def time_of(stamp)
+        stamp.is_a?(String) ? Time.iso8601(stamp) : nil
+      rescue ArgumentError
+        nil
+      end
+
+      # +seconds+ in a few words: "45 min", "2 h", "3 d".
+      def duration(seconds)
+        minutes = (seconds / 60).floor
+        if minutes < 60 then "#{minutes} min"
+        elsif minutes < 1440 then "#{minutes / 60} h"
+        else "#{minutes / 1440} d"
+        end
+      end
+
       # A pairing with no address: the peer can answer, chi can't send.
       def answers_only_line
         peer = self.class
@@ -411,6 +520,9 @@ module Samagotchi
                 end
         paired = !link.nil?
         lines << "last send: #{last_send_line(ctx)}" if id && last_send(ctx)
+        if link && !address.empty? && (idle = dormant_for(ctx))
+          lines << "quiet #{duration(idle)}: a send from the model asks first"
+        end
         if link
           last = ctx.peers.last_message(peer::PEER)
           lines << "last message from #{peer::NAME} (its text in the conversation): #{message_line(last)}"

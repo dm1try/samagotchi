@@ -18,7 +18,8 @@ module HostTurnStateCalls
   ALLOWED = {
     "lib/samagotchi/bridge.rb" => %i[running? controller cancel! enqueued_id? reserve_enqueued_id forget_enqueued_id
                                      drop_enqueued_id],
-    "lib/samagotchi/continue_offer.rb" => %i[record_activity],
+    # last_context: a reader (the offer turn's origin, #continue_client).
+    "lib/samagotchi/continue_offer.rb" => %i[record_activity last_context],
     "lib/samagotchi/idle_recap.rb" => %i[running? activity_seq last_activity_at],
     "lib/samagotchi/idle_reminders.rb" => %i[running? last_activity_at],
     "lib/samagotchi/worker.rb" => %i[running? claim_enqueued_id finish_enqueued_id],

@@ -362,6 +362,19 @@ RSpec.describe "PeerReceipts (the read side)" do
     expect(Samagotchi::PeerReceipts.read(id, state_dir: state_dir).peer("claude").box).to eq("a1b2c3")
   end
 
+  it "keeps the peer wake count beside the peers: written when it changes, 0 for an older file or a bad value" do
+    receipts = Samagotchi::PeerReceipts.new(session_id: id, state_dir: state_dir)
+    expect(receipts.peer_wakes).to eq(0)
+    receipts.peer_wakes = 2
+    file = Samagotchi::PeerReceipts.path(id, state_dir: state_dir)
+    expect(JSON.parse(File.read(file))).to eq("peers" => {}, "peer_wakes" => 2)
+    expect(Samagotchi::PeerReceipts.new(session_id: id, state_dir: state_dir).peer_wakes).to eq(2)
+    receipts.peer_wakes = 0
+    expect(JSON.parse(File.read(file))).to eq("peers" => {})
+    File.write(file, JSON.generate("peers" => {}, "peer_wakes" => "3"))
+    expect(Samagotchi::PeerReceipts.read(id, state_dir: state_dir).peer_wakes).to eq(0)
+  end
+
   it "reads a broken file as nothing" do
     dir = File.join(state_dir, id)
     FileUtils.mkdir_p(dir)

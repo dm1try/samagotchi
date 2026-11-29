@@ -29,6 +29,14 @@ RSpec.describe Samagotchi::LLM::OpenAIChat do
     server.enqueue("/v1/chat/completions", sse: FakeProviderServer.fixture(fixture))
   end
 
+  it "says a Claude model's chat requests to a remote host carry breakpoints, and nothing else's" do
+    remote = described_class.new(base_url: server.base_url, host_name: "router", env: env, remote: true)
+    side = described_class.new(base_url: server.base_url, host_name: "router", env: env, remote: true, purpose: "recap")
+    expect([remote.cache_breakpoints?("anthropic/claude-sonnet-4"), remote.cache_breakpoints?("deepseek/v4"),
+            adapter.cache_breakpoints?("claude-local"), side.cache_breakpoints?("anthropic/claude-sonnet-4")])
+      .to eq([true, false, false, false])
+  end
+
   describe "timeouts" do
     it "caps the connect timeout by open_timeout: when given (a reachability probe's)" do
       probe = described_class.new(base_url: server.base_url, host_name: "box", open_timeout: 1, timeout: 2)

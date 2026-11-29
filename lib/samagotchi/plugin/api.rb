@@ -63,6 +63,7 @@ module Samagotchi
         "ctx.card(between_turns:)" => "0.183.0",
         "chi.peer" => "0.188.0",
         "ctx.peers" => "0.188.0"
+        # Unreleased (peer quiet pairings): "ctx.turn_interactive?".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

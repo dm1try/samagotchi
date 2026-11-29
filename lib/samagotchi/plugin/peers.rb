@@ -28,12 +28,20 @@ module Samagotchi
       # @return [PeerMailbox::PeerLink, nil] nil when this session continues none, or it wasn't paired
       def left_behind(name) = read_link(@continues.call, name)
 
-      # +name+'s message +serial+ (its text, summary, wake, re, at).
+      # +name+'s message +serial+ (its text, summary, wake, re, at). +box+
+      # names the mailbox: this session's box for +name+ (the note's), or the
+      # first 8 of the session this one continues (a continue's note points
+      # there for a message it cut: PeerContinue::CUT), so only the link one
+      # hop back in this session's own chain; anything else reads nothing.
       # @return [PeerMailbox::PeerMessage, nil] nil when it isn't there (trimmed) or isn't good
       def message(name, serial, box: nil)
         id = @host.session_id.call or return nil
-        expected = @host.session_id.call && PeerReceipts.read(id, state_dir: state_dir).peer(name.to_s).box
-        return nil if box && expected != box
+        previous = @continues.call
+        if box && previous && box == previous.to_s[0, 8]
+          id = previous
+        elsif box && PeerReceipts.read(id, state_dir: state_dir).peer(name.to_s).box != box
+          return nil
+        end
 
         PeerMailbox.message(id, name.to_s, serial, state_dir: state_dir)
       rescue PeerMailbox::Invalid, SessionPaths::InvalidId
