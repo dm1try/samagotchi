@@ -170,6 +170,25 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
                                                    { label: "Pair", command: "/claude pair #{a.session[0, 8]}", row: 0 }])
     end
 
+    it "leads with the folder when the window's title is only the app's name (a Claude with no session title yet)" do
+      kitty_window(Process.pid, "✳ Claude Code")
+      claude(1)
+      claude(2, pid: Process.ppid)
+      run("/claude pair")
+
+      expect(cards.last[:rows].first).to eq(title: tilde(tmpdir), sub: "started 2 min ago")
+    end
+
+    it "gives the one Claude here Pair alone, solid, in /claude's card (scene 1: one action)" do
+      kitty_window(Process.pid, "✳ Daily review")
+      a = claude(1)
+      run("/claude")
+
+      expect(cards.last[:rows]).to eq([{ title: "Daily review", sub: "#{tilde(tmpdir)} · started 2 min ago" }])
+      expect(cards.last[:actions]).to eq([{ label: "Pair", command: "/claude pair #{a.session[0, 8]}", row: 0, primary: true },
+                                          { label: "Install skill", command: "/claude install-skill" }])
+    end
+
     it "shows a row's window only when the user typed or tapped it, never from a tool or chi send" do
       kitty_window(Process.pid, "✳ Daily review")
       a = claude(1)

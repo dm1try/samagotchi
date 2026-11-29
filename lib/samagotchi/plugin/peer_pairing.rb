@@ -156,14 +156,17 @@ module Samagotchi
         nil
       end
 
+      # A row for +entry+, its buttons added to +actions+: Show (when kitty
+      # shows its window) and Pair; +primary+ (the one here: scene 1, "the
+      # session with one action") Pair alone, solid.
       def entry_row(ctx, entry, actions, index, primary:)
         peer = self.class
         pane = pane_of(ctx, entry)
         id8 = entry.session[0, 8]
-        actions << { label: "Show", command: "#{peer::COMMAND} show #{id8}", row: index } if pane
+        actions << { label: "Show", command: "#{peer::COMMAND} show #{id8}", row: index } if pane && !primary
         actions << { label: "Pair", command: "#{peer::COMMAND} pair #{id8}", row: index, **(primary ? { primary: true } : {}) }
         started = "started #{started_ago(entry.at)}"
-        title = pane&.title.to_s.strip
+        title = pane_title(pane)
         title.empty? ? { title: tilde(entry.cwd), sub: started } : { title: title, sub: "#{tilde(entry.cwd)} · #{started}" }
       end
 
@@ -173,9 +176,16 @@ module Samagotchi
         nil
       end
 
+      # The window's title when it says more than the app's name (a Claude
+      # with no session title yet is "Claude Code"), else "".
+      def pane_title(pane)
+        title = pane&.title.to_s.strip
+        title == self.class::APP ? "" : title
+      end
+
       # " (Daily review)": the peer's window title, when kitty shows it.
       def titled(ctx, entry)
-        title = pane_of(ctx, entry)&.title.to_s.strip
+        title = pane_title(pane_of(ctx, entry))
         title.empty? ? "" : " (#{title})"
       end
 
