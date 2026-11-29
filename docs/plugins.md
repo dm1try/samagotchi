@@ -1711,6 +1711,7 @@ ctx.peers.claimed?("claude")     # another pairing holds the wait right now (a p
 ctx.panes.find(pid: 1234)        # the kitty window a pid runs in (title, cwd), or nil
 ctx.panes.show(pane)             # brings it to the front: only when ctx.user_typed? (else raises)
 ctx.panes.open(command: argv, cwd: dir, title: "…") # a background kitty tab: a PaneRef; only when ctx.user_typed?
+ctx.panes.open(command: argv, cwd: dir, title: "…", in: :pane) { |placed| … } # next to this session's chi terminal, else a tab
 ctx.panes.alive?(ref)            # its window is still there
 ctx.panes.paste(ref, text, enter: true) # one bracketed paste, then Enter: only when ctx.user_typed? (false: gone)
 ctx.peers.stop_waiting("claude", mark) # ends the wait #wait returned, only while it is that one
@@ -1729,7 +1730,15 @@ and the session's wait (`wait`, `claim`). `ctx.panes`
 `ctx.user_typed?` (else `Plugin::Panes::NotTyped`), which is also what gates a
 write to another agent's settings. `open` raises
 `Samagotchi::Panes::Unavailable` when no kitty answers ("kitty isn't running or
-`kitty.listen_on` isn't set"), its one refusal. Keep a `PaneRef` in your own
+`kitty.listen_on` isn't set"), its one refusal. With `in: :pane` (the next chi:
+on 0.194.0 the keyword is an `ArgumentError`, and so is any value but the
+symbols `:pane` and `:tab`, a string too) it opens a window next to this
+session's attached chi terminal in kitty, in that terminal's tab, and a
+background tab when there is none (a start from chi web with no TUI attached,
+a TUI outside kitty), that tab is in kitty's stack layout, or kitty refuses
+the launch there; the block, when given, gets a `Plugin::Panes::Placed`:
+`kind` `:pane` or `:tab`, and `why` a tab when a pane was asked for, in words
+for your reply. The return is the same `PaneRef` either way. Keep a `PaneRef` in your own
 session state (`ctx.session_dir`), never in the mailbox; `ctx.panes` takes a ref
 only on a socket `kitty.listen_on` names, and a caller checks what runs in the
 window before it pastes. The seam is an accident guard: no tool call, `chi send`,

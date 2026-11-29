@@ -33,6 +33,14 @@ and commands may change between minor versions. How releases are made:
   with `knowledge_search open:`, a deleted session gone at the next search) and attached context; plugins get
   `ctx.sessions.list` / `present_ids` and `ctx.context.snapshots` ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
 
+### Changed
+
+- `/claude start` and `/codex start` open the peer in a kitty pane next to this session's chi terminal (in its tab,
+  from chi web or the phone too), and fall back to a background tab when the session has no chi terminal in kitty;
+  `bundles: claude-peer: open_in: tab` (or codex-peer's) keeps the tab. The pane comes with chi itself, so an older
+  installed claude-peer or codex-peer opens panes too after the upgrade; `open_in: tab` works there, though that bundle
+  warns that it doesn't take the key until `chi update` (claude-peer, codex-peer).
+
 ## [0.194.0] - 2026-11-29
 
 ### Added

@@ -182,7 +182,7 @@ or `chi web` restart.
 | `broadcast.*` | Next `chi broadcast` | Each broadcast invocation reads its targeting and triage settings. |
 | `update.gem`, `update.bundles`, `update.desktop` | Next `chi update` | The command reads which components to update when it runs. |
 | `update.notify`, `update.check_hours`, `update.min_age_hours`, `update.auto`, `update.restart` | `chi web` start | The update checker starts with chi web; restart it to apply changes. |
-| `kitty.listen_on`, `kitty.binary` | Next pane lookup; `chi desktop upgrade` or desktop update for the helper | Read live by the worker each time it looks for a pane (`/claude pair`'s list, `/claude show`, `/claude start`'s tab: [Panes](internals/panes.md)); copied by `chi desktop upgrade` into the desktop helper's launch file. |
+| `kitty.listen_on`, `kitty.binary` | Next pane lookup; `chi desktop upgrade` or desktop update for the helper | Read live by the worker each time it looks for a pane (`/claude pair`'s list, `/claude show`, `/claude start`'s window: [Panes](internals/panes.md)); copied by `chi desktop upgrade` into the desktop helper's launch file. |
 | `kitty.agents`, `tmux.*` | `chi desktop upgrade` or desktop update | These settings are copied into the desktop helper's launch file. |
 | `model.profile`, `reasoning_history` | Not from config.yml | These are CLI/environment settings; `models:` and `hosts:` provide their model- and host-specific forms. |
 
@@ -1454,9 +1454,20 @@ The desktop helper (`chi desktop`) can also paste into agent CLIs (claude,
 codex, …) running in [kitty](https://sw.kovidgoyal.net/kitty/) windows or
 tmux panes. It lists kitty's only with `kitty.listen_on` set: copy the value of `listen_on` from
 your `kitty.conf` as it is (kitty must also have `allow_remote_control` on).
-The same two settings let a session's worker find a Claude's window (claude-peer's Show) and open a background tab
+The same two settings let a session's worker find a Claude's window (claude-peer's Show) and open one
 (`/claude start`, `/codex start`; the command it runs is the bundle setting `bundles: claude-peer: start_command:`, a
-shell line, default `claude`): see [peers.md](peers.md#pairing).
+shell line, default `claude`): see [peers.md](peers.md#pairing). Where it opens is the bundle setting `open_in`:
+
+```yaml
+bundles:
+  claude-peer:
+    open_in: pane   # the default: a pane next to this session's chi terminal in kitty, else a background tab
+  codex-peer:
+    open_in: tab    # always a background tab
+```
+
+A chi terminal in kitty marks its own window for this (the kitty user var `chi_session`, set while it is attached;
+nothing to configure). Inside tmux it can't, so a start there opens a tab.
 
 ```yaml
 kitty:
