@@ -19,7 +19,8 @@
 # "when_last" by the last one (a queued turn's prompt).
 # /v1/models lists "fake-script" (or serves <dir>/models.json when there is one, e.g. with
 # "architecture": {"input_modalities": ["text"]} for a text-only model);
-# no upstream needed.
+# no upstream needed. With <dir>/served (a model id), a chat request for any other model answers Splash's 404
+# {"error":{"code":"model_not_found",…}} (a host that serves one model: the `served` model value's smoke).
 # 503_then_script: one 503 with Retry-After: 3 (a provider retry the UIs show), then flips to script.
 # json_503_then_script: a 200 whose whole body is a plain JSON 503 error (OpenRouter's "503 inside a 200", no SSE
 # framing), then flips to script. json_400: a 200 whose body is a plain JSON 400 error, every time.
@@ -62,6 +63,13 @@ class H(http.server.BaseHTTPRequestHandler):
         if m == "script" and self.path.split("?")[0] == "/props":
             return self._send(404, json.dumps({"error": {"message": "no /props (fake, script mode)"}}))
         if m == "script":
+            served = os.path.join(DIR, "served")
+            if os.path.exists(served) and self.path.endswith("/chat/completions"):
+                want = open(served).read().strip()
+                try: asked = json.loads(body or b"{}").get("model")
+                except ValueError: asked = None
+                if asked != want:
+                    return self._send(404, json.dumps({"error": {"message": "model %s not found" % asked, "type": "invalid_request_error", "code": "model_not_found"}}))
             return self._script(body)
         if m == "forward" or self.path.endswith("/models") or self.path.split("?")[0] == "/props":
             return self._forward(body)
