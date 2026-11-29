@@ -53,7 +53,7 @@ module Samagotchi
       end
 
       # @raise [ArgumentError] not an Array of {title:, sub:} Hashes, more
-      #   than MAX_ROWS, a row without a title
+      #   than MAX_ROWS, a row with neither
       def build_rows(rows)
         raise ArgumentError, "a card's rows are an Array" unless rows.is_a?(Array)
         raise ArgumentError, "a card has at most #{MAX_ROWS} rows" if rows.size > MAX_ROWS
@@ -63,9 +63,10 @@ module Samagotchi
 
           row = row.transform_keys(&:to_sym)
           title = one_line(row[:title], ROW_TITLE_CHARS)
-          raise ArgumentError, "a row needs a title" if title.empty?
+          sub = one_line(row[:sub], ROW_SUB_CHARS)
+          raise ArgumentError, "a row needs a title or a sub line" if title.empty? && sub.empty?
 
-          { title: title, sub: one_line(row[:sub], ROW_SUB_CHARS) }
+          { title: title, sub: sub }
         end
       end
 

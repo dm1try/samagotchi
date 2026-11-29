@@ -69,8 +69,10 @@ class Plugin < Samagotchi::Plugin::Peer
   CHECKED_ON = "Claude Code 2.1.296"
   STATUS_CARD = "claude"
   SKILL_CARD = "claude-skill"
-  USAGE = "usage: /claude — whether a Claude Code session is paired; /claude validate <text> | context <text> — send " \
-          "the text to it; /claude last — send the last answer as context; /claude install-skill — install Claude's " \
+  USAGE = "usage: /claude — whether a Claude Code session is paired (else the ones here); /claude pair — pair the one " \
+          "here, or wait for one and list them; /claude pair <id8> — pair that one; /claude show <id8> — bring its kitty " \
+          "window to the front; /claude unpair — end the pairing or the wait; /claude validate <text> | context <text> — " \
+          "send the text to it; /claude last — send the last answer as context; /claude install-skill — install Claude's " \
           "chi-peer skill, which pairs"
   # The shipped bundle keeps scripts/ beside plugin.rb; an installed one
   # has plugin/plugin.rb and scripts/ beside plugin/.
@@ -94,6 +96,10 @@ class Plugin < Samagotchi::Plugin::Peer
             description: "The part itself and what to check or ask, as Claude should read it; name the files, " \
                          "functions or diff range to look at. A long text goes to a file Claude reads" }
   }.freeze
+
+  # Claude lists itself here (its start hook, chi peer announce): /claude
+  # pair finds the sessions open in this project.
+  def announces? = true
 
   # The one JSON line Claude Code's inbox socket takes.
   def line(content) = "#{JSON.generate(type: "user", message: { role: "user", content: content })}\n"

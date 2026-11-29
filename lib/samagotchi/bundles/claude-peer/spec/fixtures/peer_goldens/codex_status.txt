@@ -4,7 +4,7 @@ nil
 {
   "source": "codex-peer",
   "title": "codex-peer: not paired",
-  "body": "**not paired.** In Codex, install the chi-peer skill (Install skill below), then tell Codex \"pair with chi \".\n\nSent with `codex queue`: checked on Codex 0.162.1.",
+  "body": "**not paired.** In Codex, install the chi-peer skill (Install skill below), then tell Codex \"pair with chi\" (/codex pair waits for it).\n\nSent with `codex queue`: checked on Codex 0.162.1.",
   "actions": [
     {
       "label": "Refresh",
@@ -24,7 +24,7 @@ nil
 {
   "source": "codex-peer",
   "title": "codex-peer: not paired",
-  "body": "**not paired.** In Codex, install the chi-peer skill (Install skill below), then tell Codex \"pair with chi <SHORT>\".\n\nSent with `codex queue`: checked on Codex 0.162.1.",
+  "body": "**not paired.** In Codex, install the chi-peer skill (Install skill below), then tell Codex \"pair with chi\" (/codex pair waits for it; Codex needs the id, <SHORT>, only when several chi sessions run in its project).\n\nSent with `codex queue`: checked on Codex 0.162.1.",
   "actions": [
     {
       "label": "Refresh",

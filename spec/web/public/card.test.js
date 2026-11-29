@@ -274,3 +274,8 @@ test("cardTemplate: rows, each its title and sub line with its own buttons (row:
 test("isNoticeCard: a card with rows is never a notice", () => {
   assert.equal(isNoticeCard({ title: "Claude", body: "x", rows: [{ title: "a" }], actions: [] }), false);
 });
+
+test("cardTemplate: a row with only a sub line draws no title", () => {
+  const html = cardInnerHtml({ title: "T", rows: [{ title: "", sub: "waiting 10 min" }], actions: [{ label: "Cancel", command: "/c", row: 0 }] });
+  assert.ok(html.includes('<div class="card-row"><div class="card-row-txt"><div class="card-row-sub">waiting 10 min</div></div>'));
+});

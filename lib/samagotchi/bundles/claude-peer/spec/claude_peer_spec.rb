@@ -195,7 +195,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
         expect(send_part(kind: "validate", title: "t", text: "x")).to start_with("Error: Claude isn't paired: pair from Claude")
 
         bundle.command("/claude")
-        expect(cards.last[:title]).to eq("claude-peer: not paired")
+        expect(cards.last[:title]).to eq("Claude")
       end
     end
   end
@@ -234,13 +234,13 @@ RSpec.describe "The claude-peer plugin", :bundle do
     end
 
     describe "alone: the status card" do
-      it "says how to pair when no Claude is paired; no text of its own" do
+      it "says none is open here when no Claude is paired, with Wait for one; no text of its own (mock-up scene 3)" do
         expect(run).to be_nil
 
         card = cards.last
-        expect(card).to include(id: "claude", title: "claude-peer: not paired")
-        expect(card[:body]).to include("**not paired.**", "\"pair with chi #{short}\"", "checked on Claude Code 2.1.296")
-        expect(card[:actions]).to eq([{ label: "Refresh", command: "/claude" },
+        expect(card).to include(id: "claude", title: "Claude", body: "",
+                                rows: [{ title: "No Claude Code session is open in this project", sub: "Start one yourself and it pairs." }])
+        expect(card[:actions]).to eq([{ label: "Wait for one", command: "/claude pair", primary: true },
                                       { label: "Install skill", command: "/claude install-skill" }])
       end
 
@@ -391,7 +391,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
       end
 
       it "flags an installed skill that differs from this bundle's in the status card; not a missing or same one" do
-        flag = "skill: **differs from this bundle's**: /claude install-skill (Replace), then pair again"
+        flag = "skill: **differs from this bundle's**: /claude install-skill (Replace)"
         run
         expect(cards.last[:body]).not_to include("skill:")
 

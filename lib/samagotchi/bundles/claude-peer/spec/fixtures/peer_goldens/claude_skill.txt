@@ -20,7 +20,7 @@ nil
 {
   "source": "claude-peer",
   "title": "Claude's chi-peer skill",
-  "body": "Installed `<TMP>/home/.claude/skills/chi-peer/SKILL.md`. In Claude Code, say \"pair with chi <SHORT>\".",
+  "body": "Installed `<TMP>/home/.claude/skills/chi-peer/SKILL.md`. In Claude Code, say \"pair with chi\" (or type /claude pair here first).",
   "actions": [],
   "level": "info",
   "id": "claude-skill"

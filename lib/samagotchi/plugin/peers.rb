@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
+require_relative "../memory_paths"
 require_relative "../peer_mailbox"
+require_relative "../peer_presence"
 require_relative "../peer_receipts"
 require_relative "../session"
 
@@ -8,9 +10,12 @@ module Samagotchi
   module Plugin
     # ctx.peers (docs/plugins.md, Peers): what a peer bundle reads of its
     # peer's side of the session (PeerMailbox): the pairing (where its
-    # sends go) and the peer's messages. Read only: a peer pairs and says
-    # through `chi peer` (its pair script, its skill); the worker takes the
-    # messages (WorkerInbound#absorb_mail). Plugin::Peer is its caller.
+    # sends go) and the peer's messages; and pairing from chi's side: the
+    # peer sessions here (PeerPresence, chi peer announce), this session's
+    # wait for one, and #pair / #unpair over SessionAccess::Local (the one
+    # writer, with its worker-age and continue rules). A peer says through
+    # `chi peer` (its skill); the worker takes the messages
+    # (WorkerInbound#absorb_mail). Plugin::Peer is its caller.
     class Peers
       # @param host [Host] session_id and state_dir
       # @param continues [#call] the id of the session this one continues, or nil
@@ -61,9 +66,61 @@ module Samagotchi
         nil
       end
 
+      # Pairs +name+ with this session (SessionAccess::Local#peer_pair: its
+      # refusals; a pairing that paired ends this session's wait).
+      # @return [PeerPaired]
+      def pair(name, address:, from:, peer_session: nil)
+        access.peer_pair(session_id!, name.to_s, address: address, from: from, peer_session: peer_session)
+      end
+
+      # Ends the pairing and this session's wait (SessionAccess::Local#peer_unpair).
+      # @return [PeerUnpaired]
+      def unpair(name) = access.peer_unpair(session_id!, name.to_s)
+
+      # The live +name+ sessions of this session's project (its cwd's
+      # MemoryPaths.project_key), oldest first; none without a project.
+      # @return [Array<PeerPresence::PeerHere>]
+      def here(name)
+        key = project or return []
+        PeerPresence.here(name.to_s, project: key, state_dir: state_dir)
+      end
+
+      # This session starts waiting for +name+ (10 minutes; again: anew).
+      # @return [PeerPresence::PeerWaiting]
+      def wait(name) = PeerPresence.wait!(name.to_s, session: session_id!, project: project, state_dir: state_dir)
+
+      # This session's wait for +name+, stale too (PeerWaiting#stale?), or nil.
+      def waiting(name)
+        id = @host.session_id.call or return nil
+        PeerPresence.waiting(name.to_s, id, state_dir: state_dir)
+      end
+
+      # Takes this session's fresh wait for +name+ before a pairing against
+      # it (PeerPresence.claim); nil when none is there to take.
+      def claim(name)
+        id = @host.session_id.call or return nil
+        PeerPresence.claim(name.to_s, id, state_dir: state_dir)
+      end
+
+      # A claim whose pairing didn't pair, given back.
+      def release(claim) = PeerPresence.release(claim)
+
       private
 
       def state_dir = @host.state_dir&.call || Session.default_state_dir
+
+      def access
+        require_relative "../session_access/local"
+        SessionAccess::Local.new(state_dir: state_dir)
+      end
+
+      def session_id! = @host.session_id.call || raise(ArgumentError, "this session has no id yet")
+
+      def project
+        MemoryPaths.project_key(@host.cwd&.call || Dir.pwd)
+      rescue StandardError # degrade-ok: a folder whose project can't be told (a ProjectIdConflict) lists no peer
+        nil
+      end
 
       def read_link(id, name)
         return nil unless id

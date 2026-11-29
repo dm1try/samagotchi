@@ -14,6 +14,7 @@ require_relative "../session_paths"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
 require_relative "../peer_note"
+require_relative "peer_pairing"
 
 module Samagotchi
   module Plugin
@@ -71,6 +72,8 @@ module Samagotchi
     # below that raise NotImplementedError. Its constants are read as
     # self.class::X: a bare name here would find only this class's.
     class Peer
+      include PeerPairing
+
       KINDS = %w[validate context question].freeze
       # A part up to this long goes inline: the peer reads it with no file
       # access.
@@ -152,8 +155,9 @@ module Samagotchi
         rescue SendError => e
           "Error: #{e.message}"
         end
-        chi.command peer::COMMAND, "the paired #{peer::APP} session: status; validate|context <text>, last: send to " \
-                                   "it; install-skill: install #{peer::NAME}'s chi-peer skill", anytime: true do |args, ctx|
+        chi.command peer::COMMAND, "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
+                                   "wait for one; validate|context <text>, last: send to it; install-skill: install " \
+                                   "#{peer::NAME}'s chi-peer skill", anytime: true do |args, ctx|
           run_command(args.to_s.strip, ctx)
         end
         chi.tool peer::READ_TOOL, read_description, params: READ_PARAMS, label: "read #{peer::NAME}'s message",
@@ -278,7 +282,7 @@ module Samagotchi
       def setup_paragraph(_ctx) = raise(NotImplementedError, "#{self.class} must define #setup_paragraph")
 
       # The installed card's next step, after the skill's path.
-      def installed_line(short) = "In #{self.class::APP}, say \"pair with chi #{short}\"."
+      def installed_line(_short) = "In #{self.class::APP}, say \"pair with chi\" (or type #{self.class::COMMAND} pair here first)."
 
       # More placeholders the installed skill fills in: {placeholder => text}.
       def skill_substitutions(_ctx) = {}
@@ -296,9 +300,13 @@ module Samagotchi
         when "validate", "context" then rest.strip.empty? ? self.class::USAGE : send_text(ctx, verb, rest)
         when "last" then rest.empty? ? send_last(ctx) : self.class::USAGE
         when "install-skill" then install_skill(ctx, yes: rest == "--yes")
-        else self.class::USAGE
+        when "pair", "show", "unpair" then pairing_verb(verb, rest.strip, ctx)
+        else extra_command(verb, rest.strip, ctx) || self.class::USAGE
         end
       end
+
+      # A subclass's own verb (claude-peer's install-hook); nil: not one.
+      def extra_command(_verb, _rest, _ctx) = nil
 
       def send_text(ctx, kind, text)
         "#{deliver(ctx, kind: kind, title: text_title(text), text: text, by: "user", salt: command_salt)}; #{self.class::NAME}'s answer comes as a " \
@@ -500,11 +508,15 @@ module Samagotchi
           "again from #{peer::NAME} with an address chi can reach"
       end
 
-      # The status card; nil, so the command adds no text.
+      # The status card; nil, so the command adds no text. Unpaired, a
+      # bundle whose peer lists itself shows the sessions here, that none
+      # is, or the wait (PeerPairing#unpaired_card).
       def status(ctx)
         peer = self.class
         id = ctx.session_id
         link = id && ctx.peers.link(peer::PEER)
+        return nil if id && !link && !paired_the_old_way?(ctx) && unpaired_card(ctx)
+
         address = link&.address.to_s.strip
         lines = if link && !address.empty?
                   paired_lines(address)
@@ -515,8 +527,9 @@ module Samagotchi
                   ["**paired the old way: pair again** (install the skill first: Install skill below, then tell " \
                    "#{peer::NAME} \"pair with chi #{id[0, 8]}\")."]
                 else
+                  id_words = id ? "; #{peer::NAME} needs the id, #{id[0, 8]}, only when several chi sessions run in its project" : ""
                   ["**not paired.** In #{peer::APP}, install the chi-peer skill (Install skill below), then tell " \
-                   "#{peer::NAME} \"pair with chi #{id.to_s[0, 8]}\"."]
+                   "#{peer::NAME} \"pair with chi\" (#{peer::COMMAND} pair waits for it#{id_words})."]
                 end
         paired = !link.nil?
         lines << "last send: #{last_send_line(ctx)}" if id && last_send(ctx)

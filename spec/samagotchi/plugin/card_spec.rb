@@ -64,7 +64,8 @@ RSpec.describe Samagotchi::Plugin::Card do
     actions = rows.each_index.flat_map { |i| [{ command: "/s #{i}", row: i }, { command: "/p #{i}", row: i }] }
     expect(build(rows: rows, actions: actions + Array.new(6) { { command: "/x" } })[:actions].size).to eq(22)
     expect { build(rows: rows + [{ title: "r8" }]) }.to raise_error(ArgumentError, /at most 8 rows/)
-    expect { build(rows: [{ title: " " }]) }.to raise_error(ArgumentError, /a row needs a title/)
+    expect { build(rows: [{ title: " " }]) }.to raise_error(ArgumentError, /a row needs a title or a sub line/)
+    expect(build(rows: [{ sub: "waiting 10 min" }])[:rows]).to eq([{ title: "", sub: "waiting 10 min" }])
     expect { build(rows: ["x"]) }.to raise_error(ArgumentError, /a card row is a Hash/)
     expect { build(rows: [{ title: "a" }], actions: [{ command: "/x", row: 1 }]) }.to raise_error(ArgumentError, /row 1 isn't one/)
     expect { build(actions: [{ command: "/x", row: 0 }]) }.to raise_error(ArgumentError, /row 0 isn't one/)

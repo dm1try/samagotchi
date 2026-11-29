@@ -10,7 +10,7 @@ files:
     description: "Send a part of the work to the paired Codex CLI session (codex_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Codex's answer comes as a message with its text"
 plugin:
   file: plugin.rb
-  sha256: sha256:2a1998dac902d5eb5987ef0d90121688a08acc74d640292fe0893ac95e69ca37
+  sha256: sha256:2b0a0a0864e3aeae859ee0b893f6891cb03e0ec7c1ce19a06ef2b48b97f1aeb6
 scripts:
   pair: sha256:0f6b91e0fc3cd0f3730bd4fa49c8694666158b7d1a720f796510361c63e7a009
   chi-peer-SKILL.md: sha256:59c0f60f5d7fb0f5129544db86e631065bb4de2c0cead3388d11a04fb1955938

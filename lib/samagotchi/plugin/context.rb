@@ -32,6 +32,7 @@ module Samagotchi
     autoload :Sessions, File.expand_path("sessions", __dir__)
     autoload :AttachedContext, File.expand_path("attached_context", __dir__)
     autoload :Peers, File.expand_path("peers", __dir__)
+    autoload :Panes, File.expand_path("panes", __dir__)
     # ctx.http's file needs only json and uri (net/http loads with the first
     # real request); autoloaded so a bundle can name HttpError at load time.
     autoload :Http, File.expand_path("http", __dir__)
@@ -599,6 +600,12 @@ module Samagotchi
       def context
         @context ||= AttachedContext.new(@host, bundle: @bundle)
       end
+
+      # The panes where agents' own UIs run (Samagotchi::Panes: kitty
+      # windows), read now from the config. #show moves the user's screen,
+      # so it runs only in a command they typed (#user_typed?).
+      # @return [Panes]
+      def panes = Panes.new
 
       # This session's peers: a pairing and a peer's messages (Peers).
       # @return [Peers]
