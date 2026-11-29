@@ -541,8 +541,9 @@ module Samagotchi
         result = @manager.restart_session(id, state_dir: @state_dir, client_id: ClientId::WEB_RESTART,
                                               start_stopped: start_stopped)
         @hub&.touch(id)
-        json_response(200, { status: "restarted", session_id: id, from_version: result.from_version,
-                             version: result.version, **({ was_stopped: true } if result.was_stopped) })
+        body = { status: "restarted", session_id: id, from_version: result.from_version, version: result.version }
+        body[:was_stopped] = true if result.was_stopped
+        json_response(200, body)
       rescue SessionManager::RestartRefused => e
         error = %i[not_running unsupported failed].include?(e.reason) ? e.reason.to_s : "held"
         # detail: for the person at the page (its next step); message: the words alone.
