@@ -12,8 +12,8 @@ plugin:
   file: plugin.rb
   sha256: sha256:c656ff80192292bf9db1321dfd7aa8711687ea4e6c8a83c9251357f86a6076bb
 scripts:
-  pair: sha256:4a85fa6c1109a008db1fa46d1865a2bc80097038145f06ceab674c79af8ef17c
-  chi-peer-SKILL.md: sha256:2d35384d4b779a44ca859c5ada4eaa8abe569add6d9d89330d9fe4a72a66df81
+  pair: sha256:17d804d2f27e5034b26fe83e675a41720b95fddb7209fc7828253f40445f55f8
+  chi-peer-SKILL.md: sha256:0a793a97673c2831a3f974771bd20b16f4b28f1b9c3da710de7a17dcaae23be4
 # config.yml bundles: <name>: start_command: the shell line /<peer> start runs in its kitty tab (another key warns)
 settings: [start_command]
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and

@@ -6,8 +6,9 @@
 #
 # With no id (`chi peer pair codex --here`): the chi session that waits for
 # a Codex in this folder's project (/codex pair), else its one live
-# session; else chi lists them and exits 1. A session codex-peer's start
-# hook paired with this thread already wins: it says paired.
+# session; else chi lists them and exits 1. With no session waiting, a
+# live one codex-peer's start hook paired with this thread wins: it says
+# paired.
 #
 # It pairs (`chi peer pair codex <id> --address <thread> --peer-session
 # <thread>`): the address and the peer session are this session's thread id (chi's codex_send tool runs

@@ -28,7 +28,8 @@ module Samagotchi
               --address: where chi's sends go (none: it only answers); --from: who paired;
               --peer-session: the peer's own session id (a resume finds its pairings by it)
         pair NAME --here --address ADDR [--from TEXT] [--peer-session ID]
-              no id: the session that waits for NAME in this folder's project, else its one live session
+              no id: the session that waits for NAME in this folder's project, else its live session paired
+              with this peer already (said paired), else its one live session
         announce NAME                                 a peer's start hook (stdin: the hook's JSON): claude lists this Claude
                                                       here; codex pairs a new interactive Codex with a waiting session
         unpair NAME ID                                end the pairing (its messages stay)

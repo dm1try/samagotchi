@@ -21,8 +21,9 @@ There are two ways in, and neither needs a session id copied by hand:
   and it pairs or waits as above. `/codex pair` only waits: Codex doesn't list itself, and its pairing is never gone.
 - **In the peer: "pair with chi".** Its `chi-peer` skill (`/claude install-skill` or `/codex install-skill`
   installs it) runs its pair script with no id, `chi peer pair claude --here …`: it pairs with the session that
-  waits in this project, else the one chi session of this project that runs now, else it lists them and the peer
-  asks you which. A session paired with another Claude already is refused ("/claude unpair there first"), never
+  waits in this project, else the chi session of this project that runs now and is paired with this peer already
+  (it says paired: codex-peer's start hook paired it), else the one chi session of this project that runs now, else
+  it lists them and the peer asks you which. A session paired with another Claude already is refused ("/claude unpair there first"), never
   replaced, unless that Claude is gone (its inbox socket missing): then the pairing ends, as `/claude pair` ends it,
   and it says so; one another pairing is taking right now is refused too ("try again"). With an id it pairs that session
   (replacing its pairing):
