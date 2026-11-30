@@ -2,12 +2,15 @@
 
 require_relative "../plugin/card"
 require_relative "../plugin/context"
-require_relative "../session_chips"
 require_relative "../guardrails/parent_policy"
 require_relative "../hook_question"
 require_relative "judgments"
 
 module Samagotchi
+  # ctx.chips' store, loaded with the first Recorder: the kit's load stays under its file budget
+  # (spec/samagotchi/testing/sandbox_spec.rb).
+  autoload :SessionChips, File.expand_path("../session_chips", __dir__)
+
   module Testing
     # A line to the user (ctx.notify, event[:notify]); +hook+ is the
     # plugin's label ("plugin.rb (bundle x)").
