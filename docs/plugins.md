@@ -1840,7 +1840,8 @@ pages: [schedules.rb]             # scripts: keys named NAME.rb: the page NAME
 - The owner's own `NAME.rb` in the pages folder replaces a bundle's page, and a bundle's page can't be removed but
   by uninstalling the bundle ([Pages from a bundle](pages.md#pages-from-a-bundle)).
 - The script is a page script like any other: `page`, `ui` and `runtime` ([pages.md](pages.md)). The shipped
-  schedules bundle is the example (`lib/samagotchi/bundles/schedules/`).
+  schedules bundle is the example (`lib/samagotchi/bundles/schedules/`); the reflect bundle
+  (`lib/samagotchi/bundles/reflect/`) is a second, with `settings:` its page reads through `runtime.settings`.
 
 ## Stable for bundles
 

@@ -426,6 +426,49 @@ its one script ([plugins.md](plugins.md#pages)), and the script reads the schedu
   `~/.config/samagotchi/pages/schedules.rb` and change it: yours runs instead. Remove your copy to get the bundle's back.
 - **Removing it.** `chi page rm schedules` refuses (the page comes with the bundle); uninstall the bundle instead.
 
+## The reflect bundle
+
+`chi bundle install reflect` installs a **Reflect** page (`lib/samagotchi/bundles/reflect/scripts/reflect.rb`): in
+chi web it is under the `pages` pill (`#/p/reflect`), and `chi page run reflect` runs it from a terminal. It shows how
+one project's sessions went over the last 14 days and the last 24 hours. No profile includes it (opt-in, like
+schedules). It is read-only and runs no model: the script reads `runtime.sessions` and `runtime.turn_excerpts`
+([pages.md](pages.md#reading-chis-data-runtime)) and never parses chi's files itself.
+
+- **What it shows.** A header (the project, how it was picked, the window, the sessions with their delegates and chain
+  links), then tables whose first column names them:
+  - Turns (14 days) and Last 24 hours: person and automatic turns, failed, canceled by you (a participant's cancel
+    counts as yours) or by a hook, interrupted (the worker went mid-turn), and your mid-turn lines;
+  - Failure: each failure kind with when it was last seen and "clean since" (the turns of that session after it that
+    didn't fail): a fixed problem shows a count there;
+  - Tool: the tools with errors, last seen and clean since (that tool's calls after its last error);
+  - Approval rule (a participant's approvals count with yours), then the blocked and System 1 counts;
+  - Plugin: hook notices, steers and the turns a hook cancelled, by bundle;
+  - Day, Model and Worst session (the full id; the last text block has them as `#/s/<id>` lines);
+  - Failing call: the worst turns' failing calls (up to 12 turns: the last day's failed turns, the most tool errors,
+    your cancels, the other failed turns), each with its arguments and error result, redacted and cut. This is text
+    from your sessions, local-model ones included.
+- **Which project.** The folder `chi page run reflect` was typed in (a worktree counts as its repository). chi web's
+  Refresh has no folder, so it reads the newest session you started's project. The page keeps one stored result, so
+  chi web shows the last run whichever project it was for; the header says which, and how it was picked. The stored
+  result keeps its excerpts until the next run, even of sessions the retention sweep has since deleted.
+- **Left out.** The sessions of a schedule titled "reflect…" (its anchor and its links), counted on the header. The
+  window is 14 days and 500 sessions (lower with `session.retention_days` / `session.max_count`).
+- **"At least".** A session's cards keep only its last 20 questions and cards, and 20 notices: when one is full the
+  page says the approval or notice counts are lower bounds. Side cost is a session total, so it can include requests
+  from before the window (the cost line says so).
+- **Settings** (`config.yml`, `bundles: reflect:`), both off unless set to `true`:
+  - `include_text: true` adds a Turn text table: each worst turn's opening prompt and last answer, cut;
+  - `mask_names: true` shows MCP tool names (`mcp__…`, `<server>/<tool>`) as `mcp:1`, `mcp:2`…, the project as
+    "this project" (title too) with no path, the other projects as a count, and leaves the Failing call table out:
+    it keeps your other sessions' failing-call text off the page. Rule ids, bundle names and steer sources aren't
+    masked, and a model reading the page still reads whatever files it opens itself.
+- **For a model.** `chi page run reflect --format lines` prints the whole page, a line per row; the page keeps itself
+  within 40,000 characters and 60 KB in that form (it asks for fewer turns' calls when it would pass), which `execute`
+  keeps whole in its saved output.
+- **Your own version.** Copy the script (`chi page list --format json` gives its path as `script`) to
+  `~/.config/samagotchi/pages/reflect.rb` and change it: yours runs instead (a user's page gets no `runtime.settings`).
+- **Removing it.** `chi page rm reflect` refuses (the page comes with the bundle); uninstall the bundle instead.
+
 ## The loop-guard bundle
 
 `chi bundle install loop-guard` installs the bundle shipped with chi (`chi
