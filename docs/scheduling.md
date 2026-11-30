@@ -93,6 +93,10 @@ the fold. If a local moment does not exist (a spring-forward gap), it fires at t
 next valid minute. Schedules use the machine's local clock; there are no named
 time zones.
 
+A daily chain, for example a project's nightly reflect ([bundles.md](bundles.md#a-nightly-reflect-session)):
+`chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-links 14 --max-skips 288 -m "Reflect
+on this project's last day: follow skill_reflect."`, run at the hour you want it to fire.
+
 `catch_up` says what an overdue entry does when the tick arrives after its moment:
 
 - `once` (default): fire once now, then reschedule normally.

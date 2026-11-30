@@ -469,6 +469,52 @@ schedules). It is read-only and runs no model: the script reads `runtime.session
   `~/.config/samagotchi/pages/reflect.rb` and change it: yours runs instead (a user's page gets no `runtime.settings`).
 - **Removing it.** `chi page rm reflect` refuses (the page comes with the bundle); uninstall the bundle instead.
 
+### A nightly reflect session
+
+The bundle also ships one skill, **`skill_reflect`** (a system memory, its index line in every prompt). A turn that
+asks for it runs `chi page run reflect --format lines` in the session's folder, reads the page in parts, picks at
+most 3 problems (a failure kind of the last day, a tool erring more than the others, a rule always allowed once, your
+repeated cancels, a hook notice across sessions), checks each on disk (the memory, file or config key exists and says
+what it claims, and the problem still happens after the target's last change), and posts each with its evidence and
+the exact change: the target, its current lines and the new text. On a quiet night it says "Nothing worth changing
+today". Every answer ends with a ledger (open, applied and rejected suggestions, at most 10 lines) that the next
+night's carry note keeps. **It never applies anything on its own**: you reply in the session, "apply 2" (made then, as
+your request, under the normal guardrails) or "reject 1 (why)" (not suggested again unless its count doubles).
+
+The recipe, in the project's folder: one first run, which is also the chain's anchor, then one command.
+
+```sh
+chi bundle install reflect          # once per machine (cost-cap too, if it isn't installed)
+# 1. the first reflect (its session id is printed on stderr)
+chi --model claude:claude-sonnet-5-5 --set cost-cap.cap=0.5 \
+    -p "Reflect on this project's last day: follow skill_reflect." --non-interactive
+# 2. the nightly schedule on it
+chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-links 14 --max-skips 288 \
+    -m "Reflect on this project's last day: follow skill_reflect."
+```
+
+- **Daily** is `--every 1d` (there is no daily kind): the first firing is a day after the `add`, at that hour, so run
+  the `add` at the hour you want the report. Use a different hour per project (the page runs one at a time). It
+  drifts an hour across a DST change ([The DST caveat](scheduling.md#recurrence)); `edit --every 1d` resets it. A
+  tick must run (cron or `schedule.auto_tick`), as for any schedule.
+- **The title must start with "reflect"**: the page leaves that chain's sessions out of its counts.
+- **The lane** is the anchor's `--model`, kept by every link; change it with `/model` in the newest link. Any model
+  works, and a local one keeps everything on the machine. The page's failing calls come from all of the project's
+  sessions, local-model ones included, and go to this model.
+- **`--keep-links 14`** keeps two weeks of reports behind the newest ([Keeping the chain short](scheduling.md#keeping-the-chain-short)).
+- **Leave the session after replying.** A chain link doesn't fire while its newest link is open in a chi web tab or
+  a terminal ([The busy check](scheduling.md#the-busy-check)): each tick then counts a skip, and at `max-skips` the
+  schedule turns itself off. `--max-skips 288` is a day of 5-minute ticks; switch to another session after you reply.
+- **The cost cap.** `--set cost-cap.cap=0.5` on the anchor carries to every link, so each night's link (its turn
+  plus your replies) has its own $0.50 (a night cost $0.13-0.17 on Sonnet 5.5 in the first trials). At the cap, a
+  scheduled turn asks Continue / Stop, and with no one there the question waits inside the running turn: spend stops
+  at the cap (plus at most one generation), and the link stays busy. The next night's firing skips on it until it is
+  answered, and enough skips turn the schedule off. Answer Stop in the morning. The first run, `--non-interactive`,
+  stops on its own. A local model with no price can't be capped (one notice; it costs nothing).
+- **No asks at night**: the skill only reads (the page, `read`, `memory_read`, `rg -n`, `ls -l`, `git log -1`,
+  `chi self`), all allowed under the shipped guardrails. Its "never apply" is the skill's text, not a gate: a write
+  in the reflect turn isn't refused by a rule.
+
 ## The loop-guard bundle
 
 `chi bundle install loop-guard` installs the bundle shipped with chi (`chi

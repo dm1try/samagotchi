@@ -20,6 +20,10 @@ and commands may change between minor versions. How releases are made:
 - The new opt-in **reflect** bundle: a Reflect page (`#/p/reflect`) showing how a project's sessions went over 14
   days and the last day, with the worst turns' failing calls, and no model turn. `chi bundle install reflect`
   ([docs/bundles.md](docs/bundles.md#the-reflect-bundle)).
+- **reflect**: a nightly reflect session per project. `skill_reflect` reads the Reflect page, verifies each
+  candidate on disk and suggests up to 3 exact changes, never applying them; every answer ends with a ledger the next
+  night keeps. A two-step recipe sets up a daily chain schedule under a cost cap
+  ([docs/bundles.md](docs/bundles.md#a-nightly-reflect-session)).
 - New `knowledge` bundle in the dev profile: `knowledge_search` a project's docs and memories, plus folders a session
   (most often a coordinator) adds to the project's catalog or a named catalog, in one local SQLite index, each
   answer saying how old each source is; plugin tools can be `declare: :always` (every kit) or `:kit` (only a kit that
