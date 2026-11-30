@@ -3043,6 +3043,40 @@ test("a path:line in the answer links to the PR's line", async ({ page, script }
   await expect(output.locator('a[href="https://github.com/acme/app/blob/e2ehead/lib/foo.rb#L100"]')).toHaveText("lib/foo.rb:100");
 });
 
+// Two PRs of github-pr (the fake gh reads 7 and 8) are one chip, "PRs 2 · …": its list, a row's own popover with a
+// way back, and that PR's text.
+test("two attached PRs are one chip: its list, a PR's own popover, its text, and back", async ({ page, script, chi }) => {
+  script("plain");
+  await send(page, "Hi");
+  await turnEnded(page, 1);
+  const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/s\//, ""));
+  for (const n of [7, 8]) {
+    chiCli(chi, ["context", "add", `https://github.com/acme/app/pull/${n}`, id]);
+    // Fetched now, unless its worker's poller is at it (that fetch lands as well).
+    try { chiCli(chi, ["context", "refresh", `pr-${n}`, id]); } catch (_) { /* busy: the worker fetches it */ }
+  }
+  const chip = page.locator('#contextChips .ctx-chip[data-name="group:github-pr"]');
+  // The strip reads the sources again on the page's focus.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(chip).toHaveText(/^PRs 2 · /, { timeout: 500 });
+  }).toPass();
+  await expect(page.locator('#contextChips .ctx-chip[data-name^="pr-"]')).toHaveCount(0);
+  await chip.click();
+  const pop = page.locator("#contextPopover");
+  await expect(pop.locator(".ctx-group-row")).toHaveCount(2);
+  await expect(pop.locator('[data-member="pr-8"] .ctx-group-sum')).toHaveText('"Change 8", open, 0 comments, 0 reviews');
+  await pop.locator('[data-member="pr-8"]').click();
+  await expect(pop.locator("strong")).toHaveText("pr-8");
+  await pop.getByRole("button", { name: "view text" }).click();
+  await expect(pop.locator(".ctx-pop-text")).toContainText("PR #8: Change 8");
+  await pop.getByRole("button", { name: "Back to PRs" }).click();
+  await expect(pop.locator(".ctx-group-row")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+  await expect(chip).toBeFocused();
+});
+
 // A 1×1 PNG: an image prompt runs as its own next turn (steering merges
 // text only), so B queues behind A.
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
