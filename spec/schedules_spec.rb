@@ -253,9 +253,11 @@ RSpec.describe Samagotchi::Schedules do
       expect(entry.keep_links).to eq(5)
       expect(entry.recurrence_words).to eq("Mon 09:00")
 
-      local = Time.now.localtime
-      wanted = Time.local(local.year, local.month, local.day + ((1 - local.wday) % 7), 9, 0)
-      wanted = Time.local(wanted.year, wanted.month, wanted.day + 7, 9, 0) if wanted <= Time.now
+      today = Date.today
+      date = today + ((1 - today.wday) % 7)
+      wanted = Time.local(date.year, date.month, date.day, 9, 0)
+      date += 7 if wanted <= Time.now
+      wanted = Time.local(date.year, date.month, date.day, 9, 0)
       expect(Time.iso8601(entry.next_due)).to eq(wanted)
     end
   end
