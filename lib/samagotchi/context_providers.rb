@@ -108,6 +108,20 @@ module Samagotchi
       end
     end
 
+    # The label the web's session bar folds +bundle+'s sources under
+    # (context_group: in its kept manifest), nil when it has none, isn't
+    # installed, doesn't read or this chi is too old for it. One record read.
+    # @param bundle [String, nil] a source's provider
+    # @return [String, nil]
+    def group_label(bundle)
+      return nil if bundle.nil? || bundle.to_s.empty?
+
+      standing = InstalledBundles.standing(bundle.to_s)
+      return nil if standing.nil? || standing.unreadable? || standing.too_new?
+
+      standing.record.manifest.context_group
+    end
+
     # A bundle this chi is too old for (the verdict's :too_new) has no usable
     # providers: skip it, and say so once per process per bundle and version,
     # only when it declares some.

@@ -445,6 +445,7 @@ RSpec.describe Samagotchi::BundleManifest do
         "needs" => ["gh"],
         "scripts" => { "draw.js" => "sha256:cc" },
         "context_providers" => [{ "match" => "x", "name" => "n", "cmd" => "c" }],
+        "context_group" => "PRs",
         "block_renderers" => [{ "lang" => "mermaid", "load" => ["draw.js"] }],
         "pages" => [],
         "session_settings" => ["cap"],
@@ -486,6 +487,42 @@ RSpec.describe Samagotchi::BundleManifest do
           described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, scripts: { "schedules.rb" => "sha256:aa" },
                                 pages: ["schedules.rb"])
           expect(described_class.read(dir: dir).pages).to eq(["schedules.rb"])
+        end
+      end
+    end
+
+    describe "context_group:" do
+      it "is the label, stripped, and nil when absent" do
+        expect(manifest({ "context_group" => "  PRs " }).context_group).to eq("PRs")
+        expect(manifest({ "context_group" => "x" * 16 }).context_group).to eq("x" * 16)
+        expect(manifest({}).context_group).to be_nil
+      end
+
+      it "refuses anything but a one-line label of 1–16 characters" do
+        ["", "  ", "x" * 17, "two\nlines", "tab\there"].each do |bad|
+          expect { manifest({ "context_group" => bad }) }
+            .to raise_error(described_class::ValidationError, /\Acontext_group: .* isn't a one-line label of 1–16 characters/)
+        end
+        [["PRs"], { "label" => "PRs" }, 3].each do |bad|
+          expect { manifest({ "context_group" => bad }) }
+            .to raise_error(described_class::ValidationError, /\Acontext_group: must be a short label/)
+        end
+      end
+
+      it "reads a bad one tolerantly as none, with its problem, and keeps the rest" do
+        kept, problems = described_class.tolerant(path: write_manifest({ "context_group" => "x" * 17, "needs" => ["gh"] }))
+        expect(kept.context_group).to be_nil
+        expect(problems.keys).to eq(["context_group"])
+        expect(kept.needs.map { |need| need[:command] }).to eq(["gh"])
+        expect(described_class.tolerant(path: write_manifest({ "context_group" => "PRs" })).first.context_group).to eq("PRs")
+      end
+
+      it "names its floor once released (an Unreleased comment until then)" do
+        floor = manifest({ "context_group" => "PRs" }).floor_keys
+        if described_class::SINCE.key?("context_group")
+          expect(floor).to eq("context_group" => described_class::SINCE["context_group"])
+        else
+          expect(floor).to eq({})
         end
       end
     end

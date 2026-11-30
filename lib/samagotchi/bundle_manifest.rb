@@ -48,6 +48,9 @@ module Samagotchi
   #       cmd: '{ruby} {bundle_dir}/scripts/pr_context.rb {url}'
   #       why: GitHub PR      #   optional
   #       every_seconds: 300  #   optional
+  #   context_group: PRs     # optional — the label of one chip the web's
+  #                          #   session bar folds two or more of this
+  #                          #   bundle's sources into (1–16 characters)
   #   block_renderers:       # optional — a fence's language → the scripts/
   #     - lang: mermaid      #   files chi web's page loads to draw it
   #       load: [lib.js, draw.js]   # (BlockRenderers); each one a scripts: key
@@ -113,7 +116,7 @@ module Samagotchi
     # here is one this chi ignores: #unknown_keys, which `chi bundle check`
     # and the Installer say.
     KEYS = %w[name version scope description files hooks trust_level plugin requires_chi requires_chi_next needs
-              scripts context_providers block_renderers pages includes session_settings settings].freeze
+              scripts context_providers context_group block_renderers pages includes session_settings settings].freeze
 
     # The first chi release that reads each manifest key or shape (from git:
     # the first tag whose manifest.rb reads it), for `chi bundle check`'s
@@ -138,12 +141,13 @@ module Samagotchi
       "plugin.required" => "0.157.0",
       "plugin.parts" => "0.183.0",
       "pages" => "0.189.0"
+      # Unreleased: "context_group".
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
     # the description a mapping gave, for the files that have one.
     attr_reader :name, :version, :scope, :description, :files, :file_descriptions, :trust_level, :plugin, :requires_chi, :needs, :includes,
-                :scripts, :context_providers, :block_renderers, :pages, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
+                :scripts, :context_providers, :context_group, :block_renderers, :pages, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
 
     def initialize(path:)
       @path = path
@@ -173,6 +177,7 @@ module Samagotchi
       @needs = self.class.parse_needs(raw["needs"])
       @scripts = parse_scripts(raw["scripts"])
       @context_providers = parse_context_providers(raw["context_providers"])
+      @context_group = self.class.parse_context_group(raw["context_group"])
       @block_renderers = parse_block_renderers(raw["block_renderers"])
       @pages = parse_pages(raw["pages"])
       @includes = parse_includes(raw["includes"])
@@ -206,7 +211,7 @@ module Samagotchi
     # that key, which reads as empty with its message in the problems:
     #   name, version (never checked: identity is the record's), scope;
     #   files and their descriptions, scripts, plugin (hooks: is ignored,
-    #   HooksRetired); needs, context_providers; block_renderers and pages
+    #   HooksRetired); needs, context_providers, context_group; block_renderers and pages
     #   (against +fallback_scripts+ when scripts: failed); includes (after
     #   what its check reads); session_settings with its types, settings
     #   with theirs (one raw value each, so one problem); requires_chi,
@@ -309,6 +314,7 @@ module Samagotchi
       found["includes"] = SINCE["includes"] unless @includes.empty?
       found["scripts"] = SINCE["scripts"] unless @scripts.empty?
       found["context_providers"] = SINCE["context_providers"] unless @context_providers.empty?
+      found["context_group"] = SINCE["context_group"] if @context_group && SINCE.key?("context_group")
       found["block_renderers"] = SINCE["block_renderers"] unless @block_renderers.empty?
       found["pages"] = SINCE["pages"] if !@pages.empty? && SINCE.key?("pages")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
@@ -404,6 +410,23 @@ module Samagotchi
       keys.to_h { |key| [key, types[key] || "any"] }
     end
 
+    # The longest context_group: label (a chip's few words).
+    CONTEXT_GROUP_MAX = 16
+
+    # context_group: → the label, stripped; nil when absent. Anything but a
+    # one-line string of 1–CONTEXT_GROUP_MAX characters is a ValidationError.
+    def self.parse_context_group(raw)
+      return nil if raw.nil?
+      raise ValidationError, "context_group: must be a short label, not #{raw.inspect}" unless raw.is_a?(String)
+
+      label = raw.strip
+      if label.empty? || label.length > CONTEXT_GROUP_MAX || label.match?(/[[:cntrl:]]/)
+        raise ValidationError, "context_group: #{raw.inspect} isn't a one-line label of 1–#{CONTEXT_GROUP_MAX} characters"
+      end
+
+      label
+    end
+
     # needs: → [{command:, why:, hint:}] (why/hint a String or nil), [] when
     # absent. Takes the manifest's string-keyed YAML or the symbol-keyed
     # form provenance stores. Duplicates merge (the first one's why/hint
@@ -458,6 +481,7 @@ module Samagotchi
       # An old kept manifest's hooks: is no problem: it isn't read (HooksRetired).
       @needs = tolerate(problems, "needs", []) { self.class.parse_needs(raw["needs"]) }
       @context_providers = tolerate(problems, "context_providers", []) { parse_context_providers(raw["context_providers"]) }
+      @context_group = tolerate(problems, "context_group", nil) { self.class.parse_context_group(raw["context_group"]) }
       script_names = problems.key?("scripts") ? fallback_scripts.map(&:to_s) : @scripts.keys
       @block_renderers = tolerate(problems, "block_renderers", []) { parse_block_renderers(raw["block_renderers"], script_names) }
       @pages = tolerate(problems, "pages", []) { parse_pages(raw["pages"], script_names) }

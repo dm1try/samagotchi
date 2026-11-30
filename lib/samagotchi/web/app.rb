@@ -1439,7 +1439,8 @@ module Samagotchi
         own = ContextSources.session_location(id, state_dir: default_state_dir)
         subs = own.subscriptions
         full = truthy_param?(req.GET["full"])
-        rows = attached_context(session, shadowed: full).map { |attached| context_row(attached, own, subs, full: full) }
+        labels = context_group_labels
+        rows = attached_context(session, shadowed: full).map { |attached| context_row(attached, own, subs, full: full, labels: labels) }
         body = { session_id: id, sources: rows, can_add_url: ContextProviders.any? }
         # The candidates too, for chi context ls (no UI shows them yet).
         if full
@@ -1457,7 +1458,7 @@ module Samagotchi
         session = @session_class.load(id, state_dir: default_state_dir)
         attached = find_context(session, name) or return error_response(404, "context_missing", "no source #{name[0, 40]}")
         own = ContextSources.session_location(id, state_dir: default_state_dir)
-        row = context_row(attached, own, own.subscriptions, full: truthy_param?(req.GET["full"]))
+        row = context_row(attached, own, own.subscriptions, full: truthy_param?(req.GET["full"]), labels: context_group_labels)
         json_response(200, row.merge(text: attached.snapshot.text))
       end
 
@@ -1583,21 +1584,27 @@ module Samagotchi
         nil
       end
 
-      # A source's row: what the page's chips show. +full+ (chi context ls
-      # and show from another machine, SessionAccess::Remote): also the
+      # A source's row: what the page's chips show; provider: its bundle
+      # (Source#provider), group: that bundle's context_group label (null:
+      # none; +labels+ reads a bundle once per request). +full+ (chi context
+      # ls and show from another machine, SessionAccess::Remote): also the
       # source as it was added (source: Source#to_h, its command too) and
       # the snapshot (Snapshot#to_h without its text), and shadowed.
-      def context_row(attached, own, subs, full: false)
+      def context_row(attached, own, subs, full: false, labels: context_group_labels)
         source = attached.source
         snapshot = attached.snapshot
         row = { name: source.name, scope: source.scope, kind: source.push? ? "push" : "cmd", every_seconds: source.every_seconds,
                 why: source.why, hint: snapshot.hint || source.hint, summary: snapshot.summary, error: snapshot.error,
                 fetched_at: snapshot.fetched_at, has_text: snapshot.text?, muted: own.muted?(source.name),
-                unread: snapshot.text? && subs[source.name]&.read != snapshot.revision }
+                unread: snapshot.text? && subs[source.name]&.read != snapshot.revision,
+                provider: source.provider, group: source.provider && labels[source.provider] }
         return row unless full
 
         row.merge(source: source.to_h, snapshot: snapshot.to_h.except("text", :text), shadowed: attached.shadowed)
       end
+
+      # Each bundle's context_group label, read once for the hash's life (a request).
+      def context_group_labels = Hash.new { |labels, bundle| labels[bundle] = ContextProviders.group_label(bundle) }
 
       def handle_stream(req, id)
         # Validate session exists

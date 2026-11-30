@@ -6,6 +6,8 @@ require "json"
 require "rack/mock"
 require "samagotchi/web/app"
 require "samagotchi/session"
+require "samagotchi/memory_bundle/installer"
+require "yaml"
 require_relative "../support/transition_holder"
 
 # The session bar's attached context: list, one source's text, and detach
@@ -98,6 +100,48 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
       .to eq([404, { "error" => "context_missing", "detail" => "no source nope" }])
     expect(call("/api/sessions/#{session.id}/context/nope/push", method: "POST", body: { text: "new" }))
       .to eq([404, { "error" => "context_missing", "detail" => "no source nope" }])
+  end
+
+  describe "a row's provider and group" do
+    around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
+
+    # Installed as chi installs it: the record and its kept manifest.yml.
+    def install_bundle(name, extra = {})
+      source_dir = File.join(tmpdir, "src-#{name}")
+      FileUtils.mkdir_p(source_dir)
+      File.write(File.join(source_dir, "manifest.yml"), YAML.dump(
+        { "name" => name, "version" => "1.0.0", "scope" => "system", "files" => {},
+          "context_providers" => [{ "match" => '\Ahttps://example\.com/pull/(\d+)', "name" => 'pr-\1', "cmd" => "true" }] }
+          .merge(extra)
+      ))
+      Samagotchi::MemoryBundle::Installer.new(source: source_dir, name: name, scope: "system", strict: true).run
+    end
+
+    # A source as an older chi stored it: its provider, nothing about a group.
+    def add_from(location, name, provider)
+      location.add(Samagotchi::ContextSources::Source.new(name: name, cmd: "true", every_seconds: 60, why: nil, hint: nil,
+                                                          scope: location.scope, added_by: "cli", created_at: nil,
+                                                          provider: provider))
+    end
+
+    it "gives each source its bundle and that bundle's context_group label, read once per bundle; none without either" do
+      install_bundle("prs", "context_group" => "PRs")
+      install_bundle("plain")
+      add_from(own, "pr-1", "prs")
+      add(own, "ci", cmd: "true")
+      add_from(own, "pr-2", "prs")
+      add_from(own, "x-1", "plain")
+      add_from(own, "gone-1", "uninstalled")
+      allow(Samagotchi::ContextProviders).to receive(:group_label).and_call_original
+
+      body = call("/api/sessions/#{session.id}/context").last
+
+      expect(body["sources"].map { |row| row.values_at("name", "provider", "group") })
+        .to eq([["ci", nil, nil], ["gone-1", "uninstalled", nil], %w[pr-1 prs PRs], %w[pr-2 prs PRs],
+                ["x-1", "plain", nil]])
+      expect(Samagotchi::ContextProviders).to have_received(:group_label).with("prs").once
+      expect(call("/api/sessions/#{session.id}/context/pr-2").last).to include("provider" => "prs", "group" => "PRs")
+    end
   end
 
   describe "POST: a URL through an installed bundle's provider" do
