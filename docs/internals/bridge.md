@@ -256,6 +256,10 @@ the "asking again" and steer-cut rows, ✂ rows and questions (with how they wer
   turn no longer runs), while a between-turns card keeps its buttons.
 - **Version 1.** A file from before the log (top-level `turns`, each entry its own, maybe `running`) is no longer read, so its
   earlier cards do not show. `SessionManager.cards_empty?` still reads both versions to decide whether a session is empty.
+- **Other readers.** Besides the web and `chi guardrails replay`, `SessionStats` (a page's `runtime.sessions`) reads
+  `cards.json` raw, read-only: version 2 only, its approvals and hook notices by turn id, and the caps by
+  `CAPACITY`, `NOTICE_TYPES` and `LLM_CONTEXT_TYPES` (the rule `cap_class` keeps private). A change to the entries'
+  shape or to those constants must keep it working (`spec/session_stats_spec.rb`).
 - **An older chi on a version 2 file.** Its `seed` wants an integer `turns`, finds none, and starts with no entries. A chi web not
   yet restarted only reads: it lists no cards for that session until restarted, and the file stays whole. An older **writer** does
   damage: at its first saved event, `:turn_started`, it writes `{"version":1,"turns":0,"running":true,"entries":[]}` over the file
