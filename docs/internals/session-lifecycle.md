@@ -206,8 +206,8 @@ continue, followed send and delete honour it.
   (`other_than_continue?`) names no new link, and `in_flight` reads no continue under it, whatever intent a crashed
   continue left. `exclusive`'s own Busy, the seats' busy refusal (`deliver_turn`), the continue's `transition_busy`
   (its detail, which `--remote` reads back), `ContextSources.changing`, `Participants.invite`, the delete's refusal
-  (`DeleteRefused.held`) and the delete preview take their words from it; a delete holding the lock makes the seats
-  name no successor (`Hold.under`). The peer say/pair and the context push answer a status, `:busy`, whose words
+  (`DeleteRefused.held`), the delete preview and `SessionChain::Sharing` (below) take their words from it; a delete
+  holding the lock makes the seats name no successor (`Hold.under`). The peer say/pair and the context push answer a status, `:busy`, whose words
   are the plain ones. Those are `Busy#retry_message`, `#message` for every taker but a stop: a stop's Busy
   (`taker: :stop`) that met a transition says what to do instead ("session ab12cd34 is being deleted", "… being
   archived", "… being continued as <new id>: stop that one"). `DeleteRefused.held` and `ArchiveRefused.held` keep
@@ -222,6 +222,16 @@ continue, followed send and delete honour it.
   and an invite (`Participants.invite`). A caller that can't write the session folder
   (a peer's chi behind the mailbox door) holds an existing lock file read-only, and holds nothing when there is none
   (no transition holds a file that isn't there; one starting after it is not held off).
+- `SessionChain::Sharing.under(id, state_dir:)` (`session_chain/sharing.rb`) is `shared` with the one answer for a
+  hold that failed: nil when the hold was taken (this thread's own exclusive hold too; an id that is no session id
+  fails closed, `Held` with Busy's plain words, as `shared` yields false), else, from one `Busy.held` read, a continue's new link in flight
+  (`Moved`, kind `:continue`: never under a delete, a stop or an archive, whatever a crashed continue left), else a
+  saved successor under any kind (`Moved` with the holder's kind; `Successor.of` without the anchor: one
+  `Session.list`, only on that refusal), else `Held` with the holder's kind. Both carry the holder's `Busy`
+  (`Held#refusal` is it; `Moved#refusal` is `SessionChain::Continued`); callers add their tail and decide whether to
+  name a non-continue `Moved`: the seats (`Hold.under`) name nobody under a delete, a stop or an archive, on
+  purpose, the peer say/pair and the context push name the saved successor. Every site that takes the lock shared
+  across a check and a write uses it, but `Participants.invite` and the context add/remove (`ContextSources.changing`).
 - `held?(id, state_dir:)` is a kernel probe (`in_flight`, `DeletePreview`, `holder`): it creates nothing and ignores the
   registry, so it answers the same inside this thread's own hold.
 - `forget(id, state_dir:)` takes back the lock file `exclusive` left for a session with no session file (one try
@@ -335,8 +345,9 @@ by `spec/session_lifecycle/allowed_spec.rb`. The hold is taken once, in the thre
 `Dispatch.deliver` (around the refusal check, the write and the wake), `Dispatch.wake` (around the wake) and
 `SessionManager.deliver_turn` (`follow_guard`, around all of the delivery: the resume, the Bridge's wait and post, the
 file and the second liveness check). Not in `resume_session` / `start_for_inbox`: a continue's undo reaches them on its
-own token. A seat met by a held lock refuses, nothing written: a continue naming its new link (`Successor.in_flight`,
-else a saved one) → `:continued` / 409 `link_continued` with `successor_id`; else `:busy` / 409 `transition_busy`
+own token. A seat met by a held lock refuses, nothing written: a continue naming its new link, else a saved successor
+(`SessionChain::Sharing`'s `Moved`, but never under a delete, a stop or an archive) → `:continued` / 409
+`link_continued` with `successor_id`; else `:busy` / 409 `transition_busy`
 (`DeliverResult::BUSY`, `SessionTransition::Busy`'s words). chi send, an ask and the Exchange under them retry busy as
 they follow a continue (`Exchange#relocate busy:`: the same link again, within `CONTINUING_WAIT`); a same-mode schedule
 firing counts it a skip; the web composer, a delegate follow-up, a plugin's send and a participant's turn report it.
@@ -349,7 +360,7 @@ firing counts it a skip; the web composer, a delegate follow-up, a plugin's send
 | fresh_verdict | `:none` | `VerifyFresh.forward` writes once, no retry; the verdict is for the card in the parent it names, continued or not; it starts no worker. |
 | leave (respawn) | `:none` | After the worker's own release, spanning two processes (outside the lock); a refusal would drop a restart or queued input's start with no retry; a continue stops the worker first and the stop wins. |
 | context add / remove (`Local#context_add`/`#context_remove`, chi web's URL add and detach) | shared | `ContextSources.changing`: a continue copies the session's own sources. Refused `ContextSources::Held` (423 `context_busy`). |
-| context push, peer say, peer pair | shared | Phase 1 (`Local#moved_on`); the say's delivery seat holds again (shared beside shared). |
+| context push, peer say, peer pair | shared | `SessionChain::Sharing.under` (`Local#moved_on`): `:continued` naming a continue's new link in flight, else a saved successor whatever the holder; else `:busy`. The say's delivery seat holds again (shared beside shared). |
 | invite (`Participants.invite`) | shared | A continue archives the link and ends its grants; refused `Grants::Invalid` with Busy's words. |
 | revoke, peer unpair | none | Removals: a continue ends every grant at the archive, and an unpair of a continued id ends the live link's pairing too (`Local#peer_unpair`); refusing them would only make the owner retry. |
 | `Local#answer` / `#dismiss`, cancel (cut), the attached TUI's `post_turn`, `Bridge#enqueue_turn` (the input fallback) | worker-side | Bridge-only: the live worker's own session (a continue's archive stops that worker and `archivable!` refuses it busy or queued). Over `--remote` the TUI's turn is chi web's turn route, `deliver_turn`'s seat. |
@@ -398,7 +409,8 @@ These are documented race boundaries, not promises of an atomic lifecycle transi
 5. A new arrival (a `WakePolicy` row, a delivery outside the seats) declares its hold: `hold: :shared` (the seat
    takes it) or `hold: :none` with its reason; a raw `SessionInbox.write_*` site is listed with its hold in
    `spec/session_lifecycle_writers_spec.rb`; one outside the inbox that changes what a transition carries takes
-   `SessionTransition.shared` around its check and write (see "Arrivals declare their hold").
+   `SessionChain::Sharing.under` around its check and write (see "Arrivals declare their hold"), which answers who
+   continues the session when a transition holds it.
 6. If the fact changes a state, update `SessionLifecycle::STATES`/`Reading.derive` and `CANONICAL`, then the
    `ALLOWED` cells (the literal ones by hand; the delivery ones follow `WakePolicy::ROWS`) and the matrix's rows; a
    decider that answers otherwise is a `KNOWN_DIFFERENCES` entry with its reason, never a silent cell change.

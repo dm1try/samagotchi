@@ -23,7 +23,7 @@ require_relative "../peer_say"
 require_relative "../archive_store"
 require_relative "../session_chain"
 require_relative "../session_chain/successor"
-require_relative "../session_transition"
+require_relative "../session_chain/sharing"
 require_relative "../send_command/busy"
 require_relative "../chi_invocation"
 require_relative "../worker_sidecar"
@@ -381,9 +381,10 @@ module Samagotchi
       # id): a source of its own, or none of the name. A project's source
       # takes it (the next link sees it too). The session's own source is
       # checked again and written under a shared hold of its transition lock
-      # (SessionTransition.shared), so a continue (which moves its sources)
-      # can't start in between; one holding the lock now refuses it, naming
-      # its new link (:continued, in flight) or :busy.
+      # (SessionChain::Sharing.under), so a continue (which moves its
+      # sources) can't start in between; a transition holding the lock now
+      # refuses it, naming who continues the session (:continued: a
+      # continue's new link in flight, else a saved successor) or :busy.
       # @param fetched [ContextSources::Fetched]
       # @return [ContextPush]
       def context_push(target, name, fetched)
@@ -398,11 +399,11 @@ module Samagotchi
         # Its file is gone: no hold (it would make the folder again).
         return context_push_to(target, name, fetched, attached) unless Session.exist?(sid, **dir)
 
-        SessionTransition.shared(sid, state_dir: state_dir!) do |free|
-          case (moved = moved_on(sid, free))
-          when :busy then next ContextPush.new(status: :busy)
-          when SessionChain::Successor
-            next ContextPush.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
+        SessionChain::Sharing.under(sid, state_dir: state_dir!) do |sharing|
+          case (moved = moved_on(sid, sharing))
+          when SessionChain::Sharing::Held then next ContextPush.new(status: :busy)
+          when nil then nil
+          else next ContextPush.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
           end
 
           context_push_to(target, name, fetched, attached)
@@ -698,11 +699,11 @@ module Samagotchi
         end
         return PeerPaired.new(status: :old_worker) if old_peer_worker?(id)
 
-        SessionTransition.shared(id, state_dir: state_dir!) do |free|
-          case (moved = moved_on(id, free))
-          when :busy then next PeerPaired.new(status: :busy)
-          when SessionChain::Successor
-            next PeerPaired.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
+        SessionChain::Sharing.under(id, state_dir: state_dir!) do |sharing|
+          case (moved = moved_on(id, sharing))
+          when SessionChain::Sharing::Held then next PeerPaired.new(status: :busy)
+          when nil then nil
+          else next PeerPaired.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
           end
 
           link = PeerMailbox.pair(id, peer, address: address, from: from, peer_session: peer_session, state_dir: state_dir!)
@@ -735,11 +736,11 @@ module Samagotchi
         message = nil
         start_failed = false
         delivered = begin
-          SessionTransition.shared(id, state_dir: state_dir!) do |free|
-            case (moved = moved_on(id, free))
-            when :busy then return PeerSay.new(status: :busy)
-            when SessionChain::Successor
-              return PeerSay.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
+          SessionChain::Sharing.under(id, state_dir: state_dir!) do |sharing|
+            case (moved = moved_on(id, sharing))
+            when SessionChain::Sharing::Held then return PeerSay.new(status: :busy)
+            when nil then nil
+            else return PeerSay.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
             end
             return unpaired unless PeerMailbox.link(id, peer, state_dir: state_dir!)
 
@@ -922,17 +923,16 @@ module Samagotchi
         SessionChain::Successor.of(id, state_dir: state_dir!)
       end
 
-      # Inside SessionTransition.shared(+id+) (+free+: the shared hold was
-      # taken): why an arrival can't be written now — a Successor (a saved
-      # one; or, when a continue holds the lock, the one its intent names)
-      # or :busy (held, nobody named: another change, or a continue before
-      # its intent or after its undo). nil: it goes in.
-      # @return [SessionChain::Successor, :busy, nil]
-      def moved_on(id, free)
-        return continued_as(id) if free
-
-        SessionChain::Successor.of(id, state_dir: state_dir!, in_flight: true) || :busy
-      end
+      # Inside SessionChain::Sharing.under(+id+) (+sharing+ its value, nil
+      # when the shared hold was taken): why an arrival can't be written
+      # now. Held: the lock is held and nobody is named (another change, a
+      # continue before its intent or after its undo, a delete with no saved
+      # successor). A Sharing::Moved (a continue's new link in flight, else
+      # a saved successor, under any holder's kind) or, the hold taken, a
+      # Successor (#continued_as: archived, with its anchor's head): both
+      # answer #id and #in_flight?. nil: it goes in.
+      # @return [SessionChain::Sharing::Moved, SessionChain::Sharing::Held, SessionChain::Successor, nil]
+      def moved_on(id, sharing) = sharing || continued_as(id)
 
       # The block, for a session target under its transition lock
       # (ContextSources.changing); a project's as is.

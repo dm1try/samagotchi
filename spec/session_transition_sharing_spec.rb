@@ -137,9 +137,10 @@ RSpec.describe "a shared hold meeting a transition" do
          send: "link_continued %<y>s | #{being_as_y}; send again in a moment",
          invite: "#{being_as_y}; try again in a moment" },
     A_saved: { changing: "#{being_as_y}; try again in a moment",
-               say: "continued %<y>s | this session was continued as %<y>s: say it there",
-               pair: "continued %<y>s | this session was continued as %<y>s: pair with it",
-               push: "continued %<y>s",
+               # 1d: in flight while the continue holds it, as the other sites say.
+               say: "continued %<y>s in flight | this session is being continued as %<y>s: say it again in a moment",
+               pair: "continued %<y>s in flight | this session is being continued as %<y>s: pair again in a moment",
+               push: "continued %<y>s in flight",
                send: "link_continued %<y>s | #{being_as_y}; send again in a moment",
                invite: "#{being_as_y}; try again in a moment" },
     B: { changing: busy, say: "busy | #{peer_busy}", pair: "busy | #{peer_busy}", push: "busy",
