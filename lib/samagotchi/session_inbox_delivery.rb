@@ -7,6 +7,7 @@ require_relative "client_id"
 require_relative "worker_presence"
 require_relative "continue_intent"
 require_relative "session_chain/links"
+require_relative "session_chain/sharing"
 require_relative "session_chain/successor"
 require_relative "session_transition"
 
@@ -286,9 +287,9 @@ module Samagotchi
 
       # The block under +policy+'s hold of +id+, or, when a transition
       # holds the lock now (not waited for), +refused+ called with who
-      # continues +id+ (the holding continue's new link, in flight, else a
-      # saved successor: SessionChain::Successor) or nil (busy: Busy's
-      # words). A :none row,
+      # continues +id+ (SessionChain::Sharing's Moved: the holding
+      # continue's new link, in flight, else a saved successor, its
+      # SessionChain::Successor) or nil (busy: Busy's words). A :none row,
       # or an id that is no session id (the caller's own refusal follows),
       # is the block alone.
       # @param refused [#call] (successor) the refusal's value
@@ -296,17 +297,16 @@ module Samagotchi
       def under(policy, id, state_dir, refused:)
         return yield unless policy.shared? && Session.valid_id?(id)
 
-        SessionTransition.shared(id, state_dir: state_dir) do |free|
-          next yield if free
+        SessionChain::Sharing.under(id, state_dir: state_dir) do |sharing|
+          next yield if sharing.nil?
 
           # A delete, a stop or an archive holding it names nobody (Busy's
           # "being deleted": a link being deleted or pruned is not
-          # continued anywhere new); else the holder's in-flight continue
-          # first (its new link may be saved already), then a saved one.
-          next refused.call(nil) if SessionTransition.other_than_continue?(SessionTransition.holder(id, state_dir: state_dir))
-
-          refused.call(SessionChain::Successor.in_flight(id, state_dir: state_dir) ||
-                       SessionChain::Successor.of(id, state_dir: state_dir, anchor: false))
+          # continued anywhere new), on purpose, even with a saved
+          # successor; a holder that names no kind (an older chi's
+          # continue) still names it.
+          moved = sharing.is_a?(SessionChain::Sharing::Moved) && !SessionTransition.other_than_continue?(sharing.kind)
+          refused.call(moved ? sharing.successor : nil)
         end
       end
     end
