@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "time"
 require_relative "../answer_display"
 require_relative "../bundle_settings_check"
 require_relative "../cache_confirm"
@@ -7,6 +8,7 @@ require_relative "../client_id"
 require_relative "../log"
 require_relative "../plugin/context"
 require_relative "../plugin/loader"
+require_relative "../session_chips"
 require_relative "../session_setup"
 
 module Samagotchi
@@ -176,6 +178,7 @@ module Samagotchi
           end,
           state_dir: -> { session_state_dir },
           secrets_store: ->(bundle) { Plugin::Secrets::FileStore.for_bundle(bundle) },
+          chips: -> { plugin_chips_store },
           sign_in: ->(bundle, **options, &build) { start_sign_in(bundle: bundle, build: build, **options) },
           scratch: -> { @scratch },
           setup: -> { SessionSetup.of(@session, forked: true) },
@@ -193,6 +196,24 @@ module Samagotchi
           candidate_proposed: ->(_candidate) { judge_late_candidates },
           judgments: -> { @judgments }
         )
+      end
+
+      # The session's chip store ctx.chips writes through (SessionChips),
+      # nil with no session; a change announces :chips_updated.
+      def plugin_chips_store
+        id = @session&.id or return nil
+
+        SessionChips.new(id, state_dir: session_state_dir, on_change: -> { announce_chips(id) })
+      end
+      private :plugin_chips_store
+
+      # :chips_updated (no chips in it: an open tab reads GET …/context
+      # again), after a bundle's chip change was written. Under the event
+      # lock; the write itself is outside it.
+      def announce_chips(session_id)
+        synchronize_events { announce(type: :chips_updated, session_id: session_id, at: Time.now.utc.iso8601(3)) }
+      rescue StandardError => e
+        Log.warn(:plugins, "chips_announce_failed", error: e.class.name, msg: e.message)
       end
 
       # The controller a plugin's ctx.http call without cancel: stops with

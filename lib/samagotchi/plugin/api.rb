@@ -81,7 +81,7 @@ module Samagotchi
         "ctx.sessions.present_ids" => "0.195.0",
         "ctx.context.snapshots" => "0.195.0",
         "ctx.panes.open(in:)" => "0.195.0"
-        # Unreleased: "ctx.peers.wait(app:)", "ctx.speaker", "chi.tool(participant:)".
+        # Unreleased: "ctx.peers.wait(app:)", "ctx.speaker", "chi.tool(participant:)", "ctx.chips".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

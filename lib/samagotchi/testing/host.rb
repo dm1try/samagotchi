@@ -75,6 +75,7 @@ module Samagotchi
           candidate_proposed: ->(_candidate) {},
           judgments: -> { recorder.judgments.layer },
           secrets_store: ->(_bundle) { recorder.secrets },
+          chips: -> { recorder[:session_id] ? recorder.chips : nil },
           sign_in: ->(bundle, **options, &build) { recorder.sign_in(bundle, **options, &build) }
         )
       end

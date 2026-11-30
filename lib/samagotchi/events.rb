@@ -36,6 +36,7 @@ module Samagotchi
       before_tool_call: :internal,
       before_turn: :internal,
       card: :row,
+      chips_updated: :state, # A bundle's chips changed (ctx.chips): an open tab reads GET …/context again.
       command_queued: :state,
       command_ran: :state,
       context_added: :row, # Reloaded from the session messages, not a turn fold or card store.
