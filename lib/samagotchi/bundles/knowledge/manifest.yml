@@ -6,13 +6,16 @@ description: "knowledge_search: search a project's docs, memories and the folder
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:a7dcd30014de71f21de084bca24d2a42eb3a2db31298cf10f514e1d4f4cb0bfa
+  sha256: sha256:cff38381fee048a7ed2582fa5cf5b92a504c8eb4fff47c696a99d77da8cb72e3
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:974d6ae2ecdbcd336d13ef780fa42e683d9fc2f17f75891bf7887bc3d0e6abff
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:154565d21d8ea566eeb148bd122cac7987e8111d289b8cc08b25afa66b353601
     adapters.rb: sha256:2a1fcab70adde548c1d4cd5823747cf64a4a34f1c2c73cded9093e858f01eda7
+    catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
+    refresh.rb: sha256:e32ca62f8c36a4c61fc5c3716a1456867393f1d7cc9095913d2b207e54a5a62a
+    query_log.rb: sha256:614dc8de49439e7a89139e97744bccea238bc785e9cd612ab48c5fdddae1b7bd
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.194.0"
 requires_chi_next: true

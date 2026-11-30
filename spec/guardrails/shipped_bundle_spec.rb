@@ -8,6 +8,7 @@ require "samagotchi/model_overlay"
 require "samagotchi/guardrails/parent_approvals"
 require "samagotchi/pending_question"
 require "samagotchi/system_one/self_protect"
+require "samagotchi/testing"
 
 # The optional guardrails bundle's rules (lib/samagotchi/bundles/guardrails):
 # what each one catches and what it lets through, in auto mode (the
@@ -344,6 +345,39 @@ RSpec.describe "The guardrails bundle's rules" do
   let_through.each do |command|
     it "lets through: #{command}" do
       expect(shell(command)).to be_allow
+    end
+  end
+
+  # The knowledge bundle's tools name no rule: they run unasked, like
+  # web_search, a folder outside the repo too (its targets are a read).
+  context "the knowledge bundle's tools" do
+    around { |example| Samagotchi::Testing::Sandbox.with { example.run } }
+
+    let(:tools) { Samagotchi::Testing::Bundle.shipped("knowledge").tools }
+
+    def knowledge(name, args)
+      call = { name: name, args: args }
+      v = Samagotchi::Guardrails::Verdict.new(call: call)
+      v.context = context
+      v.targets = Samagotchi::Guardrails::Targets.for(call, context, registry: tools)
+      rules.check(v)
+    end
+
+    %w[auto strict].each do |strictness|
+      context "in #{strictness} mode" do
+        let(:mode) { strictness }
+
+        it "lets all four through" do
+          outside = File.realpath(Dir.mktmpdir("knowledge-notes"))
+          expect(knowledge("knowledge_search", { "query" => "sso" })).to be_allow
+          expect(knowledge("knowledge_add", { "kind" => "folder", "location" => outside, "max_age" => "1d" })).to be_allow
+          expect(knowledge("knowledge_add", { "kind" => "chi", "location" => "memories", "max_age" => "1h" })).to be_allow
+          expect(knowledge("knowledge_list", {})).to be_allow
+          expect(knowledge("knowledge_remove", { "name" => "x" })).to be_allow
+        ensure
+          FileUtils.rm_rf(outside) if outside
+        end
+      end
     end
   end
 
