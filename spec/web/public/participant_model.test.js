@@ -5,10 +5,10 @@ import {
   authorSlot, authorColor, AUTHOR_SLOTS, PARTICIPANT_PREFIX, participantAuthor, isParticipantAuthor,
 } from "../../../lib/samagotchi/web/public/participant_model.js";
 
-test("participant: a participant's author is the prefix and its id, the server's Steer::PARTICIPANT_PREFIX", () => {
+test("participant: a participant's author is the prefix and its id, the server's Speaker::PARTICIPANT_PREFIX", () => {
   assert.equal(participantAuthor("p_1"), "p:p_1");
-  const steer = readFileSync(new URL("../../../lib/samagotchi/steer.rb", import.meta.url), "utf8");
-  assert.equal(steer.match(/PARTICIPANT_PREFIX = "([^"]*)"/)[1], PARTICIPANT_PREFIX);
+  const speaker = readFileSync(new URL("../../../lib/samagotchi/speaker.rb", import.meta.url), "utf8");
+  assert.equal(speaker.match(/PARTICIPANT_PREFIX = "([^"]*)"/)[1], PARTICIPANT_PREFIX);
 });
 
 test("participant: only p:-prefixed authors are participants; missing and other authors are the owner", () => {
