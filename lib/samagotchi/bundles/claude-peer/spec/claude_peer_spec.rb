@@ -568,7 +568,7 @@ RSpec.describe "The claude-peer plugin", :bundle do
       expect(groups).to eq([hook("echo a"), hook("echo b"), hook(line)])
       expect(codex.cards.last[:body]).to eq("Added to `#{hooks}`. Codex asks you to review it the next time it starts: " \
                                             "choose Review hooks (or `/hooks`) and trust it; until then Codex skips it. A " \
-                                            "Codex started with `/codex start` stops on that screen in its background tab " \
+                                            "Codex started with `/codex start` stops on that screen in its kitty window " \
                                             "the first time: Show it.")
       codex.command("/codex install-hook --yes", user_typed: true)
       expect(groups).to eq([hook("echo a"), hook("echo b"), hook(line)])

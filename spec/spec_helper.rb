@@ -137,6 +137,10 @@ ENV["SAMAGOTCHI_TAILSCALE_CLI"] = SPEC_TAILSCALE_CLI
 # has no kitty.listen_on, and this keeps their env's out too. A spec that
 # needs kitty stubs Config.get("kitty.*") with spec/fixtures/desktop/fake_kitty.
 ENV.delete("SAMAGOTCHI_KITTY_LISTEN_ON")
+# Nor mark the developer's kitty window: an attached TUI a spec runs on a
+# terminal writes its session's user var only with KITTY_WINDOW_ID set
+# (TerminalUI::AttachLauncher#mark_window).
+ENV.delete("KITTY_WINDOW_ID")
 
 # And a spawned worker's project env (ProjectEnv) never asks the developer's
 # mise: the mise it runs is this missing file (no project env), unless a

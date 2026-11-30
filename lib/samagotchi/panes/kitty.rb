@@ -53,8 +53,10 @@ module Samagotchi
       end
 
       # A `kitty @ ls` on +socket+ as panes: every window, its key
-      # (`<socket>#<window id>`), cleaned title, cwd and the pids of its
-      # foreground processes.
+      # (`<socket>#<window id>`), cleaned title, cwd, the pids of its
+      # foreground processes, its user vars, and its tab's layout and
+      # focus (the tab's is_focused: the active tab of the focused OS
+      # window).
       # @return [Array<Pane>]
       def panes(ls, socket)
         data = JSON.parse(ls.to_s)
@@ -62,19 +64,32 @@ module Samagotchi
 
         data.flat_map do |os_window|
           Array(os_window.is_a?(Hash) ? os_window["tabs"] : nil).flat_map do |tab|
-            Array(tab.is_a?(Hash) ? tab["windows"] : nil).filter_map { |window| pane(window, socket) }
+            next [] unless tab.is_a?(Hash)
+
+            Array(tab["windows"]).filter_map { |window| pane(window, socket, tab) }
           end
         end
       rescue JSON::ParserError
         []
       end
 
-      def pane(window, socket)
+      def pane(window, socket, tab = {})
         return nil unless window.is_a?(Hash) && window["id"].is_a?(Integer)
 
         pids = Array(window["foreground_processes"]).filter_map { |process| process["pid"] if process.is_a?(Hash) && process["pid"].is_a?(Integer) }
+        vars = window["user_vars"].is_a?(Hash) ? window["user_vars"].to_h { |name, value| [name.to_s, value.to_s] } : {}
         Pane.new(driver: "kitty", key: "#{socket}##{window["id"]}", title: clean_title(window["title"].to_s),
-                 cwd: window["cwd"].to_s, pids: pids)
+                 cwd: window["cwd"].to_s, pids: pids, vars: vars, tab_layout: tab["layout"].to_s,
+                 tab_focused: tab["is_focused"] == true)
+      end
+
+      # The OSC 1337 escape that sets user var +name+ on the window the
+      # escape is written to (its value base64, as kitty requires), or,
+      # with +value+ nil, unsets it (the no-`=` form; an empty value would
+      # leave the var set to "").
+      def user_var(name, value)
+        record = value.nil? ? name.to_s : "#{name}=#{[value.to_s].pack("m0")}"
+        "\e]1337;SetUserVar=#{record}\a"
       end
 
       # A title without the status glyph agents put in front ("✳ Claude Code").

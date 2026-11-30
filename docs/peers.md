@@ -64,7 +64,7 @@ shown).
 - **Review it in Codex.** Codex asks you to review a new or changed hook the next time it starts ("Hooks need
   review": choose Review hooks, or `/hooks` later, and trust it); until then it skips the hook, silently. chi never
   writes Codex's trust and never passes a trust-bypass flag. A Codex started by `/codex start` stops on that screen
-  in its background tab the first time: its opened line says so; Show the tab and answer it.
+  in its kitty window the first time: its opened line says so; Show the window and answer it.
 - A line pointing at a chi that is gone (a moved chi home) shows on the status card; adding it again changes the hook,
   so Codex asks for the review again.
 - Codex runs an interactive session's hooks in its app-server daemon, with the env of the Codex that started the
@@ -72,21 +72,32 @@ shown).
   nothing shows). The card reads only `$CODEX_HOME/hooks.json`: an announce line you put in `config.toml`'s `[hooks]`
   or a project's `.codex/hooks.json` isn't seen (the card offers to add it).
 
-**Start one in kitty: `/claude start`.** chi makes the session wait, then opens a background kitty tab titled
-`claude · chi <id8>` in the session's folder, running `claude` through your login shell (the setting
-`bundles: claude-peer: start_command:` replaces it, a shell line, so you can add flags; read when the session's worker
-starts, as every bundle setting is, so restart the session after changing it); the Claude there pairs on its
-own when it starts, through the start hook. The tab opens in the kitty whose window has the focus, else the one
-started last, and never takes the focus. `/claude` then says **Paired · started by chi** with the tab's title and
-**Show** (`/claude show`, which brings the tab to the front); once the tab is closed it says so, with **Start one in
-kitty**. It needs kitty with remote control (`kitty.listen_on`, [configuration.md](configuration.md#desktop-helper-agents-in-kitty-and-tmux)):
+**Start one in kitty: `/claude start`.** chi makes the session wait, then opens a kitty window in the session's
+folder, running `claude` through your login shell (the setting `bundles: claude-peer: start_command:` replaces it, a
+shell line, so you can add flags; read when the session's worker starts, as every bundle setting is, so restart the
+session after changing it); the Claude there pairs on its own when it starts, through the start hook. Where it opens:
+
+- **A pane next to this chi** (the default): when this session's chi terminal runs in kitty, Claude opens in that
+  terminal's tab, beside it, whichever tab you are in now: a split in kitty's `splits` layout, the layout's next slot
+  in the others (in `fat`, kitty's default, a strip under chi). The start line says "opened a pane next to this chi".
+  The same from chi web or the phone, while the session's terminal is attached.
+- **A background tab** titled `claude · chi <id8>` otherwise, and the start line says why: no chi terminal of this
+  session in kitty (a start from chi web with no terminal attached, a chi terminal in another app or inside tmux), its
+  tab in the `stack` layout (the pane would hide behind chi), or kitty refusing the pane. The tab opens in the kitty
+  whose window has the focus, else the one started last. `bundles: claude-peer: open_in: tab` always opens the tab
+  (`open_in: pane` is the default; another value is taken as `pane`, and the start line says so).
+
+Neither takes the focus. With two chi terminals of the session in kitty, the one in the focused tab wins. `/claude`
+then says **Paired · started by chi** with chi's label for it, `claude · chi <id8>` (a pane carries no title of
+chi's; only the tab is titled so), and **Show** (`/claude show`, which brings the window to
+the front); once the window is closed it says so, with **Start one in kitty**. It needs kitty with remote control (`kitty.listen_on`, [configuration.md](configuration.md#desktop-helper-agents-in-kitty-and-tmux)):
 without it, "kitty isn't running or `kitty.listen_on` isn't set", and nothing waits. It refuses on a session already
 paired, and without the start hook ("install the start hook first"). From the phone it works the same while kitty runs
 on the working machine. `/codex start` opens Codex the same way (`bundles: codex-peer: start_command:`, default
-`codex`) with the first prompt "pair with chi", which runs the skill's pair and so spends one Codex turn; it needs no
-hook (with Codex's start hook, the hook pairs at that first message and the skill's pair says paired). Start, Show and pasting into a tab run only from your typing or tap: no tool call, `chi send`, agent, participant,
-schedule or delegate reaches them. A second Start while the first tab is still starting is refused, two at the same
-moment included (they take turns). A tab that closes at once (its command isn't found in the login shell's PATH: it
+`codex`, and `open_in`) with the first prompt "pair with chi", which runs the skill's pair and so spends one Codex turn; it needs no
+hook (with Codex's start hook, the hook pairs at that first message and the skill's pair says paired). Start, Show and pasting into a window run only from your typing or tap: no tool call, `chi send`, agent, participant,
+schedule or delegate reaches them. A second Start while the first window is still starting is refused, two at the same
+moment included (they take turns). A window that closes at once (its command isn't found in the login shell's PATH: it
 runs as `$SHELL -l -c "exec <start_command>"`) is said so, and leaves no wait; after its Claude ended, the status card's
 title reads `claude-peer: ended` and the chip `Claude · ended`.
 

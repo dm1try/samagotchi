@@ -126,7 +126,8 @@ live by its pid, `ctx.panes`, only under `ctx.user_typed?`), `unpair`. A bundle 
 Codex's hooks.json (the bundle's `#hook_file`, `#start_hook_line`, `#hook_paragraph`, `#hook_written_line`,
 `#hook_stale_tail`); `#with_hook` replaces an announce line in place, else appends a group, never reorders (Codex's
 trust is `[hooks.state."<file>:session_start:<group>:<hook>"]` in config.toml, index-keyed, which chi never writes). `/<peer> start`
-(`Plugin::PeerStart`) writes the wait and opens a kitty tab running the peer: it has no path of its own to pair (the
+(`Plugin::PeerStart`) writes the wait and opens a kitty window running the peer (a pane next to the session's chi terminal, or a
+background tab: the bundle setting `open_in`, [panes.md](panes.md)): it has no path of its own to pair (the
 started Claude's announce takes the wait; codex-peer's first prompt runs the skill's `--here`, or its start hook
 takes the wait at that prompt; `#start_needs_hook?`: claude true, codex false, and codex's opened line adds
 `#start_review_hint` while its hook is current); its `PaneRef` lives

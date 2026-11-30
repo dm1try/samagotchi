@@ -352,6 +352,77 @@ RSpec.describe Samagotchi::TerminalUI::AttachLauncher, ".run" do
     end
   end
 
+  # /<peer> start opens its pane next to the window this mark names (Panes#find_var; peer-start-pane).
+  describe "the kitty window mark" do
+    let(:client) { instance_double(Samagotchi::BridgeClient, session_id: "s-mark") }
+    let(:term) { StringIO.new }
+    let(:mark) { "\e]1337;SetUserVar=chi_session=#{["s-mark:#{Process.pid}"].pack("m0")}\a" }
+    let(:clear) { "\e]1337;SetUserVar=chi_session\a" }
+
+    around do |example|
+      real = $stdout
+      $stdout = term
+      example.run
+    ensure
+      $stdout = real
+    end
+
+    before do
+      allow(term).to receive(:tty?).and_return(true)
+      allow(described_class).to receive(:connect).and_return(client)
+      allow(described_class).to receive(:open_surface) { term.write("<open>") }
+      allow(described_class).to receive(:close_surface) { term.write("<close>") }
+    end
+
+    def loop_ending(&run)
+      attached = instance_double(Samagotchi::TerminalUI::AttachedLoop)
+      allow(attached).to receive(:run, &run)
+      allow(Samagotchi::TerminalUI::AttachedLoop).to receive(:new).and_return(attached)
+    end
+
+    it "marks this kitty window with the session and this pid before the live region, and clears it after" do
+      stub_const("ENV", ENV.to_h.merge("KITTY_WINDOW_ID" => "3"))
+      loop_ending { :detached }
+
+      described_class.run
+
+      expect(term.string).to eq("#{mark}<open><close>#{clear}")
+    end
+
+    it "clears it however the loop ends: the worker gone, an error" do
+      stub_const("ENV", ENV.to_h.merge("KITTY_WINDOW_ID" => "3"))
+      loop_ending { :closed }
+      described_class.run
+      expect(term.string).to end_with("<close>#{clear}")
+
+      term.truncate(0)
+      term.rewind
+      loop_ending { raise Interrupt }
+      expect { described_class.run }.to raise_error(Interrupt)
+      expect(term.string).to eq("#{mark}<open><close>#{clear}")
+    end
+
+    it "writes nothing outside kitty, on a piped stdout, or for a --remote attach" do
+      loop_ending { :detached }
+      described_class.run
+      expect(term.string).to eq("<open><close>")
+
+      stub_const("ENV", ENV.to_h.merge("KITTY_WINDOW_ID" => "3"))
+      allow(term).to receive(:tty?).and_return(false)
+      term.truncate(0)
+      term.rewind
+      described_class.run
+      expect(term.string).to eq("<open><close>")
+
+      allow(term).to receive(:tty?).and_return(true)
+      term.truncate(0)
+      term.rewind
+      link = instance_double(Samagotchi::TerminalUI::LocalLink, client: client, close: nil)
+      described_class.run(attach: "s-mark", connector: double("connector", connect: link))
+      expect(term.string).to eq("<open><close>")
+    end
+  end
+
   describe "chi scratch" do
     let(:client) { instance_double(Samagotchi::BridgeClient, session_id: "s-scratch") }
     let(:out) { StringIO.new }

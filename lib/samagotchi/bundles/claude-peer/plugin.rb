@@ -75,8 +75,8 @@ class Plugin < Samagotchi::Plugin::Peer
   SKILL_CARD = "claude-skill"
   USAGE = "usage: /claude — whether a Claude Code session is paired (else the ones here); /claude pair — pair the one " \
           "here, or wait for one and list them; /claude pair <id8> — pair that one; /claude show <id8> — bring its kitty " \
-          "window to the front; /claude start — open Claude Code in a kitty tab, paired when it starts; /claude show — bring " \
-          "that tab to the front; /claude unpair — end the pairing or the wait; /claude validate <text> | context <text> — " \
+          "window to the front; /claude start — open Claude Code in a kitty window, paired when it starts; /claude show — " \
+          "bring that window to the front; /claude unpair — end the pairing or the wait; /claude validate <text> | context <text> — " \
           "send the text to it; /claude last — send the last answer as context; /claude install-skill — install Claude's " \
           "chi-peer skill, which pairs; /claude install-hook [--yes] — Claude Code's start hook, which lists a Claude here"
   # The shipped bundle keeps scripts/ beside plugin.rb; an installed one

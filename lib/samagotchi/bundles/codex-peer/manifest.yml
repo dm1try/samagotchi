@@ -1,6 +1,6 @@
 ---
 name: codex-peer
-version: 0.8.0
+version: 0.9.0
 scope: system
 description: "Pair this session with an OpenAI Codex CLI session you work with: the codex_send tool and /codex send it a part of the work (a plan step, a diff, a finding) to validate or as context, with codex queue, and Codex's answer comes back as a message with its text (chi peer say); /codex install-skill installs Codex's chi-peer skill, which pairs"
 trust_level: reviewed
@@ -10,14 +10,18 @@ files:
     description: "Send a part of the work to the paired Codex CLI session (codex_send): only when the user asks, or to reply to its answer in a peer turn; validate, context or question; Codex's answer comes as a message with its text"
 plugin:
   file: plugin.rb
-  sha256: sha256:c656ff80192292bf9db1321dfd7aa8711687ea4e6c8a83c9251357f86a6076bb
+  sha256: sha256:f1c328b6afd3b13b4c52dc777b79f4cfcbc3852c0e76b5434ac54326b6524a34
 scripts:
   pair: sha256:17d804d2f27e5034b26fe83e675a41720b95fddb7209fc7828253f40445f55f8
   chi-peer-SKILL.md: sha256:0a793a97673c2831a3f974771bd20b16f4b28f1b9c3da710de7a17dcaae23be4
-# config.yml bundles: <name>: start_command: the shell line /<peer> start runs in its kitty tab (another key warns)
-settings: [start_command]
+# config.yml bundles: <name>: start_command: the shell line /<peer> start runs in its kitty window; open_in: pane
+# (the default: a pane next to this session's chi terminal in kitty, else a background tab) or tab (always a
+# background tab). Another key warns.
+settings: {start_command: string, open_in: string}
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and
 # ctx.peers, and the skill's chi peer pair|say, are the next chi's (an older
 # chi has no chi.peer: the plugin fails to load there).
 requires_chi: ">= 0.194.0"
 # The pair script's no-id form (chi peer pair --here), --peer-session, /<peer> pair and the start hook are the next chi's.
+# open_in (a pane next to the session's chi terminal) is the next chi's.
+requires_chi_next: true

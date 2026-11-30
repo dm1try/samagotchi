@@ -1218,8 +1218,11 @@ Claude pairs; without one the bundle costs one tool declaration.
   `/claude pair` pairs the one Claude Code session open in this project, else waits 10 minutes and lists them
   (a row each, its kitty window's title, folder and age, with Show and Pair); `/claude pair <id8>` pairs a row,
   `/claude show <id8>` brings its window to the front (only from your typing or tap), `/claude unpair` ends the
-  pairing or the wait. `/claude start` opens a background kitty tab running Claude Code (the setting
-  `start_command`, default `claude`), which pairs when it starts; `/claude show` alone brings that tab to the front
+  pairing or the wait. `/claude start` opens Claude Code in kitty (the setting `start_command`, default
+  `claude`), which pairs when it starts: by default a pane next to this session's chi terminal, in its tab (a split
+  in kitty's splits layout, the layout's next slot otherwise), else a background tab (no chi terminal of the session
+  in kitty, a start from chi web with none attached, or its tab in the stack layout); the setting `open_in: tab`
+  always opens the background tab. `/claude show` alone brings that window to the front
   ([peers.md](peers.md#pairing)). Claude lists itself with the start hook (step 1). Either way the pairing is one
   `chi peer pair claude <id> --address <socket>`, the address being its
   per-session inbox socket (`CLAUDE_CODE_MESSAGING_SOCKET`, Claude Code
@@ -1511,15 +1514,16 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   when several chi sessions run in the project), and `sh <bundle>/scripts/pair`
   runs `chi peer pair codex [<id>|--here] --address <thread id> --peer-session <thread id>` (a re-pair
   refreshes it). `/codex pair` makes the chi session wait 10 minutes for
-  that; Codex doesn't list itself, so there is no list and no Show. `/codex start` opens Codex in a background
-  kitty tab (the setting `start_command`, default `codex`) with the first prompt "pair with chi": one Codex turn,
-  with or without the start hook. The card's **Add the start hook…** (`/codex install-hook`) shows the merged
+  that; Codex doesn't list itself, so there is no list and no Show. `/codex start` opens Codex in kitty (the
+  setting `start_command`, default `codex`; `open_in` as claude-peer's: a pane next to this session's chi terminal
+  by default, `tab` for a background tab) with the first prompt "pair with chi": one Codex turn, with or without the
+  start hook. The card's **Add the start hook…** (`/codex install-hook`) shows the merged
   `$CODEX_HOME/hooks.json` (else `~/.codex/hooks.json`) as a diff, and that card's **Add the start hook**
   (`/codex install-hook --yes`, only on your tap: not from a tool call or `chi send`) appends one `SessionStart`
   group, `<chi> peer announce codex 2>/dev/null || true`, every other hook kept in its place; never `config.toml`.
   With it, a new interactive Codex in the project pairs with a waiting session at its first message (never a
   `codex exec` or a resume; a subagent should not, untested), and the skill's "pair with chi" then says paired. Codex asks you to review
-  the hook at its next start (Review hooks, or `/hooks`) and skips it until you trust it; a `/codex start` tab
+  the hook at its next start (Review hooks, or `/hooks`) and skips it until you trust it; a `/codex start` window
   stops on that screen the first time (Show it). See [peers.md](peers.md) (Codex's start hook). Run outside Codex (no
   `CODEX_THREAD_ID`) it refuses. Codex replies with `chi peer say codex <id>
   --wake --re <the ref: line> --summary … --wait 8` and quotes the line to
