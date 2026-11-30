@@ -247,15 +247,21 @@ module Samagotchi
     end
 
     # @param id_or_name [String] an id, a unique prefix of one, or a title
-    # @return [Entry, nil]
+    # @return [Entry, nil] nil too for the exact id of an entry that doesn't
+    #   read: an exact id wins over another schedule's prefix or title, so
+    #   chi schedule cancel ID reaches that entry (#cancel_unreadable) and
+    #   show, edit, enable and disable say "no schedule" rather than take a
+    #   different one
     # @raise [Usage] the prefix or the title names more than one schedule
     def lookup(id_or_name)
       given = id_or_name.to_s.strip
       return nil if given.empty?
 
-      list = read.entries.grep(Entry)
+      records = read.entries
+      list = records.grep(Entry)
       exact = list.find { |entry| entry.id == given }
       return exact if exact
+      return nil if records.any? { |record| !record.is_a?(Entry) && record.raw.is_a?(Hash) && record.raw["id"] == given }
 
       matches = ambiguous(list.select { |entry| entry.id.start_with?(given) }, given)
       return matches.first unless matches.empty?

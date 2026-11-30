@@ -546,6 +546,30 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
+  it "takes an unreadable entry's exact id over a readable schedule whose id starts with it" do
+    Dir.mktmpdir("schedules-exact-unreadable") do |root|
+      dir = File.join(root, "sessions")
+      allow(SecureRandom).to receive(:hex).and_wrap_original do |original, length|
+        length == 8 ? "a6deadbeef000000" : original.call(length)
+      end
+      schedules = store(dir)
+      healthy = schedules.add(target: session(dir).id, prompt: "Audit", recurrence: every("1h"))
+      data = JSON.parse(File.read(schedules.path))
+      data["schedules"] << { "id" => "a6", "anchor" => healthy.anchor }
+      File.write(schedules.path, JSON.generate(data))
+
+      # Show, edit, enable and disable don't reach an entry that doesn't read,
+      # and don't take the other schedule either.
+      expect(schedules.lookup("a6")).to be_nil
+      expect([schedules.disable("a6"), schedules.edit("a6", title: "X")]).to eq([nil, nil])
+      expect(schedules.lookup("a6d").id).to eq(healthy.id)
+
+      expect(schedules.cancel("a6")).to have_attributes(id: "a6")
+      expect(schedules.entries.map(&:id)).to eq([healthy.id])
+      expect(schedules.listing.unreadable_ids).to eq([])
+    end
+  end
+
   it "fires a chain entry once, archiving the previous link and moving the head" do
     Dir.mktmpdir("schedules-chain") do |root|
       dir = File.join(root, "sessions")

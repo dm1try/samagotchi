@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- `chi schedule cancel` with the id of a schedule that can't be read no longer removes a different schedule whose
+  id starts with the same characters ([docs/scheduling.md](docs/scheduling.md)).
+
 ## [0.195.0] - 2026-11-30
 
 ### Added
