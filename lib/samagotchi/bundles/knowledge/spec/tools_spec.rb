@@ -206,7 +206,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
   describe "a participant's turn" do
     before { bundle.set(turn_author: "p:p_0123abcd") }
 
-    it "searches without the chi sources, refuses catalog:, and refuses add, list and remove" do
+    it "searches without the chi sources, refuses catalog:; add, list and remove are kept for the owner" do
       sandbox.write_memory("handoff_sso", "SSO handoff text\n", scope: "project", cwd: repo)
       out = search("SSO")
       expect(out).to include("[project-docs]")
@@ -214,10 +214,12 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(out.lines.last).to include("chi sources left out (a participant's turn)")
       expect(search("SSO", sources: ["chi-memories"])).to eq("Error: chi sources are not searched on a participant's turn")
       expect(search("SSO", catalog: "daily-review")).to start_with("Error: named catalogs are the owner's")
+      # The pair boundary refuses them (participant: :deny) before any ask;
+      # bundle.tool runs a handler as given, so the declaration is the check.
       %w[knowledge_add knowledge_list knowledge_remove].each do |tool|
-        expect(bundle.tool(tool, kind: "folder", location: repo, max_age: "1h", name: "x"))
-          .to eq("Error: #{tool} is the owner's (a participant's turn can search only)")
+        expect(bundle.tools[tool].participant).to eq(:deny), tool
       end
+      expect(bundle.tools["knowledge_search"].participant).to eq(:allow)
     end
   end
 

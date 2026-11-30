@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - `ctx.speaker(message)`: who wrote a message (`:owner`, `:participant`, `:chi`, `:sender`, `:plugin`, `:model`, `:tool`) ([docs/plugins.md](docs/plugins.md)).
+- `chi.tool …, participant: :deny`: a bundle tool a participant's turn is refused, by name or through `call_tool`, without asking the owner ([docs/plugins.md](docs/plugins.md)).
 
 ### Changed
 
@@ -19,6 +20,7 @@ and commands may change between minor versions. How releases are made:
 - A peer say or pair and a context push during a continue say "is being continued as" its new session until the
   continue finishes, and a context add or remove on a session continued earlier names the new session
   ([docs/context.md](docs/context.md)).
+- knowledge: a participant's turn is refused knowledge_add/list/remove up front, without an approval ask to the owner first.
 - `runtime.turn_excerpts` gives no `prompt`, `answer` or `calls` for a participant's turn, so the **reflect** page shows the owner's words only ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 
 ### Fixed

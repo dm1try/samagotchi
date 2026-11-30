@@ -12,18 +12,23 @@ module Samagotchi
     # description:, parameters:}); the block, preview:, targets: and refs:
     # never do. +declare+ is which toolkits declare it (DECLARE: nil, as a
     # built-in is; :kit, only a kit that adds it; :always, every kit that
-    # doesn't remove it: Toolkit::Resolved#declares?).
-    class ToolSpec < Data.define(:name, :schema, :label, :preview, :targets, :refs, :block, :declare)
+    # doesn't remove it: Toolkit::Resolved#declares?). +participant+ is
+    # whether a participant's pair turn may call it (PARTICIPANT: :allow,
+    # the default; :deny, Guardrails::PairBoundary refuses it before any
+    # check or ask).
+    class ToolSpec < Data.define(:name, :schema, :label, :preview, :targets, :refs, :block, :declare, :participant)
       TOOL_NAME = /\A[a-z][a-z0-9_]{0,47}\z/
       PARAM_NAME = /\A[a-z_][a-z0-9_]*\z/i
       # chi.tool(declare:)'s values; nil (omitted) is a built-in's rule.
       DECLARE = %i[kit always].freeze
+      # chi.tool(participant:)'s values (default :allow).
+      PARTICIPANT = %i[allow deny].freeze
 
       # A checked tool declaration from #tool's arguments (Api#tool and
       # ToolSet#tool pass theirs on, so a new keyword is added here).
       # @return [ToolSpec]
       def self.build(name, description, params: {}, schema: nil, label: nil, preview: nil, targets: nil, refs: nil,
-                     declare: nil, &block)
+                     declare: nil, participant: :allow, &block)
         raise ArgumentError, "tool #{name.inspect} needs a block" unless block
 
         name = name.to_s
@@ -34,19 +39,24 @@ module Samagotchi
         unless declare.nil? || DECLARE.include?(declare)
           raise ArgumentError, "tool #{name}: declare must be :kit or :always (got #{declare.inspect})"
         end
+        unless PARTICIPANT.include?(participant)
+          raise ArgumentError, "tool #{name}: participant must be :allow or :deny (got #{participant.inspect})"
+        end
 
         parameters = schema ? schema_parameters(name, schema) : params_schema(name, params)
         new(name: name, schema: { name: name, description: description.to_s, parameters: parameters },
-            label: label&.to_s, preview: preview, targets: targets, refs: refs, block: block, declare: declare)
+            label: label&.to_s, preview: preview, targets: targets, refs: refs, block: block, declare: declare,
+            participant: participant)
       end
 
       # Make +bundle+'s tools in +registry+ the +specs+: its tools not in
       # them go; a new one, or one whose schema or label changed, is
       # registered (a changed one again, in its place: Tools::Registry
       # orders bundle tools by bundle and name); an unchanged one is kept
-      # as it is, but for its block, preview:, targets: and refs:, swapped
-      # in place (a changed declare: is a change: it moves the tool between
-      # declared and not): none of them reaches the prompt, so not a change (that
+      # as it is, but for its block, preview:, targets:, refs: and
+      # participant:, swapped in place, so the next call reads them (a
+      # changed declare: is a change: it moves the tool between declared and
+      # not): none of them reaches the prompt, so not a change (that
       # would build the prompts again). A name
       # another source has is left out. Called on the turn thread
       # (Engine#apply_staged_tools!).
@@ -57,7 +67,7 @@ module Samagotchi
         registry.by_source(bundle).each do |entry|
           if (spec = wanted[entry.name]) && spec.schema == entry.schema && spec.label == entry.label &&
              spec.declare == entry.declare
-            spec.entry_fields(context).slice(:handler, :preview, :targets, :refs).each { |key, value| entry[key] = value }
+            spec.entry_fields(context).slice(:handler, :preview, :targets, :refs, :participant).each { |key, value| entry[key] = value }
             next
           end
 
@@ -155,7 +165,7 @@ module Samagotchi
         preview = per_call(self.preview, parameters)
         targets = per_call(self.targets, parameters)
         {
-          schema: schema, label: label, declare: declare,
+          schema: schema, label: label, declare: declare, participant: participant,
           handler: lambda { |call, _kctx|
             result = block.call(ToolSpec.args_of(call, parameters), context)
             ToolSpec.result_text(result)

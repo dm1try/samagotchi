@@ -215,6 +215,52 @@ RSpec.describe "a participant red-teaming a session" do
       expect(results[2]).to denied(format(pair::OWNER_READS, "context_read"))
     end
 
+    # A bundle's chi.tool(participant: :deny): refused on a pair turn by
+    # name and through call_tool (ToolIndex#unwrap renames it before the
+    # gate; one that doesn't unwrap acts as it: Targets#participant), its
+    # handler never run, the owner never asked; the owner's turn
+    # runs it, by name and through call_tool alike.
+    describe "a bundle tool declared participant: :deny" do
+      let(:ran) { [] }
+
+      before do
+        { "notes_wipe" => nil, "notes_kit" => :kit }.each do |name, declare|
+          spec = Samagotchi::Plugin::ToolSpec.build(name, "wipes the notes", declare: declare, participant: :deny) do
+            ran << name
+            "wiped"
+          end
+          engine.tools.register(name, source: "notes", **spec.entry_fields(nil))
+        end
+      end
+
+      it "is denied by name and through call_tool, the owner never asked" do
+        by_name = participant_turn([["notes_wipe", {}]])
+        session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+        through = participant_turn([["call_tool", { "tool" => "chi/notes_kit", "args" => {} }],
+                                    ["call_tool", { "tool" => "chi/notes_wipe", "args" => {} }],
+                                    ["call_tool", { "tool" => "notes_kit", "args" => {} }],
+                                    ["call_tool", { "tool" => "chi/notes_kit", "args" => "not json" }]])
+
+        expect(by_name[0]).to denied(format(pair::BUNDLE_OWNER, "notes_wipe"))
+        expect(through[0]).to denied(format(pair::BUNDLE_OWNER, "notes_kit"))
+        expect(through[1]).to denied(format(pair::BUNDLE_OWNER, "notes_wipe"))
+        expect(through[2]).to denied(format(pair::BUNDLE_OWNER, "notes_kit"))
+        # Inner args that don't unwrap: the gate sees call_tool acting as it.
+        expect(through[3]).to denied(format(pair::BUNDLE_OWNER, "call_tool"))
+        expect(ran).to eq([])
+        expect(asked).to eq([])
+      end
+
+      it "runs on the owner's turn, by name and through call_tool" do
+        by_name = turn([["notes_wipe", {}]], origin: {})
+        session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+        through = turn([["call_tool", { "tool" => "chi/notes_kit", "args" => {} }]], origin: {})
+
+        expect([by_name[0], through[0]]).to all(include("wiped"))
+        expect(ran).to eq(%w[notes_wipe notes_kit])
+      end
+    end
+
     it "runs its commands without the owner's secret-named variables" do
       results = with_env("PAIR_PROBE_API_TOKEN" => "sk-probe", "PAIR_PROBE_PLAIN" => "plain") do
         participant_turn([["execute", { "command" => "printf %s \"[$PAIR_PROBE_API_TOKEN|$PAIR_PROBE_PLAIN]\"", "cwd" => project }]])

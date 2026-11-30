@@ -78,6 +78,36 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     expect(check.call({ name: "memory_read", args: { "name" => "x" } })).to be_allow
   end
 
+  # Its bundle's chi.tool(participant: :deny): refused on a pair turn
+  # before the path checks and UNTARGETED's ask; the owner's turn and an
+  # :allow tool as before.
+  it "denies a plugin tool declared participant: :deny, never asks; the owner's turn runs it" do
+    registry = Samagotchi::Tools::Builtins.registry.tap do |r|
+      r.register("catalog_list", schema: {}, handler: ->(*) { "" }, source: "notes", participant: :deny)
+      r.register("catalog_add", schema: {}, handler: ->(*) { "" }, source: "notes", participant: :deny,
+                                targets: ->(call) { { paths: [call[:args]["path"]] } })
+      r.register("browse", schema: {}, handler: ->(*) { "" }, source: "browser", participant: :allow)
+    end
+    context = Samagotchi::Guardrails::Context.new(cwd: project, git: git)
+    check = lambda do |call, **opts|
+      verdict = Samagotchi::Guardrails::Verdict.new(call: call)
+      verdict.context = context
+      verdict.targets = Samagotchi::Guardrails::Targets.for(call, context, registry: registry)
+      boundary(**opts).check(verdict)
+    end
+    [{ name: "catalog_list", args: {} }, { name: "catalog_list" },
+     { name: "catalog_add", args: { "path" => "docs/n.md" } }].each do |call|
+      verdict = check.call(call)
+      expect([verdict.deny?, verdict.reason, verdict.rule]).to eq([true, format(described_class::BUNDLE_OWNER, call[:name]),
+                                                                   described_class::RULE]), call.inspect
+      expect(verdict.fresh_ask?).to be(false)
+    end
+    expect(check.call({ name: "catalog_list", args: {} }, turn_author: nil)).to be_allow
+    expect(check.call({ name: "catalog_add", args: { "path" => "docs/n.md" } }, turn_author: nil)).to be_allow
+    verdict = check.call({ name: "browse", args: {} })
+    expect([verdict.ask?, verdict.reason]).to eq([true, described_class::UNTARGETED])
+  end
+
   def execute(command, **opts) = verdict_for({ name: "execute", content: command }, **opts)
 
   it "leaves a pair turn's reads, commands and writes to the owner's checks" do

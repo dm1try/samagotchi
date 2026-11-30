@@ -271,7 +271,9 @@ RSpec.describe Samagotchi::Panes do
       expect { old_kitty.open(command: command, cwd: "/w", title: "t", next_to: chi) }.to raise_error(described_class::SplitFailed)
 
       slow = described_class.new(listen_on: listen_on, binary: fake, env: env.merge("FAKE_KITTY_LAUNCH_SLEEP" => "5"))
-      stub_const("#{described_class}::LAUNCH_SECONDS", 0.3)
+      # Past the fake kitty's Ruby start (it logs its argv first; a slow CI
+      # runner takes over 0.3 s), well short of its 5 s launch sleep.
+      stub_const("#{described_class}::LAUNCH_SECONDS", 1.5)
       expect { slow.open(command: command, cwd: "/w", title: "t", next_to: chi) }
         .to raise_error(an_instance_of(described_class::Error).and(having_attributes(message: "kitty didn't open the window")))
     end

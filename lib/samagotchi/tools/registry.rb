@@ -48,8 +48,12 @@ module Samagotchi
       #   :kit (declared only by a kit that adds it, never by full's nil),
       #   :always (by every kit that doesn't remove it), nil (the built-ins'
       #   rule: Toolkit::Resolved#declares?)
+      # @!attribute participant [Symbol, nil] a plugin's
+      #   chi.tool(participant:): :deny (a participant's pair turn is
+      #   refused it: Guardrails::PairBoundary), :allow; nil (chi's own
+      #   tools) allows as :allow does
       Entry = Struct.new(:name, :schema, :handler, :label, :preview, :targets, :refs, :source, :layer, :unwrap,
-                         :declare, keyword_init: true) do
+                         :declare, :participant, keyword_init: true) do
         def core? = source == "core"
 
         # Declared only by a kit that adds it (chi.tool(declare: :kit)).
@@ -120,12 +124,13 @@ module Samagotchi
 
       # @return [Entry]
       def register(name, schema:, handler:, label: nil, preview: nil, targets: nil, refs: nil, source: "core", layer: nil,
-                   unwrap: nil, declare: nil)
+                   unwrap: nil, declare: nil, participant: nil)
         raise ArgumentError, "tool #{name} is already registered" if @entries.key?(name)
 
         @entries[name] = Entry.new(name: name, schema: schema, handler: handler, label: label,
                                    preview: Entry.per_call(preview), targets: Entry.per_call(targets), refs: refs,
-                                   source: source, layer: layer, unwrap: unwrap, declare: declare)
+                                   source: source, layer: layer, unwrap: unwrap, declare: declare,
+                                   participant: participant)
       end
 
       # Remove a tool (a plugin's tool set changed after load).

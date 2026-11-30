@@ -84,6 +84,13 @@ module Samagotchi
       #   call's name.
       attr_reader :acts_as
 
+      # @return [Symbol, nil] a plugin tool's chi.tool(participant:) (its
+      #   registered entry's: :deny, :allow; :deny too when the tool its
+      #   call acts as is: .participant_of); nil for chi's own tools and
+      #   for a call no entry answers. Guardrails::PairBoundary refuses a
+      #   :deny one on a participant's turn.
+      attr_reader :participant
+
       # @return [String, nil] what a plugin tool's targets: says to name the
       #   call by in the approval question (label:, "github: x"), in place of
       #   the tool's registered label; display only (no rule or approval key
@@ -134,6 +141,7 @@ module Samagotchi
         cwd = base
         args = nil
         acts_as = nil
+        participant = nil
         label = nil
         writes = false
         env = {}
@@ -161,13 +169,14 @@ module Samagotchi
           entry = entry_of(tool, registry, surface)
           args = given[:args] || call[:args] if entry && !entry.core? && call[:args].is_a?(Hash)
           acts_as = given[:acts_as]
+          participant = participant_of(entry, acts_as, registry, surface)
           label = given[:label]
         end
         memory_remove = tool == "memory_write" && call[:remove].to_s.strip.downcase == "true"
         memory_overlay = tool == "memory_write" && !memory_remove && call[:current_model_only].to_s.strip.downcase == "true"
         memory = tool == "memory_write" ? memory_facts(call) : nil
         new(tool: tool, command: command, paths: paths.compact, cwd: cwd, env: env, repo_root: context.repo_root(cwd),
-            repo: context.repo(cwd), args: args, acts_as: acts_as, label: label, writes: writes,
+            repo: context.repo(cwd), args: args, acts_as: acts_as, label: label, writes: writes, participant: participant,
             memory_remove: memory_remove,
             memory_overlay: memory_overlay, memory: memory,
             model_name: model_name, model_key: model_key, session_root: context.repo_root(base) || base,
@@ -242,6 +251,18 @@ module Samagotchi
         name = name.to_s
         surface ? surface.registered[name] : registry&.[](name)
       end
+
+      # A plugin tool's call's participant: (Registry::Entry#participant):
+      # :deny when its entry or the tool its call acts as (call_tool's
+      # acts_as: a call whose inner args didn't unwrap) is declared so; else
+      # its entry's; nil for chi's own tools and a call with no entry.
+      def self.participant_of(entry, acts_as, registry, surface)
+        return nil unless entry && !entry.core?
+        return :deny if acts_as && entry_of(acts_as, registry, surface)&.participant == :deny
+
+        entry.participant
+      end
+      private_class_method :participant_of
 
       # The drops logged, per registry (a session's): each tool's acts_as
       # once, not at every call (targets run several times a call).
@@ -336,8 +357,9 @@ module Samagotchi
       # @param env [Hash{String=>String}] the call's env: (.env_of)
       def initialize(tool:, command:, paths:, cwd:, repo_root:, env: {}, repo: nil, args: nil, acts_as: nil,
                      label: nil, model_name: nil, model_key: nil, session_root: nil, chi_dirs: nil,
-                     memory_remove: false, memory_overlay: false, memory: nil, writes: false)
+                     memory_remove: false, memory_overlay: false, memory: nil, writes: false, participant: nil)
         @env = env
+        @participant = participant
         @acts_as = acts_as
         @label = label
         @writes = writes

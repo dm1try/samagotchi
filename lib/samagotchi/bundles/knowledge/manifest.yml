@@ -6,7 +6,7 @@ description: "knowledge_search: search a project's docs, memories and the folder
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:3e90fd348b35112f85c1e287bed2a8e27b936f9081abdb324906a14cf049b326
+  sha256: sha256:7be6c875f2fd00f8513eb296c21f8d0dd7dc67a8b0a480faa647b24e4a75565e
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:bdc29f55521895d545c706ad3ff2f3778390264bebbcc10cb93b3d354b0f4a33
@@ -20,7 +20,8 @@ plugin:
     query_log.rb: sha256:f85602bb073223532ba976189f5bab2ae2a19b98a65c66812d56247dd27e8cfe
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.195.0"
-# ctx.speaker (a participant's turns left out of the sessions source) is new.
+# ctx.speaker (a participant's turns left out of the sessions source) and
+# chi.tool(participant:) (the catalog tools kept for the owner) are new.
 requires_chi_next: true
 needs: [sqlite3, gh, git]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
