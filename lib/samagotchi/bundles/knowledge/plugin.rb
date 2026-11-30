@@ -8,7 +8,9 @@
 #
 # knowledge_search is declared in every session (declare: :always);
 # knowledge_add, knowledge_list and knowledge_remove only by a kit that adds
-# them (declare: :kit: the coordinator kit). A participant's turn may only search, and never a
+# them (declare: :kit: the coordinator kit). /knowledge [catalog] lists a
+# catalog for the user (owner-only: a participant's / line is refused). A
+# participant's turn may only search, and never a
 # chi source (memories) nor a named catalog.
 #
 # A source refreshes only when a search (or its own add) finds it older
@@ -85,6 +87,10 @@ class Plugin
   attr_reader :sqlite
 
   def register(chi)
+    chi.command "/knowledge", "this project's knowledge catalog (or a named one): its sources, their age and size",
+                anytime: true do |args, ctx|
+      @unavailable || list(ctx, catalog: args.to_s.strip)
+    end
     return if @unavailable
 
     chi.tool SEARCH, SEARCH_DESCRIPTION, declare: :always, label: "searching knowledge",
@@ -388,7 +394,7 @@ class Plugin
     end
   end
 
-  # ── knowledge_list ──────────────────────────────────────────────────
+  # ── knowledge_list and /knowledge ────────────────────────────────────
 
   def list(ctx, catalog: nil, kind: nil)
     catalog = catalog_for(ctx, catalog)

@@ -5,7 +5,7 @@ require "json"
 require "open3"
 require "samagotchi/testing/rspec"
 
-# The knowledge bundle's tools through the kit, against the
+# The knowledge bundle's tools and /knowledge through the kit, against the
 # real sqlite3 CLI (SAMAGOTCHI_SKIP_SQLITE=1 skips them where there is none).
 RSpec.describe "The knowledge bundle's tools", :bundle do
   before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
@@ -44,6 +44,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     declares = bundle.bundle_tools.to_h { |entry| [entry.name, entry.declare] }
     expect(declares).to eq("knowledge_search" => :always, "knowledge_add" => :kit, "knowledge_list" => :kit,
                            "knowledge_remove" => :kit)
+    expect(bundle.bundle_commands.map(&:name)).to eq(["/knowledge"])
     descriptions = bundle.bundle_tools.map { |entry| entry.schema[:description] }
     expect(descriptions.join).not_to match(/\d+ (?:sources|chunks)|project-docs as of/)
   end
@@ -163,6 +164,11 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(targets.call({ name: "knowledge_add", args: { "kind" => "chi", "location" => "memories" } }))
         .to eq(args: { kind: "chi", location: "memories" }, label: "knowledge: add memories")
     end
+  end
+
+  it "lists the catalog for the user with /knowledge, a named one by its name" do
+    expect(bundle.command("/knowledge")).to include("project-docs · folder · #{File.realpath(repo)} · max_age 1h")
+    expect(bundle.command("/knowledge daily-review")).to eq("no catalog daily-review (knowledge_add … catalog: \"daily-review\" creates it)")
   end
 
   describe "named catalogs" do
@@ -286,11 +292,11 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     end
   end
 
-  it "registers no tool on a sqlite3 that fails the probe, and says why" do
+  it "registers no tool on a sqlite3 that fails the probe, and /knowledge says why" do
     broken = sandbox.fake_executable("sqlite3-nofts", "echo 'Parse error: no such module: fts5' >&2; exit 1")
     other = shipped_bundle("knowledge", settings: { "sqlite3" => broken }, host: { cwd: repo })
     expect(other.bundle_tools).to eq([])
-    expect(other.plugin.unavailable).to eq("knowledge needs a sqlite3 with FTS5 and -safe; #{broken}: " \
-                                           "Parse error: no such module: fts5")
+    expect(other.command("/knowledge")).to eq("knowledge needs a sqlite3 with FTS5 and -safe; #{broken}: " \
+                                              "Parse error: no such module: fts5")
   end
 end
