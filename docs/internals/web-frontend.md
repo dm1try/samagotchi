@@ -946,7 +946,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   the chips' own load (a session opened) calls `peers.refresh({ reuse: true })`. A pairing made from the peer's side
   sends the page nothing: the chip appears at the next read (a focus, a peer note, a send).
 - `peer_wait.js` (pure): `waitingChipModel` ("Claude · waiting 8 min", state `awaiting`, apart from a send's
-  `waiting`), `waitingPopoverTemplate` (the wait, the minutes left, Cancel: `context_chips.js cancelWait`, the
+  `waiting`; the app it names is the row's `app`, the wait mark's, else `APPS`, the fallback for an older worker's
+  wait, gone in the release after next, else the label), `waitingPopoverTemplate` (the wait, the minutes left, Cancel: `context_chips.js cancelWait`, the
   Unpair route with no confirm), `waitMinutesLeft`. `peer_chip.js peerGroups` admits a row with `paired_at` or
   `waiting`; a waited-for one is drawn by these.
 - `peer_mailbox_api.js` (state): `getPeerMessage(id, name, serial)` (a message's text: View latest answer, a

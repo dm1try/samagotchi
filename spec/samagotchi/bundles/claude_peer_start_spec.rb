@@ -100,7 +100,7 @@ RSpec.describe "Starting a peer in kitty", :bundle do
         .to eq("opened a background tab \"claude · chi #{id8}\" #{no_terminal} running `claude`: it pairs when it starts " \
                "(waiting 10 min)")
 
-      expect(mark).to have_attributes(session: session.id)
+      expect(mark).to have_attributes(session: session.id, app: "Claude Code")
       expect(launches).to eq([["launch", "--type=tab", "--keep-focus", "--cwd", tmpdir, "--tab-title", "claude · chi #{id8}",
                                "/bin/sh", "-l", "-c", "exec claude"]])
       expect(state["pane"]).to include("driver" => "kitty", "key" => "#{sock_dir}/kitty-1#5", "title" => "claude · chi #{id8}")
@@ -470,8 +470,13 @@ RSpec.describe "Starting a peer in kitty", :bundle do
       expect(codex.command("/codex start", user_typed: true))
         .to eq("opened a background tab \"codex · chi #{id8}\" #{no_terminal} running `codex` with the first prompt \"pair with " \
                "chi\" (one Codex turn): it pairs when Codex runs it (waiting 10 min)")
-      expect(mark("codex")).not_to be_nil
+      expect(mark("codex")).to have_attributes(session: session.id, app: "Codex")
       expect(launches.last.last(4)).to eq(["/bin/sh", "-l", "-c", "exec codex pair\\ with\\ chi"])
+    end
+
+    it "/codex pair (a peer that doesn't list itself) waits, its mark naming the app for chi web's waiting chip" do
+      expect(codex.command("/codex pair", user_typed: true)).to start_with("waiting for a Codex session (10 min)")
+      expect(mark("codex")).to have_attributes(session: session.id, app: "Codex")
     end
 
     it "works with the start hook stale or current (its first prompt pairs either way); only a current one adds the " \

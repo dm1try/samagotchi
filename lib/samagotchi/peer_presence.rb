@@ -29,6 +29,8 @@ module Samagotchi
     PAIRED = "paired"
     # How long a mark waits (owner decision 3: a constant).
     WAIT_SECONDS = 600
+    # The longest product name a wait mark keeps (PeerWaiting's +app+).
+    APP_CHARS = 60
     # A peer session's id as a file name: Claude Code's uuid, a Codex thread.
     PEER_SESSION_RE = /\A[A-Za-z0-9][A-Za-z0-9-]{0,63}\z/
     FILE_MAX_BYTES = 8192
@@ -55,16 +57,25 @@ module Samagotchi
       end
     end
 
-    # A chi +session+ that waits for a peer of its +project+ since +at+.
-    PeerWaiting = Data.define(:session, :project, :at) do
-      def to_h = { "session" => session, "project" => project, "at" => at }
+    # A chi +session+ that waits for a peer of its +project+ since +at+;
+    # +app+: the peer's product name as its bundle words it ("Claude Code":
+    # chi web's waiting chip, which loads no plugins), nil from an older
+    # worker's mark.
+    PeerWaiting = Data.define(:session, :project, :at, :app) do
+      def initialize(session:, project:, at:, app: nil) = super
+
+      def to_h = { "session" => session, "project" => project, "at" => at, "app" => app }.compact
 
       def self.from_h(data)
         return nil unless data.is_a?(Hash) && SessionPaths.valid_id?(data["session"].to_s)
         return nil unless [data["project"], data["at"]].all? { |value| value.nil? || value.is_a?(String) }
 
-        new(session: data["session"], project: data["project"], at: data["at"])
+        new(session: data["session"], project: data["project"], at: data["at"], app: app_of(data["app"]))
       end
+
+      # +value+ as an +app+: a String of 1 to APP_CHARS characters, else
+      # none (any peer can write the folder).
+      def self.app_of(value) = (value if value.is_a?(String) && !value.empty? && value.length <= APP_CHARS)
 
       # When the wait ends; nil for an unparsable +at+.
       def until_at
@@ -161,12 +172,14 @@ module Samagotchi
       false
     end
 
-    # Session +session+ waits for +peer+ (written whole; again: a new wait).
+    # Session +session+ waits for +peer+ (written whole; again: a new wait),
+    # +app+ the peer's product name (PeerWaiting).
     # @return [PeerWaiting]
-    def wait!(peer, session:, project:, state_dir: nil, now: Time.now)
+    def wait!(peer, session:, project:, app: nil, state_dir: nil, now: Time.now)
       SessionPaths.check_id!(session)
       dir = writable_dir(peer, WAITING, state_dir: state_dir)
-      mark = PeerWaiting.new(session: session, project: project, at: now.utc.iso8601)
+      mark = PeerWaiting.new(session: session, project: project, at: now.utc.iso8601,
+                             app: PeerWaiting.app_of(app))
       AtomicFile.write(File.join(dir, "#{session}.json"), "#{JSON.generate(mark.to_h)}\n")
       mark
     end

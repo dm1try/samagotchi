@@ -73,7 +73,7 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
 
     it "with none here, waits for one: the next Claude that starts in this project pairs on its own" do
       expect(run("/claude pair")).to eq("waiting for a Claude Code session: start one in this project (10 min)")
-      expect(mark).to have_attributes(session: session.id, project: project)
+      expect(mark).to have_attributes(session: session.id, project: project, app: "Claude Code")
       expect(link).to be_nil
     end
 

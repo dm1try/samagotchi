@@ -1705,7 +1705,7 @@ ctx.peers.last_message("claude") # the newest message still in the mailbox, or n
 ctx.peers.here("claude")         # the live Claude Code sessions of this project that announced themselves (PeerHere)
 ctx.peers.pair("claude", address: "/tmp/…sock", from: "…", peer_session: "…") # => PeerPaired (status :paired, or a refusal)
 ctx.peers.unpair("claude")       # => PeerUnpaired (unpaired:, waited:): ends the pairing and the wait
-ctx.peers.wait("claude")         # this session waits 10 min for one; .waiting(name): the wait (stale? until_at)
+ctx.peers.wait("claude", app: "Claude Code") # this session waits 10 min for one (app: the waiting chip's name); .waiting(name): the wait (stale? until_at)
 ctx.peers.claim("claude")        # takes the wait before pairing against it (nil: none to take); .release(claim)
 ctx.peers.claimed?("claude")     # another pairing holds the wait right now (a pair then writes nothing)
 ctx.panes.find(pid: 1234)        # the kitty window a pid runs in (title, cwd), or nil
