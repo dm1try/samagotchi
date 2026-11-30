@@ -330,7 +330,7 @@ RSpec.describe Samagotchi::Tools::Registry do
       it "walks a snapshot, so a tool registered meanwhile doesn't raise" do
         registry.index = registry.index.with(groups: [])
         registered = false
-        allow(registry).to receive(:soft?).and_wrap_original do |original, *args|
+        allow(registry).to receive(:reachable?).and_wrap_original do |original, *args|
           unless registered
             registered = true
             registry.register("late", schema: schema.merge(name: "late"), handler: ->(*) { "" }, source: "plugin")
@@ -366,6 +366,111 @@ RSpec.describe Samagotchi::Tools::Registry do
       expect(registry["mcp_alpha"].schema[:description]).to eq("two")
       expect(Samagotchi::Plugin::ToolSpec.apply(registry, "mcp", [], nil)[:changed]).to be(true)
       expect(registry["mcp_alpha"]).to be_nil
+    end
+  end
+
+  # chi.tool(declare:), its seats: the nil toolkit's declared? (full),
+  # Resolved#everything? (full with an add stays a Resolved), and the split
+  # of what call_tool reaches from what brings the index's tools in.
+  describe "a plugin tool with declare:" do
+    def spec_for(name, declare) = Samagotchi::Plugin::ToolSpec.build(name, "does #{name}", declare: declare) { "ok" }
+
+    # The built-ins, the index's two tools (source "index", reaching
+    # +groups+ at load) and the bundle tools +specs+ (as chi.tool makes them).
+    def registry_with(*specs, groups: [])
+      Samagotchi::Tools::Builtins.registry.tap do |registry|
+        %w[find_tools call_tool].each do |name|
+          registry.register(name, schema: schema.merge(name: name), handler: ->(*) { "" }, source: "index")
+        end
+        Samagotchi::Plugin::ToolSpec.apply(registry, "knowledge", specs, nil)
+        registry.index = described_class::Index.new(source: "index", call_name: "call_tool", groups: groups,
+                                                    loaded: registry.registered)
+      end
+    end
+
+    def kit(name, **changes) = Samagotchi::Toolkit.new(name: name, **changes).resolve(Samagotchi::Toolkit.kits)
+
+    # What a turn's request and prompt read of +registry+ under +toolkit+.
+    def seen(registry, toolkit)
+      surface = Samagotchi::Tools::ToolSurface.for(registry, toolkit: toolkit)
+      { schemas: surface.schemas, index_only: surface.index_only.map(&:name), left_out: surface.left_out,
+        removed: surface.removed, stranded: surface.stranded,
+        deferred: Samagotchi::Tools::DeferredTools.list(surface, []).map(&:name) }
+    end
+
+    let(:kit_tool) { spec_for("knowledge_add", :kit) }
+    let(:always_tool) { spec_for("knowledge_search", :always) }
+
+    it "refuses another declare: value at chi.tool, with one line" do
+      expect { spec_for("x", :sometimes) }.to raise_error(ArgumentError, "tool x: declare must be :kit or :always (got :sometimes)")
+      expect(spec_for("x", nil).declare).to be_nil
+    end
+
+    it "leaves full (nil) as it was with a :kit tool: the same tools, index tools, left-out and deferred lists" do
+      plain = registry_with
+      with_kit = registry_with(kit_tool)
+      expect(seen(with_kit, nil)).to eq(seen(plain, nil))
+      expect(with_kit.names).not_to include("knowledge_add", "find_tools", "call_tool")
+      expect(with_kit.left_out_names).to eq([])
+      expect(with_kit.reachable_names).to eq([])
+    end
+
+    it "declares an :always tool on full and lean; only that changes" do
+      plain = registry_with
+      with_always = registry_with(always_tool)
+      expect(with_always.names).to eq(plain.names + ["knowledge_search"])
+      expect(with_always.names(toolkit: kit("lean"))).to eq(plain.names(toolkit: kit("lean")) + ["knowledge_search"])
+      expect(with_always.names(toolkit: kit("child"))).to include("knowledge_search")
+      expect(with_always.names(toolkit: kit("lean", remove: ["knowledge_search"]))).not_to include("knowledge_search")
+      expect(seen(with_always, nil).except(:schemas)).to eq(seen(plain, nil).except(:schemas))
+    end
+
+    it "on full with an MCP group: the same declared tools, the :kit tool reachable through call_tool, never left out" do
+      plain = registry_with(groups: ["linear"])
+      with_kit = registry_with(kit_tool, groups: ["linear"])
+      expect(with_kit.names).to eq(plain.names)
+      expect(with_kit.names).to include("find_tools", "call_tool")
+      expect(with_kit.reachable_names).to eq(["knowledge_add"])
+      expect(with_kit.left_out_names).to eq([])
+      expect(Samagotchi::Tools::ToolSurface.for(with_kit).indexed_entry("knowledge_add")&.name).to eq("knowledge_add")
+    end
+
+    it "never brings the index's tools into a session that had none: a :kit tool alone reaches nothing for them" do
+      full_add = kit("full", add: ["delegate"])
+      expect(registry_with(kit_tool).names(toolkit: full_add)).not_to include("find_tools", "call_tool")
+      expect(registry_with(kit_tool).names(toolkit: full_add)).to eq(registry_with.names(toolkit: full_add))
+    end
+
+    it "keeps full + an add of a tool full declares anyway the same as full (nil)" do
+      [[], ["linear"]].each do |groups|
+        registry = registry_with(kit_tool, always_tool, groups: groups)
+        full_add = kit("full", add: ["delegate"])
+        expect(full_add.everything?).to be(false)
+        expect(seen(registry, full_add)).to eq(seen(registry, nil)), "groups: #{groups}"
+        expect(registry.reachable_names(toolkit: full_add)).to eq(registry.reachable_names(toolkit: nil))
+      end
+    end
+
+    it "declares a :kit tool where it is added (a kit's add:, /toolkit add on full too); a remove leaves it out" do
+      registry = registry_with(kit_tool)
+      expect(registry.names(toolkit: kit("full", add: ["knowledge_add"]))).to include("knowledge_add")
+      expect(registry.names(toolkit: kit("lean", add: ["knowledge_add"]))).to include("knowledge_add")
+      expect(registry.names(toolkit: kit("lean"))).not_to include("knowledge_add")
+      expect(registry.left_out_names(toolkit: kit("lean"))).not_to include("knowledge_add")
+      expect(registry.reachable_names(toolkit: kit("lean"))).to include("knowledge_add")
+      removed = kit("lean", remove: ["knowledge_add"])
+      expect(registry.reachable_names(toolkit: removed)).not_to include("knowledge_add")
+      expect(registry.removed_names(toolkit: removed)).to eq(["knowledge_add"])
+      expect(registry.left_out_names(toolkit: removed)).to include("knowledge_add")
+    end
+
+    it "counts a changed declare: as a change when a plugin replaces its tools" do
+      registry = registry_with(spec_for("knowledge_add", nil))
+      expect(registry.names).to include("knowledge_add")
+      expect(Samagotchi::Plugin::ToolSpec.apply(registry, "knowledge", [kit_tool], nil)[:changed]).to be(true)
+      expect(registry["knowledge_add"].declare).to eq(:kit)
+      expect(registry.names).not_to include("knowledge_add")
+      expect(Samagotchi::Plugin::ToolSpec.apply(registry, "knowledge", [kit_tool], nil)[:changed]).to be(false)
     end
   end
 end

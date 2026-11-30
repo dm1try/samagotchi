@@ -204,6 +204,14 @@ module Samagotchi
         registered = Tools::ToolSurface.for(@tools, toolkit: nil).declared
                                        .reject { |entry| entry.source == Tools::ToolIndex::SOURCE }
         core_tools, plugin_tools = registered.partition(&:core?).map { |entries| entries.map { |entry| entry.name.dup.freeze }.freeze }
+        # chi.tool(declare:): an :always tool is graded apart from the kit's
+        # list (any kit but one removing it declares it), and a :kit one,
+        # which the nil surface leaves out, is logged apart so the report
+        # grades it by the kit's adds.
+        always_tools = registered.select { |entry| entry.declare == :always }.map { |entry| entry.name.dup.freeze }.freeze
+        plugin_tools = (plugin_tools - always_tools).freeze
+        kit_tools = @tools.registered.select { |entry| entry.kit_only? && entry.layer.nil? && entry.source != Tools::ToolIndex::SOURCE }
+                          .map { |entry| entry.name.dup.freeze }.freeze
         state = ToolkitSuggest.question(
           default: default, kits: kits, project: File.basename(session.project_root.to_s),
           prompt: turn.prompt
@@ -211,6 +219,7 @@ module Samagotchi
         snapshot = ToolkitSuggest::Snapshot.new(
           session_id: session.id.dup.freeze, turn_number: ToolkitSuggest.turn_number(session.messages),
           default: default_snapshot, candidates: snapshots, core_tools: core_tools, plugin_tools: plugin_tools,
+          always_tools: always_tools, kit_tools: kit_tools,
           state: { project: state[:project].dup.freeze, prompt: state[:prompt].dup.freeze }.freeze
         )
         threshold = Config.get("toolkit.suggest.threshold")

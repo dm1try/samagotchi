@@ -163,6 +163,51 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     expect(engine.toolkit_summary).to be_nil
   end
 
+  # chi.tool(declare: :kit): a tool only a kit's add declares leaves full's
+  # request and prompt as they were (no not-loaded line, no chip), and with
+  # an MCP group up call_tool reaches it without a not-loaded line either.
+  describe "a :kit plugin tool on full" do
+    def kit_tool!(eng)
+      eng.tools.register("knowledge_add", schema: { name: "knowledge_add", description: "add a source",
+                                                    parameters: { type: "object", properties: {}, required: [] } },
+                                          handler: ->(*) { "ok" }, source: "knowledge", declare: :kit)
+    end
+
+    let(:full_session) { session }
+
+    def full_turn(eng, krn)
+      allow(krn).to receive(:run).and_return(result)
+      eng.run_turn(full_session, "hi")
+      [eng.system_prompt, JSON.generate(Samagotchi::LLM::ChatLoop.new(kernel: krn).tool_definitions), eng.toolkit_summary]
+    end
+
+    it "sends the same bytes as without it" do
+      plain = full_turn(engine, kernel)
+      other_kernel = test_kernel(client: client)
+      other = described_class.new(client: client, kernel: other_kernel, profile: "gemma4")
+      kit_tool!(other)
+      expect(full_turn(other, other_kernel)).to eq(plain)
+      expect(plain.last).to be_nil
+    end
+
+    it "keeps the not-loaded line and the chip away with an MCP group, and call_tool reaches it" do
+      index = engine.instance_variable_get(:@tool_index)
+      source = index.source(label: "spec", call: ->(*) { "ok" }, acts_as: ->(group, name) { "mcp_#{group}_#{name}" })
+      source.publish([Samagotchi::Tools::ToolIndex::Group.new(name: "linear")])
+      index.add(source)
+      kit_tool!(engine)
+      index.declare(engine.tools)
+      prompt, tools, summary = full_turn(engine, kernel)
+
+      expect(prompt).not_to include("Not loaded", "Not declared")
+      expect(summary).to be_nil
+      names = JSON.parse(tools).map { |tool| tool.dig("function", "name") }
+      expect(names).to include("find_tools")
+      expect(names).not_to include("knowledge_add")
+      expect(Samagotchi::Tools::ToolSurface.for(engine.tools).indexed_entry("knowledge_add")&.name).to eq("knowledge_add")
+    end
+  end
+
   it "names the call_tool route alone when the toolkit removes find_tools" do
     allow(kernel).to receive(:run).and_return(result)
     turn(session(Samagotchi::Toolkit.new(name: "lean", remove: ["find_tools"])))
