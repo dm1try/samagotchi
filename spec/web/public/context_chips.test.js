@@ -627,26 +627,37 @@ test("a second source joining the focused lone source's chip into a group moves 
   c.done();
 });
 
-test("the minute's tick redraws a group's age", async () => {
+test("the minute's tick redraws any kind's moving chips: a group's age, and a waiting peer's countdown with no source", async () => {
   const ticks = [];
-  const el = document.createElement("div");
-  document.body.append(el);
-  const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {}, setInterval: (fn) => ticks.push(fn), confirm: () => true };
+  const make = (list, peers = () => null) => {
+    const el = document.createElement("div");
+    document.body.append(el);
+    const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {}, setInterval: (fn) => ticks.push(fn), confirm: () => true };
+    const ctl = createContextChips({ el, api: { list, show: async () => ({}), detach: async () => {} }, peers, win });
+    return { el, ctl, done: () => { el.remove(); document.getElementById("contextPopover").remove(); } };
+  };
   const real = Date.now;
   try {
     let now = real();
     Date.now = () => now;
     const at = new Date(now - 120_000).toISOString();
-    const ctl = createContextChips({ el, api: { list: async () => ({ sources: [prOf(1, { fetched_at: at }), prOf(2, { fetched_at: at })] }) },
-                                     win });
-    await ctl.load("s1");
-    assert.equal(el.querySelector(".ctx-chip").textContent, "PRs 2 · 2m");
+    const groups = make(async () => ({ sources: [prOf(1, { fetched_at: at }), prOf(2, { fetched_at: at })] }));
+    await groups.ctl.load("s1");
+    assert.equal(groups.el.querySelector(".ctx-chip").textContent, "PRs 2 · 2m");
     now += 60_000;
     ticks.at(-1)();
-    assert.equal(el.querySelector(".ctx-chip").textContent, "PRs 2 · 3m");
+    assert.equal(groups.el.querySelector(".ctx-chip").textContent, "PRs 2 · 3m");
+    groups.done();
+    const until = new Date(now + 8 * 60_000 - 1000).toISOString();
+    const p = stubPeers([], [], { paired_at: null, can_send: false, address: null, waiting: { until } });
+    const waiting = make(async () => ({ sources: [] }), () => p.model);
+    await waiting.ctl.load("s1");
+    assert.equal(waiting.el.querySelector(".ctx-chip").textContent.trim(), "Claude · waiting 8 min");
+    now += 60_000;
+    ticks.at(-1)();
+    assert.equal(waiting.el.querySelector(".ctx-chip").textContent.trim(), "Claude · waiting 7 min");
+    waiting.done();
   } finally {
     Date.now = real;
-    el.remove();
-    document.getElementById("contextPopover").remove();
   }
 });
