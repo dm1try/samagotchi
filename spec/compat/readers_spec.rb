@@ -41,6 +41,7 @@ require "samagotchi/peer_receipts"
 require "samagotchi/web/message_display"
 require "samagotchi/worker_sidecar"
 require "samagotchi/working_set_part"
+require "samagotchi/session_chips"
 require_relative "../../script/release/release_tools"
 require_relative "../support/compat_corpus"
 
@@ -83,6 +84,9 @@ RSpec.describe "the recorded compatibility corpus" do
   # peer_receipts.json (PeerReceipts::Book#peer_wakes): a later one must
   # hold it, and an older one reads as 0.
   let(:peer_wakes_after) { Gem::Version.new("0.192.0") }
+  # The last release whose corpus has no chips.json (SessionChips, the
+  # bundles' own chips): a later one must hold it.
+  let(:session_chips_after) { Gem::Version.new("0.195.0") }
 
   # chi web's show of +id+ draws every turn of its from a line
   # (Bridge::TurnDrawings.cover, then MessageDisplay's stamps).
@@ -266,6 +270,7 @@ RSpec.describe "the recorded compatibility corpus" do
                 Samagotchi::ContinuedFrom::FILE => continued_from_after,
                 Samagotchi::PeerMailbox::LINK_FILE => peer_mailbox_after, "#{Samagotchi::PeerMailbox::IN_DIR}/" => peer_mailbox_after,
                 Samagotchi::PeerReceipts::FILE => peer_mailbox_after, "runs/" => system_one_logs_after,
+                Samagotchi::SessionChips::FILE => session_chips_after,
                 Samagotchi::ContextCandidatesLog::FILE => system_one_logs_after }.fetch(store.file, session_stores_after)
       next unless recorded?(path, version, after)
 
@@ -318,6 +323,9 @@ RSpec.describe "the recorded compatibility corpus" do
         expect(Samagotchi::PeerMailbox.messages("compat-session", "claude", since: 0, state_dir: sessions_dir))
           .to match([have_attributes(serial: 1, text: "compatibility corpus", summary: "compat: VERDICT OK", wake: true,
                                      re: "s-compat")])
+      when "chips.json"
+        expect(Samagotchi::SessionChips.read("compat-session", state_dir: sessions_dir).dig("compat", "cap"))
+          .to include("label" => "cap · $1.20 of $5.00", "state" => "warn", "body" => "compatibility corpus")
       when "peer_receipts.json"
         receipts = Samagotchi::PeerReceipts.read("compat-session", state_dir: sessions_dir).peer("claude")
         expect(receipts).to have_attributes(box: "c0ffee", taken: 1)
