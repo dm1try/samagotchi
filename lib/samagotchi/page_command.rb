@@ -122,7 +122,7 @@ module Samagotchi
       name = one_name(args)
       return name if name.is_a?(Integer)
 
-      result = Pages::Launch.run(name)
+      result = Pages::Launch.run(name, launch_dir: launch_dir)
       if format == "json"
         @stdout.puts(JSON.generate(result.page.to_json_hash))
       elsif result.ok?
@@ -131,6 +131,14 @@ module Samagotchi
         print_failure(result)
       end
       result.ok? ? CLI::Exit::OK : CLI::Exit::FAILED
+    end
+
+    # The folder it was typed in: the script's runtime.launch_dir; nil
+    # when that folder is gone (the run itself happens in the pages folder).
+    def launch_dir
+      Dir.pwd
+    rescue Errno::ENOENT
+      nil
     end
 
     def print_summary(result)

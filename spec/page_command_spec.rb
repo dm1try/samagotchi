@@ -116,6 +116,22 @@ RSpec.describe Samagotchi::PageCommand do
       expect(page["blocks"][1]["total"]).to eq(["Total", 412, 18.1252])
     end
 
+    it "runs the page with the folder it was typed in as the launch folder" do
+      out_file = File.join(tmp, "launch_dir.txt")
+      script("from", "File.write(#{out_file.inspect}, ENV[#{Samagotchi::Pages::LAUNCH_DIR_KEY.inspect}].to_s)\npage('From') { }\n")
+      folder = File.join(tmp, "work").tap { |dir| FileUtils.mkdir_p(dir) }
+      Dir.chdir(folder) { expect(run("run", "from")).to eq(0) }
+      expect(File.realpath(File.read(out_file))).to eq(File.realpath(folder))
+    end
+
+    it "runs the page with no launch folder when the folder it was typed in is gone" do
+      out_file = File.join(tmp, "launch_dir.txt")
+      script("from", "File.write(#{out_file.inspect}, ENV.key?(#{Samagotchi::Pages::LAUNCH_DIR_KEY.inspect}).to_s)\npage('From') { }\n")
+      allow(Dir).to receive(:pwd).and_raise(Errno::ENOENT)
+      expect(run("run", "from")).to eq(0)
+      expect(File.read(out_file)).to eq("false")
+    end
+
     it "exits 1 for an unknown page and for one already running" do
       expect(run("run", "nope")).to eq(1)
       expect(err.string).to include("chi page run: no page nope")

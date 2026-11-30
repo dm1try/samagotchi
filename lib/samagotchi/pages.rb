@@ -38,6 +38,10 @@ module Samagotchi
     MAX_OUTPUT_BYTES = 256 * 1024
     TIMEOUT_SECONDS = 30
     FORMATS = %i[money count].freeze
+    # The env key a run gets the folder `chi page run` was typed in by
+    # (Launch sets it, Runtime#launch_dir reads it; unset for chi web's
+    # Refresh). Here, not in Launch: the runner never loads launch.rb.
+    LAUNCH_DIR_KEY = "CHI_PAGE_LAUNCH_DIR"
 
     # Anything that keeps a page from running or from being stored. Each
     # subclass owns its message.

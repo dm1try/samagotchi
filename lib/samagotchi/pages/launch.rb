@@ -18,6 +18,10 @@ module Samagotchi
     # absolute) and the lock on fd 3 (the runner holds it too, and has a
     # deadline of its own for a launcher that dies mid-run), reads its
     # stdout and stderr through bounded readers, and cuts it at +timeout+.
+    # The runner's folder is the pages folder either way; the folder the
+    # caller ran in reaches the script only as Pages::LAUNCH_DIR_KEY
+    # (`chi page run` passes its own; a Refresh none), never from the
+    # launcher's inherited env.
     # The runner writes the output file; a cut, or a runner that ended without
     # writing one, is recorded here (Store.record_failure). Whatever the
     # script left running in its group is killed after any exit.
@@ -50,9 +54,11 @@ module Samagotchi
       # @param cancelled [#call, nil] polled while the run waits: true stops
       #   the run as the cut does, recorded as "the run was stopped" (chi web
       #   stopping during a Refresh)
+      # @param launch_dir [String, nil] the folder the run was asked from
+      #   (`chi page run`'s), as Pages::LAUNCH_DIR_KEY; nil sets none
       # @raise [BadName] [Missing] [Busy]
       # @return [Result]
-      def run(name, timeout: TIMEOUT_SECONDS, cancelled: nil)
+      def run(name, timeout: TIMEOUT_SECONDS, cancelled: nil, launch_dir: nil)
         Pages.check_name!(name)
         raise Missing, name unless Pages.exists?(name)
 
@@ -67,7 +73,7 @@ module Samagotchi
           refusal = Pages.bundled(name)&.refusal
           next refused(name, refusal) if refusal
 
-          launch(name, timeout, lock, cancelled)
+          launch(name, timeout, lock, cancelled, launch_dir)
         end
       end
 
@@ -92,9 +98,11 @@ module Samagotchi
       # absolute. PWD is set to the pages folder too: spawn's chdir doesn't
       # change it, and a script reading ENV["PWD"] would otherwise see the
       # caller's folder, so the terminal and chi web would differ.
-      # The remote, worker and agent markers (#cleared_keys) are unset too.
-      def env
+      # The remote, worker and agent markers (#cleared_keys) are unset too,
+      # and Pages::LAUNCH_DIR_KEY is +launch_dir+ (unset for nil), after them.
+      def env(launch_dir = nil)
         ChildEnv.unbundled.merge(ChildEnv.unset).merge(cleared_keys.to_h { |key| [key, nil] })
+                .merge(Pages::LAUNCH_DIR_KEY => launch_dir)
                 .merge(Paths.absolute_xdg).merge("PWD" => Pages.scripts_dir)
       end
 
@@ -102,21 +110,21 @@ module Samagotchi
       # are one path: CHI_REMOTE (a run never goes remote), a worker's
       # markers (it is no worker's child) and the vendor agent markers (a
       # script's `chi send` is the owner's, even from a chi web started in an
-      # agent's pane).
+      # agent's pane), and the launch folder (only the caller's own is set).
       # @return [Array<String>]
       def cleared_keys(env = ENV)
-        [SessionAccess::Dispatch::ENV_KEY, *AgentCaller::VENDOR_MARKERS.map(&:first)] +
+        [SessionAccess::Dispatch::ENV_KEY, Pages::LAUNCH_DIR_KEY, *AgentCaller::VENDOR_MARKERS.map(&:first)] +
           env.each_key.select { |key| key.start_with?(ChildEnv::WORKER_PREFIX) }
       end
 
-      def launch(name, timeout, lock, cancelled)
+      def launch(name, timeout, lock, cancelled, launch_dir)
         before = Store.file_id(name)
         # A bundle's page runs there too: the folder may not exist yet.
         FileUtils.mkdir_p(Pages.scripts_dir)
         started = monotonic
         out_r, out_w = IO.pipe
         err_r, err_w = IO.pipe
-        pid = ProcessGroup.spawn(env, *command(name, timeout), chdir: Pages.scripts_dir, in: File::NULL, out: out_w,
+        pid = ProcessGroup.spawn(env(launch_dir), *command(name, timeout), chdir: Pages.scripts_dir, in: File::NULL, out: out_w,
                                                                 err: err_w, LOCK_FD => lock)
         out_w.close
         err_w.close
