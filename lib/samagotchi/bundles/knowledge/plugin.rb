@@ -501,7 +501,10 @@ class Plugin
       removed = data["removed_defaults"]
       defaults = []
       if catalog.kind == :project && project.root
-        if FolderAdapter.work_tree?(project.root)
+        refusal = FolderAdapter.refusal(project.root, project: project)
+        if refusal
+          data["notes"] |= ["project-docs: #{refusal}, so its docs aren't a default source"]
+        elsif FolderAdapter.work_tree?(project.root)
           defaults << { "name" => "project-docs", "kind" => FOLDER_KIND, "location" => project.root,
                         "include" => FolderAdapter::DOCS_INCLUDE, "exclude" => [], "tracked_only" => true }
         else

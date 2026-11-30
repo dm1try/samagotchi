@@ -96,6 +96,15 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(search("login callback")).to include("[project-docs] #{File.realpath(worktree)}/docs/sso.md:1")
     end
 
+    it "leaves project-docs out at a root the folder refusals refuse (one holding chi's dirs), with a note" do
+      allow(ns::FolderAdapter).to receive(:refusal).and_call_original
+      allow(ns::FolderAdapter).to receive(:refusal).with(File.realpath(repo), anything)
+                                                   .and_return("#{repo} is chi's own data (add memories with kind chi)")
+      list = bundle.tool("knowledge_list")
+      expect(list).to include("note: project-docs: #{repo} is chi's own data")
+      expect(list).not_to include("project-docs · folder")
+    end
+
     it "leaves project-docs out at a root with no work tree, with a note in the list" do
       plain = File.join(sandbox.root, "notes")
       FileUtils.mkdir_p(File.join(plain, ".chi"))

@@ -370,7 +370,9 @@ RSpec.describe "The guardrails bundle's rules" do
         it "lets all four through" do
           outside = File.realpath(Dir.mktmpdir("knowledge-notes"))
           expect(knowledge("knowledge_search", { "query" => "sso" })).to be_allow
-          expect(knowledge("knowledge_add", { "kind" => "folder", "location" => outside, "max_age" => "1d" })).to be_allow
+          folder = knowledge("knowledge_add", { "kind" => "folder", "location" => outside, "max_age" => "1d" })
+          expect(folder).to be_allow
+          expect(folder.targets.paths).to eq([outside])
           expect(knowledge("knowledge_add", { "kind" => "chi", "location" => "memories", "max_age" => "1h" })).to be_allow
           expect(knowledge("knowledge_list", {})).to be_allow
           expect(knowledge("knowledge_remove", { "name" => "x" })).to be_allow
