@@ -19,6 +19,10 @@ and commands may change between minor versions. How releases are made:
   (most often a coordinator) adds to the project's catalog or a named catalog, in one local SQLite index, each
   answer saying how old each source is; plugin tools can be `declare: :always` (every kit) or `:kit` (only a kit that
   adds them); `ctx.project` ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
+- The `knowledge` bundle also indexes GitHub repositories (`kind: github`, a shallow clone through your `gh` login,
+  pulled in the background), past sessions (`kind: chi, location: sessions`: your and the model's text, a hit read
+  with `knowledge_search open:`, a deleted session gone at the next search) and attached context; plugins get
+  `ctx.sessions.list` / `present_ids` and `ctx.context.snapshots` ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
 
 ## [0.194.0] - 2026-11-29
 

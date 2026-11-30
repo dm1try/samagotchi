@@ -339,6 +339,45 @@ RSpec.describe Samagotchi::SessionStats do
       write_session(1, root: home_root)
       expect(read.project.to_h).to eq(name: "proj-x", path: "~/proj-x", session_count: 1)
     end
+
+    describe ".summaries and .present_ids (the listing ctx.sessions.list reads)" do
+      def ids(**) = described_class.summaries(**).map(&:id)
+
+      it "keeps a project's sessions (a worktree's too, archived ones included), :none's, or all; never test_run or scratch" do
+        worktree = File.join(@tmp, "repo-wt")
+        git("-C", repo, "worktree", "add", "-q", "-b", "wt", worktree)
+        write_session(1, root: repo_root, updated: now - 10)
+        write_session(2, root: nil, "working_directory" => worktree, updated: now - 20)
+        write_session(3, root: "/work/other", updated: now - 30)
+        nowhere = File.join(@tmp, "plain").tap { |dir| FileUtils.mkdir_p(dir) }
+        write_session(4, root: nil, "working_directory" => nowhere, updated: now - 40)
+        write_session(5, root: repo_root, test_run: true)
+        write_session(6, root: repo_root, scratch: true)
+        archived = write_session(7, root: repo_root, updated: now - 50)
+        File.write(File.join(sessions_dir, archived, Samagotchi::ArchiveStore::FILE),
+                   JSON.generate("archived_at" => iso(now)))
+
+        expect(ids(project: repo_root)).to eq([sid(1), sid(2), sid(7)])
+        expect(ids(project: :none)).to eq([sid(4)])
+        expect(ids).to eq([sid(1), sid(2), sid(3), sid(4), sid(7)])
+        expect(described_class.present_ids.sort).to eq((1..7).map { |n| sid(n) })
+      end
+
+      it "with changed_since: parses no file written before it" do
+        write_session(1, root: repo_root)
+        write_session(2, root: repo_root)
+        File.utime(now - 3600, now - 3600, File.join(sessions_dir, "#{sid(1)}.json"))
+        File.utime(now, now, File.join(sessions_dir, "#{sid(2)}.json"))
+        parsed = []
+        allow(Samagotchi::Session).to receive(:summary_from_file).and_wrap_original do |original, path|
+          parsed << File.basename(path, ".json")
+          original.call(path)
+        end
+
+        expect(ids(project: repo_root, changed_since: now - 60)).to eq([sid(2)])
+        expect(parsed).to eq([sid(2)])
+      end
+    end
   end
 
   describe "the current project (no folder)" do

@@ -16,7 +16,7 @@ class Plugin
     OLD = "queries.1.jsonl"
     MAX = 5 * 1024 * 1024
     # A follow-up's arg: the call's first of these fields, cut.
-    ARG_KEYS = %w[path name url query].freeze
+    ARG_KEYS = %w[path name url open query].freeze
     ARG_CHARS = 200
 
     def initialize(dir)
@@ -36,13 +36,14 @@ class Plugin
       nil
     end
 
-    # The call's path / name / url / query field (its args), nil without one.
-    def self.arg(call)
+    # The call's path / name / url / open / query field (its args, or
+    # only +keys+), nil without one.
+    def self.arg(call, keys: ARG_KEYS)
       return nil unless call.is_a?(Hash)
 
       args = call[:args] || call["args"]
       args = call unless args.is_a?(Hash)
-      ARG_KEYS.each do |key|
+      keys.each do |key|
         value = args[key] || args[key.to_sym]
         return value.to_s[0, ARG_CHARS] if value.is_a?(String) && !value.empty?
       end

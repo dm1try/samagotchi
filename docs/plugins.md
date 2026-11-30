@@ -1543,6 +1543,8 @@ ctx.sessions.send(id, "then the docs", delivery: :queue)  # after its running tu
 ctx.sessions.read(id)      # => {id:, title:, status:, parent_id:, running:, messages:}  (title: its /title, else its preview)
 ctx.sessions.children      # => [{id:, short_id:, state:, branch:, last_reply:, reported:, ...}]
 ctx.sessions.stop(id)      # one of this session's own children
+ctx.sessions.list(changed_since: nil)  # => [{id:, title:, updated_at:, archived:}]  this project's saved sessions
+ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
 ```
 
 - `fork(messages:, title: nil, prompt: nil)` starts a child session in its
@@ -1595,6 +1597,17 @@ ctx.sessions.stop(id)      # one of this session's own children
 - `stop(id)` stops one of this session's own children, as
   `chi sessions stop` does, and waits up to 2 s for its worker to let go. It
   returns the child's id. Any other session raises.
+- `list(changed_since: nil)` lists this project's saved sessions
+  (`ctx.project.root`'s; a session in no project lists the ones in none),
+  newest updated first, archived ones included, never a scratch or test_run
+  one: the listing `SessionStats.summaries` gives (reflect's counts read it
+  too). Each file is parsed, so call it from your own thread, not every
+  turn; `changed_since:` (a Time) parses only the files written after it.
+  Read a row's messages with `read(id)`. `present_ids` is every saved
+  session's id from the file names, nothing parsed (~2 ms): what an index of
+  sessions keeps rows for (the knowledge bundle drops a deleted session's
+  with it). Both need a chi newer than 0.194.0 (`chi bundle check` warns
+  below that).
 - Each raises `Samagotchi::Plugin::Sessions::Error` with the reason.
 
 ## Attached context: `ctx.context`
@@ -1603,6 +1616,7 @@ ctx.sessions.stop(id)      # one of this session's own children
 ctx.context.attach(url: "https://github.com/acme/app/pull/42", why: "branch feat/x has open PR #42")
 ctx.context.attach(name: "ci", cmd: "bin/ci-status", why: "this branch's CI", every_seconds: 120)
 ctx.context.list  # => [{name:, scope:, why:, hint:, fetched_at:, error:, provider:, summary:}]
+ctx.context.snapshots  # => [{name:, scope:, session_id:, hint:, revision:, fetched_at:, text:}]
 ctx.context.decline(url: "https://github.com/acme/app/pull/42")    # => "pr-42"
 ctx.context.propose(url: "https://github.com/acme/app/pull/42", title: "#42 Make the thing", mentions: ["#42", "feat/x"])
 ctx.context.candidates  # => [#<data Candidate name="pr-42", url="https://…", title="#42 Make the thing", …>]
@@ -1664,6 +1678,13 @@ gets a note when its text changes.
   the session has an id or its file is saved: a command before the first turn). `hint` is the
   one the last text gave (else the source's), `summary` that text's summary
   (nil before any text; chi 0.63.0).
+- `snapshots` (read-only) gives the latest texts of this project's sources
+  and of the sources this project's sessions keep as their own (a session in
+  no project: the sessions in none), project ones first, then by session id
+  and name; `session_id` is nil for a project's. A source with no text yet
+  is left out, and it never runs a command. It reads every snapshot file, so
+  call it from your own thread (the knowledge bundle's context source does).
+  Needs a chi newer than 0.194.0 (`chi bundle check` warns below that).
 - Two attaches of one source at once (a double click) both return its
   name.
 - `attach`, `decline` and `propose` raise

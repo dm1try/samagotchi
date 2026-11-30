@@ -2,10 +2,12 @@
 
 The user side is [bundles.md](../bundles.md#the-knowledge-bundle). The code is `lib/samagotchi/bundles/knowledge/`:
 `plugin.rb` (the tools, `/knowledge`, the hooks) and its parts, loaded first in this order: `store.rb` (`Store`),
-`query.rb` (`Query`), `chunker.rb` (`Chunker`), `adapters.rb` (`FolderAdapter`, `MemoriesAdapter`), `catalog.rb`
-(`Catalog`), `refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`). It is written only against the plugin API: the
-core seams it needs are `chi.tool(declare:)` ([plugins.md](../plugins.md#declare-which-kits-declare-it); the three
-seats are in [engine.md](engine.md#toolsurface)) and `ctx.project`.
+`query.rb` (`Query`), `chunker.rb` (`Chunker`), `adapters.rb` (`FolderAdapter`, `MemoriesAdapter`),
+`chi_adapters.rb` (`SessionsAdapter`, `ContextAdapter`), `github.rb` (`GithubAdapter`), `catalog.rb` (`Catalog`),
+`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`). It is written only against the plugin API: the core seams it
+needs are `chi.tool(declare:)` ([plugins.md](../plugins.md#declare-which-kits-declare-it); the three seats are in
+[engine.md](engine.md#toolsurface)), `ctx.project`, `ctx.sessions.list` / `present_ids` (`SessionStats.summaries`,
+the listing reflect's counts read too) and `ctx.context.snapshots`.
 
 ## The store: the sqlite3 CLI
 
@@ -60,6 +62,7 @@ the file's name and the nearest heading; text is scrubbed to valid UTF-8; a NUL 
 ```
 $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd once; dirs 0700, files 0600)
   projects/<project key>/   catalog.json  index.db (+ -wal, -shm)  queries.jsonl  index.lock  sources/<name>.lock
+                            clones/<owner>__<repo>__<digest>/   (a github source's shallow clone)
   system/                   the same, for sessions in no project
   catalogs/<name>/          the same, for named catalogs
 ```
@@ -68,7 +71,8 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   `ctx.project.key` → `projects/<key>` (a key that isn't a safe path segment becomes `p_<sha256 prefix>`); else
   `system/`.
 - `catalog.json` holds the sources (name, kind, location, max_age, why, globs, refreshed_at, last_error, items,
-  chunks, skipped counts), `removed_defaults`, `seeded` and notes. It is read without a lock and written
+  chunks, skipped counts; a github source's `clone`, a sessions or context source's `project_root`, `listed_at`),
+  `removed_defaults`, `seeded` and notes. It is read without a lock and written
   (`AtomicFile.write`, 0600) only under `index.lock`, which every index write takes too.
 - **Defaults**, seeded once at a project or system catalog's first use: `project-docs` (kind folder, the project
   root, `FolderAdapter::DOCS_INCLUDE`, tracked only; only when the root is in a git work tree, else a note) and
@@ -80,15 +84,22 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - **When:** only when `knowledge_search` (or `knowledge_add`, for its source) runs. The stale check reads
   `catalog.json` only (`now - refreshed_at > max_age`): a fresh source costs no walk and no `stat`.
 - **Budget:** the selected stale sources refresh on a thread the search waits for at most `refresh_budget_ms` (1500;
-  `knowledge_add` 10 s for its own source). Past it the answer is read from the index as it is, the age line says
+  `knowledge_add` 10 s for its own source), sessions sources last (a first listing reads every session file). A
+  `github` source refreshes on a thread of its own the search never waits for (`Refresh.new(background:)`), unless
+  it is its own `knowledge_add`. A named catalog's sessions or context source refreshes only from a session in the
+  project recorded at its add (`project_root`): `ctx.sessions` / `ctx.context` read the calling session's project. Past it the answer is read from the index as it is, the age line says
   `refreshing now`, and the thread finishes. It is handed `ctx.cancel_controller` (a cancelled turn stops it between
   groups of 200 items) and is **not joined at worker exit**: a killed `sqlite3` child is safe under WAL, and the next
   refresh redoes that batch.
 - **Locks:** `sources/<name>.lock`, `flock` without waiting, per refresh: one held elsewhere (another worker) is
   skipped (`refreshing elsewhere`). `index.lock` exclusive around each write transaction and `catalog.json` write.
   Readers take none.
-- **Diff:** an adapter lists items with a `sig` (a file's `mtime:size`); only items whose sig changed are read and
-  re-chunked, the gone ones deleted by `chunk_map`.
+- **Diff:** an adapter lists items with a `sig` (a file's `mtime:size`, a blob sha, a session's `updated_at`, a
+  snapshot's revision); only items whose sig changed are read and re-chunked, the gone ones deleted by `chunk_map`.
+  An adapter with `#gone(old_keys)` lists only what changed (the sessions one, since the source's `listed_at`, the
+  start of its last good refresh, less 2 s; dropped when the source is added again, and ignored when the index holds
+  no rows for it, so a rebuilt or deleted index lists in full) and says itself which old keys are gone. An adapter with `#chunks(item)`
+  makes its own chunks (a session's: `line` = the message index).
 - **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable.
 - A participant's search refreshes only the sources it selected (never a chi one).
 
@@ -108,12 +119,68 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - **`MemoriesAdapter`**: the top-level `.md` files of `ctx.project.memories_dir` and `system_memories_dir` (not
   `index.md`, not `.trash` or other folders), an overlay (`name.<model-key>.md`) under its memory's name. Pointer
   `memory_read NAME scope`.
+- **`GithubAdapter`** (`github.rb`): `GithubAdapter.parse` is the location's only door (D1): `OWNER/REPO[@REF][:SUBPATH]`
+  or `https://github.com/OWNER/REPO[/tree/REF[/SUBPATH]]`; `OWNER` `[A-Za-z0-9][A-Za-z0-9-]{0,38}`, `REPO`
+  `[A-Za-z0-9._-]{1,100}` and not `.`/`..`, no part starting with `-`, `REF` with no `..`, whitespace or control
+  characters and `git check-ref-format --allow-onelevel REF` (argv) passing, `SUBPATH` relative with no `..` segment.
+  `REF` is a branch or a tag: it goes to `clone --branch`, which takes no commit sha. The URL form's `/tree/REF/PATH`
+  can't tell a branch with a `/` from its path (`feature/x` reads as branch `feature`, path `x`): that one is
+  `OWNER/REPO@feature/x:docs`.
+  The clone is `clones/<owner>__<repo>__<digest of the location>/` (two refs of one repo, a case-insensitive disk):
+  `gh repo clone --no-upstream OWNER/REPO DIR.partial -- --depth 1 --single-branch --no-tags --config <SAFE>…
+  [--branch REF]` (gh's parser takes no `--` before its positionals: the validated name and the bundle's folder are
+  its only ones), renamed into place. `SAFE` (`GithubAdapter::SAFE`, a `--config` each on the clone, a `-c` each on
+  every other git spawn): `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `protocol.allow=never`,
+  `protocol.https.allow=always`, `protocol.ssh.allow=always`, `submodule.recurse=false` (no `file://`, `ext::` or
+  other transport a repo's config could name; the spec's git wrapper alone adds `protocol.file.allow=always` for
+  its `file://` origin). A pull: `git <SAFE> -C DIR -c credential.helper= -c 'credential.helper=!gh auth
+  git-credential' fetch --depth 1 --no-tags origin -- REF|HEAD`, then `reset --hard FETCH_HEAD`; a failing one
+  clones again. Every spawn: no shell,
+  env `GitEnv::UNSET` + `GIT_TERMINAL_PROMPT=0` + `GIT_LFS_SKIP_SMUDGE=1`, its own process group killed after 120 s.
+  The listing is `git ls-tree -r -z --full-tree HEAD` (blob shas are the sigs): symlinks (120000) and submodules
+  (160000) skipped, then the folder rules on the clone-relative path. Pointer `OWNER/REPO:path:line`, URL
+  `https://github.com/OWNER/REPO/blob/<commit>/<path>#L<line>` (a participant's `read` of the clone, under chi's
+  state dir, is denied; the URL isn't). `updated_at` is the HEAD commit's time. `knowledge_remove` deletes the clone.
+- **`SessionsAdapter`** (`chi_adapters.rb`): `ctx.sessions.list(changed_since:)` (`SessionStats.summaries` of the
+  session's project, or of no project: no test_run or scratch session, archived ones kept), each changed session read
+  with `ctx.sessions.read` (the saved file, or a live worker's snapshot): user messages with no kind or `input` and no
+  `source`, model messages with no kind; never `tool_response`, a steer, a system note or `thinking`, nor the user
+  messages chi writes: a `!cmd` line (`"!(cmd)\n<output>"`, no `turn_id`: `Steer.shell_line?`'s shape, checked in
+  the bundle) and `/continue no`'s reason line (an `opening_id`, no `turn_id`). Every message's text and the
+  session's title go through `Redact.text(text, Redact::Viewer.new(cwd: nil))` before they are chunked, as
+  `TurnExcerpts` and `ObjectivesRecord` do: a key by shape (`sk-…`, `ghp_…`, …) or by name (`token=…`) is stored
+  as `[redacted]`, and home as `~`. Chunks of
+  ≤ 1,500 chars, `line` = the index of the message a chunk starts at. Pointer `s:<id>`, rendered `knowledge_search
+  open: s:<id>#<line>`. `#gone` = the old keys not in `ctx.sessions.present_ids`. A session that can't be read
+  (`ctx.sessions.read` raising) keeps the source's `listed_at` at its `updated_at` (`Refresh`: the min of the
+  listing's start and each unread item's), so the next listing reads it again. A named catalog's source added again
+  from another project (its `project_root` changes) drops its rows first: they are the old project's, which no id
+  sweep removes (`present_ids` is every saved session, not one project's). **The id sweep:** every search that
+  selects a sessions source deletes the rows of ids no longer in `present_ids` (~2 ms) before the query, and the
+  searching session's own rows are excluded in the query (`Store#search(skip:)`: a project catalog is shared, so
+  another session indexes yours). Measured here: listing 407 session files 0.2 s; `Session.load` of this project's 171
+  sessions 0.3 s (15,556 user/model messages, 1.4 M chars; `ctx.sessions.read` also asks a running worker for its
+  snapshot, not measured): a source's first, full listing costs about 0.5 s before the chunking and the index
+  writes, which is why sessions refresh last and past the budget finish in the background.
+- **`ContextAdapter`**: `ctx.context.snapshots` (this project's sources and its sessions' own; read-only, never a
+  command), one item per source with a text, key `project/<name>` or `session:<id>/<name>`, sig its revision. A hit
+  reads `context_read NAME` when this session has that source attached at that scope (`ctx.context.list`), else
+  `knowledge_search open: c:<key>#<line>`. Not redacted: it is a fetched outside text, like a folder's or a
+  repository's file (secret-named files are skipped, contents kept), and a redaction that joins a private key's
+  lines would move the `c:<key>#<line>` pointers off `context_read`'s lines.
+- **`open:`** reads `Store#chunks_of(key, sources:)` (the chunks of that item in the catalog's chi sessions or
+  context sources). A long message's pieces share its line, so a pointer past a line's first chunk is
+  `#<line>.<part>` (`Store#search` returns each row's `part`); `open:` shows the chunk at the pointer (else the last
+  one before it) and the rest of its line's while they fit 4 KB, with the pointers of the chunks before and after. From the index only; an `s:` pointer at a session no longer in `ctx.sessions.present_ids` is refused before its
+  rows are read (a session deleted since the last search's sweep). It writes no query-log line (it is logged as a
+  follow-up of the search before it).
 
 ## Participants
 
 `ctx.turn_author` set: `knowledge_search` drops the `chi` sources before the query (a `sources:` of only chi ones is
 refused; the age line says they were left out) and refuses `catalog:` (a named catalog spans projects; the participant
-was invited to one session). `knowledge_add` / `knowledge_list` / `knowledge_remove` refuse. A participant's `/` line
+was invited to one session). `open:` refuses (every pointer it reads is chi data). `knowledge_add` /
+`knowledge_list` / `knowledge_remove` refuse. A participant's `/` line
 is a 403 already, so `/knowledge` is the owner's.
 
 ## The query log and the embeddings gate
@@ -121,7 +188,8 @@ is a 403 already, so `/knowledge` is the owner's.
 `queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model, catalog, query, words,
 sources, since, hits, top (pointers), stale (names), ms, author (owner|participant)`. An `after_tool_call` hook
 appends the **next 3 tool calls of the same turn** after a search, raw: `{after: <the search's at>, tool, arg}`
-(`arg`: the call's `path` / `name` / `url` / `query`, at most 200 chars); a `before_turn` ends the count. At 5 MB the
+(`arg`: the call's `path` / `name` / `url` / `open` / `query`, at most 200 chars; a `knowledge_search open:` is a
+follow-up, a new search is not); a `before_turn` ends the count. At 5 MB the
 file moves to `queries.1.jsonl` (one kept). Nothing is classified in the bundle: an offline script reads it when the
 Build 3 gate (embeddings) is checked: after ≥ 4 weeks and ≥ 100 owner searches, embeddings are planned only if ≥ 10 %
 of searches are re-searched where the second query hit what the first missed, and a hand check finds most of those

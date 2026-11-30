@@ -10,13 +10,13 @@ module Samagotchi
     # ctx.sessions recorded (Plugin::Sessions' methods, same signatures:
     # the contract spec checks): each call lands in #calls and returns a
     # scripted answer (#on), or by default: fork a new id ("fork-1"…), send
-    # and stop the id they got, children [], read raises
-    # Plugin::Sessions::Error (no such session).
+    # and stop the id they got, children, list and present_ids [], read
+    # raises Plugin::Sessions::Error (no such session).
     #
     #   bundle.sessions.on(:children) { |all:| [{ id: "c1", status: "running" }] }
     #   bundle.sessions.on(:send) { |id, text, delivery:| raise Samagotchi::Plugin::Sessions::Error, "busy" }
     class Sessions
-      METHODS = %i[fork send read children stop].freeze
+      METHODS = %i[fork send read children stop list present_ids].freeze
 
       def initialize
         @calls = []
@@ -61,6 +61,14 @@ module Samagotchi
 
       def stop(id)
         answer(:stop, [id], {}) { id }
+      end
+
+      def list(changed_since: nil)
+        answer(:list, [], { changed_since: changed_since }) { [] }
+      end
+
+      def present_ids
+        answer(:present_ids, [], {}) { [] }
       end
 
       private

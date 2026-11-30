@@ -560,10 +560,10 @@ module Samagotchi
       end
 
       # Other sessions: fork one from a conversation, send one a message,
-      # read one (Sessions).
+      # read one, list this project's (Sessions).
       # @return [Sessions]
       def sessions
-        @sessions ||= Sessions.new(@host)
+        @sessions ||= Sessions.new(@host, project: -> { project })
       end
 
       # The bundle's secrets: tokens kept apart from its data files
@@ -610,11 +610,11 @@ module Samagotchi
                            cancel_lookup: -> { http_cancel_controller })
       end
 
-      # This session's attached context: attach a URL or a command, list
-      # (AttachedContext).
+      # This session's attached context: attach a URL or a command, list,
+      # read this project's latest texts (AttachedContext).
       # @return [AttachedContext]
       def context
-        @context ||= AttachedContext.new(@host, bundle: @bundle)
+        @context ||= AttachedContext.new(@host, bundle: @bundle, project: -> { project })
       end
 
       # The panes where agents' own UIs run (Samagotchi::Panes: kitty
