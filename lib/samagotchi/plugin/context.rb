@@ -11,6 +11,7 @@ require_relative "../idle_client"
 require_relative "../tool_ids"
 require_relative "../cache_confirm"
 require_relative "../user_typed"
+require_relative "../speaker"
 require_relative "service"
 require_relative "side_question"
 
@@ -382,6 +383,12 @@ module Samagotchi
       def messages
         Array(@host.messages.call).map { |message| message.dup.freeze }.freeze
       end
+
+      # Who wrote +message+ (an entry of #messages or ctx.sessions.read):
+      # :owner, :participant, :chi, :sender, :plugin, :model or :tool; nil
+      # for a non-Hash (Speaker.of). The message's keys stay chi's own.
+      # @return [Symbol, nil]
+      def speaker(message) = Speaker.of(message)
 
       # The newest answer's text as the user saw it (AnswerText.visible): the
       # newest bubble of #messages, its thoughts (a cut-off one too) and call
