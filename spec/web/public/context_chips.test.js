@@ -513,3 +513,140 @@ test("a peer popover's exchange row jumps to its send and Status card runs the p
   assert.deepEqual(done, [["jump", "s1"], ["run", "/claude"]]);
   c.done();
 });
+
+// Sources of one bundle with a label (context_groups.js): one chip at the first one's place; its list, a member's
+// popover with a way back, and the member's own view text and detach.
+// Their ages against the real clock (the controller's).
+const fresh = () => new Date(Date.now() - 180_000).toISOString();
+const prOf = (n, over = {}) => row({ name: `pr-${n}`, summary: `PR ${n}`, provider: "github-pr", group: "PRs", fetched_at: fresh(), ...over });
+
+test("a group chip lists its sources; a row opens that source's popover, back returns to the list, view text reads the member", async () => {
+  const shows = [];
+  const c = chipsControl({ list: async () => ({ sources: [prOf(1, { unread: true }), row({ name: "ci", fetched_at: fresh() }), prOf(2), prOf(3)] }),
+                           show: async (_id, name) => { shows.push(name); return { text: `text of ${name}` }; } });
+  await c.ctl.load("s1");
+  assert.deepEqual([...c.el.querySelectorAll(".ctx-chip")].map((chip) => [chip.dataset.name, chip.textContent]),
+                   [["group:github-pr", "PRs 3 · 3m"], ["ci", "ci · 3m"]]);
+  const chip = c.el.querySelector('[data-name="group:github-pr"]');
+  chip.click();
+  assert.equal(c.pop.getAttribute("aria-label"), "PRs");
+  assert.deepEqual([...c.pop.querySelectorAll(".ctx-group-row")].map((r) => r.dataset.member), ["pr-1", "pr-2", "pr-3"]);
+  assert.ok(c.pop.querySelector('[data-act="detach"]') === null, "no group action");
+  c.pop.querySelector('[data-member="pr-2"]').click();
+  assert.equal(c.pop.querySelector("strong").textContent, "pr-2");
+  assert.equal(c.pop.getAttribute("aria-label"), "pr-2");
+  same(document.activeElement, c.pop.querySelector('[data-act="back"]'), "focus on back");
+  assert.equal(c.pop.querySelector('[data-act="back"]').textContent, "‹ PRs");
+  assert.equal(chip.className, "ctx-chip unread open");
+  c.pop.querySelector('[data-act="view"]').click();
+  await c.settle();
+  assert.deepEqual(shows, ["pr-2"]);
+  assert.equal(c.pop.querySelector(".ctx-pop-text").textContent, "text of pr-2");
+  // A refresh keeps the member and its text.
+  await c.ctl.refresh();
+  assert.equal(c.pop.querySelector(".ctx-pop-text").textContent, "text of pr-2");
+  c.pop.querySelector('[data-act="back"]').click();
+  assert.equal(c.pop.querySelectorAll(".ctx-group-row").length, 3);
+  assert.equal(c.pop.getAttribute("aria-label"), "PRs");
+  same(document.activeElement, c.pop.querySelector('[data-member="pr-2"]'), "focus on the member's row");
+  // Esc closes everything, from the member's view too, and the group chip gets the focus.
+  c.pop.querySelector('[data-member="pr-1"]').click();
+  document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.equal(c.pop.hidden, true);
+  same(document.activeElement, chip, "focus back to the group chip");
+  // Reopened, it starts on the list.
+  chip.click();
+  assert.equal(c.pop.querySelectorAll(".ctx-group-row").length, 3);
+  c.done();
+});
+
+test("detach in a member's view detaches the member and closes; two left stay a group, one left is its own chip", async () => {
+  let sources = [prOf(1), prOf(2), prOf(3)];
+  const detached = [];
+  const asks = [];
+  const c = chipsControl({ list: async () => ({ sources }), confirm: (q) => { asks.push(q); return true; },
+                           detach: async (_id, name) => { detached.push(name); sources = sources.filter((s) => s.name !== name); } });
+  await c.ctl.load("s1");
+  const chip = () => c.el.querySelector(".ctx-chip");
+  chip().click();
+  c.pop.querySelector('[data-member="pr-3"]').click();
+  c.pop.querySelector('[data-act="detach"]').click();
+  await c.settle();
+  await c.settle();
+  assert.deepEqual([detached, asks], [["pr-3"], ["Detach pr-3 from this session?"]]);
+  assert.equal(c.pop.hidden, true);
+  assert.equal(chip().textContent, "PRs 2 · 3m");
+  same(document.activeElement, chip(), "focus on the group chip");
+  chip().click();
+  c.pop.querySelector('[data-member="pr-1"]').click();
+  c.pop.querySelector('[data-act="detach"]').click();
+  await c.settle();
+  await c.settle();
+  assert.deepEqual(detached, ["pr-3", "pr-1"]);
+  assert.deepEqual([...c.el.querySelectorAll(".ctx-chip")].map((each) => each.textContent), ["pr-2 · 3m"]);
+  same(document.activeElement, chip(), "focus on the source left");
+  c.done();
+});
+
+test("an open member that left its group falls back to the list; a group that fell under two closes", async () => {
+  let sources = [prOf(1), prOf(2), prOf(3)];
+  const c = chipsControl({ list: async () => ({ sources }) });
+  await c.ctl.load("s1");
+  c.el.querySelector(".ctx-chip").click();
+  c.pop.querySelector('[data-member="pr-3"]').click();
+  sources = [prOf(1), prOf(2), prOf(3, { muted: true })];
+  await c.ctl.refresh();
+  assert.deepEqual([...c.pop.querySelectorAll(".ctx-group-row")].map((r) => r.dataset.member), ["pr-1", "pr-2"]);
+  sources = [prOf(1)];
+  await c.ctl.refresh();
+  assert.equal(c.pop.hidden, true);
+  assert.equal(c.el.querySelector(".ctx-chip").dataset.name, "pr-1");
+  c.done();
+});
+
+test("showText of a source in a group opens the group on that source's text", async () => {
+  const c = chipsControl({ list: async () => ({ sources: [prOf(1), prOf(2)] }), show: async (_id, name) => ({ text: `text of ${name}` }) });
+  await c.ctl.load("s1");
+  c.ctl.showText("pr-2");
+  await c.settle();
+  await c.settle();
+  assert.equal(c.el.querySelector(".ctx-chip.open").dataset.name, "group:github-pr");
+  assert.equal(c.pop.querySelector("strong").textContent, "pr-2");
+  assert.equal(c.pop.querySelector(".ctx-pop-text").textContent, "text of pr-2");
+  c.done();
+});
+
+test("a second source joining the focused lone source's chip into a group moves the focus to the group chip", async () => {
+  let sources = [prOf(1), row({ name: "ci" })];
+  const c = chipsControl({ list: async () => ({ sources }) });
+  await c.ctl.load("s1");
+  c.el.querySelector('[data-name="pr-1"]').focus();
+  sources = [prOf(1), row({ name: "ci" }), prOf(2)];
+  await c.ctl.refresh();
+  assert.equal(document.activeElement?.dataset?.name, "group:github-pr");
+  c.done();
+});
+
+test("the minute's tick redraws a group's age", async () => {
+  const ticks = [];
+  const el = document.createElement("div");
+  document.body.append(el);
+  const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {}, setInterval: (fn) => ticks.push(fn), confirm: () => true };
+  const real = Date.now;
+  try {
+    let now = real();
+    Date.now = () => now;
+    const at = new Date(now - 120_000).toISOString();
+    const ctl = createContextChips({ el, api: { list: async () => ({ sources: [prOf(1, { fetched_at: at }), prOf(2, { fetched_at: at })] }) },
+                                     win });
+    await ctl.load("s1");
+    assert.equal(el.querySelector(".ctx-chip").textContent, "PRs 2 · 2m");
+    now += 60_000;
+    ticks.at(-1)();
+    assert.equal(el.querySelector(".ctx-chip").textContent, "PRs 2 · 3m");
+  } finally {
+    Date.now = real;
+    el.remove();
+    document.getElementById("contextPopover").remove();
+  }
+});
