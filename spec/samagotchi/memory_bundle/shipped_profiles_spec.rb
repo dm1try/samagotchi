@@ -28,8 +28,8 @@ RSpec.describe "The shipped bundle profiles" do
   end
 
   # Bundles no profile installs: they need a service the user runs (web-search: a SearXNG), or
-  # they are a page the user opts into (schedules).
-  in_no_profile = %w[schedules web-search]
+  # they are a page the user opts into (schedules, reflect).
+  in_no_profile = %w[reflect schedules web-search]
 
   it "puts every shipped bundle but the system bundle, the profiles and the ones in no profile in exactly one profile" do
     members = metas.values.flat_map(&:includes)

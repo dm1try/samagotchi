@@ -1,0 +1,14 @@
+---
+name: reflect
+version: 0.1.0
+scope: system
+description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model"
+trust_level: reviewed
+# runtime.sessions, turn_excerpts, launch_dir and settings are new in the next chi: release:bump raises requires_chi.
+requires_chi: ">= 0.194.0"
+requires_chi_next: true
+scripts:
+  reflect.rb: sha256:be23663f8d1d100c471b02bc3bdcedf48e65ab0f8e05012fd96f9ef75d9505b5
+pages: [reflect.rb]
+# config.yml bundles: reflect: (another key warns)
+settings: [include_text, mask_names]
