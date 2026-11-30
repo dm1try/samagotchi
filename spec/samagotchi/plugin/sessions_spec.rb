@@ -300,6 +300,47 @@ RSpec.describe Samagotchi::Plugin::Sessions do
     end
   end
 
+  describe "#list and #present_ids" do
+    let(:repo) do
+      File.join(tmpdir, "repo").tap do |dir|
+        FileUtils.mkdir_p(dir)
+        system("git", "init", "-q", dir, exception: true)
+      end
+    end
+
+    # test_run: false: under CI=true a new session is a test_run one, which the listing leaves out.
+    def saved(cwd, test_run: false, **)
+      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: cwd, test_run: test_run,
+                                      **).tap do |s|
+        s.messages = [{ role: "user", content: "about #{File.basename(cwd)}" }]
+        s.save(state_dir: tmpdir)
+      end
+    end
+
+    it "lists this project's saved sessions (SessionStats.summaries) as frozen rows, and every saved id" do
+      other = saved(repo)
+      saved(tmpdir, test_run: true)
+      mine = saved(tmpdir)
+
+      rows = sessions.list
+      expect(rows).to eq([{ id: mine.id, title: "about #{File.basename(tmpdir)}", updated_at: mine.updated_at,
+                            archived: false }])
+      expect(rows).to all(be_frozen)
+      expect(sessions.present_ids).to include(mine.id, other.id)
+
+      host.cwd = -> { File.join(repo, "lib").tap { |dir| FileUtils.mkdir_p(dir) } }
+      in_repo = Samagotchi::Plugin::Context.new(bundle: "b", label: "l", settings: {}, host: host).sessions
+      expect(in_repo.list.map { |row| row[:id] }).to eq([other.id])
+    end
+
+    it "passes changed_since: through to SessionStats.summaries" do
+      parent
+      expect(Samagotchi::SessionStats).to receive(:summaries)
+        .with(project: :none, changed_since: Time.at(5), state_dir: tmpdir).and_return([])
+      expect(sessions.list(changed_since: Time.at(5))).to eq([])
+    end
+  end
+
   describe "#children" do
     def child_of(parent_id, delegate: false, prompt: "work")
       Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir,

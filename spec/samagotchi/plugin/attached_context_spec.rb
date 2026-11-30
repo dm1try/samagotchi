@@ -258,6 +258,55 @@ RSpec.describe Samagotchi::Plugin::AttachedContext do
     expect(ctx.context.list.first[:fetched_at]).not_to be_nil
   end
 
+  describe "#snapshots" do
+    def source(name) = Samagotchi::ContextSources::Source.new(name: name, cmd: "x", every_seconds: nil, why: nil, hint: "h-#{name}",
+                                                              scope: nil, added_by: "spec", created_at: nil)
+
+    def with_text(location, name, text)
+      location.add(source(name).with(scope: location.scope))
+      location.record_text(name, Samagotchi::ContextSources::Fetched.new(text: text, summary: nil, wake: false, hint: nil)) if text
+    end
+
+    # test_run: false: under CI=true a new session is a test_run one, which #snapshots leaves out.
+    def saved_in(cwd, test_run: false, **)
+      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: cwd, test_run: test_run, **)
+                         .tap { |s| s.save(state_dir: state_dir) }
+    end
+
+    let(:repo) { File.join(tmpdir, "repo").tap { |dir| FileUtils.mkdir_p(dir) && system("git", "init", "-q", dir, exception: true) } }
+
+    it "reads the latest texts of this project's sources and its sessions' own, never running a command" do
+      in_repo = saved_in(repo)
+      key = Samagotchi::Plugin::Project.for(repo).key
+      project = Samagotchi::ContextSources.project_location(key, state_dir: state_dir)
+      with_text(project, "board", "the board")
+      with_text(Samagotchi::ContextSources.session_location(in_repo.id, state_dir: state_dir), "pr-1", "PR one")
+      with_text(Samagotchi::ContextSources.session_location(in_repo.id, state_dir: state_dir), "empty", nil)
+      loose = saved_in(tmpdir) # its folder is in no project
+      with_text(Samagotchi::ContextSources.session_location(loose.id, state_dir: state_dir), "elsewhere", "not this project's")
+      test_run = saved_in(repo, test_run: true)
+      with_text(Samagotchi::ContextSources.session_location(test_run.id, state_dir: state_dir), "t", "a test's")
+      expect(Open3).not_to receive(:capture3)
+      host.cwd = -> { repo }
+
+      rows = Samagotchi::Plugin::Context.new(bundle: "k", label: "k", settings: {}, host: host).context.snapshots
+      expect(rows.map { |row| row.except(:fetched_at, :revision) }).to eq(
+        [{ name: "board", scope: "project", session_id: nil, hint: "h-board", text: "the board" },
+         { name: "pr-1", scope: "session", session_id: in_repo.id, hint: "h-pr-1", text: "PR one" }]
+      )
+      expect(rows).to all(be_frozen)
+      expect(rows.first[:revision]).to eq(Samagotchi::ContextSources.revision_of("the board"))
+    end
+
+    it "reads the sessions in no project's for a folder in none" do
+      loose = saved_in(tmpdir)
+      with_text(Samagotchi::ContextSources.session_location(loose.id, state_dir: state_dir), "notes", "loose notes")
+      saved_in(repo).then { |s| with_text(Samagotchi::ContextSources.session_location(s.id, state_dir: state_dir), "pr", "x") }
+
+      expect(ctx.context.snapshots.map { |row| [row[:name], row[:session_id]] }).to eq([["notes", loose.id]])
+    end
+  end
+
   it "says why it can't attach" do
     expect { ctx.context.attach(url: "https://nowhere.example/1") }
       .to raise_error(described_class::Error, "no installed bundle resolves https://nowhere.example/1")

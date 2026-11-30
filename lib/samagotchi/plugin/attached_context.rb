@@ -6,6 +6,8 @@ require_relative "../context_candidates_log"
 require_relative "../context_sources"
 require_relative "../context_providers"
 require_relative "../session"
+require_relative "../session_paths"
+require_relative "project"
 
 module Samagotchi
   module Plugin
@@ -19,9 +21,12 @@ module Samagotchi
       class Error < StandardError; end
 
       # @param host [Host] session_id and state_dir
-      def initialize(host, bundle:)
+      # @param project [#call, nil] → ctx.project (Project), whose sources
+      #   #snapshots reads; nil: the host's folder's
+      def initialize(host, bundle:, project: nil)
         @host = host
         @bundle = bundle
+        @project = project
       end
 
       # Attach a source to this session. +url+: through an installed
@@ -161,9 +166,49 @@ module Samagotchi
         end
       end
 
+      # The latest texts of this project's sources and of the sources this
+      # project's sessions keep as their own (a session in no project: the
+      # sessions in none), project ones first, then by session id and name.
+      # Read-only: it never runs a source's command, and a source with no
+      # text yet is left out. Each snapshot file is read (up to
+      # ContextSources::TEXT_MAX_BYTES of text each), so call it from a
+      # background part, not every turn.
+      # @return [Array<Hash>] frozen {name:, scope:, session_id:, hint:,
+      #   revision:, fetched_at:, text:} (session_id nil for a project's)
+      def snapshots
+        project = @project ? @project.call : Project.for(@host.cwd.call || Dir.pwd)
+        rows = []
+        rows.concat(texts(ContextSources.project_location(project.key, state_dir: state_dir), nil)) if project.key
+        dir = File.join(ContextSources.root(state_dir: state_dir), "sessions")
+        cache = {}
+        (Dir.exist?(dir) ? Dir.children(dir).sort : []).each do |id|
+          next unless SessionPaths.valid_id?(id) && project_session?(id, project.root, cache)
+
+          rows.concat(texts(ContextSources.session_location(id, state_dir: state_dir), id))
+        end
+        rows
+      end
+
       private
 
       def state_dir = @host.state_dir&.call || Session.default_state_dir
+
+      # Whether saved session +id+ is of +root+ (nil: of no project), not a
+      # test_run or scratch one.
+      def project_session?(id, root, cache)
+        summary = Session.summary_from_file(SessionPaths.session_file(id, state_dir: state_dir))
+        !summary.nil? && !summary.test_run && !summary.scratch && summary.project_root(cache: cache) == root
+      end
+
+      def texts(location, session_id)
+        location.sources.sort_by(&:name).filter_map do |source|
+          snapshot = location.snapshot(source.name)
+          next unless snapshot.text?
+
+          { name: source.name, scope: location.scope, session_id: session_id, hint: snapshot.hint || source.hint,
+            revision: snapshot.revision, fetched_at: snapshot.fetched_at, text: snapshot.text }.freeze
+        end
+      end
 
       # Two attaches at once (a double click): the one that lost the race
       # finds the source there and returns its name too.
