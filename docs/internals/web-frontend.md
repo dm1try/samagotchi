@@ -1081,6 +1081,9 @@ another session at the answer: the toast's Open, that session's draft untouched;
 select(next)`, then `revealDraft()` (the composer opens, the box takes the focus, the caret at the end). There is no
 Restore draft and no guess of where a draft came from (the old `draftFrom`/`noteDraft` and `openerFill` rule, gone).
 A 409 `continued` hands the draft to the link that continues it only into an empty draft of its own, no opener.
+Only this tab's Continue → (its 201 or that 409) hands a draft over (a send has no `continued` path): a continue made
+elsewhere (a terminal `/continue`, a chain schedule, `chi send --new --continues`, another tab) leaves this tab's draft
+under the old link today.
 Chips moved from A go up again to A' at its send (`images.js uploadChips`, by `chip.session`).
 
 **Swept** with the view settings (`COMPOSER_DRAFT` is in `PREF_KEYS`): only an unscoped list, ids missing from it,
