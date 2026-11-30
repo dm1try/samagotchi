@@ -90,7 +90,9 @@ json` has it in `metrics.side`; a file without it (older, or no side requests) h
 Two read-only readers outside the worker read the session file, `analytics.json` and `cards.json` too: `SessionStats`
 (a page's `runtime.sessions`: counts) and `TurnExcerpts` (`runtime.turn_excerpts`: a turn's failing calls), both
 treating every field as optional ([pages.md](pages.md#reading-chis-data-runtime)). A shape change to those files must
-keep them working (`spec/session_stats_spec.rb`, `spec/turn_excerpts_spec.rb`).
+keep them working (`spec/session_stats_spec.rb`, `spec/turn_excerpts_spec.rb`). `SessionStats.summaries` (archived
+included, no test_run or scratch session, by project) is the one listing both its counts and the knowledge bundle's
+sessions source (`ctx.sessions.list`) read; `Session.list(changed_since:)` skips an unchanged file before parsing it.
 
 Each turn record in `analytics.json` names the model the turn ran on as `model_ref` (the asked `host:model`, from its first generation; `model` stays the name the server says it served); a turn stopped before it asked a model has none. The first turn after a `/model` switch (or a hook's) to another model also records what its first generation prefilled on the new model: `switch_prefill_tokens` (the prompt less the cached reads; none under 128 tokens, or for a generation with estimated counts) and `switch_prefill_cost_estimate` (from the new model's configured price, no completion; none without a price). A session saved before this has no `model_ref` on its records.
 

@@ -70,6 +70,8 @@ comment is the file map and [../context.md](../context.md#storage) lists it for 
   `SessionAccess::Remote#context_push`'s body (an older chi web drops it: the answer arrives unlinked). `ContextProviders` resolves a URL to a command source from an installed bundle's
   manifest `context_providers:` (read from its provenance, so the CLI and chi web resolve without loading plugins);
   `{url}` is filled at attach, `{bundle_dir}` and `{ruby}` when the command runs.
+- **Read by plugins.** `ctx.context.snapshots` (`Plugin::AttachedContext#snapshots`, the knowledge bundle's context
+  source) reads the project location's and this project's sessions' own snapshots' texts, read-only (never a fetch).
 - **Protected.** The root is a `ProtectedPaths` entry: the file tools cannot write it, because a source's command
   runs later outside the guardrails gate with the worker's environment ([../context.md](../context.md#safety)).
 
