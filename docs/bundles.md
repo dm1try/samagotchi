@@ -477,7 +477,7 @@ most 3 problems (a failure kind of the last day, a tool erring more than the oth
 repeated cancels, a hook notice across sessions), checks each on disk (the memory, file or config key exists and says
 what it claims, and the problem still happens after the target's last change), and posts each with its evidence and
 the exact change: the target, its current lines and the new text. On a quiet night it says "Nothing worth changing
-today". Every answer ends with a ledger (open, applied and rejected suggestions, at most 10 lines) that the next
+today", with up to 3 `Dropped:` lines (a candidate and why it failed its checks). Every answer ends with a ledger (open, applied and rejected suggestions, at most 10 lines) that the next
 night's carry note keeps. **It never applies anything on its own**: you reply in the session, "apply 2" (made as your request,
 under the normal guardrails, by a session with the write tools) or "reject 1 (why)" (not suggested again unless its count doubles).
 
@@ -499,7 +499,7 @@ chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-li
   tick must run (cron or `schedule.auto_tick`), as for any schedule.
 - **`--no-tool edit,write,memory_write`** keeps those tools out of the anchor and every link (a continue keeps
   the toolkit), so the reflect turn has no file or memory write tool; "apply N" is then done in another session
-  (or after `/toolkit`). `execute` stays, and a shell write through it is still allowed by the gate.
+  in the project. `execute` stays, and a shell write through it is still allowed by the gate.
 - **The title must start with "reflect"**: the page leaves that chain's sessions out of its counts.
 - **The lane** is the anchor's `--model`, kept by every link; change it with `/model` in the newest link. Any model
   works, and a local one keeps everything on the machine. The page's failing calls come from all of the project's
@@ -509,10 +509,12 @@ chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-li
   a terminal ([The busy check](scheduling.md#the-busy-check)): each tick then counts a skip, and at `max-skips` the
   schedule turns itself off. `--max-skips 288` is a day of 5-minute ticks; switch to another session after you reply.
 - **The cost cap.** `--set cost-cap.cap=0.5` on the anchor carries to every link, so each night's link (its turn
-  plus your replies) has its own $0.50 (a night cost $0.13-0.17 on Sonnet 5.5 in the first trials). At the cap, a
+  plus your replies) has its own $0.50 (a night cost $0.13-0.19 on Sonnet 5.5 in the first trials). At the cap, a
   scheduled turn asks Continue / Stop, and with no one there the question waits inside the running turn: spend stops
   at the cap (plus at most one generation), and the link stays busy. The next night's firing skips on it until it is
-  answered, and enough skips turn the schedule off. Answer Stop in the morning. The first run, `--non-interactive`,
+  answered, and enough skips turn the schedule off. The waiting firing itself counts one `no outcome` failure at its
+  hard limit (6 hours for a daily schedule, [Skip, not failure](scheduling.md#skip-not-failure)). Answer Stop in the morning: it cancels the
+  turn, so the next link's carry note has no last answer and its ledger starts over. The first run, `--non-interactive`,
   stops on its own. A local model with no price can't be capped (one notice; it costs nothing).
 - **No asks at night**: the skill only reads (the page, `read`, `memory_read`, `rg -n`, `ls -l`, `git log -1`,
   `chi self`), all allowed under the shipped guardrails. Its "never apply" is the skill's text plus the `--no-tool`
