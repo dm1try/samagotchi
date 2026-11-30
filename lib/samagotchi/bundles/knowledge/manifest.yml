@@ -2,11 +2,11 @@
 name: knowledge
 version: 0.1.0
 scope: system
-description: "knowledge_search: search a project's docs, memories and the folders added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog"
+description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:4804a590402e518b1ec7ce4556b9b7914a0138c3679f36fac95621699fa5268a
+  sha256: sha256:ac4edf6593aa91aa05deededf5c88033783dc78b034a7d8eac7408bd932ac92d
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:30448398a48e09a1e0d10ede5860a60290235062a35184ece78112af5704d059
@@ -14,12 +14,13 @@ plugin:
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
     chi_adapters.rb: sha256:88d8505b6ebe822c23b101300102c010a7773d409ed99e4f00f5d2846a8c0e6e
+    github.rb: sha256:651d2419687d07856897a21eb4f7fd083a5dce04d9ee6f98e6cbf5202a4aca83
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
     refresh.rb: sha256:2da8cc8d09b40e00451fe055bce509cd963e388ca746729344a2588f9e6a2b43
     query_log.rb: sha256:18cd61a7cf22ed8c445ae0cc50a04beb048c6eebb459507596dcb6a369faab44
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.194.0"
 requires_chi_next: true
-needs: [sqlite3]
+needs: [sqlite3, gh, git]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
 settings: {refresh_budget_ms: number, max_files: number, sqlite3: string}

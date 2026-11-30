@@ -157,7 +157,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(bundle.tool("knowledge_add", kind: "folder", location: notes, max_age: "1h", name: "Bad Name"))
         .to include("isn't a-z, 0-9 and -")
       expect(bundle.tool("knowledge_add", kind: "chi", location: "web", max_age: "1h")).to include("kind chi takes location memories, sessions, context")
-      expect(bundle.tool("knowledge_add", kind: "web", location: "x", max_age: "1h")).to eq("Error: kind must be folder or chi")
+      expect(bundle.tool("knowledge_add", kind: "web", location: "x", max_age: "1h")).to eq("Error: kind must be folder, github or chi")
     end
 
     it "removes a source with its rows; a removed default stays removed" do
