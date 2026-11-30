@@ -4,17 +4,21 @@
 # catalog's SQLite FTS5 index, through the sqlite3 CLI (no gem). The rules
 # (docs/internals/knowledge.md):
 # - every run is `sqlite3 -init /dev/null -safe -bail -nofollow [-json] DB`
-#   with the SQL on stdin, never argv, and no shell: no rc file is read
+#   with the SQL on stdin (after `.timeout BUSY_MS`), never argv, and no
+#   shell: no rc file is read
 #   (a user's .mode would break the JSON), -safe refuses .shell, ATTACH,
 #   readfile() and the rest, -nofollow a db reached through a symlink;
 # - the SQL text is constant per operation: every value, and the MATCH
 #   string, goes in as a hex literal (cast(x'…' as text)), JSON arrays
 #   read with json_each; numbers are Integer()s;
-# - the folder is realpath'd once and index.db created here, 0600, before
-#   the CLI opens it (-nofollow can't create one);
+# - the folder is realpath'd once and index.db made here, 0600, before the
+#   CLI opens it (-nofollow can't create one): built whole as index.db.new
+#   and renamed into place, so a search never sees it half made;
 # - searches open it read-write with `pragma query_only=1` first (Apple's
-#   -readonly fails on a WAL db whose -wal/-shm are gone), take no lock and
-#   never wait on a writer (WAL);
+#   -readonly fails on a WAL db whose -wal/-shm are gone) and never wait on
+#   a write transaction (WAL); the exclusive lock a sole connection takes
+#   when it opens or closes the db (WAL recovery, the close-time checkpoint)
+#   is waited out by the busy timeout, every run's, a few ms in practice;
 # - -json prints nothing, not [], for no rows.
 require "fileutils"
 require "json"
@@ -28,6 +32,9 @@ class Plugin
     SCHEMA_VERSION = "1"
     DB = "index.db"
     BASE_ARGS = ["-init", File::NULL, "-safe", "-bail", "-nofollow"].freeze
+    # Every run's busy timeout: what it waits on is another sqlite3's
+    # open/close-time exclusive lock (and a writer, another's transaction).
+    BUSY_MS = 2000
     # A batch's JSON stays well under the CLI's line and memory limits.
     BATCH_BYTES = 1_500_000
 
@@ -103,17 +110,16 @@ class Plugin
     # dropped and made again (re-creatable data). Call under the catalog's
     # index lock.
     def ensure_schema!
-      create_file!
-      version = run(SCHEMA).lines.last.to_s.strip
-      return if version == SCHEMA_VERSION
+      if exists?
+        return if run(SCHEMA).lines.last.to_s.strip == SCHEMA_VERSION
 
-      [@db, "#{@db}-wal", "#{@db}-shm"].each { |path| FileUtils.rm_f(path) }
-      create_file!
-      run(SCHEMA)
+        [@db, "#{@db}-wal", "#{@db}-shm"].each { |path| FileUtils.rm_f(path) }
+      end
+      build!
     end
 
     # One write transaction of +sql+ (constant text with hex values).
-    def write(sql) = run("pragma busy_timeout=2000;\nbegin immediate;\n#{sql}\ncommit;\n")
+    def write(sql) = run("begin immediate;\n#{sql}\ncommit;\n")
 
     # Put +items+ ({source:, key:, title:, ptr:, url:, path:, updated_at:,
     # sig:, chunks: [{title:, body:, line:}]}), in transactions of at most
@@ -211,15 +217,25 @@ class Plugin
 
     private
 
-    def create_file!
-      File.open(@db, File::CREAT | File::EXCL | File::NOFOLLOW | File::WRONLY, 0o600) { nil }
-    rescue Errno::EEXIST
-      raise Error, "#{@db} is not a plain file" if File.symlink?(@db) || !File.file?(@db)
+    # index.db.new made 0600 with the schema, then renamed to index.db: a
+    # search finds no db or a whole one, never one without its tables or
+    # one switching to WAL. Its -wal, checkpointed and truncated (Apple's
+    # sqlite3 keeps it at close), is removed before the rename.
+    def build!
+      fresh = "#{@db}.new"
+      leftovers = ["#{fresh}-wal", "#{fresh}-shm"]
+      [fresh, *leftovers].each { |path| FileUtils.rm_f(path) }
+      File.open(fresh, File::CREAT | File::EXCL | File::NOFOLLOW | File::WRONLY, 0o600) { nil }
+      run("#{SCHEMA}pragma wal_checkpoint(truncate);\n", db: fresh)
+      leftovers.each { |path| FileUtils.rm_f(path) }
+      raise Error, "#{@db} is not a plain file" if File.symlink?(@db) || (File.exist?(@db) && !File.file?(@db))
+
+      File.rename(fresh, @db)
     end
 
-    def run(sql, json: false)
-      args = [*BASE_ARGS, *(json ? ["-json"] : []), @db]
-      out, err, status = Open3.capture3(@sqlite, *args, stdin_data: sql)
+    def run(sql, json: false, db: @db)
+      args = [*BASE_ARGS, *(json ? ["-json"] : []), db]
+      out, err, status = Open3.capture3(@sqlite, *args, stdin_data: ".timeout #{BUSY_MS}\n#{sql}")
       raise(Error, err.to_s.lines.first.to_s.strip.then { |line| line.empty? ? "sqlite3 failed (#{status.exitstatus})" : line }) unless status.success?
 
       out

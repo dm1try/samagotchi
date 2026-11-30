@@ -111,6 +111,37 @@ RSpec.describe "The knowledge bundle's store", :bundle do
     wait&.value
   end
 
+  # The lock a sole connection takes opening or closing the db (WAL
+  # recovery, the close-time checkpoint), held here by an exclusive-mode
+  # connection: a search with no busy timeout read "database is locked".
+  it "waits out another connection's exclusive lock (the busy timeout), then answers" do
+    store.put([item("a.md", "login")])
+    stdin, stdout, wait = Open3.popen2(bundle.plugin.sqlite, *store_class::BASE_ARGS, File.join(store.dir, "index.db"))
+    stdin.puts("pragma locking_mode=exclusive; begin exclusive; commit; select 'held';")
+    stdin.flush
+    expect([stdout.gets, stdout.gets]).to eq(%W[exclusive\n held\n])
+    release = Thread.new do
+      sleep 0.3 # sleep-ok: the holder keeps its lock a while, under the busy timeout
+      stdin.close
+    end
+    expect(find("login").size).to eq(1)
+  ensure
+    release&.join
+    stdin&.close unless stdin&.closed?
+    stdout&.close
+    wait&.value
+  end
+
+  it "builds the db whole beside it and renames it in (a search never meets one half made)" do
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, "index.db.new"), "a killed build's leftover")
+    store.put([item("a.md", "login")])
+    expect(Dir.children(store.dir).grep(/\.new/)).to eq([])
+    expect(File.stat(File.join(store.dir, "index.db")).mode & 0o777).to eq(0o600)
+    expect(store.select("pragma journal_mode;")).to eq([{ "journal_mode" => "wal" }])
+    expect(find("login").size).to eq(1)
+  end
+
   describe "the query" do
     it "drops words with no letter or digit, quotes the rest and makes the last a prefix" do
       expect(query.words(%(login -- "sso" ... é))).to eq(["login", %("sso"), "é"])

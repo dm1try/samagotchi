@@ -27,11 +27,18 @@ Open3.capture3(SQLITE, "-init", "/dev/null", "-safe", "-bail", "-nofollow", ["-j
   (which the bundle builds, `Query`) is hex too. A title like `x'; drop table items; --\n.shell echo PWNED` is stored
   as text. Numbers (`since`, `limit`) are `Integer()`s.
 - **`-nofollow`** refuses a db reached through a symlinked path and can't create one. So the catalog folder is
-  `File.realpath`ed (and `ctx.data_dir` once), and `index.db` is made in Ruby first with `CREAT | EXCL | NOFOLLOW`,
-  mode 0600 (`-wal` / `-shm` inherit it); folders are 0700.
+  `File.realpath`ed (and `ctx.data_dir` once), and the db is made in Ruby first with `CREAT | EXCL | NOFOLLOW`,
+  mode 0600 (`-wal` / `-shm` inherit it); folders are 0700. It is made as `index.db.new`, given its schema (WAL,
+  checkpointed, its `-wal`/`-shm` removed) and renamed to `index.db`: a search finds no db or a whole one, never an
+  empty file (`no such table`) or one switching to WAL.
 - **Searches read-write under `pragma query_only=1`**, not `-readonly`: Apple's `-readonly` fails on a WAL db whose
-  `-wal`/`-shm` are gone (another binary, a restore, deleted them). A search takes no lock and never waits on a
-  writer (WAL). `-json` prints nothing (not `[]`) for no rows.
+  `-wal`/`-shm` are gone (another binary, a restore, deleted them). A search never waits on a write transaction
+  (WAL). `-json` prints nothing (not `[]`) for no rows.
+- **Every run starts `.timeout 2000`** (`Store::BUSY_MS`; the dot-command, since `pragma busy_timeout` prints a row
+  into `-json`). Each run is its own process, so each is often the db's sole connection, and a sole connection takes
+  an exclusive lock when it opens (WAL recovery) and closes (the checkpoint) the db. With no busy timeout a search
+  meeting that lock answered `database is locked` (CI saw it; a stress loop of searches beside a writer, ~1 in 4).
+  The lock lasts a few ms; the timeout waits it out (and a writer, for another's transaction).
 - **The load probe** (`Plugin#probe`, once per worker at plugin load, a few ms) runs the real shapes in `:memory:`:
   an FTS5 table, a hex `json_each` insert, a `snippet()`/`bm25()` select with a hex MATCH. A CLI that fails it gets no
   tools (no dead `:always` tool in every session), one `Log.warn`, and `/knowledge` says why. `needs: [sqlite3]` is
@@ -46,7 +53,7 @@ create table meta(k text primary key, v text);                                  
 ```
 
 A schema version other than `Store::SCHEMA_VERSION` drops the file and builds it again (re-creatable data). Writes
-are `begin immediate` transactions of at most 1.5 MB of JSON each (`pragma busy_timeout=2000`), under the catalog's
+are `begin immediate` transactions of at most 1.5 MB of JSON each (the 2 s busy timeout), under the catalog's
 `index.lock`.
 
 **The query** (`Query`): words with no letter or digit are dropped (`"login" AND "--"` finds nothing; an empty MATCH
