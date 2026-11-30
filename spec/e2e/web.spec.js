@@ -3082,6 +3082,35 @@ test("two attached PRs are one chip: its list, a PR's own popover, its text, and
   await expect(chip).toBeFocused();
 });
 
+// A bundle's own chip (ctx.chips, the e2e-chip bundle): a command sets it, :chips_updated brings it to the strip after
+// the sources in its warn look; a tap opens its card, and its button runs a command as a card's does: the reply
+// shows, no typed line, and the chip follows at once. A reload draws it again.
+test("a bundle's chip: set by its command, its card, a button that runs a command and changes the chip", async ({ page, script }) => {
+  // A turn first: the page learns the bundle's commands from its worker.
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  await page.locator("#prompt").fill("/e2e-chip");
+  await page.locator("#actionBtn").click();
+  const chip = page.locator('#contextChips .ctx-chip[data-name="chip:e2e-chip/probe"]');
+  await expect(chip).toHaveText("probe · first");
+  await expect(chip).toHaveClass(/\bwarn\b/);
+  await expect(chip).toHaveAttribute("title", "the e2e chip");
+  await chip.click();
+  const pop = page.locator("#contextPopover");
+  await expect(pop.locator(".ctx-pop-head strong")).toHaveText("probe");
+  await expect(pop.locator(".ctx-pop-kind")).toHaveText("e2e-chip");
+  await expect(pop.locator(".ctx-plugin-body strong")).toHaveText("e2e");
+  await pop.getByRole("button", { name: "Next" }).click();
+  await expect(pop).toBeHidden();
+  await expect(chip).toHaveText("probe · next");
+  await expect(chip).not.toHaveClass(/\bwarn\b/);
+  await expect(page.locator("#history .bubble.command", { hasText: "e2e-chip: next" })).toHaveCount(1);
+  await expect(page.locator("#history .bubble.user", { hasText: "/e2e-chip next" })).toHaveCount(0);
+  await page.reload();
+  await expect(chip).toHaveText("probe · next");
+});
+
 // A 1×1 PNG: an image prompt runs as its own next turn (steering merges
 // text only), so B queues behind A.
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
