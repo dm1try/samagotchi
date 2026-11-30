@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
 require_relative "client_id"
-require_relative "participant_name"
+require_relative "speaker"
 require_relative "message_time"
 
 module Samagotchi
+  # Read when a participant's header or author fields are made, not at load
+  # (the bundle test kit loads Steer; it keeps the kit's file count).
+  autoload :ParticipantName, File.expand_path("participant_name", __dir__)
+
   # A plugin's steer: text a plugin puts into the running turn (Engine#steer),
   # the way a UI's steering does. The drain a loop gets returns items: a
   # String (a user line, as ever) or {text:, source:} (a steer). The user
@@ -20,20 +24,14 @@ module Samagotchi
   # that source:. The user's own lines carry none, so their saved bytes are
   # as they always were.
   #
-  # A message someone other than the session's owner wrote (a participant:
-  # author "p:<id>", Web::Principal#author) carries author: and
-  # author_name: (the name when it was written); its opening message also
-  # carries participant_mode: (the rules when it was delivered). The
-  # owner's messages carry none of these keys.
+  # Who wrote a message (an owner's, a participant's, chi's own line) and
+  # what kind of line it is are Speaker's reads; the predicates and
+  # constants here are Speaker's, kept under these names. Steer keeps the
+  # wire: headers, wire text, the forged-frame quoting, Merge and #inject!.
   module Steer
-    KIND = "steer"
-    INPUT_KIND = "input"
-    # KernelLoop's line asking a Qwen model to finish the tool call it left
-    # open: a user line inside the running turn, the model's alone. No turn
-    # opens with it (#turn_prompt?), and the page draws nothing for it, as it
-    # showed nothing live. Its kind adds no header (#header): its bytes go
-    # out as before it had one.
-    RECOVERY_KIND = "recovery"
+    KIND = Speaker::KIND
+    INPUT_KIND = Speaker::INPUT_KIND
+    RECOVERY_KIND = Speaker::RECOVERY_KIND
 
     # A drain item for an input line with its sender (source nil = the user).
     # A plain String is still a valid item: the user's line. +mark+: fields
@@ -45,10 +43,8 @@ module Samagotchi
       def initialize(text:, source:, mark: nil, author: nil, author_name: nil) = super
     end
 
-    DELEGATE_REPORT = "delegate_report"
-    # The source of a line from a client that is not a human's
-    # (ClientId.human?) and not one chi names: automatic:<client id>.
-    AUTOMATIC_SOURCE_PREFIX = "automatic:"
+    DELEGATE_REPORT = Speaker::DELEGATE_REPORT
+    AUTOMATIC_SOURCE_PREFIX = Speaker::AUTOMATIC_SOURCE_PREFIX
 
     # What one drain brought: the merged user text (nil when none) and how
     # many lines made it, the input messages' text grouped by sender
@@ -159,17 +155,10 @@ module Samagotchi
     # By the message's participant_mode stamp; a missing or unknown one is
     # a review (every message saved before the stamp).
     PARTICIPANT_HEADERS = { "review" => REVIEW_HEADER, "pair" => PAIR_HEADER }.freeze
-    # A participant's line's saved source (participant:<id>): never the user's,
-    # and never one that cuts (CUT_SOURCES). Its header is the review one,
-    # by its author.
-    PARTICIPANT_SOURCE = "participant"
-    # The owner's author, when one is written out; absent means the same.
-    OWNER_AUTHOR = "owner"
-    # A participant's author: this prefix, then its id (Grants'
-    # grant id), "p:<id>" (#author_for, #participant_id).
-    PARTICIPANT_PREFIX = "p:"
-    # A participant's message's keys, which every message copy keeps.
-    AUTHOR_KEYS = %i[author author_name participant_mode].freeze
+    PARTICIPANT_SOURCE = Speaker::PARTICIPANT_SOURCE
+    OWNER_AUTHOR = Speaker::OWNER_AUTHOR
+    PARTICIPANT_PREFIX = Speaker::PARTICIPANT_PREFIX
+    AUTHOR_KEYS = Speaker::AUTHOR_KEYS
     # An opener's baked reply line (ReplyFor#line, ReplyFor::LINE_KEY):
     # the model reads it after the opener's header, before the user's text
     # (#wire_text). Where every such line opens (ReplyFor::LEAD), so a copy
@@ -232,17 +221,9 @@ module Samagotchi
       format(AUTOMATIC_HEADER, client_id.empty? ? "an unnamed client" : client_id)
     end
 
-    # Whether +author+ (an origin's or a message's) is someone other than
-    # the owner. Any author but none or "owner" is: an author only narrows.
-    def participant_author?(author)
-      !author.nil? && !author.to_s.empty? && author.to_s != OWNER_AUTHOR
-    end
-
-    # A user message a participant wrote.
-    def participant_message?(message)
-      message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user" &&
-        participant_author?(message[:author] || message["author"])
-    end
+    # Speaker's author reads (Speaker.participant_author? and the rest).
+    def participant_author?(author) = Speaker.participant_author?(author)
+    def participant_message?(message) = Speaker.participant_message?(message)
 
     # The header above a participant's message: its saved name, cleaned
     # again (ParticipantName), or the participant's id when it has none.
@@ -262,31 +243,10 @@ module Samagotchi
       clean.empty? ? { author: author.to_s } : { author: author.to_s, author_name: clean }
     end
 
-    # Who wrote the turn +messages+[+index+] belongs to: a user message's
-    # own author; an assistant, tool or system message's is its turn's, the
-    # nearest turn-opening message before it (#turn_prompt?). nil for the
-    # owner (and before any turn).
-    def author_at(messages, index)
-      list = Array(messages)
-      message = list[index]
-      return nil unless message.is_a?(Hash)
-
-      own = message[:author] || message["author"]
-      return sender_author(own) if (message[:role] || message["role"]).to_s == "user"
-
-      opener = list[0...index].rindex { |m| turn_prompt?(m) }
-      opener ? sender_author(list[opener][:author] || list[opener]["author"]) : nil
-    end
-
-    # +author+ when it is a participant's, else nil (the owner).
-    def sender_author(author) = participant_author?(author) ? author.to_s : nil
-
-    # The author a participant's turns and messages carry: "p:<id>".
-    def author_for(participant_id) = "#{PARTICIPANT_PREFIX}#{participant_id}"
-
-    # The participant id in +author+ ("p:<id>" → "<id>"); a string without
-    # the prefix as it is ("" for nil).
-    def participant_id(author) = author.to_s.delete_prefix(PARTICIPANT_PREFIX)
+    def author_at(messages, index) = Speaker.author_at(messages, index)
+    def sender_author(author) = Speaker.sender_author(author)
+    def author_for(participant_id) = Speaker.author_for(participant_id)
+    def participant_id(author) = Speaker.participant_id(author)
 
     # The text a steer or merged input goes out as: its header, a newline,
     # then +text+ (the message's content by default); an opener's reply
@@ -385,13 +345,9 @@ module Samagotchi
       { role: "user", kind: KIND, source: source.to_s, content: text.to_s, **author_fields(author, author_name) }
     end
 
-    def steer?(message)
-      (message[:kind] || message["kind"]).to_s == KIND
-    end
+    def steer?(message) = Speaker.steer?(message)
 
-    # The sources of a steer a person sent (a continue card's text, from the
-    # user or a parent agent's chi answer), not a plugin's prod.
-    PERSON_SOURCES = %w[user parent_agent].freeze
+    PERSON_SOURCES = Speaker::PERSON_SOURCES
 
     # The senders whose message may cut a generation that has only been
     # thinking (Engine#cut_for_steer): the user (no source), chi send, a
@@ -403,67 +359,15 @@ module Samagotchi
       CUT_SOURCES.include?(source.to_s) || ClientId.agent?(source)
     end
 
-    # A steer a person sent: what a recap and a side question keep.
-    def person?(message)
-      steer?(message) && PERSON_SOURCES.include?((message[:source] || message["source"]).to_s)
-    end
-
-    # A user message that is a prompt or the user's steering, not a steer:
-    # what "the last prompt" and "user turns" count.
-    def prompt?(message)
-      message.is_a?(Hash) && (message[:role] || message["role"]).to_s == "user" && !steer?(message)
-    end
-
-    # KernelLoop's recovery line (RECOVERY_KIND).
-    def recovery?(message)
-      message.is_a?(Hash) && (message[:kind] || message["kind"]).to_s == RECOVERY_KIND
-    end
-
-    # The user's lines merged into a running turn (Merge#messages).
-    def input?(message)
-      message.is_a?(Hash) && (message[:kind] || message["kind"]).to_s == INPUT_KIND
-    end
-
-    # A prompt that started a turn: not a steer, not input merged into a
-    # running turn, except the input a turn with no prompt starts with (a
-    # wake turn's delegate report, marked turn_start); also the context note
-    # a context wake turn starts with (role system, marked turn_start). What
-    # the turns a page shows count.
-    def turn_prompt?(message)
-      return false unless message.is_a?(Hash)
-
-      start = (message[:turn_start] || message["turn_start"]) == true
-      return start if (message[:role] || message["role"]).to_s == "system"
-
-      prompt?(message) && !recovery?(message) && (!input?(message) || start)
-    end
-
-    # A stored `!shell` line: "!(cmd)\n<output>", no turn id. A user message,
-    # so #turn_prompt? takes it; no turn ran.
-    def shell_line?(message)
-      return false unless message.is_a?(Hash)
-
-      content = message[:content] || message["content"]
-      (message[:turn_id] || message["turn_id"]).nil? && content.is_a?(String) && content.start_with?("!(")
-    end
-
-    # A turn's opening as the page draws it (TURN_PROMPT, bubbles.js): a prompt
-    # or a wake turn's note or report, not a `!shell` line. What the recap, the
-    # cards' count and "a later turn" go by. #turn_prompt? stays what bounds a
-    # turn's slice, where a `!shell` line ends one.
-    def turn_opening?(message)
-      turn_prompt?(message) && !shell_line?(message)
-    end
-
-    # An opening's stamp: its turn_id (a prompt's, a wake note's), else its
-    # own opening_id (/continue no's reason line); nil for neither (a line
-    # an older chi wrote). Where a card (Bridge::CardPlaces) and the recap
-    # (RecapPlace) sit.
-    # @return [String, nil]
-    def opening_stamp(message)
-      id = message[:turn_id] || message["turn_id"] || message[:opening_id] || message["opening_id"]
-      id.is_a?(String) && !id.empty? ? id : nil
-    end
+    # Speaker's message reads, kept under Steer's names.
+    def person?(message) = Speaker.person?(message)
+    def prompt?(message) = Speaker.prompt?(message)
+    def recovery?(message) = Speaker.recovery?(message)
+    def input?(message) = Speaker.input?(message)
+    def turn_prompt?(message) = Speaker.turn_prompt?(message)
+    def shell_line?(message) = Speaker.shell_line?(message)
+    def turn_opening?(message) = Speaker.turn_opening?(message)
+    def opening_stamp(message) = Speaker.opening_stamp(message)
 
     # Call a loop's drain: +at_answer+ goes only to a drain that takes it
     # (the Engine's); a caller's own drain (a queue's #drain) is called bare.

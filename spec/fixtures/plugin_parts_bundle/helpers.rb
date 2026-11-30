@@ -8,7 +8,7 @@ class Plugin
   end
 
   # A superclass shout.rb's class body names.
-  class Speaker
+  class Talker
     def say(text) = text
   end
 end

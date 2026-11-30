@@ -617,7 +617,7 @@ form (`#empty?`, `#wire` nil), so events and hooks carry no origin for it. The b
 when someone other than the owner wrote it (stamped by chi web from the request's `Web::Principal`). **An owner's turn
 has no `author` anywhere**: not in its input file, its origin or the session.
 
-Where a participant's author (`"p:<id>"`; `Steer.participant_author?`) goes (the model is in
+Where a participant's author (`"p:<id>"`; `Speaker.participant_author?`, `Steer`'s delegates to it) goes (the model is in
 [participants.md](participants.md)):
 
 - **The opening message** gets `author` and `author_name` (`Engine#author_fields`; the name from
