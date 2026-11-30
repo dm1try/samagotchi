@@ -140,16 +140,3 @@ test("no commands (no session, or a terminal holds it): nothing to offer", () =>
   type("/he");
   assert.equal(list.hidden, true);
 });
-
-// An older cached app.js's afterPick takes no text and writes nothing: the
-// pick does nothing until a reload (the list never writes the box itself).
-test("the list never writes the box: a page that ignores the pick leaves it as typed", () => {
-  const list = document.createElement("div");
-  list.hidden = true;
-  const prompt = { value: "", attrs: {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}, setSelectionRange() {}, focus() {} };
-  const cl = createCommandList({ list, prompt, commands: () => COMMANDS, afterPick: () => {} });
-  prompt.value = "/hel";
-  cl.update();
-  assert.equal(cl.handleKey({ key: "Tab", preventDefault() {}, stopPropagation() {} }), true);
-  assert.equal(prompt.value, "/hel");
-});

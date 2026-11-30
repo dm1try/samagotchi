@@ -38,13 +38,12 @@ function setup({ entries = ["first", "second"], floor = null, hooks = {}, fold =
     innerHeight: 800,
     addEventListener: (type, fn) => { listeners[type] = fn; },
   };
-  const calls = { sent: [], toasts: [], writes: 0, revoked: [], loads: 0, setTexts: [] };
+  const calls = { sent: [], toasts: [], revoked: [], loads: 0, setTexts: [] };
   let n = 0;
   const composer = mountComposer({
     els: { composer: composerEl, prompt, button, chips: chipsEl, attachBtn, attachInput, grip },
     minPx: () => 26,
     toast: (text) => calls.toasts.push(text),
-    onWrite: () => { calls.writes += 1; },
     // The page's drafts write a recalled entry (drafts.js), not the mount.
     setText: (text) => { calls.setTexts.push(text); prompt.value = text; },
     loadHistory: () => {
@@ -189,20 +188,8 @@ test("↑/↓ walk the history loaded on focus; a recall goes through the page's
   assert.equal(prompt.value, "second");
   assert.equal(prompt.selectionStart, "second".length);
   assert.deepEqual(calls.setTexts, ["second", "first", "second"]);
-  assert.equal(calls.writes, 0, "setText is the write: no onWrite after it");
   // With a modifier the key is the browser's.
   assert.equal(key("ArrowUp", { shiftKey: true }).defaultPrevented, false);
-});
-
-// An older cached app.js passes no setText: ↑/↓ stay the browser's until a reload.
-test("no setText hook: ↑ recalls nothing and is the browser's", async () => {
-  const { prompt, key, calls } = setup({ hooks: { setText: undefined } });
-  prompt.value = "typed";
-  prompt.dispatchEvent(new window.Event("focus"));
-  await tick();
-  assert.equal(key("ArrowUp").defaultPrevented, false);
-  assert.equal(prompt.value, "typed");
-  assert.equal(calls.writes, 0);
 });
 
 test("resetHistory ends browsing: ↓ after it is the browser's, ↑ starts over from the newest", async () => {

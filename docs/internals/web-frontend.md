@@ -1049,9 +1049,7 @@ one painted (`setChips(list, {revoke: false})`, `fit()`, the ↑/↓ browsing re
 (the grip's draft class and the fit see the new text), so `select` and `clearSelection` (+ new) both swap; app.js
 calls it once at boot, before `selectFromHash()`, which always paints (over a value the browser may have restored) and
 covers a page opened at `/` (the Home Screen app's start URL), where nothing selects. A chip's preview URL is freed on
-its ×, at its send (`chipsAfterSend`) or when its draft is dropped, never on a swap. An older cached `session_view.js`
-calls no `show`: the drafts see the shown key differ from the painted one and take the box as that window's draft
-(today's one box), painting a kept draft only over an empty box.
+its ×, at its send (`chipsAfterSend`) or when its draft is dropped, never on a swap.
 
 **Saved in this browser**: the text, on every write and every input event (`syncFromView`, the box's input listener;
 no save on leave, nor on `pagehide`: `store.selected` is already the next id by `forgetSession`, and iOS gives no
@@ -1079,7 +1077,7 @@ which session is open, `handOverDraft(id, next, created)` = `drafts.handOver(A, 
 with text or chips moves whole to the new link (A's saved copy gone), an empty one leaves the link the opener. On
 another session at the answer: the toast's Open, that session's draft untouched; still on A (or back on it): `await
 select(next)`, then `revealDraft()` (the composer opens, the box takes the focus, the caret at the end). There is no
-Restore draft and no guess of where a draft came from (the old `draftFrom`/`noteDraft` and `openerFill` rule, gone).
+Restore draft or guess of where a draft came from (the old source and opener-fill rule, gone).
 A 409 `continued` hands the draft to the link that continues it only into an empty draft of its own, no opener.
 Only this tab's Continue → (its 201 or that 409) hands a draft over (a send has no `continued` path): a continue made
 elsewhere (a terminal `/continue`, a chain schedule, `chi send --new --continues`, another tab) leaves this tab's draft
@@ -1100,17 +1098,6 @@ switches away never writes back an older copy over another tab's newer text.
 The sweep now deletes draft **text**, not only view settings: another chi web on the same origin (the same host and
 port with another state dir, a smoke run on 4567) lists other sessions, and its page's first load sweeps this
 browser's drafts of the sessions it doesn't know.
-
-**A mixed cache**: `send_turn.js` and `composer.js` take an older app.js's bag (`el`, `chips()`, `setChips(list)`,
-`clear()`: the one box) as well as this one's, and app.js still passes those members for an older cached
-`send_turn.js` (`drafts_mixed_cache.test.js` loads 0.191.0's from `spec/web/public/fixtures/v0.191.0/`); its `select`
-dep moves the start page's draft to a created session too (an older `send_turn.js` doesn't). The mount's `onWrite`, a
-no-argument `afterPick` and send_turn's `noteDraft` are an older module's way to say it wrote the box itself: app.js
-wires them to `syncFromView`. Beside an older app.js, this mount gets no `setText` (↑/↓ recall nothing until a reload),
-this command list's `afterPick` writes nothing (a Tab pick does nothing), and `unqueue.js` gets no `putBackTo` (today's
-toasts). An older cached `composer_mount.js` ignores `{revoke: false}`: a swap frees the chips' previews (broken
-thumbnails until a reload; the upload still works). An older `session_prefs.js` doesn't sweep the drafts until a
-reload.
 
 ## Stale answers
 
