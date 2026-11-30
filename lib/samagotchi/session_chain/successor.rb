@@ -13,8 +13,10 @@ module Samagotchi
     # or just saved: ContinueIntent.in_flight).
     #
     # Who asks what: SessionAccess::Local#continued_as (peer say/pair, a
-    # context push: .of, in flight only while the lock is held),
-    # SessionContinue's check (.of, no in-flight: it holds the lock itself),
+    # context push, the hold taken: .of), SessionChain::Sharing (a shared
+    # hold that met a transition: Busy.held's in-flight read, then .of
+    # without the anchor), SessionContinue's check (.of, no in-flight: it
+    # holds the lock itself),
     # follow_guard (.of without the anchor while it holds the lock, as it
     # always asked; .in_flight when it can't), SessionInbox::Head#continuing
     # and Schedules#continuing_reason (.in_flight alone: their walk already

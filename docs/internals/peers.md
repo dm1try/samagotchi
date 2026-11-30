@@ -165,11 +165,11 @@ which posts `…/peers/NAME/say` with its `wait`: chi web waits, and its read ti
    reached from a continued id: `:continued` naming that link, the words the 0.192.0 skills pair again on), a live
    worker without the `peer_mail` Bridge feature (`WorkerLink.live_features`, read only), `UNTAKEN_MAX` (200)
    untaken messages or noted receipts.
-2. Under a shared hold of the session's transition lock (`SessionTransition.shared`, `Local#moved_on`), the
+2. Under a shared hold of the session's transition lock (`SessionChain::Sharing.under`, `Local#moved_on`), the
    continued check again, then the delivery (step 3): a continue holding the lock (from after its recap through
-   `PeerContinue`'s carry) refuses the say `:continued` naming its new link (`SessionChain::Successor.of` with
-   `in_flight: true`; the line `this session is being continued as <id>: say it again in a moment`, `in_flight`
-   on the wire), or `:busy` (`SessionTransition::Busy`'s words) when the holder names none. So a say never lands
+   `PeerContinue`'s carry) refuses the say `:continued` naming its new link (the line `this session is being
+   continued as <id>: say it again in a moment`, `in_flight` on the wire, saved or not), any other holder names a
+   saved successor, or `:busy` (`SessionTransition::Busy`'s words) when there is none. So a say never lands
    in a mailbox the carry already read (N1). The pairing is read again inside the hold: a continue saves its new
    link, then copies the pairing in its `before_spawn` holding the link's lock, so a say meanwhile is busy, never a
    refusal that sends the peer to pair again. The feature probe before and the receipt wait after stay outside the

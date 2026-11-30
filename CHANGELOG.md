@@ -8,6 +8,14 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- `chi share` while its session is being continued names the new session to invite in instead of asking to try again
+  ([docs/cli.md](docs/cli.md#participants)).
+- A peer say or pair and a context push during a continue say "is being continued as" its new session until the
+  continue finishes, and a context add or remove on a session continued earlier names the new session
+  ([docs/context.md](docs/context.md)).
+
 ### Fixed
 
 - `chi schedule cancel` with the id of a schedule that can't be read no longer removes a different schedule whose

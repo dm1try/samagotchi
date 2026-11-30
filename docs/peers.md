@@ -148,7 +148,7 @@ lost: it is a note, and the user's next message lets chi read it. The skills say
 A say is refused, with nothing written, for: no such session; a session being deleted; a continued one whose live
 link isn't paired (a chain an older chi continued: `this session was continued as <id>: say it there`, naming that
 link); one being continued right now (`this session is being continued as
-<id>: say it again in a moment`: its new link is not saved yet); one busy with another change (`this session is busy
+<id>: say it again in a moment`: its new link saved or not); one busy with another change (`this session is busy
 with another change; try again in a moment`); not paired (`not paired: run the pair script`); an older worker
 (`restart the session`); 200 messages chi hasn't read yet.
 

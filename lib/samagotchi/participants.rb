@@ -7,7 +7,7 @@ require_relative "atomic_file"
 require_relative "participant_messages"
 require_relative "archive_store"
 require_relative "session"
-require_relative "session_transition"
+require_relative "session_chain/sharing"
 require_relative "grants"
 require_relative "participant_turn_mode"
 
@@ -124,11 +124,13 @@ module Samagotchi
       identity = Grants.clean_identity(identity) unless identity.nil?
       raise Grants::Unbindable if !identity.nil? && public_url&.identity_header.nil?
 
-      # Checked and issued under the session's transition lock shared: a
-      # continue archives the link and ends its grants (end_sessions), so
-      # one issued between the two would outlive the archive.
-      issued = SessionTransition.shared(session_id, state_dir: state_dir) do |free|
-        raise Grants::Invalid, SessionTransition::Busy.held(session_id, state_dir: state_dir).message unless free
+      # Checked and issued under the session's transition lock shared
+      # (SessionChain::Sharing): a continue archives the link and ends its
+      # grants (end_sessions), so one issued between the two would outlive
+      # the archive. Refused while a transition holds it: naming who
+      # continues the session (#held_refusal), else the holder's Busy words.
+      issued = SessionChain::Sharing.under(session_id, state_dir: state_dir) do |sharing|
+        raise Grants::Invalid, held_refusal(sharing) if sharing
         if ArchiveStore.archived?(Session.session_dir(session_id, state_dir: state_dir))
           raise Grants::Invalid, "session #{session_id[0, 8]} is archived: unarchive it to invite anyone"
         end
@@ -141,6 +143,15 @@ module Samagotchi
                                role: grant.role, expires_at: grant.expires_at, cap: grant.spend_cap,
                                **(grant.identity ? { identity: grant.identity } : {}), mode: grant.mode)
       issued
+    end
+
+    # An invite's words for a held lock (SessionChain::Sharing's value):
+    # the session that continues it, under any holder (a continue's new
+    # link in flight: "in a moment", it may not be saved yet), else Busy's.
+    def held_refusal(sharing)
+      return sharing.busy.message if sharing.is_a?(SessionChain::Sharing::Held)
+
+      "#{sharing.refusal.message}: invite there#{" in a moment" if sharing.in_flight?}"
     end
 
     # Sets participant +id+'s cap on +session_id+ (chi share cap): the

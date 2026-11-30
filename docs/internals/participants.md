@@ -72,6 +72,14 @@ participant** and **one role**, until it expires or is revoked.
   `Participants.invite`, `SessionAccess` Local/Remote `#invite`, the invite route, the web participants panel, the
   TUI's participant commands, `SessionAccess::Contract` and `SessionAccess::ParticipantView`'s fields. The owner's
   routes (`public_h`) don't show it yet.
+- **An invite during a transition** (`Participants.invite`): checked and issued under a shared hold of the session's
+  transition lock (`SessionChain::Sharing.under`, [session-lifecycle.md](session-lifecycle.md#the-transition-lock-sessiontransition)):
+  a continue archives the link and ends its grants, so a grant issued in between would outlive the archive. Held by
+  another, the invite is refused `Grants::Invalid` (`invalid_participant`: `chi share` exits 1, chi web answers 400;
+  text only, so an older chi's `--remote` prints it as before), naming the session that continues it under any holder
+  (`Participants.held_refusal`: "session ab12cd34 is being continued as <new id>: invite there in a moment" while a
+  continue names its new link, "… was continued as <id>: invite there" for a saved successor), else with Busy's words
+  naming the holder ("session ab12cd34 is being deleted; try again in a moment").
 - Rotating the owner token (`chi web --new-token`) never touches grants; `chi share revoke --all` ends them all.
 - **Bound grants** (`identity`, an email in lower case; nil for any, and absent from the store then): a bound grant
   is honoured only on a request through the proxy (`web.public_url`) whose identity header carries that email; on the
