@@ -25,6 +25,12 @@
 # cap:, else child: for a delegate, else default:.
 # The cap is resolved once per session id (ctx.delegate? parses the session
 # file) and kept until /cap or Continue writes a new one.
+#
+# The web's session bar shows a chip (ctx.chips; skipped on a chi without it):
+# "cap · $4.10 of $5.00", warn at warn_at, error at the cap, its card's
+# buttons raising the cap to twice it or turning it off. Set after each
+# generation (ctx.cost counts it by then) and by /cap and Continue; the same
+# label again writes nothing. None without a cap or a price.
 require "json"
 
 class Plugin
@@ -48,9 +54,13 @@ class Plugin
 
   def register(chi)
     chi.on(:before_generation) { |_event, ctx| check(ctx) }
-    # Only the "can't be enforced" notice: a turn of one generation (or a
-    # session's last) has no next before_generation to give it.
-    chi.on(:after_generation) { |_event, ctx| check_known(ctx) }
+    # The "can't be enforced" notice (a turn of one generation, or a
+    # session's last, has no next before_generation to give it) and the
+    # chip: the spend now counts this generation.
+    chi.on(:after_generation) do |_event, ctx|
+      check_known(ctx)
+      show_chip(ctx)
+    end
     chi.command("/cap", "see or set this session's cost cap: /cap, /cap 5, /cap off", anytime: true) do |args, ctx|
       command(args, ctx)
     end
@@ -120,6 +130,45 @@ class Plugin
 
     ctx.notify("#{money(total)} of #{money(cap)} spent (#{(total / cap * 100).floor}%)", level: :warn)
   end
+
+  # The session bar's chip, from the cap now and the spend: removed with
+  # no cap or no price (as the cap isn't enforced then). Only informs: a
+  # failure is logged.
+  def show_chip(ctx)
+    return unless ctx.respond_to?(:chips)
+
+    resolved = resolve(ctx)
+    cap = resolved[:cap]
+    return ctx.chips.remove("cap") unless cap
+
+    cost = ctx.cost
+    return ctx.chips.remove("cap") unless cost.known?
+
+    total = cost.total
+    ctx.chips.set("cap", label: "cap · #{money(total)} of #{money(cap)}", state: chip_state(ctx, total, cap),
+                         title: "cost-cap: #{(total / cap * 100).floor}% of this session's cap",
+                         body: "This session has used **#{money(total)}** of its **#{money(cap)}** cap.\n\n" \
+                               "At the cap the turn pauses and asks: continue for another " \
+                               "#{round_money(resolved[:step] || cap)}, or stop.",
+                         actions: [{ label: "Raise to #{round_money(cap * 2)}", command: "/cap #{amount_text(cap * 2)}",
+                                     primary: true },
+                                   { label: "Turn the cap off", command: "/cap off" }])
+  rescue StandardError => e
+    ctx.log.warn(:cap_chip_failed, error: "#{e.class}: #{e.message}")
+  end
+
+  def chip_state(ctx, total, cap)
+    return :error if total >= cap
+
+    share = warn_share(ctx)
+    share && total >= share * cap ? :warn : :ok
+  end
+
+  # "$10" for a whole amount, else money's "$7.50".
+  def round_money(value) = money(value).delete_suffix(".00")
+
+  # An amount as /cap reads it: 10, 7.5, 0.006.
+  def amount_text(value) = value == value.round ? value.round.to_s : value.round(6).to_s
 
   def check_known(ctx)
     resolved = resolve(ctx)
@@ -291,6 +340,8 @@ class Plugin
     replaced(ctx, path) if replacing
     cap = self.class.amount(data["cap"])
     @mutex.synchronize { @resolved = { session: session, cap: cap, step: self.class.amount(data["step"]) || cap } }
+    # /cap, /cap off and Continue: no generation follows them to update it.
+    show_chip(ctx)
   end
 
   # Whether +path+ is there but doesn't read (not JSON, or not a mapping).

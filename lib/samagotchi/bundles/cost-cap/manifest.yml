@@ -1,15 +1,16 @@
 ---
 name: cost-cap
-version: 0.2.5
+version: 0.3.0
 scope: system
-description: "A per-session $ cap: at the cap the turn pauses on Continue (another cap's worth) / Stop, a warning at 80% goes to the user only; /cap shows or sets it"
+description: "A per-session $ cap: at the cap the turn pauses on Continue (another cap's worth) / Stop, a warning at 80% goes to the user only; /cap shows or sets it; a chip in the web's session bar shows the spend against it"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:2d1f739ed0246d3d3040e0534cced2a1f621bdc5881fdde8b463df8a0501e477
+  sha256: sha256:f8773feba2741f6a149a971c71bad3300e84528af507afc632586a5519c69f17
 # ctx.cost is new in chi 0.83.0; ask_user's effects: in the next chi
 # ctx.session_dir is new in 0.143.0
 requires_chi: ">= 0.144.0"
+requires_chi_next: ctx.chips (the spend-against-cap chip)
 # session_settings: as a mapping of keys to types is new
 # chi --set cost-cap.cap=3: a session's own cap (ctx.settings["cap"]), a number or off
 session_settings: {cap: number}

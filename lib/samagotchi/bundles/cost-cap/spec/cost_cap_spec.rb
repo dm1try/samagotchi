@@ -370,4 +370,84 @@ RSpec.describe "The cost-cap bundle", :bundle do
       expect(reloaded.command("/cap")).to start_with("cost-cap: $3.90 spent of $4.00")
     end
   end
+
+  # The web's session bar chip (ctx.chips): the spend against the cap, set
+  # after each generation and by /cap, written only when it changed.
+  describe "the chip" do
+    def chip(bundle) = bundle.chips["cap"]
+
+    def after_generation(bundle) = bundle.fire(:after_generation, iteration: 1)
+
+    it "shows the spend against the cap after a generation, plain under warn_at, with its card" do
+      bundle = plugin({ "default" => 5.0 }, cost: 1.2)
+      generation(bundle)
+      expect(bundle.chips).to be_empty
+      after_generation(bundle)
+
+      expect(chip(bundle)).to include("label" => "cap · $1.20 of $5.00", "state" => "ok", "dot" => false,
+                                      "title" => "cost-cap: 24% of this session's cap", "at" => nil)
+      expect(chip(bundle)["body"]).to eq("This session has used **$1.20** of its **$5.00** cap.\n\n" \
+                                         "At the cap the turn pauses and asks: continue for another $5, or stop.")
+      expect(chip(bundle)["actions"]).to eq([{ "label" => "Raise to $10", "command" => "/cap 10", "primary" => true },
+                                             { "label" => "Turn the cap off", "command" => "/cap off" }])
+    end
+
+    it "warns at warn_at and is an error at the cap" do
+      bundle = plugin({ "default" => 5.0 }, cost: 4.1)
+      after_generation(bundle)
+      expect(chip(bundle)).to include("label" => "cap · $4.10 of $5.00", "state" => "warn")
+      bundle.set(cost: 5.2)
+      after_generation(bundle)
+      expect(chip(bundle)).to include("label" => "cap · $5.20 of $5.00", "state" => "error")
+      plugin({ "default" => 5.0, "warn_at" => "off" }, cost: 4.9).tap do |quiet|
+        after_generation(quiet)
+        expect(chip(quiet)["state"]).to eq("ok")
+      end
+    end
+
+    it "writes once per generation that changed the spend, never for the same label again" do
+      bundle = plugin({ "default" => 5.0 }, cost: 1.0)
+      3.times { after_generation(bundle) }
+      expect(bundle.chip_writes).to eq(1)
+      bundle.set(cost: 1.5)
+      after_generation(bundle)
+      expect(bundle.chip_writes).to eq(2)
+      expect(chip(bundle)["label"]).to eq("cap · $1.50 of $5.00")
+    end
+
+    it "follows /cap N at once (no generation after it), and goes with /cap off" do
+      bundle = plugin({ "default" => 5.0 }, cost: 4.1)
+      after_generation(bundle)
+      bundle.command("/cap 10")
+      expect(chip(bundle)).to include("label" => "cap · $4.10 of $10.00", "state" => "ok")
+      expect(chip(bundle)["actions"].first).to include("label" => "Raise to $20", "command" => "/cap 20")
+
+      bundle.command("/cap 2.5")
+      expect(chip(bundle)["actions"].first).to include("label" => "Raise to $5", "command" => "/cap 5")
+      expect(chip(bundle)["state"]).to eq("error")
+
+      bundle.command("/cap off")
+      expect(bundle.chips).to be_empty
+      after_generation(bundle)
+      expect(bundle.chips).to be_empty
+    end
+
+    it "follows Continue's raised cap" do
+      bundle = plugin({ "default" => 3.0 }, cost: 3.04)
+      bundle.answer({ selected: ["Continue"] })
+      generation(bundle)
+      expect(chip(bundle)).to include("label" => "cap · $3.04 of $6.00", "state" => "ok")
+      expect(chip(bundle)["body"]).to include("continue for another $3, or stop")
+    end
+
+    it "shows none with no cap, and none when the model has no price" do
+      none = plugin({}, cost: 1.0)
+      after_generation(none)
+      expect(none.chips).to be_empty
+      unpriced = plugin({ "default" => 5.0 }, cost: { known: false })
+      after_generation(unpriced)
+      expect(unpriced.chips).to be_empty
+      expect(unpriced.chip_writes).to eq(0)
+    end
+  end
 end
