@@ -19,18 +19,17 @@ function failure(code, message = "boom", body = null) {
 }
 
 // +sendTurn+ / +createIdleSession+: the data.js stand-ins (each call logged).
-// +bag+ "drafts": the composer as app.js passes it (drafts.js' calls, by the
-// draft's key; each logged in +drafts+); "old": an older cached app.js's
-// (el, chips(), setChips(list), clear(), noteDraft: the one box).
+// The composer as app.js passes it (drafts.js' calls, by the draft's key;
+// each logged in +drafts+).
 function harness({ open = "s1", text = "hello", chips = [], state = {}, running = false, pendingPick = null,
                    verify = null, revise = null, toolkitPicked = false, sendTurn = async () => ({ enqueued_id: "e1" }),
-                   createIdleSession = async () => ({ id: "new1" }), commands = true, bag = "drafts" } = {}) {
+                   createIdleSession = async () => ({ id: "new1" }), commands = true } = {}) {
   // world.state reads the page's session store; setting it is a session
   // switch (forgetSession's replaceCurrent).
   const store = createSessionStore({ initial: { owner: "worker", commands: [], firstPreview: "first", ...state } });
   // The page's drafts (drafts.js) over a textarea and a stand-in mount: the
   // box and +world.chips+ are the draft on view; a switch (world.selected =)
-  // swaps them as forgetSession does. The old bag has no drafts: one box.
+  // swaps them as forgetSession does.
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const key = localStorage.key(i);
     if (key === "chi_start_draft" || key?.startsWith("chi_composer_draft:")) localStorage.removeItem(key);
@@ -39,13 +38,13 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   let mountChips = [];
   const mount = { chips: () => mountChips, setChips: (list) => { mountChips = list; } };
   let selected = open;
-  const realDrafts = bag === "old" ? null : createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "" });
-  realDrafts?.show(open ?? "");
+  const realDrafts = createDrafts({ promptEl, view: mount, shownKey: () => selected ?? "" });
+  realDrafts.show(open ?? "");
   promptEl.value = text;
   mountChips = chips;
   const world = {
     get selected() { return selected; },
-    set selected(id) { selected = id; realDrafts?.show(id ?? ""); },
+    set selected(id) { selected = id; realDrafts.show(id ?? ""); },
     get chips() { return mountChips; },
     set chips(list) { mountChips = list; },
     get state() { return store.current; },
@@ -66,23 +65,12 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
   const drafts = [];
   // The drafts' moves and the selects, in the order they happened.
   const seq = [];
-  const oldBag = {
-    el: promptEl,
+  // The real drafts by key, each call logged.
+  const draftsBag = {
     button,
-    chips: () => world.chips,
-    setChips: (list) => { world.chips = list; },
     fit: () => {},
-    clear: () => { cleared += 1; promptEl.value = ""; },
     openForVisit: () => log.push("openForVisit"),
     focus: () => log.push("focus"),
-    noteDraft: (id) => log.push(`noteDraft ${id}`),
-  };
-  // The real drafts by key, each call logged.
-  const draftsBag = realDrafts && {
-    ...oldBag,
-    el: undefined,
-    setChips: undefined,
-    noteDraft: undefined,
     text: (key) => { drafts.push(["text", key]); return realDrafts.text(key); },
     chips: (key) => { drafts.push(["chips", key]); return realDrafts.chips(key); },
     setText: (key, value) => { drafts.push(["setText", key, value]); realDrafts.setText(key, value); },
@@ -119,7 +107,7 @@ function harness({ open = "s1", text = "hello", chips = [], state = {}, running 
       toolkitRefused: (message) => { log.push(["toolkitRefused", message]); return toolkitPicked; },
     },
     takeDelivery: () => null,
-    composer: bag === "old" ? oldBag : draftsBag,
+    composer: draftsBag,
     historyEl,
     turnDom: { handOff: () => {}, holds: () => false },
     makeUserBubble: (prompt, opts) => {
@@ -558,29 +546,6 @@ test("drafts: the start page's reply clears the start page's draft", async () =>
   const h = harness({ open: null, text: "/help" });
   await h.send();
   assert.deepEqual(h.writes(), [["clear", ""]]);
-});
-
-// ── A mixed cache: an older cached app.js beside this send_turn.js ────────
-// (drafts_mixed_cache.test.js: the other way round.)
-
-test("an older cached app.js's composer (the one box, no drafts): the line goes, the ack empties the box, the sent chips go", async () => {
-  const sent = { name: "a", file: {} };
-  const h = harness({ bag: "old", chips: [sent] });
-  await h.send();
-  assert.equal(h.calls.at(-1)[0], "turn");
-  assert.equal(h.calls.at(-1)[2], "hello");
-  assert.equal(h.promptEl.value, "");
-  assert.deepEqual(h.world.chips, []);
-  assert.deepEqual(h.drafts, []);
-});
-
-test("an older cached app.js's composer: an ack naming a command clears the box; a reply clears it too", async () => {
-  const command = harness({ bag: "old", sendTurn: async () => ({ command_id: "c1" }) });
-  await command.send();
-  assert.equal(command.cleared(), 1);
-  const reply = harness({ bag: "old", open: null, text: "/help" });
-  await reply.send();
-  assert.equal(reply.cleared(), 1);
 });
 
 // r2 B4: the draft is the one open when Send was pressed, not the one open

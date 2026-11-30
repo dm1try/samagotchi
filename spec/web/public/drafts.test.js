@@ -238,20 +238,6 @@ test("a line in flight: the saved copy leaves it out, text typed since stays; se
   assert.equal(localStorage.getItem(KEY("A")), "send me", "a failed send: the line is the draft again");
 });
 
-test("an older cached session_view.js never calls show: the box stays the one for every window", () => {
-  const { drafts, promptEl, type } = setup({ shown: "A" });
-  type("shared");
-  let key = "A";
-  const old = createDrafts({ promptEl, view: { chips: () => [], setChips: () => {} }, shownKey: () => key });
-  old.show("A");
-  key = "B";
-  assert.equal(old.text("B"), "shared");
-  promptEl.value = "typed on B";
-  old.syncFromView();
-  assert.equal(localStorage.getItem(KEY("B")), "typed on B");
-  assert.equal(drafts.text("A"), "typed on B");
-});
-
 test("putBack: into an empty draft only: on view it opens and takes the focus, else it is stored", () => {
   const { drafts, promptEl, switchTo, type, log } = setup({ shown: "A" });
   assert.equal(drafts.putBack("A", "back"), "shown");
