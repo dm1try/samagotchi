@@ -16,6 +16,11 @@ and commands may change between minor versions. How releases are made:
   **github-pr**'s pull requests, which lists them; a row opens that source's own view. PRs you attached before group
   too, with no re-attach ([docs/context.md](docs/context.md)).
 - A bundle's manifest can name that chip's label with `context_group:` ([docs/plugins.md](docs/plugins.md#context-providers-in-the-manifest)).
+- `ctx.chips`: a bundle can draw a chip of its own in chi web's session bar, with a label, a warn or error look, and
+  a small card of text and up to four buttons ([docs/plugins.md](docs/plugins.md#chips-ctxchips)).
+- **cost-cap** 0.3.0: chi web's session bar shows the session's spend against its cap, `cap · $4.10 of $5.00`, warn
+  from `warn_at` and red at the cap; its card raises the cap to twice it or turns it off. Run `chi update`
+  ([docs/bundles.md](docs/bundles.md#the-cost-cap-bundle)).
 
 ### Changed
 

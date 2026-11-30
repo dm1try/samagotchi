@@ -28,14 +28,9 @@ the bundle's plugin in their own process, as written: run them on code you'd ins
 
 ## Trying a bundle
 
-After `chi bundle check --fix`, run `chi bundle try . -p "Say hello"` for one real model call using the user's
-configured hosts and keys. It installs the bundle plus chi's shipped guardrails and a default $1 cost cap, then
-prints tool calls, hook notices, cards, questions, the answer, token totals and cost.
+After `chi bundle check --fix`, run `chi bundle try . -p "Say hello"` for one real model call using the user's configured hosts and keys. It installs the bundle plus chi's shipped guardrails and a default $1 cost cap, then prints tool calls, hook notices, cards, questions, the answer, token totals and cost.
 
-The child uses a temporary config, state and working directory; the user's other bundles and memories aren't loaded,
-nor are the current project's `AGENTS.md` / `CLAUDE.md` files. This is not a security sandbox: the bundle and tools
-run with the user's real HOME and account, and can access files and services available there. Use `try` only with
-code you trust. See [CLI: Trying a bundle](cli.md#trying-a-bundle) for flags, `--json`, `--keep` and exit statuses.
+The child uses a temporary config, state and working directory; the user's other bundles and memories aren't loaded, nor are the current project's `AGENTS.md` / `CLAUDE.md` files. This is not a security sandbox: the bundle and tools run with the user's real HOME and account, and can access files and services available there. Use `try` only with code you trust. See [CLI: Trying a bundle](cli.md#trying-a-bundle) for flags, `--json`, `--keep` and exit statuses.
 
 ## The files
 
@@ -91,6 +86,22 @@ step), `ctx.card(…)`, `ctx.stop_turn(reason)`, `ctx.ask_user(…)`, `ctx.data_
 my-bundle)"`, the plugin's label. A bundle hooks events from its plugin only: class-file hooks (`hooks/*.rb`, a
 manifest `hooks:`) are retired, and chi refuses a source that has them ([hooks.md](hooks.md#class-file-hooks-are-retired)).
 
+## A chip in chi web's session bar
+
+Something that holds for the whole session (a budget, a remote job) can be a chip of the bundle's own after the bar's sources, its card a text and up to 4 buttons: `ctx.chips` ([plugins.md](plugins.md#chips-ctxchips)). A `/deploy` that keeps one:
+
+```ruby
+chi.command("/deploy", "show or clear the deploy chip: /deploy, /deploy done", anytime: true) do |args, ctx|
+  next "deploy: needs a chi with ctx.chips" unless ctx.respond_to?(:chips)
+  next(ctx.chips.remove("deploy") ? "deploy: cleared" : "deploy: no chip") if args.strip == "done"
+  ctx.chips.set("deploy", label: "deploy · running", state: :warn, at: Time.now, body: "Started **#{Time.now.strftime("%H:%M")}**.",
+                          actions: [{ label: "Mark done", command: "/deploy done", primary: true }])
+  "deploy: chip set"
+end
+```
+
+In a test the chips are in memory: `bundle.command("/deploy")`, then `bundle.chips["deploy"]["label"]` is `"deploy · running"`. Live: `chi bundle install --dev .`, then `/deploy` in a chi web session; the chip shows (warn's look, `· now` ticking up), a tap opens its card, **Mark done** runs `/deploy done` (its reply in the conversation) and the chip goes. The same chip again writes nothing, so a hook may set it every time (`after_generation`, never `generation_progress`). Mark the manifest `requires_chi_next: ctx.chips` until a release has it.
+
 ## Testing it
 
 `chi bundle new` writes a Minitest test that passes as written: copy its shape. The kit (`samagotchi/testing`) loads
@@ -126,25 +137,14 @@ class, a hand-built `ctx`), that is a gap in the kit: say so to the user rather 
 ## Pitfalls
 
 - **Sandbox and ENV.** A standalone `Testing::Bundle` snapshots `ENV` when built and restores it at shutdown; see [Testing a bundle](plugins.md#testing-a-bundle-experimental).
-- **Shas.** Every file the manifest names has a sha256 line, and an edit makes it stale: the install then warns
-  of a checksum mismatch (not for `install --dev`; `chi bundle check` does), and a line with no sha installs unchecked. `chi bundle check --fix` rewrites them; run it
-  after the last edit.
-- **requires_chi.** Use the chi the user runs (`chi --version`): a bundle whose `requires_chi` that chi doesn't
-  meet is now **refused at install** (`--force` is the only way past it), not just unloaded. `check` warns when the plugin calls something newer than the floor (`ctx.http` 0.80.0, `ctx.cost` 0.83.0, `ctx.usage` 0.100.0, `ctx.sessions.children` 0.34.0),
-  or a keyword added later (`ctx.ask_model(model:)` 0.80.0, `ctx.sessions.send(delivery:)` 0.64.0, `chi.toolkit(prompt:)` 0.72.0, `chi.toolkit(groups:)` 0.121.0, `chi.tool(declare:)` the release after 0.194.0), written on `ctx` / `chi` itself rather than through a variable,
-  or when the manifest itself uses a key newer than the floor (`block_renderers:` 0.151.0, `settings:` 0.143.0, `session_settings:` 0.84.0, `context_providers:` 0.32.0): an older chi ignores that key.
+- **Shas.** Every file the manifest names has a sha256 line, and an edit makes it stale: the install then warns of a checksum mismatch (not for `install --dev`; `chi bundle check` does), and a line with no sha installs unchecked. `chi bundle check --fix` rewrites them; run it after the last edit.
+- **requires_chi.** Use the chi the user runs (`chi --version`): a bundle whose `requires_chi` that chi doesn't meet is now **refused at install** (`--force` is the only way past it), not just unloaded. `check` warns when the plugin calls something newer than the floor (`ctx.http` 0.80.0, `ctx.cost` 0.83.0, `ctx.usage` 0.100.0, `ctx.sessions.children` 0.34.0), or a keyword added later (`ctx.ask_model(model:)` 0.80.0, `ctx.sessions.send(delivery:)` 0.64.0, `chi.toolkit(prompt:)` 0.72.0, `chi.toolkit(groups:)` 0.121.0, `chi.tool(declare:)` the release after 0.194.0), written on `ctx` / `chi` itself rather than through a variable, or when the manifest itself uses a key newer than the floor (`block_renderers:` 0.151.0, `settings:` 0.143.0, `session_settings:` 0.84.0, `context_providers:` 0.32.0): an older chi ignores that key.
 - **A typo in an API call.** `check` warns (`api`) on a call or keyword this chi lacks, on any path; for a newer chi on purpose, guard it with `ctx.respond_to?(:name)`.
 - **trust_level.** Leave it out. `reviewed` / `trusted` are for someone who reviewed the bundle, not its author.
-- **Restart.** A session loads bundles when it starts: after an install or a settings change, the user starts a
-  new session (or `chi sessions restart ID`).
-- **chi's internals.** A bundle may use `chi.*`, `ctx` and the names
-  [plugins.md, Stable for bundles](plugins.md#stable-for-bundles) lists; any other `Samagotchi::` name may change
-  in any release (`check` warns: `boundary`).
+- **Restart.** A session loads bundles when it starts: after an install or a settings change, the user starts a new session (or `chi sessions restart ID`).
+- **chi's internals.** A bundle may use `chi.*`, `ctx` and the names [plugins.md, Stable for bundles](plugins.md#stable-for-bundles) lists; any other `Samagotchi::` name may change in any release (`check` warns: `boundary`).
 - **Load errors.** A plugin that raises at load is skipped and the session goes on: `check` shows the error at its `plugin.rb:LINE`.
 
 ## Verifying it live
 
-`chi bundle try . -p "..."` **is** the live check: a real model turn on the installed bundle, with its trace
-(tools, plugin, notices, cards). Don't repeat it with `chi send` sessions on the user's own install. After the
-final `chi bundle install .`, `chi bundle list` showing the bundle and its version is enough. Then tell the user
-what it adds, how to use it, and that a new session picks it up.
+`chi bundle try . -p "..."` **is** the live check: a real model turn on the installed bundle, with its trace (tools, plugin, notices, cards). Don't repeat it with `chi send` sessions on the user's own install. After the final `chi bundle install .`, `chi bundle list` showing the bundle and its version is enough. Then tell the user what it adds, how to use it, and that a new session picks it up.

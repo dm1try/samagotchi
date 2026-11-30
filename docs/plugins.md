@@ -1000,6 +1000,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.judge(name, state:)`, `ctx.judge_later(name, state:) { |result| … }`, `ctx.judgments` | a cheap System 1 question this bundle declared, saved as a run: see [Judgments](#judgments-chijudgment-and-ctxjudge) |
 | `ctx.sign_in(title:, button:, timeout: 300, port: nil, path: "/callback", cancel: nil) { \|redirect_uri\| address }` | send the owner to an address and get back where the browser was sent: see [Sign-in](#sign-in-ctxsign_in) |
 | `ctx.secrets` | the bundle's tokens, kept apart from its data files (`get`, `set`, `delete`, `update`): see [Secrets](#secrets-ctxsecrets) |
+| `ctx.chips` | the bundle's own chips in chi web's session bar (`set`, `remove`, `list`): see [Chips](#chips-ctxchips) |
 | `ctx.http` | an HTTP client for calling services (`get`, `post_json`, `request`, `stream`): see [Calling services](#calling-services-ctxhttp) |
 | `ctx.sessions` | fork, send to, read, list and stop other sessions: see [Other sessions](#other-sessions-ctxsessions) |
 | `ctx.toolkit` | the name of the session's toolkit (`full` for a session from before toolkits); nil with no session |
@@ -1137,6 +1138,48 @@ The event is `{type: :card, id:, source:, title:, body:, level:, actions:,
 in_turn:}` (`source` is the bundle; each action `{label:, command:}` or
 `{label:, url:}`), plus `command:` when a session command
 showed it (`"/short"`), logged as `card` with its source, id and title.
+
+## Chips: `ctx.chips`
+
+A bundle can draw a chip of its own in chi web's session bar, after the peer chips and the attached sources: a short
+label for something that holds for the whole session (cost-cap's `cap · $4.10 of $5.00`). A tap opens a small card
+with the bundle's text and up to four buttons, in a card's shape. The chips are stored with the session, so chi web
+shows them when no worker runs, and they stay until the bundle removes them.
+
+```ruby
+ctx.chips.set("cap", label: "cap · $4.10 of $5.00", state: :warn,
+              title: "cost-cap: 82% of this session's cap",
+              body: "This session has used **$4.10** of its **$5.00** cap.",
+              actions: [{ label: "Raise to $10", command: "/cap 10", primary: true },
+                        { label: "Turn the cap off", command: "/cap off" }])
+ctx.chips.remove("cap")   # => true when there was one
+ctx.chips.list            # => this bundle's chips by name: {label:, state:, dot:, title:, at:, body:, actions:, set_at:}
+```
+
+- The name follows a source name's rules (lowercase letters, digits and `-`, at most 40). A chip is its bundle's: a
+  bundle sees and changes only its own, at most 3 (a 4th `set` raises `ArgumentError`).
+- `label:` is required: one line, cut at 40 characters. `state:` is `:ok` (the default), `:warn` or `:error`, core's
+  three looks: a bundle brings no colours or styles of its own. `dot: true` adds a dot. `title:` is the tooltip.
+  `at:` (a Time or an ISO 8601 string) draws an age after the label (`· 3m`) that ticks every minute, so a chip that
+  stops being updated shows how old it is.
+- `body:` is markdown, as a card's. `actions:` are a card's actions (a `command:` or an http(s) `url:`, `primary:`
+  drawn solid), at most 4. A command runs as a card's button runs it: its reply shows in the conversation, the line
+  isn't echoed as typed, and it never asks for the cache. A url opens in a new tab, its host named under the buttons.
+  A chip with no body and no actions opens nothing: it is a label only.
+- `set` returns whether it changed anything. The same chip again writes nothing and tells no one, so a hook may call
+  it each time (cost-cap sets its chip after every generation, never per streamed token). A change is one small file
+  write, one event to the open tabs and one read of the strip from each.
+- With no session yet (`chi.ctx` at load, an init task before the first session) `set` and `remove` do nothing and
+  return false, `list` is `{}`.
+- The chips live in the session's folder (`chips.json`) and don't make a session count as used: a bundle that sets
+  one at session start leaves an untouched session discardable. A continue or a fork copies none (set them again
+  there); deleting the session removes them. A bundle that is uninstalled (or one this chi refuses) has its chips
+  left out of the strip.
+- chi web only: the terminal draws no chips. A `--non-interactive` one-shot sets them too, shown when the session is
+  opened in chi web later. A participant never sees them.
+- It needs a chi newer than 0.195.0: guard with `ctx.respond_to?(:chips)` and mark the bundle `requires_chi_next`
+  ([releasing](releasing.md)). In the test kit chips are in memory: `bundle.chips` (this bundle's, by name, as
+  stored) and `bundle.chip_writes` (how many changes were written).
 
 ## Side answers: `ctx.ask_model`
 
@@ -2003,6 +2046,7 @@ bundle.http.stub(:post, "http://127.0.0.1:9000/classify", json: { label: "safe" 
 bundle.set(running: false)                               # the session's values: cwd:, messages:, cancelled: …
 bundle.set(declared_tools: %w[read])                     # ctx.declared_tools (default: every tool, as on full)
 bundle.set(cost: 2.5)                                    # ctx.cost: reported USD, or { reported:, estimated:, side:, known: }
+bundle.chips["cap"]["label"]                             # ctx.chips, in memory; bundle.chip_writes counts the changes written
 bundle.set(usage: { tool_calls: 40, active_ms: 600_000 }) # ctx.usage: { turns:, tool_calls:, tool_calls_by_tool:, steps:, active_ms:, tool_ms_by_tool: }
 bundle.set(turn_author: "p:p_0123abcd")                  # a participant's turn: ctx.turn_author, and author: on every event
 bundle.set(turn_interactive: false)                      # ctx.turn_interactive? (default true: the owner's turn from a screen)
