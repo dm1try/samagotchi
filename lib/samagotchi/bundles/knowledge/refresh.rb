@@ -76,8 +76,8 @@ class Plugin
     def refresh(source, cancel, ctx)
       name = source["name"]
       listed_at = @clock.call
-      adapter = @build.call(source, ctx)
       @catalog.lock { @store.ensure_schema! }
+      adapter = @build.call(source, ctx)
       items = adapter.items
       old = @store.sigs(name)
       changed = items.reject { |item| old[item.key] == item.sig }

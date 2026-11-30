@@ -97,7 +97,8 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - **Diff:** an adapter lists items with a `sig` (a file's `mtime:size`, a blob sha, a session's `updated_at`, a
   snapshot's revision); only items whose sig changed are read and re-chunked, the gone ones deleted by `chunk_map`.
   An adapter with `#gone(old_keys)` lists only what changed (the sessions one, since the source's `listed_at`, the
-  start of its last good refresh, less 2 s) and says itself which old keys are gone. An adapter with `#chunks(item)`
+  start of its last good refresh, less 2 s; dropped when the source is added again, and ignored when the index holds
+  no rows for it, so a rebuilt or deleted index lists in full) and says itself which old keys are gone. An adapter with `#chunks(item)`
   makes its own chunks (a session's: `line` = the message index).
 - **Failures** stay on the source (`last_error`, its time) and show in the age line; old rows stay searchable.
 - A participant's search refreshes only the sources it selected (never a chi one).
@@ -141,15 +142,17 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   open: s:<id>#<line>`. `#gone` = the old keys not in `ctx.sessions.present_ids`. **The id sweep:** every search that
   selects a sessions source deletes the rows of ids no longer in `present_ids` (~2 ms) before the query, and the
   searching session's own rows are excluded in the query (`Store#search(skip:)`: a project catalog is shared, so
-  another session indexes yours). Measured here: listing 407 session files 0.2 s, reading this project's 171 sessions
-  0.3 s (15,556 user/model messages, 1.4 M chars).
+  another session indexes yours). Measured here: listing 407 session files 0.2 s; `Session.load` of this project's 171
+  sessions 0.3 s (15,556 user/model messages, 1.4 M chars; `ctx.sessions.read` also asks a running worker for its
+  snapshot, not measured).
 - **`ContextAdapter`**: `ctx.context.snapshots` (this project's sources and its sessions' own; read-only, never a
   command), one item per source with a text, key `project/<name>` or `session:<id>/<name>`, sig its revision. A hit
   reads `context_read NAME` when this session has that source attached at that scope (`ctx.context.list`), else
   `knowledge_search open: c:<key>#<line>`.
 - **`open:`** reads `Store#chunks_of(key, sources:)` (the chunks of that item in the catalog's chi sessions or
-  context sources): the chunk(s) at the greatest line ≤ the pointer's, ≤ 4 KB, with the previous and next lines'
-  pointers. From the index only: a session swept since is gone. It writes no query-log line (it is logged as a
+  context sources). A long message's pieces share its line, so a pointer past a line's first chunk is
+  `#<line>.<part>` (`Store#search` returns each row's `part`); `open:` shows the chunk at the pointer (else the last
+  one before it) and the rest of its line's while they fit 4 KB, with the pointers of the chunks before and after. From the index only: a session swept since is gone. It writes no query-log line (it is logged as a
   follow-up of the search before it).
 
 ## Participants

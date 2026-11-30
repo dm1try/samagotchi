@@ -6,17 +6,17 @@ description: "knowledge_search: search a project's docs, memories and the folder
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:ac4edf6593aa91aa05deededf5c88033783dc78b034a7d8eac7408bd932ac92d
+  sha256: sha256:18eb28c1c50d06910b0a4a8b57f27773d3b790453a11e7cb34b4aecf6d968211
   # Loaded in this order, before plugin.rb.
   parts:
-    store.rb: sha256:30448398a48e09a1e0d10ede5860a60290235062a35184ece78112af5704d059
+    store.rb: sha256:a30b510a410a1dcaaa72a442f03ea718ad24e9d97c9222824d3760b8a41d7542
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
     chi_adapters.rb: sha256:88d8505b6ebe822c23b101300102c010a7773d409ed99e4f00f5d2846a8c0e6e
     github.rb: sha256:651d2419687d07856897a21eb4f7fd083a5dce04d9ee6f98e6cbf5202a4aca83
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
-    refresh.rb: sha256:2da8cc8d09b40e00451fe055bce509cd963e388ca746729344a2588f9e6a2b43
+    refresh.rb: sha256:9f9026d8484f71e5073707c3ceaefeb530dfc0bbc49c7c66f02cbc294a7aed3d
     query_log.rb: sha256:18cd61a7cf22ed8c445ae0cc50a04beb048c6eebb459507596dcb6a369faab44
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.194.0"

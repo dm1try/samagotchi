@@ -61,7 +61,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
   end
 
   def search(query, **) = bundle.tool("knowledge_search", query: query, **)
-  def open(pointer, **) = bundle.tool("knowledge_search", open: pointer, **)
+  def open_at(pointer, **) = bundle.tool("knowledge_search", open: pointer, **)
   def add(location, **) = bundle.tool("knowledge_add", kind: "chi", location: location, max_age: "1h", **)
   def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
 
@@ -85,19 +85,19 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
 
     it "opens a pointer: the stored text at that message, with its neighbours' pointers" do
       search("SSO retry")
-      first = open("s:#{other_id}#0")
+      first = open_at("s:#{other_id}#0")
       expect(first.lines[1].chomp).to eq("[chi-sessions] s:#{other_id}#0 · session SSO epic · 2026-11-20")
       expect(first).to include("you: Where did we leave the SSO retry?")
       expect(first).not_to include("hidden thought")
       # The long answer (message 4) starts the next chunk, the lines after it join its rest.
       expect(first.lines.last.chomp).to eq("after: knowledge_search open: s:#{other_id}#4")
-      second = open("knowledge_search open: s:#{other_id}#4")
+      second = open_at("knowledge_search open: s:#{other_id}#4")
       expect(second).to include("model: We decided to keep the state cookie.", "you: and the refresh token?",
                                 "model: It rotates on every login.")
       expect(second).to include("before: knowledge_search open: s:#{other_id}#0")
-      expect(open("s:#{other_id}#99")).to include("It rotates")
-      expect(open("s:nope#1")).to start_with("Error: nothing is indexed at s:nope")
-      expect(open("x")).to start_with("Error: open: takes a pointer")
+      expect(open_at("s:#{other_id}#99")).to include("It rotates")
+      expect(open_at("s:nope#1")).to start_with("Error: nothing is indexed at s:nope")
+      expect(open_at("x")).to start_with("Error: open: takes a pointer")
     end
 
     it "reads only the sessions written since the last listing, and drops a deleted one at the next search" do
@@ -113,7 +113,32 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
 
       saved.delete(other_id)
       expect(search("gateway")).to include("No results")
-      expect(open("s:#{other_id}#0")).to start_with("Error: nothing is indexed")
+      expect(open_at("s:#{other_id}#0")).to start_with("Error: nothing is indexed")
+    end
+
+    it "lists in full again when the index lost the source's rows, or when it is added again" do
+      FileUtils.rm_f(Dir[File.join(catalog.dir, "index.db*")])
+      stale!("chi-sessions")
+      expect(search("SSO retry")).to include("open: s:#{other_id}#0")
+      expect(bundle.sessions.calls_to(:list).last.options[:changed_since]).to be_nil
+
+      add("sessions")
+      expect(catalog.source("chi-sessions")).to include("listed_at")
+      expect(bundle.sessions.calls_to(:list).last.options[:changed_since]).to be_nil
+    end
+
+    it "opens a hit deep in a long message at its own chunk, and pages through the rest of it" do
+      long = (1..120).map { |n| "Paragraph #{n} of the long answer, about nothing in particular at all here." }.join("\n")
+      saved[third_id] = { title: "long", updated_at: (Time.now + 60).utc.iso8601(3),
+                          messages: [{ role: "model", content: "#{long}\nThe zeppelin landed last." }] }
+      stale!("chi-sessions")
+      hit = search("zeppelin")
+      pointer = hit[/knowledge_search open: (s:#{third_id}#0\.\d+)/, 1]
+      expect(pointer).not_to be_nil
+      opened = open_at(pointer)
+      expect(opened).to include("zeppelin landed last")
+      expect(opened).to include("before: knowledge_search open: s:#{third_id}#0")
+      expect(open_at("s:#{third_id}#0")).to include("Paragraph 1 of").and(include("after: knowledge_search open: s:#{third_id}#0."))
     end
 
     it "never indexes a !cmd line or /continue no's reason line, chi's lines in the user's place" do
@@ -169,7 +194,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     it "is dropped on a participant's turn, and open: is refused there" do
       bundle.set(turn_author: "p:p_0123abcd")
       expect(search("SSO retry", sources: ["chi-sessions"])).to eq("Error: chi sources are not searched on a participant's turn")
-      expect(open("s:#{other_id}#0")).to eq("Error: knowledge_search open: reads chi data, which a participant's turn doesn't")
+      expect(open_at("s:#{other_id}#0")).to eq("Error: knowledge_search open: reads chi data, which a participant's turn doesn't")
     end
 
     it "logs an open: as a follow-up of the search before it" do
@@ -226,7 +251,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
       expect(out).to include("[chi-context] context board · 2026-11-28   → context_read board")
       expect(out).to include("[chi-context] context pr-7 (session bbbbbbbb) · 2026-11-27   → " \
                              "knowledge_search open: c:session:#{other_id}/pr-7#1")
-      expect(open("c:session:#{other_id}/pr-7#1")).to include("PR 7 moves the state cookie")
+      expect(open_at("c:session:#{other_id}/pr-7#1")).to include("PR 7 moves the state cookie")
       expect(search("PROJ-12")).to include("context board")
     end
 

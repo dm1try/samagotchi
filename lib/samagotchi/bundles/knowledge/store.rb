@@ -159,7 +159,8 @@ class Plugin
 
     # The best chunks for an FTS5 +match+ string (Query#build's), as rows
     # {source, key, title, ptr, url, path, updated_at, chunk_title, snippet,
-    # line, score}, best first (bm25 with the title weighted 5, ties by the
+    # line, part (the chunk's place among its line's: a long message's
+    # pieces share one line), score}, best first (bm25 with the title weighted 5, ties by the
     # newer item); only +sources+ (names), items updated at or after
     # +since+ (epoch seconds), none of +skip+ ([source, key] pairs: the
     # searching session's own), at most +limit+ rows. Read-only.
@@ -177,6 +178,7 @@ class Plugin
       select(<<~SQL, read_only: true)
         select i.source as source, i.key as key, i.title as title, i.ptr as ptr, i.url as url, i.path as path,
                i.updated_at as updated_at, chunks.title as chunk_title, m.line as line,
+               (select count(*) from chunk_map p where p.item = m.item and p.line = m.line and p.chunk < m.chunk) as part,
                snippet(chunks, 1, '«', '»', '…', 14) as snippet, bm25(chunks, 5.0, 1.0) as score
         from chunks join chunk_map m on m.chunk = chunks.rowid join items i on i.id = m.item
         where #{filters.join(" and ")}

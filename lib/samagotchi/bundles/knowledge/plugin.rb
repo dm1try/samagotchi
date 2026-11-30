@@ -64,7 +64,8 @@ class Plugin
   PROJECT_LOCATIONS = %w[sessions context].freeze
   # knowledge_search open:'s pointers: s:<session id>#<message>,
   # c:<context key>#<line> (a result's "→ knowledge_search open: …").
-  OPEN_POINTER = /\A(?:knowledge_search\s+open:\s*)?([sc]):(\S+)#(\d+)\z/
+  # A chunk past a long line's first is #<line>.<part>.
+  OPEN_POINTER = /\A(?:knowledge_search\s+open:\s*)?([sc]):(\S+)#(\d+)(?:\.(\d+))?\z/
   OPEN_LOCATIONS = { "s" => "sessions", "c" => "context" }.freeze
   OPEN_BYTES = 4096
 
@@ -296,7 +297,8 @@ class Plugin
   # session has attached (else open:, its text as indexed).
   def chi_pointer(hit, ctx)
     ptr = hit["ptr"].to_s
-    open = "#{SEARCH} open: #{ptr}##{hit["line"] || 0}"
+    part = hit["part"].to_i
+    open = "#{SEARCH} open: #{ptr}##{hit["line"] || 0}#{".#{part}" if part.positive?}"
     return open if ptr.start_with?("s:")
     return ptr unless ptr.start_with?("c:")
 
@@ -364,7 +366,7 @@ class Plugin
     catalog = catalog_for(ctx, args["catalog"])
     return absent(catalog) if catalog.named? && !catalog.exists?
 
-    prefix, key, wanted = match.captures
+    prefix, key, line, part = match.captures
     location = OPEN_LOCATIONS.fetch(prefix)
     names = catalog.sources.select { |source| source["kind"] == CHI_KIND && source["location"] == location }.map { |s| s["name"] }
     return "Error: #{catalog.label} has no chi #{location} source" if names.empty?
@@ -375,23 +377,36 @@ class Plugin
     rows = store_for(catalog).chunks_of(key, sources: names)
     return gone if rows.empty?
 
-    open_text(rows.select { |row| row["source"] == rows.first["source"] }, prefix, key, wanted.to_i)
+    open_text(rows.select { |row| row["source"] == rows.first["source"] }, "#{prefix}:#{key}", [line.to_i, part.to_i])
   rescue Catalog::Error, Store::Error => e
     "Error: #{e.message}"
   end
 
-  def open_text(rows, prefix, key, wanted)
-    lines = rows.map { |row| row["line"].to_i }.uniq
-    at = lines.select { |line| line <= wanted }.max || lines.first
-    body = rows.select { |row| row["line"].to_i == at }.map { |row| row["body"].to_s }.join("\n")
+  # The chunk at +wanted+ ([line, part]; else the last one before it,
+  # else the first) and the rest of its line's while they fit OPEN_BYTES,
+  # with the pointers of the chunks before and after what it shows.
+  def open_text(rows, pointer, wanted)
+    places = []
+    rows.each_with_index do |row, index|
+      line = row["line"].to_i
+      places << [line, index.positive? && rows[index - 1]["line"].to_i == line ? places.last[1] + 1 : 0]
+    end
+    start = places.rindex { |place| (place <=> wanted) <= 0 } || 0
+    stop = start
+    bytes = rows[start]["body"].to_s.bytesize
+    while stop + 1 < rows.size && places[stop + 1][0] == places[start][0] &&
+          bytes + rows[stop + 1]["body"].to_s.bytesize <= OPEN_BYTES
+      stop += 1
+      bytes += rows[stop]["body"].to_s.bytesize
+    end
+    body = rows[start..stop].map { |row| row["body"].to_s }.join("\n")
     body = "#{body.byteslice(0, OPEN_BYTES).scrub("")}…" if body.bytesize > OPEN_BYTES
     first = rows.first
     date = first["updated_at"] ? " · #{Time.at(first["updated_at"].to_i).strftime("%Y-%m-%d")}" : ""
-    out = [HEADER, "[#{first["source"]}] #{prefix}:#{key}##{at} · #{first["title"]}#{date}", body]
-    before = lines.select { |line| line < at }.max
-    after = lines.select { |line| line > at }.min
-    out << "before: #{SEARCH} open: #{prefix}:#{key}##{before}" if before
-    out << "after: #{SEARCH} open: #{prefix}:#{key}##{after}" if after
+    at = ->(place) { "#{pointer}##{place[0]}#{".#{place[1]}" if place[1].positive?}" }
+    out = [HEADER, "[#{first["source"]}] #{at.call(places[start])} · #{first["title"]}#{date}", body]
+    out << "before: #{SEARCH} open: #{at.call(places[start - 1])}" if start.positive?
+    out << "after: #{SEARCH} open: #{at.call(places[stop + 1])}" if stop + 1 < rows.size
     out.join("\n")
   end
 
@@ -478,6 +493,7 @@ class Plugin
     existing = data["sources"].find { |source| source["kind"] == record["kind"] && source["location"] == record["location"] }
     if existing
       existing.merge!(record.except("kind", "location"))
+      existing.delete("listed_at") # added again (its project may differ): the next listing is a full one
       return existing["name"]
     end
 
@@ -629,7 +645,10 @@ class Plugin
       GithubAdapter.new(source, dir: dir, project: ctx.project, max_files: max_files)
     when CHI_KIND
       case source["location"]
-      when "sessions" then SessionsAdapter.new(ctx.sessions, listed_at: source["listed_at"])
+      when "sessions"
+        # An index that lost its rows (rebuilt, deleted) lists in full again.
+        indexed = store_for(catalog).then { |store| store.exists? && !store.sigs(source["name"]).empty? }
+        SessionsAdapter.new(ctx.sessions, listed_at: (source["listed_at"] if indexed))
       when "context" then ContextAdapter.new(ctx.context)
       else MemoriesAdapter.new(source["dirs"].to_h)
       end
