@@ -1755,8 +1755,8 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   `refreshing now`); a failing pull clones again. Its tracked text files follow the folder rules (no symlinks,
   submodules or secret-named files). It needs `gh` and `git` on PATH.
 - **Past sessions** (`kind: chi, location: sessions`, opt-in): this project's saved sessions (archived ones too, no
-  scratch or test sessions), one item per session, your and the model's text only (no tool output, no thinking, no
-  notes, no `!cmd` output), a hit pointing at its message. The searching session is never a hit; a deleted or pruned
+  scratch or test sessions), one item per session, your and the model's text only, never a participant's (no tool output, no thinking, no
+  notes, no `!cmd` output, no participant's turn), a hit pointing at its message. The searching session is never a hit; a deleted or pruned
   session leaves at the next search. Only the sessions written since the last refresh are read again.
   **Privacy:** secrets in that text and the sessions' titles (API keys and tokens by their shape, `token=…`-style
   values) are stored as `[redacted]`, as a participant's page shows them.

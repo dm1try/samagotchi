@@ -646,9 +646,14 @@ class Plugin
     when CHI_KIND
       case source["location"]
       when "sessions"
-        # An index that lost its rows (rebuilt, deleted) lists in full again.
-        indexed = store_for(catalog).then { |store| store.exists? && !store.sigs(source["name"]).empty? }
-        SessionsAdapter.new(ctx.sessions, listed_at: (source["listed_at"] if indexed))
+        # An index that lost its rows (rebuilt, deleted), or holds one of
+        # another rule (#sweep deletes those), lists in full again.
+        indexed = store_for(catalog).then do |store|
+          sigs = store.exists? ? store.sigs(source["name"]) : {}
+          !sigs.empty? && sigs.values.all? { |sig| SessionsAdapter.current?(sig) }
+        end
+        SessionsAdapter.new(ctx.sessions, listed_at: (source["listed_at"] if indexed),
+                                          speaker: ->(message) { ctx.speaker(message) })
       when "context" then ContextAdapter.new(ctx.context)
       else MemoriesAdapter.new(source["dirs"].to_h)
       end
@@ -675,16 +680,35 @@ class Plugin
 
   # A deleted, pruned or never-indexable session's rows leave at the next
   # search that selects a sessions source (ctx.sessions.present_ids:
-  # file names only), before they can be hits.
+  # file names only), before they can be hits; so do the rows an older
+  # SessionsAdapter rule indexed (#sweep_old_rule), whatever the source's
+  # age, project or the search's budget.
   def sweep(catalog, store, sources, ctx)
     names = sources.select { |source| sessions?(source) }.map { |source| source["name"] }
     return if names.empty? || !store.exists?
 
     present = ctx.sessions.present_ids.to_h { |id| [id, true] }
     names.each do |name|
+      sweep_old_rule(catalog, store, name)
       gone = store.sigs(name).keys.reject { |id| present.key?(id) }
       catalog.lock { store.delete(gone.map { |id| [name, id] }) } unless gone.empty?
     end
+  end
+
+  # The sessions source +name+'s rows of an older rule (a sig without
+  # RULE's prefix: indexed before a participant's turns were dropped) go,
+  # read and deleted under the catalog lock (a refresh's put is too), and
+  # its listed_at is cleared: the next listing is a full one, and stays
+  # full until one completes.
+  def sweep_old_rule(catalog, store, name)
+    old = catalog.lock do
+      store.sigs(name).reject { |_key, sig| SessionsAdapter.current?(sig) }.keys.tap do |keys|
+        store.delete(keys.map { |key| [name, key] }) unless keys.empty?
+      end
+    end
+    return if old.empty?
+
+    catalog.update { |data| data["sources"].find { |entry| entry["name"] == name }&.delete("listed_at") }
   end
 
   # The searching session's own rows in the sessions sources: never a hit.
