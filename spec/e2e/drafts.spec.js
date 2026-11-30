@@ -183,7 +183,11 @@ test("continue hands the session's draft to its next link, wherever the page is 
 
   // (d) A continue made elsewhere (the terminal, a schedule, another tab: the API), the page on B:
   // the draft is in the new link when it opens.
+  // The pointer leaves the strip first: open() clicked a card, and a hovered strip holds its
+  // drawn order (lists_view.js listOrder), so the new link's card would go after every card
+  // held and, with this worker's chi holding earlier tests' sessions, past the strip's cut.
   const continueElsewhere = async (id) => {
+    await page.mouse.move(0, 0);
     const res = await page.request.post(new URL("/api/sessions", page.url()).href, { data: { continues: id, idle: true } });
     expect(res.status()).toBe(201);
     const next = (await res.json()).id;
