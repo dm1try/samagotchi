@@ -564,7 +564,9 @@ module Samagotchi
       return nil if names.empty?
 
       toolkit = "(toolkit #{surface.toolkit&.name})"
-      reachable = surface.index_only.map(&:name)
+      # A kit-only tool (chi.tool(declare: :kit)) isn't named: registering one
+      # changes no prompt; find_tools finds it.
+      reachable = surface.index_only.reject(&:kit_only?).map(&:name)
       if reachable.empty?
         return "Not loaded in this session #{toolkit}: #{names.join(", ")}. Only the user can load one (/toolkit add <name>)."
       end

@@ -345,7 +345,9 @@ only input (`entries`, `reachable_names`, `left_out_names`, `removed_names`, `st
   `Resolved` (`ToolkitBinding` maps only an everything-kit to nil). (2) `Registry#reachable?` (what `call_tool`
   reaches: `reachable_names`, so `index_only` and `DeferredTools`; `stranded_names`) takes a `:kit` tool on full
   too, while `#counts_for_index?` (`index_reaches?`) never counts one, so a `:kit` tool never brings the index's
-  tools in; and `#left_out?` names a `:kit` tool only when removed, so no not-loaded line or chip changes. (3) The
+  tools in; `#left_out?` names a `:kit` tool only when removed, and neither `SystemPrompt#not_loaded_line` nor
+  `find_tools`' description (`ToolIndex#registry_groups(described: true)`) counts one, so no kit's prompt or
+  declared tools change (a kit's chip lists it as reachable; a host that loads tools defers it). (3) The
   toolkit suggestion logs `always_tools` and `kit_tools` apart from `plugin_tools`, and `ToolkitReportCommand#covers?`
   grades a `:kit` one by a kit's adds only. `full`'s request bytes with a `:kit` tool registered are pinned by
   `spec/engine_toolkit_spec.rb`.

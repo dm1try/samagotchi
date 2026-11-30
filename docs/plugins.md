@@ -316,10 +316,13 @@ too, see [Returning images](#returning-images).
   tokens in every request, so keep its description short.
 - **`declare: :kit`**: only a toolkit that adds it declares it (a kit's `add:`, `--tool`, `/toolkit add`), never
   `full` by itself: for tools a kind of session needs (the knowledge bundle's catalog tools, which the coordinator
-  kit adds). A kit that doesn't add it doesn't "leave it out": the prompt's not-loaded line never names it and `full`
-  shows no chip for it, so registering one leaves every session's request as it was. Where the tool index is up (an
-  MCP server, a kit leaving built-ins out) `call_tool` reaches it as `chi/<name>`, but it never brings `find_tools`
-  and `call_tool` into a session that had none.
+  kit adds). A kit that doesn't add it doesn't "leave it out": no prompt names it (not the not-loaded line, not
+  `find_tools`' description) and `full` shows no chip for it, so registering one leaves the system prompt and the
+  declared tools of every session that doesn't add it as they were. Where the tool index is up (an MCP server, a kit
+  leaving built-ins out) `find_tools` finds it and `call_tool` reaches it as `chi/<name>` (a kit's chip lists it as
+  reachable; on a host that loads tools it is among the deferred ones, after the cached part), but it never brings
+  `find_tools` and `call_tool` into a session that had none. Called by its own name where it isn't declared, it gets
+  the unknown-tool answer.
 - Anything else is a load error (`tool x: declare must be :kit or :always`). A changed `declare:` in
   `chi.replace_tools` is a change (the prompts are built again). The toolkit report (`chi toolkit report`) grades an
   `:always` tool covered on every kit but one removing it, and a `:kit` one only by a kit's adds.

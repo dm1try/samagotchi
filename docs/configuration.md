@@ -1647,9 +1647,10 @@ toolkit:
   `child` and your `kits:` ones included, unless the kit (or the session: `--no-tool`, `/toolkit remove`) removes it:
   the knowledge bundle's `knowledge_search`. `declare: :kit` is declared only where it is added (a kit's `add:`,
   `--tool`, `/toolkit add`), never by `full` alone: the knowledge bundle's catalog tools, which the `coordinator`
-  kit adds. Such a tool isn't "left out" of a kit that doesn't add it, so no not-loaded line names it; `call_tool`
-  still reaches it as `chi/<name>` where the tool index is up (an MCP server, a kit leaving built-ins out), and it
-  never brings `find_tools`/`call_tool` into a session that had none. `full` with an add stays its own toolkit
+  kit adds. Such a tool isn't "left out" of a kit that doesn't add it: no prompt names it (the not-loaded line,
+  `find_tools`' description), so a kit's prompt and declared tools stay as they were; `find_tools` finds it and
+  `call_tool` reaches it as `chi/<name>` where the tool index is up (an MCP server, a kit leaving built-ins out), and
+  it never brings `find_tools`/`call_tool` into a session that had none. `full` with an add stays its own toolkit
   (`full +knowledge_add`), which declares the add.
 - **Memory kits.** A memory named `toolkit_<name>.md` defines kit `<name>` with one fenced YAML block containing
   optional `base:`, `add:`, `remove:` and `groups:`, plus a required `description:` (up to 300 characters).
