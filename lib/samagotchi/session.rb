@@ -744,14 +744,18 @@ module Samagotchi
     # Archived sessions (ArchiveStore) are left out unless +include_archived+;
     # everything built on .list follows (the lists, the summaries, the
     # retention prune, which then neither deletes nor counts them).
+    # +changed_since+ (a Time) skips a file whose mtime is not newer before
+    # it is parsed (an incremental reader's listing: SessionStats.summaries).
     def self.list(state_dir: default_state_dir, sort: "updated_at", order: "desc", limit: nil, offset: 0,
-                  project_root: nil, include_archived: false)
+                  project_root: nil, include_archived: false, changed_since: nil)
       return [] unless Dir.exist?(state_dir)
 
       sort_key = SORT_KEYS.include?(sort.to_s) ? sort.to_s : "updated_at"
       sort_order = SORT_ORDERS.include?(order.to_s) ? order.to_s : "desc"
 
-      sessions = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}")).filter_map { |path| summary_from_file(path) }
+      paths = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}"))
+      paths = paths.select { |path| changed_after?(path, changed_since) } if changed_since
+      sessions = paths.filter_map { |path| summary_from_file(path) }
       sessions.each { |s| s.archived = ArchiveStore.archived?(session_dir(s.id, state_dir: state_dir)) }
       sessions.reject!(&:archived) unless include_archived
       if project_root
@@ -776,6 +780,14 @@ module Samagotchi
       end
       sorted
     end
+
+    # Whether +path+ was written after +time+ (a file gone since the glob: no).
+    def self.changed_after?(path, time)
+      File.mtime(path) > time
+    rescue SystemCallError
+      false
+    end
+    private_class_method :changed_after?
 
     # One session file as .list reads it: the session without its messages
     # (the list is lightweight). The session hub reads files the same way,

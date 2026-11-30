@@ -125,9 +125,9 @@ module Samagotchi
       max = SessionWindow.max_sessions(max: MAX_SESSIONS)
       state_dir = Session.default_state_dir
       files = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}")).size
-      listed = Session.list(state_dir: state_dir, include_archived: true, sort: "updated_at", order: "desc")
-      kept = listed.reject { |s| s.test_run || s.scratch }.select { |s| (at = time(s.updated_at)) && at >= since }
+      listed = listing(state_dir: state_dir)
       cache = {}
+      kept = keep(listed, :all, cache).select { |s| (at = time(s.updated_at)) && at >= since }
       roots = kept.to_h { |s| [s.id, s.project_root(cache: cache)] }
       root, picked_by = pick_root(project, kept, roots, cache)
       mine = root ? kept.select { |s| roots[s.id] == root } : []
@@ -137,6 +137,45 @@ module Samagotchi
       Window.new(project_root: root, project: root && project_of(root, mine.size), picked_by: picked_by,
                  projects: others.freeze, summaries: mine.first(max).freeze, since: since.utc.iso8601,
                  capped: mine.size > max, unreadable: [files - listed.size, 0].max)
+    end
+
+    # The saved sessions a reader of "this project's sessions" lists, newest
+    # updated first (Session.list's summaries, archived ones included; no
+    # test_run or scratch session): what .window lists before its window,
+    # and what ctx.sessions.list (the knowledge bundle's sessions source)
+    # reads. No window, no cap.
+    # @param project [:all, :none, String] :all no filter; :none the
+    #   sessions in no project (Session#project_root nil); a root, the
+    #   sessions of that project (a worktree's session has its repository's)
+    # @param changed_since [Time, nil] only the files written after it
+    #   (Session.list's changed_since:, before any is parsed)
+    # @return [Array<Session>]
+    def summaries(project: :all, changed_since: nil, state_dir: Session.default_state_dir)
+      keep(listing(state_dir: state_dir, changed_since: changed_since), project, {})
+    end
+
+    # Every saved session's id, from the folder's file names (no file read):
+    # what an index of sessions keeps rows for.
+    # @return [Array<String>]
+    def present_ids(state_dir: Session.default_state_dir)
+      Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}"))
+         .map { |path| File.basename(path, SessionPaths::FILE_EXT) }.select { |id| SessionPaths.valid_id?(id) }
+    end
+
+    def listing(state_dir:, changed_since: nil)
+      Session.list(state_dir: state_dir, include_archived: true, sort: "updated_at", order: "desc",
+                   changed_since: changed_since)
+    end
+
+    # +listed+ without test_run and scratch sessions, of +project+ (as
+    # .summaries takes it); +cache+ is Session#project_root's.
+    def keep(listed, project, cache)
+      kept = listed.reject { |s| s.test_run || s.scratch }
+      case project
+      when :all then kept
+      when :none then kept.select { |s| s.project_root(cache: cache).nil? }
+      else kept.select { |s| s.project_root(cache: cache) == project.to_s }
+      end
     end
 
     # The window and each kept session's counts.
