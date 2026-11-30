@@ -9,8 +9,7 @@ plugin:
   sha256: sha256:f8773feba2741f6a149a971c71bad3300e84528af507afc632586a5519c69f17
 # ctx.cost is new in chi 0.83.0; ask_user's effects: in the next chi
 # ctx.session_dir is new in 0.143.0
-requires_chi: ">= 0.144.0"
-requires_chi_next: ctx.chips (the spend-against-cap chip)
+requires_chi: ">= 0.196.0"
 # session_settings: as a mapping of keys to types is new
 # chi --set cost-cap.cap=3: a session's own cap (ctx.settings["cap"]), a number or off
 session_settings: {cap: number}

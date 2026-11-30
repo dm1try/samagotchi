@@ -359,6 +359,12 @@
     "hintUrl",
     "popoverTemplate"
   ],
+  "context_groups.js": [
+    "groupChipModel",
+    "groupListTemplate",
+    "groupRows",
+    "isGroup"
+  ],
   "copy.js": [
     "COPY_SOURCE_ATTR",
     "bubbleCopyText",
@@ -940,6 +946,9 @@
     "peerPopoverTemplate",
     "peerStatusCommand"
   ],
+  "peer_chip_kind.js": [
+    "createPeerChipKind"
+  ],
   "peer_data.js": [
     "EXCHANGES_CAP",
     "WAITING_TICK_MS",
@@ -997,6 +1006,14 @@
   "plain_line.js": [
     "plainLine",
     "plainText"
+  ],
+  "plugin_chip.js": [
+    "pluginChipModel",
+    "pluginChipOpens",
+    "pluginPopoverTemplate"
+  ],
+  "plugin_chip_kind.js": [
+    "createPluginChipKind"
   ],
   "popover_modal.js": [
     "focusBack",

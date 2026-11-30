@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.196.0] - 2026-11-30
+
 ### Added
 
 - `ctx.speaker(message)`: who wrote a message (`:owner`, `:participant`, `:chi`, `:sender`, `:plugin`, `:model`, `:tool`) ([docs/plugins.md](docs/plugins.md)).
@@ -42,6 +44,8 @@ and commands may change between minor versions. How releases are made:
   attached source.
 - `chi schedule cancel` with the id of a schedule that can't be read no longer removes a different schedule whose
   id starts with the same characters ([docs/scheduling.md](docs/scheduling.md)).
+
+Update with `chi update` (cost-cap 0.3.0, github-pr 0.6.6, knowledge 0.1.1, the core profile 0.4.5, the dev profile 0.7.14).
 
 ## [0.195.0] - 2026-11-30
 
@@ -7222,7 +7226,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.195.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.196.0...HEAD
+[0.196.0]: https://github.com/dm1try/samagotchi/compare/v0.195.0...v0.196.0
 [0.195.0]: https://github.com/dm1try/samagotchi/compare/v0.194.0...v0.195.0
 [0.194.0]: https://github.com/dm1try/samagotchi/compare/v0.193.0...v0.194.0
 [0.193.0]: https://github.com/dm1try/samagotchi/compare/v0.192.0...v0.193.0

@@ -140,8 +140,8 @@ module Samagotchi
       "block_renderers" => "0.151.0",
       "plugin.required" => "0.157.0",
       "plugin.parts" => "0.183.0",
-      "pages" => "0.189.0"
-      # Unreleased: "context_group".
+      "pages" => "0.189.0",
+      "context_group" => "0.196.0"
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →

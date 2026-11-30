@@ -19,10 +19,9 @@ plugin:
     refresh.rb: sha256:085545276488772f830757f9f1fe2da9807fb0fdc3a6f1c8851737412ffd3938
     query_log.rb: sha256:f85602bb073223532ba976189f5bab2ae2a19b98a65c66812d56247dd27e8cfe
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
-requires_chi: ">= 0.195.0"
+requires_chi: ">= 0.196.0"
 # ctx.speaker (a participant's turns left out of the sessions source) and
 # chi.tool(participant:) (the catalog tools kept for the owner) are new.
-requires_chi_next: true
 needs: [sqlite3, gh, git]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
 settings: {refresh_budget_ms: number, max_files: number, sqlite3: string}
