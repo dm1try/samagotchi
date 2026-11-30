@@ -221,7 +221,10 @@ with an **Ask in chat** button (it fills the composer with "The X block in your 
 send it again, corrected."; never sends), as does an older answer's failed block and an answer's third. A live worker
 without the feature (`workerPredates`, with the store's `bridgeUp`): "· restart this session to fix"; a worker that
 isn't up is asked, and chi web's 503 `not_live` gives the plain line. An answer is read again at most once per block
-for the page's life, so a copy still failing after the redraw says a fix didn't help. The terminal and a participant's page show nothing new.
+for the page's life, so a copy still failing after the redraw says a fix didn't help. No word within `GIVE_UP_MS`
+(60 s) of a 202 and the page gives up on the blocks it asked for; a redraw it can't show (the answer's re-read fails or
+finds no bubble to write) settles them the same way: the plain line with Ask in chat
+([web-frontend.md](web-frontend.md#a-failed-block-asked-for-again)). The terminal and a participant's page show nothing new.
 
 **The turn's drawing.** A patched `content` changes the digest the turn's drawing line ends on (`TurnDrawings#holds?`),
 so the Bridge's `TurnDrawings` (an observer of `:block_fix` with `landed: "answer"`) writes that turn's line again with

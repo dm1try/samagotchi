@@ -106,7 +106,9 @@ Later lines name their run by `run_id` and may sit in a later day's file, or in 
 the run: a join happens at read, and a line whose run is gone is dropped.
 
 - `label` {`value`, `by`, `strength`, `question`, `at`}.
-  - Approvals (`SystemOne::ApprovalLabel`, the one reading of an answer for the log and the run):
+  - Approvals (`SystemOne::ApprovalLabel`, the one reading of an answer for the log and the run; its
+    `ApprovalLabel.choice(index, scopes)`, in `system_one/approval_choice.rb` with no requires, is the chosen scope
+    as the value, shared with `chi guardrails replay` and `SessionStats`):
     `allow_once`, `allow_wide`, `deny` by `user`, strong; `should_have_asked` from `/guardrails wrong` or the
     web's **should have asked**, strong; `deny` by `parent`, weak, only where the parent could have allowed; a
     parent's allow is no label; `none` for a cancelled ask, which is not an answer.

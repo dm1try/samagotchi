@@ -12,12 +12,10 @@ function failure(status, code = null, message = "boom", body = null) {
 }
 
 // +api+: overrides of the data.js calls (each records its call in +calls+).
-// +displaced+: what fillOpener returns (a draft from another session it replaced, or null).
 // +holds+: what the worker answers GET …/holds with; +sheet+ stands in for
 // stop_sheet.js' sheet (the default opens when there is something, as it does).
-// +oldApp+: an older cached app.js's hooks (fillOpener, restoreDraft; no handOverDraft).
 function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {}, confirms = true, eventsLive = true,
-                  displaced = null, holds = [], sheet = null, deleteSheet = null, doc = null, oldApp = false } = {}) {
+                  holds = [], sheet = null, deleteSheet = null, doc = null } = {}) {
   // world.state reads the page's session store (Stop writes its status there).
   const store = createSessionStore({ initial: { status: "running" } });
   const world = { selected: open, sessions: list, get state() { return store.current; } };
@@ -58,16 +56,12 @@ function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {},
     select: async (id) => { log.push(`select ${id}`); world.selected = id; },
     clearSelection: () => { log.push("clearSelection"); drafts.push("clearSelection"); world.selected = null; },
     moveDraft: (from, to) => drafts.push(["move", from, to]),
-    ...(oldApp ? {} : {
-      handOverDraft: (from, to, created) => { log.push(`handOver ${from} → ${to}`); drafts.push(["handOver", from, to, created?.id ?? null]); },
-      revealDraft: () => log.push("reveal"),
-    }),
+    handOverDraft: (from, to, created) => { log.push(`handOver ${from} → ${to}`); drafts.push(["handOver", from, to, created?.id ?? null]); },
+    revealDraft: () => log.push("reveal"),
     dropDraft: (id) => drafts.push(["drop", id]),
     showNotice: (text) => log.push(`notice ${text}`),
     toast: (text, action = null, options = {}) => toasts.push({ text, action, options }),
     addCreatedSession: (created) => log.push(`created ${created.id}`),
-    fillOpener: (created, continuedId) => { log.push(`opener ${created.id} from ${continuedId}`); return displaced; },
-    restoreDraft: (draft, opener) => log.push(["restoreDraft", draft, opener]),
     closeLiveStream: () => log.push("closeLiveStream"),
     workerGone: (id) => log.push(`workerGone ${id} stopping=${actions.stoppingId()}`),
     alert: (text) => alerts.push(text),
@@ -412,7 +406,7 @@ test("continueSelected: the previous link's draft (or the opener) goes to the ne
 
 test("continueSelected: no Restore draft anywhere; on another session at the answer the draft is handed over all the same, the toast's Open shows it", async () => {
   let release;
-  const h = harness({ displaced: "my shell setup", api: { continueSession: () => new Promise((resolve) => { release = resolve; }) } });
+  const h = harness({ api: { continueSession: () => new Promise((resolve) => { release = resolve; }) } });
   const going = h.actions.continueSelected();
   h.world.selected = "other";
   release({ id: "s2bbbbbbbb", continues: "s1aaaaaaaa" });
@@ -423,13 +417,6 @@ test("continueSelected: no Restore draft anywhere; on another session at the ans
   assert.equal(h.toasts[0].action.label, "Open");
   assert.equal(h.toasts[0].options.sticky, false);
   assert.ok(!h.toasts.some((t) => t.action?.label === "Restore draft"));
-});
-
-test("continueSelected beside an older cached app.js (no handOverDraft): its fillOpener after the select, as before", async () => {
-  const h = harness({ oldApp: true });
-  await h.actions.continueSelected();
-  assert.ok(h.log.includes("opener s2bbbbbbbb from s1aaaaaaaa"));
-  assert.ok(h.log.indexOf("select s2bbbbbbbb") < h.log.indexOf("opener s2bbbbbbbb from s1aaaaaaaa"));
 });
 
 test("continueSelected: a model fallback's warning stays sticky with no draft displaced", async () => {

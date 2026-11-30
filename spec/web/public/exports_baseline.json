@@ -254,9 +254,7 @@
     "linksPruned",
     "openChildrenTemplate",
     "openTitle",
-    "openerFill",
-    "openerText",
-    "restoredComposer"
+    "openerText"
   ],
   "chip_popover.js": [
     "SHEET_MAX",

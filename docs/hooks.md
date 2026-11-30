@@ -176,7 +176,9 @@ A steer is saved in the session as `{role: "user", kind: "steer", source:
 "<bundle>", content: "…"}`, its text raw. The model reads it as a user turn
 led by one line naming the sender: `[Steer from the <bundle> plugin,
 mid-task. Follow it; if it asks for nothing, carry on with the task.]`.
-Its `source` is the hook's bundle (a config or turn hook's label otherwise).
+Its `source` is the hook's bundle (a config or turn hook's label otherwise):
+`HookLabel.source` reads it from a bundle hook's label (`<file> (bundle
+<name>)`), as `SessionStats` does for hook notices by bundle.
 Lines typed into a running turn are saved as `{role: "user", kind: "input",
 content: "…"}`: part of that turn, not a turn of their own. They carry a
 `source` when they are not the user's own: `chi_send` (`chi send -m`),
