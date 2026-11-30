@@ -6,15 +6,17 @@ Reflect page, pick at most 3 problems, verify each one on disk, and suggest the 
 anything on your own: the owner decides.
 
 ## Steps
-1. **Read the page**, from the session's folder (the project), with `execute`:
-   `chi page run reflect --format lines`
+1. **Read the page**, from the session's folder (the project), with `execute`, exactly as written, with no
+   pipe, `head`, `tail` or redirect: `chi page run reflect --format lines`
    - Exit 1 with "already running": run `sleep 30; chi page run reflect --format lines` once. Any other non-zero
      exit (an `error:` line, then the script's stderr): answer with that error line and the ledger (step 5), and
      stop.
    - The output is longer than a tool result: `execute` shows its head and tail, and the gap line names the saved
      file and its line count. `read` that file with `start_line`/`end_line`, about 30 lines at a time, until its
      last line: a Failing call row is long. A read that ends `[cut: … read it in parts]` stopped early: read on
-     from its last whole line. Never run the page again to see the rest.
+     from its last whole line. Read every part, until a read reaches the file's last line with no `[cut: …]`,
+     before you judge anything, every night: the carry note is no stand-in for the page. Never run the page again
+     to see the rest.
    - Its first line is `page reflect: "Reflect: <project>"`. Check that `<project>` is this folder's name, or
      `this project` (the names are masked). If not, say which project it read, and stop.
    - How to read it: `== block N: TYPE` starts a block; a table is its label line, then one row a line with ` | `
@@ -61,8 +63,9 @@ anything on your own: the owner decides.
    - the exact change: the target, its current line(s) quoted, and the new text (or the rule YAML, or the
      command).
 
-   With nothing left, write only "Nothing worth changing today", then the ledger: no list of what you dropped.
-   Zero suggestions is a good night when nothing passes. Never pad to 3.
+   With nothing left, write "Nothing worth changing today", then at most 3 short `Dropped:` lines (the
+   strongest candidates, one line each: what and why it was dropped), then the ledger. Zero suggestions is a good
+   night when nothing passes. Never pad to 3.
 
    **The ledger** ends every answer, this one and each reply to the owner, so the next night's carry note keeps
    it: `Ledger (open / applied / rejected):`, then one line per item, `- open: <title> (<date>)`,
@@ -73,7 +76,8 @@ anything on your own: the owner decides.
    reflect turn: it only reads.
 7. **On the owner's reply** in this session:
    - "apply N": make that one change as asked, under the normal guardrails (the owner's request, not an
-     auto-apply);
+     auto-apply). When its tool isn't declared here (the recipe leaves out `edit`, `write` and `memory_write`),
+     never work around it with `execute`: say so, and that `/toolkit` or another session can apply it;
    - "reject N (why)": acknowledge in one line;
    - then end with the ledger, updated (N applied, or rejected with the owner's why).
 

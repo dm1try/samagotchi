@@ -23,7 +23,8 @@ RSpec.describe "The reflect bundle's skill", :bundle do
 
   it "reads the page as lines, in the form `chi page run --format lines` prints, and only from the saved output" do
     expect(skill).to include("`chi page run reflect --format lines`", "`sleep 30; chi page run reflect --format lines`",
-                             "Never run the page again to see the rest", "`[cut: … read it in parts]` stopped early", "`page reflect: \"Reflect: <project>\"`",
+                             "Never run the page again\n     to see the rest", "`[cut: … read it in parts]` stopped early",
+                             "with no\n   pipe, `head`, `tail` or redirect", "the carry note is no stand-in for the page", "`page reflect: \"Reflect: <project>\"`",
                              "`this project`", "In a cell `\\|` is a `|` and `\\\\` is a `\\`",
                              "A line starting\n     `\\== block ` is text")
     expect(skill).not_to include("/tmp", "ruby -")
@@ -32,7 +33,7 @@ RSpec.describe "The reflect bundle's skill", :bundle do
   it "verifies with the gate-voted calls only, suggests at most 3, ends with the ledger and never applies" do
     expect(skill).to include("`read PATH`, `memory_read NAME`", "`rg -n PATTERN PATH`, `ls -l PATH`",
                              "`git log -1 --format=%cI -- PATH`, `chi self`", "Never name a file, memory, key or path you have not read",
-                             "Never pad to 3", "3 × 100 / Error %", "Nothing worth changing today", "`Ledger (open / applied / rejected):`",
+                             "Never pad to 3", "3 × 100 / Error %", "Nothing worth changing today", "at most 3 short `Dropped:` lines", "then the ledger", "`Ledger (open / applied / rejected):`",
                              "keep at most 10 lines", "**Never apply on your own.**")
   end
 end
