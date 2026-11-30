@@ -265,8 +265,9 @@ refused `:transition_busy` (`SessionTransition::Busy.held`'s words naming the ho
 web; a schedule's chain firing counts it a skip, `Schedules::SKIP_REASONS`); a `last:<id>` continue with tries left
 resolves again and waits again, so a second firing of the same chain follows the first one's new link. Any sender's turn
 that meets the hold is refused naming the successor from the intent (`follow_guard`, "Arrivals declare their hold"
-below: `SessionChain::Successor.in_flight`), else `transition_busy`; so are a peer say, a peer pair and a context push into the link's own source
-(`:continued` with `in_flight`), or `:busy` in `SessionTransition::Busy`'s words when the holder names none. Who
+below: `SessionChain::Sharing`), else `transition_busy`; so are a peer say, a peer pair, a context push into the
+link's own source (`:continued` with `in_flight`, its new link saved or not), a context add or remove and an invite,
+or `:busy` in `SessionTransition::Busy`'s words when the holder names none. Who
 continues a link is one answer, `SessionChain::Successor.of(id, state_dir:, in_flight:)` (`via` `:next`, `:anchor`
 or `:in_flight`), and the refusal one wording, `SessionChain::Continued` ("session X was continued as Y", "is being
 continued as" in flight), each site adding only what to do next. The new link's worker starts inside the hold, in its own process: its boot writes into its

@@ -10,6 +10,7 @@ require "samagotchi/peer_mailbox"
 require "samagotchi/session_access/local"
 require "samagotchi/session_inbox"
 require "samagotchi/session_manager"
+require_relative "support/pruned_anchor"
 require_relative "support/transition_holder"
 
 # "Shared hold, or moved to whom?": every arrival that takes a session's
@@ -183,8 +184,53 @@ RSpec.describe "a shared hold meeting a transition" do
           after = [mailbox, own.sources.map(&:name), own.snapshot("notes").text, access.participants(session.id)]
           expect(after.drop(1)).to eq(before.drop(1))
           expect(after.first).to eq(before.first) unless site == :pair
+          expect(Samagotchi::PeerMailbox.link(session.id, "claude", state_dir: tmpdir)).to be_nil if site == :pair
         end
       end
+    end
+  end
+
+  # F: a schedule's pruned anchor, held, its head H saved. The sites that
+  # take the hold before any archive check name nobody (Sharing looks for
+  # no anchor's head); say, pair and push answer H from their free-side
+  # check (Local#continued_as) before the hold.
+  describe "held by F (a pruned anchor)" do
+    include PrunedAnchor
+
+    let(:root) { Dir.mktmpdir("sharing-anchor") }
+    let(:dir) { File.join(root, "sessions") }
+    let(:chain) { pruned_anchor_chain(dir) }
+    let(:local) { Samagotchi::SessionAccess::Local.new(state_dir: dir) }
+
+    after { FileUtils.rm_rf(root) }
+
+    it "answers each site" do
+      anchor = chain.anchor
+      busy = "session #{anchor[0, 8]} is busy with another change; try again in a moment"
+      at = Samagotchi::ContextCommand::Target.new(session_id: anchor, project_root: root, cwd: root, label: "session")
+      source = Samagotchi::ContextSources::Source.new(name: "new", cmd: "echo hi", every_seconds: 60, why: nil, hint: nil,
+                                                      scope: nil, added_by: "spec", created_at: nil)
+      got = holding_transition(anchor, state_dir: dir) do
+        {
+          changing: (begin
+            local.context_add(at, source)
+            "added"
+          rescue Samagotchi::ContextSources::Held => e
+            e.message
+          end),
+          send: Samagotchi::SessionManager.deliver_turn(anchor, prompt: "hi", client_id: "cli:send", state_dir: dir,
+                                                                bridge: -> {}).detail,
+          invite: (begin
+            local.invite(anchor, name: "Ann")
+            "invited"
+          rescue Samagotchi::SessionAccess::BadRequest => e
+            e.message
+          end),
+          push: local.context_push(at, "notes", fetched("after")).then { |r| [r.status, r.next_id] }
+        }
+      end
+
+      expect(got).to eq(changing: busy, send: busy, invite: busy, push: [:continued, chain.head])
     end
   end
 end
