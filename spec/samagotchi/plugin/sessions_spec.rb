@@ -6,6 +6,7 @@ require "tmpdir"
 require "samagotchi/plugin/context"
 require "samagotchi/session_manager"
 require "samagotchi/bridge/turn_drawings"
+require "samagotchi/session_stats" # Sessions loads it lazily; the stub below needs the constant
 
 # ctx.sessions (docs/plugins.md, Sessions): fork, send and read.
 RSpec.describe Samagotchi::Plugin::Sessions do
