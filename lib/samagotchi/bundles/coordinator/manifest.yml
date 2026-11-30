@@ -1,6 +1,6 @@
 ---
 name: coordinator
-version: 0.10.0
+version: 0.11.0
 scope: system
 description: "Coordinate parallel work: the coordinator skill (split the work, one worktree and child session per task, check each report, merges under a guardrail approval (the git-merge rule) or a question, a handoff memory to resume from), /coordinate <goal>, /coordinate resume, /coordinate end and /children; the coordinator toolkit (lean + delegate, delegate_result, list_sessions, objectives) and the coding toolkit for build children (child + be concise)"
 trust_level: reviewed
@@ -10,7 +10,7 @@ files:
     description: "Coordinate parallel work: split it, delegate each task wait:false in its own worktree (cwd:), check each report, merge under the git-merge approval or ask the user; resume from a handoff_* memory"
 plugin:
   file: plugin.rb
-  sha256: sha256:406b9827485535a8be17d4f1b291997ebf5c3f7d5616d20812c53b4ea153f601
+  sha256: sha256:0df53da4b362103b675027e4133b63fb142b034f3d6e92a06d8cbbce33e6200c
 # the coordinator toolkit needs chi.toolkit and ctx.use_toolkit (0.66.0); the
 # coding toolkit (chi.toolkit prompt:) and the skill's delegate toolkit: need
 # the next chi.
@@ -19,3 +19,5 @@ requires_chi: ">= 0.107.0"
 # live older worker deny every call. A chi without `chi guardrails rule` gives a usage error, and the skill then asks.
 # Nor for the objectives tool in the kit and the skill: on an older chi the kit's add names nothing (it declares only what
 # is registered), and a call of it comes back as an unknown tool, no harm.
+# Nor for ctx.project (/coordinate resume reads the project's handoffs through it): on an older chi /coordinate resume
+# says to run chi update.

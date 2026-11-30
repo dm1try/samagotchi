@@ -154,6 +154,9 @@ class Plugin
 
   # /coordinate resume [name]
   def resume(name, ctx)
+    # An older chi (this bundle upgraded alone) has no ctx.project: say so.
+    return "/coordinate resume needs a newer chi (ctx.project): run chi update" unless ctx.respond_to?(:project)
+
     open = open_handoffs(ctx)
     if name.empty?
       return "no open coordinator handoff (handoff_* memory) in this project" if open.empty?
@@ -193,8 +196,10 @@ class Plugin
   # The project's handoff_* memories whose index line isn't DONE, in index
   # order: [{name:, description:}]. A line without its file is left out.
   def open_handoffs(ctx)
-    dir = Samagotchi::MemoryPaths.scope_dir("project", cwd: ctx.cwd)
-    index = File.join(dir.to_s, "index.md")
+    dir = ctx.project.memories_dir
+    return [] unless dir
+
+    index = File.join(dir, "index.md")
     return [] unless File.file?(index)
 
     File.read(index, encoding: "UTF-8").each_line.filter_map do |line|

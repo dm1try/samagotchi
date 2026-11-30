@@ -122,6 +122,17 @@ module Samagotchi
       def secret?(path)
         return true if denied_roots.any? { |root| PathResolve.under?(path, root) }
 
+        ReviewPaths.secret_name?(path)
+      end
+
+      # The denylist's name half, on +path+'s own words (absolute or
+      # relative: no dir of it is looked up): a part named like a secret
+      # file (SECRET_FILE), mise's local config (SECRET_PATH), a dot dir's
+      # token file (SECRET_DIR_FILES) or a config under a .git dir. What a
+      # file inside an allowed folder is judged by (ctx.project.secret_name?).
+      # @param path [String]
+      def self.secret_name?(path)
+        path = path.to_s
         parts = path.split(File::SEPARATOR)
         return true if parts.any? { |part| SECRET_FILE.match?(part) } || path.match?(SECRET_PATH)
         return true if parts.each_cons(2).any? { |dir, file| SECRET_DIR_FILES[dir.downcase] == file.downcase }
@@ -129,14 +140,13 @@ module Samagotchi
         git_config?(parts)
       end
 
-      private
-
       # A config file anywhere under a .git dir (.git/config,
       # .git/modules/<sub>/config, a worktree's config.worktree).
-      def git_config?(parts)
+      def self.git_config?(parts)
         git = parts.index { |part| part.casecmp?(GIT_DIR) } or return false
         parts[(git + 1)..].any? { |part| part.downcase.start_with?("config") }
       end
+      private_class_method :git_config?
     end
   end
 end

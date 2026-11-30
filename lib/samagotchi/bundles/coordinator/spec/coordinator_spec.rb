@@ -240,7 +240,7 @@ RSpec.describe "The coordinator plugin", :bundle do
 
   describe "/coordinate end" do
     it "asks the model in this session to follow the skill's End of day, reading no memories itself" do
-      expect(Samagotchi::MemoryPaths).not_to receive(:scope_dir)
+      expect(bundle.plugin).not_to receive(:open_handoffs)
 
       expect(run("/coordinate", "end")).to eq("asked chi to end the day; a running turn gets it at its next step")
       expect(sent).to eq([[session_id, "Read the skill_coordinator memory and follow its End of day now: " \

@@ -75,7 +75,7 @@ module Samagotchi
         "ctx.peers.stop_waiting" => "0.194.0",
         "ctx.panes" => "0.194.0",
         "ctx.user_typed" => "0.194.0"
-        # Unreleased (knowledge, moved up with its version at the release: docs/releasing.md): "chi.tool(declare:)".
+        # Unreleased (knowledge, moved up with its version at the release: docs/releasing.md): "chi.tool(declare:)", "ctx.project".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
