@@ -187,6 +187,14 @@ A bundle can ship pages: its manifest's `pages:` names scripts in its `scripts/`
 
 - `chi page run NAME` runs the script in a Ruby process of its own and prints a summary of each block: a text's first
   lines, a table's labels, first rows and total, a walk's step count. `--format json` prints the stored page.
+  `--format lines` prints the stored page in full, uncut: the name and title, `ran_at:` (and `error:` after a failed
+  run, which exits 1 as json does, followed by the last lines of the script's stderr, indented), then `== block N:
+  TYPE` before each block, a text's lines as they are, a table's labels and one row a line (cells formatted as in the
+  summary, `|` between, a newline in a cell as a space) and its total, a walk's title and one step a line. In a cell a
+  `\` prints as `\\` and a `|` as `\|` (`grep x | head` is `grep x \| head`), so a cell never reads as two; a block's
+  line that starts with `== block ` gets a `\` before it, so no block forges another's header. It is the form a model
+  reads in parts: one JSON line is cut at a tool result's limit, while `execute` saves long output whole and names the
+  file to `read` by `start_line`.
 - A run that fails (the script raised, has a syntax error, called `exit`, broke a limit, or printed more than 256 KB of
   blocks) prints `error: line 9: undefined method 'fetch' for nil`, the last lines of what the script wrote to stderr,
   and exits 1. **The result of the last good run is kept**: a bad edit never blanks the page.

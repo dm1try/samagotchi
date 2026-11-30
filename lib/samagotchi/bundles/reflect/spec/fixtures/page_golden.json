@@ -1,0 +1,729 @@
+[
+  {
+    "type": "text",
+    "text": "Project NAME (PROJECT), picked by the folder chi page run was typed in.\nLast 14 days since DATE; last 24 hours since DATE.\n4 sessions (1 delegate, 1 chain link).\nOther projects: other-client (1)."
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "what",
+        "label": "Turns (14 days)"
+      },
+      {
+        "key": "turns",
+        "label": "Turns",
+        "key_column": true
+      },
+      {
+        "key": "failed",
+        "label": "Failed",
+        "key_column": true
+      },
+      {
+        "key": "failed_pct",
+        "label": "Failed %"
+      },
+      {
+        "key": "you",
+        "label": "Canceled by you"
+      },
+      {
+        "key": "hook",
+        "label": "Canceled by a hook"
+      },
+      {
+        "key": "interrupted",
+        "label": "Interrupted"
+      },
+      {
+        "key": "lines",
+        "label": "Mid-turn lines from you"
+      }
+    ],
+    "rows": [
+      [
+        "person turns",
+        5,
+        1,
+        20.0,
+        1,
+        0,
+        0,
+        null
+      ],
+      [
+        "automatic turns",
+        3,
+        0,
+        0.0,
+        0,
+        1,
+        1,
+        null
+      ],
+      [
+        "all",
+        8,
+        1,
+        12.5,
+        1,
+        1,
+        1,
+        1
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "what",
+        "label": "Last 24 hours"
+      },
+      {
+        "key": "turns",
+        "label": "Turns",
+        "key_column": true
+      },
+      {
+        "key": "failed",
+        "label": "Failed",
+        "key_column": true
+      },
+      {
+        "key": "failed_pct",
+        "label": "Failed %"
+      },
+      {
+        "key": "you",
+        "label": "Canceled by you"
+      },
+      {
+        "key": "hook",
+        "label": "Canceled by a hook"
+      },
+      {
+        "key": "interrupted",
+        "label": "Interrupted"
+      },
+      {
+        "key": "lines",
+        "label": "Mid-turn lines from you"
+      },
+      {
+        "key": "tool_errors",
+        "label": "Tool errors"
+      },
+      {
+        "key": "cost",
+        "label": "Cost",
+        "format": "money"
+      }
+    ],
+    "rows": [
+      [
+        "person turns, 24 hours",
+        0,
+        0,
+        null,
+        0,
+        0,
+        0,
+        null,
+        0,
+        0
+      ],
+      [
+        "automatic turns, 24 hours",
+        0,
+        0,
+        null,
+        0,
+        0,
+        0,
+        null,
+        0,
+        0
+      ],
+      [
+        "all, 24 hours",
+        0,
+        0,
+        null,
+        0,
+        0,
+        0,
+        null,
+        0,
+        0
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "kind",
+        "label": "Failure"
+      },
+      {
+        "key": "failed",
+        "label": "Failed (14 days)",
+        "key_column": true
+      },
+      {
+        "key": "recent",
+        "label": "Failed (24 hours)"
+      },
+      {
+        "key": "last",
+        "label": "Last seen",
+        "key_column": true
+      },
+      {
+        "key": "models",
+        "label": "Models"
+      },
+      {
+        "key": "clean",
+        "label": "Clean since"
+      }
+    ],
+    "rows": [
+      [
+        "host_model_not_found",
+        1,
+        0,
+        "DATE",
+        "main:m-big",
+        1
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "tool",
+        "label": "Tool"
+      },
+      {
+        "key": "calls",
+        "label": "Calls",
+        "format": "count"
+      },
+      {
+        "key": "errors",
+        "label": "Errors",
+        "format": "count",
+        "key_column": true
+      },
+      {
+        "key": "pct",
+        "label": "Error %"
+      },
+      {
+        "key": "recent",
+        "label": "Errors (24 hours)"
+      },
+      {
+        "key": "last",
+        "label": "Last seen",
+        "key_column": true
+      },
+      {
+        "key": "clean",
+        "label": "Clean since"
+      }
+    ],
+    "rows": [
+      [
+        "call_tool",
+        1,
+        1,
+        100.0,
+        0,
+        "DATE",
+        0
+      ],
+      [
+        "edit",
+        1,
+        1,
+        100.0,
+        0,
+        "DATE",
+        0
+      ],
+      [
+        "execute",
+        4,
+        1,
+        25.0,
+        0,
+        "DATE",
+        3
+      ]
+    ],
+    "total": [
+      "all tools (3 with errors)",
+      7,
+      3,
+      42.9,
+      0,
+      null,
+      null
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "rule",
+        "label": "Approval rule"
+      },
+      {
+        "key": "asked",
+        "label": "Asked",
+        "key_column": true
+      },
+      {
+        "key": "once",
+        "label": "Once"
+      },
+      {
+        "key": "wide",
+        "label": "Wide"
+      },
+      {
+        "key": "denied",
+        "label": "Denied",
+        "key_column": true
+      },
+      {
+        "key": "unanswered",
+        "label": "Unanswered"
+      },
+      {
+        "key": "by_parent",
+        "label": "By a parent"
+      }
+    ],
+    "rows": [
+      [
+        "shell-touches-chi",
+        2,
+        1,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        "write-outside",
+        2,
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    ],
+    "total": [
+      "all rules (2)",
+      4,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "text",
+    "text": "1 call blocked (every guardrail deny: a rule, a hook, you, a parent, the toolkit), 0 allowed by System 1."
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "bundle",
+        "label": "Plugin"
+      },
+      {
+        "key": "notices",
+        "label": "Hook notices",
+        "key_column": true
+      },
+      {
+        "key": "steers",
+        "label": "Steers",
+        "key_column": true
+      },
+      {
+        "key": "cancels",
+        "label": "Turns it cancelled"
+      }
+    ],
+    "rows": [
+      [
+        "loop-guard",
+        0,
+        0,
+        1
+      ],
+      [
+        "ruby",
+        0,
+        1,
+        0
+      ],
+      [
+        "skills",
+        1,
+        0,
+        0
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day"
+      },
+      {
+        "key": "turns",
+        "label": "Turns",
+        "key_column": true
+      },
+      {
+        "key": "failed",
+        "label": "Failed",
+        "key_column": true
+      },
+      {
+        "key": "you",
+        "label": "Canceled by you"
+      },
+      {
+        "key": "errors",
+        "label": "Tool errors"
+      },
+      {
+        "key": "cost",
+        "label": "Cost",
+        "format": "money"
+      }
+    ],
+    "rows": [
+      [
+        "DATE",
+        1,
+        0,
+        0,
+        0,
+        0.01
+      ],
+      [
+        "DATE",
+        2,
+        0,
+        0,
+        1,
+        0.012
+      ],
+      [
+        "DATE",
+        1,
+        0,
+        0,
+        1,
+        0.01
+      ],
+      [
+        "DATE",
+        1,
+        0,
+        1,
+        0,
+        0.01
+      ],
+      [
+        "DATE",
+        2,
+        1,
+        0,
+        1,
+        0.01
+      ],
+      [
+        "DATE",
+        1,
+        0,
+        0,
+        0,
+        0.01
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "model",
+        "label": "Model"
+      },
+      {
+        "key": "turns",
+        "label": "Turns",
+        "key_column": true
+      },
+      {
+        "key": "failed_pct",
+        "label": "Failed %",
+        "key_column": true
+      },
+      {
+        "key": "error_pct",
+        "label": "Tool error %"
+      },
+      {
+        "key": "cost",
+        "label": "Cost",
+        "format": "money"
+      },
+      {
+        "key": "median",
+        "label": "Context, median",
+        "format": "count"
+      },
+      {
+        "key": "max",
+        "label": "Context, max",
+        "format": "count"
+      },
+      {
+        "key": "window",
+        "label": "Context window",
+        "format": "count"
+      }
+    ],
+    "rows": [
+      [
+        "m-big",
+        4,
+        0.0,
+        50.0,
+        0.04,
+        40000,
+        40000,
+        200000
+      ],
+      [
+        "m-small",
+        3,
+        0.0,
+        33.3,
+        0.022,
+        40000,
+        40000,
+        200000
+      ],
+      [
+        "main:m-big",
+        1,
+        100.0,
+        null,
+        0.0,
+        40000,
+        40000,
+        200000
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "session",
+        "label": "Worst session"
+      },
+      {
+        "key": "failed",
+        "label": "Failed",
+        "key_column": true
+      },
+      {
+        "key": "you",
+        "label": "Canceled by you"
+      },
+      {
+        "key": "errors",
+        "label": "Tool errors",
+        "key_column": true
+      },
+      {
+        "key": "cost",
+        "label": "Cost",
+        "format": "money"
+      },
+      {
+        "key": "turns",
+        "label": "Turns"
+      },
+      {
+        "key": "model",
+        "label": "Model"
+      },
+      {
+        "key": "updated",
+        "label": "Updated"
+      },
+      {
+        "key": "context",
+        "label": "Context, max",
+        "format": "count"
+      }
+    ],
+    "rows": [
+      [
+        "33333333-aaaa-4aaa-8aaa-000000000001",
+        1,
+        1,
+        1,
+        0.02,
+        3,
+        "main:m-big",
+        "DATE",
+        40000
+      ],
+      [
+        "33333333-aaaa-4aaa-8aaa-000000000002",
+        0,
+        0,
+        1,
+        0.022,
+        3,
+        "main:m-big",
+        "DATE",
+        40000
+      ],
+      [
+        "33333333-aaaa-4aaa-8aaa-000000000003",
+        0,
+        0,
+        1,
+        0.01,
+        1,
+        "main:m-big",
+        "DATE",
+        40000
+      ],
+      [
+        "33333333-aaaa-4aaa-8aaa-000000000004",
+        0,
+        0,
+        0,
+        0.01,
+        1,
+        "main:m-big",
+        "DATE",
+        40000
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "session",
+        "label": "Failing call: session"
+      },
+      {
+        "key": "turn",
+        "label": "Turn"
+      },
+      {
+        "key": "when",
+        "label": "When"
+      },
+      {
+        "key": "tool",
+        "label": "Tool",
+        "key_column": true
+      },
+      {
+        "key": "status",
+        "label": "Status",
+        "key_column": true
+      },
+      {
+        "key": "args",
+        "label": "Args"
+      },
+      {
+        "key": "result",
+        "label": "Result"
+      }
+    ],
+    "rows": [
+      [
+        "33333333",
+        "h1",
+        "DATE",
+        "call_tool → github/search_issues",
+        "error",
+        "{\"tool\":\"github/search_issues\"}",
+        "[call_tool] Error: rate limited"
+      ],
+      [
+        "33333333",
+        "d1",
+        "DATE",
+        "edit",
+        "error (unpaired)",
+        null,
+        null
+      ],
+      [
+        "33333333",
+        "t1",
+        "DATE",
+        "execute",
+        "error",
+        "{\"command\":\"rake spec\"}",
+        "[execute] exit: 1 boom"
+      ],
+      [
+        "33333333",
+        "t2",
+        "DATE",
+        "turn failed",
+        "failed",
+        null,
+        "host main rejected the request: HTTP 404: model m-big not found"
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "text",
+    "text": "1 turn unpaired: their calls by tool, with no args or result."
+  },
+  {
+    "type": "text",
+    "text": "Cost: turns $0.0620 (exact for the window), side requests $0.0000, total $0.0620.\n\nThe worst sessions:\n- #/s/33333333-aaaa-4aaa-8aaa-000000000001\n- #/s/33333333-aaaa-4aaa-8aaa-000000000002\n- #/s/33333333-aaaa-4aaa-8aaa-000000000003\n- #/s/33333333-aaaa-4aaa-8aaa-000000000004"
+  }
+]

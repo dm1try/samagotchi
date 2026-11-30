@@ -116,6 +116,68 @@ RSpec.describe Samagotchi::PageCommand do
       expect(page["blocks"][1]["total"]).to eq(["Total", 412, 18.1252])
     end
 
+    it "prints the stored page in full as lines: a line per text line and table row, == block N before each block" do
+      script("mix", <<~RUBY)
+        page "Mix" do |ui|
+          ui.text "one\\ntwo\\nthree\\nfour"
+          ui.table (1..502).map { |i| { "n" => i, "p" => i * 1500, "x" => i == 1 ? "a\\nb" : nil } }, columns: %w[n p x],
+                   format: { "p" => :count }, total: { "n" => "all", "p" => 3000 }
+          ui.walk title: "W", actors: %w[a b], steps: [{ id: 1, actor: "a", does: "x" }, { id: 2, actor: "b", sees: "y" }]
+        end
+      RUBY
+      expect(run("run", "mix", "--format", "lines")).to eq(0)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[0..1]).to match([%(page mix: "Mix"), /\Aran_at: \d{4}-\d\d-\d\dT/])
+      expect(lines[2..7]).to eq(["== block 1: text", "one", "two", "three", "four", "== block 2: table"])
+      expect(lines[8..10]).to eq(["n | p | x", "1 | 1.5k | a b", "2 | 3k | —"])
+      expect(lines[508]).to eq("500 | 750k | —")
+      expect(lines[509..]).to eq(["total: all | 3k | —", "(2 rows dropped)", "== block 3: walk", "walk: W",
+                                  "1 | a | x", "2 | b | y"])
+    end
+
+    it "prints the kept page as lines after a failed run, with the failure, and exits 1" do
+      usage_page
+      expect(run("run", "usage")).to eq(0)
+      script("usage", "page 'Usage' do |ui|\n  raise 'boom'\nend\n")
+      out.truncate(0)
+      out.rewind
+      expect(run("run", "usage", "--format", "lines")).to eq(1)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[2]).to eq("error: line 2: boom")
+      expect(lines[3..5]).to eq(["== block 1: text", "Stored cost per model. 412 turns.", "== block 2: table"])
+      expect(lines.last).to eq("total: Total | 412 | $18.1252")
+      expect(run("list", "--format", "lines")).to eq(2)
+    end
+
+    it "escapes a | and a \\ in a lines cell, so a cell stays one cell" do
+      script("pipes", <<~'RUBY')
+        page "Pipes" do |ui|
+          ui.table [{ "a" => "grep x | head", "b" => 'C:\\dir | ok | ' }], columns: %w[a b]
+          ui.walk title: "W", actors: %w[a b], steps: [{ id: 1, actor: "a", does: "x | y" }]
+        end
+      RUBY
+      expect(run("run", "pipes", "--format", "lines")).to eq(0)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[4]).to eq('grep x \\| head | C:\\\\dir \\| ok \\| ')
+      expect(lines[4].split(/(?<!\\) \| /).map { |c| c.gsub(/\\(.)/, '\\1') }).to eq(["grep x | head", 'C:\\dir | ok | '])
+      expect(lines.last).to eq('1 | a | x \\| y')
+    end
+
+    it "puts a \\ before a block's line that starts like a block header" do
+      script("forge", %(page "Forge" do |ui|\n  ui.text "a\\n== block 9: table\\nb"\n  ui.table [{ "x" => "== block 8: x" }], columns: %w[x]\nend\n))
+      expect(run("run", "forge", "--format", "lines")).to eq(0)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[2..]).to eq(["== block 1: text", "a", "\\== block 9: table", "b", "== block 2: table", "x", "\\== block 8: x"])
+    end
+
+    it "prints the failed run's stderr tail after the error as lines" do
+      script("loud", "page 'Loud' do |ui|\n  warn 'first'\n  warn 'second'\n  raise 'boom'\nend\n")
+      expect(run("run", "loud", "--format", "lines")).to eq(1)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[2]).to eq("error: line 4: boom")
+      expect(lines[3..4]).to eq(["  first", "  second"])
+    end
+
     it "runs the page with the folder it was typed in as the launch folder" do
       out_file = File.join(tmp, "launch_dir.txt")
       script("from", "File.write(#{out_file.inspect}, ENV[#{Samagotchi::Pages::LAUNCH_DIR_KEY.inspect}].to_s)\npage('From') { }\n")

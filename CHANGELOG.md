@@ -15,6 +15,11 @@ and commands may change between minor versions. How releases are made:
   errors, approvals by rule, plugin steers and notices, cost, context). The second gives the failing tool calls of
   given turns, trimmed. Also `runtime.launch_dir` (the folder `chi page run` was typed in) and `runtime.settings` (a
   bundle page's own settings) ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
+- `chi page run NAME --format lines` prints the stored page in full, a line per text line and table row with `|`
+  between cells and `== block N` before each block: a page a model reads in parts ([docs/pages.md](docs/pages.md#running)).
+- The new opt-in **reflect** bundle: a Reflect page (`#/p/reflect`) showing how a project's sessions went over 14
+  days and the last day, with the worst turns' failing calls, and no model turn. `chi bundle install reflect`
+  ([docs/bundles.md](docs/bundles.md#the-reflect-bundle)).
 - New `knowledge` bundle in the dev profile: `knowledge_search` a project's docs and memories, plus folders a session
   (most often a coordinator) adds to the project's catalog or a named catalog, in one local SQLite index, each
   answer saying how old each source is; plugin tools can be `declare: :always` (every kit) or `:kit` (only a kit that

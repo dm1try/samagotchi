@@ -23,10 +23,13 @@ module Samagotchi
     def self.usage(pages_dir: Paths.tilde(Pages.scripts_dir))
       <<~TEXT
         Usage: chi page <run|list|rm> [options]
-          run NAME [--format text|json]   run #{pages_dir}/NAME.rb (else an installed bundle's page NAME) in a process of its own (in the
+          run NAME [--format text|json|lines]   run #{pages_dir}/NAME.rb (else an installed bundle's page NAME) in a process of its own (in the
                pages folder, cut at #{Pages::TIMEOUT_SECONDS} s with what it started), store what it built and print a summary of
-               each block (json: the stored page). A failed run keeps the last good result. Exit 1 when the
-               script raised, was stopped or broke a limit, when there is no such page or it is already running.
+               each block (json: the stored page; lines: the stored page in full, a line per text line and table
+               row, `|` between cells (`\\|` and `\\\\` for a `|` and a `\\` in one), `== block N` before each block (a
+               block's own line starting `== block ` gets a `\\` before it)). A failed run keeps the last good result.
+               Exit 1 when the script raised, was stopped or broke a limit, when there is no such page or it is
+               already running.
         list [--format text|json]   every page: its title, when it last ran or failed (and on which line),
                (never ran), "changed" when the script changed since the result was made, and the bundle a page
                comes with (json: bundle, and script: the path of the script it runs)
@@ -44,6 +47,9 @@ module Samagotchi
       "list" => CLI::Flags.new(help: HELP_WORDS) { |f| f.value "--format" },
       "rm" => CLI::Flags.new(help: HELP_WORDS)
     }.freeze
+
+    # The formats run prints (list: text and json).
+    RUN_FORMATS = %w[text json lines].freeze
 
     # How much of a run's summary each block gets.
     TEXT_LINES = 3
@@ -93,6 +99,74 @@ module Samagotchi
       end
     end
 
+    # What starts a block's header in `--format lines`.
+    HEADER = "== block "
+
+    # The stored page as lines, uncut (`--format lines`): what a model reads
+    # in parts (a tool's saved output, by start_line) where the one-line
+    # JSON can't be. The name and title, when it ran (and the failure since,
+    # if any, with the last lines of the failed run's stderr), then
+    # `== block N: type` before each block: a text's lines as they are; a
+    # table's labels, one row a line (cells as the summary formats them, `|`
+    # between, a newline in a cell as a space, `\` and `|` in a cell as `\\`
+    # and `\|`) and the total; a walk's title and one step a line. A block's
+    # line that starts with `== block ` gets a `\` before it, so no block
+    # forges a header.
+    # @param page [Pages::Stored]
+    # @param stderr [String, nil] a failed run's stderr (its tail follows the error)
+    # @return [Array<String>]
+    def self.lines(page, stderr: nil)
+      head = [%(page #{page.name}: #{page.title.to_s.inspect}), "ran_at: #{page.ran_at || "never"}"]
+      error = page.error
+      if error
+        head << "error: #{"line #{error.line}: " if error.line}#{error.message.to_s.gsub(/[\r\n]+/, " ")}"
+        head.concat(stderr_tail(stderr.to_s).map { |line| "  #{line}" })
+      end
+      blocks = Array(page.blocks).each_with_index.flat_map do |block, i|
+        ["#{HEADER}#{i + 1}: #{block["type"]}", *block_lines(block).map { |line| line.start_with?(HEADER) ? "\\#{line}" : line }]
+      end
+      head + blocks
+    end
+
+    # The last non-empty lines of a run's stderr, as a failure prints them.
+    def self.stderr_tail(text)
+      text.lines.map(&:chomp).reject(&:empty?).last(STDERR_LINES)
+    end
+
+    def self.block_lines(block)
+      case block["type"]
+      when "text" then block["text"].to_s.split("\n", -1)
+      when "table" then table_lines(block)
+      when "walk" then walk_lines(block["data"] || {})
+      else []
+      end
+    end
+
+    # A cell as `--format lines` prints it: one line, `\` and `|` escaped,
+    # so a `|` in a cell never reads as another column.
+    def self.line_cell(text)
+      text.to_s.gsub(/[\r\n]+/, " ").gsub(/[\\|]/) { |c| "\\#{c}" }
+    end
+
+    def self.table_lines(block)
+      columns = Array(block["columns"])
+      row = ->(cells) { columns.each_with_index.map { |c, i| line_cell(cell(cells[i], c["format"])) }.join(" | ") }
+      dropped = block["dropped"].to_i
+      [columns.map { |c| line_cell(c["label"]) }.join(" | "), *Array(block["rows"]).map(&row),
+       *("total: #{row.call(block["total"])}" if block["total"]), *("(#{dropped} rows dropped)" unless dropped.zero?)]
+    end
+
+    def self.walk_lines(data)
+      steps = Array(data["steps"]).map do |step|
+        if step.is_a?(Hash)
+          step.values.map { |v| line_cell(v.is_a?(String) ? v : JSON.generate(v)) }.join(" | ")
+        else
+          step.to_s
+        end
+      end
+      ["walk: #{data["title"]}", *steps]
+    end
+
     def self.count(value)
       size = value.abs
       return value.to_s if size < 1000
@@ -116,7 +190,7 @@ module Samagotchi
 
     def run_run(options, args)
       format = options[:format]
-      refused = format_refusal(format)
+      refused = format_refusal(format, RUN_FORMATS)
       return refused if refused
 
       name = one_name(args)
@@ -125,6 +199,8 @@ module Samagotchi
       result = Pages::Launch.run(name, launch_dir: launch_dir)
       if format == "json"
         @stdout.puts(JSON.generate(result.page.to_json_hash))
+      elsif format == "lines"
+        self.class.lines(result.page, stderr: (result.stderr unless result.ok?)).each { |line| @stdout.puts(line) }
       elsif result.ok?
         print_summary(result)
       else
@@ -183,7 +259,7 @@ module Samagotchi
       error = page.error
       @stdout.flush
       @stderr.puts("error: #{"line #{error.line}: " if error&.line}#{error&.message}")
-      result.stderr.lines.map(&:chomp).reject(&:empty?).last(STDERR_LINES).each { |line| @stderr.puts("  #{line}") }
+      self.class.stderr_tail(result.stderr.to_s).each { |line| @stderr.puts("  #{line}") }
       @stderr.puts("the result of #{local(page.ran_at)} is kept") if page.ran_at
     end
 
