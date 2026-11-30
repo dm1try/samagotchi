@@ -127,6 +127,14 @@ RSpec.describe Samagotchi::TurnExcerpts do
       end
     end
 
+    it "leaves a turn unpaired when every record finds a call by place but the whole sequence differs" do
+      # Three iterations of execute, records for two: each record's (iteration,
+      # position) has a same-named call, but the sequences don't match.
+      calls = Array.new(3) { |i| [{ "role" => "model", "tool_calls" => [call("c#{i}", "execute", {})] }, response("c#{i}", "r#{i}")] }
+      result = unpaired([opening, *calls.flatten], [record("t", "execute", "ok", 1, 1), record("t", "execute", "error", 2, 1)])
+      expect([result.unpaired, result.excerpts.first.calls.map(&:result)]).to eq([1, [nil]])
+    end
+
     it "leaves a continue turn (no message carries its id) unpaired" do
       id = standard_session
       File.write(File.join(sessions_dir, id, "analytics.json"),

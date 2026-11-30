@@ -7,6 +7,7 @@ require "tmpdir"
 require "spec_helper"
 require "samagotchi/pages"
 require "samagotchi/pages/runner"
+require "samagotchi/pages/launch"
 require_relative "support/bundle_pages"
 
 # What a page script reads of chi (Pages::Runtime, docs/pages.md): the
@@ -200,6 +201,16 @@ RSpec.describe Samagotchi::Pages::Runtime do
       text = run_page("own", "page 'Own' do |ui|\n  ui.text runtime.settings.inspect + runtime.launch_dir.inspect\n  #{loaded}\nend\n")
       expect(text).to eq("{}nil")
       expect(Samagotchi::Pages::Store.read("own").blocks.last["text"]).to eq("runtime.rb")
+    end
+
+    it "hands a bundle page's runner its own page, so runtime.settings reads the bundle's keys" do
+      install_page_bundle(settings: %w[include_text],
+                          pages: { "board.rb" => "page 'B' do |ui|\n  ui.text runtime.settings.inspect\nend\n" })
+      FileUtils.mkdir_p(File.join(tmp, "config", "samagotchi"))
+      File.write(File.join(tmp, "config", "samagotchi", "config.yml"), "bundles:\n  pager:\n    include_text: true\n    other: 1\n")
+      result = Samagotchi::Pages::Launch.run("board")
+      expect(result).to be_ok, result.stderr
+      expect(result.page.blocks.first["text"]).to eq({ "include_text" => true }.inspect)
     end
 
     it "loads the counts reader alone for runtime.sessions, the extractor alone for runtime.turn_excerpts" do
