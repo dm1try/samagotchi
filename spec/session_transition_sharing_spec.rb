@@ -124,7 +124,8 @@ RSpec.describe "a shared hold meeting a transition" do
 
   # Today's answers (%<x>s: the session's short id, %<y>s: a continue's new
   # link, %<s>s: a saved successor). A refactor step flips only the cells
-  # its commit names.
+  # its commit names; an invite names who continues the session (A,
+  # A_saved, D, E: "invite there") since chi share's wording change.
   busy = "session %<x>s is busy with another change; try again in a moment"
   deleting = "session %<x>s is being deleted; try again in a moment"
   being_as_y = "session %<x>s is being continued as %<y>s"
@@ -135,14 +136,14 @@ RSpec.describe "a shared hold meeting a transition" do
          pair: "continued %<y>s in flight | this session is being continued as %<y>s: pair again in a moment",
          push: "continued %<y>s in flight",
          send: "link_continued %<y>s | #{being_as_y}; send again in a moment",
-         invite: "#{being_as_y}; try again in a moment" },
+         invite: "#{being_as_y}: invite there in a moment" },
     A_saved: { changing: "#{being_as_y}; try again in a moment",
                # 1d: in flight while the continue holds it, as the other sites say.
                say: "continued %<y>s in flight | this session is being continued as %<y>s: say it again in a moment",
                pair: "continued %<y>s in flight | this session is being continued as %<y>s: pair again in a moment",
                push: "continued %<y>s in flight",
                send: "link_continued %<y>s | #{being_as_y}; send again in a moment",
-               invite: "#{being_as_y}; try again in a moment" },
+               invite: "#{being_as_y}: invite there in a moment" },
     B: { changing: busy, say: "busy | #{peer_busy}", pair: "busy | #{peer_busy}", push: "busy",
          send: "transition_busy | #{busy}", invite: busy },
     B_continue: { changing: "session %<x>s is being continued; try again in a moment",
@@ -161,12 +162,12 @@ RSpec.describe "a shared hold meeting a transition" do
          pair: "continued %<s>s | this session was continued as %<s>s: pair with it",
          push: "continued %<s>s",
          send: "link_continued %<s>s | session %<x>s was continued as %<s>s; send again in a moment",
-         invite: busy },
+         invite: "session %<x>s was continued as %<s>s: invite there" },
     E: { changing: deleting,
          say: "continued %<s>s | this session was continued as %<s>s: say it there",
          pair: "continued %<s>s | this session was continued as %<s>s: pair with it",
          push: "continued %<s>s",
-         send: "transition_busy | #{deleting}", invite: deleting }
+         send: "transition_busy | #{deleting}", invite: "session %<x>s was continued as %<s>s: invite there" }
   }
 
   expected_cells.each do |condition, cells|

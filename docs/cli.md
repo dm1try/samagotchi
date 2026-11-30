@@ -1940,6 +1940,10 @@ chi share revoke --all          # every link to every session
   owner.", an expired one "This link expired: ask the session's owner for a new one." A link an older chi issued
   for read-only review turns has ended too: "This link is from an older chi: ask the session's owner for a new one."
   (the panel lists it as "ended (older link)"); invite them again.
+- `chi share` while the session is being continued names the new session to invite in ("session 3f9a1c2e is being
+  continued as 7b2d41aa-…: invite there in a moment" while the continue runs; "was continued as …: invite there"
+  for a session continued earlier, named whatever holds it, a delete or a stop too); while another change holds it
+  and nothing continues it, try again in a moment.
 - **Their turns (experimental).** A participant sends messages through chi web's `POST …/turn`: each message is a
   turn of its own, queued behind the running one, that **acts** in the session with its tools, writes included,
   under your guardrails: what your rules allow runs, what they ask about comes to you as "Sam's turn asks: approve
