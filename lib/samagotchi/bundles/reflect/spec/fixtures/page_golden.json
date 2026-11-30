@@ -124,7 +124,7 @@
     ],
     "rows": [
       [
-        "person turns",
+        "person turns, 24 hours",
         0,
         0,
         null,
@@ -136,7 +136,7 @@
         0
       ],
       [
-        "automatic turns",
+        "automatic turns, 24 hours",
         0,
         0,
         null,
@@ -148,7 +148,7 @@
         0
       ],
       [
-        "all",
+        "all, 24 hours",
         0,
         0,
         null,

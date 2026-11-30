@@ -237,7 +237,7 @@ RSpec.describe "The reflect bundle's page", :bundle do
     recent = table(page, "Last 24 hours")
     all = recent["rows"].last
     keys = recent["columns"].map { |c| c["key"] }
-    expect(keys.zip(all).to_h.slice("what", "turns", "tool_errors", "cost")).to eq("what" => "all", "turns" => 1, "tool_errors" => 1,
+    expect(keys.zip(all).to_h.slice("what", "turns", "tool_errors", "cost")).to eq("what" => "all, 24 hours", "turns" => 1, "tool_errors" => 1,
                                                                                    "cost" => 0.5)
     expect(column(table(page, "Turns (14 days)"), "turns").last).to eq(2)
   end

@@ -160,9 +160,11 @@ TURN_COLUMNS = { "failed" => "Failed", "failed_pct" => "Failed %", "you" => "Can
                  "interrupted" => "Interrupted" }.freeze
 
 def turn_table(blocks, label, turns, lines:, recent: false)
-  rows = [turn_row("person turns", turns.reject { |t| t.counts.automatic }, recent: recent),
-          turn_row("automatic turns", turns.select { |t| t.counts.automatic }, recent: recent),
-          turn_row("all", turns, lines: lines, recent: recent)]
+  # A phone shows no column labels: the 24-hour rows say their window.
+  window = recent ? ", 24 hours" : ""
+  rows = [turn_row("person turns#{window}", turns.reject { |t| t.counts.automatic }, recent: recent),
+          turn_row("automatic turns#{window}", turns.select { |t| t.counts.automatic }, recent: recent),
+          turn_row("all#{window}", turns, lines: lines, recent: recent)]
   columns = { "what" => label, "turns" => "Turns", **TURN_COLUMNS, "lines" => "Mid-turn lines from you" }
   columns.merge!("tool_errors" => "Tool errors", "cost" => "Cost") if recent
   blocks.table rows, columns: columns, key: %w[turns failed], format: recent ? { "cost" => :money } : {}

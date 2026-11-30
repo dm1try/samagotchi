@@ -8,7 +8,7 @@ trust_level: reviewed
 requires_chi: ">= 0.194.0"
 requires_chi_next: true
 scripts:
-  reflect.rb: sha256:be23663f8d1d100c471b02bc3bdcedf48e65ab0f8e05012fd96f9ef75d9505b5
+  reflect.rb: sha256:9de6973c9f6671ef71a0b6f489d054b46eeeb61c5a36fc4003897f95aeab5486
 pages: [reflect.rb]
 # config.yml bundles: reflect: (another key warns)
 settings: [include_text, mask_names]
