@@ -3065,7 +3065,12 @@ test("two attached PRs are one chip: its list, a PR's own popover, its text, and
   await chip.click();
   const pop = page.locator("#contextPopover");
   await expect(pop.locator(".ctx-group-row")).toHaveCount(2);
-  await expect(pop.locator('[data-member="pr-8"] .ctx-group-sum')).toHaveText('"Change 8", open, 0 comments, 0 reviews');
+  // pr-8's text may still be on its way (its worker's fetch): the open list follows the strip's next read.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(pop.locator('[data-member="pr-8"] .ctx-group-sum')).toHaveText('"Change 8", open, 0 comments, 0 reviews',
+                                                                                 { timeout: 500 });
+  }).toPass();
   await pop.locator('[data-member="pr-8"]').click();
   await expect(pop.locator("strong")).toHaveText("pr-8");
   await pop.getByRole("button", { name: "view text" }).click();
