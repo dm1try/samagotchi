@@ -232,7 +232,8 @@ RSpec.describe Samagotchi::MemoryBundle::Builder do
     def install_described(name)
       src = write_bundle_with_hooks({ "identity.md" => "# Id\n" }, {}, name: name)
       manifest = YAML.load_file(File.join(src, "manifest.yml"))
-      File.write(File.join(src, "manifest.yml"), YAML.dump(manifest.merge("description" => "As installed", "card_layouts" => ["wide"])))
+      File.write(File.join(src, "manifest.yml"), YAML.dump(manifest.merge("description" => "As installed", "card_layouts" => ["wide"],
+                                                                          "context_group" => "PRs")))
       Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
     end
 
@@ -243,7 +244,7 @@ RSpec.describe Samagotchi::MemoryBundle::Builder do
       builder.run
 
       built = YAML.load_file(File.join(out, "manifest.yml"))
-      expect(built).to include("description" => "As installed", "card_layouts" => ["wide"])
+      expect(built).to include("description" => "As installed", "card_layouts" => ["wide"], "context_group" => "PRs")
       expect(builder.warnings).to include(start_with(Samagotchi::BundleManifest.unknown_key_line("card_layouts")))
     end
 

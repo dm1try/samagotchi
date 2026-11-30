@@ -517,6 +517,15 @@ RSpec.describe Samagotchi::BundleManifest do
         expect(described_class.tolerant(path: write_manifest({ "context_group" => "PRs" })).first.context_group).to eq("PRs")
       end
 
+      it "writes it back" do
+        Dir.mktmpdir do |dir|
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, context_group: "PRs")
+          expect(described_class.read(dir: dir).context_group).to eq("PRs")
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {})
+          expect(YAML.load_file(File.join(dir, "manifest.yml"))).not_to have_key("context_group")
+        end
+      end
+
       it "names its floor once released (an Unreleased comment until then)" do
         floor = manifest({ "context_group" => "PRs" }).floor_keys
         if described_class::SINCE.key?("context_group")

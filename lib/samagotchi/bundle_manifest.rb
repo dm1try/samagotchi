@@ -330,7 +330,7 @@ module Samagotchi
     # Writes a fresh manifest.yml from computed checksums at `dir`.
     # +file_descriptions+ (name → text) writes those files as mappings.
     def self.write(dir:, name:, version:, files:, scope: nil, description: "", trust_level: nil,
-                   plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], block_renderers: [], file_descriptions: {},
+                   plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], context_group: nil, block_renderers: [], file_descriptions: {},
                    session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [])
       FileUtils.mkdir_p(dir)
       manifest = {
@@ -356,6 +356,7 @@ module Samagotchi
       manifest["needs"] = needs.map { |n| n.transform_keys(&:to_s).compact } unless needs.empty?
       manifest["scripts"] = scripts.transform_keys(&:to_s) unless scripts.empty?
       manifest["context_providers"] = context_providers.map(&:to_h) unless context_providers.empty?
+      manifest["context_group"] = context_group.to_s if context_group
       manifest["block_renderers"] = block_renderers.map(&:to_h) unless block_renderers.empty?
       manifest["pages"] = pages.map(&:to_s) unless pages.empty?
       manifest["session_settings"] = session_settings_entry(session_settings, session_setting_types) unless Array(session_settings).empty?

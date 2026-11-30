@@ -203,7 +203,7 @@ module Samagotchi
         parts.scripts.each_value { |src| FileUtils.cp(src, File.join(staging, "scripts", File.basename(src))) }
       end
 
-      # manifest.yml for the staged bundle: requires_chi, needs, session_settings and settings (typed) and the
+      # manifest.yml for the staged bundle: requires_chi, needs, context_group, session_settings and settings (typed) and the
       # file descriptions come from the installed bundle's manifest (InstalledBundles::Manifest), the
       # trust_level and description from the CLI else that manifest. A key of its kept manifest.yml
       # this chi doesn't know is carried as installed (the build is the bundle again), with a warning.
@@ -227,6 +227,7 @@ module Samagotchi
           needs: manifest&.needs,
           scripts: parts.scripts.transform_values { |src| InstalledBundles::FileDigest.sha256(src) },
           context_providers: parts.context_providers,
+          context_group: manifest&.context_group,
           block_renderers: parts.block_renderers,
           pages: manifest&.pages || [],
           file_descriptions: manifest ? manifest.file_descriptions.slice(*files_map.keys) : {},
