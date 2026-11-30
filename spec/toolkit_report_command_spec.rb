@@ -64,6 +64,27 @@ RSpec.describe Samagotchi::ToolkitReportCommand do
     expect(report.send(:grade, entry.except("plugin_tools"), "lean", [use.call("web_search")])).to eq(["covers", ""])
   end
 
+  it "grades a :kit tool by a kit's adds only and an :always tool on every kit but one removing it" do
+    report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
+    rules = lambda do |name, **changes|
+      Samagotchi::ToolkitSuggest.rules(Samagotchi::Toolkit.new(name: name, **changes).resolve(Samagotchi::Toolkit.kits))
+    end
+    entry = { "core_tools" => %w[read], "plugin_tools" => [], "always_tools" => %w[knowledge_search],
+              "kit_tools" => %w[knowledge_add],
+              "kits" => { "full" => rules.call("full"), "lean" => rules.call("lean"),
+                          "quiet" => rules.call("lean", remove: %w[knowledge_search]),
+                          "coord" => rules.call("lean", add: %w[knowledge_add]) } }
+    use = ->(name, group = nil) { described_class::ToolUse.new(name: name, group: group, label: name) }
+
+    expect(report.send(:grade, entry, "full", [use.call("knowledge_add")])).to eq(["short of a tool", " (knowledge_add)"])
+    expect(report.send(:grade, entry, "lean", [use.call("knowledge_add", "chi")])).to eq(["short of a tool", " (knowledge_add)"])
+    expect(report.send(:grade, entry, "coord", [use.call("knowledge_add")])).to eq(["covers", ""])
+    expect(report.send(:grade, entry, "lean", [use.call("knowledge_search")]).first).to eq("covers")
+    expect(report.send(:grade, entry, "quiet", [use.call("knowledge_search")])).to eq(["short of a tool", " (knowledge_search)"])
+    # An older line (no kit_tools): graded as before.
+    expect(report.send(:grade, entry.except("kit_tools"), "lean", [use.call("knowledge_add")]).first).to eq("covers")
+  end
+
   it "never grades a raw-prompt call_tool whose target it can't read as covered" do
     report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
     message = { role: "tool_response", content: "[call_tool]\n{}", tool_ids: ["t1"] }

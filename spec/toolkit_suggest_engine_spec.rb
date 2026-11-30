@@ -96,6 +96,10 @@ RSpec.describe Samagotchi::Engine do
     engine = build_engine
     spec = Samagotchi::Plugin::ToolSpec.build("web_search", "Search the web.") { "ok" }
     Samagotchi::Plugin::ToolSpec.apply(engine.tools, "web-search", [spec], nil)
+    # chi.tool(declare:): logged apart, so the report grades them by their rule.
+    knowledge = [Samagotchi::Plugin::ToolSpec.build("knowledge_search", "Search.", declare: :always) { "ok" },
+                 Samagotchi::Plugin::ToolSpec.build("knowledge_add", "Add.", declare: :kit) { "ok" }]
+    Samagotchi::Plugin::ToolSpec.apply(engine.tools, "knowledge", knowledge, nil)
     # A source group registered at load (an MCP server's) declares the index's
     # own tools on every kit, so they are among the entries the log reads.
     engine.tools.index = engine.tools.index.with(groups: ["mcp"])
@@ -112,6 +116,8 @@ RSpec.describe Samagotchi::Engine do
     line = JSON.parse(File.readlines(File.join(dir, Samagotchi::ToolkitSuggest::FILE)).last)
 
     expect(line["plugin_tools"]).to eq(["web_search"])
+    expect(line["always_tools"]).to eq(["knowledge_search"])
+    expect(line["kit_tools"]).to eq(["knowledge_add"])
     expect(line["core_tools"]).not_to include("web_search", "find_tools", "call_tool")
   ensure
     FileUtils.rm_rf(dir) if dir

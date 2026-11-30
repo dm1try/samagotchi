@@ -145,6 +145,14 @@ changed. Do it without asking; chi asks the user to approve a command source, so
   `chi context rm <name>` when the epic is done (step 8).
 - Don't poll a source with register_reminder, a schedule or by reading it again each turn.
 
+## Knowledge sources
+Keep the epic's sources findable with knowledge_search (the knowledge bundle; skip this if you don't have the
+tool). Its catalog already has the project's docs and memories. When you find a source the epic keeps coming back
+to (a docs folder, a legacy investigation, another checkout), add it once with knowledge_add (kind folder, a
+max_age: 1h for a live folder, 1d for a repo, never for a closed one, and a `why`), and write its name into the
+handoff. A daily review passes its named catalog (catalog: "daily-review") on every knowledge call. Search before
+asking the user something the sources may hold; a hit is a pointer: read it before you rely on it.
+
 ## End of day
 When the user ends the day (`/coordinate end`, "that's all for today"), before you answer:
 1. Check where things stand: for each branch in your handoff `git log --oneline <default>..<branch>` and
@@ -192,3 +200,5 @@ Don't start, merge, stop or clean up anything here: a child still running stays 
 - 2026-11-14 Sprint review removed with /coordinate review: chi has no read-only review sessions (0.9.0)
 - 2026-11-28 Watching what can change the scope: attach an outside source as context (a PR URL, or a script
   printing stable text, a summary in your own words, a wake rule), never poll it; "Watching:" in the handoff (0.10.0)
+- 2026-11-30 Knowledge sources: keep the epic's catalog with knowledge_add, a daily review's named catalog,
+  search before asking (0.11.0)

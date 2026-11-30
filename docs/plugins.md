@@ -302,10 +302,32 @@ run by `call_tool` as the tool itself ([the chi group](#chitool_sourcecall-acts_
   each key optional, says what a call acts on, for [guardrails](#guardrails).
 - `refs`: `->(args) { [{ kind:, target:, label:, actions: [] }, …] }`, what the call's row traces to in the web
   (display only, the model never sees them). See [Refs on a tool's row](#refs-on-a-tools-row).
+- `declare`: `:always` or `:kit`, which toolkits declare it (below); omitted, a kit's list decides, as for a built-in.
 
 The block returns the result text. If it starts with `Error:`, it counts as
 a failure. If it raises, the model gets `Error: <message>`. To return images
 too, see [Returning images](#returning-images).
+
+#### `declare:`: which kits declare it
+
+- **`declare: :always`**: every toolkit declares it (`lean`, `child`, a config kit on `lean` that no `add:` of
+  yours reaches) unless the toolkit or the session removes it (`remove:`, `--no-tool`, `/toolkit remove`). For a
+  tool every session should have, such as the knowledge bundle's `knowledge_search`; it costs its declaration's
+  tokens in every request, so keep its description short.
+- **`declare: :kit`**: only a toolkit that adds it declares it (a kit's `add:`, `--tool`, `/toolkit add`), never
+  `full` by itself: for tools a kind of session needs (the knowledge bundle's catalog tools, which the coordinator
+  kit adds). A kit that doesn't add it doesn't "leave it out": no prompt names it (not the not-loaded line, not
+  `find_tools`' description) and `full` shows no chip for it, so registering one leaves the system prompt and the
+  declared tools of every session that doesn't add it as they were. Where the tool index is up (an MCP server, a kit
+  leaving built-ins out) `find_tools` finds it and `call_tool` reaches it as `chi/<name>` (a kit's chip lists it as
+  reachable; on a host that loads tools it is among the deferred ones, after the cached part), but it never brings
+  `find_tools` and `call_tool` into a session that had none. Called by its own name where it isn't declared, it gets
+  the unknown-tool answer.
+- Anything else is a load error (`tool x: declare must be :kit or :always`). A changed `declare:` in
+  `chi.replace_tools` is a change (the prompts are built again). The toolkit report (`chi toolkit report`) grades an
+  `:always` tool covered on every kit but one removing it, and a `:kit` one only by a kit's adds.
+- `declare:` needs a chi newer than 0.194.0: an older chi refuses the keyword, a load error, so a bundle passing it
+  sets `requires_chi` past that (`chi bundle check` warns on a lower one).
 
 #### `args`
 
@@ -926,6 +948,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.session_id` | the session's id (nil before there is one) |
 | `ctx.cwd` | the session's working directory |
 | `ctx.repo_root` | the git checkout holding `cwd`, or nil |
+| `ctx.project` | the project `cwd` belongs to, as chi's memories find it, frozen: `kind` (`:git`, `:marker` for a `chi project init` folder, `:none`), `root` (a repository's **main checkout**, for every linked worktree too; the marked folder; nil for none), `key` (the memories key, `<name>_<hash>` or the marker's id; nil for none), `memories_dir` (where `memory_read`/`memory_write`'s project scope is for this folder: a folder in no project has its own), `system_memories_dir`, `chi_dirs` (chi's state dir, config dir and an outside hooks dir), `secret_root?(path)` (a folder a participant's turn never reads: chi's dirs, `~/.ssh` and the other home secrets, as given and as it resolves) and `secret_name?(relative_path)` (a file inside an allowed folder named like a secret: `.env*`, `credentials*`, keys, a `.git` config). Use it rather than chi's memory paths. One known gap: a session saved with a project root before its marked folder moved keeps that root in `Session#project_root`, while `ctx.project` reads the folder now. Needs a chi newer than 0.194.0 (guard it with `ctx.respond_to?(:project)`) |
 | `ctx.scratch?` | whether the session is a `chi scratch` one (deleted when it ends) |
 | `ctx.delegate?` | whether the session is a delegate child: a task another session handed over |
 | `ctx.frontend` | what runs the session, read now: `:one_shot` (`-p --non-interactive`: one turn, then exit) or `:worker` (a session worker: the web, an attached TUI). There is no `:repl` any more: a bundle that checks for it never matches. Only a worker's answers reach the web while it runs; a one-shot's show there once the session is opened. Until the host sets it (while the plugins load, inside `Engine.new`) it reads `:one_shot`, so read it in hooks and init tasks, not in `register` |

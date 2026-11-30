@@ -339,6 +339,18 @@ only input (`entries`, `reachable_names`, `left_out_names`, `removed_names`, `st
   per build before `generate` knows `loads_tools`, `SystemPrompt::Built#surface`; `#warn_stranded`; the
   suggestion's lists; the index's `#declare` / `#refresh!`). Off the turn thread, from `ToolkitBinding#published`
   only (`#explained` for `/toolkit` and the snapshot, `ctx.load_tools`).
+- **A plugin tool's `declare:`** (`chi.tool(declare: :kit | :always)`, `Registry::Entry#declare`) has three seats.
+  (1) `Registry#declared?`'s nil branch (full) leaves a `:kit` tool out, and `Toolkit::Resolved#declares?` reads it
+  (`:always` unless removed; `:kit` only when added); `Resolved#everything?` needs no adds, so `full` + an add is a
+  `Resolved` (`ToolkitBinding` maps only an everything-kit to nil). (2) `Registry#reachable?` (what `call_tool`
+  reaches: `reachable_names`, so `index_only` and `DeferredTools`; `stranded_names`) takes a `:kit` tool on full
+  too, while `#counts_for_index?` (`index_reaches?`) never counts one, so a `:kit` tool never brings the index's
+  tools in; `#left_out?` names a `:kit` tool only when removed, and neither `SystemPrompt#not_loaded_line` nor
+  `find_tools`' description (`ToolIndex#registry_groups(described: true)`) counts one, so no kit's prompt or
+  declared tools change (a kit's chip lists it as reachable; a host that loads tools defers it). (3) The
+  toolkit suggestion logs `always_tools` and `kit_tools` apart from `plugin_tools`, and `ToolkitReportCommand#covers?`
+  grades a `:kit` one by a kit's adds only. `full`'s request bytes with a `:kit` tool registered are pinned by
+  `spec/engine_toolkit_spec.rb`.
 
 ## State management
 
@@ -669,7 +681,7 @@ edit must keep:
   `Tools::Builtins.registry`, `ToolkitBinding`, `Tools::ToolIndex`, `PeerRegistry`, then the plugins; each plugin's
   `ctx` is a `Plugin::Context` over `plugin_host`). After the plugins (or none), `@tool_index.declare(@tools)`
   registers `find_tools` + `call_tool` (source "index", not core), declared per toolkit by `Registry#declared?`
-  (`Toolkit::Resolved#declares?` treats built-ins and plugin tools alike).
+  (`Toolkit::Resolved#declares?` treats built-ins and plugin tools alike, but for a plugin tool's `declare:`).
 - `wire_kernel` gives the kernel one `KernelLoop::Services` (Engine-lifetime: hooks, tools, reminder store, mutes,
   question handler, peers, gate, warm-up, generation guard); the client is no service (a model switch swaps it,
   `sync_kernel_client!`).

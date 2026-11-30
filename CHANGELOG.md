@@ -15,6 +15,10 @@ and commands may change between minor versions. How releases are made:
   errors, approvals by rule, plugin steers and notices, cost, context). The second gives the failing tool calls of
   given turns, trimmed. Also `runtime.launch_dir` (the folder `chi page run` was typed in) and `runtime.settings` (a
   bundle page's own settings) ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
+- New `knowledge` bundle in the dev profile: `knowledge_search` a project's docs and memories, plus folders a session
+  (most often a coordinator) adds to the project's catalog or a named catalog, in one local SQLite index, each
+  answer saying how old each source is; plugin tools can be `declare: :always` (every kit) or `:kit` (only a kit that
+  adds them); `ctx.project` ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
 
 ## [0.194.0] - 2026-11-29
 

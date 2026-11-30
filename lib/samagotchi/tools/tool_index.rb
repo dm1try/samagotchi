@@ -368,7 +368,7 @@ module Samagotchi
       def find_description(surface)
         "Search tools this session doesn't declare, by keywords. It answers up to #{FIND_RESULTS} tools, each with " \
           "its name (<group>/<tool>) and inputSchema; call one with #{CALL_NAME}. An empty query lists every tool's " \
-          "name.\nGroups:\n#{(description_lines(registry_groups(surface)).values + described_groups(surface).values).join("\n")}"
+          "name.\nGroups:\n#{(description_lines(registry_groups(surface, described: true)).values + described_groups(surface).values).join("\n")}"
       end
 
       # ── Search ──────────────────────────────────────────────────────────
@@ -644,9 +644,13 @@ module Samagotchi
       # +surface+'s toolkit leaves out but reaches (ToolSurface#index_only;
       # none: no group). Each tool's schema is its registered entry's (a
       # config's execute description included), and it acts as itself.
+      # +described+: the group as the search tool's description counts it,
+      # without the kit-only tools (chi.tool(declare: :kit)): a search finds
+      # them, but registering one changes no declared description.
       # @return [Array<Group>]
-      def registry_groups(surface)
+      def registry_groups(surface, described: false)
         entries = surface.index_only
+        entries = entries.reject(&:kit_only?) if described
         return [] if entries.empty?
 
         tools = entries.map do |entry|

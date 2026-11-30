@@ -65,6 +65,44 @@ RSpec.describe Samagotchi::Toolkit do
     end
   end
 
+  # chi.tool(declare:): :always in every kit unless removed (a config kit
+  # on lean too, which no per-kit add: reaches), :kit only by an add.
+  describe "a plugin tool with declare:" do
+    let(:registry) do
+      Samagotchi::Tools::Builtins.registry.tap do |registry|
+        registry.register("knowledge_search", schema: { name: "knowledge_search" }, handler: ->(*) {}, source: "k",
+                                              declare: :always)
+        registry.register("knowledge_add", schema: { name: "knowledge_add" }, handler: ->(*) {}, source: "k",
+                                           declare: :kit)
+      end
+    end
+    let(:config) { described_class.kits(config: { "nomcp" => { "base" => "lean", "groups" => [] } }) }
+
+    def declares?(name, tool, **changes)
+      described_class.new(name: name, **changes).resolve(config).declares?(registry[tool])
+    end
+
+    it "declares an :always tool on every kit, a config kit on lean too, unless it removes it" do
+      %w[full lean child nomcp].each { |kit| expect(declares?(kit, "knowledge_search")).to be(true), kit }
+      expect(declares?("lean", "knowledge_search", remove: ["knowledge_search"])).to be(false)
+      removing = described_class.kits(config: { "quiet" => { "base" => "lean", "remove" => ["knowledge_search"] } })
+      expect(described_class.new(name: "quiet").resolve(removing).declares?(registry["knowledge_search"])).to be(false)
+    end
+
+    it "declares a :kit tool only where a kit or the session adds it, on full too" do
+      %w[full lean child nomcp].each { |kit| expect(declares?(kit, "knowledge_add")).to be(false), kit }
+      expect(declares?("lean", "knowledge_add", add: ["knowledge_add"])).to be(true)
+      expect(declares?("full", "knowledge_add", add: ["knowledge_add"])).to be(true)
+      adding = described_class.kits(plugins: [described_class::Kit.new(name: "coord", base: "lean", add: ["knowledge_add"])])
+      expect(described_class.new(name: "coord").resolve(adding).declares?(registry["knowledge_add"])).to be(true)
+    end
+
+    it "keeps full with an add a Resolved (not everything?), so the add is declared" do
+      expect(described_class.new(name: "full").resolve(kits).everything?).to be(true)
+      expect(described_class.new(name: "full", add: ["delegate"]).resolve(kits).everything?).to be(false)
+    end
+  end
+
   it "puts the session's own add and remove on top of its kit" do
     resolved = described_class.new(name: "lean", add: ["delegate"], remove: ["web_fetch"]).resolve(kits)
     expect(declared(resolved)).to include("delegate")

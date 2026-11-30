@@ -1631,7 +1631,7 @@ toolkit:
 | `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
 | `lean` | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
 | `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result` |
-| `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `objectives` (declared by the coordinator bundle) |
+| `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `objectives`, and the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove` (declared by the coordinator bundle) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
 - **Plugin tools** (a bundle's `chi.tool`, such as web-search's `web_search`) follow a kit's list as built-ins do:
@@ -1642,6 +1642,16 @@ toolkit:
   (`full`, `lean`, `child`; `review` is an ordinary name since there is no review kit). A bundle declares its own with `chi.toolkit`
   ([plugins](plugins.md#chitoolkitname-base-add--remove--prompt-nil-groups-nil-description-nil)).
   `description:` is optional classifier input, up to 300 characters; it is not included in the session prompt.
+- **`:always` and `:kit` plugin tools.** A bundle may give a tool its own rule (`chi.tool(…, declare:)`,
+  [plugins](plugins.md#declare-which-kits-declare-it)). `declare: :always` is declared by **every** kit, `lean`,
+  `child` and your `kits:` ones included, unless the kit (or the session: `--no-tool`, `/toolkit remove`) removes it:
+  the knowledge bundle's `knowledge_search`. `declare: :kit` is declared only where it is added (a kit's `add:`,
+  `--tool`, `/toolkit add`), never by `full` alone: the knowledge bundle's catalog tools, which the `coordinator`
+  kit adds. Such a tool isn't "left out" of a kit that doesn't add it: no prompt names it (the not-loaded line,
+  `find_tools`' description), so a kit's prompt and declared tools stay as they were; `find_tools` finds it and
+  `call_tool` reaches it as `chi/<name>` where the tool index is up (an MCP server, a kit leaving built-ins out), and
+  it never brings `find_tools`/`call_tool` into a session that had none. `full` with an add stays its own toolkit
+  (`full +knowledge_add`), which declares the add.
 - **Memory kits.** A memory named `toolkit_<name>.md` defines kit `<name>` with one fenced YAML block containing
   optional `base:`, `add:`, `remove:` and `groups:`, plus a required `description:` (up to 300 characters).
   `prompt:` is refused. A memory kit may use a config or bundle kit as its base. Built-ins cannot be redefined.

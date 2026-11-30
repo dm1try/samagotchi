@@ -10,16 +10,20 @@ module Samagotchi
     # ToolSpec.build make, and what Tools::Registry#register gets
     # (#entry_fields). +schema+ is what reaches the prompt ({name:,
     # description:, parameters:}); the block, preview:, targets: and refs:
-    # never do.
-    class ToolSpec < Data.define(:name, :schema, :label, :preview, :targets, :refs, :block)
+    # never do. +declare+ is which toolkits declare it (DECLARE: nil, as a
+    # built-in is; :kit, only a kit that adds it; :always, every kit that
+    # doesn't remove it: Toolkit::Resolved#declares?).
+    class ToolSpec < Data.define(:name, :schema, :label, :preview, :targets, :refs, :block, :declare)
       TOOL_NAME = /\A[a-z][a-z0-9_]{0,47}\z/
       PARAM_NAME = /\A[a-z_][a-z0-9_]*\z/i
+      # chi.tool(declare:)'s values; nil (omitted) is a built-in's rule.
+      DECLARE = %i[kit always].freeze
 
       # A checked tool declaration from #tool's arguments (Api#tool and
       # ToolSet#tool pass theirs on, so a new keyword is added here).
       # @return [ToolSpec]
       def self.build(name, description, params: {}, schema: nil, label: nil, preview: nil, targets: nil, refs: nil,
-                     &block)
+                     declare: nil, &block)
         raise ArgumentError, "tool #{name.inspect} needs a block" unless block
 
         name = name.to_s
@@ -27,10 +31,13 @@ module Samagotchi
         raise ArgumentError, "tool #{name}: preview must respond to #call" if preview && !preview.respond_to?(:call)
         raise ArgumentError, "tool #{name}: targets must respond to #call" if targets && !targets.respond_to?(:call)
         raise ArgumentError, "tool #{name}: refs must respond to #call" if refs && !refs.respond_to?(:call)
+        unless declare.nil? || DECLARE.include?(declare)
+          raise ArgumentError, "tool #{name}: declare must be :kit or :always (got #{declare.inspect})"
+        end
 
         parameters = schema ? schema_parameters(name, schema) : params_schema(name, params)
         new(name: name, schema: { name: name, description: description.to_s, parameters: parameters },
-            label: label&.to_s, preview: preview, targets: targets, refs: refs, block: block)
+            label: label&.to_s, preview: preview, targets: targets, refs: refs, block: block, declare: declare)
       end
 
       # Make +bundle+'s tools in +registry+ the +specs+: its tools not in
@@ -38,7 +45,8 @@ module Samagotchi
       # registered (a changed one again, in its place: Tools::Registry
       # orders bundle tools by bundle and name); an unchanged one is kept
       # as it is, but for its block, preview:, targets: and refs:, swapped
-      # in place: none of them reaches the prompt, so not a change (that
+      # in place (a changed declare: is a change: it moves the tool between
+      # declared and not): none of them reaches the prompt, so not a change (that
       # would build the prompts again). A name
       # another source has is left out. Called on the turn thread
       # (Engine#apply_staged_tools!).
@@ -47,7 +55,8 @@ module Samagotchi
         wanted = specs.to_h { |spec| [spec.name, spec] }
         changed = false
         registry.by_source(bundle).each do |entry|
-          if (spec = wanted[entry.name]) && spec.schema == entry.schema && spec.label == entry.label
+          if (spec = wanted[entry.name]) && spec.schema == entry.schema && spec.label == entry.label &&
+             spec.declare == entry.declare
             spec.entry_fields(context).slice(:handler, :preview, :targets, :refs).each { |key, value| entry[key] = value }
             next
           end
@@ -146,7 +155,7 @@ module Samagotchi
         preview = per_call(self.preview, parameters)
         targets = per_call(self.targets, parameters)
         {
-          schema: schema, label: label,
+          schema: schema, label: label, declare: declare,
           handler: lambda { |call, _kctx|
             result = block.call(ToolSpec.args_of(call, parameters), context)
             ToolSpec.result_text(result)

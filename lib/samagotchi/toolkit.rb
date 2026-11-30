@@ -259,14 +259,21 @@ module Samagotchi
       # Whether a declared source group is reached by this toolkit.
       def reaches_group?(name) = Toolkit.group_matches?(groups, name)
 
-      # Every built-in, nothing removed, no prompt text and no group filter:
-      # what no toolkit declares (the Registry's nil).
-      def everything? = all_core && removed.empty? && prompt.nil? && groups == :all
+      # Every built-in, nothing added or removed, no prompt text and no
+      # group filter: what no toolkit declares (the Registry's nil). An
+      # added tool keeps it a Resolved: full + /toolkit add of a kit-only
+      # tool (chi.tool(declare: :kit)) declares it, which nil never does.
+      def everything? = all_core && added.empty? && removed.empty? && prompt.nil? && groups == :all
 
+      # A plugin tool's declare: (Registry::Entry#declare) picks its rule:
+      # :always is declared unless removed, :kit only when added; any other
+      # tool by the kit's list (all of them on full).
       # @param entry [Tools::Registry::Entry]
       def declares?(entry)
         return false if removed.include?(entry.name)
         return true if added.include?(entry.name) || !entry.layer.nil?
+        return true if entry.declare == :always
+        return false if entry.declare == :kit
 
         all_core || core.include?(entry.name)
       end

@@ -44,9 +44,16 @@ module Samagotchi
       #   the guardrail gate (call_tool on one of chi's own tools:
       #   Tools::ToolIndex#unwrap), or nil to run it as it is; nil on every
       #   other tool
+      # @!attribute declare [Symbol, nil] a plugin's chi.tool(declare:):
+      #   :kit (declared only by a kit that adds it, never by full's nil),
+      #   :always (by every kit that doesn't remove it), nil (the built-ins'
+      #   rule: Toolkit::Resolved#declares?)
       Entry = Struct.new(:name, :schema, :handler, :label, :preview, :targets, :refs, :source, :layer, :unwrap,
-                         keyword_init: true) do
+                         :declare, keyword_init: true) do
         def core? = source == "core"
+
+        # Declared only by a kit that adds it (chi.tool(declare: :kit)).
+        def kit_only? = declare == :kit
 
         # Its preview on +call+ (the row's params), nil without one.
         # +surface+, the turn's Tools::ToolSurface (nil: none), is what
@@ -113,12 +120,12 @@ module Samagotchi
 
       # @return [Entry]
       def register(name, schema:, handler:, label: nil, preview: nil, targets: nil, refs: nil, source: "core", layer: nil,
-                   unwrap: nil)
+                   unwrap: nil, declare: nil)
         raise ArgumentError, "tool #{name} is already registered" if @entries.key?(name)
 
         @entries[name] = Entry.new(name: name, schema: schema, handler: handler, label: label,
                                    preview: Entry.per_call(preview), targets: Entry.per_call(targets), refs: refs,
-                                   source: source, layer: layer, unwrap: unwrap)
+                                   source: source, layer: layer, unwrap: unwrap, declare: declare)
       end
 
       # Remove a tool (a plugin's tool set changed after load).
@@ -146,7 +153,7 @@ module Samagotchi
       def reachable_names(layers: [], toolkit: @toolkit)
         return [] unless call_offered?(toolkit)
 
-        ordered(@entries.values.select { |entry| soft?(entry, layers, toolkit) }).map(&:name)
+        ordered(@entries.values.select { |entry| reachable?(entry, layers, toolkit) }).map(&:name)
       end
 
       # The tools +toolkit+ removes from a turn under +layers+ (remove:,
@@ -170,7 +177,7 @@ module Samagotchi
         return [] if call_offered?(toolkit)
 
         loaded = @index.loaded.map(&:name)
-        ordered(@entries.values.select { |entry| !loaded.include?(entry.name) && soft?(entry, layers, toolkit) })
+        ordered(@entries.values.select { |entry| !loaded.include?(entry.name) && reachable?(entry, layers, toolkit) })
           .map(&:name)
       end
 
@@ -215,15 +222,17 @@ module Samagotchi
 
       private
 
-      # Declared by +toolkit+ (nil: every tool, full). The tool index's
-      # tools are declared when they reach something, whatever the toolkit:
-      # a source registered at load, or a tool it leaves out but
-      # doesn't remove (#index_needed?); unless it removes them.
+      # Declared by +toolkit+ (nil: every tool but a kit-only one, full).
+      # The tool index's tools are declared when they reach something,
+      # whatever the toolkit: a source registered at load, or a tool it
+      # leaves out but doesn't remove (#index_needed?); unless it removes them.
       def declared?(entry, toolkit = @toolkit)
         if index_entry?(entry)
           !toolkit&.removed&.include?(entry.name) && index_needed?(toolkit)
+        elsif toolkit.nil?
+          !entry.kit_only?
         else
-          toolkit.nil? || toolkit.declares?(entry)
+          toolkit.declares?(entry)
         end
       end
 
@@ -243,9 +252,11 @@ module Samagotchi
 
       # Whether the index's tools would reach something under +toolkit+,
       # removed or not: a source registered at load, or a tool (a built-in
-      # or a plugin's) the toolkit leaves out without removing it.
+      # or a plugin's) the toolkit leaves out without removing it; never a
+      # kit-only one alone (#counts_for_index?).
       def index_reaches?(toolkit)
-        reached_groups?(toolkit) || (@index.loaded || @entries.values).any? { |entry| soft?(entry, [], toolkit) }
+        reached_groups?(toolkit) ||
+          (@index.loaded || @entries.values).any? { |entry| counts_for_index?(entry, [], toolkit) }
       end
 
       def reached_groups?(toolkit)
@@ -254,21 +265,35 @@ module Samagotchi
 
       # Not declared by +toolkit+ under +layers+. An index tool counts only
       # when the toolkit removes it and it would reach something (full with
-      # --no-tool call_tool and no MCP server leaves nothing out).
+      # --no-tool call_tool and no MCP server leaves nothing out). A
+      # kit-only tool a kit doesn't add is in no kit, not left out of one:
+      # it counts only when removed, so no prompt's not-loaded line (nor
+      # full's chip) names it; call_tool still reaches it (#reachable?).
       def left_out?(entry, layers, toolkit)
         return false unless entry.offered?(layers) && !declared?(entry, toolkit)
+        return toolkit&.removed&.include?(entry.name) == true if entry.kit_only?
         return true unless index_entry?(entry)
 
         toolkit&.removed&.include?(entry.name) == true && index_reaches?(toolkit)
       end
 
       # A tool +toolkit+ leaves out of a turn under +layers+ without removing
-      # it: a built-in or a plugin's, never one of the index's own (they are
-      # declared when they reach something) or a layer's (always declared).
-      def soft?(entry, layers, toolkit)
-        !toolkit.nil? && !index_entry?(entry) && entry.layer.nil? && entry.offered?(layers) &&
-          !toolkit.removed.include?(entry.name) && !toolkit.declares?(entry)
+      # it, which call_tool reaches: a built-in or a plugin's, never one of
+      # the index's own (they are declared when they reach something) or a
+      # layer's (always declared). On the nil toolkit (full) only a
+      # kit-only tool is: full declares every other one.
+      def reachable?(entry, layers, toolkit)
+        return false if index_entry?(entry) || !entry.layer.nil? || !entry.offered?(layers)
+        return entry.kit_only? if toolkit.nil?
+
+        !toolkit.removed.include?(entry.name) && !toolkit.declares?(entry)
       end
+
+      # A tool that brings the index's own tools into a session that would
+      # have none (#index_reaches?): one #reachable? reaches, but never a
+      # kit-only one, so registering one changes no session's declared
+      # tools.
+      def counts_for_index?(entry, layers, toolkit) = reachable?(entry, layers, toolkit) && !entry.kit_only?
 
       # Whether +toolkit+ declares the index's call tool.
       def call_offered?(toolkit)

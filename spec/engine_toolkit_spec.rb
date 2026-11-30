@@ -163,6 +163,73 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     expect(engine.toolkit_summary).to be_nil
   end
 
+  # chi.tool(declare: :kit): a tool only a kit's add declares changes no
+  # session's request or prompt where it isn't added (full, with an MCP
+  # group too, and lean): no not-loaded line, no chip, no line in
+  # find_tools' description; call_tool still reaches it where the index is up.
+  describe "a :kit plugin tool" do
+    def kit_tool!(eng)
+      eng.tools.register("knowledge_add", schema: { name: "knowledge_add", description: "add a source",
+                                                    parameters: { type: "object", properties: {}, required: [] } },
+                                          handler: ->(*) { "ok" }, source: "knowledge", declare: :kit)
+    end
+
+    def mcp_group!(eng)
+      index = eng.instance_variable_get(:@tool_index)
+      source = index.source(label: "spec", call: ->(*) { "ok" }, acts_as: ->(group, name) { "mcp_#{group}_#{name}" })
+      source.publish([Samagotchi::Tools::ToolIndex::Group.new(name: "linear")])
+      index.add(source)
+      index.declare(eng.tools)
+    end
+
+    let(:sess) { session }
+
+    # What a turn of +sess+ (on +toolkit+) sends: the system prompt, the
+    # chat path's tools, the chip; from a fresh Engine, with the :kit tool
+    # registered or not, and an MCP group or not.
+    def sent(kit:, mcp: false, toolkit: nil)
+      krn = test_kernel(client: client)
+      eng = described_class.new(client: client, kernel: krn, profile: "gemma4")
+      kit_tool!(eng) if kit
+      mcp_group!(eng) if mcp
+      allow(krn).to receive(:run).and_return(result)
+      sess.toolkit = toolkit
+      eng.run_turn(sess, "hi")
+      [eng.system_prompt, JSON.generate(Samagotchi::LLM::ChatLoop.new(kernel: krn).tool_definitions),
+       eng.toolkit_summary, eng]
+    end
+
+    it "sends full's bytes as without it, with an MCP group too, and lean's (whose chip lists it as reachable)" do
+      [{}, { mcp: true }].each do |opts|
+        expect(sent(kit: true, **opts).first(3)).to eq(sent(kit: false, **opts).first(3)), opts.inspect
+      end
+      lean = { toolkit: Samagotchi::Toolkit.new(name: "lean") }
+      expect(sent(kit: true, **lean).first(2)).to eq(sent(kit: false, **lean).first(2))
+      expect(sent(kit: true, **lean).at(2)[:reachable]).to include("knowledge_add")
+      expect(sent(kit: true).at(2)).to be_nil
+      expect(sent(kit: true, mcp: true).first).not_to include("Not loaded", "Not declared")
+    end
+
+    it "is reached by call_tool and found by find_tools where the index is up" do
+      eng = sent(kit: true, mcp: true).last
+      surface = Samagotchi::Tools::ToolSurface.for(eng.tools)
+      expect(surface.indexed_entry("knowledge_add")&.name).to eq("knowledge_add")
+      index = eng.instance_variable_get(:@tool_index)
+      expect(index.find("knowledge", nil, surface: surface).to_s).to include("chi/knowledge_add")
+    end
+
+    it "is declared on full by /toolkit add (full stays a toolkit of its own), and full +delegate sends full's bytes" do
+      added = sent(kit: true, toolkit: Samagotchi::Toolkit.new(name: "full", add: ["knowledge_add"]))
+      expect(added.last.tools.names).to include("knowledge_add")
+      expect(added[1]).to include("knowledge_add")
+
+      plain = sent(kit: true)
+      with_delegate = sent(kit: true, toolkit: Samagotchi::Toolkit.new(name: "full", add: ["delegate"]))
+      expect(with_delegate.first(2)).to eq(plain.first(2))
+      expect(with_delegate.last.tools.toolkit).not_to be_nil
+    end
+  end
+
   it "names the call_tool route alone when the toolkit removes find_tools" do
     allow(kernel).to receive(:run).and_return(result)
     turn(session(Samagotchi::Toolkit.new(name: "lean", remove: ["find_tools"])))

@@ -33,8 +33,13 @@ module Samagotchi
     # +default+ is a Candidate (no description needed); +core_tools+ the
     # built-ins registered when the ask started, +plugin_tools+ the plugin
     # tools (chi.tool) registered then: a kit declares both by its rules.
-    Snapshot = Data.define(:session_id, :turn_number, :default, :candidates, :core_tools, :plugin_tools, :state) do
-      def initialize(session_id:, turn_number:, default:, candidates:, core_tools:, state:, plugin_tools: [])
+    # +always_tools+ and +kit_tools+ are the plugin tools registered with
+    # chi.tool(declare: :always) and (declare: :kit): every kit declares
+    # the first unless it removes one, only a kit's adds the second.
+    Snapshot = Data.define(:session_id, :turn_number, :default, :candidates, :core_tools, :plugin_tools, :always_tools,
+                           :kit_tools, :state) do
+      def initialize(session_id:, turn_number:, default:, candidates:, core_tools:, state:, plugin_tools: [],
+                     always_tools: [], kit_tools: [])
         super
       end
     end
@@ -170,6 +175,8 @@ module Samagotchi
         would: would,
         core_tools: snapshot.core_tools,
         plugin_tools: snapshot.plugin_tools,
+        always_tools: snapshot.always_tools,
+        kit_tools: snapshot.kit_tools,
         kits: [snapshot.default, *snapshot.candidates].to_h { |kit| [kit.name, kit.rules] }
       }
       Judged.new(suggestion: Suggestion.new(kit: selected, raw: raw, confidence: confidence, decided: !!decided),

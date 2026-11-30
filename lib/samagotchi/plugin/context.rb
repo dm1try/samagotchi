@@ -41,6 +41,9 @@ module Samagotchi
     autoload :Judgments, File.expand_path("judgments", __dir__)
     autoload :Secrets, File.expand_path("secrets", __dir__)
     autoload :SignIn, File.expand_path("sign_in", __dir__)
+    # ctx.project's value: it reads the guardrails' denylist, which a
+    # plugin that never asks (and the bundle test kit) doesn't load.
+    autoload :Project, File.expand_path("project", __dir__)
 
     # The Engine's side of a Context: callables, so the Engine itself is
     # never handed out. +messages+ returns the conversation, +notify+ takes
@@ -340,6 +343,19 @@ module Samagotchi
 
       # @return [String, nil] the git checkout holding #cwd
       def repo_root = @git.root(cwd)
+
+      # The project #cwd belongs to, as chi's memories find it: its kind,
+      # root, memories key and dirs, chi's own dirs and the secret checks a
+      # reader of files outside the session's folder needs (Plugin::Project).
+      # Looked up again when #cwd changes.
+      # @return [Project]
+      def project
+        dir = cwd
+        cached = @project
+        return cached.last if cached&.first == dir
+
+        Project.for(dir, env: @env).tap { |found| @project = [dir, found] }
+      end
 
       # $XDG_STATE_HOME/samagotchi/plugins/<bundle>/, created on first use.
       # @return [String]

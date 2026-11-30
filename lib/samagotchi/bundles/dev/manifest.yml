@@ -1,6 +1,6 @@
 ---
 name: dev
-version: 0.7.12
+version: 0.7.13
 scope: system
 description: "Developer tools"
 trust_level: reviewed
@@ -19,3 +19,4 @@ includes:
 - model-notes
 - decision-card
 - inline-widgets
+- knowledge

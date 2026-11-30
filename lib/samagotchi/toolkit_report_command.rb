@@ -234,16 +234,20 @@ module Samagotchi
       # The tools a kit's rules declare: the built-ins and the plugin tools
       # (chi.tool) logged when the ask started (an older line has none).
       core_tools = Array(entry["core_tools"]) | Array(entry["plugin_tools"])
+      # chi.tool(declare: :kit) tools: only a kit's adds declare them (an
+      # older line has none; its :always tools aren't in plugin_tools, so
+      # every kit but one removing them covers them, below).
+      kit_tools = Array(entry["kit_tools"])
       return ["ungradable", " (no rules logged for #{kit})"] unless rules.is_a?(Hash)
       return ["ungradable", " (tool calls not readable)"] if uses == :ungradable
 
-      missing = uses.reject { |use| covers?(rules, core_tools, use) }
+      missing = uses.reject { |use| covers?(rules, core_tools, use, kit_tools) }
       return ["short of a tool", " (#{missing.map(&:name).uniq.join(", ")})"] unless missing.empty?
 
       narrower = kits.filter_map do |name, other|
         next if name == kit || !other.is_a?(Hash) || !narrower?(other, rules, core_tools)
 
-        name if uses.all? { |use| covers?(other, core_tools, use) }
+        name if uses.all? { |use| covers?(other, core_tools, use, kit_tools) }
       end
       return ["wider than needed", " (#{narrower.sort.join(", ")} would also cover)"] unless narrower.empty?
 
@@ -253,13 +257,15 @@ module Samagotchi
     # Whether a kit's rules declare +use+ (Toolkit::Resolved#declares?): a
     # tool-index group by the kit's groups; a logged built-in or plugin
     # tool (+core_tools+) by the kit's list (all of them on full) and its
-    # adds; any other (the index's own, a layer's, one that registered
-    # after the ask) unless the kit removes it.
-    def covers?(rules, core_tools, use)
+    # adds; a kit-only one (+kit_tools+) by its adds alone; any other (the
+    # index's own, a layer's, an :always one, one that registered after the
+    # ask) unless the kit removes it.
+    def covers?(rules, core_tools, use, kit_tools = [])
       return group_reached?(rules["groups"], use.group) if use.group && use.group != "chi"
 
       removed = Array(rules["removed"])
       return false if removed.include?(use.name)
+      return Array(rules["added"]).include?(use.name) if kit_tools.include?(use.name)
       return true unless core_tools.include?(use.name)
 
       rules["all_core"] || Array(rules["core"]).include?(use.name) || Array(rules["added"]).include?(use.name)

@@ -35,8 +35,9 @@
 # itself (the core child-boundary guardrail), in every mode: nothing to set up.
 #
 # The coordinator toolkit is lean plus the tools that run children
-# (delegate, delegate_result, list_sessions) and objectives (the skill's
-# moves). /coordinate puts the session
+# (delegate, delegate_result, list_sessions), objectives (the skill's
+# moves) and the knowledge bundle's catalog tools (knowledge_add,
+# knowledge_list, knowledge_remove: the skill's Knowledge sources). /coordinate puts the session
 # on it before it asks the model (ctx.use_toolkit), which chi allows only
 # before the session's first model reply and outside a turn: otherwise it
 # says to run /toolkit coordinator, unless the session declares delegate
@@ -66,7 +67,11 @@ class Plugin
   def initialize(_settings = {}); end
 
   TOOLKIT = "coordinator"
-  TOOLKIT_TOOLS = %w[delegate delegate_result list_sessions objectives].freeze
+  # The knowledge bundle's catalog tools (chi.tool(declare: :kit)): this kit
+  # adds them; knowledge_search is declared everywhere. An add: naming a tool
+  # no bundle registered declares nothing (Toolkit::Resolved#declares? sees
+  # registered entries only), so without the bundle the kit is as it was.
+  TOOLKIT_TOOLS = %w[delegate delegate_result list_sessions objectives knowledge_add knowledge_list knowledge_remove].freeze
   CODING_TOOLKIT = "coding"
   CODING_PROMPT = "- Be concise in your responses\n- Show file paths clearly when working with files"
 
@@ -154,6 +159,9 @@ class Plugin
 
   # /coordinate resume [name]
   def resume(name, ctx)
+    # An older chi (this bundle upgraded alone) has no ctx.project: say so.
+    return "/coordinate resume needs a newer chi (ctx.project): run chi update" unless ctx.respond_to?(:project)
+
     open = open_handoffs(ctx)
     if name.empty?
       return "no open coordinator handoff (handoff_* memory) in this project" if open.empty?
@@ -193,8 +201,10 @@ class Plugin
   # The project's handoff_* memories whose index line isn't DONE, in index
   # order: [{name:, description:}]. A line without its file is left out.
   def open_handoffs(ctx)
-    dir = Samagotchi::MemoryPaths.scope_dir("project", cwd: ctx.cwd)
-    index = File.join(dir.to_s, "index.md")
+    dir = ctx.project.memories_dir
+    return [] unless dir
+
+    index = File.join(dir, "index.md")
     return [] unless File.file?(index)
 
     File.read(index, encoding: "UTF-8").each_line.filter_map do |line|
