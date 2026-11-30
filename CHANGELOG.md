@@ -18,6 +18,9 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi web: text you were typing in a session now moves to its next link when the session is continued somewhere
+  else (a terminal's `/continue`, a chain schedule, `chi send --continues`, another tab), as Continue → does; a next
+  link that already has a draft keeps it ([docs/sessions.md](docs/sessions.md#session-chains)).
 - `chi schedule cancel` with the id of a schedule that can't be read no longer removes a different schedule whose
   id starts with the same characters ([docs/scheduling.md](docs/scheduling.md)).
 

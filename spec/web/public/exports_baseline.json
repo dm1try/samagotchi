@@ -489,6 +489,9 @@
   "dock_reserve.js": [
     "createDockReserve"
   ],
+  "draft_follow.js": [
+    "continuedDrafts"
+  ],
   "draft_keys.js": [
     "COMPOSER_DRAFT",
     "START_DRAFT"

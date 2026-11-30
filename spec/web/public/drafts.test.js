@@ -320,3 +320,54 @@ test("two tabs: a tab that only switches away from A doesn't put back A's older 
   one.switchTo("B");
   assert.equal(localStorage.getItem(KEY("A")), "typed without an input event");
 });
+
+// ── A continue made elsewhere (draft_follow.js): drafts.follow, and two tabs ─
+
+test("follow: a background tab moves the text storage holds now, not the copy it read when it last saw the session", () => {
+  const one = setup({ shown: "A" });
+  one.type("old");
+  const two = setup({ shown: "B", keep: true });
+  assert.ok(two.drafts.has("A"), "tab two read A once: \"old\"");
+  one.type("new");
+  two.drafts.follow("A", "A2");
+  assert.equal(two.drafts.text("A2"), "new");
+  assert.equal(localStorage.getItem(KEY("A2")), "new");
+  assert.ok(localStorage.getItem(KEY("A")) === null);
+});
+
+test("follow: nothing stored any more (another tab moved it): nothing moves; a text stored since by another tab is the one", () => {
+  const one = setup({ shown: "A" });
+  one.type("plan");
+  const two = setup({ shown: "B", keep: true });
+  assert.ok(two.drafts.has("A"));
+  localStorage.removeItem(KEY("A"));
+  two.drafts.follow("A", "A2");
+  assert.equal(two.drafts.text("A2"), "");
+  assert.ok(localStorage.getItem(KEY("A2")) === null);
+  // This tab saved C, another tab wrote it since: the stored text moves.
+  two.drafts.setText("C", "mine");
+  localStorage.setItem(KEY("C"), "someone else's");
+  two.drafts.follow("C", "C2");
+  assert.equal(two.drafts.text("C2"), "someone else's");
+});
+
+test("handOver: another tab's follow moved the text first: this tab's own Continue → still brings its images, A empties", () => {
+  const one = setup({ shown: "A" });
+  one.type("plan X");
+  one.attach("x.png");
+  // Another tab's follow, first: the stored text to A2, A's saved copy gone.
+  localStorage.setItem(KEY("A2"), "plan X");
+  localStorage.removeItem(KEY("A"));
+  one.drafts.handOver("A", "A2", "Continue where we left off.");
+  assert.equal(one.drafts.text("A2"), "plan X");
+  assert.deepEqual(one.drafts.chips("A2").map((c) => c.name), ["x.png"]);
+  assert.equal(one.drafts.text("A"), "");
+  assert.deepEqual(one.chipNames(), []);
+  assert.deepEqual(one.revoked, [], "moved, not freed");
+  // A next link with a draft of its own still keeps it, A's too.
+  one.type("other");
+  one.attach("y.png");
+  one.drafts.handOver("A", "A2", null);
+  assert.equal(one.drafts.text("A"), "other");
+  assert.deepEqual(one.chipNames(), ["y.png"]);
+});
