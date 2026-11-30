@@ -9,7 +9,7 @@ requires_chi: ">= 0.194.0"
 requires_chi_next: true
 files:
   skill_reflect.md:
-    sha256: sha256:360d822afc081fec9c83bd3d464aa78c4016b30b3782fe95121dfdbc67f45679
+    sha256: sha256:5eb2f911fb6376b8289c7f21bd0cf32f2e2bd7dc049c45fbe2e8a97e06112e63
     description: "Nightly reflect: read this project's reflect page, pick at most 3 problems, verify each, suggest the exact change; never apply"
 scripts:
   reflect.rb: sha256:9de6973c9f6671ef71a0b6f489d054b46eeeb61c5a36fc4003897f95aeab5486

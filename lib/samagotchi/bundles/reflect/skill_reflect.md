@@ -12,8 +12,9 @@ anything on your own: the owner decides.
      exit (an `error:` line, then the script's stderr): answer with that error line and the ledger (step 5), and
      stop.
    - The output is longer than a tool result: `execute` shows its head and tail, and the gap line names the saved
-     file. `read` that file with `start_line`/`end_line`, about 60 lines at a time, until its last line. Never run
-     the page again to see the rest.
+     file and its line count. `read` that file with `start_line`/`end_line`, about 30 lines at a time, until its
+     last line: a Failing call row is long. A read that ends `[cut: … read it in parts]` stopped early: read on
+     from its last whole line. Never run the page again to see the rest.
    - Its first line is `page reflect: "Reflect: <project>"`. Check that `<project>` is this folder's name, or
      `this project` (the names are masked). If not, say which project it read, and stop.
    - How to read it: `== block N: TYPE` starts a block; a table is its label line, then one row a line with ` | `
@@ -40,7 +41,9 @@ anything on your own: the owner decides.
      key (`rg -n KEY` on the config file `chi self` names).
    - **The claim matches**: the target's text says, or lacks, what your suggestion says it does. Quote the line.
    - **It still happens**:
-     - its "Clean since" in the page is under 3, so it has not run clean 3 times since it was last seen;
+     - its "Clean since" in the page is under 3, so it has not run clean 3 times since it was last seen. For a
+       tool, weigh it by its Error %: one that errs 4 times in 100 runs some 25 clean calls between errors
+       anyway, so its errors are fixed only when Clean since is over 3 × 100 / Error % (over 75 at 4.0);
      - its last seen is after the target's last change: the memory's or config file's time in `ls -l`, or the
        file's last commit (`git log -1 --format=%cI -- PATH`);
      - a failure that names a model (`host_model_not_found`, a model's error): the failing session's Model in the
@@ -58,8 +61,8 @@ anything on your own: the owner decides.
    - the exact change: the target, its current line(s) quoted, and the new text (or the rule YAML, or the
      command).
 
-   With nothing left, write only "Nothing worth changing today", then the ledger. Zero suggestions is a good
-   night when nothing passes. Never pad to 3.
+   With nothing left, write only "Nothing worth changing today", then the ledger: no list of what you dropped.
+   Zero suggestions is a good night when nothing passes. Never pad to 3.
 
    **The ledger** ends every answer, this one and each reply to the owner, so the next night's carry note keeps
    it: `Ledger (open / applied / rejected):`, then one line per item, `- open: <title> (<date>)`,
