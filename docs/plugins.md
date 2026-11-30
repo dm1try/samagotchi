@@ -1779,6 +1779,7 @@ context_providers:
     cmd: '{ruby} {bundle_dir}/scripts/pr_context.rb {url}'
     why: GitHub PR               # optional
     every_seconds: 300           # optional, at least 30
+context_group: PRs               # optional: the web's one chip for two or more of its sources
 ```
 
 - `scripts:` are files in the bundle's `scripts/` folder. Install copies them
@@ -1797,6 +1798,14 @@ context_providers:
   version), and a source already attached to one — before a chi downgrade,
   say — is refused by name, as a changed script is.
 - The command follows [the contract](context.md#the-command-contract).
+- `context_group:` (optional, one per bundle: a source records its bundle, not
+  which provider made it) is a label of 1–16 characters on one line; anything
+  else is refused at install and by `chi bundle check`. With it, two or more
+  of the bundle's sources in a session are one chip in the web's session bar,
+  `PRs 3 · 2m`, that lists them ([Attached context](context.md)); without it
+  they never group. It is read from the installed bundle's kept
+  `manifest.yml` when the list is read, so sources attached before the label
+  existed group as soon as the bundle that names it is installed.
 
 ## Block renderers
 
@@ -1920,7 +1929,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
 7. **The manifest schema**: the manifest's keys and shapes, as [A bundle with a plugin](#a-bundle-with-a-plugin)
    and [bundles.md](bundles.md) document them — `name`, `version`, `scope`, `description`, `files`, `hooks`,
    `trust_level`, `plugin`, `requires_chi`, `requires_chi_next` (shipped bundles only: the release tooling
-   reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `block_renderers`, `pages`, `includes`,
+   reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `context_group`, `block_renderers`, `pages`, `includes`,
    `session_settings`, `settings`. Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
    key or shape first worked in, and the docs don't copy it — the code is its truth.
    - A key keeps its meaning. A new key gets a `SINCE` entry and a CHANGELOG line, and an older chi says

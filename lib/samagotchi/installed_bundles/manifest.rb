@@ -42,6 +42,10 @@ module Samagotchi
     #   needs                       BundleManifest.parse_needs'
     #   script_names                the scripts/ files it lists
     #   context_providers           Array<ContextProviders::Provider>
+    #   context_group               the label the web's chips fold the bundle's
+    #                               sources under (context_group:): the kept
+    #                               manifest's only, nil from the record (so a
+    #                               missing, stale or edited kept file has none)
     #   block_renderers             Array<BlockRenderers::Renderer>
     #   pages                       the page scripts (pages:, Pages::Bundled): the
     #                               kept manifest's only, [] from the record (a
@@ -65,7 +69,7 @@ module Samagotchi
     #                               the first chi that read it), {} from the record
     #   origin                      :kept or :record
     class Manifest < Data.define(:name, :version, :requires_chi, :trust_level, :description, :needs,
-                                 :script_names, :context_providers, :block_renderers, :pages, :session_settings,
+                                 :script_names, :context_providers, :context_group, :block_renderers, :pages, :session_settings,
                                  :session_setting_types, :settings, :setting_types, :file_descriptions,
                                  :plugin_required, :plugin_parts, :includes, :unknown_keys, :floor_keys, :problems,
                                  :origin)
@@ -137,6 +141,7 @@ module Samagotchi
             needs: pick.call("needs", kept.needs, mirrored.needs),
             script_names: pick.call("scripts", kept.scripts.keys, mirrored.script_names),
             context_providers: pick.call("context_providers", kept.context_providers, mirrored.context_providers),
+            context_group: pick.call("context_group", kept.context_group, mirrored.context_group),
             block_renderers: pick.call("block_renderers", kept.block_renderers, mirrored.block_renderers),
             pages: pick.call("pages", kept.pages, mirrored.pages),
             session_settings: session.session_settings, session_setting_types: session.session_setting_types,
@@ -163,6 +168,7 @@ module Samagotchi
             needs: parsed(problems, "needs", [], BundleManifest::ValidationError) { BundleManifest.parse_needs(raw["needs"]) },
             script_names: bundle.scripts.keys,
             context_providers: parsed(problems, "context_providers", []) { ContextProviders.parse_list(raw["context_providers"]) },
+            context_group: nil,
             block_renderers: parsed(problems, "block_renderers", []) { BlockRenderers.parse_list(raw["block_renderers"]) },
             pages: [],
             session_settings: list(raw["session_settings"]) || [],

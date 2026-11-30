@@ -1085,7 +1085,9 @@ that line of the session's PR ([Line links](context.md#line-links); `line_links:
 always` for a `chi -p … --non-interactive` one-shot too), and its ref menu offers the file
 here and a "PR diff" action (`event[:refs]`). `auto_attach: attach` attaches
 it at once (the old default), `off` does nothing ([Propose, attach or
-off](context.md#propose-attach-or-off)).
+off](context.md#propose-attach-or-off)). Two or more attached PRs are one
+chip in the web's session bar, `PRs 2 · 3m` (`context_group: PRs`), that
+lists them.
 See [Attached context](context.md#github-prs-the-github-pr-bundle).
 
 ## The coordinator bundle

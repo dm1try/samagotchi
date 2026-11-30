@@ -39,14 +39,14 @@ RSpec.describe Samagotchi::ContextProviders do
     dir
   end
 
-  def install_normally
+  def install_normally(extra = {})
     source_dir = File.join(tmpdir, "normal-source")
     FileUtils.mkdir_p(File.join(source_dir, "scripts"))
     File.write(File.join(source_dir, "scripts", "pr.rb"), script)
     File.write(File.join(source_dir, "manifest.yml"), YAML.dump(
-      "name" => "prs", "version" => "1.0.0", "scope" => "system", "files" => {},
-      "scripts" => { "pr.rb" => "sha256:#{Digest::SHA256.hexdigest(script)}" },
-      "context_providers" => [provider]
+      { "name" => "prs", "version" => "1.0.0", "scope" => "system", "files" => {},
+        "scripts" => { "pr.rb" => "sha256:#{Digest::SHA256.hexdigest(script)}" },
+        "context_providers" => [provider] }.merge(extra)
     ))
     Samagotchi::MemoryBundle::Installer.new(source: source_dir, name: "prs", scope: "system", strict: true).run
     File.join(bundles_dir, "prs")
@@ -97,6 +97,31 @@ RSpec.describe Samagotchi::ContextProviders do
       install("bad", providers: [{ "match" => "(" }])
       install
       expect(described_class.resolve("https://example.com/acme/pull/12")&.bundle).to eq("prs")
+    end
+  end
+
+  describe ".group_label" do
+    it "is the installed bundle's context_group:, read from its kept manifest" do
+      install_normally("context_group" => "PRs")
+      expect(described_class.group_label("prs")).to eq("PRs")
+    end
+
+    it "is nil for no provider, a bundle not installed, one without a label, and one only its record knows" do
+      expect(described_class.group_label(nil)).to be_nil
+      expect(described_class.group_label("prs")).to be_nil
+      install_normally
+      expect(described_class.group_label("prs")).to be_nil
+      # No kept manifest.yml: the record never mirrors the key.
+      install("other")
+      expect(described_class.group_label("other")).to be_nil
+    end
+
+    it "is nil for a bundle this chi is too old for, or whose record doesn't read" do
+      install_normally("context_group" => "PRs", "requires_chi" => ">= 0.1.0")
+      stub_const("Samagotchi::VERSION", "0.0.1")
+      expect(described_class.group_label("prs")).to be_nil
+      File.write(File.join(bundles_dir, "prs", "manifest.json"), "{nope")
+      expect(described_class.group_label("prs")).to be_nil
     end
   end
 

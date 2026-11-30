@@ -142,6 +142,17 @@ RSpec.describe Samagotchi::InstalledBundles::Manifest do
       expect(bad.problems["pages"]).to eq("pages: gone.rb isn't under scripts:")
     end
 
+    it "reads context_group: from the kept manifest only: a record's mirror, or a kept file that changed, has none" do
+      yml = "name: b\nversion: 1.0.0\ncontext_group: PRs\n"
+      recorded = { "version" => "1.0.0" }
+      expect(kept_bundle(recorded, yml).manifest).to have_attributes(origin: :kept, context_group: "PRs", problems: {})
+      expect(kept_bundle(recorded.merge("context_group" => "PRs"), nil).manifest).to have_attributes(origin: :record, context_group: nil)
+      expect(kept_bundle(recorded, yml, sha: "sha256:00").manifest).to have_attributes(origin: :record, context_group: nil)
+      bad = kept_bundle(recorded, "name: b\nversion: 1.0.0\ncontext_group: [PRs]\n").manifest
+      expect(bad.context_group).to be_nil
+      expect(bad.problems["context_group"]).to include("context_group: must be a short label")
+    end
+
     it "reads the record's mirror when no manifest.yml is kept, when its sha isn't recorded, and when it changed" do
       none = kept_bundle(recorded, nil).manifest
       expect(none).to have_attributes(origin: :record, problems: {}, block_renderers: [])

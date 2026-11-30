@@ -232,6 +232,16 @@ The web's session bar shows a chip per source (name · age; a dot when the
 agent hasn't read a change, red after a failed refresh). A chip opens the
 summary, the hint's link, the text and detach (or mute here, for a project
 source). The web attaches nothing itself: `chi context add <URL>` does.
+Two or more sources of one bundle that names a label (`context_group:` in
+its manifest; github-pr's is `PRs`) are one chip, `PRs 3 · 2m`, where the
+first of them would be: how many, the newest fetch's age, red when any
+failed its last refresh, a dot when any has a change the agent hasn't read
+(a muted source doesn't count). It opens a list, one row per source (its
+name, summary or why its refresh failed, age); a row opens that source's
+own view with a way back to the list. A lone source keeps its own chip, and
+so does one with no bundle (`--cmd`, `--push`). The group has no action of
+its own: detach each source from its view. PRs attached by an older chi
+group too, with no re-attach (a source records its bundle).
 A paired peer has a chip of its own there, drawn first, and its messages are
 bubbles from the peer ([peers.md](peers.md), [bundles.md](bundles.md#the-claude-peer-bundle)). A context note sits in
 chi web's closed notes row ([cli.md](cli.md#web-markdown-rendering)), or in the closed line it shares with the
