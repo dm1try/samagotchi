@@ -323,7 +323,9 @@ RSpec.describe "Starting a peer in kitty", :bundle do
     it "opens no tab after a pane launch that timed out (it may still open), and leaves no wait" do
       chi_terminal
       ENV["FAKE_KITTY_LAUNCH_SLEEP"] = "5"
-      stub_const("Samagotchi::Panes::LAUNCH_SECONDS", 0.3)
+      # Past the fake kitty's Ruby start (it logs its argv first; a slow CI
+      # runner takes over 0.3 s), well short of its 5 s launch sleep.
+      stub_const("Samagotchi::Panes::LAUNCH_SECONDS", 1.5)
 
       expect(bundle.command("/claude start", user_typed: true)).to eq("/claude start: kitty didn't open the window")
       expect(launches).to eq([split_argv("neighbor")])
