@@ -161,13 +161,19 @@ class Plugin
     # {source, key, title, ptr, url, path, updated_at, chunk_title, snippet,
     # line, score}, best first (bm25 with the title weighted 5, ties by the
     # newer item); only +sources+ (names), items updated at or after
-    # +since+ (epoch seconds), at most +limit+ rows. Read-only.
-    def search(match, sources:, since: nil, limit: 40)
+    # +since+ (epoch seconds), none of +skip+ ([source, key] pairs: the
+    # searching session's own), at most +limit+ rows. Read-only.
+    def search(match, sources:, since: nil, limit: 40, skip: [])
       return [] unless exists?
 
       filters = ["chunks match cast(#{Store.hex(match)} as text)",
                  "i.source in (select value from json_each(cast(#{Store.json(sources)} as text)))"]
       filters << "i.updated_at >= #{Integer(since)}" if since
+      unless skip.empty?
+        pairs = Store.json(skip.map { |source, key| { s: source, k: key } })
+        filters << "(i.source, i.key) not in (select json_extract(value, '$.s'), json_extract(value, '$.k') " \
+                   "from json_each(cast(#{pairs} as text)))"
+      end
       select(<<~SQL, read_only: true)
         select i.source as source, i.key as key, i.title as title, i.ptr as ptr, i.url as url, i.path as path,
                i.updated_at as updated_at, chunks.title as chunk_title, m.line as line,
@@ -176,6 +182,22 @@ class Plugin
         where #{filters.join(" and ")}
         order by score, i.updated_at desc
         limit #{Integer(limit)};
+      SQL
+    end
+
+    # The stored chunks of item +key+ in one of +sources+ (names), in line
+    # order: rows {source, key, title, updated_at, line, chunk_title, body}
+    # (knowledge_search open:). Read-only.
+    def chunks_of(key, sources:)
+      return [] unless exists?
+
+      select(<<~SQL, read_only: true)
+        select i.source as source, i.key as key, i.title as title, i.updated_at as updated_at, m.line as line,
+               chunks.title as chunk_title, chunks.body as body
+        from items i join chunk_map m on m.item = i.id join chunks on chunks.rowid = m.chunk
+        where i.key = cast(#{Store.hex(key)} as text)
+          and i.source in (select value from json_each(cast(#{Store.json(sources)} as text)))
+        order by i.source, m.line, m.chunk;
       SQL
     end
 

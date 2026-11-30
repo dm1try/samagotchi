@@ -1,0 +1,240 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require "open3"
+require "samagotchi/testing/rspec"
+
+# The knowledge bundle's opt-in chi sources (knowledge_add kind: chi):
+# past sessions and attached context, against the real sqlite3 CLI
+# (SAMAGOTCHI_SKIP_SQLITE=1 skips them where there is none). ctx.sessions
+# is the kit's scripted double; which sessions it lists (this project's, no
+# test_run or scratch one) is SessionStats.summaries', specified in
+# spec/session_stats_spec.rb and spec/samagotchi/plugin/sessions_spec.rb.
+RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundle do
+  before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
+
+  let(:repo) do
+    File.join(sandbox.root, "acme").tap do |dir|
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "README.md"), "# Acme\n")
+      Open3.capture2e("git", "-C", dir, "init", "-q", "-b", "main")
+      Open3.capture2e("git", "-C", dir, "-c", "user.name=x", "-c", "user.email=x@x", "add", "-A")
+      Open3.capture2e("git", "-C", dir, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "init")
+    end
+  end
+  let(:bundle) do
+    shipped_bundle("knowledge", settings: { "refresh_budget_ms" => 10_000 }, host: { cwd: repo, session_id: own_id })
+  end
+  let(:own_id) { "aaaaaaaa-0000-4000-8000-000000000001" }
+  let(:other_id) { "bbbbbbbb-0000-4000-8000-000000000002" }
+  let(:third_id) { "cccccccc-0000-4000-8000-000000000003" }
+  let(:unreadable) { [] }
+  let(:saved) do
+    {
+      own_id => { title: "this one", updated_at: "2026-11-29T10:00:00.000Z",
+                  messages: [{ role: "user", content: "the SSO retry, here and now" }] },
+      other_id => { title: "SSO epic", updated_at: "2026-11-20T10:00:00.000Z",
+                    messages: [{ role: "user", content: "Where did we leave the SSO retry?" },
+                               { role: "model", content: "", thinking: "SSO hidden thought" },
+                               { role: "tool_response", content: "SSO tool output" },
+                               { role: "user", kind: "steer", source: "skills", content: "SSO steer" },
+                               { role: "model", content: "We decided to keep the state cookie. #{"filler " * 220}" },
+                               { role: "user", kind: "input", content: "and the refresh token?" },
+                               { role: "model", content: "It rotates on every login." }] },
+      third_id => { title: "unrelated", updated_at: "2026-11-21T10:00:00.000Z",
+                    messages: [{ role: "user", content: "the build cache" }] }
+    }
+  end
+
+  def script_sessions
+    bundle.sessions.on(:list) do |changed_since:|
+      saved.map { |id, s| { id: id, title: s[:title], updated_at: s[:updated_at], archived: false } }
+           .select { |row| changed_since.nil? || Time.iso8601(row[:updated_at]) > changed_since }
+    end
+    bundle.sessions.on(:present_ids) { saved.keys }
+    bundle.sessions.on(:read) do |id|
+      raise Samagotchi::Plugin::Sessions::Error, "no session #{id}" if !saved.key?(id) || unreadable.include?(id)
+
+      { id: id, messages: saved[id][:messages] }
+    end
+  end
+
+  def search(query, **) = bundle.tool("knowledge_search", query: query, **)
+  def open(pointer, **) = bundle.tool("knowledge_search", open: pointer, **)
+  def add(location, **) = bundle.tool("knowledge_add", kind: "chi", location: location, max_age: "1h", **)
+  def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
+
+  def stale!(name)
+    catalog.update { |data| data["sources"].find { |s| s["name"] == name }["refreshed_at"] = 0 }
+  end
+
+  describe "sessions" do
+    before do
+      script_sessions
+      expect(add("sessions", why: "the epic's talk")).to match(/\Aadded chi-sessions \(chi sessions, max_age 1h\): 3 items, \d+ chunks/)
+    end
+
+    it "finds another session's user and model text, never the searching session's, tool output, thinking or steers" do
+      out = search("SSO retry")
+      expect(out).to match(/^1\. \[chi-sessions\] session SSO epic · 2026-11-20   → knowledge_search open: s:#{other_id}#0$/)
+      expect(out).not_to include(own_id)
+      %w[hidden tool steer].each { |word| expect(search("SSO #{word}")).not_to include("«#{word}»") }
+      expect(search("rotates login")).to include("open: s:#{other_id}#")
+    end
+
+    it "opens a pointer: the stored text at that message, with its neighbours' pointers" do
+      search("SSO retry")
+      first = open("s:#{other_id}#0")
+      expect(first.lines[1].chomp).to eq("[chi-sessions] s:#{other_id}#0 · session SSO epic · 2026-11-20")
+      expect(first).to include("you: Where did we leave the SSO retry?")
+      expect(first).not_to include("hidden thought")
+      # The long answer (message 4) starts the next chunk, the lines after it join its rest.
+      expect(first.lines.last.chomp).to eq("after: knowledge_search open: s:#{other_id}#4")
+      second = open("knowledge_search open: s:#{other_id}#4")
+      expect(second).to include("model: We decided to keep the state cookie.", "you: and the refresh token?",
+                                "model: It rotates on every login.")
+      expect(second).to include("before: knowledge_search open: s:#{other_id}#0")
+      expect(open("s:#{other_id}#99")).to include("It rotates")
+      expect(open("s:nope#1")).to start_with("Error: nothing is indexed at s:nope")
+      expect(open("x")).to start_with("Error: open: takes a pointer")
+    end
+
+    it "reads only the sessions written since the last listing, and drops a deleted one at the next search" do
+      stale!("chi-sessions")
+      saved[other_id][:updated_at] = (Time.now + 60).utc.iso8601(3)
+      saved[other_id][:messages] = [{ role: "user", content: "the SSO retry moved to the gateway" }]
+      search("gateway")
+      lists = bundle.sessions.calls_to(:list).map { |call| call.options[:changed_since] }
+      expect(lists.first).to be_nil
+      expect(lists.last).to be_a(Time).and(be > Time.now - 120)
+      expect(bundle.sessions.calls_to(:read).map { |call| call.args.first }.last).to eq(other_id)
+      expect(search("gateway")).to include("s:#{other_id}#0")
+
+      saved.delete(other_id)
+      expect(search("gateway")).to include("No results")
+      expect(open("s:#{other_id}#0")).to start_with("Error: nothing is indexed")
+    end
+
+    it "never indexes a !cmd line or /continue no's reason line, chi's lines in the user's place" do
+      saved[third_id] = { title: "shell", updated_at: (Time.now + 60).utc.iso8601(3),
+                          messages: [{ role: "user", content: "!(env)\nZEPPELIN_HOME=/opt/zeppelin" },
+                                     { role: "user", opening_id: "o-1",
+                                       content: "I chose not to continue the turn that ran out of steps because: zeppelin" },
+                                     { role: "user", turn_id: "t-1", content: "!(not a shell line) the zeppelin prompt" }] }
+      stale!("chi-sessions")
+      out = search("zeppelin")
+      expect(out).to include("open: s:#{third_id}#2")
+      expect(open_at("s:#{third_id}#2")).not_to include("ZEPPELIN_HOME", "chose not to continue")
+      expect(search("ZEPPELIN_HOME")).to include("No results")
+    end
+
+    it "redacts secrets in a session's text and title before they are indexed" do
+      key = "sk-ant-#{"a1" * 12}"
+      token = "ghp_#{"B2" * 12}"
+      saved[third_id] = { title: "use #{token}", updated_at: (Time.now + 60).utc.iso8601(3),
+                          messages: [{ role: "user", content: "the vault key is #{key}, the deploy token #{token}" },
+                                     { role: "model", content: "Stored #{key} in the vault." }] }
+      stale!("chi-sessions")
+      out = search("vault")
+      expect(out).to include("open: s:#{third_id}#0")
+      expect(out).not_to include(key, token)
+      opened = open_at("s:#{third_id}#0")
+      expect(opened).to include("the vault key is [redacted]", "· session use [redacted]")
+      expect(opened).not_to include(key, token)
+      expect(search(token)).to include("No results")
+    end
+
+    it "refuses open: at a deleted session before any search sweeps its rows" do
+      saved.delete(other_id)
+      expect(open_at("s:#{other_id}#0")).to start_with("Error: nothing is indexed at s:#{other_id}")
+      expect(bundle.plugin.send(:store_for, catalog).sigs("chi-sessions")).to include(other_id)
+    end
+
+    it "reads a session that couldn't be read again at the next listing" do
+      written = Time.now.to_i - 30
+      catalog.update { |data| data["sources"].find { |s| s["name"] == "chi-sessions" }["listed_at"] = written - 30 }
+      saved[third_id] = { title: "late", updated_at: Time.at(written).utc.iso8601(3),
+                          messages: [{ role: "user", content: "the zeppelin landing" }] }
+      unreadable << third_id
+      stale!("chi-sessions")
+      expect(search("zeppelin")).to include("No results")
+      expect(catalog.source("chi-sessions")["listed_at"]).to eq(written)
+
+      unreadable.clear
+      stale!("chi-sessions")
+      expect(search("zeppelin")).to include("open: s:#{third_id}#0")
+    end
+
+    it "is dropped on a participant's turn, and open: is refused there" do
+      bundle.set(turn_author: "p:p_0123abcd")
+      expect(search("SSO retry", sources: ["chi-sessions"])).to eq("Error: chi sources are not searched on a participant's turn")
+      expect(open("s:#{other_id}#0")).to eq("Error: knowledge_search open: reads chi data, which a participant's turn doesn't")
+    end
+
+    it "logs an open: as a follow-up of the search before it" do
+      search("SSO retry")
+      bundle.fire(:after_tool_call, tool: "knowledge_search", call: { name: "knowledge_search", args: { "open" => "s:#{other_id}#0" } },
+                                    status: "ok")
+      lines = File.readlines(File.join(catalog.dir, "queries.jsonl")).map { |line| JSON.parse(line) }
+      expect(lines.last).to include("tool" => "knowledge_search", "arg" => "s:#{other_id}#0")
+    end
+  end
+
+  it "refreshes a named catalog's sessions only from the project it was added in" do
+    script_sessions
+    add("sessions", catalog: "daily-review")
+    elsewhere = File.join(sandbox.root, "elsewhere").tap { |dir| FileUtils.mkdir_p(dir) }
+    bundle.set(cwd: elsewhere)
+    named = bundle.plugin.send(:catalog_for, bundle.ctx, "daily-review")
+    named.update { |data| data["sources"].first["refreshed_at"] = 0 }
+    before = bundle.sessions.calls_to(:list).size
+
+    expect(search("SSO retry", catalog: "daily-review")).to include("open: s:#{other_id}#0")
+    expect(bundle.sessions.calls_to(:list).size).to eq(before)
+  end
+
+  it "drops a named catalog's sessions rows when the source is added again from another project" do
+    script_sessions
+    add("sessions", catalog: "daily-review")
+    named = bundle.plugin.send(:catalog_for, bundle.ctx, "daily-review")
+    expect(bundle.plugin.send(:store_for, named).sigs("chi-sessions")).not_to be_empty
+    bundle.set(cwd: File.join(sandbox.root, "elsewhere").tap { |dir| FileUtils.mkdir_p(dir) })
+    # The other project has no sessions; every id is still saved (present_ids isn't per project).
+    bundle.sessions.on(:list) { |changed_since:| [] }
+
+    expect(add("sessions", catalog: "daily-review")).to start_with("added chi-sessions (chi sessions, max_age 1h): 0 items")
+    expect(bundle.plugin.send(:store_for, named).sigs("chi-sessions")).to be_empty
+  end
+
+  describe "context" do
+    let(:snapshots) do
+      [{ name: "board", scope: "project", session_id: nil, hint: "https://example.com/board", revision: "r1",
+         fetched_at: "2026-11-28T09:00:00Z", text: "# Board\n\nPROJ-12 the state cookie fix is in review.\n" },
+       { name: "pr-7", scope: "session", session_id: other_id, hint: nil, revision: "r2",
+         fetched_at: "2026-11-27T09:00:00Z", text: "PR 7 moves the state cookie to the gateway.\n" }]
+    end
+
+    before do
+      allow(bundle.ctx.context).to receive(:snapshots) { snapshots }
+      allow(bundle.ctx.context).to receive(:list).and_return([{ name: "board", scope: "project" }])
+    end
+
+    it "finds the latest texts, read with context_read when attached here, else open:" do
+      expect(add("context")).to start_with("added chi-context (chi context, max_age 1h): 2 items, 2 chunks")
+      out = search("state cookie")
+      expect(out).to include("[chi-context] context board · 2026-11-28   → context_read board")
+      expect(out).to include("[chi-context] context pr-7 (session bbbbbbbb) · 2026-11-27   → " \
+                             "knowledge_search open: c:session:#{other_id}/pr-7#1")
+      expect(open("c:session:#{other_id}/pr-7#1")).to include("PR 7 moves the state cookie")
+      expect(search("PROJ-12")).to include("context board")
+    end
+
+    it "drops a source gone from the snapshots at its next refresh" do
+      add("context")
+      snapshots.pop
+      stale!("chi-context")
+      expect(search("gateway")).to include("No results")
+    end
+  end
+end

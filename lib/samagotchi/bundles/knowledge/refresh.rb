@@ -13,31 +13,39 @@ class Plugin
     # Items per index write (each one transaction under the index lock).
     GROUP = 200
 
-    # @param build [#call] (source Hash) → its adapter
-    def initialize(catalog, store, build:, clock: -> { Time.now.to_i })
+    # @param build [#call] (source Hash, ctx) → its adapter
+    # @param background [#call] (source Hash) → whether a search never
+    #   waits for it (a github fetch): it refreshes on a thread of its own
+    def initialize(catalog, store, build:, background: ->(_source) { false }, clock: -> { Time.now.to_i })
       @catalog = catalog
       @store = store
       @build = build
+      @background = background
       @clock = clock
       @progress = {}
     end
 
     # Refresh the +sources+ (records) that are stale, or every one of
-    # +force+ (names), waiting at most +budget_ms+. +cancel+
-    # (#cancelled?: ctx.cancel_controller) ends one between groups.
+    # +force+ (names), waiting at most +budget_ms+ (never for a background
+    # one, unless forced). +cancel+ (#cancelled?: ctx.cancel_controller)
+    # ends one between groups; +ctx+ goes to the adapters.
     # @return [Hash{String => Symbol}] name => :refreshed, :failed,
     #   :elsewhere (another refresh holds it) or :refreshing (still running)
-    def run(sources, budget_ms:, force: [], cancel: nil)
+    def run(sources, budget_ms:, force: [], cancel: nil, ctx: nil)
       now = @clock.call
       due = sources.select { |source| force.include?(source["name"]) || Catalog.stale?(source, now) }
       return {} if due.empty?
 
       states = {}
-      thread = Thread.new do
-        Thread.current.report_on_exception = false
-        due.each { |source| states[source["name"]] = one(source, cancel) }
+      later, waited = due.partition { |source| !force.include?(source["name"]) && @background.call(source) }
+      start = lambda do |group|
+        Thread.new do
+          Thread.current.report_on_exception = false
+          group.each { |source| states[source["name"]] = one(source, cancel, ctx) }
+        end
       end
-      thread.join(budget_ms / 1000.0)
+      start.call(later) unless later.empty?
+      start.call(waited).join(budget_ms / 1000.0) unless waited.empty?
       due.to_h { |source| [source["name"], states.fetch(source["name"], :refreshing)] }
     end
 
@@ -47,60 +55,72 @@ class Plugin
 
     private
 
-    def one(source, cancel)
+    def one(source, cancel, ctx)
       name = source["name"]
       return :refreshing if @progress.key?(name)
 
       state = :refreshed
       held = @catalog.with_source_lock(name) do
         @progress[name] = 0.0
-        state = refresh(source, cancel)
+        state = refresh(source, cancel, ctx)
       ensure
         @progress.delete(name)
       end
       held ? state : :elsewhere
     end
 
-    def refresh(source, cancel)
+    # An adapter with #gone lists only what changed since its source's
+    # listed_at (the sessions one): #gone says which old keys are gone. An
+    # item that couldn't be read keeps listed_at at or before its
+    # updated_at, so the next listing reads it again.
+    def refresh(source, cancel, ctx)
       name = source["name"]
-      adapter = @build.call(source)
+      listed_at = @clock.call
+      adapter = @build.call(source, ctx)
       @catalog.lock { @store.ensure_schema! }
       items = adapter.items
       old = @store.sigs(name)
       changed = items.reject { |item| old[item.key] == item.sig }
-      gone = old.keys - items.map(&:key)
+      gone = adapter.respond_to?(:gone) ? adapter.gone(old.keys) : old.keys - items.map(&:key)
       changed.each_slice(GROUP).with_index do |group, index|
         return record(name, error: "cancelled") if cancel&.cancelled?
 
-        rows = group.filter_map { |item| row(name, item, adapter) }
+        rows = group.filter_map do |item|
+          row(name, item, adapter).tap { |made| listed_at = [listed_at, item.updated_at.to_i].min if made.nil? && item.updated_at }
+        end
         @catalog.lock { @store.put(rows) }
         @progress[name] = ((index + 1) * GROUP.to_f / changed.size).clamp(0.0, 1.0)
       end
       @catalog.lock { @store.delete(gone.map { |key| [name, key] }) } unless gone.empty?
-      record(name, skipped: adapter.skipped)
+      record(name, skipped: adapter.skipped, listed_at: listed_at)
       :refreshed
     rescue StandardError => e
       record(name, error: "#{e.class.name.split("::").last}: #{e.message}"[0, 300])
       :failed
     end
 
-    # The item as Store#put takes it, nil when its text can't be read.
+    # The item as Store#put takes it, nil when its text can't be read. An
+    # adapter with #chunks makes its own (a session's: one line per message).
     def row(name, item, adapter)
-      text = adapter.text(item)
-      return nil if text.nil?
+      chunks = if adapter.respond_to?(:chunks)
+                 adapter.chunks(item)
+               else
+                 (text = adapter.text(item)) && Chunker.chunks(text, name: File.basename(item.title.to_s))
+               end
+      return nil if chunks.nil?
 
       { source: name, key: item.key, title: item.title, ptr: item.ptr, url: item.url, path: item.path,
-        updated_at: item.updated_at, sig: item.sig, chunks: Chunker.chunks(text, name: File.basename(item.title.to_s)) }
+        updated_at: item.updated_at, sig: item.sig, chunks: chunks }
     end
 
-    def record(name, error: nil, skipped: nil)
+    def record(name, error: nil, skipped: nil, listed_at: nil)
       counts = @store.exists? ? @store.counts.fetch(name, { items: 0, chunks: 0 }) : { items: 0, chunks: 0 }
       @catalog.update do |data|
         source = data["sources"].find { |entry| entry["name"] == name } or next
         if error
           source.merge!("last_error" => error, "last_error_at" => @clock.call)
         else
-          source.merge!("refreshed_at" => @clock.call, "last_error" => nil, "last_error_at" => nil)
+          source.merge!("refreshed_at" => @clock.call, "listed_at" => listed_at, "last_error" => nil, "last_error_at" => nil)
           source["skipped"] = skipped.transform_keys(&:to_s).reject { |_, n| n.zero? } if skipped
         end
         source.merge!("items" => counts[:items], "chunks" => counts[:chunks])
