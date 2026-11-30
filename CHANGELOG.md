@@ -12,6 +12,10 @@ and commands may change between minor versions. How releases are made:
 
 - `ctx.speaker(message)`: who wrote a message (`:owner`, `:participant`, `:chi`, `:sender`, `:plugin`, `:model`, `:tool`) ([docs/plugins.md](docs/plugins.md)).
 - `chi.tool …, participant: :deny`: a bundle tool a participant's turn is refused, by name or through `call_tool`, without asking the owner ([docs/plugins.md](docs/plugins.md)).
+- chi web: two or more attached sources of one bundle are one chip in the session bar, such as `PRs 3 · 2m` for
+  **github-pr**'s pull requests, which lists them; a row opens that source's own view. PRs you attached before group
+  too, with no re-attach ([docs/context.md](docs/context.md)).
+- A bundle's manifest can name that chip's label with `context_group:` ([docs/plugins.md](docs/plugins.md#context-providers-in-the-manifest)).
 
 ### Changed
 
@@ -29,6 +33,8 @@ and commands may change between minor versions. How releases are made:
   else (a terminal's `/continue`, a chain schedule, `chi send --continues`, another tab), as Continue → does; a next
   link that already has a draft keeps it ([docs/sessions.md](docs/sessions.md#session-chains)).
 - **knowledge**: a participant's turns are no longer indexed as yours ("you:") in a past-sessions source; an existing index re-lists its sessions once ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
+- chi web: a peer chip waiting for its session to pair ("waiting 8 min") now counts down in a session with no
+  attached source.
 - `chi schedule cancel` with the id of a schedule that can't be read no longer removes a different schedule whose
   id starts with the same characters ([docs/scheduling.md](docs/scheduling.md)).
 
