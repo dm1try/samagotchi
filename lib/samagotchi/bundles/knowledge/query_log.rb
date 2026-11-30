@@ -3,10 +3,11 @@
 # The knowledge bundle's query log (manifest.yml plugin: parts:):
 # queries.jsonl beside a catalog's index, 0600, one line per search (what
 # was asked, what it found, how long it took) and, raw, the next tool calls
-# of the same turn after it ({after:, tool:, arg:}). Nothing is classified
-# here and nothing leaves the machine: an offline script reads it when the
-# embeddings gate is checked (docs/internals/knowledge.md). At MAX bytes it
-# moves to queries.1.jsonl (one kept).
+# of the same turn after it ({after:, tool:, arg:}, arg the call's target).
+# Nothing is classified here and nothing leaves the machine: an offline
+# script reads it when the embeddings gate is checked
+# (docs/internals/knowledge.md). At MAX bytes it moves to queries.1.jsonl
+# (one kept).
 require "fileutils"
 require "json"
 
@@ -15,7 +16,8 @@ class Plugin
     FILE = "queries.jsonl"
     OLD = "queries.1.jsonl"
     MAX = 5 * 1024 * 1024
-    # A follow-up's arg: the call's first of these fields, cut.
+    # A follow-up's arg: a plugin call's first of these args, cut (a
+    # built-in's is its path, else its main argument: QueryLog.arg).
     ARG_KEYS = %w[path name url open query].freeze
     ARG_CHARS = 200
 
@@ -36,18 +38,18 @@ class Plugin
       nil
     end
 
-    # The call's path / name / url / open / query field (its args, or
-    # only +keys+), nil without one.
+    # A plugin call's (args:) path / name / url / open / query arg, or
+    # only +keys+; a built-in's (Tools::BuiltinCalls.build: no args:) path,
+    # else its content (read's path, execute's command; path first, so a
+    # write logs its file, not its body), never its name. Cut; nil
+    # without one.
     def self.arg(call, keys: ARG_KEYS)
       return nil unless call.is_a?(Hash)
 
       args = call[:args] || call["args"]
-      args = call unless args.is_a?(Hash)
-      keys.each do |key|
-        value = args[key] || args[key.to_sym]
-        return value.to_s[0, ARG_CHARS] if value.is_a?(String) && !value.empty?
-      end
-      nil
+      candidates = args.is_a?(Hash) ? keys.map { |key| args[key] || args[key.to_sym] } : [call[:path], call[:content]]
+      value = candidates.find { |candidate| candidate.is_a?(String) && !candidate.empty? }
+      value&.[](0, ARG_CHARS)
     end
   end
 end

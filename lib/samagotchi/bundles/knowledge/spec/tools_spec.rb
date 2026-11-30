@@ -295,6 +295,19 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(log_lines.size).to eq(5)
     end
 
+    it "logs a built-in follow-up's target (its path, else its main argument), never its name or a written body" do
+      search("login callback")
+      # Built-in calls as chi's Tools::BuiltinCalls.build flattens them (no args:, the main argument in content).
+      command = "rg -n state #{"x" * 300}"
+      [{ name: "read", content: "docs/sso.md", path: nil, scope: nil, start_line: nil, end_line: nil },
+       { name: "execute", content: command, path: nil, scope: nil, description: nil, cwd: nil },
+       { name: "write", content: "the body", path: "notes.md", scope: nil }].each do |call|
+        bundle.fire(:after_tool_call, tool: call[:name], call: call, status: "ok")
+      end
+      expect(log_lines.drop(1).map { |line| line["arg"] })
+        .to eq(["docs/sso.md", command[0, ns::QueryLog::ARG_CHARS], "notes.md"])
+    end
+
     it "moves a full log aside, keeping one" do
       search("login")
       path = File.join(catalog.dir, "queries.jsonl")
