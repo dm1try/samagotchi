@@ -205,7 +205,7 @@ continue, followed send and delete honour it.
   moment"). A stop is "being stopped" and an archive "being archived", said as a delete is: a non-continue holder
   (`other_than_continue?`) names no new link, and `in_flight` reads no continue under it, whatever intent a crashed
   continue left. `exclusive`'s own Busy, the seats' busy refusal (`deliver_turn`), the continue's `transition_busy`
-  (its detail, which `--remote` reads back), `ContextSources.changing`, `Participants.invite`, the delete's refusal
+  (its detail, which `--remote` reads back), `ContextChange.under`, `Participants.invite`, the delete's refusal
   (`DeleteRefused.held`), the delete preview and `SessionChain::Sharing` (below) take their words from it; a delete
   holding the lock makes the seats name no successor (`Hold.under`). The peer say/pair and the context push answer a status, `:busy`, whose words
   are the plain ones. Those are `Busy#retry_message`, `#message` for every taker but a stop: a stop's Busy
@@ -218,7 +218,7 @@ continue, followed send and delete honour it.
   folder only for a session whose file is there: a deleted session's folder is never made again, nothing is held and
   the caller's own gone refusal follows; a lock file it made for a session gone by the block's end is taken back),
   around every arrival's check and write (the seats, below), a peer say's, a peer pair's and a context push's
-  continued check and write (`SessionAccess::Local#moved_on`), a context add or remove (`ContextSources.changing`),
+  continued check and write (`SessionAccess::Local#moved_on`), a context add or remove (`ContextChange.under`),
   and an invite (`Participants.invite`). A caller that can't write the session folder
   (a peer's chi behind the mailbox door) holds an existing lock file read-only, and holds nothing when there is none
   (no transition holds a file that isn't there; one starting after it is not held off).
@@ -229,9 +229,10 @@ continue, followed send and delete honour it.
   saved successor under any kind (`Moved` with the holder's kind; `Successor.of` without the anchor: one
   `Session.list`, only on that refusal), else `Held` with the holder's kind. Both carry the holder's `Busy`
   (`Held#refusal` is it; `Moved#refusal` is `SessionChain::Continued`); callers add their tail and decide whether to
-  name a non-continue `Moved`: the seats (`Hold.under`) name nobody under a delete, a stop or an archive, on
-  purpose, the peer say/pair and the context push name the saved successor. Every site that takes the lock shared
-  across a check and a write uses it, but `Participants.invite` and the context add/remove (`ContextSources.changing`).
+  name a non-continue `Moved`: the seats (`Hold.under`) and a context add or remove (`ContextChange.under`: "; try
+  again in a moment" for a new link in flight, ": change it there" for a saved one) name nobody under a delete, a
+  stop or an archive, on purpose, the peer say/pair and the context push name the saved successor. Every site that
+  takes the lock shared across a check and a write uses it, but `Participants.invite`.
 - `held?(id, state_dir:)` is a kernel probe (`in_flight`, `DeletePreview`, `holder`): it creates nothing and ignores the
   registry, so it answers the same inside this thread's own hold.
 - `forget(id, state_dir:)` takes back the lock file `exclusive` left for a session with no session file (one try
@@ -359,7 +360,7 @@ firing counts it a skip; the web composer, a delegate follow-up, a plugin's send
 | ring | `:none` | `ChildReports` rings once, no retry; `ChildMove` moves rings (`return_rings` gives them back); a continue's undo wakes for them on its own token. |
 | fresh_verdict | `:none` | `VerifyFresh.forward` writes once, no retry; the verdict is for the card in the parent it names, continued or not; it starts no worker. |
 | leave (respawn) | `:none` | After the worker's own release, spanning two processes (outside the lock); a refusal would drop a restart or queued input's start with no retry; a continue stops the worker first and the stop wins. |
-| context add / remove (`Local#context_add`/`#context_remove`, chi web's URL add and detach) | shared | `ContextSources.changing`: a continue copies the session's own sources. Refused `ContextSources::Held` (423 `context_busy`). |
+| context add / remove (`Local#context_add`/`#context_remove`, chi web's URL add and detach) | shared | `ContextChange.under` (`SessionChain::Sharing`): a continue copies the session's own sources. Refused `ContextSources::Held` (423 `context_busy`), naming who continues the session as the seats do, else Busy's words. |
 | context push, peer say, peer pair | shared | `SessionChain::Sharing.under` (`Local#moved_on`): `:continued` naming a continue's new link in flight, else a saved successor whatever the holder; else `:busy`. The say's delivery seat holds again (shared beside shared). |
 | invite (`Participants.invite`) | shared | A continue archives the link and ends its grants; refused `Grants::Invalid` with Busy's words. |
 | revoke, peer unpair | none | Removals: a continue ends every grant at the archive, and an unpair of a continued id ends the live link's pairing too (`Local#peer_unpair`); refusing them would only make the owner retry. |

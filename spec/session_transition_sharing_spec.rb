@@ -155,7 +155,8 @@ RSpec.describe "a shared hold meeting a transition" do
               say: "busy | #{peer_busy}", pair: "busy | #{peer_busy}", push: "busy",
               send: "transition_busy | session %<x>s is being stopped; try again in a moment",
               invite: "session %<x>s is being stopped; try again in a moment" },
-    D: { changing: busy,
+    # 1e: a context change names the saved successor, as the inbox does.
+    D: { changing: "session %<x>s was continued as %<s>s: change it there",
          say: "continued %<s>s | this session was continued as %<s>s: say it there",
          pair: "continued %<s>s | this session was continued as %<s>s: pair with it",
          push: "continued %<s>s",

@@ -13,6 +13,7 @@ require_relative "../note_delivery"
 require_relative "../image_store"
 require_relative "../context_candidates"
 require_relative "../worker_inbound"
+require_relative "../context_change"
 require_relative "../context_sources"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
@@ -368,7 +369,7 @@ module Samagotchi
 
       # Attaches +source+ to the target's own sources.
       # @return [ContextAdded]
-      # A session's own: under its transition lock (ContextSources.changing).
+      # A session's own: under its transition lock (ContextChange.under).
       # @raise [ContextSources::Held] a transition holds the session's lock
       def context_add(target, source)
         location = context_location(target)
@@ -935,11 +936,11 @@ module Samagotchi
       def moved_on(id, sharing) = sharing || continued_as(id)
 
       # The block, for a session target under its transition lock
-      # (ContextSources.changing); a project's as is.
+      # (ContextChange.under); a project's as is.
       def own_change(target, &)
         return yield if target.project?
 
-        ContextSources.changing(target.session_id, state_dir: state_dir!, &)
+        ContextChange.under(target.session_id, state_dir: state_dir!, &)
       end
 
       def state_dir! = @state_dir || Session.default_state_dir

@@ -45,6 +45,7 @@ require_relative "../output_formatter"
 require_relative "../image_store"
 require_relative "../message_time"
 require_relative "../context_candidates"
+require_relative "../context_change"
 require_relative "../context_note"
 require_relative "../context_sources"
 require_relative "../context_providers"
@@ -1487,7 +1488,7 @@ module Samagotchi
         return error_response(422, "no_provider", "no installed bundle resolves #{url[0, 200]}") unless resolved
 
         own = ContextSources.session_location(session.id, state_dir: default_state_dir)
-        source = ContextSources.changing(session.id, state_dir: default_state_dir) do
+        source = ContextChange.under(session.id, state_dir: default_state_dir) do
           own.add(web_source(resolved, body, own.scope))
         end
         json_response(201, { status: "attached", name: resolved.name, movable: source.movable? })
@@ -1546,7 +1547,7 @@ module Samagotchi
         session = @session_class.load(id, state_dir: default_state_dir)
         attached = find_context(session, name) or return error_response(404, "context_missing", "no source #{name[0, 40]}")
         if attached.location.session?
-          ContextSources.changing(id, state_dir: default_state_dir) { attached.location.remove(attached.name) }
+          ContextChange.under(id, state_dir: default_state_dir) { attached.location.remove(attached.name) }
           json_response(200, { status: "detached", name: attached.name })
         else
           ContextSources.session_location(id, state_dir: default_state_dir).mute(attached.name)
