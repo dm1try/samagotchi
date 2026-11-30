@@ -177,6 +177,29 @@ test("continue hands the session's draft to its next link, wherever the page is 
   await expect(prompt).toBeFocused();
   await expect(toast).toContainText(`Continued ${a2.slice(0, 8)} in`);
   await expect(toast.getByRole("button", { name: "Restore draft" })).toHaveCount(0);
+  const a3 = openId(page);
   await open(page, b);
   await expect(prompt).toHaveValue("b stuff");
+
+  // (d) A continue made elsewhere (the terminal, a schedule, another tab: the API), the page on B:
+  // the draft is in the new link when it opens.
+  const continueElsewhere = async (id) => {
+    const res = await page.request.post(new URL("/api/sessions", page.url()).href, { data: { continues: id, idle: true } });
+    expect(res.status()).toBe(201);
+    const next = (await res.json()).id;
+    await expect(page.locator(`#topStrip .card[data-id="${next}"]`)).toHaveCount(1);
+    return next;
+  };
+  const a4 = await continueElsewhere(a3);
+  await expect(prompt).toHaveValue("b stuff");
+  await open(page, a4);
+  await expect(prompt).toHaveValue("more plus");
+
+  // (e) The same while the link is on view: the box keeps the text; leaving it moves the draft.
+  const a5 = await continueElsewhere(a4);
+  await expect(prompt).toHaveValue("more plus");
+  await open(page, b);
+  await expect(prompt).toHaveValue("b stuff");
+  await open(page, a5);
+  await expect(prompt).toHaveValue("more plus");
 });

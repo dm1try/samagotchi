@@ -54,14 +54,17 @@ module Samagotchi
       end
 
       # A peer this session waits for (/<peer> pair, PeerPresence): its row
-      # (made when there is none) with waiting: {until}. A stale wait is
+      # (made when there is none) with waiting: {until}, and app (the peer's
+      # product name, PeerWaiting#app) when the mark names it. A stale wait is
       # absent here, and stays on disk for the session's worker to say it
       # ran out (PeerWaitExpiry).
       def waiting_rows(id, rows)
         PeerPresence.session_marks(id, state_dir: default_state_dir).each do |peer, mark|
           next if mark.stale?
 
-          (rows[peer] ||= peer_row(peer).merge(exchanges: []))[:waiting] = { until: mark.until_at.utc.iso8601 }
+          row = (rows[peer] ||= peer_row(peer).merge(exchanges: []))
+          row[:waiting] = { until: mark.until_at.utc.iso8601 }
+          row[:app] = mark.app if mark.app
         end
       end
 

@@ -147,13 +147,29 @@ RSpec.describe Samagotchi::PeerNote do
     end
   end
 
+  describe ".said (the peer row's summary: peer_row.js summaryWithoutVerdict's port)" do
+    it "gives each shared case's said (spec/fixtures/peer_said_cases.json, run by peer_row.test.js too)" do
+      cases = JSON.parse(File.read(File.expand_path("fixtures/peer_said_cases.json", __dir__)))
+      expect(cases.size).to be > 10
+      cases.each do |c|
+        expect(described_class.said(c["summary"], c["verdict"])).to eq(c["said"]), c["summary"].inspect
+      end
+    end
+
+    it "reads the verdict with the one parser .payload, .agrees? and the answer rows use" do
+      expect(described_class.verdict_of("x VERDICT: CHANGES")).to eq("CHANGES")
+      expect(described_class.verdict_of("a VERDICT OK, then VERDICT MAYBE")).to be_nil
+      expect(described_class.verdict_of(nil)).to be_nil
+    end
+  end
+
   describe ".payload (the note's peer hash)" do
-    it "names the peer, the send, the summary, serial, verdict and agreed, string keys in that order" do
+    it "names the peer, the send, the summary, serial, verdict, said and agreed, string keys in that order" do
       payload = described_class.payload(peer: "codex", label: "Codex", re: "s-ab12cd", summary: "plan: VERDICT OK",
                                         serial: 2, inline: true)
       expect(payload).to eq("peer" => "codex", "label" => "Codex", "re" => "s-ab12cd", "summary" => "plan: VERDICT OK",
-                            "serial" => 2, "verdict" => "OK", "agreed" => true, "inline" => true)
-      expect(payload.keys).to eq(%w[peer label re summary serial verdict agreed inline])
+                            "serial" => 2, "verdict" => "OK", "said" => "plan", "agreed" => true, "inline" => true)
+      expect(payload.keys).to eq(%w[peer label re summary serial verdict said agreed inline])
     end
 
     it "drops a missing re, a verdict not one of VERDICTS, and inline when false" do

@@ -39,3 +39,13 @@ test("its popover: the wait, the minutes left and Cancel (scene 4)", () => {
     '<div class="peer-wait-sub">Start one in this project and it pairs on its own · 8 min left</div></div>' +
     '<button type="button" class="ghost" data-act="cancel">Cancel</button></div>');
 });
+
+test("the app named: the waiting row's own (the wait mark's), else Claude Code for claude (an older worker's wait), else the label", () => {
+  const [named] = peerGroups([row({ name: "codex", label: "Codex", app: "Codex CLI" })]);
+  assert.match(waitingChipModel(named, NOW).title, /^waiting for a Codex CLI session/);
+  assert.match(markupOf(waitingPopoverTemplate(named, NOW)), /Waiting for a Codex CLI session/);
+  const [claude] = peerGroups([row()]);
+  assert.match(waitingChipModel(claude, NOW).title, /^waiting for a Claude Code session/);
+  const [codex] = peerGroups([row({ name: "codex", label: "Codex" })]);
+  assert.match(waitingChipModel(codex, NOW).title, /^waiting for a Codex session/);
+});

@@ -55,7 +55,7 @@ module Samagotchi
       def pair_or_wait(ctx)
         peer = self.class
         unless announces?
-          ctx.peers.wait(peer::PEER)
+          ctx.peers.wait(peer::PEER, app: peer::APP)
           return "waiting for a #{peer::APP} session (#{wait_minutes} min): say \"pair with chi\" in #{peer::NAME} " \
                  "(#{peer::NAME} doesn't list itself here)"
         end
@@ -63,7 +63,7 @@ module Samagotchi
         here = ctx.peers.here(peer::PEER)
         return pair_with(ctx, here.first) if here.size == 1
 
-        ctx.peers.wait(peer::PEER)
+        ctx.peers.wait(peer::PEER, app: peer::APP)
         return "waiting for a #{peer::APP} session: start one in this project (#{wait_minutes} min)" if here.empty?
 
         here_card(ctx, here)

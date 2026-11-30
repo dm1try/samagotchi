@@ -64,7 +64,8 @@ RSpec.describe Samagotchi::Web::App, "peers" do
   describe "GET …/peers" do
     it "gives a peer this session waits for its row with waiting: {until}; a stale wait isn't one, and stays" do
       at = Time.now.utc - 120
-      Samagotchi::PeerPresence.wait!("claude", session: session.id, project: "p", state_dir: state_dir, now: at)
+      Samagotchi::PeerPresence.wait!("claude", session: session.id, project: "p", app: "Claude Code", state_dir: state_dir,
+                                                                                                     now: at)
       Samagotchi::PeerPresence.wait!("codex", session: session.id, project: "p", state_dir: state_dir, now: at - 700)
 
       status, body = call(base)
@@ -72,7 +73,7 @@ RSpec.describe Samagotchi::Web::App, "peers" do
       expect(status).to eq(200)
       expect(body["peers"]).to eq([{ "name" => "claude", "label" => "Claude", "paired_at" => nil, "from" => nil,
                                      "address" => nil, "can_send" => false, "messages" => [], "exchanges" => [],
-                                     "waiting" => { "until" => (at + 600).iso8601 } }])
+                                     "waiting" => { "until" => (at + 600).iso8601 }, "app" => "Claude Code" }])
       expect(Samagotchi::PeerPresence.waiting("codex", session.id, state_dir: state_dir)).not_to be_nil
     end
 

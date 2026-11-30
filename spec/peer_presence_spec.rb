@@ -96,6 +96,28 @@ RSpec.describe "PeerPresence" do
     expect(presence::PeerWaiting.new(session: "x", project: "p", at: "soon").stale?(now)).to be(true)
   end
 
+  it "keeps the peer's app on a wait mark (chi web's waiting chip), none when not given or not a short String" do
+    presence.wait!("claude", session: "chi-0001", project: "proj_1", app: "Claude Code", state_dir: state_dir, now: now)
+    presence.wait!("codex", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
+
+    expect(presence.waiting("claude", "chi-0001", state_dir: state_dir).app).to eq("Claude Code")
+    expect(JSON.parse(File.read(dir("waiting", "chi-0001.json")))).to include("app" => "Claude Code")
+    expect(presence.waiting("codex", "chi-0001", state_dir: state_dir).app).to be_nil
+    expect(JSON.parse(File.read(dir("waiting", "chi-0001.json").sub("/claude/", "/codex/"))).keys)
+      .to eq(%w[session project at])
+    # Any peer can write the folder: a non-String or oversize app is none; an older mark (no app) reads.
+    [42, "", "x" * 61].each do |bad|
+      expect(presence::PeerWaiting.from_h("session" => "chi-0001", "project" => "p", "at" => "t", "app" => bad).app).to be_nil
+    end
+    expect(presence::PeerWaiting.from_h("session" => "chi-0001", "project" => "p", "at" => "t", "app" => "x" * 60).app)
+      .to eq("x" * 60)
+    expect(presence::PeerWaiting.from_h("session" => "chi-0001", "project" => "p", "at" => "t"))
+      .to have_attributes(session: "chi-0001", app: nil)
+    # A start's take-back still matches the mark it wrote (drop_wait compares the whole mark).
+    mark = presence.waiting("claude", "chi-0001", state_dir: state_dir)
+    expect(presence.drop_wait("claude", "chi-0001", mark, state_dir: state_dir)).to be(true)
+  end
+
   it "lists the fresh marks of a project; a stale one is left where it is (only its worker removes it)" do
     presence.wait!("claude", session: "chi-0001", project: "proj_1", state_dir: state_dir, now: now)
     presence.wait!("claude", session: "chi-0002", project: "proj_1", state_dir: state_dir, now: now - 700)

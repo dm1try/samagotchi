@@ -75,9 +75,8 @@ module Samagotchi
     end
 
     def answer_row(entry)
-      verdict = entry["summary"].to_s.scan(PeerNote::VERDICT).last&.first
       { summary: entry["summary"], at: entry["at"], serial: entry["serial"],
-        verdict: (verdict if PeerNote::VERDICTS.include?(verdict)) }.compact
+        verdict: PeerNote.verdict_of(entry["summary"]) }.compact
     end
   end
 end

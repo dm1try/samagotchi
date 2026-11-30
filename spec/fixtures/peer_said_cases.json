@@ -1,0 +1,17 @@
+[
+  { "summary": "Guard is right; the reset path needs a spec. VERDICT CHANGES", "verdict": "CHANGES", "said": "Guard is right; the reset path needs a spec." },
+  { "summary": "validate phase A: VERDICT CHANGES, 2 issues", "verdict": "CHANGES", "said": "validate phase A: 2 issues" },
+  { "summary": "phase A: VERDICT OK", "verdict": "OK", "said": "phase A" },
+  { "summary": "VERDICT: UNSURE — the reset path", "verdict": "UNSURE", "said": "the reset path" },
+  { "summary": "naming (VERDICT OK)", "verdict": "OK", "said": "naming" },
+  { "summary": "naming [VERDICT OK] then more", "verdict": "OK", "said": "naming then more" },
+  { "summary": "was VERDICT CHANGES, now VERDICT OK", "verdict": "OK", "said": "was VERDICT CHANGES, now" },
+  { "summary": "VERDICT OK", "verdict": "OK", "said": "" },
+  { "summary": "x VERDICT: CHANGES", "verdict": "CHANGES", "said": "x" },
+  { "summary": "phase\u00a0A:\u2003VERDICT OK", "verdict": "OK", "said": "phase A" },
+  { "summary": "  two\n\nlines;  VERDICT CHANGES – then\tthis  ", "verdict": "CHANGES", "said": "two lines; then this" },
+  { "summary": "phase A: VERDICT OK", "verdict": "CHANGES", "said": "phase A: VERDICT OK" },
+  { "summary": "phase A: VERDICT MAYBE", "verdict": null, "said": "phase A: VERDICT MAYBE" },
+  { "summary": "reply with VERDICT OK|CHANGES", "verdict": null, "said": "reply with VERDICT OK|CHANGES" },
+  { "summary": "  thoughts  ", "verdict": null, "said": "thoughts" }
+]

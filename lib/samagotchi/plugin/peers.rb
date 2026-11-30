@@ -85,9 +85,12 @@ module Samagotchi
         PeerPresence.here(name.to_s, project: key, state_dir: state_dir)
       end
 
-      # This session starts waiting for +name+ (10 minutes; again: anew).
+      # This session starts waiting for +name+ (10 minutes; again: anew);
+      # +app+: the peer's product name ("Claude Code"), chi web's waiting chip's.
       # @return [PeerPresence::PeerWaiting]
-      def wait(name) = PeerPresence.wait!(name.to_s, session: session_id!, project: project, state_dir: state_dir)
+      def wait(name, app: nil)
+        PeerPresence.wait!(name.to_s, session: session_id!, project: project, app: app, state_dir: state_dir)
+      end
 
       # Ends this session's wait for +name+ when it is still +mark+ (the
       # one #wait returned: a start whose window didn't open), leaving any other

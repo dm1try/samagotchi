@@ -53,7 +53,10 @@ so nothing reads it as a session):
   A dead one is removed by whoever reads the folder. A live one on the same address under another session id is superseded by the announce
   (a `/clear` gives Claude a new session id on the same socket): removed, its pairing files moved, its links'
   `peer_session` renamed (`Local#peer_retag`).
-- `waiting/<chi session>.json`: `PeerWaiting(session, project, at)`, a 10-minute wait (`WAIT_SECONDS`); an `at` in
+- `waiting/<chi session>.json`: `PeerWaiting(session, project, at, app)`, a 10-minute wait (`WAIT_SECONDS`); `app`
+  is the peer's product name as its bundle words it (`peer::APP`, "Claude Code": chi web's waiting chip, which loads
+  no plugins), written only when given, read only as a String of at most `APP_CHARS` (60), else none (an older
+  worker's mark has none); an `at` in
   the future or unparsable is stale, and `marks` (what an announce and `--here` pair against) skips an archived
   session's (stale on read: archiving leaves the file). **A stale wait is removed only by its session's worker** (`PeerWaitExpiry`, from
   `Worker::MailPart#expire_peer_waits` in `idle_pass`: removed, and once per wait `:peer_wait_ended`, the bundle's
@@ -199,7 +202,8 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
 - **Which folders:** every `<peer>/in`, whatever its `link.json` (the link gates the say only).
 - **Order:** by `at`, then peer name, then serial. One note each: id `peer-<name>-<box>-<serial>` (the box keeps
   a fork's seed notes from hiding its own third message), source `peer <Label>`, the `peer` hash (`PeerNote.payload`
-  plus `box`), its text by `PeerNote.body` (a wake note up to the tool output cap, a plain one up to
+  plus `box`; its `verdict` is `PeerNote.verdict_of`, the one parser `…/peers` answer rows use too, and with a verdict
+  `said`, the summary without it, `PeerNote.said`, for the web's peer row), its text by `PeerNote.body` (a wake note up to the tool output cap, a plain one up to
   `PeerNote::HELD_CHARS`; over it, `PeerNote.message_text` points at `<peer>_read(serial: N)`).
 - **Wake:** the batch wakes when a message in it asked, `peer.turns` is above 0 (else `held: off`), the caller
   gave no `hold:`, the cache isn't cold (else `held: cold`, below) and `WorkerWakes#wake_hold(peer: !agreed)` is nil. The turn starts at the batch's last note;
@@ -300,8 +304,8 @@ starts empty).
 `Web::PeerRoutes` (all `:owner`, a participant gets 403):
 
 - `GET …/peers` → `{peers: [{name, label, paired_at, from, address, can_send, messages, exchanges, waiting}]}`: one
-  row per mailbox folder (`PeerRoster`), and one per peer this session waits for, with `waiting: {until}` (a fresh
-  wait only: `#waiting_rows`; the page's waiting chip, `peer_wait.js`), its newest 20 messages with their receipts and `words`
+  row per mailbox folder (`PeerRoster`), and one per peer this session waits for, with `waiting: {until}` and, when its mark
+  names one, `app` (a fresh wait only: `#waiting_rows`; the page's waiting chip, `peer_wait.js`), its newest 20 messages with their receipts and `words`
   (`PeerRoster.state_words`), and `exchanges` (`PeerExchanges.joined` over chi's sends and the messages as answer
   lines). No text.
 - `GET …/peers/NAME/messages/SERIAL` (the text and its receipt); `DELETE …/peers/NAME` (Unpair, and the waiting

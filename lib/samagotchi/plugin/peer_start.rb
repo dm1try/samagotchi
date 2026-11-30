@@ -122,7 +122,7 @@ module Samagotchi
       def open_started(ctx)
         peer = self.class
         open = ctx.peers.waiting(peer::PEER)
-        written = ctx.peers.wait(peer::PEER) unless open && !open.stale?
+        written = ctx.peers.wait(peer::PEER, app: peer::APP) unless open && !open.stale?
         title = started_title(ctx)
         where, unknown = open_in(ctx)
         placed = nil
