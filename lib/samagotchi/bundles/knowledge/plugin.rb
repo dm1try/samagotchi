@@ -4,7 +4,8 @@
 # SQLite FTS5 index per catalog of sources (docs/internals/knowledge.md).
 # Its parts (manifest.yml plugin: parts:, loaded first, in this order):
 # store.rb (Store: the index through the sqlite3 CLI), query.rb (Query:
-# the FTS5 MATCH string) and chunker.rb (Chunker).
+# the FTS5 MATCH string), chunker.rb (Chunker) and adapters.rb
+# (FolderAdapter, MemoriesAdapter: a source's items and their text).
 #
 # The sqlite3 CLI is the setting's, else /usr/bin/sqlite3, else the first
 # on PATH. A probe at load runs the real statement shapes under -safe (an

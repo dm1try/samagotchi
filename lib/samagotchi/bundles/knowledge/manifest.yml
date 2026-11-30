@@ -6,12 +6,13 @@ description: "knowledge_search: search a project's docs, memories and the folder
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:618cd3cbcade3e60089ef335aa76a87f5cdc628271000e9b672a8d9b6eaaec6b
+  sha256: sha256:a7dcd30014de71f21de084bca24d2a42eb3a2db31298cf10f514e1d4f4cb0bfa
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:974d6ae2ecdbcd336d13ef780fa42e683d9fc2f17f75891bf7887bc3d0e6abff
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:154565d21d8ea566eeb148bd122cac7987e8111d289b8cc08b25afa66b353601
+    adapters.rb: sha256:2a1fcab70adde548c1d4cd5823747cf64a4a34f1c2c73cded9093e858f01eda7
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.194.0"
 requires_chi_next: true
