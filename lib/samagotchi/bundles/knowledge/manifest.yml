@@ -17,7 +17,7 @@ plugin:
     github.rb: sha256:ced3a64d7b03a8b2e724b9d3d8bb8626ffaf66bcdaafd2f2ff41b5888b076a9c
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
     refresh.rb: sha256:085545276488772f830757f9f1fe2da9807fb0fdc3a6f1c8851737412ffd3938
-    query_log.rb: sha256:18cd61a7cf22ed8c445ae0cc50a04beb048c6eebb459507596dcb6a369faab44
+    query_log.rb: sha256:f85602bb073223532ba976189f5bab2ae2a19b98a65c66812d56247dd27e8cfe
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.194.0"
 requires_chi_next: true

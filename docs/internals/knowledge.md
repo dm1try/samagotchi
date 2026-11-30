@@ -195,8 +195,10 @@ is a 403 already, so `/knowledge` is the owner's.
 `queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model, catalog, query, words,
 sources, since, hits, top (pointers), stale (names), ms, author (owner|participant)`. An `after_tool_call` hook
 appends the **next 3 tool calls of the same turn** after a search, raw: `{after: <the search's at>, tool, arg}`
-(`arg`: the call's `path` / `name` / `url` / `open` / `query`, at most 200 chars; a `knowledge_search open:` is a
-follow-up, a new search is not); a `before_turn` ends the count. At 5 MB the
+(`arg`, at most 200 chars: a plugin tool's `path` / `name` / `url` / `open` / `query` argument; a built-in's
+target, the flattened call's (`Tools::BuiltinCalls.build`) `path`, else its main argument in `content` (`read`'s
+path, `execute`'s command; a `write` logs its file, never its body), never the tool's name; a `knowledge_search
+open:` is a follow-up, a new search is not); a `before_turn` ends the count. At 5 MB the
 file moves to `queries.1.jsonl` (one kept). Nothing is classified in the bundle: an offline script reads it when the
 Build 3 gate (embeddings) is checked: after ≥ 4 weeks and ≥ 100 owner searches, embeddings are planned only if ≥ 10 %
 of searches are re-searched where the second query hit what the first missed, and a hand check finds most of those
