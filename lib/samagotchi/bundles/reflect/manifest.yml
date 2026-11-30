@@ -1,12 +1,16 @@
 ---
 name: reflect
-version: 0.1.0
+version: 0.2.0
 scope: system
-description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model"
+description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them"
 trust_level: reviewed
 # runtime.sessions, turn_excerpts, launch_dir and settings are new in the next chi: release:bump raises requires_chi.
 requires_chi: ">= 0.194.0"
 requires_chi_next: true
+files:
+  skill_reflect.md:
+    sha256: sha256:5168dee1341d677f9a1c02df1561f5add71e489e00c036d066b5bd78c24065c6
+    description: "Nightly reflect: read this project's reflect page, pick at most 3 problems, verify each, suggest the exact change; never apply"
 scripts:
   reflect.rb: sha256:9de6973c9f6671ef71a0b6f489d054b46eeeb61c5a36fc4003897f95aeab5486
 pages: [reflect.rb]

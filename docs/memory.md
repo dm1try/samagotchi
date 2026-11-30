@@ -446,7 +446,9 @@ chi ships one skill itself: `skill_pages` in the system bundle
 page ([docs/pages.md](pages.md#asking-chi-for-a-page)). Its index line is in
 every prompt; its text is read only when a page is asked for. It tells chi not
 to edit it (a shipped file: a local edit would have to be merged at the next
-upgrade) but to say what differed.
+upgrade) but to say what differed. The opt-in reflect bundle ships a second,
+`skill_reflect`: a nightly reflect session's steps, which suggest changes and
+never apply them ([docs/bundles.md](bundles.md#a-nightly-reflect-session)).
 
 ## Toolkit memories
 
