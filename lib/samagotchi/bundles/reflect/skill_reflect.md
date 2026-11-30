@@ -11,20 +11,26 @@ anything on your own: the owner decides.
    - Exit 1 with "already running": run `sleep 30; chi page run reflect --format lines` once. Any other non-zero
      exit (an `error:` line, then the script's stderr): answer with that error line and the ledger (step 5), and
      stop.
-   - The output is longer than a tool result: `execute` shows its head and tail, and the gap line names the saved
-     file and its line count. `read` that file with `start_line`/`end_line`, about 30 lines at a time, until its
-     last line: a Failing call row is long. A read that ends `[cut: … read it in parts]` stopped early: read on
-     from its last whole line. Read every part, until a read reaches the file's last line with no `[cut: …]`,
-     before you judge anything, every night: the carry note is no stand-in for the page. Never run the page again
-     to see the rest.
+   - The output is longer than a tool result: `execute` shows its head and tail, and its gap line reads
+     `[cut: lines A-B of the saved file not shown …; the whole output is saved in PATH (… bytes, N lines) …]`. The
+     tail it showed does not count as read. `read` PATH with `start_line`/`end_line`, 30 lines a read (a Failing
+     call row is long): the first read's `start_line` is A, and each next read's `start_line` is the previous
+     read's `end_line` + 1. A read that ends `[cut: … read it in parts]` stopped early: read the same `start_line`
+     again with half as many lines. Stop only when a read reaches line N (its `end_line` is N, or it ends
+     `[read: end_line … exceeds N lines; returning lines …-N]`), with no `[cut: …]`. Read every part before you
+     judge anything, every night: the carry note is no stand-in for the page. Never run the page again to see the
+     rest.
    - Its first line is `page reflect: "Reflect: <project>"`. Check that `<project>` is this folder's name, or
      `this project` (the names are masked). If not, say which project it read, and stop.
    - How to read it: `== block N: TYPE` starts a block; a table is its label line, then one row a line with ` | `
      between cells, the first column naming the row. In a cell `\|` is a `|` and `\\` is a `\`. A line starting
-     `\== block ` is text, not a block. The header block says the window; "—" is no value.
+     `\== block ` is text, not a block. The header block says the window; "—" is no value. A `total:` line is
+     a table's totals row, and `(N rows dropped)` says the table left N rows out. With `reflect.mask_names` on,
+     the page has no Failing call rows: step 4 then works from the counts only.
 2. **Read the carry note** at the top of this session ("This session continues …"), if there is one. It ends with
    the last answer's ledger (step 5): what you suggested before and what the owner answered.
-   - Never suggest again what the owner rejected, unless its count has at least doubled since.
+   - Never suggest again what the owner rejected, unless its count has at least doubled since the count its
+     ledger line names.
    - One the owner applied but whose problem still happens (step 4's checks) may be suggested again, as one of
      the 3. One still open is not posted again: it stays in the ledger.
 3. **Pick at most 3 problems**, the strongest first, from the page's rows:
@@ -38,7 +44,8 @@ anything on your own: the owner decides.
 4. For each, **read its Failing call rows** (by tool, by session). Then **verify it before posting**, with these
    calls only: `read PATH`, `memory_read NAME`, and in `execute`: `rg -n PATTERN PATH`, `ls -l PATH`,
    `git log -1 --format=%cI -- PATH`, `chi self` (its `config` row is the config file, `memories` and
-   `project memories` the memory folders). Never `cd` into chi's config folder, and run nothing else there.
+   `project memories` the memory folders). Run each check as its own command, in the forms above only: no `cd`,
+   `cat`, `&&` or `|`.
    - **The target exists**: the memory or skill (`memory_read NAME`), the file (`read` or `rg`), or the config
      key (`rg -n KEY` on the config file `chi self` names).
    - **The claim matches**: the target's text says, or lacks, what your suggestion says it does. Quote the line.
@@ -69,15 +76,17 @@ anything on your own: the owner decides.
 
    **The ledger** ends every answer, this one and each reply to the owner, so the next night's carry note keeps
    it: `Ledger (open / applied / rejected):`, then one line per item, `- open: <title> (<date>)`,
-   `- applied: <title> (<date>)` or `- rejected: <title> (<date>): <the owner's why>`. Carry the previous ledger's
-   lines forward, add tonight's, and keep at most 10 lines (drop the oldest applied ones first, then the oldest
-   rejected). With none at all, write `Ledger (open / applied / rejected): none`.
+   `- applied: <title> (<date>)` or `- rejected: <title> (<date>, <count> then): <the owner's why>`. Carry the
+   previous ledger's lines forward, add tonight's, and keep at most 10 lines (drop the oldest applied ones first,
+   then the oldest rejected). When the open ones alone pass 10, keep the 10 newest open and, after
+   them, one line `- dropped: N older open`. With none at all, write `Ledger (open / applied / rejected): none`.
 6. **Never apply on your own.** No `memory_write`, `write`, `edit`, schedule, `chi send` or other change in the
    reflect turn: it only reads.
 7. **On the owner's reply** in this session:
    - "apply N": make that one change as asked, under the normal guardrails (the owner's request, not an
      auto-apply). When its tool isn't declared here (the recipe leaves out `edit`, `write` and `memory_write`),
-     never work around it with `execute`: say so, and that `/toolkit` or another session can apply it;
+     never work around it with `execute`: say so, and that another session in this project (`chi` in its
+     folder) can apply it;
    - "reject N (why)": acknowledge in one line;
    - then end with the ledger, updated (N applied, or rejected with the owner's why).
 

@@ -4,9 +4,8 @@ require "samagotchi/testing/rspec"
 require "samagotchi/memory_bundle/installer"
 
 # The reflect bundle's skill as installed: a system memory with its index
-# description. What it makes a model do is checked by Build 3's live runs
-# (~/.claude/plans/reflect-a1-runs/), not here; this pins the lines a
-# change must not lose.
+# description. What it makes a model do is checked by live runs, not
+# here; this pins the lines a change must not lose.
 RSpec.describe "The reflect bundle's skill", :bundle do
   let(:shipped) { File.expand_path("..", __dir__) }
   let(:skill) { File.read(File.join(sandbox.memory_dir, "skill_reflect.md")) }
@@ -23,7 +22,8 @@ RSpec.describe "The reflect bundle's skill", :bundle do
 
   it "reads the page as lines, in the form `chi page run --format lines` prints, and only from the saved output" do
     expect(skill).to include("`chi page run reflect --format lines`", "`sleep 30; chi page run reflect --format lines`",
-                             "Never run the page again\n     to see the rest", "`[cut: … read it in parts]` stopped early",
+                             "Never run the page again to see the\n     rest", "`[cut: … read it in parts]` stopped early",
+                             "read the same `start_line`\n     again with half as many lines", "does not count as read",
                              "with no\n   pipe, `head`, `tail` or redirect", "the carry note is no stand-in for the page", "`page reflect: \"Reflect: <project>\"`",
                              "`this project`", "In a cell `\\|` is a `|` and `\\\\` is a `\\`",
                              "A line starting\n     `\\== block ` is text")
@@ -34,6 +34,6 @@ RSpec.describe "The reflect bundle's skill", :bundle do
     expect(skill).to include("`read PATH`, `memory_read NAME`", "`rg -n PATTERN PATH`, `ls -l PATH`",
                              "`git log -1 --format=%cI -- PATH`, `chi self`", "Never name a file, memory, key or path you have not read",
                              "Never pad to 3", "3 × 100 / Error %", "Nothing worth changing today", "at most 3 short `Dropped:` lines", "then the ledger", "`Ledger (open / applied / rejected):`",
-                             "keep at most 10 lines", "**Never apply on your own.**")
+                             "keep at most 10 lines", "(<date>, <count> then)", "no `cd`,\n   `cat`, `&&` or `|`", "**Never apply on your own.**")
   end
 end
