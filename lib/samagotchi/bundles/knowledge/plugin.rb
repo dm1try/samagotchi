@@ -10,8 +10,9 @@
 # knowledge_add, knowledge_list and knowledge_remove only by a kit that adds
 # them (declare: :kit: the coordinator kit). /knowledge [catalog] lists a
 # catalog for the user (owner-only: a participant's / line is refused). A
-# participant's turn may only search, and never a
-# chi source (memories, sessions, context) nor a named catalog.
+# participant's turn may only search (the catalog tools are participant:
+# :deny: the pair boundary refuses them), and never a chi source
+# (memories, sessions, context) nor a named catalog.
 #
 # A source refreshes only when a search (or its own add) finds it older
 # than its max_age, within refresh_budget_ms (1500); the rest finishes in
@@ -127,7 +128,7 @@ class Plugin
                                          } do |args, ctx|
       args["open"].to_s.strip.empty? ? search(args, ctx) : open_pointer(args, ctx)
     end
-    chi.tool ADD, ADD_DESCRIPTION, declare: :kit, label: "adding a knowledge source",
+    chi.tool ADD, ADD_DESCRIPTION, declare: :kit, participant: :deny, label: "adding a knowledge source",
                                    preview: ->(args) { "#{args["kind"]} #{args["location"]}" },
                                    targets: ->(args) { add_targets(args) },
                                    params: {
@@ -145,17 +146,17 @@ class Plugin
                                      exclude: { type: "array", items: { type: "string" }, description: "Globs to leave out" },
                                      catalog: CATALOG_PARAM
                                    } do |args, ctx|
-      owner_only(ctx, ADD) { add(args, ctx) }
+      add(args, ctx)
     end
-    chi.tool LIST, LIST_DESCRIPTION, declare: :kit, label: "listing knowledge sources",
+    chi.tool LIST, LIST_DESCRIPTION, declare: :kit, participant: :deny, label: "listing knowledge sources",
                                      params: { kind: { type: "string", description: "Only sources of this kind (folder, github, chi)" },
                                                catalog: CATALOG_PARAM } do |args, ctx|
-      owner_only(ctx, LIST) { list(ctx, catalog: args["catalog"], kind: args["kind"]) }
+      list(ctx, catalog: args["catalog"], kind: args["kind"])
     end
-    chi.tool REMOVE, REMOVE_DESCRIPTION, declare: :kit, label: "removing a knowledge source",
+    chi.tool REMOVE, REMOVE_DESCRIPTION, declare: :kit, participant: :deny, label: "removing a knowledge source",
                                          params: { name: { type: "string", required: true, description: "The source's name" },
                                                    catalog: CATALOG_PARAM } do |args, ctx|
-      owner_only(ctx, REMOVE) { remove(args, ctx) }
+      remove(args, ctx)
     end
     chi.on(:before_turn) { |_event, ctx| @mutex.synchronize { @follow_ups.delete(ctx.session_id) } }
     chi.on(:after_tool_call) { |event, ctx| follow_up(event, ctx) }
@@ -605,12 +606,6 @@ class Plugin
   end
 
   # ── catalogs, defaults, refresh ──────────────────────────────────────
-
-  def owner_only(ctx, tool)
-    return "Error: #{tool} is the owner's (a participant's turn can search only)" unless ctx.turn_author.nil?
-
-    yield
-  end
 
   def catalog_for(ctx, name) = Catalog.locate(data_dir(ctx), project: ctx.project, name: name)
 
