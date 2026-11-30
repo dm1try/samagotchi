@@ -29,6 +29,13 @@ RSpec.describe Samagotchi::Tools::Registry do
     expect { registry.register("echo", schema: schema, handler: ->(*) {}) }.to raise_error(ArgumentError)
   end
 
+  it "keeps a plugin tool's participant: on its entry (nil for one registered without it)" do
+    registry = extended_registry
+    registry.register("keep", schema: schema.merge(name: "keep"), handler: ->(*) {}, source: "notes", participant: :deny)
+    expect(registry["keep"].participant).to eq(:deny)
+    expect(registry["echo"].participant).to be_nil
+  end
+
   it "snapshots its entry set, toolkit and index frozen, as they are when taken" do
     registry = extended_registry
     lean = Samagotchi::Toolkit::Resolved.new(name: "lean", core: %w[read])

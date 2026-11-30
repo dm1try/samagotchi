@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - `ctx.speaker(message)`: who wrote a message (`:owner`, `:participant`, `:chi`, `:sender`, `:plugin`, `:model`, `:tool`) ([docs/plugins.md](docs/plugins.md)).
+- `chi.tool …, participant: :deny`: a bundle tool a participant's turn is refused, by name or through `call_tool`, without asking the owner ([docs/plugins.md](docs/plugins.md)).
 
 ### Changed
 

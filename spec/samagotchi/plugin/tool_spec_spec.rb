@@ -51,4 +51,31 @@ RSpec.describe Samagotchi::Plugin::ToolSpec do
                                 parameters: { type: "object", properties: { q: { type: "string", description: "" } },
                                               required: ["q"] } })
   end
+
+  describe "participant:" do
+    it "is :allow unless declared :deny, and goes to the registry's entry" do
+      expect(described_class.build("t", "t") { "ok" }.participant).to eq(:allow)
+      denied = described_class.build("t", "t", participant: :deny) { "ok" }
+      expect(denied.participant).to eq(:deny)
+      expect(denied.entry_fields(nil)[:participant]).to eq(:deny)
+    end
+
+    it "refuses any other value, a String too, at load" do
+      ["deny", :owner, nil].each do |value|
+        expect { described_class.build("t", "t", participant: value) { "ok" } }
+          .to raise_error(ArgumentError, "tool t: participant must be :allow or :deny (got #{value.inspect})")
+      end
+    end
+
+    # It never reaches the prompt: no rebuild, but the next call reads it.
+    it "is swapped in place by .apply, not a change" do
+      registry = Samagotchi::Tools::Registry.new
+      described_class.apply(registry, "notes", [described_class.build("t", "t") { "ok" }], nil)
+      entry = registry["t"]
+      result = described_class.apply(registry, "notes", [described_class.build("t", "t", participant: :deny) { "ok" }], nil)
+      expect(result).to eq({ changed: false, skipped: [] })
+      expect(registry["t"]).to equal(entry)
+      expect(entry.participant).to eq(:deny)
+    end
+  end
 end

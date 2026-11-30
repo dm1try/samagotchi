@@ -303,6 +303,7 @@ run by `call_tool` as the tool itself ([the chi group](#chitool_sourcecall-acts_
 - `refs`: `->(args) { [{ kind:, target:, label:, actions: [] }, …] }`, what the call's row traces to in the web
   (display only, the model never sees them). See [Refs on a tool's row](#refs-on-a-tools-row).
 - `declare`: `:always` or `:kit`, which toolkits declare it (below); omitted, a kit's list decides, as for a built-in.
+- `participant`: `:deny` keeps it for the owner: a participant's turn is refused it (below); default `:allow`.
 
 The block returns the result text. If it starts with `Error:`, it counts as
 a failure. If it raises, the model gets `Error: <message>`. To return images
@@ -328,6 +329,20 @@ too, see [Returning images](#returning-images).
   `:always` tool covered on every kit but one removing it, and a `:kit` one only by a kit's adds.
 - `declare:` needs a chi newer than 0.194.0: an older chi refuses the keyword, a load error, so a bundle passing it
   sets `requires_chi` past that (`chi bundle check` warns on a lower one).
+
+#### `participant:`: the owner's only
+
+`participant: :deny` keeps a tool for the session's owner: a [participant's](cli.md#participants) pair turn that
+calls it, by its name or through `call_tool` (`chi/<name>`), is refused by the pair boundary
+(`PairBoundary::BUNDLE_OWNER`, [guardrails](guardrails.md#a-participants-pair-boundary)) before any path or command
+check and before any ask: the owner is never asked about a call that is refused anyway, and the handler never runs.
+The default, `:allow`, leaves the call to the boundary's checks as before (one whose `targets:` name no command or
+path asks the owner). It is per tool, not per argument: a rule on a call's arguments (a participant may search, but
+not a named catalog, say) stays in the handler, with `ctx.turn_author`. Anything else (`"deny"` too) is a load error
+(`tool x: participant must be :allow or :deny`). A changed `participant:` in `chi.replace_tools` takes effect from
+the next call without building the prompts again (it never reaches them). A handler that runs another bundle tool
+itself, not through a tool call, goes around the boundary: that is the bundle's to check. It needs a chi newer than
+0.195.0: an older chi refuses the keyword, a load error, so a bundle passing it sets `requires_chi` past that.
 
 #### `args`
 
@@ -1961,7 +1976,8 @@ bundle.command("/tone x", confirm: true)                 # sent from a web tab o
 bundle.set(history: true, context_tokens: 900)           # a model reply to restart (ctx.cache_confirm), its size
 bundle.set(model_names: %w[tiny box:gemma gemma])       # ctx.model_names (default: model_name and its id)
 bundle.prompt_text                                       # the prompt sections' text, as a build runs them
-bundle.tool("my_tool", path: "a.txt")                    # → the text the model reads
+bundle.tool("my_tool", path: "a.txt")                    # → the text the model reads (no guardrails: the handler as given)
+bundle.tools["my_tool"].participant                      # its participant: (:allow, :deny): what the pair boundary reads
 verdict = bundle.tool_call({ name: "execute", content: "rm -rf /" })
 verdict.deny?                                            # a real Guardrails::Verdict (votes: verdict.votes)
 bundle.notices.map(&:text)                               # also cards, steers, stops, generation_stops, questions

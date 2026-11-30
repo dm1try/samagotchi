@@ -572,8 +572,10 @@ message:
   the owner's other sessions, reminders and schedules and the session's
   attached context: `list_sessions`, `list_reminders`, `list_schedules`,
   `context_read`. Every built-in tool has its place in
-  `PairBoundary::TOOL_CLASSES` (a spec fails on one that hasn't); a plugin's
-  or an MCP server's tool goes on to the path and command checks;
+  `PairBoundary::TOOL_CLASSES` (a spec fails on one that hasn't);
+- a plugin tool its bundle declared `participant: :deny` (`PairBoundary::BUNDLE_OWNER`,
+  [plugins](plugins.md#participant-the-owners-only)), by its name or through `call_tool`, before any
+  check or ask; any other plugin's or an MCP server's tool goes on to the path and command checks;
 - `ask_user_question`, with the advice to ask in the reply: nobody on the
   participant's side answers a card.
 
@@ -615,8 +617,8 @@ share`, `/bin/SH -c`, `NOHUP`: a disk that folds case, macOS's default, runs
 them as git, chi, sh, nohup; `ShellLex.program_name`), and so is chi or git
 config in a script's text.
 
-It asks the owner, fresh and once, before a plugin or MCP tool's call whose
-`targets:` name no command or path (`PairBoundary::UNTARGETED`: a browser
+It asks the owner, fresh and once, before a call of a plugin tool not declared
+`participant: :deny`, or of an MCP tool, whose `targets:` name no command or path (`PairBoundary::UNTARGETED`: a browser
 MCP's navigate, say), since nothing here can tell what it reaches.
 
 And it **asks the owner** before a `write` or `edit` that may land outside the
