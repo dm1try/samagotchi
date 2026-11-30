@@ -110,7 +110,7 @@ test("a block fix's word goes to block_fix.js, and nowhere when the page has non
 test("every stream event type has its handler", () => {
   const { handlers } = fakePage();
   assert.deepEqual(Object.keys(handlers).sort(), [
-    "answer_display", "block_fix", "card", "command_queued", "command_ran", "context_added", "context_status", "continue_offered",
+    "answer_display", "block_fix", "card", "chips_updated", "command_queued", "command_ran", "context_added", "context_status", "continue_offered",
     "continue_resolved", "empty_answer_retry", "generation_chunk", "generation_completed", "generation_retrying",
     "generation_started", "guardrail_warning", "hook_notice", "input_merged", "llm_context_edited", "merged_input", "objectives_updated",
     "participants_changed", "pending_input_merged", "plugin_init_finished", "plugin_init_started", "plugin_init_wait", "prompt_restored",
@@ -677,6 +677,12 @@ test("recap_ready passes the recap's created_at (its label's time)", () => {
   const { page, handlers } = fakePage();
   handlers.recap_ready({ recap: "r", created_at: "2026-10-24T12:32:00Z" });
   assert.deepEqual(page.calls.find((c) => c[0] === "showRecap"), ["showRecap", "r", 0, "2026-10-24T12:32:00Z"]);
+});
+
+test("chips_updated reads the context chips again, once per event", () => {
+  const { handlers, page } = fakePage();
+  handlers.chips_updated({ type: "chips_updated", session_id: "s1", at: "2026-11-30T12:00:00Z" });
+  assert.deepEqual(page.calls.filter((c) => c[0] === "contextChips.refresh"), [["contextChips.refresh"]]);
 });
 
 test("a peer's note, send and command read the peers again; an ordinary note or tool row doesn't", async () => {
