@@ -7,6 +7,10 @@ require_relative "../hook_question"
 require_relative "judgments"
 
 module Samagotchi
+  # ctx.chips' store, loaded with the first Recorder: the kit's load stays under its file budget
+  # (spec/samagotchi/testing/sandbox_spec.rb).
+  autoload :SessionChips, File.expand_path("../session_chips", __dir__)
+
   module Testing
     # A line to the user (ctx.notify, event[:notify]); +hook+ is the
     # plugin's label ("plugin.rb (bundle x)").
@@ -68,6 +72,7 @@ module Samagotchi
         @values = DEFAULTS.merge(values)
         @secrets = Plugin::Secrets::MemoryStore.new
         @secrets.replace(@values[:secrets] || {})
+        @chips = SessionChips::Memory.new
         @notices = []
         @sign_ins = []
         @cards = []
@@ -95,6 +100,11 @@ module Samagotchi
       # ctx.secrets' store: in memory, the one for the bundle under test.
       # @return [Plugin::Secrets::MemoryStore]
       attr_reader :secrets
+
+      # ctx.chips' store: in memory, the session's (#all by bundle; #writes
+      # counts the changes written). Nothing on disk.
+      # @return [SessionChips::Memory]
+      attr_reader :chips
 
       def [](key) = @mutex.synchronize { @values.fetch(key) }
 

@@ -18,7 +18,10 @@ RSpec.describe Samagotchi::SessionStores do
       source = File.read(path)
       constants = source.scan(/^\s*((?:[A-Z][A-Z0-9_]*_)?FILE)\s*=\s*"([^"]+)"/)
       constants.filter_map do |name, file|
-        joined_to_session = source.match?(/File\.join\(\s*(?:session_dir|dir|Session\.session_dir)\b[^,\n]*,\s*#{Regexp.escape(name)}\b/)
+        # session_dir, dir, Session.session_dir(...) or SessionPaths.session_dir(...), its arguments included.
+        joined_to_session = source.match?(
+          /File\.join\(\s*(?:session_dir|dir|(?:Session|SessionPaths)\.session_dir)\b(?:\([^()\n]*\))?[^,\n]*,\s*#{Regexp.escape(name)}\b/
+        )
         stored_as_jsonl = source.match?(/JsonlStore\.new\(\s*#{Regexp.escape(name)}\s*\)/)
         file if joined_to_session || stored_as_jsonl
       end

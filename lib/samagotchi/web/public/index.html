@@ -1525,6 +1525,9 @@ body.has-session.composer-folded #infoBar{border-top-color:transparent}
 #infoBar .ctx-chip.open{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}@media(hover:hover){#infoBar .ctx-chip:hover{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}}
 #infoBar .ctx-chip.empty{color:var(--text-faint);border-style:dashed}
 #infoBar .ctx-chip.error{color:var(--danger-text);border-color:color-mix(in srgb,var(--danger) 55%,transparent);background:var(--danger-bg-dim)}
+/* A bundle's own chip (plugin_chip.js) asking for attention: core's warn look, kept when it is open or hovered. */
+#infoBar .ctx-chip.warn,#infoBar .ctx-chip.warn.open{color:var(--warn-text);background:var(--warn-bg);border-color:var(--warn-border)}
+@media(hover:hover){#infoBar .ctx-chip.warn:hover{color:var(--warn-text);background:var(--warn-bg);border-color:var(--warn-border)}}
 .ctx-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--accent-ring)}
 /* A group's chip (context_groups.js): "PRs 3 · 2m", its count brighter; in a red chip the chip's own colour. */
 #infoBar .ctx-chip .ctx-count{color:var(--text);font-weight:700}
@@ -1786,6 +1789,20 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
 .ctx-group-row.error .ctx-group-name,.ctx-group-row.error .ctx-group-age{color:var(--danger-text)}
 .ctx-back{flex:none;align-self:center;padding:2px 8px 2px 4px;border:1px solid var(--accent-border);border-radius:6px;background:var(--accent-bg);color:var(--accent);font-size:12px;font-weight:600;line-height:1.5}
 @media(pointer:coarse){.ctx-group-row{min-height:44px}.ctx-back{min-height:36px}}
+/* A bundle chip's card (plugin_chip.js): its text (the first paragraph in the text colour, the rest muted, as scene 9
+   has it), up to four buttons in a card's shape (the primary one solid), the hosts its links open. Own class names. */
+.ctx-plugin-body{display:flex;flex-direction:column;gap:6px;color:var(--text-2);overflow-wrap:anywhere}
+.ctx-plugin-body>*{margin:0}
+.ctx-plugin-body>p:first-child{color:var(--text)}
+.ctx-plugin-body>p+p{font-size:12px;color:var(--text-muted)}
+.ctx-plugin-body strong{color:var(--text-bright)}
+.ctx-plugin-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.ctx-plugin-btn{display:inline-flex;align-items:center;padding:5px 11px;border-radius:7px;border:1px solid var(--border-strong);background:transparent;color:var(--text-2);font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;text-decoration:none;cursor:pointer}
+.ctx-plugin-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+@media(hover:hover){.ctx-plugin-btn:hover{color:var(--text-hover);border-color:var(--accent-border)}.ctx-plugin-btn.primary:hover{color:var(--bg);filter:brightness(1.08)}}
+.ctx-plugin-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ctx-plugin-opens{font-size:11px;color:var(--text-faint)}
+@media(pointer:coarse){.ctx-plugin-btn{min-height:44px;padding:10px 12px;border-radius:8px}}
 /* ⋯ (more_sheet.js): on the row at every width, pinned at its end; on a desktop the count of what it holds for the
    row (none at 0), its dot when something folded asks for a look. */
 #infoBar #infoMoreBtn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:24px;padding:0 8px;font-size:14px;line-height:1;letter-spacing:1px;color:var(--text-3);background:var(--bg-raised);border:1px solid var(--border-strong)}

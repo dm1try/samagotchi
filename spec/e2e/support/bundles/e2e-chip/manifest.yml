@@ -1,0 +1,8 @@
+---
+name: e2e-chip
+version: 0.1.0
+scope: system
+description: "The e2e suite's bundle chip"
+plugin:
+  file: plugin.rb
+  sha256: sha256:3925b34a69348e438a7d480d453259b90681f1d14c4da1bb7c880ef6743e3848

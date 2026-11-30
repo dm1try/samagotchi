@@ -381,6 +381,11 @@ module Samagotchi
       # What ctx.secrets holds now ({"name" => "value"}); seed it with
       # bundle.set(secrets: {...}).
       def secrets = @recorder.secrets.to_h
+      # The bundle's chips now (ctx.chips), by name, as stored: {"label",
+      # "state", "dot", "title", "at", "body", "actions", "set_at"}.
+      def chips = @recorder.chips.all[@name] || {}
+      # How many chip changes were written (the same chip again writes none).
+      def chip_writes = @recorder.chips.writes
 
       # Every ctx.sign_in flow, oldest first (Plugin::SignIn: #title,
       # #address the block built, #redirect_uri, #card_id, #outcome). The kit

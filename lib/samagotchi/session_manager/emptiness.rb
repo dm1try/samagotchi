@@ -5,6 +5,7 @@ require_relative "../session_inbox"
 require_relative "../worker_link"
 require_relative "../starting_marker"
 require_relative "../session_transition"
+require_relative "../session_chips"
 
 module Samagotchi
   class SessionManager
@@ -17,8 +18,10 @@ module Samagotchi
     # The starting marker is one too: a start left one behind; a fresh one
     # keeps the session from the deleters itself. So is the transition lock
     # (a send's shared hold leaves it: SessionInbox::Hold).
+    # A bundle's chips (SessionChips) are its own, not the user's: a bundle
+    # that sets one at session start leaves an untouched session discardable.
     EMPTY_SKELETON_FILES = ["pid", "owner.lock", WorkerLink::FILE, AnalyticsFile::NAME, StartingMarker::FILE,
-                            SessionTransition::LOCK].freeze
+                            SessionTransition::LOCK, SessionChips::FILE].freeze
     EMPTY_DIRS = [SessionInbox::INPUT_DIR, SessionInbox::NOTES_DIR, "images"].freeze
     EMPTY_SKELETON_DIRS = (EMPTY_DIRS + [SessionInbox::OUTPUT_DIR]).freeze
 

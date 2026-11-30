@@ -84,7 +84,7 @@ module Samagotchi
       # named is dropped all the same.
       DROPPED = %w[
         after_generation after_tool_call after_turn answer_display before_generation before_tool_call before_turn block_fix
-        card command_output command_queued command_ran context_added empty_answer_retry
+        card chips_updated command_output command_queued command_ran context_added empty_answer_retry
         generation_cancelled generation_progress generation_started guardrail_warning hook_notice
         llm_context_edited merged_input objectives_updated part_settled participants_changed peer_wait_ended pending_input_merged plugin_init_finished
         plugin_init_started plugin_init_wait question question_relay reasoning_history_refused

@@ -41,6 +41,7 @@ module Samagotchi
     autoload :HttpCancelled, File.expand_path("http_errors", __dir__)
     autoload :Judgments, File.expand_path("judgments", __dir__)
     autoload :Secrets, File.expand_path("secrets", __dir__)
+    autoload :Chips, File.expand_path("chips", __dir__)
     autoload :SignIn, File.expand_path("sign_in", __dir__)
     # ctx.project's value: it reads the guardrails' denylist, which a
     # plugin that never asks (and the bundle test kit) doesn't load.
@@ -93,12 +94,15 @@ module Samagotchi
     # (Engine#start_sign_in; the test kit's opens no port).
     # +turn_interactive+ returns whether the running turn came from a screen
     # that can answer a question (ClientId.interactive?: a web tab, a TUI).
+    # +chips+ returns the session's chip store ctx.chips writes through
+    # (SessionChips, announcing :chips_updated; the test kit's in memory),
+    # nil with no session yet.
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -578,6 +582,13 @@ module Samagotchi
       # @return [Secrets]
       def secrets
         @secrets ||= Secrets.new(@host.secrets_store.call(@bundle))
+      end
+
+      # The bundle's own chips in the web's session bar (Chips,
+      # docs/plugins.md): set, remove, list.
+      # @return [Chips]
+      def chips
+        @chips ||= Chips.new(@bundle, -> { @host.chips&.call })
       end
 
       # Send the session's owner to an address and get back the address the

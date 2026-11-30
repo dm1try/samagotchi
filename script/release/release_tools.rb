@@ -11,6 +11,7 @@ require_relative "compat_wire"
 require_relative "compat_remote"
 require_relative "compat_prompt"
 require_relative "compat_machine_stores"
+require_relative "compat_session_chips"
 
 # The logic behind the Rakefile's `bundles:` and `release:` tasks, kept out of
 # lib/ (it isn't shipped) and free of Rake so the specs can call it. Every
@@ -351,9 +352,8 @@ module ReleaseTools
     continued_from_path = Samagotchi::ContinuedFrom.path(session_id, state_dir: sessions_dir)
 
     [archive_path, pending_path, File.join(session_dir, Samagotchi::Objectives::CARDS_FILE),
-     File.join(session_dir, Samagotchi::ObjectivesCheck::FILE), File.join(session_dir, Samagotchi::ObjectivesTrack::FILE),
-     reminders_path, recap_path, parent_path, delegates_path, tails_path, continued_from_path,
-     *write_compat_peer_mail!(sessions_dir, at)]
+     File.join(session_dir, Samagotchi::ObjectivesCheck::FILE), File.join(session_dir, Samagotchi::ObjectivesTrack::FILE), reminders_path, recap_path, parent_path, delegates_path, tails_path, continued_from_path,
+     CompatSessionChips.write!(session_id, sessions_dir), *write_compat_peer_mail!(sessions_dir, at)]
   end
   private_class_method :write_compat_session_stores!
 

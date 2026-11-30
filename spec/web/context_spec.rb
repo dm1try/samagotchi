@@ -7,6 +7,7 @@ require "rack/mock"
 require "samagotchi/web/app"
 require "samagotchi/session"
 require "samagotchi/memory_bundle/installer"
+require "samagotchi/plugin/chips"
 require "yaml"
 require_relative "../support/transition_holder"
 
@@ -141,6 +142,48 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
                 ["x-1", "plain", nil]])
       expect(Samagotchi::ContextProviders).to have_received(:group_label).with("prs").once
       expect(call("/api/sessions/#{session.id}/context/pr-2").last).to include("provider" => "prs", "group" => "PRs")
+    end
+  end
+
+  describe "the bundles' own chips (ctx.chips)" do
+    around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
+
+    def install(name)
+      dir = File.join(Samagotchi::MemoryPaths.system_dir, ".bundles", name)
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "manifest.json"), JSON.generate("name" => name, "version" => "1.0.0", "files" => {}))
+    end
+
+    def set_chip(bundle, name, **chip)
+      Samagotchi::SessionChips.new(session.id, state_dir: state_dir).update(bundle) do |mine|
+        mine.merge(name => Samagotchi::Plugin::Chips.build(state: :ok, dot: false, title: nil, at: nil, body: "",
+                                                           actions: [], **chip))
+      end
+    end
+
+    let(:app) { described_class.new(state_dir: state_dir, session_class: Samagotchi::Session, bridge_wait_timeout: 0, markdown: true) }
+
+    it "lists an installed bundle's chips with the body rendered, an uninstalled one's left out, no worker needed" do
+      install("cost-cap")
+      set_chip("cost-cap", "cap", label: "cap · $4.10 of $5.00", state: :warn, title: "82%",
+                                  body: "Used **$4.10**.\n\n<script>x</script>",
+                                  actions: [{ label: "Raise to $10", command: "/cap 10", primary: true }])
+      set_chip("gone", "x", label: "gone")
+
+      status, body = call("/api/sessions/#{session.id}/context")
+
+      expect(status).to eq(200)
+      expect(body["chips"]).to match([include("key" => "chip:cost-cap/cap", "bundle" => "cost-cap", "name" => "cap",
+                                              "label" => "cap · $4.10 of $5.00", "state" => "warn", "dot" => false,
+                                              "title" => "82%", "at" => nil,
+                                              "actions" => [{ "label" => "Raise to $10", "command" => "/cap 10",
+                                                              "primary" => true }])])
+      expect(body["chips"].first["body_html"]).to include("<strong>$4.10</strong>")
+      expect(body["chips"].first["body_html"]).not_to include("<script>")
+    end
+
+    it "is an empty list for a session with none" do
+      expect(call("/api/sessions/#{session.id}/context")[1]).to include("chips" => [])
     end
   end
 

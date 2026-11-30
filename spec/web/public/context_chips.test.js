@@ -661,3 +661,135 @@ test("the minute's tick redraws any kind's moving chips: a group's age, and a wa
     Date.now = real;
   }
 });
+
+// A bundle's own chip (ctx.chips, plugin_chip_kind.js): GET …/context's `chips`.
+const pluginChip = (over = {}) => ({ key: "chip:cost-cap/cap", bundle: "cost-cap", name: "cap", label: "cap · $4.10 of $5.00",
+  state: "warn", dot: false, title: "82%", at: null, body_html: "<p>Used <strong>$4.10</strong>.</p>",
+  actions: [{ label: "Raise to $10", command: "/cap 10", primary: true }, { label: "Turn the cap off", command: "/cap off" }],
+  ...over });
+
+function pluginChipsControl({ list, command = async () => ({}) }) {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const toasts = [];
+  const ticks = [];
+  const sent = [];
+  const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {}, setInterval: (fn) => ticks.push(fn), confirm: () => true };
+  const ctl = createContextChips({ el, api: { list, show: async () => ({}), detach: async () => {},
+                                              command: (id, line) => { sent.push([id, line]); return command(id, line); } },
+                                   toast: (t) => toasts.push(t), win });
+  const pop = document.getElementById("contextPopover");
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return { ctl, el, pop, toasts, ticks, sent, settle, done: () => { el.remove(); pop.remove(); } };
+}
+
+test("a bundle's chip comes after the sources, in its look; a tap opens its card", async () => {
+  const c = pluginChipsControl({ list: async () => ({ sources: [row()], chips: [pluginChip()] }) });
+  await c.ctl.load("s1");
+  const chips = [...c.el.querySelectorAll(".ctx-chip")];
+  assert.deepEqual(chips.map((chip) => [chip.dataset.name, chip.className]),
+                   [["pr-1", "ctx-chip ok"], ["chip:cost-cap/cap", "ctx-chip warn"]]);
+  assert.equal(chips[1].textContent, "cap · $4.10 of $5.00");
+  assert.equal(chips[1].getAttribute("aria-haspopup"), "dialog");
+  chips[1].click();
+  assert.equal(c.pop.hidden, false);
+  assert.equal(chips[1].className, "ctx-chip warn open");
+  assert.equal(chips[1].getAttribute("aria-expanded"), "true");
+  assert.equal(c.pop.getAttribute("aria-label"), "cap");
+  assert.equal(c.pop.querySelector(".ctx-plugin-body strong").textContent, "$4.10");
+  assert.equal(c.pop.querySelectorAll(".ctx-plugin-btn").length, 2);
+  c.done();
+});
+
+test("a bundle chip's button sends its line once and closes the card; a failure says so in a toast", async () => {
+  let fail = false;
+  const c = pluginChipsControl({ list: async () => ({ sources: [], chips: [pluginChip()] }),
+                                 command: async () => { if (fail) throw new Error("worker gone"); } });
+  await c.ctl.load("s1");
+  c.el.querySelector(".ctx-chip").click();
+  c.pop.querySelector('[data-command="/cap 10"]').click();
+  await c.settle();
+  assert.deepEqual(c.sent, [["s1", "/cap 10"]]);
+  assert.equal(c.pop.hidden, true);
+  assert.deepEqual(c.toasts, []);
+  fail = true;
+  c.el.querySelector(".ctx-chip").click();
+  c.pop.querySelector('[data-command="/cap off"]').click();
+  await c.settle();
+  assert.deepEqual(c.sent, [["s1", "/cap 10"], ["s1", "/cap off"]]);
+  assert.deepEqual(c.toasts, ["Can't run /cap off: worker gone"]);
+  c.done();
+});
+
+test("a label-only bundle chip opens nothing and announces no popup", async () => {
+  const c = pluginChipsControl({ list: async () => ({ sources: [], chips: [pluginChip({ body_html: "", actions: [], state: "ok" })] }) });
+  await c.ctl.load("s1");
+  const chip = c.el.querySelector(".ctx-chip");
+  assert.equal(chip.hasAttribute("aria-haspopup"), false);
+  assert.equal(chip.hasAttribute("aria-expanded"), false);
+  chip.click();
+  assert.equal(c.pop.hidden, true);
+  c.done();
+});
+
+test("a chips change (chips_updated → refresh) is one read; the chip and its open card follow it, a gone chip closes it", async () => {
+  let chips = [pluginChip()];
+  let reads = 0;
+  const c = pluginChipsControl({ list: async () => { reads += 1; return { sources: [], chips }; } });
+  await c.ctl.load("s1");
+  c.el.querySelector(".ctx-chip").click();
+  chips = [pluginChip({ label: "cap · $1.00 of $10.00", state: "ok", body_html: "<p>Used <strong>$1.00</strong>.</p>" })];
+  await c.ctl.refresh();
+  assert.equal(reads, 2);
+  assert.equal(c.el.querySelector(".ctx-chip").textContent, "cap · $1.00 of $10.00");
+  assert.equal(c.el.querySelector(".ctx-chip").className, "ctx-chip ok open");
+  assert.equal(c.pop.querySelector(".ctx-plugin-body strong").textContent, "$1.00");
+  chips = [];
+  await c.ctl.refresh();
+  assert.equal(c.pop.hidden, true);
+  assert.equal(c.el.hidden, true);
+  c.done();
+});
+
+test("bundle chips: none from an older chi web, gone on a failed read and with another session", async () => {
+  let answer = { sources: [] };
+  let fail = false;
+  const c = pluginChipsControl({ list: async () => { if (fail) throw new Error("gone"); return answer; } });
+  await c.ctl.load("s1");
+  assert.equal(c.el.querySelectorAll(".ctx-chip").length, 0);
+  answer = { sources: [], chips: [pluginChip()] };
+  await c.ctl.refresh();
+  assert.equal(c.el.querySelectorAll(".ctx-chip").length, 1);
+  fail = true;
+  await c.ctl.refresh();
+  assert.equal(c.el.querySelectorAll(".ctx-chip").length, 0);
+  fail = false;
+  await c.ctl.refresh();
+  c.ctl.clear();
+  await c.settle();
+  assert.equal(c.ctl.rows.length, 0);
+  c.done();
+});
+
+test("the minute's tick moves a bundle chip's age when it has a time, and doesn't tick for one without", async () => {
+  const real = Date.now;
+  try {
+    let now = real();
+    Date.now = () => now;
+    let chips = [pluginChip({ at: new Date(now - 120_000).toISOString() })];
+    const c = pluginChipsControl({ list: async () => ({ sources: [], chips }) });
+    await c.ctl.load("s1");
+    assert.equal(c.el.querySelector(".ctx-chip").textContent, "cap · $4.10 of $5.00 · 2m");
+    now += 60_000;
+    c.ticks.at(-1)();
+    assert.equal(c.el.querySelector(".ctx-chip").textContent, "cap · $4.10 of $5.00 · 3m");
+    chips = [pluginChip()];
+    await c.ctl.refresh();
+    const chip = c.el.querySelector(".ctx-chip");
+    c.ticks.at(-1)();
+    same(c.el.querySelector(".ctx-chip"), chip, "chip");
+    c.done();
+  } finally {
+    Date.now = real;
+  }
+});

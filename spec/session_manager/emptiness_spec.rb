@@ -128,6 +128,12 @@ RSpec.describe Samagotchi::SessionManager do
       expect(empty?).to be true
     end
 
+    it "is true with only a bundle's chips (chips.json)" do
+      File.write(File.join(session_dir, Samagotchi::SessionChips::FILE), JSON.generate("cost-cap" => { "cap" => { "label" => "cap" } }))
+
+      expect(empty?).to be true
+    end
+
     it "is false with anything else in its directory" do
       File.write(File.join(session_dir, "approvals.json"), "{}")
 

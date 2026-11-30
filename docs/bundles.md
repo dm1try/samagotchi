@@ -711,6 +711,12 @@ bundles:
   model that reports 0) reads unknown: one notice, `the $3.00 cap can't be enforced: <model> reports no cost and has
   no price`, and it never stops for an unknown cost. A session with some priced generations counts the unpriced
   ones as $0.
+- **The chip** (chi web): with a cap, the session bar shows `cap · $4.10 of $5.00` after the attached sources, in the
+  warn look from `warn_at` and the error look at the cap. It follows each generation (never each streamed token: one
+  small write per generation whose spend changed the label) and `/cap` or a Continue at once. A tap opens a card with
+  the spend and two buttons, **Raise to** twice the cap (`/cap 10`) and **Turn the cap off** (`/cap off`), whose reply
+  shows in the conversation. No cap, or a model it can't watch, has no chip. It needs a chi with `ctx.chips`
+  ([plugins.md](plugins.md#chips-ctxchips)).
 
 **`/cap`** (works while a turn runs; the next generation reads it):
 
