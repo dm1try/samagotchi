@@ -6,6 +6,6 @@ plugin:
   file: plugin.rb
   sha256: sha256:2dc7e611983f120107384f6a43eecafc9b0064a541f71ad99486f4d69c18f275
   parts:
-    helpers.rb: sha256:847718a1ab083ca6c591fc02e287d1b2b71ca132a760aecd58d4d167341f7cde
-    shout.rb: sha256:93a3248a730b162b80cbee18875927d932d65aaee6af28f9bb80fb9caabb294a
+    helpers.rb: sha256:d70e228c3120d2b151c7a2243923924649a8d8b34a3044600cdcf976ec4db051
+    shout.rb: sha256:2bc97ac6728b9ca42686c06fdb192106a1aea4af24ab022fb0799d7aca0f7a51
 requires_chi: ">= 0.183.0"

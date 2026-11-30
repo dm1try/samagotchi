@@ -1,25 +1,27 @@
 ---
 name: knowledge
-version: 0.1.0
+version: 0.1.1
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:9491e3da1663f01f24586343c7bc4802806e504516196aa03b2f550030fa46f5
+  sha256: sha256:3e90fd348b35112f85c1e287bed2a8e27b936f9081abdb324906a14cf049b326
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:bdc29f55521895d545c706ad3ff2f3778390264bebbcc10cb93b3d354b0f4a33
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
-    chi_adapters.rb: sha256:8c1a98ef7f1fdbcbad186231eef6763d88582f75ea0d79b2fe15a5f72a76e6c1
+    chi_adapters.rb: sha256:897ef55c077df1fdab371753f6c0a9fabb5e477a3646ffc96a756b2364266ebb
     github.rb: sha256:ced3a64d7b03a8b2e724b9d3d8bb8626ffaf66bcdaafd2f2ff41b5888b076a9c
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
     refresh.rb: sha256:085545276488772f830757f9f1fe2da9807fb0fdc3a6f1c8851737412ffd3938
     query_log.rb: sha256:f85602bb073223532ba976189f5bab2ae2a19b98a65c66812d56247dd27e8cfe
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.195.0"
+# ctx.speaker (a participant's turns left out of the sessions source) is new.
+requires_chi_next: true
 needs: [sqlite3, gh, git]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
 settings: {refresh_budget_ms: number, max_files: number, sqlite3: string}

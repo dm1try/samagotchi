@@ -110,7 +110,7 @@ RSpec.describe "plugin parts (plugin: parts:)" do
       second = instantiate.call.class
       expect(second).not_to equal(first)
       expect(second.const_get(:Shout)).not_to equal(first.const_get(:Shout))
-      expect(second.const_get(:Shout).superclass).to equal(second.const_get(:Speaker))
+      expect(second.const_get(:Shout).superclass).to equal(second.const_get(:Talker))
     end
 
     it "fails in the listed order: a part whose class body needs a later part's class" do
@@ -121,7 +121,7 @@ RSpec.describe "plugin parts (plugin: parts:)" do
       File.write(record_path, JSON.generate(data))
       ok, failures = load_plugin
       expect(ok).to be false
-      expect(failures.list.first.reason).to match(/NameError: uninitialized constant .*Speaker/)
+      expect(failures.list.first.reason).to match(/NameError: uninitialized constant .*Talker/)
     end
 
     it "refuses the whole plugin for an edited part, or a missing one" do

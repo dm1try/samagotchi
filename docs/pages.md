@@ -148,7 +148,7 @@ uses them (the reflect bundle's) settles.
   dropped), `unpaired`, `unreadable`. An excerpt has `session_id`, `turn_id`, `started_at`, `status`, `failure` (a
   failed turn's line), `calls` (at most 8: `tool`, `target` for a `call_tool`'s `<server>/<tool>`, `status` `error`
   or `blocked`, `args` cut at 200 characters, `result` cut at 300), `paired`, and `prompt` / `answer` (the turn's
-  opening message and last answer, cut at 300; nil unless `include_text: true`). Every field has key shapes
+  opening message and last answer, cut at 300; nil unless `include_text: true`; a participant's turn has neither, and no `calls`). Every field has key shapes
   redacted and your home as `~`, and all of them together stay within about 4k tokens (14,000 characters), filled
   in the order given. A turn whose calls can't be matched to its messages exactly (a continue turn, a raw-prompt
   batch) is `paired: false`: its calls with tool and status only, never a guess.

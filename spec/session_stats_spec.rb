@@ -230,6 +230,17 @@ RSpec.describe Samagotchi::SessionStats do
       expect(counts.mid_turn_lines).to eq(1)
       expect(counts.steers_by_source).to eq("ruby" => 2, "check-in" => 1)
     end
+
+    it "counts an input line by who wrote it: the owner's written out or with an empty source, not a participant's" do
+      at = iso(now - 60)
+      write_session(1, messages: [
+        { "role" => "user", "kind" => "input", "author" => "owner", "at" => at },
+        { "role" => "user", "kind" => "input", "source" => "", "at" => at },
+        { "role" => "user", "kind" => "input", "source" => "participant", "at" => at },
+        { "role" => "user", "kind" => "input", "source" => "agent:bot", "at" => at }
+      ])
+      expect(one.mid_turn_lines).to eq(2)
+    end
   end
 
   describe "cards" do
@@ -431,7 +442,7 @@ RSpec.describe Samagotchi::SessionStats do
     end
 
     it "keeps a session whose analytics.json doesn't read, counting the file" do
-      write_session(1, analytics: "[1, 2", messages: [{ "kind" => "input", "at" => iso(now - 60) }])
+      write_session(1, analytics: "[1, 2", messages: [{ "role" => "user", "kind" => "input", "at" => iso(now - 60) }])
       listing = read
       expect([listing.unreadable, listing.sessions.first.mid_turn_lines]).to eq([1, 1])
     end

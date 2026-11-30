@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- `ctx.speaker(message)`: who wrote a message (`:owner`, `:participant`, `:chi`, `:sender`, `:plugin`, `:model`, `:tool`) ([docs/plugins.md](docs/plugins.md)).
+
 ### Changed
 
 - `chi share` while its session is being continued names the new session to invite in instead of asking to try again
@@ -15,12 +19,14 @@ and commands may change between minor versions. How releases are made:
 - A peer say or pair and a context push during a continue say "is being continued as" its new session until the
   continue finishes, and a context add or remove on a session continued earlier names the new session
   ([docs/context.md](docs/context.md)).
+- `runtime.turn_excerpts` gives no `prompt`, `answer` or `calls` for a participant's turn, so the **reflect** page shows the owner's words only ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
 
 ### Fixed
 
 - chi web: text you were typing in a session now moves to its next link when the session is continued somewhere
   else (a terminal's `/continue`, a chain schedule, `chi send --continues`, another tab), as Continue → does; a next
   link that already has a draft keeps it ([docs/sessions.md](docs/sessions.md#session-chains)).
+- **knowledge**: a participant's turns are no longer indexed as yours ("you:") in a past-sessions source; an existing index re-lists its sessions once ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
 - `chi schedule cancel` with the id of a schedule that can't be read no longer removes a different schedule whose
   id starts with the same characters ([docs/scheduling.md](docs/scheduling.md)).
 

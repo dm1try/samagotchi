@@ -154,6 +154,108 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
       expect(search("ZEPPELIN_HOME")).to include("No results")
     end
 
+    it "never indexes a participant's turn (their prompt, the model's answers, a line merged into it) or line" do
+      saved[third_id] = {
+        title: "shared", updated_at: (Time.now + 60).utc.iso8601(3),
+        messages: [{ role: "user", turn_id: "t-1", content: "the owner asks about the zeppelin hangar" },
+                   { role: "user", kind: "input", author: "p:p_1", author_name: "Ann", content: "zeppelin ANNLINE" },
+                   { role: "model", content: "The zeppelin hangar is in Friedrichshafen." },
+                   { role: "user", turn_id: "t-2", author: "p:p_1", author_name: "Ann", participant_mode: "pair",
+                     content: "zeppelin ANNPROMPT" },
+                   { role: "model", content: "zeppelin ANNANSWER" },
+                   { role: "user", kind: "input", content: "zeppelin OWNERINPARTICIPANT" },
+                   { role: "tool_response", content: "zeppelin tool" },
+                   { role: "model", content: "zeppelin ANNANSWERTWO" },
+                   { role: "user", turn_id: "t-3", content: "back to the zeppelin, mine again" },
+                   { role: "user", kind: "input", content: "and the zeppelin mooring?" },
+                   { role: "model", content: "The zeppelin mooring mast is outside." }]
+      }
+      stale!("chi-sessions")
+      expect(search("zeppelin")).to include("open: s:#{third_id}#0")
+      text = %w[0 8].map { |at| open_at("s:#{third_id}##{at}") }.join
+      expect(text).to include("you: the owner asks about the zeppelin hangar", "model: The zeppelin hangar is in Friedrichshafen.",
+                              "you: back to the zeppelin, mine again", "you: and the zeppelin mooring?",
+                              "model: The zeppelin mooring mast is outside.")
+      %w[ANNLINE ANNPROMPT ANNANSWER ANNANSWERTWO OWNERINPARTICIPANT].each do |word|
+        expect(text).not_to include(word)
+        expect(search(word)).to include("No results")
+      end
+    end
+
+    it "never indexes the rest of a participant's running turn after a line merged into it (a live snapshot)" do
+      # Bridge::TurnAccumulator.messages_of: the prompt with its turn_id, merged input with no kind.
+      saved[third_id] = {
+        title: "live", updated_at: (Time.now + 60).utc.iso8601(3),
+        messages: [{ role: "user", turn_id: "t-1", content: "the owner's zeppelin question" },
+                   { role: "model", content: "The zeppelin answer for the owner." },
+                   { role: "user", turn_id: "t-2", author: "p:p_1", author_name: "Ann", content: "zeppelin ANNLIVE" },
+                   { role: "user", content: "zeppelin OWNERLIVE" },
+                   { role: "model", content: "zeppelin ANNLIVEANSWER" }]
+      }
+      stale!("chi-sessions")
+      expect(search("zeppelin")).to include("open: s:#{third_id}#0")
+      expect(open_at("s:#{third_id}#0")).to include("you: the owner's zeppelin question", "model: The zeppelin answer for the owner.")
+      %w[ANNLIVE OWNERLIVE ANNLIVEANSWER].each { |word| expect(search(word)).to include("No results") }
+    end
+
+    it "drops an older rule's rows at any search, the source fresh or not, and lists in full next" do
+      store = bundle.plugin.send(:store_for, catalog)
+      catalog.lock do
+        store.put([{ source: "chi-sessions", key: third_id, title: "session unrelated", ptr: "s:#{third_id}", url: nil,
+                     path: nil, updated_at: 0, sig: "old", chunks: [{ title: "t", body: "you: ANNOLD", line: 0 }] }])
+      end
+      lists = bundle.sessions.calls_to(:list).size
+      expect(search("ANNOLD")).to include("No results")
+      expect(bundle.sessions.calls_to(:list).size).to eq(lists)
+      expect(store.sigs("chi-sessions")).not_to include(third_id)
+      expect(catalog.source("chi-sessions")).not_to include("listed_at")
+    end
+
+    it "lists in full once, and drops a participant's text, when the index holds rows of an older rule" do
+      store = bundle.plugin.send(:store_for, catalog)
+      catalog.lock do
+        store.put([{ source: "chi-sessions", key: third_id, title: "session unrelated", ptr: "s:#{third_id}", url: nil,
+                     path: nil, updated_at: Time.iso8601(saved[third_id][:updated_at]).to_i,
+                     sig: saved[third_id][:updated_at], chunks: [{ title: "session unrelated", body: "you: ANNOLD text", line: 0 }] }])
+      end
+      saved[third_id][:messages] = [{ role: "user", author: "p:p_1", turn_id: "t-1", content: "ANNOLD text" }]
+      stale!("chi-sessions")
+      reads = bundle.sessions.calls_to(:read).size
+
+      expect(search("ANNOLD")).to include("No results")
+      expect(bundle.sessions.calls_to(:list).last.options[:changed_since]).to be_nil
+      # Only the old-rule row is read again.
+      expect(bundle.sessions.calls_to(:read).drop(reads).map { |call| call.args.first }).to eq([third_id])
+      expect(store.sigs("chi-sessions").values).to all(start_with("2:"))
+      stale!("chi-sessions")
+      search("SSO")
+      expect(bundle.sessions.calls_to(:list).last.options[:changed_since]).to be_a(Time)
+    end
+
+    it "keeps listing in full after an old rule's rows went, until a listing completes" do
+      store = bundle.plugin.send(:store_for, catalog)
+      catalog.lock do
+        store.put([{ source: "chi-sessions", key: third_id, title: "session unrelated", ptr: "s:#{third_id}", url: nil,
+                     path: nil, updated_at: 0, sig: "old", chunks: [{ title: "t", body: "you: ANNOLD", line: 0 }] }])
+      end
+      failing = true
+      bundle.sessions.on(:list) do |changed_since:|
+        raise Samagotchi::Plugin::Sessions::Error, "busy" if failing
+
+        saved.map { |id, s| { id: id, title: s[:title], updated_at: s[:updated_at], archived: false } }
+             .select { |row| changed_since.nil? || Time.iso8601(row[:updated_at]) > changed_since }
+      end
+      stale!("chi-sessions")
+      search("ANNOLD")
+      expect(catalog.source("chi-sessions")).not_to include("listed_at")
+
+      failing = false
+      stale!("chi-sessions")
+      expect(search("build cache")).to include("open: s:#{third_id}#0")
+      expect(bundle.sessions.calls_to(:list).last.options[:changed_since]).to be_nil
+      expect(catalog.source("chi-sessions")).to include("listed_at")
+    end
+
     it "redacts secrets in a session's text and title before they are indexed" do
       key = "sk-ant-#{"a1" * 12}"
       token = "ghp_#{"B2" * 12}"
