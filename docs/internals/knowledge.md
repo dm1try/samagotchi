@@ -123,12 +123,19 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   or `https://github.com/OWNER/REPO[/tree/REF[/SUBPATH]]`; `OWNER` `[A-Za-z0-9][A-Za-z0-9-]{0,38}`, `REPO`
   `[A-Za-z0-9._-]{1,100}` and not `.`/`..`, no part starting with `-`, `REF` with no `..`, whitespace or control
   characters and `git check-ref-format --allow-onelevel REF` (argv) passing, `SUBPATH` relative with no `..` segment.
+  `REF` is a branch or a tag: it goes to `clone --branch`, which takes no commit sha. The URL form's `/tree/REF/PATH`
+  can't tell a branch with a `/` from its path (`feature/x` reads as branch `feature`, path `x`): that one is
+  `OWNER/REPO@feature/x:docs`.
   The clone is `clones/<owner>__<repo>__<digest of the location>/` (two refs of one repo, a case-insensitive disk):
-  `gh repo clone --no-upstream OWNER/REPO DIR.partial -- --depth 1 --single-branch --no-tags --config
-  core.hooksPath=/dev/null [--branch REF]` (gh's parser takes no `--` before its positionals: the validated name and
-  the bundle's folder are its only ones), renamed into place. A pull: `git -c core.hooksPath=/dev/null -c
-  core.fsmonitor=false -C DIR -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --depth 1
-  --no-tags origin -- REF|HEAD`, then `reset --hard FETCH_HEAD`; a failing one clones again. Every spawn: no shell,
+  `gh repo clone --no-upstream OWNER/REPO DIR.partial -- --depth 1 --single-branch --no-tags --config <SAFE>…
+  [--branch REF]` (gh's parser takes no `--` before its positionals: the validated name and the bundle's folder are
+  its only ones), renamed into place. `SAFE` (`GithubAdapter::SAFE`, a `--config` each on the clone, a `-c` each on
+  every other git spawn): `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `protocol.allow=never`,
+  `protocol.https.allow=always`, `protocol.ssh.allow=always`, `submodule.recurse=false` (no `file://`, `ext::` or
+  other transport a repo's config could name; the spec's git wrapper alone adds `protocol.file.allow=always` for
+  its `file://` origin). A pull: `git <SAFE> -C DIR -c credential.helper= -c 'credential.helper=!gh auth
+  git-credential' fetch --depth 1 --no-tags origin -- REF|HEAD`, then `reset --hard FETCH_HEAD`; a failing one
+  clones again. Every spawn: no shell,
   env `GitEnv::UNSET` + `GIT_TERMINAL_PROMPT=0` + `GIT_LFS_SKIP_SMUDGE=1`, its own process group killed after 120 s.
   The listing is `git ls-tree -r -z --full-tree HEAD` (blob shas are the sigs): symlinks (120000) and submodules
   (160000) skipped, then the folder rules on the clone-relative path. Pointer `OWNER/REPO:path:line`, URL
@@ -137,22 +144,35 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - **`SessionsAdapter`** (`chi_adapters.rb`): `ctx.sessions.list(changed_since:)` (`SessionStats.summaries` of the
   session's project, or of no project: no test_run or scratch session, archived ones kept), each changed session read
   with `ctx.sessions.read` (the saved file, or a live worker's snapshot): user messages with no kind or `input` and no
-  `source`, model messages with no kind; never `tool_response`, a steer, a system note or `thinking`. Chunks of
+  `source`, model messages with no kind; never `tool_response`, a steer, a system note or `thinking`, nor the user
+  messages chi writes: a `!cmd` line (`"!(cmd)\n<output>"`, no `turn_id`: `Steer.shell_line?`'s shape, checked in
+  the bundle) and `/continue no`'s reason line (an `opening_id`, no `turn_id`). Every message's text and the
+  session's title go through `Redact.text(text, Redact::Viewer.new(cwd: nil))` before they are chunked, as
+  `TurnExcerpts` and `ObjectivesRecord` do: a key by shape (`sk-…`, `ghp_…`, …) or by name (`token=…`) is stored
+  as `[redacted]`, and home as `~`. Chunks of
   ≤ 1,500 chars, `line` = the index of the message a chunk starts at. Pointer `s:<id>`, rendered `knowledge_search
-  open: s:<id>#<line>`. `#gone` = the old keys not in `ctx.sessions.present_ids`. **The id sweep:** every search that
+  open: s:<id>#<line>`. `#gone` = the old keys not in `ctx.sessions.present_ids`. A session that can't be read
+  (`ctx.sessions.read` raising) keeps the source's `listed_at` at its `updated_at` (`Refresh`: the min of the
+  listing's start and each unread item's), so the next listing reads it again. A named catalog's source added again
+  from another project (its `project_root` changes) drops its rows first: they are the old project's, which no id
+  sweep removes (`present_ids` is every saved session, not one project's). **The id sweep:** every search that
   selects a sessions source deletes the rows of ids no longer in `present_ids` (~2 ms) before the query, and the
   searching session's own rows are excluded in the query (`Store#search(skip:)`: a project catalog is shared, so
   another session indexes yours). Measured here: listing 407 session files 0.2 s; `Session.load` of this project's 171
   sessions 0.3 s (15,556 user/model messages, 1.4 M chars; `ctx.sessions.read` also asks a running worker for its
-  snapshot, not measured).
+  snapshot, not measured): a source's first, full listing costs about 0.5 s before the chunking and the index
+  writes, which is why sessions refresh last and past the budget finish in the background.
 - **`ContextAdapter`**: `ctx.context.snapshots` (this project's sources and its sessions' own; read-only, never a
   command), one item per source with a text, key `project/<name>` or `session:<id>/<name>`, sig its revision. A hit
   reads `context_read NAME` when this session has that source attached at that scope (`ctx.context.list`), else
-  `knowledge_search open: c:<key>#<line>`.
+  `knowledge_search open: c:<key>#<line>`. Not redacted: it is a fetched outside text, like a folder's or a
+  repository's file (secret-named files are skipped, contents kept), and a redaction that joins a private key's
+  lines would move the `c:<key>#<line>` pointers off `context_read`'s lines.
 - **`open:`** reads `Store#chunks_of(key, sources:)` (the chunks of that item in the catalog's chi sessions or
   context sources). A long message's pieces share its line, so a pointer past a line's first chunk is
   `#<line>.<part>` (`Store#search` returns each row's `part`); `open:` shows the chunk at the pointer (else the last
-  one before it) and the rest of its line's while they fit 4 KB, with the pointers of the chunks before and after. From the index only: a session swept since is gone. It writes no query-log line (it is logged as a
+  one before it) and the rest of its line's while they fit 4 KB, with the pointers of the chunks before and after. From the index only; an `s:` pointer at a session no longer in `ctx.sessions.present_ids` is refused before its
+  rows are read (a session deleted since the last search's sweep). It writes no query-log line (it is logged as a
   follow-up of the search before it).
 
 ## Participants
