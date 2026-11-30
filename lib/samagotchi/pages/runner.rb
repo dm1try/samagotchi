@@ -27,6 +27,11 @@ module Samagotchi
       class Collector
         attr_reader :builder
 
+        # @param name [String, nil] the page this run is of (Runtime#settings)
+        def initialize(name = nil)
+          @name = name
+        end
+
         def dsl
           collector = self
           Module.new do
@@ -37,7 +42,7 @@ module Samagotchi
           end
         end
 
-        def runtime = @runtime ||= Runtime.new
+        def runtime = @runtime ||= Runtime.new(page: @name)
 
         def page(title)
           raise Refused, "a page script calls page once" if @builder
@@ -70,7 +75,7 @@ module Samagotchi
         arm_deadline(name, timeout, Float(deadline), recording, done) if deadline
         path = Pages.script_path(name)
         sha = Digest::SHA256.file(path).hexdigest
-        collector = Collector.new
+        collector = Collector.new(name)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         begin
           load(path, collector.dsl)

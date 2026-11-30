@@ -7,11 +7,14 @@ require "tmpdir"
 require "spec_helper"
 require "samagotchi/pages"
 require "samagotchi/pages/runner"
+require_relative "support/bundle_pages"
 
 # What a page script reads of chi (Pages::Runtime, docs/pages.md): the
 # schedules from this chi's own code, and the runner staying light for a
 # page that never asks.
 RSpec.describe Samagotchi::Pages::Runtime do
+  include BundlePages
+
   let(:tmp) { Dir.mktmpdir("pages-runtime") }
   let(:pages) { Samagotchi::Pages }
   let(:fixture) { File.expand_path("fixtures/schedules/listing_store.json", __dir__) }
@@ -99,6 +102,73 @@ RSpec.describe Samagotchi::Pages::Runtime do
     end
   end
 
+  describe "#sessions" do
+    it "returns SessionStats.read's Listing as it is, and passes the folder" do
+      require "samagotchi/session_stats"
+      listing = Samagotchi::SessionStats::Listing.new(project: nil, picked_by: nil, projects: [], sessions: [],
+                                                      since: "2026-11-16T12:00:00Z", sessions_capped: false, unreadable: 0)
+      allow(Samagotchi::SessionStats).to receive(:read).and_return(listing)
+      expect(described_class.new.sessions).to be(listing)
+      expect(described_class.new.sessions(project: "/work/proj")).to be(listing)
+      expect(Samagotchi::SessionStats).to have_received(:read).with(project: nil)
+      expect(Samagotchi::SessionStats).to have_received(:read).with(project: "/work/proj")
+    end
+
+    it "reads the sessions under the state folder (none here)" do
+      listing = described_class.new.sessions
+      expect([listing.project, listing.sessions, listing.unreadable]).to eq([nil, [], 0])
+    end
+  end
+
+  describe "#turn_excerpts" do
+    it "returns TurnExcerpts.read's Result as it is, include_text only when true" do
+      require "samagotchi/turn_excerpts"
+      result = Samagotchi::TurnExcerpts::Result.new(excerpts: [], left_out: 0, unpaired: 0, unreadable: 0)
+      allow(Samagotchi::TurnExcerpts).to receive(:read).and_return(result)
+      pairs = [%w[s1 t1]]
+      expect(described_class.new.turn_excerpts(pairs)).to be(result)
+      described_class.new.turn_excerpts(pairs, include_text: true)
+      described_class.new.turn_excerpts(pairs, include_text: "yes")
+      expect(Samagotchi::TurnExcerpts).to have_received(:read).with(pairs, include_text: false).twice
+      expect(Samagotchi::TurnExcerpts).to have_received(:read).with(pairs, include_text: true).once
+    end
+  end
+
+  describe "#launch_dir" do
+    it "is CHI_PAGE_LAUNCH_DIR, else nil" do
+      with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => "/work/proj") { expect(described_class.new.launch_dir).to eq("/work/proj") }
+      with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => "") { expect(described_class.new.launch_dir).to be_nil }
+      with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => nil) { expect(described_class.new.launch_dir).to be_nil }
+    end
+  end
+
+  describe "#settings" do
+    def config(text)
+      FileUtils.mkdir_p(File.join(tmp, "config", "samagotchi"))
+      File.write(File.join(tmp, "config", "samagotchi", "config.yml"), text)
+    end
+
+    it "gives a bundle page only its manifest's settings: keys from config.yml, frozen" do
+      install_page_bundle(settings: %w[include_text mask_names])
+      config("bundles:\n  pager:\n    include_text: true\n    other: 1\n  else:\n    mask_names: true\n")
+      settings = described_class.new(page: "board").settings
+      expect(settings).to eq("include_text" => true)
+      expect(settings).to be_frozen
+    end
+
+    it "is {} with no bundles: entry, for a bundle without settings:, for a user's page and with no page" do
+      install_page_bundle(settings: %w[include_text])
+      expect(described_class.new(page: "board").settings).to eq({})
+      install_page_bundle(name: "plain", pages: { "plain.rb" => BundlePages::PAGE_BODY })
+      config("bundles:\n  plain:\n    include_text: true\n  pager:\n    include_text: true\n")
+      expect(described_class.new(page: "plain").settings).to eq({})
+      FileUtils.mkdir_p(pages.scripts_dir)
+      File.write(pages.user_script_path("board"), "page('Mine') { }\n")
+      expect(described_class.new(page: "board").settings).to eq({})
+      expect(described_class.new.settings).to eq({})
+    end
+  end
+
   # A real runner process (Runner.run, as Launch starts it): what the page's
   # own process has loaded when its script ends.
   describe "the runner's weight" do
@@ -112,9 +182,10 @@ RSpec.describe Samagotchi::Pages::Runtime do
       Samagotchi::Pages::Store.read(name).blocks.first["text"]
     end
 
-    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime)\.rb\z}).map { |f| File.basename(f) }.sort.join(",")'
+    loaded = 'ui.text $LOADED_FEATURES.grep(%r{/samagotchi/(schedules|config|pages/runtime|session_stats|turn_excerpts|pages/launch)\.rb\z})' \
+             '.map { |f| File.basename(f) }.sort.join(",")'
 
-    it "loads none of the runtime, the schedules or the config for a page that never calls runtime" do
+    it "loads none of the runtime, the readers, the schedules, the config or the launcher for a page that never calls runtime" do
       expect(run_page("plain", "page 'Plain' do |ui|\n  #{loaded}\nend\n")).to eq("")
     end
 
@@ -123,6 +194,21 @@ RSpec.describe Samagotchi::Pages::Runtime do
       text = run_page("reads", "page 'Reads' do |ui|\n  ui.text runtime.schedules.count.to_s\n  #{loaded}\nend\n")
       expect(text).to eq("10")
       expect(Samagotchi::Pages::Store.read("reads").blocks.last["text"]).to eq("config.rb,runtime.rb,schedules.rb")
+    end
+
+    it "loads no config for a user's page reading runtime.settings or runtime.launch_dir" do
+      text = run_page("own", "page 'Own' do |ui|\n  ui.text runtime.settings.inspect + runtime.launch_dir.inspect\n  #{loaded}\nend\n")
+      expect(text).to eq("{}nil")
+      expect(Samagotchi::Pages::Store.read("own").blocks.last["text"]).to eq("runtime.rb")
+    end
+
+    it "loads the counts reader alone for runtime.sessions, the extractor alone for runtime.turn_excerpts" do
+      text = run_page("counts", "page 'Counts' do |ui|\n  ui.text runtime.sessions.sessions.size.to_s\n  #{loaded}\nend\n")
+      expect(text).to eq("0")
+      expect(Samagotchi::Pages::Store.read("counts").blocks.last["text"]).to eq("config.rb,runtime.rb,session_stats.rb")
+      text = run_page("calls", "page 'Calls' do |ui|\n  ui.text runtime.turn_excerpts([]).excerpts.size.to_s\n  #{loaded}\nend\n")
+      expect(text).to eq("0")
+      expect(Samagotchi::Pages::Store.read("calls").blocks.last["text"]).to eq("runtime.rb,turn_excerpts.rb")
     end
   end
 end

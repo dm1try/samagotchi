@@ -1865,7 +1865,9 @@ that calls it, or for a real external bundle that does. No method on the chance 
    - `pages:` and the page script DSL a bundle's page (or anyone's) is written in: `page`, `ui.text` / `ui.table` /
      `ui.walk`, and `runtime` with what it returns (`runtime.schedules`: its members, `rows`, `warning`,
      `unreadable_ids`, `Pages::Runtime::Unreadable`) ([pages.md](pages.md)). A page runs in the page runner, not as a
-     plugin, so the scan below doesn't see it either.
+     plugin, so the scan below doesn't see it either. `runtime.sessions(project:)`, `runtime.turn_excerpts`,
+     `runtime.launch_dir` and `runtime.settings` are **experimental**: their members may still change
+     ([pages.md](pages.md#reading-chis-data-runtime)).
 
 `Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6,
 and `Boundary::EXCEPTIONS` the per-bundle list of what each shipped bundle
