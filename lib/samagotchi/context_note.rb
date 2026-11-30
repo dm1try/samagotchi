@@ -18,7 +18,7 @@ module Samagotchi
     # time (MessageTime::KEY) is every entry's, kept beside these.
     # objectives: the list an objectives note carries (Objectives), string
     # keys inside. peer: whose answer a peer's note is (ContextAbsorber
-    # #peer_note: name, re, summary, serial, verdict, agreed), string keys
+    # #peer_note: name, re, summary, serial, verdict, said, agreed), string keys
     # inside; the content doesn't carry it.
     KEYS = %i[kind note_id source from_session from_cwd context_source objectives peer].freeze
     HEADER = "CONTEXT NOTE"

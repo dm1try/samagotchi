@@ -120,3 +120,10 @@ test("a mailbox message's note (its peer hash has a box): no outbox source, its 
   const old = elementOf(peerNoteTemplate(wakeNote({ context_source: undefined })));
   assert.equal(old.dataset.peerSource, "claude-outbox");
 });
+
+test("the server's said (PeerNote.said) is on the bubble for the peer row; an older note (none) has no attribute", () => {
+  const el = elementOf(peerNoteTemplate(wakeNote({ peer: peer({ said: "plan" }) })));
+  assert.equal(el.dataset.peerSaid, "plan");
+  const old = elementOf(peerNoteTemplate(wakeNote()));
+  assert.ok(!old.hasAttribute("data-peer-said"));
+});

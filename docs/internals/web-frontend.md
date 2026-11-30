@@ -968,8 +968,10 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   in `#history`, short too, starts closed as one row before its bubble, `<name> <verdict> <summary> N lines` in a plain
   panel box with no chevron (`.answer-fold.peer`; the verdict in the text colour whatever it says). `peer_row.js`
   (pure) gives the words: the verdict as `verdictWord`'s lower-case word, none without one; the summary the peer sent
-  without the verdict mark it wrote into it (`summaryWithoutVerdict`: the last `VERDICT X` when X is the server's
-  verdict, the punctuation it leaves tidied), else (`.note-text` marked `data-fallback` by `peer_note.js`) the first
+  without the verdict mark it wrote into it: the server's (`PeerNote.said`, the payload's `said`, on the bubble as
+  `data-peer-said`), else, for a note saved before `said` or an older worker's, `summaryWithoutVerdict` (its port's
+  twin: the last `VERDICT X` when X is the server's verdict, the punctuation it leaves tidied; both run
+  `spec/fixtures/peer_said_cases.json`; it goes two releases on), else (`.note-text` marked `data-fallback` by `peer_note.js`) the first
   line of the peer's text; N the lines of the peer's own text (`.peer-text`'s `data-peer-md`), never the bubble's copy
   text, and no length without a body. A tap opens the bubble under the same line (the box's top edge; the bubble's
   `.under-row` class drops its own head, verdict and summary, which the row says, keeping the ↑ to the send), a

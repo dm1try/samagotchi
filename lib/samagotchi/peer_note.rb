@@ -91,6 +91,9 @@ module Samagotchi
     VERDICT = /\bVERDICT:?\s*([A-Z]+)(?![A-Za-z|])/
     # The verdicts a note's peer hash names (.payload); another word is none.
     VERDICTS = %w[OK CHANGES UNSURE].freeze
+    # JavaScript's \s (.said: peer_row.js summaryWithoutVerdict's own white
+    # space, so the two agree on any summary).
+    JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
     # The mailbox's note (a peer's message, PeerMailbox): its opening line,
     # approved by the owner; its source; how its lines point at a message
@@ -180,7 +183,35 @@ module Samagotchi
 
     # Whether a peer's answer agrees: the last verdict in its summary is
     # OK. Its wake (when it asked) closes the round (AGREED_LINE).
-    def agrees?(summary) = summary.to_s.scan(VERDICT).last&.first == "OK"
+    def agrees?(summary) = verdict_of(summary) == "OK"
+
+    # A peer's verdict: the last VERDICT mark in its +summary+, nil unless
+    # it is one of VERDICTS. The one parser of .payload, .agrees? and
+    # PeerExchanges' answer rows.
+    def verdict_of(summary)
+      verdict = summary.to_s.scan(VERDICT).last&.first
+      verdict if VERDICTS.include?(verdict)
+    end
+
+    # The +summary+ the peer row shows: without its last VERDICT mark when
+    # that mark is +verdict+ (.verdict_of's), the punctuation it leaves
+    # tidied, white space squashed. The port of peer_row.js
+    # summaryWithoutVerdict (kept for notes saved before .payload's "said");
+    # spec/fixtures/peer_said_cases.json holds the cases both run.
+    def said(summary, verdict)
+      text = summary.to_s
+      last = text.to_enum(:scan, VERDICT).map { ::Regexp.last_match }.last
+      return squash(text) unless last && verdict && last[1] == verdict
+
+      before = last.pre_match.sub(/[#{JS_SPACE}(\[]+\z/o, "")
+      after = last.post_match.sub(/\A[#{JS_SPACE})\]]*[,;.:—–-]?[#{JS_SPACE}]*/o, "")
+      joined = squash("#{before} #{after}").gsub(/\([#{JS_SPACE}]*\)|\[[#{JS_SPACE}]*\]/o, "")
+      squash(joined.sub(/[#{JS_SPACE},;:—–-]+\z/o, ""))
+    end
+
+    # +text+'s white space runs as one space, none at its ends (JavaScript's
+    # replace(/\s+/g, " ").trim()).
+    def squash(text) = text.gsub(/[#{JS_SPACE}]+/o, " ").gsub(/\A +| +\z/, "")
 
     # A peer's +text+ for its note: { text: } up to +cap+ (+held+: a note
     # that doesn't wake, up to HELD_CHARS when that is less), { long:
@@ -196,12 +227,14 @@ module Samagotchi
     # A peer's note's payload, whose answer it is (the UIs draw it; the
     # model's content doesn't carry it): the peer's +peer+ and +label+, +re+
     # (the send it names), +summary+, +serial+, +verdict+ (the summary's
-    # last, one of VERDICTS), +agreed+ (.agrees?) and +inline+ (true: the
-    # note holds the text, .body); string keys, nils dropped.
+    # last, one of VERDICTS: .verdict_of), +said+ (the summary without that
+    # verdict, .said: the web's peer row; only with a verdict), +agreed+
+    # (.agrees?) and +inline+ (true: the note holds the text, .body); string
+    # keys, nils dropped.
     def payload(peer:, label:, re:, summary:, serial:, inline: false)
-      verdict = summary.to_s.scan(VERDICT).last&.first
+      verdict = verdict_of(summary)
       { "peer" => peer, "label" => label, "re" => re, "summary" => summary, "serial" => serial,
-        "verdict" => (verdict if VERDICTS.include?(verdict)), "agreed" => agrees?(summary),
+        "verdict" => verdict, "said" => (said(summary, verdict) if verdict), "agreed" => verdict == "OK",
         "inline" => (true if inline) }.compact
     end
   end

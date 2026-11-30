@@ -5,6 +5,7 @@
 import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 for (const k of ["MutationObserver", "localStorage"]) {
   if (!(k in globalThis)) globalThis[k] = window[k];
@@ -25,18 +26,17 @@ function clearFolds() {
   }
 }
 
-test("summaryWithoutVerdict: the server's verdict mark goes, at the end, in the middle, tidied; another word or a template stays", () => {
-  assert.equal(summaryWithoutVerdict("Guard is right; the reset path needs a spec. VERDICT CHANGES", "CHANGES"),
-               "Guard is right; the reset path needs a spec.");
-  assert.equal(summaryWithoutVerdict("validate phase A: VERDICT CHANGES, 2 issues", "CHANGES"), "validate phase A: 2 issues");
-  assert.equal(summaryWithoutVerdict("phase A: VERDICT OK", "OK"), "phase A");
-  assert.equal(summaryWithoutVerdict("VERDICT: UNSURE — the reset path", "UNSURE"), "the reset path");
-  assert.equal(summaryWithoutVerdict("naming (VERDICT OK)", "OK"), "naming");
-  // The last mark is the verdict (PeerNote.payload): an earlier one stays.
-  assert.equal(summaryWithoutVerdict("was VERDICT CHANGES, now VERDICT OK", "OK"), "was VERDICT CHANGES, now");
-  assert.equal(summaryWithoutVerdict("phase A: VERDICT MAYBE", null), "phase A: VERDICT MAYBE");
-  assert.equal(summaryWithoutVerdict("reply with VERDICT OK|CHANGES", null), "reply with VERDICT OK|CHANGES");
-  assert.equal(summaryWithoutVerdict("  thoughts  ", null), "thoughts");
+// One case table, two runners (spec/peer_note_spec.rb runs PeerNote.said over it): the port can't drift.
+const SAID_CASES = JSON.parse(readFileSync(new URL("../../fixtures/peer_said_cases.json", import.meta.url), "utf8"));
+
+test("summaryWithoutVerdict: the server's verdict mark goes, at the end, in the middle, tidied; another word or a template stays (the shared cases)", () => {
+  for (const { summary, verdict, said } of SAID_CASES) assert.equal(summaryWithoutVerdict(summary, verdict), said, JSON.stringify(summary));
+});
+
+test("peerRowWords: the server's said wins over the summary; without it, the summary without its verdict", () => {
+  assert.equal(peerRowWords({ verdict: "OK", summary: "phase A: VERDICT OK", said: "from the server" }).summary, "from the server");
+  assert.equal(peerRowWords({ verdict: "OK", summary: "phase A: VERDICT OK" }).summary, "phase A");
+  assert.equal(peerRowWords({ verdict: "OK", summary: "VERDICT OK", said: "", first: "Looks right." }).summary, "Looks right.");
 });
 
 test("peerRowWords: the name, the verdict as a lower-case word, the summary or the first line, the length or none", () => {
@@ -50,11 +50,11 @@ test("peerRowWords: the name, the verdict as a lower-case word, the summary or t
 
 const BODY = "1. **The route** misses a 404.\n2. `item_id` isn't checked.\n3. The reset path has no spec.";
 const content = (body = BODY) => `Message #4 from your peer agent Claude …\n[PEER MESSAGE from Claude]\n${body}\n[END PEER MESSAGE]\nAnswer your user.`;
-const note = ({ summary = "phase A: VERDICT CHANGES, 2 issues", verdict = "CHANGES", serial = 4, inline = true, turnStart = false, body = BODY } = {}) =>
+const note = ({ summary = "phase A: VERDICT CHANGES, 2 issues", verdict = "CHANGES", said, serial = 4, inline = true, turnStart = false, body = BODY } = {}) =>
   elementOf(noteBubbleTemplate({
     content: content(body), label: "note from claude", turn_start: turnStart, turn_id: turnStart ? "T7" : undefined,
     at: "2026-11-28T10:00:00Z",
-    peer: { peer: "claude", label: "Claude", summary, serial, verdict, box: serial ? "inbox" : undefined, inline },
+    peer: { peer: "claude", label: "Claude", summary, serial, verdict, said, box: serial ? "inbox" : undefined, inline },
   }));
 
 function page({ session = "s1" } = {}) {
@@ -66,6 +66,16 @@ function page({ session = "s1" } = {}) {
 }
 
 const parts = (row) => ["name", "verdict", "summary", "size"].map((p) => row.querySelector(`.answer-fold-${p}`).textContent);
+
+test("the page: the row's summary is the server's said when the note has one (PeerNote.said), else made from the summary", async () => {
+  clearFolds();
+  const { history } = page();
+  const el = note({ said: "phase A (the server's)" });
+  history.append(el);
+  await tick();
+  assert.deepEqual(parts(el.previousElementSibling), ["Claude", "changes", "phase A (the server's)", "3 lines"]);
+  history.remove();
+});
 
 test("answerKey: a peer answer's name and serial, else its wake turn's opening id, else none", () => {
   assert.equal(answerKey(note()), "peer:claude#4");

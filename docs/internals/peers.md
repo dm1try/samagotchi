@@ -199,7 +199,8 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
 - **Which folders:** every `<peer>/in`, whatever its `link.json` (the link gates the say only).
 - **Order:** by `at`, then peer name, then serial. One note each: id `peer-<name>-<box>-<serial>` (the box keeps
   a fork's seed notes from hiding its own third message), source `peer <Label>`, the `peer` hash (`PeerNote.payload`
-  plus `box`), its text by `PeerNote.body` (a wake note up to the tool output cap, a plain one up to
+  plus `box`; its `verdict` is `PeerNote.verdict_of`, the one parser `…/peers` answer rows use too, and with a verdict
+  `said`, the summary without it, `PeerNote.said`, for the web's peer row), its text by `PeerNote.body` (a wake note up to the tool output cap, a plain one up to
   `PeerNote::HELD_CHARS`; over it, `PeerNote.message_text` points at `<peer>_read(serial: N)`).
 - **Wake:** the batch wakes when a message in it asked, `peer.turns` is above 0 (else `held: off`), the caller
   gave no `hold:`, the cache isn't cold (else `held: cold`, below) and `WorkerWakes#wake_hold(peer: !agreed)` is nil. The turn starts at the batch's last note;
