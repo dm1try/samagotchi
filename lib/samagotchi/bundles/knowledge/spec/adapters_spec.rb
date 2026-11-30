@@ -113,6 +113,23 @@ RSpec.describe "The knowledge bundle's adapters", :bundle do
     end
   end
 
+  describe "the chunker" do
+    it "starts a chunk at a markdown heading, titled with the file and the heading, and cuts at MAX on line ends" do
+      text = "intro\n# Setup\nstep one\n## Login\n#{"a line of text\n" * 200}"
+      chunks = ns::Chunker.chunks(text, name: "guide.md")
+      expect(chunks.first).to eq(title: "guide.md", body: "intro", line: 1)
+      expect(chunks[1]).to eq(title: "guide.md · Setup", body: "# Setup\nstep one", line: 2)
+      expect(chunks.drop(2).map { |chunk| chunk[:title] }.uniq).to eq(["guide.md · Login"])
+      expect(chunks.map { |chunk| chunk[:body].length }.max).to be <= ns::Chunker::MAX
+      expect(chunks[3][:line]).to be > 4
+    end
+
+    it "reads `# ` as a comment in a code or text file, not a heading" do
+      chunks = ns::Chunker.chunks("# frozen_string_literal: true\nputs 1\n", name: "a.rb")
+      expect(chunks).to eq([{ title: "a.rb", body: "# frozen_string_literal: true\nputs 1", line: 1 }])
+    end
+  end
+
   describe "the memories" do
     it "lists the project's and the system memory files from ctx.project's dirs, overlays by their memory's name" do
       sandbox.write_memory("handoff_x", "# handoff\nsso retry\n", scope: "project", cwd: repo)
