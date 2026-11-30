@@ -4,6 +4,7 @@ require "json"
 require_relative "session_paths"
 require_relative "analytics_file"
 require_relative "redact"
+require_relative "speaker"
 
 module Samagotchi
   # The failing tool calls of given turns, with their error results, cut:
@@ -15,7 +16,8 @@ module Samagotchi
   # or blocked, at most MAX_CALLS_PER_TURN, each paired with its call's
   # arguments and its result (the session file's messages), and a failed
   # turn's failure line. The user's prompt and the last assistant text come
-  # only with include_text. Every field goes through Redact.text (key
+  # only with include_text. A participant's turn (Speaker.of) has neither,
+  # and no calls: the owner's words only. Every field goes through Redact.text (key
   # shapes, the home as ~) before it is cut, and all of them together stay
   # within max_chars.
   #
@@ -147,13 +149,15 @@ module Samagotchi
       slice = slice_of(files.messages, turn_id)
       records = files.records_of(turn_id)
       pairs = slice && pair(records, slice)
-      failing = records.select { |r| FAILING.include?(r["status"]) }.first(MAX_CALLS_PER_TURN)
+      opening = slice&.find { |m| m["role"] == "user" && m["turn_id"] == turn_id }
+      # A participant's turn: no text of theirs (a call's args can carry it).
+      participant = Speaker.of(opening) == :participant
+      failing = participant ? [] : records.select { |r| FAILING.include?(r["status"]) }.first(MAX_CALLS_PER_TURN)
 
       failure = failure_line(record)
       failure = nil unless budget.take?(failure)
       prompt = answer = nil
-      if include_text && slice
-        opening = slice.find { |m| m["role"] == "user" && m["turn_id"] == turn_id }
+      if include_text && slice && !participant
         prompt = take(budget, cut(opening && opening["content"], LINE_CHARS))
         answer = take(budget, cut(last_answer(slice), LINE_CHARS))
       end

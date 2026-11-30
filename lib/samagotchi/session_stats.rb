@@ -14,6 +14,7 @@ require_relative "session_window"
 require_relative "model_ref"
 require_relative "message_time"
 require_relative "steer"
+require_relative "speaker"
 require_relative "paths"
 
 module Samagotchi
@@ -308,9 +309,9 @@ module Samagotchi
       FAILURE_RULES.find { |_, pattern| pattern.match?(line) }&.first || "other"
     end
 
-    # The user's mid-turn lines (input with no source, author or turn start)
-    # and the plugins' steers by source, whose time is in the window. Only
-    # kind, source, author, turn_start and the time are looked at.
+    # The owner's mid-turn lines (input Speaker.of reads as :owner, no turn
+    # start) and the plugins' steers by source, whose time is in the window.
+    # Only role, kind, source, author, turn_start and the time are looked at.
     # @return [Array(Integer, Hash, Integer)] lines, steers, unreadable files
     def message_counts(id, since)
       data = JSON.parse(File.read(Session.session_file(id)))
@@ -323,7 +324,7 @@ module Samagotchi
 
         case message["kind"]
         when Steer::INPUT_KIND
-          lines += 1 if %w[source author turn_start].none? { |key| message[key] }
+          lines += 1 if Speaker.of(message) == :owner && !message["turn_start"]
         when Steer::KIND then steers[message["source"].to_s] += 1
         end
       end
