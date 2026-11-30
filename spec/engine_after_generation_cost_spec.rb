@@ -7,6 +7,9 @@ require "samagotchi/kernel_loop"
 require "samagotchi/llm/chat_loop"
 require "samagotchi/llm/openai_chat"
 require "samagotchi/plugin/context"
+require "samagotchi/session_chips"
+require "tmpdir"
+require "fileutils"
 require_relative "support/fake_provider_server"
 require "support/test_kernel"
 
@@ -49,6 +52,27 @@ RSpec.describe Samagotchi::Engine, "ctx.cost at :after_generation" do
 
     def delta(fields = {}, finish: nil)
       "data: #{JSON.generate(choices: [{ index: 0, delta: fields, finish_reason: finish }])}\n\n"
+    end
+
+    # The owner's cost rule for cost-cap's chip: one write and one
+    # :chips_updated per generation, however many chunks it streamed.
+    it "lets a chip set at :after_generation write once for a generation of many chunks" do
+      state_dir = Dir.mktmpdir("cost-chip-")
+      engine.session_state_dir = state_dir
+      announced = []
+      engine.subscribe(observer: ->(event) { announced << event if event[:type] == :chips_updated })
+      engine.register_hook(:after_generation) { |_event| ctx.chips.set("cap", label: "cap · $#{format("%.2f", ctx.cost.total)} of $5.00") }
+      usage = { prompt_tokens: 100, completion_tokens: 40, cost: 0.25 }
+      chunks = Array.new(40) { |i| delta({ content: "word#{i} " }) }
+      server.enqueue("/v1/chat/completions", sse: [*chunks, delta({}, finish: "stop"),
+                                                   "data: #{JSON.generate(choices: [], usage: usage)}\n\n", "data: [DONE]\n\n"])
+
+      engine.run_turn(session, "hi", on_event: ->(_e) {})
+
+      expect(announced.size).to eq(1)
+      expect(Samagotchi::SessionChips.read(session.id, state_dir: state_dir).dig("b", "cap", "label")).to eq("cap · $0.25 of $5.00")
+    ensure
+      FileUtils.rm_rf(state_dir)
     end
 
     it "includes the generation's reported cost" do
