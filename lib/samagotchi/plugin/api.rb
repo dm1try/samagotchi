@@ -74,9 +74,13 @@ module Samagotchi
         "ctx.peers.release" => "0.194.0",
         "ctx.peers.stop_waiting" => "0.194.0",
         "ctx.panes" => "0.194.0",
-        "ctx.user_typed" => "0.194.0"
-        # Unreleased (knowledge, peer-start-pane: moved up at the release, docs/releasing.md): "chi.tool(declare:)",
-        # "ctx.project", "ctx.sessions.list", "ctx.sessions.present_ids", "ctx.context.snapshots", "ctx.panes.open(in:)".
+        "ctx.user_typed" => "0.194.0",
+        "chi.tool(declare:)" => "0.195.0",
+        "ctx.project" => "0.195.0",
+        "ctx.sessions.list" => "0.195.0",
+        "ctx.sessions.present_ids" => "0.195.0",
+        "ctx.context.snapshots" => "0.195.0",
+        "ctx.panes.open(in:)" => "0.195.0"
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

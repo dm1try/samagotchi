@@ -5,8 +5,7 @@ scope: system
 description: "A Reflect page in chi web (#/p/reflect, chi page run reflect): how one project's sessions went over 14 days and the last 24 hours (failures, cancels, tool errors, approvals, plugins, cost, context) and the worst turns' failing calls; read-only, no model. And skill_reflect, the steps of a nightly reflect session that suggests changes and never applies them"
 trust_level: reviewed
 # runtime.sessions, turn_excerpts, launch_dir and settings are new in the next chi: release:bump raises requires_chi.
-requires_chi: ">= 0.194.0"
-requires_chi_next: true
+requires_chi: ">= 0.195.0"
 files:
   skill_reflect.md:
     sha256: sha256:5168dee1341d677f9a1c02df1561f5add71e489e00c036d066b5bd78c24065c6

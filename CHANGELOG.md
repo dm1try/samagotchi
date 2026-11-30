@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.195.0] - 2026-11-30
+
 ### Added
 
 - Page scripts get experimental `runtime.sessions(project:)` and `runtime.turn_excerpts`. The first gives a
@@ -40,6 +42,9 @@ and commands may change between minor versions. How releases are made:
   `bundles: claude-peer: open_in: tab` (or codex-peer's) keeps the tab. The pane comes with chi itself, so an older
   installed claude-peer or codex-peer opens panes too after the upgrade; `open_in: tab` works there, though that bundle
   warns that it doesn't take the key until `chi update` (claude-peer, codex-peer).
+
+Update with `chi update` (claude-peer 0.10.0, codex-peer 0.9.0, coordinator 0.11.0, the new knowledge 0.1.0
+and reflect 0.2.0, the dev profile 0.7.13).
 
 ## [0.194.0] - 2026-11-29
 
@@ -7182,7 +7187,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.194.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.195.0...HEAD
+[0.195.0]: https://github.com/dm1try/samagotchi/compare/v0.194.0...v0.195.0
 [0.194.0]: https://github.com/dm1try/samagotchi/compare/v0.193.0...v0.194.0
 [0.193.0]: https://github.com/dm1try/samagotchi/compare/v0.192.0...v0.193.0
 [0.192.0]: https://github.com/dm1try/samagotchi/compare/v0.191.0...v0.192.0

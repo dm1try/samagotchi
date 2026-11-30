@@ -21,7 +21,6 @@ settings: {start_command: string, open_in: string}
 # The plugin needs Samagotchi::Plugin::Peer on the mailbox: chi.peer and
 # ctx.peers, and the skill's chi peer pair|say, are the next chi's (an older
 # chi has no chi.peer: the plugin fails to load there).
-requires_chi: ">= 0.194.0"
+requires_chi: ">= 0.195.0"
 # The pair script's no-id form (chi peer pair --here), --peer-session, /<peer> pair and the start hook are the next chi's.
 # open_in (a pane next to the session's chi terminal) is the next chi's.
-requires_chi_next: true
