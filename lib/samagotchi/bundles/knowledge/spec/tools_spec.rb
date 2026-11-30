@@ -11,7 +11,10 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
   before { skip "SAMAGOTCHI_SKIP_SQLITE=1" if ENV["SAMAGOTCHI_SKIP_SQLITE"] == "1" }
 
   let(:repo) { File.join(sandbox.root, "acme").tap { |dir| git_repo(dir) } }
-  let(:settings) { {} }
+  # A refresh budget no search here comes near on a loaded machine: an
+  # answer past it would read "refreshing now" (the past-the-budget case
+  # sets its own).
+  let(:settings) { { "refresh_budget_ms" => 10_000 } }
   let(:bundle) { shipped_bundle("knowledge", settings: settings, host: { cwd: repo, session_id: "s-1" }) }
   let(:ns) { bundle.namespace::Plugin }
 
@@ -219,17 +222,19 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
   end
 
   describe "refresh" do
-    let(:settings) { { "refresh_budget_ms" => 50 } }
+    context "past the budget" do
+      let(:settings) { { "refresh_budget_ms" => 50 } }
 
-    it "answers from the index as it is past the budget, and finishes in the background" do
-      allow_any_instance_of(ns::FolderAdapter).to receive(:items).and_wrap_original do |original|
-        sleep 0.4 # sleep-ok: a slow listing, past the 50 ms budget
-        original.call
+      it "answers from the index as it is, and finishes in the background" do
+        allow_any_instance_of(ns::FolderAdapter).to receive(:items).and_wrap_original do |original|
+          sleep 0.4 # sleep-ok: a slow listing, past the 50 ms budget
+          original.call
+        end
+        out = search("login")
+        expect(out.lines.last).to include("project-docs refreshing now (results may be older)")
+        wait_for("project-docs refreshed") { catalog.source("project-docs")["refreshed_at"] }
+        expect(search("login")).to include("sso.md")
       end
-      out = search("login")
-      expect(out.lines.last).to include("project-docs refreshing now (results may be older)")
-      wait_for("project-docs refreshed") { catalog.source("project-docs")["refreshed_at"] }
-      expect(search("login")).to include("sso.md")
     end
 
     it "skips a source whose refresh another process holds, and says so" do
