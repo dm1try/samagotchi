@@ -8,6 +8,14 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Page scripts get experimental `runtime.sessions(project:)` and `runtime.turn_excerpts`. The first gives a
+  project's sessions over the last 14 days as counts (turns failed by kind and cancelled, mid-turn lines, tool
+  errors, approvals by rule, plugin steers and notices, cost, context). The second gives the failing tool calls of
+  given turns, trimmed. Also `runtime.launch_dir` (the folder `chi page run` was typed in) and `runtime.settings` (a
+  bundle page's own settings) ([docs/pages.md](docs/pages.md#reading-chis-data-runtime)).
+
 ## [0.194.0] - 2026-11-29
 
 ### Added

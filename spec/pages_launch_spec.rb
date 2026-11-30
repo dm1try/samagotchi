@@ -319,9 +319,21 @@ RSpec.describe Samagotchi::Pages::Launch do
     expect(JSON.parse(File.read(out))).to eq([])
   end
 
+  it "gives the script the launch folder it was given, and none (even the launcher's own) without one" do
+    out = File.join(tmp, "launch_dir.json")
+    script("from", <<~RUBY)
+      File.write(#{out.inspect}, JSON.generate([ENV.key?("CHI_PAGE_LAUNCH_DIR"), ENV["CHI_PAGE_LAUNCH_DIR"], ENV["PWD"]]))
+      page("From") { }
+    RUBY
+    expect(described_class.run("from", launch_dir: "/work/proj")).to be_ok
+    expect(JSON.parse(File.read(out))).to eq([true, "/work/proj", pages.scripts_dir])
+    with_env(Samagotchi::Pages::LAUNCH_DIR_KEY => "/stray") { expect(run("from")).to be_ok }
+    expect(JSON.parse(File.read(out))).to eq([false, nil, pages.scripts_dir])
+  end
+
   it "names the cleared keys from their constants" do
     cleared = described_class.cleared_keys("SAMAGOTCHI_WORKER_X" => "1", "PATH" => "/bin")
-    expect(cleared).to include(Samagotchi::SessionAccess::Dispatch::ENV_KEY, "SAMAGOTCHI_WORKER_X",
+    expect(cleared).to include(Samagotchi::SessionAccess::Dispatch::ENV_KEY, Samagotchi::Pages::LAUNCH_DIR_KEY, "SAMAGOTCHI_WORKER_X",
                                *Samagotchi::AgentCaller::VENDOR_MARKERS.map(&:first))
     expect(cleared).not_to include("PATH")
   end

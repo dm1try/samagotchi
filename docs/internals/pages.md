@@ -10,9 +10,11 @@ The user side is [pages.md](../pages.md). This is how a run happens and what it 
 | `pages/builder.rb` | `Builder` (the script's `ui`: `text`, `table`, `walk`) and `TableBlock` (columns, formats, key columns, cells, the total) |
 | `pages/store.rb` | `Store`: read, list, `record_run`, `record_failure`, `locked`, `remove`, `file_id`, `remove_temporary_outputs` |
 | `pages/runner.rb` | `Runner.run(argv)`: the runner process's whole job |
-| `pages/runtime.rb` | `Runtime`, a script's `runtime`: `#schedules` (`ScheduleList`, `Schedule`, `Run`, `Unreadable`) |
+| `pages/runtime.rb` | `Runtime`, a script's `runtime` (`Runtime.new(page:)`, the run's page from `Runner::Collector.new(name)`): `#schedules` (`ScheduleList`, `Schedule`, `Run`, `Unreadable`), `#sessions` (`SessionStats.read`), `#turn_excerpts` (`TurnExcerpts.read`), `#launch_dir` (`Pages::LAUNCH_DIR_KEY`), `#settings` (the bundle's `settings:` keys of `ConfigFile.bundle_settings`) |
+| `session_stats.rb` (core) | `SessionStats.window` (the one listing seat: window, filters, project pick, cap) and `.read` (its counts: `Listing`, `Project`, `SessionCounts`, `TurnCounts`, `FAILURE_KINDS`) |
+| `turn_excerpts.rb` (core) | `TurnExcerpts.read`: given turns' failing calls (`Result`, `Excerpt`, `Call`), redacted and cut, the one text reader |
 | `pages/bundled.rb` | `Bundled`: the pages installed bundles ship (a manifest's `pages:`), `Page#refusal` |
-| `pages/launch.rb` | `Launch.run(name, timeout:, cancelled:)`: the one launch path |
+| `pages/launch.rb` | `Launch.run(name, timeout:, cancelled:, launch_dir:)`: the one launch path; sets `CHI_PAGE_LAUNCH_DIR` (`Pages::LAUNCH_DIR_KEY`, defined in `pages.rb` so the runner never loads this file) |
 | `page_command.rb` | `chi page run | list | rm` |
 
 `pages.rb` requires json, digest, time, `inline_widgets`, `paths` and `atomic_file`, and autoloads its parts. Nothing
@@ -20,9 +22,13 @@ it reaches at load requires the engine, the config, the web, the plugins, `Child
 loads it alone. `launch.rb` is the only file that needs `ChildEnv` and `ProcessGroup`, and nothing in `pages.rb`
 requires it. Two parts load more, and only when used: `Runtime#schedules` requires `schedules.rb` (which reaches the
 config, `SessionManager` and `ProcessGroup`; about 70 ms) when a script calls it, and `Bundled` requires
-`installed_bundles.rb` (the config) when a name has no script of the user's. `spec/pages_runtime_spec.rb` pins it: a
-real runner process running a user's page that never calls `runtime` has loaded no `runtime.rb`, `schedules.rb` or
-`config.rb`.
+`installed_bundles.rb` (the config) when a name has no script of the user's. `Runtime#sessions` requires
+`session_stats.rb` (the session file, analytics, `CardStore`'s constants, `SessionWindow` and so the config: 75
+files, about 20 ms on the Studio) and `Runtime#turn_excerpts` `turn_excerpts.rb` (`SessionPaths`, `AnalyticsFile`,
+`Redact`: about 1 ms). `#launch_dir` loads nothing, and `#settings` loads the config only for a bundle's page (whose
+run has loaded it already through `Bundled`). `spec/pages_runtime_spec.rb` pins it: a real runner process running a
+user's page that never calls `runtime` has loaded no `runtime.rb`, `schedules.rb`, `config.rb`, `session_stats.rb`,
+`turn_excerpts.rb` or `launch.rb`, and one calling `runtime.settings` or `runtime.launch_dir` no `config.rb`.
 
 **The resolver.** `Pages.script_path(name)` is the script a name runs: the user's `NAME.rb` when it exists, else the
 page of that name an installed bundle ships (`Bundled.find`), else the user's path (no such page). Every read and run
@@ -62,8 +68,9 @@ script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 
    `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
    `ChildEnv.unset` (the spawner's guardrails settings and session markers), `Launch.cleared_keys` unset
    (`CHI_REMOTE`, every `SAMAGOTCHI_WORKER_*` key and the vendor agent markers `AgentCaller::VENDOR_MARKERS`:
-   `CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`, read from those constants), `Paths.absolute_xdg`, and `PWD` set to the
-   pages folder (spawn's `chdir:` doesn't change it). So a run never goes remote, never looks like a worker's child,
+   `CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`, read from those constants, and `CHI_PAGE_LAUNCH_DIR`), then
+   `CHI_PAGE_LAUNCH_DIR` set to the caller's `launch_dir:` (`chi page run`'s `Dir.pwd`; a Refresh passes none, so it
+   stays unset), `Paths.absolute_xdg`, and `PWD` set to the pages folder (spawn's `chdir:` doesn't change it). So a run never goes remote, never looks like a worker's child,
    and a script's `chi send` is the owner's even from a chi web started in an agent's pane. "This chi's lib" is
    `File.expand_path("../..", __dir__)` from `pages/launch.rb`: a checkout and an installed gem alike.
 3. stdout and stderr are each read by a `ProcessGroup::PipeReader` (64 KB, the tail kept).
@@ -216,7 +223,8 @@ owner's `~/.claude/plans/evals/0016-pages-skill/`.
 
 ## Later builds
 
-- `runtime` has one method, `schedules`, with its first page (the schedules bundle). A method comes with its first
-  caller: sessions, a session's stats, a config value are the candidates.
+- `runtime` has `schedules` (its first page: the schedules bundle), and, experimental, `sessions`, `turn_excerpts`,
+  `launch_dir` and `settings` (their first page: the reflect bundle). A method comes with its first caller.
+  `launch_dir` is not a page parameter: it is only where the run was typed.
 - Not planned yet: picks on a page, parameters, a live install (the hub watches the pages folder only, so a bundle's
   page shows on the next list read).

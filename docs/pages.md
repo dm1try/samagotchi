@@ -99,7 +99,68 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
     remove it before changing schedules`). The read takes no lock and writes nothing, though chi's debug log may get a
     line for an entry that doesn't read.
 
-`runtime`, like the rest of the page script DSL, is stable for bundles ([plugins.md](plugins.md#stable-for-bundles)).
+The next four are **experimental** (from the chi after 0.194.0): their members may change while the first page that
+uses them (the reflect bundle's) settles.
+
+- **`runtime.sessions(project: nil)`**: one project's sessions over the last 14 days, as counts (a
+  `SessionStats::Listing`). Read-only and local: it reads the session files, `analytics.json` and `cards.json`, takes
+  no lock and starts no worker.
+  - **Which project.** `project:` is a folder: its project is read (a worktree gives its repository, a
+    `chi project init` folder its marked folder), even with no session in the window (then `session_count` 0 and no
+    sessions). nil, or a folder in no project: the project of the newest session **you started** (not a delegate,
+    and started by no agent, schedule or participant; a web tab's, a TUI's, `chi send`'s and a continued link's
+    count as yours), else the newest session's. `runtime.sessions(project: runtime.launch_dir)` reads the project
+    `chi page run` was typed in.
+  - **The listing.** `project` (`name`, `path` with `~` for your home, `session_count`; nil only when no project is
+    picked: no `project:` folder in a project and no session in the window), `picked_by` (`"folder"` or `"newest"`),
+    `projects` (every other project in the window, most sessions first), `sessions` (newest updated first), `since` (the
+    window's start, ISO 8601 UTC), `sessions_capped` (true when more than 500 of the project's sessions matched: the cap
+    counts after the project filter, and is lower when `session.max_count` is), `unreadable` (files that didn't read;
+    their counts are 0). The 14 days are capped by `session.retention_days`. `test_run` and `scratch` sessions are left
+    out; archived ones and delegates count.
+  - **A session** (`SessionCounts`): `id`, `created_at`, `updated_at`, `model_name`, `delegate`, `chain_link`,
+    `turns`, `tool_calls_by_tool` and `tool_errors_by_tool` (tool → n), `blocked` (every guardrail deny: a rule, a
+    hook, you or a parent declining, a tool not in the toolkit), `auto_allowed` (System 1's), `mid_turn_lines` (your
+    own lines into a running turn), `steers_by_source` (plugins' steers), `approvals_by_rule` (rule →
+    `{"asked", "once", "wide", "denied", "unanswered", "by_parent"}`; a question with no rule under `(no rule)`),
+    `cards_at_cap` and `hook_notices_by_bundle` / `notices_at_cap` (see "at least" below), `context_window`,
+    `side_cost` (recaps, `/btw`, `ask_model`: a session total, not windowed) and `schedule_id` (the schedule whose
+    chain link it is, else nil).
+  - **A turn** (`TurnCounts`): `id`, `started_at`, `status` (`completed`, `failed`, `canceled`), `cancel` (`you`: your
+    Stop or Ctrl-C, a participant's cancel included; `hook`; `interrupted`: the worker went mid-turn, never a
+    cancel; `other`; nil when not cancelled), `cancel_bundle` (the hook's bundle), `automatic` (started by no
+    person: a schedule, a delegate report, a reminder), `model` (for a failed turn, its model ref without the host),
+    `cost` (reported plus estimated), `tool_calls`, `tool_errors`, `tool_calls_by_tool`, `tool_errors_by_tool`,
+    `failure_kind` (one of `host_model_not_found`, `host_rejected`, `host_error`, `timeout`, `host_unreachable`,
+    `context_overflow`, `empty_answer`, `other`, `none`; nil unless failed) and `context_used_tokens`.
+  - **The window.** Turns count by when they started; tool records, approvals and notices by their turn; your lines
+    and steers by their own time; a question with no turn id by when it was asked. Anything with neither is left out.
+  - **No text.** Counts, ids, times, model names, the project's name and path, and the names the Hashes are keyed by
+    (tools, rules, bundles, steer sources): never a message, a title, a tool's output or command, or a failure's
+    words (only its kind).
+  - **"At least".** `cards.json` keeps the last 20 questions and cards, and the last 20 notices: `cards_at_cap` /
+    `notices_at_cap` say a session's approvals / hook notices may be more. An approval a participant's turn asked
+    counts with yours.
+  - A running turn reads as its last save: missing, or `interrupted` after a checkpoint.
+- **`runtime.turn_excerpts(turns, include_text: false)`**: for each `[session_id, turn_id]` (worst first, as
+  `runtime.sessions` gives them), the turn's failing tool calls with their error results: **text from your
+  sessions**, which reaches whatever reads the page. A `TurnExcerpts::Result`: `excerpts`, `left_out` (calls the cap
+  dropped), `unpaired`, `unreadable`. An excerpt has `session_id`, `turn_id`, `started_at`, `status`, `failure` (a
+  failed turn's line), `calls` (at most 8: `tool`, `target` for a `call_tool`'s `<server>/<tool>`, `status` `error`
+  or `blocked`, `args` cut at 200 characters, `result` cut at 300), `paired`, and `prompt` / `answer` (the turn's
+  opening message and last answer, cut at 300; nil unless `include_text: true`). Every field has key shapes
+  redacted and your home as `~`, and all of them together stay within about 4k tokens (14,000 characters), filled
+  in the order given. A turn whose calls can't be matched to its messages exactly (a continue turn, a raw-prompt
+  batch) is `paired: false`: its calls with tool and status only, never a guess.
+- **`runtime.launch_dir`**: the folder `chi page run` was typed in, an absolute path; nil when chi web's Refresh ran
+  the page, or when the folder is gone. The run itself still happens in the pages folder
+  ([Where a run happens](#where-a-run-happens)).
+- **`runtime.settings`**: a bundle page's own settings: the keys its manifest lists in `settings:`, from config.yml
+  `bundles: <bundle>:`, as written (the page checks their types). `{}` for your own page, for a bundle with no
+  `settings:`, and when config.yml has none.
+
+`runtime`, like the rest of the page script DSL, is stable for bundles (except the experimental ones above;
+[plugins.md](plugins.md#stable-for-bundles)).
 
 ## Pages from a bundle
 
@@ -184,6 +245,8 @@ that breaks the rule). See [the CLI](cli.md#commands).
 - **The working folder is the pages folder.** A chi command a script runs sees that folder's project: if
   `~/.config` sits in a git repository, that repository. Pass `--scope=all` to the session commands
   (`chi sessions list --scope=all --format json`) for every project.
+  The folder `chi page run` was typed in reaches the script only as `runtime.launch_dir` (`CHI_PAGE_LAUNCH_DIR`;
+  never set from a Refresh, nor inherited).
 - **The environment is yours**, as a session's worker gets it: the XDG folders absolute, chi's own session markers and
   guardrails settings left out, and `PWD` the pages folder; chi web's Refresh runs chi web's own chi. `CHI_REMOTE`, a worker's `SAMAGOTCHI_WORKER_*` keys and
   the agent markers (`CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`) are left out too: a run is always on this machine,

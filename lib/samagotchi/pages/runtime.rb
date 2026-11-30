@@ -11,9 +11,16 @@ module Samagotchi
     # only when called, so a page that never calls it stays as light as the
     # runner (spec/pages_runtime_spec.rb loads one to check).
     #
-    #   runtime.schedules   every durable schedule (ScheduleList)
+    #   runtime.schedules            every durable schedule (ScheduleList)
+    #   runtime.sessions(project:)   a project's sessions over the last 14
+    #                                days, as counts (SessionStats::Listing)
+    #   runtime.turn_excerpts(turns) the failing calls of given turns
+    #                                (TurnExcerpts::Result)
+    #   runtime.launch_dir           the folder `chi page run` was typed in
+    #   runtime.settings             a bundle page's own config.yml settings
     #
-    # A method comes with its first page (docs/internals/pages.md).
+    # A method comes with its first page (docs/internals/pages.md). All but
+    # schedules are experimental.
     class Runtime
       # What a runtime read can't give: the run fails with its message.
       class Unreadable < Error; end
@@ -68,6 +75,11 @@ module Samagotchi
         def rows = entries.map(&:row)
       end
 
+      # @param page [String, nil] the page this run is of (Runner's), for #settings
+      def initialize(page: nil)
+        @page = page
+      end
+
       # @return [ScheduleList]
       # @raise [Unreadable] schedules.json isn't readable JSON (Schedules::Corrupt's words)
       def schedules
@@ -78,6 +90,54 @@ module Samagotchi
                          warning: listing.warning, unreadable_ids: listing.unreadable_ids)
       rescue Schedules::Corrupt => e
         raise Unreadable, e.message
+      end
+
+      # A project's sessions over the last 14 days (capped by the
+      # retention), as counts: SessionStats.read's value as it is. Read-only,
+      # local files only.
+      # @param project [String, nil] a folder (its project is read); nil, or
+      #   a folder in no project: the newest session you started's project
+      # @return [SessionStats::Listing]
+      def sessions(project: nil)
+        require_relative "../session_stats"
+        SessionStats.read(project: project)
+      end
+
+      # The failing tool calls of the given turns (worst first), redacted
+      # and cut, about 4k tokens in all: TurnExcerpts.read's value as it is.
+      # Text from your sessions.
+      # @param turns [Array<Array(String, String)>] [session_id, turn_id] pairs
+      # @param include_text [Boolean] true adds each turn's prompt and answer
+      # @return [TurnExcerpts::Result]
+      def turn_excerpts(turns, include_text: false)
+        require_relative "../turn_excerpts"
+        TurnExcerpts.read(turns, include_text: include_text == true)
+      end
+
+      # The folder `chi page run` was typed in (absolute), nil when chi
+      # web's Refresh ran the page.
+      # @return [String, nil]
+      def launch_dir
+        dir = ENV.fetch(LAUNCH_DIR_KEY, nil)
+        dir.nil? || dir.empty? ? nil : dir
+      end
+
+      # A bundle page's own settings: config.yml `bundles: <bundle>:`, only
+      # the keys its manifest lists in settings:, as written (the page checks
+      # their types). {} for a user's page (no config is loaded then), for a
+      # bundle with no settings: and when config.yml has none.
+      # @return [Hash{String => Object}] frozen
+      def settings
+        bundled = @page && Pages.bundled(@page)
+        return {}.freeze unless bundled
+
+        require_relative "../config"
+        require_relative "../installed_bundles"
+        keys = InstalledBundles.standing(bundled.bundle)&.record&.manifest&.settings
+        return {}.freeze if keys.nil? || keys.empty?
+
+        values = ConfigFile.bundle_settings[bundled.bundle] || {}
+        values.transform_keys(&:to_s).slice(*keys).freeze
       end
     end
   end
