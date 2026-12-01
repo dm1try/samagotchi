@@ -18,7 +18,7 @@ function deferred() {
 
 // The page around the view, every hook recording its name and arguments
 // (+calls+); +read(id, opts)+ answers getSession.
-function fakePage({ read = async () => ({}), follow = true } = {}) {
+function fakePage({ read = async () => ({}) } = {}) {
   const calls = [];
   const rec = (name, ret) => (...args) => {
     calls.push([name, ...args]);
@@ -93,7 +93,7 @@ function fakePage({ read = async () => ({}), follow = true } = {}) {
       handlers: () => ({ turn_started: rec("handlers.turn_started") }),
       composer: () => ({ newVisit: rec("composer.newVisit"), applyPrefs: rec("composer.applyPrefs") }),
       drafts: () => ({ show: rec("drafts.show") }),
-      ...(follow ? { followContinuedDrafts: rec("followContinuedDrafts") } : {}),
+      followContinuedDrafts: rec("followContinuedDrafts"),
       ownerVerify: () => ({ clear: rec("ownerVerify.clear"), renderSaved: rec("ownerVerify.renderSaved") }),
       commandList: () => ({ close: rec("commandList.close") }),
       initTasks: () => new Map(),
@@ -260,14 +260,11 @@ test("forgetSession swaps the composer's draft to the session now open (\"\" the
   assert.deepEqual(page.calls.filter((c) => c[0] === "drafts.show").at(-1), ["drafts.show", ""]);
 });
 
-test("forgetSession hands over the left session's draft when it was continued elsewhere, after the swap; an app.js without the hook is fine", () => {
+test("forgetSession hands over the left session's draft when it was continued elsewhere, after the swap", () => {
   const { page, store, view } = fakePage();
   store.update({ selected: "s2" });
   view.forgetSession();
   const names = page.names();
   assert.equal(count(page, "followContinuedDrafts"), 1);
   assert.ok(names.indexOf("drafts.show") < names.indexOf("followContinuedDrafts"));
-  const older = fakePage({ follow: false });
-  older.view.forgetSession();
-  assert.equal(count(older.page, "drafts.show"), 1);
 });

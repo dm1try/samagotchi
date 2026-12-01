@@ -16,7 +16,7 @@ test.afterEach(() => { document.body.innerHTML = ""; });
 test("a system theme change closes the viewer; the host is made", () => {
   const { win, change } = themedWindow();
   let closed = 0;
-  const pictures = { open() {}, close: () => { closed += 1; } };
+  const pictures = { open() {}, close: () => { closed += 1; }, useLayer() {} };
   const root = document.createElement("div");
   document.body.append(root);
   const { host } = wireDiagrams({ roots: [root], sessionId: () => "s1", renderers: false, pictures, win });
@@ -25,7 +25,7 @@ test("a system theme change closes the viewer; the host is made", () => {
   assert.equal(closed, 1);
 });
 
-test("the regions' layer goes to the viewer; an older viewer without useLayer is wired all the same", () => {
+test("the regions' layer goes to the viewer", () => {
   const { win } = themedWindow();
   const root = document.createElement("div");
   document.body.append(root);
@@ -33,5 +33,4 @@ test("the regions' layer goes to the viewer; an older viewer without useLayer is
   const { layer } = wireDiagrams({ roots: [root], sessionId: () => "s1", renderers: false, pictures: { open() {}, close() {}, useLayer: (l) => { given = l; } }, win });
   assert.ok(given === layer);
   assert.equal(typeof layer.tap, "function");
-  assert.doesNotThrow(() => wireDiagrams({ roots: [root], sessionId: () => "s1", renderers: false, pictures: { open() {}, close() {} }, win }));
 });

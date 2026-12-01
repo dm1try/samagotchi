@@ -115,17 +115,16 @@ test("modelLabel keeps the model asked for, no marker, when the served one is ex
   assert.deepEqual(modelLabel("work:rr/x", "rr/x", "rr/x", "work"), { text: "work:rr/x", title: "work:rr/x", mismatch: false });
 });
 
-import { cardTitleSource, deleteConfirmText, previewForCard } from "../../../lib/samagotchi/web/public/format.js";
+import { cardTitleSource, previewForCard } from "../../../lib/samagotchi/web/public/format.js";
 
-test("previewForCard and deleteConfirmText name a titled session by its title (/title), else as before", () => {
+test("previewForCard names a titled session by its title (/title), else as before", () => {
   const titled = { id: "3fa2b1c4-aaaa", short_id: "3fa2b1c4", title: "Coordinator", first_preview: "hey chi", last_prompt: "go" };
   assert.equal(previewForCard(titled), "Coordinator");
-  assert.match(deleteConfirmText(titled), /^Delete session 3fa2b1c4 \u2014 "Coordinator"\?/);
   assert.equal(previewForCard({ ...titled, title: null }), "hey chi");
   assert.equal(previewForCard({ title: null, first_preview: "", last_prompt: "" }), "\u2014");
 });
 
-test("previewForCard, cardTitleSource and deleteConfirmText: title, auto title, recap, first message, last prompt", () => {
+test("previewForCard and cardTitleSource: title, auto title, recap, first message, last prompt", () => {
   const s = { id: "3fa2b1c4-aaaa", short_id: "3fa2b1c4", title: "Coordinator", auto_title: "Heartbeat loop",
     recap: "Ran the coordinator heartbeat.", first_preview: "Start the coordinator heartbeat", last_prompt: "go" };
   const without = (...keys) => Object.fromEntries(Object.entries(s).filter(([k]) => !keys.includes(k)));
@@ -133,34 +132,10 @@ test("previewForCard, cardTitleSource and deleteConfirmText: title, auto title, 
   assert.deepEqual([previewForCard(without("title")), cardTitleSource(without("title"))], ["Heartbeat loop", "auto"]);
   const recapped = without("title", "auto_title");
   assert.deepEqual([previewForCard(recapped), cardTitleSource(recapped)], ["Ran the coordinator heartbeat.", "recap"]);
-  assert.match(deleteConfirmText(recapped), /^Delete session 3fa2b1c4 \u2014 "Ran the coordinator heartbeat\."\?/);
   const plain = without("title", "auto_title", "recap");
   assert.deepEqual([previewForCard(plain), cardTitleSource(plain)], ["Start the coordinator heartbeat", "preview"]);
   assert.equal(cardTitleSource({}), "preview");
   assert.equal(previewForCard({ recap: "" , last_prompt: "go" }), "go");
-});
-
-test("deleteConfirmText names the session and says it can't be undone", () => {
-  assert.equal(
-    deleteConfirmText({ id: "3fa2b1c4-aaaa", short_id: "3fa2b1c4", first_preview: "fix the bug in the parser" }),
-    "Delete session 3fa2b1c4 — \"fix the bug in the parser\"?\nIts history, notes and images are removed; this can't be undone.",
-  );
-});
-
-test("deleteConfirmText cuts a long preview and says a live worker, if still running, is stopped first", () => {
-  const text = deleteConfirmText({
-    id: "3fa2b1c4-aaaa", short_id: "3fa2b1c4", first_preview: "x".repeat(80), owner: "worker",
-  });
-  assert.ok(text.startsWith(`Delete session 3fa2b1c4 — "${"x".repeat(40)}…"?`));
-  assert.ok(text.endsWith("\nIf its worker is still running, it is stopped first."));
-});
-
-test("deleteConfirmText says nothing about a worker the list doesn't show", () => {
-  assert.ok(!/worker/.test(deleteConfirmText({ id: "3fa2b1c4-aaaa", first_preview: "hi" })));
-});
-
-test("deleteConfirmText leaves out an empty preview", () => {
-  assert.ok(deleteConfirmText({ id: "3fa2b1c4-aaaa", first_preview: "" }).startsWith("Delete session 3fa2b1c4?\n"));
 });
 
 test("relativeTime: coarse time since an ISO timestamp, \"\" for garbage", () => {

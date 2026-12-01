@@ -19,11 +19,11 @@ function fakeFrame({ svg = SVG, throwing = null, calls, frames }) {
       ready: Promise.resolve(),
       dead: () => frame.dropped,
       drop() { frame.dropped = true; },
-      async render(source, theme, { onStart }) {
+      async draw(source, theme, { onStart }) {
         onStart();
         calls.push({ source, theme, marks: frame.marks?.() });
         if (throwing) throw throwing;
-        return svg;
+        return { svg, regions: null };
       },
     };
     frames.push(frame);
@@ -54,7 +54,7 @@ function setup(html, opts = {}) {
     makeFrame: opts.makeFrame || fakeFrame({ ...opts, calls, frames }),
     decodeImage: opts.decodeImage || (async () => ({ width: 320, height: 90 })),
     copy: opts.copy,
-    ...("openPicture" in opts ? { openPicture: opts.openPicture } : {}),
+    openPicture: opts.openPicture || (() => {}),
     decodeTimeoutMs: opts.decodeTimeoutMs ?? 1000,
     theme: opts.theme || (() => ({ name: "dark" })),
     watch: opts.lazy ? (el, scroller, onNear) => near.push({ el, scroller, onNear }) : (_el, _scroller, onNear) => onNear(),
@@ -213,7 +213,7 @@ test("the mark is on while the renderer runs and gone after", async () => {
   let during = null;
   const makeFrame = () => ({
     ready: Promise.resolve(), dead: () => false, drop() {},
-    async render(_s, _t, { onStart }) { onStart(); during = [...storage.keys]; return SVG; },
+    async draw(_s, _t, { onStart }) { onStart(); during = [...storage.keys]; return { svg: SVG, regions: null }; },
   });
   setup(answer(block()), { storage, makeFrame });
   await settle();
@@ -222,12 +222,11 @@ test("the mark is on while the renderer runs and gone after", async () => {
   assert.equal(storage.keys.size, 0);
 });
 
-test("a frame with draw is drawn through draw; one with render alone (an older block_frame.js) through render", async () => {
+test("a frame is drawn through draw", async () => {
   const used = [];
   const makeFrame = () => ({
     ready: Promise.resolve(), dead: () => false, drop() {},
     async draw(_s, _t, { onStart }) { onStart(); used.push("draw"); return { svg: SVG, regions: null }; },
-    async render() { used.push("render"); return SVG; },
   });
   const { root } = setup(answer(block()), { makeFrame });
   await settle();
@@ -291,7 +290,7 @@ test("a move within the same scroller doesn't watch again, and one during the dr
   let release;
   const makeFrame = () => ({
     ready: Promise.resolve(), dead: () => false, drop() {},
-    render: async () => { await new Promise((r) => { release = r; }); return SVG; },
+    draw: async () => { await new Promise((r) => { release = r; }); return { svg: SVG, regions: null }; },
   });
   const { root, near } = setup(answer(`<div class="inner" style="overflow-y:auto">${block()}</div>`), { lazy: true, makeFrame });
   await settle();
@@ -314,7 +313,7 @@ test("a move within the same scroller doesn't watch again, and one during the dr
 
 test("a reload during a render clears its mark, so a working diagram draws next load", async () => {
   const storage = memoryStorage();
-  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: (_s, _t, { onStart }) => { onStart(); return new Promise(() => {}); } });
+  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: (_s, _t, { onStart }) => { onStart(); return new Promise(() => {}); } });
   setup(answer(block()), { storage, makeFrame });
   await settle();
   assert.equal(storage.keys.size, 1);
@@ -324,7 +323,7 @@ test("a reload during a render clears its mark, so a working diagram draws next 
 
 test("a page stuck past the frame's timeout keeps its mark through pagehide", async (t) => {
   const storage = memoryStorage();
-  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: (_s, _t, { onStart }) => { onStart(); return new Promise(() => {}); } });
+  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: (_s, _t, { onStart }) => { onStart(); return new Promise(() => {}); } });
   setup(answer(block()), { storage, makeFrame });
   await settle();
   assert.equal(storage.keys.size, 1);
@@ -384,7 +383,7 @@ test("a decode that never ends gets a bound and a line, and the mark stays until
 
 test("a block taken away during its render gets no figure or line", async () => {
   let release;
-  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: async () => { await new Promise((r) => { release = r; }); return SVG; } });
+  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: async () => { await new Promise((r) => { release = r; }); return { svg: SVG, regions: null }; } });
   const { root } = setup(answer(block()), { makeFrame });
   await settle();
   // Gone with its bubble: it still has a parent to draw into, off the page.
@@ -398,7 +397,7 @@ test("a block taken away during its render gets no figure or line", async () => 
 test("a redraw that fails keeps the picture it has, with no line", async () => {
   let name = "dark";
   let throwing = false;
-  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: async () => { if (throwing) throw new Error("nope"); return SVG; } });
+  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: async () => { if (throwing) throw new Error("nope"); return { svg: SVG, regions: null }; } });
   const { root, host } = setup(answer(block()), { theme: () => ({ name }), makeFrame });
   await settle();
   const url = root.querySelector("img").getAttribute("src");
@@ -492,7 +491,7 @@ test("a block queued behind a frame that died draws in a new frame, and the one 
     const first = made === 1;
     const frame = {
       ready: Promise.resolve(), gone: false, dead: () => frame.gone, drop() { frame.gone = true; },
-      async render(source, _t, { onStart }) {
+      async draw(source, _t, { onStart }) {
         if (first && source.startsWith("hang")) {
           onStart();
           await settle();
@@ -502,7 +501,7 @@ test("a block queued behind a frame that died draws in a new frame, and the one 
         }
         if (first) { await hanging; throw dropped; }
         onStart();
-        return SVG;
+        return { svg: SVG, regions: null };
       },
     };
     return frame;
@@ -522,11 +521,11 @@ function heldRender(storage) {
   const held = { renders: 0, release: null };
   held.makeFrame = () => ({
     ready: Promise.resolve(), dead: () => false, drop() {},
-    render: async (_s, _t, { onStart }) => {
+    draw: async (_s, _t, { onStart }) => {
       held.renders += 1;
       onStart();
       await new Promise((r) => { held.release = r; });
-      return SVG;
+      return { svg: SVG, regions: null };
     },
   });
   held.storage = storage;
@@ -567,7 +566,7 @@ test("a render that fails fails both of the blocks waiting on it", async () => {
   let release;
   const makeFrame = () => ({
     ready: Promise.resolve(), dead: () => false, drop() {},
-    render: async (_s, _t, { onStart }) => { onStart(); await new Promise((r) => { release = r; }); throw new Error("nope"); },
+    draw: async (_s, _t, { onStart }) => { onStart(); await new Promise((r) => { release = r; }); throw new Error("nope"); },
   });
   const { root } = setup(answer(block() + block()), { makeFrame });
   await settle();
@@ -711,14 +710,6 @@ test("a Revise clone's picture opens in the viewer too", async () => {
   assert.equal(viewer.calls[0].picture.url, clone.querySelector(".block-img").src);
 });
 
-test("without openPicture (an older app.js) a click on the picture does nothing, and throws nothing", async () => {
-  const { root } = setup(answer(block()));
-  await settle();
-  root.querySelector(".block-img").click();
-  root.querySelector(".block-zoom").click();
-  assert.ok(!root.querySelector("figure").classList.contains("natural"));
-});
-
 test("the zoom button shows on keyboard focus only, takes no pointer while hidden, and goes with the picture", async () => {
   const css = await readFile(new URL("../../../lib/samagotchi/web/public/block_renderers.css", import.meta.url), "utf8");
   assert.match(css, /\.block-zoom:focus-visible[,{]/);
@@ -754,7 +745,7 @@ test("a language whose renderer didn't load shows every block's line, and asks o
   const makeFrame = () => {
     made += 1;
     const ready = Promise.reject(Object.assign(new Error("answered 409"), { load: true }));
-    return { ready, dead: () => true, drop() {}, render: () => ready };
+    return { ready, dead: () => true, drop() {}, draw: () => ready };
   };
   const { root } = setup(answer(block("a")), { makeFrame });
   await settle();
@@ -856,7 +847,7 @@ test("a render that held on past the bound draws now and keeps its mark: one sta
   const real = Date.now();
   let now = real;
   t.mock.method(Date, "now", () => now);
-  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: async (_s, _t, { onStart }) => { onStart(); now += SLOW_RENDER_MS + 1; return SVG; } });
+  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: async (_s, _t, { onStart }) => { onStart(); now += SLOW_RENDER_MS + 1; return { svg: SVG, regions: null }; } });
   const { root } = setup(answer(block()), { storage, makeFrame });
   await settle();
   assert.ok(figureOf(root.querySelector("pre")));
@@ -868,7 +859,7 @@ test("a render under the bound clears its mark", async (t) => {
   const real = Date.now();
   let now = real;
   t.mock.method(Date, "now", () => now);
-  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: async (_s, _t, { onStart }) => { onStart(); now += SLOW_RENDER_MS - 1; return SVG; } });
+  const makeFrame = () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: async (_s, _t, { onStart }) => { onStart(); now += SLOW_RENDER_MS - 1; return { svg: SVG, regions: null }; } });
   setup(answer(block()), { storage, makeFrame });
   await settle();
   assert.equal(storage.keys.size, 0);

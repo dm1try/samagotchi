@@ -7,7 +7,7 @@
 import { markupOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDeleteSheet, deleteChoices, deleteSheetTemplate, isChained, listAfterDelete, loadingTemplate, refusalModel,
+import { createDeleteSheet, deleteChoices, deleteSheetTemplate, listAfterDelete, loadingTemplate, refusalModel,
          refusalTemplate, runDeleteFlow } from "../../../lib/samagotchi/web/public/delete_sheet.js";
 import { archiveSheetModel, buttonWords, deleteToast, sheetGroups,
          stopTasksOptions } from "../../../lib/samagotchi/web/public/removal_sheet_model.js";
@@ -268,12 +268,6 @@ test("a chain delete that kept a link part-way says why in a toast that stays un
   assert.deepEqual(deleteToast("chain", partWay, newest(), B),
                    { text: "Deleted the chain: 2 sessions. 1 link kept: a terminal chi has l1 open", back: null, sticky: true });
   assert.equal(deleteToast("chain", { deleted: ["l1", "l2", "l3"], left: [] }, newest(), B).sticky, undefined);
-});
-
-test("isChained is kept for an older cached page: it still says which sessions are in a chain", () => {
-  assert.equal(isChained({ id: B, continues: A }, []), true);
-  assert.equal(isChained({ id: A }, [{ id: B, continues: A }]), true);
-  assert.equal(isChained({ id: C }, [{ id: B, continues: A }]), false);
 });
 
 test("the More panel's sheet has ‹ More; a card's has ×", () => {

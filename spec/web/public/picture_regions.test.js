@@ -75,7 +75,7 @@ test("no regions: nothing drawn, no room, every hook inert", () => {
   assert.equal(q(".pv-sel").hidden, true);
 });
 
-test("never bound (an older cached picture_viewer.js): nothing drawn, no room; bound, both", () => {
+test("nothing is drawn and no room is kept until the viewer binds the layer", () => {
   const box = document.createElement("div");
   document.body.append(box);
   const layer = createRegionLayer();

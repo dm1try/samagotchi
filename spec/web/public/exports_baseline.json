@@ -75,7 +75,6 @@
     "lineCount",
     "readFolded",
     "readOpened",
-    "reportLabel",
     "sweepAnswerFolds",
     "withFold",
     "writeFold",
@@ -401,7 +400,6 @@
     "loadedCtxTokens"
   ],
   "data.js": [
-    "addContext",
     "api",
     "archiveSession",
     "cancelTurn",
@@ -448,7 +446,6 @@
     "createDeleteSheet",
     "deleteChoices",
     "deleteSheetTemplate",
-    "isChained",
     "listAfterDelete",
     "loadingTemplate",
     "refusalModel",
@@ -526,7 +523,6 @@
     "clip",
     "delegatedBy",
     "delegatesSummary",
-    "deleteConfirmText",
     "escapeHtml",
     "failedTurnText",
     "firstPreview",
@@ -1073,7 +1069,6 @@
     "PASS",
     "QUIET",
     "ROW_CLASS",
-    "installQuietNotes",
     "quietRuns",
     "revealQuiet",
     "rowLabel",
@@ -1860,7 +1855,6 @@
     "partPath"
   ],
   "ws_peek.js": [
-    "PEEK_WIDTH",
     "createPeek"
   ],
   "ws_reader.js": [

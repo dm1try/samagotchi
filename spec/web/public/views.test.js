@@ -206,7 +206,7 @@ test("while a page is open the session's hash isn't written; a session picked le
   assert.equal(location.hash, `#/s/${OTHER}`);
 });
 
-test("Back (no Pages list given: an older cached app.js): history.back() when this page opened it, else All sessions in its entry; the label says where", () => {
+test("Back without the Pages capability: history.back() when this page opened it, else All sessions in its entry; the label says where", () => {
   const pushed = harness({ hash: `#/s/${ID}`, selected: ID });
   pushed.views.openPage("usage");
   assert.equal(pushed.location.hash, "#/p/usage");

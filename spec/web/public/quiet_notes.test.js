@@ -7,10 +7,8 @@ import assert from "node:assert/strict";
 if (!("MutationObserver" in globalThis)) globalThis.MutationObserver = window.MutationObserver;
 
 const {
-  HIDDEN_CLASS, QUIET, installQuietNotes, quietRuns, revealQuiet, rowLabel, rowTemplate,
+  HIDDEN_CLASS, QUIET, quietRuns, revealQuiet, rowLabel, rowTemplate,
 } = await import("../../../lib/samagotchi/web/public/quiet_notes.js");
-// The page specs run against the one owner the page installs (agent_runs.js);
-// installQuietNotes is kept for an older cached app.js (its own spec below).
 const { installAgentRuns } = await import("../../../lib/samagotchi/web/public/agent_runs.js");
 const { render } = await import("../../../lib/samagotchi/web/public/vendor/lit-html.js");
 
@@ -235,12 +233,4 @@ test("revealQuiet opens the row over a hidden item; a shown item is left as it i
   revealQuiet(note);
   assert.ok(rows(h)[0].classList.contains("open"), "a second reveal doesn't close it");
   revealQuiet(h.querySelector(".output"));
-});
-
-test("installQuietNotes (kept for an older cached app.js): its notes row as before", () => {
-  const h = history(ANSWER + LINE("a: 1") + NOTE());
-  installQuietNotes({ historyEl: h });
-  assert.equal(rows(h).length, 1);
-  assert.equal(words(rows(h)[0]), "2 notes · a, claude-inbox");
-  assert.equal(hidden(h).length, 2);
 });

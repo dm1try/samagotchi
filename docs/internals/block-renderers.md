@@ -42,7 +42,7 @@ model. The TUI is untouched: it shows a fence as source.
    returns no object at all (`undefined`, `null`, a number), is as before: a failed render that may be the model's
    (a renderer can return nothing for a source it can't draw), so `renderer` and fixable. Kept so on purpose: the
    bundle flag is for what only a bundle returns (an object), and a bundle's measuring stays inside its own `try`.
-   `createBlockFrame`'s `draw` resolves `{svg, regions}` (`render`, its SVG alone, stays); `block_host.js` uses `render` when a cached older `block_frame.js` has no `draw`.
+   `createBlockFrame`'s `draw` resolves `{svg, regions}` (`render` returns its SVG alone); `block_host.js` uses `draw`.
 5. On success a `<figure class="block-drawn">` goes right before the `<pre>`, which stays in the DOM, `hidden`, so whatever
    reads text (copy, a claim's walk, fold thresholds) sees what it did. **The DOM is the state** (`block_source.js`): a Revise
    clone arrives with both. On failure the `<pre>` stays, marked `data-block-failed`, with one muted line: an attribute CSS
@@ -52,7 +52,7 @@ model. The TUI is untouched: it shows a fence as source.
    diagram, its source under the Show the source button"). In the answer the picture is always fitted to the column. A
    click on it opens the page's picture viewer (`createBlockHost`'s `openPicture`, app.js's `picture_viewer.js`;
    [web-frontend.md](web-frontend.md#picture-viewer)) with its `data:` URL and its size from the viewBox, zoomable and
-   movable there; without `openPicture` (an older app.js) a click does nothing. The same is a `.block-zoom` button
+   movable there. The same is a `.block-zoom` button
    ("Open in the viewer": icon, `aria-label`) for the keyboard: before the toggle, shown on keyboard focus only, and
    taking no pointer while hidden; Esc in the viewer gives it the focus back.
 6. Cache: a `Map` on `lang + theme + source`, about 200 entries, holding the `data:` URL and, when the renderer reported

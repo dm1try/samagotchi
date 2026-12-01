@@ -681,10 +681,10 @@ which move to its title ("model note · changed after chi's prompt was built"); 
 still says one `stale`, its title and its now tab naming both ("read changed · prompt text changed"). Its peek gets a `now · changed` tab right after the stale hold (`warn`):
 the `&now=1` answer, drawn as "<label> changed after chi's prompt was built" with the diff's `+a −d` and
 `diff_view.js`'s diff ("no change" once it was edited back), or "Its source is gone now." It opens first unless the row
-has a read. No new export: an older `ws_sections.js` ignores `states`, and the 0.183.0 page ignores the field.
+has a read. Rows without part-state data keep their ordinary display.
 
 **chi's own change on the page.** The view reads the GET's `by_chi` itself, off `server.parts` (`working_set_view.js
-ownRow`: an older cached `ws_sections.js` has no `partKeys`, build 2's maps states to `"stale"` or none): a stale part
+ownRow`): a stale part
 whose `by_chi.current` is true becomes `"edited"` in the row's `partStates`, and a row none of whose parts is still
 stale is edited. It reads `✎` (the file rows' `.e`), then `<span class="st ws-pedited"><span class="ws-pwords">preloaded
 · </span>edited</span>` (`removed` for a remove) in `--text-2`, not the warn colour; for AGENTS.md `project instructions ·
@@ -710,10 +710,8 @@ a model switch)." (`rebuild: "restart"`) or "The prompt gets it when it is next 
 is next built." A stale now tab gets the rebuild line under the diff: "chi gets the new text when its prompt is next
 built (a restart, a model switch)." or "chi gets the new text at its next turn."; with `by_chi.current === false`,
 above it (warn) "chi edited it at t3·s2; it changed again after that.". The words are constants beside `BOTH_CHANGED`
-(`REBUILD_LIVE`, `REBUILD_NEXT`, `STILL_SENT`, `PROMPT_GETS`). No new export: an older cached peek given `"edited"`
-sees no stale and shows the sent text only (`v0.183.0` has no `ws_part_peek.js`, so that pairing gets a fixture once
-0.184.0 is tagged); the 0.183.0 page and view ignore `by_chi`; a new page against an older chi web (no `by_chi`, no
-`rebuild`) draws build 2's stale with no rebuild line.
+(`REBUILD_LIVE`, `REBUILD_NEXT`, `STILL_SENT`, `PROMPT_GETS`). The item and prompt peeks share one open slot:
+opening either closes the other.
 
 **Compat.** An older page ignores the fields and the route; a build-2 page maps any state but `"stale"` to none, so
 `by_chi` rides beside `state: "stale"` (no new state value) and such a page draws today's `stale`; an older chi reading a newer file drops the fields

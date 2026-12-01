@@ -203,7 +203,7 @@ command), which absorbs the file. It no longer waits for the fallback tick.
   `objectives_state.js`'s, a module of its own so that no existing module imports a new export of another. The list's
   `last move:` says the same words. A flagged backing is a muted `not backed: …` under the list's move and on that
   objective's last move in the history (the view's move is the latest one), drawn only while no turn runs and none is
-  held in the stage (`objectives_wiring.js`, through `strip.moveOf?.()`, so a cached older strip draws nothing). An
+  held in the stage (`objectives_wiring.js`, through `strip.moveOf`). An
   unflagged move adds nothing on screen.
 - **No move recorded**: the same observer marks the history's **newest** `.turn-work` only (an older turn's list of its
   time isn't known) with a muted `no move recorded` line where its moves line would be, when the block holds no
@@ -227,7 +227,7 @@ command), which absorbs the file. It no longer waits for the fallback tick.
   while the view has `tracking`, which lets go at its `until` as a check does), and on the `no move recorded` line
   (`objectives_moves.js`, `data-offer` redraws it when the gate flips). Both only where the worker names the
   `objectives_track` Bridge feature (the `objectivesTrack` gate in `app.js`'s `createFeatureGates`, `trackWorkerUnavailable`
-  on `workerPredates`; `canTrack` through the wiring, so a cached older strip or moves module ignores it). The strip's
+  on `workerPredates`; `canTrack` through the wiring). The strip's
   `listSig` leaves out `track` (and `tracking` is the view's, not an item's), so a read's start and end don't clear Not
   yet's state. An open page of the previous release against a new worker ignores `track` and `tracking`; its `listSig`
   does count `track`, so there a read's end lets Not yet be sent again.

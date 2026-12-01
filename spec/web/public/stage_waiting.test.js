@@ -496,20 +496,13 @@ test("upsertCard: an asking warn card redrawn as an asking info card keeps waiti
   assert.deepEqual(settled, [], "it still asks: nothing settles");
 });
 
-// Mixed cache: a stage_waiting.js cached from before update() (a stub that
-// lacks it): a card redrawn in place still updates, and the settles after it
-// still run.
-test("updateWaiting with an older stage_waiting.js (no update): no throw, the entry re-arrives in place, the settles still run", async () => {
+test("updateWaiting adds a missing entry, patches it in place, and settles it when closed", async () => {
   document.body.innerHTML = '<div id="center"><div id="history"></div><div id="dock"><div id="composer"></div></div></div>';
   const historyEl = document.getElementById("history");
   const view = createStageView({
     historyEl, isNearBottom: () => false, sawText: () => false, sessionId: () => "s1",
     dockEl: document.getElementById("dock"), centerEl: document.getElementById("center"),
-    createWaiting: (opts) => {
-      const w = createStageWaiting(opts);
-      delete w.update;
-      return w;
-    },
+    createWaiting: (opts) => createStageWaiting(opts),
   });
   const append = (node) => { if (!view.place(node)) historyEl.appendChild(node); };
   const prompt = document.createElement("div");

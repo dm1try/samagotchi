@@ -70,7 +70,7 @@ test("the view: draws only while open, reads the list each time it opens, and re
 });
 
 // The wiring on a stand-in page.
-function wired({ can = true, answers = [], oldViews = false } = {}) {
+function wired({ can = true, answers = [] } = {}) {
   document.body.innerHTML = '<button id="pagesBtn" hidden>pages</button><section id="pageView"></section><section id="pagesList"></section>';
   const calls = [];
   const queue = [...answers];
@@ -85,8 +85,7 @@ function wired({ can = true, answers = [], oldViews = false } = {}) {
     control: (el, name) => { if (can && name === "pages") return el; el.hidden = true; el.dataset.withheld = ""; return null; },
   };
   const viewsCalls = [];
-  const views = oldViews ? { openPage: (n) => viewsCalls.push(n) }
-    : { openPagesList: () => viewsCalls.push("list"), openPage: (n) => viewsCalls.push(n) };
+  const views = { openPagesList: () => viewsCalls.push("list"), closePagesList: () => {}, openPage: (n) => viewsCalls.push(n) };
   const ui = wirePages({ viewer, $: (sel) => document.querySelector(sel), api, toast: () => {}, copyText: async () => true,
                          turnRoots: () => [], views: () => views, win: { matchMedia: () => ({ matches: false }) } });
   return { ui, calls, viewsCalls, pill: document.querySelector("#pagesBtn") };
@@ -149,12 +148,6 @@ test("without the pages capability: no pill, nothing made, nothing read", async 
   assert.equal(h.pill.hidden, true);
   assert.ok("withheld" in h.pill.dataset);
   assert.deepEqual(h.calls, []);
-});
-
-test("an older cached views.js (no openPagesList): the pill stays hidden, as it would open nothing", async () => {
-  const h = wired({ oldViews: true, answers: [{ pages: PAGES }] });
-  await tick();
-  assert.equal(h.pill.hidden, true);
 });
 
 test("a first read that failed: the list says so instead of Loading…; a later answer draws the cards", () => {

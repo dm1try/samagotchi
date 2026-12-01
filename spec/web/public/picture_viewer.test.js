@@ -9,11 +9,11 @@ const URL_A = "data:image/png;base64,AAAA";
 // so a 476 x 200 picture fits at 2, centred at (24, 172).
 const PIC = { url: URL_A, alt: "a shot", width: 476, height: 200 };
 
-function setup({ markup = '<img alt="">', decode = async () => {}, layer = null, later = undefined } = {}) {
+function setup({ decode = async () => {}, layer = null, later = undefined } = {}) {
   const el = document.createElement("div");
   el.id = "lightbox";
   el.hidden = true;
-  el.innerHTML = markup;
+  el.innerHTML = '<img alt="">';
   document.body.append(el);
   let clock = 1000;
   const pictures = createPictureViewer({
@@ -68,12 +68,6 @@ test("open shows the picture fitted, in the kept <img>, with its ✕ and bar, an
   assert.equal(pct(), "200%");
   assert.deepEqual([...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), ["Close", "Zoom out", "Zoom in", "Fit to the screen"]);
   assert.ok(document.activeElement === el);
-});
-
-test("an #lightbox with no <img> gets one", async () => {
-  const { pictures, img } = setup({ markup: "" });
-  await pictures.open(PIC);
-  assert.equal(img().getAttribute("src"), URL_A);
 });
 
 test("the bar's buttons and the keys change the zoom; Fit and 0 return", async () => {
@@ -284,6 +278,7 @@ test("made without PointerEvent, ResizeObserver or a layout read", () => {
   try {
     const el = document.createElement("div");
     el.hidden = true;
+    el.innerHTML = '<img alt="">';
     document.body.append(el);
     let measured = 0;
     const pictures = createPictureViewer({ el, measure: () => { measured += 1; return { width: 0, height: 0 }; }, insets: () => { measured += 1; return {}; } });

@@ -1,39 +1,9 @@
-// The rows of what agents write to each other (agent_rows.js): its words,
-// and its import cycle with answer_fold.js loading in either order.
+// The rows of what agents write to each other (agent_rows.js): its words.
 import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const lib = path.join(here, "../../../lib/samagotchi/web/public");
 
 const rows = await import("../../../lib/samagotchi/web/public/agent_rows.js");
-const fold = await import("../../../lib/samagotchi/web/public/answer_fold.js");
-
-// A fresh node that imports +first+, then +second+, and prints both
-// modules' export counts: a top-level use of the other side's binding throws
-// in one of the two orders.
-function loadInOrder(first, second) {
-  const code = `await import(${JSON.stringify(path.join(here, "dom_shim.js"))});
-    const a = await import(${JSON.stringify(path.join(lib, first))});
-    const b = await import(${JSON.stringify(path.join(lib, second))});
-    console.log(Object.keys(a).length > 0 && Object.keys(b).length > 0 ? "loaded" : "empty");`;
-  return execFileSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" }).trim();
-}
-
-test("agent_rows.js and answer_fold.js load in either order (the reportLabel re-export is an import cycle)", () => {
-  assert.equal(loadInOrder("agent_rows.js", "answer_fold.js"), "loaded");
-  assert.equal(loadInOrder("answer_fold.js", "agent_rows.js"), "loaded");
-});
-
-test("reportLabel: the same function from both modules (answer_fold.js keeps it for a cached importer)", () => {
-  assert.equal(fold.reportLabel, rows.reportLabel);
-  assert.equal(rows.reportLabel("session: ab12\nstatus: done\n---\n# Added the guard\nmore", "delegate report"),
-               "delegate report · Added the guard");
-});
 
 test("makeAgentRow / drawAgentRow: a report's label and size, a peer's four parts, folded from the bubble's class", () => {
   const report = document.createElement("div");

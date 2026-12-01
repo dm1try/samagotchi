@@ -36,10 +36,11 @@ function hostWith(root, { drawers, listRenderers, renders }) {
   return createBlockHost({
     roots: [root],
     sessionId: () => "s1",
+    openPicture: () => {},
     drawers,
     listRenderers,
     fetchFile: async () => "",
-    makeFrame: () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, render: async (source) => { renders.push(source); return SVG; } }),
+    makeFrame: () => ({ ready: Promise.resolve(), dead: () => false, drop() {}, draw: async (source) => { renders.push(source); return { svg: SVG, regions: null }; } }),
     decodeImage: async () => ({ width: 320, height: 90 }),
     theme: () => ({ name: "dark" }),
     watch: (_el, _scroller, onNear) => onNear(),

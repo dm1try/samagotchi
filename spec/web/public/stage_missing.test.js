@@ -54,6 +54,8 @@ function pageFor(win = { innerHeight: 800 }) {
       mergeTurnTiming: () => true, applySessionPayload() {}, turnEndStatus() {}, replaceSelectedCard() {},
     },
     later: {
+      drafts: () => ({ show() {} }),
+      followContinuedDrafts() {},
       handlers: () => page.handlers, composer: () => ({ newVisit() {}, decideVisit: () => false }),
       ownerVerify: () => ({ renderSaved() {}, clear() {} }), commandList: () => ({ close() {} }),
       initTasks: () => new Map(), resetTurnView: () => page.turnDom.reset(),

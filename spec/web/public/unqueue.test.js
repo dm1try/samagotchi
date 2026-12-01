@@ -26,10 +26,11 @@ function harness({ dequeue, draft = "", open = { id: "s1" }, copyWorks = true })
     dequeue: (...args) => { calls.push(args); return dequeue(...args); },
     toast: (text, action = null, options = {}) => toasts.push(action || options.sticky ? { text, action, options } : text),
     copy: async (text) => { copied.push(text); return copyWorks; },
-    putBack: (text) => {
+    putBackTo: (text, id) => {
+      if (id !== open.id) return false;
       if (composer.text.trim()) return false;
       composer.text = text;
-      return true;
+      return "shown";
     },
   });
   return { unqueue, toasts, calls, composer, copied };
@@ -153,9 +154,7 @@ test("after a switch: Copy copies the full removed text; a failed copy shows it 
 });
 
 // ── The drafts by session (drafts.js): putBackTo(text, id) ────────────────
-// The tests above are an older cached app.js's (putBack only): today's
-// words then. With putBackTo the text goes into the draft of the session it
-// was queued in, open or not, when that draft is empty.
+// The removed text goes into the queued session's draft when it is empty.
 function draftsHarness({ dequeue, drafts = {}, open = { id: "s1aaaaaaaaaa" } }) {
   const toasts = [];
   const kept = new Map(Object.entries(drafts));
@@ -164,7 +163,6 @@ function draftsHarness({ dequeue, drafts = {}, open = { id: "s1aaaaaaaaaa" } }) 
     dequeue,
     toast: (text, action = null, options = {}) => toasts.push(action || options.sticky ? { text, action, options } : text),
     copy: async () => true,
-    putBack: () => { throw new Error("putBack is an older app.js's"); },
     putBackTo: (text, id) => {
       if ((kept.get(id) || "").trim()) return false;
       kept.set(id, text);
