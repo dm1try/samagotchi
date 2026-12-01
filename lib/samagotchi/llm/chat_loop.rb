@@ -470,8 +470,8 @@ module Samagotchi
       # The shape the engine persists: role and content (parts stay an
       # Array), plus a model turn's tool_calls and thinking (the host's
       # reasoning, sent back as #wire_messages says), a result's tool_call_id, the image
-      # refs of a user message or a tool result, a prompt's turn_id and its
-      # Verify/Revise anchors (Engine, never sent), an opening's opening_id
+      # refs of a user message or a tool result, a prompt's turn_id, its
+      # client_id (its sender, never sent) and its Verify/Revise anchors (Engine, never sent), an opening's opening_id
       # (TurnFlow#abort_continue!'s reason line, never sent) and a wake turn's report's turn_start (Steer, never sent), and a plugin tool result's tool_params and tool_labels
       # (the live row's params line and label, never sent back), an
       # edit/write result's tool_diffs (never sent), an empty-answer
@@ -497,6 +497,8 @@ module Samagotchi
           message[:tool_call_id] = entry[:tool_call_id] if entry[:tool_call_id]
           message[:images] = entry[:images] if entry[:images].is_a?(Array) && !entry[:images].empty?
           message[:turn_id] = entry[:turn_id] if entry[:turn_id]
+          # Its sender (never sent): a reload's origin label and agent mark.
+          message[:client_id] = entry[:client_id] if entry[:client_id].is_a?(String)
           message[:opening_id] = entry[:opening_id] if entry[:opening_id].is_a?(String)
           message[:turn_start] = true if entry[:turn_start] == true
           message[:verify] = entry[:verify] if entry[:verify].is_a?(Hash)
