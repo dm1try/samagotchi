@@ -234,6 +234,23 @@ RSpec.describe AffectedSpecs::Picker do
     expect(paths(pick("docs/configuration.md").ruby)).to eq(%w[spec/docs_configuration_spec.rb])
   end
 
+  it "picks sandbox and plugin-parts specs for steer and speaker changes" do
+    integration_specs = %w[spec/samagotchi/testing/sandbox_spec.rb spec/samagotchi/plugin/plugin_parts_spec.rb]
+    files.merge!(integration_specs.to_h { |path| [path, ""] })
+    files.merge!("spec/steer_spec.rb" => "Steer", "spec/speaker_spec.rb" => "Speaker")
+
+    %w[lib/samagotchi/steer.rb lib/samagotchi/speaker.rb].each do |changed|
+      result = pick(changed)
+      selected = result.ruby.select { |spec| integration_specs.include?(spec.path) }
+
+      expect(paths(selected)).to eq(integration_specs)
+      expect(selected.map(&:reason)).to all(eq("rule: exercises speaker and steer loading through the test sandbox " \
+                                               "and plugin parts (#{changed})"))
+      expected_unit_spec = changed.end_with?("/steer.rb") ? "spec/steer_spec.rb" : "spec/speaker_spec.rb"
+      expect(paths(result.ruby)).to include(expected_unit_spec)
+    end
+  end
+
   it "picks the pages skill spec and prompt golden when the shipped skill changes" do
     expected = %w[spec/pages_skill_spec.rb spec/engine_turn_golden_spec.rb]
     expected.each { |path| files[path] = "" }

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require_relative "review_paths"
 require_relative "shell_paths"
 require_relative "shell_lex"
@@ -145,6 +146,7 @@ module Samagotchi
                    "so the owner approves it"
       UNREADABLE = "a participant's turn runs only commands chi can read: split this command, or write the file " \
                    "with the write tool"
+      UNREADABLE_ARGS = "a participant's turn calls a tool only with arguments chi can read (a JSON object)"
       # A pair turn's execute runs without the environment variables whose
       # names say they hold a secret (Tools::Builtins, PairBoundary.scrubbed_env).
       SECRET_ENV_NAME = /KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH/i
@@ -230,6 +232,13 @@ module Samagotchi
         end
 
         targets = verdict.targets
+        if tool == "call_tool" && (built_in = call_tool_builtin_name(call)) && unreadable_call_tool_args?(call)
+          if (text = KIND_TEXTS[TOOL_CLASSES.fetch(built_in)])
+            return text.include?("%s") ? format(text, built_in) : text
+          end
+
+          return UNREADABLE_ARGS
+        end
         return nil unless targets
 
         paths = denylist
@@ -238,6 +247,28 @@ module Samagotchi
         return command(targets, paths).refusal if targets.command
 
         nil
+      end
+
+      def call_tool_builtin_name(call)
+        name = call[:args].is_a?(Hash) ? call[:args]["tool"] || call[:args][:tool] : nil
+        name = name.to_s.strip
+        return unless name.start_with?("chi/")
+
+        name = name.delete_prefix("chi/")
+        name if TOOL_CLASSES.key?(name)
+      end
+
+      def unreadable_call_tool_args?(call)
+        args = call[:args]
+        return false unless args.is_a?(Hash)
+
+        inner = args["args"] || args[:args]
+        return false if inner.nil? || (inner.is_a?(String) && inner.strip.empty?) || inner.is_a?(Hash)
+        return true unless inner.is_a?(String)
+
+        !JSON.parse(inner).is_a?(Hash)
+      rescue JSON::ParserError
+        true
       end
 
       # Why the owner is asked (fresh, once): a command that makes a link
