@@ -95,7 +95,7 @@ module Samagotchi
       # saved source: Speaker.agent_sender?) is marked `agent: true` on
       # :turn_started: chi web draws it closed, as a delegate report
       # (MessageDisplay marks it on a reload). {} for any other and a continue.
-      # @param turn [TurnContext] the turn's
+      # @param turn [Engine::Turn] the running turn (its origin, opener_source, continue)
       def agent_fields(turn)
         return {} if turn.continue || !Speaker.agent_sender?(source: turn.opener_source, client_id: turn.origin.client_id)
 

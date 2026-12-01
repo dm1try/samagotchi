@@ -141,10 +141,12 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
 
     it "leaves the owner's, a participant's, a plugin's and a continue's as they were" do
       owner = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "web:tab")).first
+      participant = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "participant:g1", author: "p:g1")).first
       plugin = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "plugin")).first
       continued = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:claude"), continue: true).first
 
-      [owner, plugin, continued].each { |event| expect(event).not_to have_key(:agent) }
+      expect(participant).to include(type: :turn_started)
+      [owner, participant, plugin, continued].each { |event| expect(event).not_to have_key(:agent) }
     end
   end
 
