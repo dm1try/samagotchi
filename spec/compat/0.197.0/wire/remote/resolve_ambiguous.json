@@ -1,0 +1,21 @@
+{
+  "method": "GET",
+  "path": "/api/sessions/resolve",
+  "query": {
+    "id": "compat"
+  },
+  "reply": {
+    "detail": "session id compat matches 5 sessions:\n  compat-busy  compatibility corpus\n  compat-head\n  compat-old\n  compat-tasks\n  compat-wire  compatibility corpus",
+    "error": "ambiguous_id",
+    "ids": [
+      "compat-busy",
+      "compat-head",
+      "compat-old",
+      "compat-tasks",
+      "compat-wire"
+    ],
+    "message": "session id compat matches 5 sessions:\n  compat-busy  compatibility corpus\n  compat-head\n  compat-old\n  compat-tasks\n  compat-wire  compatibility corpus"
+  },
+  "request": null,
+  "status": 400
+}

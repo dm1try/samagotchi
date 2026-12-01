@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.197.0] - 2026-12-01
+
 ### Added
 
 - **knowledge** 0.2.0: meaning search. With a local embedding server (`llama-server --embeddings`, EmbeddingGemma 2)
@@ -15,6 +17,16 @@ and commands may change between minor versions. How releases are made:
   worded differently from the document still finds it; exact identifiers stay first, and the answer's last line says
   how it ranked. Without the setting nothing changes. Run `chi update`
   ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
+
+### Fixed
+
+- A participant's `call_tool` with arguments that can't be read is refused at once with a clear reason, instead of
+  going on to the owner's approval ([docs/guardrails.md](docs/guardrails.md)).
+- A host URL with an IPv6 address, such as `http://[::1]:8080`, now connects.
+- chi web: the ages in an open group of attached sources (`PRs 3 · 2m`) keep counting, and the group's chips refresh
+  after the stream reconnects.
+
+Update with `chi update` (knowledge 0.2.0).
 
 ## [0.196.0] - 2026-11-30
 
@@ -7234,7 +7246,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.196.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.197.0...HEAD
+[0.197.0]: https://github.com/dm1try/samagotchi/compare/v0.196.0...v0.197.0
 [0.196.0]: https://github.com/dm1try/samagotchi/compare/v0.195.0...v0.196.0
 [0.195.0]: https://github.com/dm1try/samagotchi/compare/v0.194.0...v0.195.0
 [0.194.0]: https://github.com/dm1try/samagotchi/compare/v0.193.0...v0.194.0
