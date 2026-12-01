@@ -146,6 +146,7 @@ module Samagotchi
                    "so the owner approves it"
       UNREADABLE = "a participant's turn runs only commands chi can read: split this command, or write the file " \
                    "with the write tool"
+      UNREADABLE_ARGS = "a participant's turn calls a tool only with arguments chi can read (a JSON object)"
       # A pair turn's execute runs without the environment variables whose
       # names say they hold a secret (Tools::Builtins, PairBoundary.scrubbed_env).
       SECRET_ENV_NAME = /KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH/i
@@ -236,7 +237,7 @@ module Samagotchi
             return text.include?("%s") ? format(text, built_in) : text
           end
 
-          return UNREADABLE
+          return UNREADABLE_ARGS
         end
         return nil unless targets
 
