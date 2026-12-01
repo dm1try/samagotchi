@@ -10,10 +10,12 @@ require "samagotchi/bridge"
 require "support/bridge_parts"
 require "samagotchi/reminder_store"
 require_relative "../support/session_manager_context"
+require_relative "../support/transition_holder"
 
 RSpec.describe Samagotchi::SessionManager do
   include_context "session manager files"
   include BridgeParts
+  include TransitionHolder
 
   describe ".deliver_turn" do
     let(:session) do
@@ -117,6 +119,18 @@ RSpec.describe Samagotchi::SessionManager do
                                             state_dir: tmpdir, bridge: -> { bridge })
       expect(JSON.parse(File.read(input_files.fetch(0)))["revises"])
         .to eq("turn_id" => "123e4567-e89b-12d3-a456-426614174000")
+    end
+
+    it "reads Busy.held once for a refusal that names no continue" do
+      holding_transition(session.id, state_dir: tmpdir) do
+        expect(Samagotchi::SessionTransition::Busy).to receive(:held).once.and_call_original
+
+        result = described_class.deliver_turn(session.id, prompt: "hi", client_id: "cli:send", state_dir: tmpdir, bridge: -> {})
+
+        expect(result.status).to eq(:refused)
+        expect(result.ack["error"]).to eq(Samagotchi::SessionManager::DeliverResult::BUSY)
+        expect(result.ack["detail"]).to include("busy with another change")
+      end
     end
 
     it "posts the delivery the message carries, and only when it is not the default" do

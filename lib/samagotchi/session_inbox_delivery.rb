@@ -289,10 +289,11 @@ module Samagotchi
       # holds the lock now (not waited for), +refused+ called with who
       # continues +id+ (SessionChain::Sharing's Moved: the holding
       # continue's new link, in flight, else a saved successor, its
-      # SessionChain::Successor) or nil (busy: Busy's words). A :none row,
-      # or an id that is no session id (the caller's own refusal follows),
-      # is the block alone.
-      # @param refused [#call] (successor) the refusal's value
+      # SessionChain::Successor), nil (busy: Busy's words), and the Busy
+      # the holder's read already made (Sharing.answer), so a refusal
+      # never re-reads the holder. A :none row, or an id that is no
+      # session id (the caller's own refusal follows), is the block alone.
+      # @param refused [#call] (successor, busy) the refusal's value
       # @return the block's value, or +refused+'s
       def under(policy, id, state_dir, refused:)
         return yield unless policy.shared? && Session.valid_id?(id)
@@ -306,7 +307,7 @@ module Samagotchi
           # successor; a holder that names no kind (an older chi's
           # continue) still names it.
           moved = sharing.is_a?(SessionChain::Sharing::Moved) && !SessionTransition.other_than_continue?(sharing.kind)
-          refused.call(moved ? sharing.successor : nil)
+          refused.call(moved ? sharing.successor : nil, sharing.busy)
         end
       end
     end
@@ -344,7 +345,7 @@ module Samagotchi
         resolved = Resolved.new(id: target, asked: target, via: :pinned) if pin
         resolved ||= Head.resolve(kind, target, state_dir: sd)
         at = policy.resolves == :reader ? resolved.asked : resolved.id
-        Hold.under(policy, at, sd, refused: ->(successor) { held(policy, resolved, successor) }) do
+        Hold.under(policy, at, sd, refused: ->(successor, _busy) { held(policy, resolved, successor) }) do
           if (why = refusal(policy, at, sd, owner))
             next Delivered.new(kind: kind, id: resolved.id, asked: resolved.asked, via: resolved.via, status: :refused,
                                wake: why)
@@ -366,7 +367,7 @@ module Samagotchi
         policy = WakePolicy.for(kind)
         policy = policy.with(hold: hold, hold_reason: nil) if hold
         resolved = Head.resolve(kind, target, state_dir: sd)
-        Hold.under(policy, resolved.id, sd, refused: ->(successor) { held(policy, resolved, successor) }) do
+        Hold.under(policy, resolved.id, sd, refused: ->(successor, _busy) { held(policy, resolved, successor) }) do
           apply(policy, resolved, sd, wake: true, owner: owner, start: start)
         end
       end
