@@ -192,6 +192,35 @@ test("confirmDelete: a chain delete that kept a link part-way is a sticky toast"
                    [["Deleted the chain: 1 session. 1 link kept: a terminal chi has it open", true]]);
 });
 
+test("confirmDelete: undoing a continue hands the draft that followed it to the link that comes back", async () => {
+  const sheet = fakeSheet();
+  const chained = { chained: true, session_id: "s2bbbbbbbb", position: 2, size: 2, cut_off: false,
+                    link: { digest: "dl", previous_id: "s1aaaaaaaa", moved: 1, notes: 0, unarchived: 1, delegates: { delete: [], leave: [] } },
+                    chain: { digest: "dc", links: 2, delegates: { delete: [], leave: [] } } };
+  const h = harness({ list: [{ id: "s1aaaaaaaa", archived: true }, { id: "s2bbbbbbbb", continues: "s1aaaaaaaa" }],
+                      open: "s2bbbbbbbb", deleteSheet: sheet, doc: fakeDoc(),
+                      api: { deletePlan: async () => chained,
+                             deleteSession: async () => ({ deleted: ["s2bbbbbbbb"], unarchived: ["s1aaaaaaaa"], moved_back: [] }) } });
+  h.actions.confirmDelete("s2bbbbbbbb");
+  await tick();
+  sheet.hosts[0].flow.act("this");
+  await tick();
+  assert.deepEqual(h.drafts.filter(([kind]) => kind === "move"), [["move", "s2bbbbbbbb", "s1aaaaaaaa"]]);
+  assert.deepEqual(h.drafts.filter(([kind]) => kind === "drop"), []);
+});
+
+test("confirmDelete: a delete that brings nothing back drops the deleted id's draft", async () => {
+  const sheet = fakeSheet();
+  const h = harness({ list: [{ id: "s1aaaaaaaa" }], deleteSheet: sheet, doc: fakeDoc(),
+                      api: { deletePlan: async () => plan(), deleteSession: async () => ({ deleted: ["s1aaaaaaaa"] }) } });
+  h.actions.confirmDelete("s1aaaaaaaa");
+  await tick();
+  sheet.hosts[0].flow.act("this");
+  await tick();
+  assert.deepEqual(h.drafts.filter(([kind]) => kind === "move"), []);
+  assert.deepEqual(h.drafts.filter(([kind]) => kind === "drop"), [["drop", "s1aaaaaaaa"]]);
+});
+
 test("deleteIn: the More panel's Delete always takes the panel as its host, for any session", async () => {
   const h = harness({ api: { deletePlan: async () => plan() } });
   const host = fakeSheet().host(null, "s1aaaaaaaa");

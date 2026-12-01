@@ -25,6 +25,8 @@ and commands may change between minor versions. How releases are made:
 - chi web: after a reload, a message keeps the label of who sent it on `api: openai` and `api: anthropic` hosts too,
   as it already did live and on the other hosts: "agent codex" for an agent's, and "web" or "tui" for your own
   messages sent from another tab or a terminal.
+- chi web: undoing a continue ("Delete this link" right after a continue) now sends the draft that followed the
+  continue back to the link that comes back, instead of dropping it ([docs/sessions.md](docs/sessions.md#session-chains)).
 
 ## [0.197.0] - 2026-12-01
 
