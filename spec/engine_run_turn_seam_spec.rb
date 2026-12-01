@@ -126,6 +126,28 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
   end
 
+  # An opening an agent wrote (Speaker.agent_sender?): the page draws it
+  # closed, as a delegate report.
+  describe "an agent's opening" do
+    before { allow(kernel).to receive(:run).and_return(kernel_result) }
+
+    it "marks :turn_started for the driver (its client) and a visitor (its opener's source)" do
+      driver = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:claude")).first
+      visitor = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:codex"), opener_source: "agent:codex").first
+      question = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "session:ab12cd34"), opener_source: "session:ab12cd34").first
+
+      expect([driver, visitor, question]).to all(include(type: :turn_started, agent: true))
+    end
+
+    it "leaves the owner's, a participant's, a plugin's and a continue's as they were" do
+      owner = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "web:tab")).first
+      plugin = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "plugin")).first
+      continued = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:claude"), continue: true).first
+
+      [owner, plugin, continued].each { |event| expect(event).not_to have_key(:agent) }
+    end
+  end
+
   # A step-limit Continue resumes the run its offer's turn started
   # (resume_from:, TurnFlow#resume_from); reminders and wakes don't.
   describe "resume_from:" do

@@ -95,6 +95,19 @@ RSpec.describe Samagotchi::Bridge::TurnAccumulator do
     expect(acc.current_turn).not_to have_key(:cut_after)
   end
 
+  it "keeps an agent's opening mark in the snapshot, its replay and the page's join, and no key for another's" do
+    feed({ type: :turn_started, prompt: "hi", turn_id: "t1", agent: true, origin: { client_id: "agent:codex" } })
+
+    expect(acc.current_turn[:agent]).to be(true)
+    expect(described_class.replay_events(acc.current_turn).first).to include(agent: true)
+    wire = described_class.from_wire(JSON.parse(JSON.generate(acc.current_turn)))
+    expect(described_class.join_events(current_turn: wire).first).to include(agent: true)
+
+    feed({ type: :turn_completed }, { type: :turn_started, prompt: "mine" })
+    expect(acc.current_turn).not_to have_key(:agent)
+    expect(described_class.replay_events(acc.current_turn).first).not_to have_key(:agent)
+  end
+
   it "keeps the turn id in the live snapshot and its replayed opening event" do
     feed({ type: :turn_started, prompt: "hi", turn_id: "turn-1" })
 

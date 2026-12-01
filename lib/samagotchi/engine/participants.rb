@@ -8,7 +8,7 @@ module Samagotchi
   class Engine
     # The session's participants: the running turn's author, a pair turn's
     # stop check, who came or went, the system prompt's participants line and
-    # a participant's author fields. Writes @participant_stop,
+    # a participant's author fields, an agent's opening mark. Writes @participant_stop,
     # @participants_line; reads @participants, @participants_watch and the
     # turn's TurnContext.
     module ParticipantsPart
@@ -89,6 +89,17 @@ module Samagotchi
       # @param context [TurnContext] the turn's
       def participant_mode_fields(context)
         context.participant? && context.participant_mode == GuardrailWiring::PAIR ? { participant_mode: ParticipantTurnMode::PAIR_MODE } : {}
+      end
+
+      # An agent's opening (the driver's by its client, a visitor's by its
+      # saved source: Speaker.agent_sender?) is marked `agent: true` on
+      # :turn_started: chi web draws it closed, as a delegate report
+      # (MessageDisplay marks it on a reload). {} for any other and a continue.
+      # @param turn [TurnContext] the turn's
+      def agent_fields(turn)
+        return {} if turn.continue || !Speaker.agent_sender?(source: turn.opener_source, client_id: turn.origin.client_id)
+
+        { agent: true }
       end
     end
   end

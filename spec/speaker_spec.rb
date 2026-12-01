@@ -82,6 +82,34 @@ RSpec.describe Samagotchi::Speaker do
       .to eq(:plugin)
   end
 
+  describe ".agent_sender?" do
+    it "is an agent's or another session's: by its source (a visitor) or its client (the driver)" do
+      expect(described_class.agent_sender?(source: "agent:codex", client_id: "agent:codex")).to be(true)
+      expect(described_class.agent_sender?(source: nil, client_id: "agent:claude")).to be(true)
+      expect(described_class.agent_sender?(source: "session:ab12cd34", client_id: nil)).to be(true)
+    end
+
+    it "is no one else's" do
+      [[nil, nil], [nil, "web:tab"], ["", "cli:send"], ["plugin_send", "plugin"], ["participant", "participant:g1"],
+       ["delegate_report", "child:ab12cd34"], [nil, "spawn:first"]].each do |source, client_id|
+        expect(described_class.agent_sender?(source: source, client_id: client_id)).to be(false), [source, client_id].inspect
+      end
+    end
+  end
+
+  describe ".agent_opening?" do
+    it "is a turn's opening an agent wrote, not its merged lines" do
+      expect(described_class.agent_opening?({ role: "user", content: "x", turn_id: "t", client_id: "agent:claude" })).to be(true)
+      expect(described_class.agent_opening?({ "role" => "user", "content" => "x", "turn_id" => "t", "source" => "session:ab" }))
+        .to be(true)
+      merged = described_class.agent_opening?({ role: "user", content: "x", kind: "input", source: "agent:codex" })
+      expect(merged).to be(false)
+      expect(described_class.agent_opening?({ role: "user", content: "x", turn_id: "t" })).to be(false)
+      expect(described_class.agent_opening?({ role: "model", content: "x", client_id: "agent:claude" })).to be(false)
+      expect(described_class.agent_opening?(nil)).to be(false)
+    end
+  end
+
   it "loads alone, without Steer" do
     lib = File.expand_path("../lib", __dir__)
     script = 'require "samagotchi/speaker"; abort "steer" if defined?(Samagotchi::Steer)'

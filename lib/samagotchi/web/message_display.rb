@@ -209,6 +209,9 @@ module Samagotchi
           # whether it was a Verify turn (the page offers no Revise on its
           # answer).
           if norm_role == "user" && turn_id && !message[:merged]
+            # An agent wrote it (the driver, a visitor, a session's
+            # question): the page draws it closed, as a delegate report.
+            message[:agent] = true if Samagotchi::Speaker.agent_opening?(m)
             message.merge!(revises_of(m))
             message[:verify] = true if Samagotchi::VerifyAnchor.from(m[:verify] || m["verify"])
           end

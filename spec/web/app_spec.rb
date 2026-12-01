@@ -1358,7 +1358,7 @@ RSpec.describe Samagotchi::Web::App do
       message = { "role" => "user", "content" => "fix the build", "client_id" => "agent:claude", "turn_id" => "t1" }
 
       expect(app.send(:messages_for_display, [message]))
-        .to eq([{ role: "user", content: "fix the build", client_id: "agent:claude", turn_id: "t1" }])
+        .to eq([{ role: "user", content: "fix the build", client_id: "agent:claude", turn_id: "t1", agent: true }])
     end
 
     it "leaves out KernelLoop's recovery line (a row of its turn, shown live as nothing) and passes an id-less opening's opening_id" do
@@ -1491,6 +1491,23 @@ RSpec.describe Samagotchi::Web::App do
                            { role: "user", content: "session: c1\nstatus: answered", at: message_at, source: "delegate_report", turn_id: "T2" },
                            { role: "assistant", content: "the child found it" },
                            { role: "user", content: "sent", at: message_at, merged: true, step: 2, source: "chi_send" }])
+    end
+
+    it "marks an opening an agent wrote (the driver's, a visitor's, a session's question), never another's or a merged line" do
+      messages = [{ role: "user", content: "drive", turn_id: "T1", client_id: "agent:claude" },
+                  { role: "user", content: "visit", turn_id: "T2", client_id: "agent:codex", source: "agent:codex" },
+                  { "role" => "user", "content" => "ask", "turn_id" => "T3", "client_id" => "session:ab12cd34",
+                    "source" => "session:ab12cd34" },
+                  { role: "user", content: "typed", turn_id: "T4", client_id: "web:tab" },
+                  { role: "user", content: "theirs", turn_id: "T5", client_id: "participant:g1", author: "p:g1" },
+                  { role: "user", content: "plugin's", turn_id: "T6", client_id: "plugin", source: "plugin_send" },
+                  *Samagotchi::Steer.merge([Samagotchi::Steer::Line.new(text: "also", source: "agent:codex")]).messages]
+
+      shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages)
+
+      expect(shown.map { |m| [m[:content], m[:agent]] })
+        .to eq([["drive", true], ["visit", true], ["ask", true], ["typed", nil], ["theirs", nil], ["plugin's", nil], ["also", nil]])
+      expect(shown.last).to include(merged: true, source: "agent:codex")
     end
 
     it "renders a delegate report's markdown when the renderer is on, never another user line's" do

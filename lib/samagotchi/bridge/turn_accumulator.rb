@@ -163,6 +163,7 @@ module Samagotchi
         started = { type: :turn_started, prompt: turn[:prompt], origin: turn[:origin], continue: !!turn[:continue] }
         started[:turn_id] = turn[:turn_id] if turn[:turn_id]
         started[:resumed] = true if turn[:resumed]
+        started[:agent] = true if turn[:agent]
         started[:started_at] = started_at if started_at
         started.merge!(author_of(turn))
         events = [with_images(started, turn[:images])]
@@ -362,6 +363,8 @@ module Samagotchi
                     parts: [], pending_question: nil }
           @turn[:turn_id] = event[:turn_id] if event[:turn_id]
           @turn[:resumed] = true if event[:resumed]
+          # An agent wrote its opening (Engine#prepare_turn): a joining page draws it closed.
+          @turn[:agent] = true if event[:agent]
           # Its wall time (MessageTime): a joining page's gap divider.
           @turn[:at] = event[:at] if event[:at]
           @tool_started_at = {}
