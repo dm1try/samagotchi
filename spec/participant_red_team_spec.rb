@@ -215,6 +215,17 @@ RSpec.describe "a participant red-teaming a session" do
       expect(results[2]).to denied(format(pair::OWNER_READS, "context_read"))
     end
 
+    it "refuses unreadable arguments to a built-in through call_tool without asking the owner" do
+      session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+      result = participant_turn([["call_tool", { "tool" => "chi/list_sessions", "args" => "not json" }]])
+
+      expect(asked).to eq([])
+      expect(result.first).to denied(format(pair::OWNER_READS, "list_sessions"))
+      owner_result = turn([["call_tool", { "tool" => "chi/list_sessions", "args" => "not json" }]], origin: { client_id: "web:owner" })
+      expect(owner_result.first).to include("Error: args must be an object.")
+      expect(owner_result.first).not_to include("denied by guardrail (rule pair-boundary, core)")
+    end
+
     # A bundle's chi.tool(participant: :deny): refused on a pair turn by
     # name and through call_tool (ToolIndex#unwrap renames it before the
     # gate; one that doesn't unwrap acts as it: Targets#participant), its
