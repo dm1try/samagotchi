@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- **knowledge** 0.2.1: the `meaning_rank` setting. `or_fill` lets meaning search also take hits that match only some
+  of the query's words, to try on your own data; the default, `and`, is as before. The query log says which ran
+  ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
+
 ## [0.197.0] - 2026-12-01
 
 ### Added

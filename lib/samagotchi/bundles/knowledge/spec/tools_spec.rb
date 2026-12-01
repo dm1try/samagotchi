@@ -372,8 +372,8 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       vec.map { |x| x / norm }
     end
 
-    def serve
-      bundle.http.stub(:post, "#{url}/v1/embeddings") do |request|
+    def serve(on = bundle)
+      on.http.stub(:post, "#{url}/v1/embeddings") do |request|
         { json: { data: request.json["input"].each_with_index.map { |input, index| { index: index, embedding: vector(input) } } } }
       end
     end
@@ -418,6 +418,54 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       add(folder("tags", near.merge(tagged)))
       hits = hit_lines(kb("TAG-77")).first(6).join
       expect(%w[tag1.md tag2.md tag3.md].map { |file| hits.include?(file) }).to eq([true, true, true])
+    end
+
+    # Query "gateway zebra": the AND pass finds both.md only; zebra.md only
+    # the OR pass finds, and its meaning (none of the query's) ranks it
+    # after the 45 proxy notes, past the vector side's depth.
+    def rank_with(meaning_rank)
+      other = shipped_bundle("knowledge", settings: settings.merge("meaning_rank" => meaning_rank), host: { cwd: repo })
+      other.plugin.spawn = ->(&pass) { pass.call }
+      serve(other)
+      other
+    end
+
+    def rank_folder
+      near = (1..45).to_h { |n| ["near#{n}.md", "# Proxy #{n}\n\nThe proxy note #{n}.\n"] }
+      folder("rank", near.merge("both.md" => "# Both\n\nThe zebra gateway.\n", "zebra.md" => "# Zebra\n\nA zebra.\n"))
+    end
+
+    it "fills the keyword side with the OR pass under meaning_rank: or_fill, and logs which ranking ran" do
+      serve
+      add(rank_folder)
+      kb("gateway") # the pass has run
+
+      out = kb("gateway zebra")
+      expect(hit_lines(out).first).to include("both.md:1")
+      expect(out).not_to include("zebra.md")
+      expect(out.lines.last).to eq("Ranked by words and meaning (embeddinggemma-2).")
+      expect(log_lines(kb_dir).last).to include("rank" => "meaning", "meaning_rank" => "and")
+
+      fill = rank_with("or_fill")
+      out = fill.tool("knowledge_search", query: "gateway zebra", catalog: "kb")
+      expect(hit_lines(out).first).to include("both.md:1")
+      expect(out).to include("zebra.md:1")
+      expect(out.lines.last).to eq("Ranked by words and meaning (embeddinggemma-2, or-fill).")
+      expect(log_lines(kb_dir).last).to include("rank" => "meaning", "meaning_rank" => "or_fill")
+    end
+
+    it "ranks an unknown meaning_rank as and, and /knowledge says so" do
+      serve
+      add(rank_folder)
+      kb("gateway")
+      odd = rank_with("fill")
+      out = odd.tool("knowledge_search", query: "gateway zebra", catalog: "kb")
+      expect(out).not_to include("zebra.md")
+      expect(out.lines.last).to eq("Ranked by words and meaning (embeddinggemma-2).")
+      expect(log_lines(kb_dir).last).to include("meaning_rank" => "and")
+      expect(odd.command("/knowledge kb")).to include("meaning search: embeddinggemma-2 · 47 of 47 chunks indexed · " \
+                                                      "meaning_rank \"fill\" unknown, using and")
+      expect(bundle.command("/knowledge kb")).not_to include("meaning_rank")
     end
 
     it "answers by words, with the reason, when the server refuses, answers 500 or a wrong shape" do

@@ -204,7 +204,7 @@ is a 403 already, so `/knowledge` is the owner's.
 
 `queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model, catalog, query, words,
 sources, since, hits, top (pointers), stale (names), ms, author (owner|participant)`, and, only when `embed_url` is
-set, `rank` (`words` | `meaning`), `embed_ms` (the query's embedding) and `scan_ms` (the vector read, scan and
+set, `rank` (`words` | `meaning`), `meaning_rank` (`and` | `or_fill`, on a `meaning` line only), `embed_ms` (the query's embedding) and `scan_ms` (the vector read, scan and
 re-rank: how a catalog outgrowing meaning search's v1 shows). An `after_tool_call` hook
 appends the **next 3 tool calls of the same turn** after a search, raw: `{after: <the search's at>, tool, arg}`
 (`arg`, at most 200 chars: a plugin tool's `path` / `name` / `url` / `open` / `query` argument; a built-in's
@@ -280,14 +280,17 @@ only its timeout.
 3. The vector list: `short_vectors` (the search's `sources`, `since`, `skip`) → `Vectors.scan` (best 100 by the
    256-d bytes) → `full_vectors` → `Vectors.rerank` (768 d) → the best chunk per item, the first `limit × 5`.
 4. The keyword list: the **AND pass only** (no OR fill: the vector list is the fill; in the eval the fill, merged in,
-   cost 2 to 5 of 35 right answers, and the AND pass is what keeps identifiers at rank 1).
+   cost 2 to 5 of 35 right answers, and the AND pass is what keeps identifiers at rank 1). With the setting
+   `meaning_rank: or_fill` it is `find`'s list instead (the OR pass filling it, depth `limit × 5`), for an owner to
+   try on their own data; an unknown value is `and`, with one `Log.warn` at load.
 5. `Vectors.merge` (reciprocal rank fusion, K = 60, equal weights, by `[source, key]`) → the first `limit`. A hit's row
    is its keyword row (a real `snippet()`), else `chunk_rows` of its best vector chunk (the body's first 200 chars).
-6. Line `Ranked by words and meaning (<embed_model>).`, plus ` N chunks not yet indexed for meaning.` under 100 %.
+6. Line `Ranked by words and meaning (<embed_model>).` (under `or_fill`: `(<embed_model>, or-fill).`), plus
+   ` N chunks not yet indexed for meaning.` under 100 %.
 
 The line is the answer's last, after `Sources:`. The participant rules hold (the chi sources are dropped before
 either list), as do `open:`, `since:`, `limit:`, `catalog:`, the sweeps and the own-rows skip. `/knowledge` adds
-`meaning search: <model> · N of M chunks indexed[ · indexing now][ · last pass failed: …]`.
+`meaning search: <model> · N of M chunks indexed[ · indexing now][ · last pass failed: …][ · meaning_rank "x" unknown, using and]`.
 
 **Costs** (measured in the eval on the Studio, 12,122 chunks, pure Ruby, nothing cached between searches): per search
 +18 ms query embedding, +50 ms reading the 256-byte vectors out of SQLite (6 MB of hex JSON), +120 ms scan, ~+10 ms

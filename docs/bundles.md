@@ -1814,7 +1814,9 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   indexed`). The tool's name, arguments and answer stay the same, with one last line saying how it ranked:
   `Ranked by words and meaning (embeddinggemma-2).`, or `Ranked by words only: …` with why (the server is down or
   slow, or the vectors are still being built: under 90 % of the chunks). A search costs about 0.25 s more at
-  12,000 chunks. Remove `embed_url` and nothing of it runs.
+  12,000 chunks. Remove `embed_url` and nothing of it runs. To try another ranking on your own data, set
+  `meaning_rank: or_fill`: the words side also takes hits that match only some of the words, and the last line ends
+  `, or-fill).` The default, `and`, takes only hits that match every word.
 - **The query log:** each catalog keeps `queries.jsonl` (what was searched, what it found, the next 3 tool calls,
   and with meaning search how it ranked and how long the embedding and the scan took). Nothing leaves the machine but
   the hits the model reads, and the GitHub pulls.
