@@ -44,7 +44,7 @@ function fakePage({ read = async () => ({ messages: [] }) } = {}) {
     liveTurn,
     turnDom: proxy("turnDom"),
     questionCards: proxy("questionCards"),
-    contextChips: { load: rec("contextChips.load") },
+    contextChips: { load: rec("contextChips.load"), refresh: rec("contextChips.refresh") },
     participantsControl: { load: rec("participantsControl.load") },
     view: {
       forgetSession: rec("forgetSession"),
@@ -324,4 +324,11 @@ test("closeLive closes the stream but keeps the handle; restart drops it and res
   assert.equal(sync.hasStream(), false);
   assert.equal(count(page, "getSession"), 1);
   await settle();
+});
+
+test("a successful resync refreshes the context chips once", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  await sync.resync();
+  assert.equal(count(page, "contextChips.refresh"), 1);
 });
