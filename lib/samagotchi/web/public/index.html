@@ -277,9 +277,9 @@ main{flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,var(--s
 .bubble.user .user-message{flex:1;min-width:0}
 /* A delegate report in the history (long, markdown): its label and badge on a row of their own above it at any width,
    not centred beside a tall body. */
-#history>.bubble.user[data-source="delegate_report"]{flex-wrap:wrap}
-#history>.bubble.user[data-source="delegate_report"] :is(.origin-label,.state-badge){order:0}
-#history>.bubble.user[data-source="delegate_report"] .user-message{order:1;flex-basis:100%}
+#history>.bubble.user:is([data-source="delegate_report"],[data-agent]){flex-wrap:wrap}
+#history>.bubble.user:is([data-source="delegate_report"],[data-agent]) :is(.origin-label,.state-badge){order:0}
+#history>.bubble.user:is([data-source="delegate_report"],[data-agent]) .user-message{order:1;flex-basis:100%}
 .bubble.user blockquote{border-left:3px solid var(--border-strong);padding-left:10px;color:var(--text-3);margin:2px 0 6px}
 .bubble.user blockquote:last-child{margin-bottom:0}
 .bubble.tool{border-left:3px solid var(--ok);background:var(--bg-panel);font-size:13px;color:var(--text-2)}

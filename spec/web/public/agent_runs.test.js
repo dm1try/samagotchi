@@ -16,6 +16,9 @@ const { installAgentRuns } = await import("../../../lib/samagotchi/web/public/ag
 const { segments } = await import("../../../lib/samagotchi/web/public/agent_runs.js");
 const { revealInHistory } = await import("../../../lib/samagotchi/web/public/history_reveal.js");
 const { elementOf, noteBubbleTemplate, userBubbleTemplate } = await import("../../../lib/samagotchi/web/public/turn_html.js");
+const { createBubbles } = await import("../../../lib/samagotchi/web/public/bubbles.js");
+const { createShownTexts } = await import("../../../lib/samagotchi/web/public/shown_texts.js");
+const { clientLabel } = await import("../../../lib/samagotchi/web/public/turn_events.js");
 
 const lines = (n, word = "line") => Array.from({ length: n }, (_, i) => `${word} ${i + 1}`).join("\n");
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -405,6 +408,103 @@ test("a report's row is the panel row in a line and Build 1's own row alone; the
   await tick();
   assert.ok(row.matches(".answer-fold.report:not(.compact):not(.in-line)"), "alone again: Build 1's row");
   history.remove();
+});
+
+// An agent's opening as the reload draws it (MessageDisplay's agent: true):
+// the driver's or a visitor's, its origin label the bubble's.
+function agentOpening(text, { turnId = "T5", label = "agent claude", agent = true } = {}) {
+  return elementOf(userBubbleTemplate({ content: text, turn_id: turnId, agent }, { label }));
+}
+
+test("an agent's opening is a report's row: closed by default, its origin label and first line, opened kept by `<turn>:prompt`", async () => {
+  clearFolds();
+  const first = page();
+  const text = `Fix the flaky spec\n${lines(40)}`;
+  const opening = agentOpening(text);
+  first.history.append(opening, ANSWER());
+  await tick();
+  const row = opening.previousElementSibling;
+  assert.equal(first.history.querySelectorAll(".answer-fold").length, 1, "one row: the agent's, no prompt row too");
+  assert.ok(opening.classList.contains("folded"));
+  assert.ok(row.matches(".answer-fold.agent-row.report.folded:not(.prompt)"));
+  assert.equal(row.textContent, "agent claude · Fix the flaky spec\u00a0· 41 lines");
+  assert.equal(answerKey(opening), "T5:prompt");
+  row.click();
+  assert.ok(!opening.classList.contains("folded"));
+  assert.deepEqual(readOpened("s1"), ["T5:prompt"]);
+  first.history.remove();
+
+  const again = page();
+  const reloaded = agentOpening(text);
+  const short = agentOpening("session: ab12cd34\nwhat broke?", { turnId: "T6", label: "session ab12cd34" });
+  again.history.append(reloaded, ANSWER(), short);
+  await tick();
+  assert.ok(!reloaded.classList.contains("folded"), "opened stays open over a reload");
+  assert.ok(short.classList.contains("folded"), "a short one closes too");
+  assert.equal(short.previousElementSibling.textContent, "session ab12cd34 · session: ab12cd34\u00a0· 2 lines",
+               "no delegate report header strip: its first line as sent");
+  again.history.remove();
+  clearFolds();
+});
+
+test("an agent's opening joins a run line as a report, named by its origin label (a 'session:' line in its body names nothing)", async () => {
+  clearFolds();
+  const { history } = page();
+  const opening = agentOpening("session: zz99\nlook at this\nmore", { label: "agent codex" });
+  history.append(ANSWER(), opening, ...fragment(LINE("a: 1")));
+  await tick();
+  const line = history.querySelector(".agent-line");
+  assert.ok(line, "a line");
+  assert.match(line.textContent, /1 report/);
+  const row = opening.previousElementSibling;
+  assert.ok(row.matches(".compact.report-row.in-line"));
+  assert.deepEqual([...row.children].map((c) => c.textContent), ["agent codex", "", "session: zz99", "3 lines"]);
+  history.remove();
+  clearFolds();
+});
+
+test("live and reload draw an agent's opening the same row: the live bubble from its turn_started, the reload's from its saved mark", async () => {
+  clearFolds();
+  const text = `Fix the flaky spec\n${lines(30)}`;
+  const live = page();
+  const bubbles = createBubbles({
+    historyEl: live.history, appendToHistory: (el) => live.history.appendChild(el), isNearBottom: () => true,
+    turnDom: { holds: () => false, steer: () => false, settleFold: () => {} },
+    findInTurnRoots: (selector) => [...live.history.querySelectorAll(selector)], shownTexts: createShownTexts(),
+    liveTurn: { unmatchedMerge: false, wakeStart: false, timing: { el: null } }, selected: () => "s1", clientId: "me",
+  });
+  bubbles.applyPromptOps({ type: "turn_enqueued", enqueued_id: "e1", prompt: text, client_id: "agent:claude" });
+  const bubble = bubbles.applyPromptOps({ type: "turn_started", prompt: text, turn_id: "T5", agent: true, origin: { enqueued_id: "e1", client_id: "agent:claude" } });
+  await tick();
+  const liveRow = bubble.previousElementSibling;
+  assert.ok(liveRow.matches(".answer-fold.agent-row.report.folded"));
+  assert.equal(live.history.querySelectorAll(".answer-fold").length, 1);
+  live.history.remove();
+
+  const reload = page();
+  const saved = agentOpening(text, { label: clientLabel("agent:claude") });
+  reload.history.append(saved);
+  await tick();
+  assert.equal(saved.previousElementSibling.textContent, liveRow.textContent);
+  assert.equal(saved.previousElementSibling.className, liveRow.className);
+  reload.history.remove();
+  clearFolds();
+});
+
+test("not an agent item: the owner's prompt (a short one no row, a long one the open prompt row) and a merged agent line", async () => {
+  clearFolds();
+  const { history } = page();
+  const owner = agentOpening("short", { agent: false, label: null, turnId: "T8" });
+  const long = agentOpening(lines(40), { agent: false, label: null, turnId: "T9" });
+  const steer = elementOf(userBubbleTemplate({ content: lines(40), source: "agent:codex" }, { label: "agent codex", state: "steered" }));
+  history.append(owner, ANSWER(), long, ANSWER(), steer);
+  await tick();
+  assert.ok(!owner.previousElementSibling?.matches?.(".answer-fold"));
+  assert.ok(long.previousElementSibling.matches(".answer-fold.prompt:not(.agent-row)"));
+  assert.ok(!long.classList.contains("folded"));
+  assert.ok(!steer.previousElementSibling?.matches?.(".answer-fold"), "a merged line: no turn id, no row");
+  history.remove();
+  clearFolds();
 });
 
 test("one segment per peer by the name it shows: an older answer with no data-peer-name joins the same segment", async () => {

@@ -173,6 +173,25 @@ test("a delegate report's live bubble carries its source; one that opens a wake 
   assert.equal(merged.dataset.lineKey, undefined);
 });
 
+test("an agent's opening carries the turn_started mark, queued first or not; the owner's, a continue's and a steer's none", () => {
+  const { bubbles, historyEl } = harness();
+  bubbles.applyPromptOps({ type: "turn_enqueued", enqueued_id: "e1", prompt: "drive it", client_id: "agent:claude" });
+  const queued = bubbles.bubbleById("e1");
+  assert.equal(queued.dataset.agent, undefined, "queued: no mark until its turn starts");
+  const started = bubbles.applyPromptOps({ type: "turn_started", prompt: "drive it", turn_id: "T1", agent: true, origin: { enqueued_id: "e1", client_id: "agent:claude" } });
+  assert.ok(started === queued);
+  assert.equal(started.dataset.agent, "1");
+  assert.equal(started.dataset.turnId, "T1");
+  const visitor = bubbles.applyPromptOps({ type: "turn_started", prompt: "look", turn_id: "T2", agent: true, origin: { enqueued_id: "e2", client_id: "agent:codex" } });
+  assert.equal(visitor.dataset.agent, "1");
+  assert.equal(visitor.dataset.source, undefined, "the mark, not a source: a merged line's source keeps its meaning");
+  const owner = bubbles.applyPromptOps({ type: "turn_started", prompt: "mine", turn_id: "T3", origin: { enqueued_id: "e3", client_id: "tui:1" } });
+  assert.equal(owner.dataset.agent, undefined);
+  bubbles.applyPromptOps({ type: "input_merged", origins: [{ client_id: "agent:codex" }] });
+  bubbles.applyPromptOps({ type: "pending_input_merged", content: "also" });
+  assert.equal(historyEl.lastElementChild.dataset.agent, undefined);
+});
+
 test("an output chunk shows once, follows only a reader at the end", () => {
   const { historyEl, bubbles, shownTexts } = harness({ near: false });
   historyEl.append(hintEl("No output yet."));
