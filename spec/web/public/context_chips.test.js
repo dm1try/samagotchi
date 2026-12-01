@@ -834,3 +834,27 @@ test("the minute's tick updates an open group's row ages without moving focus or
     pop.remove();
   }
 });
+
+test("showText keeps the caller's focus for both a lone source and a grouped source", async () => {
+  const c = chipsControl({ list: async () => ({ sources: [row({ name: "plain" }), prOf(1), prOf(2)] }) });
+  const caller = document.createElement("button");
+  document.body.append(caller);
+  caller.focus();
+  try {
+    await c.ctl.load("s1");
+    c.ctl.showText("plain");
+    await c.settle();
+    await c.settle();
+    same(document.activeElement, caller, "lone source showText focus");
+
+    c.ctl.close();
+    caller.focus();
+    c.ctl.showText("pr-2");
+    await c.settle();
+    await c.settle();
+    same(document.activeElement, caller, "grouped source showText focus");
+  } finally {
+    caller.remove();
+    c.done();
+  }
+});
