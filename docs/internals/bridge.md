@@ -69,7 +69,7 @@ pending `adds`); it is absent while a turn runs or if the build fails.
 
 Three other users: `replay_events(turn)` turns a `current_turn` back into the live events that would have drawn it
 (the attached TUI's join); `join_events` is the page's unfold of the same turn plus the queue behind it (its
-`turn_started` also carries `at`, `cut_after` and every author key, then a `turn_enqueued` per queued prompt and a
+`turn_started` also carries `at`, `cut_after`, every author key and `agent` (an agent's opening, `Speaker.agent_sender?`), then a `turn_enqueued` per queued prompt and a
 `command_queued` per waiting command), which chi web's `GET /api/sessions/:id` sends as `replay` from the worker's
 snapshot (`from_wire` symbolizes it), so any worker's snapshot gives the page the same events
 (`spec/shared/turn_snapshot.json` pins it); `messages_of` gives a

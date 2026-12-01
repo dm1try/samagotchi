@@ -78,6 +78,15 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   report has none until a reload: it stays open with no row and ends a run), get a row before their bubble
   (`agent_rows.js` draws it; `.answer-fold.agent-row`), closed by default, opened by hand kept in the fold store's
   `open` list (Storage keys); a tap opens or closes it, its height animated unless the viewer prefers no motion.
+- An agent's turn opening is a report's kind (`agent_rows.js REPORTS`, `answer_fold.js REPORTS`; `answer_fold.js
+  PROMPTS` leaves it): a user bubble with `data-agent`, the driver's (`chi send`, client `agent:<name>`), a visitor's
+  or another session's `ask_session` question. The server decides it once (`Speaker.agent_sender?`): a reload's item
+  carries `agent: true` (`MessageDisplay`, an unmerged opening with a turn id), a live `turn_started` the same
+  (`Engine::ParticipantsPart#agent_fields`, kept by `TurnAccumulator` for the replay and the join), stamped by
+  `bubbles.js applyPromptOps` before its turn id, so a queued bubble that starts never gets a prompt's row first. Its
+  row is "‹origin label› · ‹first line› · N lines" (its first line as sent: no delegate report header strip, no
+  `child <id6>` name; "Show the message"), its key `<turn id>:prompt`, a "report" in a run line. A merged agent line
+  (`data-source="agent:…"`, no turn id) and an older worker's opening (no mark) look as before.
 - A run is those items and the quiet items (`QUIET`: a `.bubble.hook-notice` but the empty-answer line, a
   `.bubble.note` that is neither a wake's opening `.turn-start` nor a `.peer-answer`, so objectives lines too, and a
   `.bubble.steer-row`) side by side among `#history`'s children; the `.turn-timing` line and an objectives line after

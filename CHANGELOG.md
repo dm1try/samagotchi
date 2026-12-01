@@ -14,6 +14,17 @@ and commands may change between minor versions. How releases are made:
   of the query's words, to try on your own data; the default, `and`, is as before. The query log says which ran
   ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
 
+### Changed
+
+- chi web: a message an agent sends into a session (`chi send` from Claude Code, Codex or another agent, and another
+  chi session's question) starts as one closed row, like a delegate report's: "agent codex · ‹first line› · N lines",
+  a tap opens it, live and after a reload ([docs/sub-agent.md](docs/sub-agent.md)).
+
+### Fixed
+
+- chi web: after a reload, an agent's message keeps its "agent ‹name›" label on `api: openai` and `api: anthropic`
+  hosts too.
+
 ## [0.197.0] - 2026-12-01
 
 ### Added

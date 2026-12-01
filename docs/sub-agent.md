@@ -87,6 +87,10 @@ or run a `!` line (refused with the shell-line text). It may send session comman
   hear it once per stretch in the session's UIs. A visitor's line merged into a
   running turn is not counted (the step limit bounds that turn).
 
+In chi web an agent's message that opens a turn (the driver's or a visitor's,
+and an `ask_session` question) shows as a closed row like a delegate report's,
+"agent codex · ‹first line› · N lines"; a tap opens it.
+
 Against an older worker or chi web (no `agent_sender` feature) an agent's message
 goes as `chi send`'s, today's behaviour.
 
