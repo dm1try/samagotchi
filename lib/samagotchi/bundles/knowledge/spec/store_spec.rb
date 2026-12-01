@@ -157,4 +157,126 @@ RSpec.describe "The knowledge bundle's store", :bundle do
       expect(find("PROJ-12").size).to eq(1)
     end
   end
+
+  describe "vectors (meaning search's additive tables)" do
+    let(:vectors) { bundle.namespace::Plugin::Vectors }
+
+    def vector(hot) = Array.new(768, 0.0).tap { |vec| vec[hot] = 1.0 }
+
+    def embed_pending(hot = 0)
+      rows = store.pending(64)
+      store.put_vectors(rows.map { |row| { hash: row["hash"], short: vectors.short(vector(hot)), full: vectors.full(vector(hot)) } })
+      rows
+    end
+
+    def columns = store.select("select name from pragma_table_info('chunk_map');").map { |row| row["name"] }
+
+    it "finds the CLI's sha3() under -safe, and says why on a sqlite3 that has none" do
+      expect(store_class.sha3_refusal(bundle.plugin.sqlite)).to be_nil
+      broken = sandbox.fake_executable("sqlite3-nosha3", "echo 'Parse error: no such function: sha3' >&2; exit 1")
+      expect(store_class.sha3_refusal(broken)).to eq("Parse error: no such function: sha3")
+    end
+
+    it "reads a db in the previous release's shape as one with no vectors, never an error" do
+      store.put([item("a.md", "alpha one"), item("b.md", "beta two")])
+      expect(store.vectors?).to be(false)
+      expect(columns).not_to include("hash")
+      expect(store.vector_coverage(sources: %w[docs])).to eq(total: 2, done: 0)
+      expect(store.short_vectors(sources: %w[docs])).to eq([])
+      expect(store.full_vectors([1])).to eq([])
+      expect(store.pending(10)).to eq([])
+      expect(store.vector_meta).to eq({})
+    end
+
+    it "upgrades it in place: column and table added, hashes filled, vectors put; keyword search works throughout" do
+      store.put([item("a.md", "alpha one"), item("b.md", "beta two")])
+      store.ensure_vectors!
+      store.ensure_vectors! # again: no second column
+      expect(columns.count("hash")).to eq(1)
+      expect(find("alpha").size).to eq(1)
+      expect(store.pending(10)).to eq([]) # no hash yet
+      store.hash_chunks
+      expect(store.pending(10).map { |row| row["hash"] }).to all(match(/\A[0-9a-f]{32}\z/))
+      embed_pending
+      expect(store.vector_coverage(sources: %w[docs])).to eq(total: 2, done: 2)
+      expect(store.short_vectors(sources: %w[docs]).map { |row| [row["key"], row["s"].size] })
+        .to contain_exactly(["a.md", 512], ["b.md", 512])
+      expect(find("alpha").size).to eq(1)
+
+      # A put by code that knows nothing of hash (the previous release's PUT is today's): found by its words,
+      # without a vector until the next pass.
+      store.put([item("c.md", "gamma three")])
+      expect(find("gamma").size).to eq(1)
+      expect(store.vector_coverage(sources: %w[docs])).to eq(total: 3, done: 2)
+      store.hash_chunks
+      expect(embed_pending.size).to eq(1)
+      expect(store.vector_coverage(sources: %w[docs])).to eq(total: 3, done: 3)
+    end
+
+    it "keys a vector by its chunk's text: a reused chunk id never gets the old text's vector" do
+      store.put([item("a.md", "alpha one"), item("z.md", "zulu last")])
+      store.ensure_vectors!
+      store.hash_chunks
+      embed_pending
+      last = store.select("select max(chunk) as c from chunk_map;").first["c"]
+      store.delete([%w[docs z.md]])
+      store.put([item("y.md", "yankee new")])
+      expect(store.select("select max(chunk) as c from chunk_map;").first["c"]).to eq(last) # the id is reused
+      expect(store.short_vectors(sources: %w[docs]).map { |row| row["key"] }).to eq(["a.md"])
+      expect(store.full_vectors([last])).to eq([])
+      store.hash_chunks
+      expect(store.pending(10).map { |row| row["body"] }).to eq(["yankee new"])
+      store.sweep_vectors
+      expect(store.select("select count(*) as n from vec;").first["n"]).to eq(1)
+    end
+
+    it "keeps one vector for two chunks of the same text, and records a rejected text as done without one" do
+      store.put([item("a.md", "same text", title: "t"), item("b.md", "same text", title: "t"), item("c.md", "rejected")])
+      store.ensure_vectors!
+      store.hash_chunks
+      rows = store.pending(10)
+      expect(rows.size).to eq(2)
+      rejected = rows.find { |row| row["body"] == "rejected" }
+      store.put_vectors([{ hash: rejected["hash"], short: nil, full: nil }])
+      embed_pending
+      expect(store.vector_coverage(sources: %w[docs])).to eq(total: 3, done: 3)
+      expect(store.short_vectors(sources: %w[docs]).map { |row| row["key"] }).to contain_exactly("a.md", "b.md")
+      chunk = store.short_vectors(sources: %w[docs]).first["chunk"]
+      expect(store.full_vectors([chunk]).first["f"].size).to eq(1536)
+      expect(store.chunk_rows([chunk]).first).to include("chunk" => chunk, "source" => "docs", "snippet" => "same text",
+                                                         "score" => nil, "part" => 0, "line" => 1)
+    end
+
+    it "filters the vectors by source, since and skip as a search does" do
+      store.put([item("a.md", "alpha", updated_at: 100), item("b.md", "beta", updated_at: 200),
+                 item("n.md", "notes", source: "notes")])
+      store.ensure_vectors!
+      store.hash_chunks
+      embed_pending
+      keys = ->(**opts) { store.short_vectors(**opts).map { |row| row["key"] }.sort }
+      expect(keys.call(sources: %w[docs])).to eq(%w[a.md b.md])
+      expect(keys.call(sources: %w[docs], since: 150)).to eq(%w[b.md])
+      expect(keys.call(sources: %w[docs notes], skip: [%w[docs a.md]])).to eq(%w[b.md n.md])
+    end
+
+    it "refuses a hash that isn't one (the vectors' literals)" do
+      store.ensure_vectors!
+      expect { store.put_vectors([{ hash: "x'); drop table items; --", short: nil, full: nil }]) }
+        .to raise_error(store_class::Error, /not a chunk hash/)
+    end
+
+    it "records the model (a reset empties vec) and the last pass's error, cleared by nil" do
+      store.put([item("a.md", "alpha")])
+      store.ensure_vectors!
+      store.hash_chunks
+      embed_pending
+      store.reset_vectors("model-b")
+      expect(store.vector_meta).to eq("vec_model" => "model-b")
+      expect(store.vector_coverage(sources: %w[docs])).to eq(total: 1, done: 0)
+      store.vec_error = "the embedding server isn't up"
+      expect(store.vector_meta["vec_error"]).to eq("the embedding server isn't up")
+      store.vec_error = nil
+      expect(store.vector_meta).not_to have_key("vec_error")
+    end
+  end
 end

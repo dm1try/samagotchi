@@ -9,7 +9,7 @@ plugin:
   sha256: sha256:7be6c875f2fd00f8513eb296c21f8d0dd7dc67a8b0a480faa647b24e4a75565e
   # Loaded in this order, before plugin.rb.
   parts:
-    store.rb: sha256:bdc29f55521895d545c706ad3ff2f3778390264bebbcc10cb93b3d354b0f4a33
+    store.rb: sha256:d2f10ad13de9640d97b5b692ab776c555e119f57b2b10c84ebcf09b796e59c01
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
