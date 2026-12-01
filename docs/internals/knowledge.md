@@ -4,7 +4,7 @@ The user side is [bundles.md](../bundles.md#the-knowledge-bundle). The code is `
 `plugin.rb` (the tools, `/knowledge`, the hooks) and its parts, loaded first in this order: `store.rb` (`Store`),
 `query.rb` (`Query`), `chunker.rb` (`Chunker`), `adapters.rb` (`FolderAdapter`, `MemoriesAdapter`),
 `chi_adapters.rb` (`SessionsAdapter`, `ContextAdapter`), `github.rb` (`GithubAdapter`), `catalog.rb` (`Catalog`),
-`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`). It is written only against the plugin API: the core seams it
+`refresh.rb` (`Refresh`), `query_log.rb` (`QueryLog`), `vectors.rb` (`Vectors`), `embedder.rb` (`Embedder`). It is written only against the plugin API: the core seams it
 needs are `chi.tool(declare:)` ([plugins.md](../plugins.md#declare-which-kits-declare-it); the three seats are in
 [engine.md](engine.md#toolsurface)), `ctx.project`, `ctx.sessions.list` / `present_ids` (`SessionStats.summaries`,
 the listing reflect's counts read too) and `ctx.context.snapshots`.
@@ -200,16 +200,98 @@ was invited to one session). `open:` refuses (every pointer it reads is chi data
 handlers have no participant check of their own). A participant's `/` line
 is a 403 already, so `/knowledge` is the owner's.
 
-## The query log and the embeddings gate
+## The query log
 
 `queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model, catalog, query, words,
-sources, since, hits, top (pointers), stale (names), ms, author (owner|participant)`. An `after_tool_call` hook
+sources, since, hits, top (pointers), stale (names), ms, author (owner|participant)`, and, only when `embed_url` is
+set, `rank` (`words` | `meaning`), `embed_ms` (the query's embedding) and `scan_ms` (the vector read, scan and
+re-rank: how a catalog outgrowing meaning search's v1 shows). An `after_tool_call` hook
 appends the **next 3 tool calls of the same turn** after a search, raw: `{after: <the search's at>, tool, arg}`
 (`arg`, at most 200 chars: a plugin tool's `path` / `name` / `url` / `open` / `query` argument; a built-in's
 target, the flattened call's (`Tools::BuiltinCalls.build`) `path`, else its main argument in `content` (`read`'s
 path, `execute`'s command; a `write` logs its file, never its body), never the tool's name; a `knowledge_search
 open:` is a follow-up, a new search is not); a `before_turn` ends the count. At 5 MB the
-file moves to `queries.1.jsonl` (one kept). Nothing is classified in the bundle: an offline script reads it when the
-Build 3 gate (embeddings) is checked: after ≥ 4 weeks and ≥ 100 owner searches, embeddings are planned only if ≥ 10 %
-of searches are re-searched where the second query hit what the first missed, and a hand check finds most of those
-are meaning misses.
+file moves to `queries.1.jsonl` (one kept). Nothing is classified in the bundle: an offline script reads it.
+
+## Meaning search (`embed_url`)
+
+Off unless `bundles: knowledge: embed_url:` names a local OpenAI-style embeddings server (`llama-server
+--embeddings` with EmbeddingGemma 2; chi never starts it). The eval behind it (chi's docs, memories and plans,
+12,122 chunks): the right document in the top 5 for 6 of 35 reworded queries by keyword, 18 of 35 with this
+ranking; exact-identifier queries 8 of 8 either way, more of them at rank 1.
+
+**Unset means untouched.** With no `embed_url`: `Store.new`'s callers and `PUT` are unchanged; `ensure_vectors!` and
+the pass never run (search, add, refresh); `find` keeps its OR fill; the query log gets no new key; `/knowledge` no
+new line; `PROBE` is unchanged (no `sha3`: an older `sqlite3` must not lose the whole bundle). A spec holds this
+(`tools_spec.rb`, "changes nothing with embed_url unset"). A db that had meaning search on once keeps its `hash`
+column and `vec` table when the setting is removed; nothing reads them.
+
+**When it is off though set:** a URL whose `URI#hostname` isn't `127.0.0.1`, `::1` or `localhost` (indexed text is
+third-party and private: it never leaves the machine), or a `sqlite3` whose `sha3()` fails under `-safe` (checked
+once at load, only when `embed_url` is set): one `Log.warn`, `/knowledge` says why (`meaning search off: …`),
+search works as without it. The texts are `Embedder`'s (`Embedder.refusal`, `Embedder.no_sha3`). `embed_model`
+(default `embeddinggemma-2`) is a label stored with the vectors; a change drops and rebuilds them.
+
+**The store** (additive; `SCHEMA`, `PUT`, `DELETE_GONE`, `search` and `Refresh` don't know it, and
+`SCHEMA_VERSION` stays: a bump would drop every index while `catalog.json` still calls its sources fresh):
+
+```sql
+alter table chunk_map add column hash text;                           -- the pass adds it when missing
+create table vec(hash text primary key, short blob, full blob);       -- signed bytes: 256 and 768
+-- meta: vec_model (the label), vec_error (the last pass's failure, for every worker)
+```
+
+A vector is keyed by a **hash of its chunk's text**, not by chunk id: `PUT` allocates ids from `max(rowid)`, so an id
+is reused when the last chunks are deleted, and a previous release's worker may delete and re-put chunks at any
+time. The pass fills the hash in SQL, in one statement (`Store::HASH_CHUNKS`: the first 32 hex of
+`sha3(title || char(10) || body, 256)`, the CLI's own function, which works under `-safe`), so a hash never names
+another text; a chunk any writer puts later has `hash` NULL and is found by its words until the next pass. A db
+without `vec` or `hash` (never passed, or rebuilt by `build!`) reads as "no vectors" (`Store#vectors?`), never an
+error. Vectors go in as blob literals (`put_vectors`; `unhex()` needs SQLite 3.41, Debian 12 has 3.40): the only
+values in SQL text that aren't hex `cast`s, safe because a hash must match `/\A[0-9a-f]{32}\z/` and the method makes
+the hex itself.
+
+**The pass** (`Embedder#pass`): one per catalog across workers (`embed.lock`, `flock` without waiting; held → it
+returns). `Catalog#lock` (blocking, not re-entrant) is held only around a `Store` write, never around HTTP, never
+nested. Steps: the schema and `ensure_vectors!`; `reset_vectors` when `vec_model` differs; `hash_chunks`; then rounds
+of `pending(64)` → requests of 16 texts at once (timeout 30 s; the model card's form `title: … | text: …`) →
+`put_vectors`, until none are pending; `sweep_vectors` (rows no hash names). A request that fails is asked again one
+text at a time: a text the server rejects or times out on alone, while it still embeds a known text (`Embedder::CHECK_TEXT`), gets a
+row with NULL vectors (done, never asked again, left out of the scan), so one chunk can't hold coverage down; a
+server that doesn't answer (refused, timed out, cancelled), or rejects the known text too (no `--embeddings`,
+another model's dimensions), ends the pass, and sets `vec_error`, which a finished pass clears; the round's other
+requests are waited for and what they got is written first (no request outlives the pass's `embed.lock`). The
+sweep hashes again first, so an item re-put during the pass keeps its text's vector. The plugin starts
+a pass at the end of every `knowledge_search` and `knowledge_add` in a catalog (`Plugin#start_pass`, through the
+`@spawn` seam: `Thread.new`, inline or nothing in specs), unless one is running in this worker; never waited for,
+not joined at worker exit (a killed pass loses at most a round). Off the turn's thread `ctx.http` has no cancel,
+only its timeout.
+
+**A search** (`Plugin#ranked` → `#by_meaning`): `find` stays the answer whenever the vector side can't answer; any
+`Store::Error` or `Embedder::Error` in it gives `find`'s answer and the line why (it never reaches the search's
+`Error:`).
+
+1. Under 90 % of the selected sources' chunks done (`MIN_COVERAGE`; done: a `vec` row, with or without a vector), or
+   no vectors' tables: `find`, line `Ranked by words only: meaning search is still indexing (N of M chunks).`, or
+   with `vec_error` set `Ranked by words only: <vec_error>; N of M chunks indexed for meaning.` No chunk in the
+   selected sources: `find`, line `Ranked by words only: nothing is indexed yet.` (no query embedded).
+2. The query embedded (`task: search result | query: …`, timeout 2 s, the turn's cancel). A failure: `find`, line
+   `Ranked by words only: <the error>.`
+3. The vector list: `short_vectors` (the search's `sources`, `since`, `skip`) → `Vectors.scan` (best 100 by the
+   256-d bytes) → `full_vectors` → `Vectors.rerank` (768 d) → the best chunk per item, the first `limit × 5`.
+4. The keyword list: the **AND pass only** (no OR fill: the vector list is the fill; in the eval the fill, merged in,
+   cost 2 to 5 of 35 right answers, and the AND pass is what keeps identifiers at rank 1).
+5. `Vectors.merge` (reciprocal rank fusion, K = 60, equal weights, by `[source, key]`) → the first `limit`. A hit's row
+   is its keyword row (a real `snippet()`), else `chunk_rows` of its best vector chunk (the body's first 200 chars).
+6. Line `Ranked by words and meaning (<embed_model>).`, plus ` N chunks not yet indexed for meaning.` under 100 %.
+
+The line is the answer's last, after `Sources:`. The participant rules hold (the chi sources are dropped before
+either list), as do `open:`, `since:`, `limit:`, `catalog:`, the sweeps and the own-rows skip. `/knowledge` adds
+`meaning search: <model> · N of M chunks indexed[ · indexing now][ · last pass failed: …]`.
+
+**Costs** (measured in the eval on the Studio, 12,122 chunks, pure Ruby, nothing cached between searches): per search
++18 ms query embedding, +50 ms reading the 256-byte vectors out of SQLite (6 MB of hex JSON), +120 ms scan, ~+10 ms
+small reads, minus the OR fill: ~240 ms against ~35 ms by words. Linear in chunks (~500 ms at 25,000). Memory:
+transient only (~6 MB JSON + 3 MB packed per search). Disk: 1 KB per chunk. First pass ~155 chunks/s (four requests
+at once, the server's `-np 4`); the server holds ~600 MB. The first follow-up when `scan_ms` grows: a per-worker
+cache of the packed vectors, keyed by a `meta` revision.

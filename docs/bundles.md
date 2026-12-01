@@ -1786,10 +1786,37 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
 - **Guardrails:** the shipped rules name none of the four, so they run unasked, like `web_search` (a folder outside the
   repo too: it is a read). For an ask, add a rule: `{ id: knowledge-add, tool: knowledge_add, verdict: ask }`.
 - **Settings** (config.yml `bundles: knowledge:`): `refresh_budget_ms` (1500), `max_files` (per folder source,
-  20,000), `sqlite3` (the CLI; else `/usr/bin/sqlite3`, else the first on PATH). It needs a `sqlite3` with FTS5 and
-  `-safe` (3.37+): one without gets no tools, and `/knowledge` says why.
-- **The query log:** each catalog keeps `queries.jsonl` (what was searched, what it found, the next 3 tool calls),
-  which decides later whether meaning-based search is worth adding. Nothing leaves the machine but the hits the model
-  reads, and the GitHub pulls.
+  20,000), `sqlite3` (the CLI; else `/usr/bin/sqlite3`, else the first on PATH), `embed_url` and `embed_model`
+  (meaning search, below). It needs a `sqlite3` with FTS5 and `-safe` (3.37+): one without gets no tools, and
+  `/knowledge` says why.
+- **Meaning search** (optional): by default a search matches words, so a question worded differently from the
+  document ("do chi have long-lived sessions?" for `docs/sessions.md`) often misses it. With a local embedding
+  server, hits are ranked by words and meaning together; exact identifiers still come first. Set it up once:
+
+  ```
+  brew install llama.cpp
+  # the model file: embeddinggemma-2-Q8_0.gguf from unsloth/embeddinggemma-2-GGUF (Hugging Face), e.g. in ~/models/
+  llama-server -m ~/models/embeddinggemma-2-Q8_0.gguf --embeddings --host 127.0.0.1 --port 18089 \
+    -c 8192 -b 8192 -ub 8192 -np 4
+  ```
+
+  ```yaml
+  bundles:
+    knowledge:
+      embed_url: http://127.0.0.1:18089
+      # embed_model: embeddinggemma-2   # a label stored with the vectors; changing it rebuilds them
+  ```
+
+  chi never starts the server: keep it running yourself (it holds about 600 MB). The URL must be this machine
+  (`127.0.0.1`, `::1` or `localhost`): indexed text never leaves it; another host keeps meaning search off and
+  `/knowledge` says why (so does a `sqlite3` without `sha3()`). After a search or an add, the catalog's new chunks get
+  their vectors in the background (about 150 chunks a second; `/knowledge` shows `meaning search: … N of M chunks
+  indexed`). The tool's name, arguments and answer stay the same, with one last line saying how it ranked:
+  `Ranked by words and meaning (embeddinggemma-2).`, or `Ranked by words only: …` with why (the server is down or
+  slow, or the vectors are still being built: under 90 % of the chunks). A search costs about 0.25 s more at
+  12,000 chunks. Remove `embed_url` and nothing of it runs.
+- **The query log:** each catalog keeps `queries.jsonl` (what was searched, what it found, the next 3 tool calls,
+  and with meaning search how it ranked and how long the embedding and the scan took). Nothing leaves the machine but
+  the hits the model reads, and the GitHub pulls.
 - **Uninstall:** `chi bundle uninstall knowledge` leaves the index; remove it with
   `rm -r ~/.local/state/samagotchi/plugins/knowledge` (or under your `XDG_STATE_HOME`).

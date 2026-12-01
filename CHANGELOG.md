@@ -8,6 +8,14 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- **knowledge** 0.2.0: meaning search. With a local embedding server (`llama-server --embeddings`, EmbeddingGemma 2)
+  and `bundles: knowledge: embed_url:` set, `knowledge_search` ranks hits by words and meaning together, so a question
+  worded differently from the document still finds it; exact identifiers stay first, and the answer's last line says
+  how it ranked. Without the setting nothing changes. Run `chi update`
+  ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)).
+
 ## [0.196.0] - 2026-11-30
 
 ### Added

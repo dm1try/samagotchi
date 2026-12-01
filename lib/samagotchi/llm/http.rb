@@ -318,7 +318,9 @@ module Samagotchi
         retries = max_retries || 0
         options[:max_retries] = retries
         options[:use_ssl] = true if uri.scheme == "https"
-        Net::HTTP.start(uri.host, uri.port, **options, &)
+        # hostname, not host: an IPv6 literal without its brackets ([::1] is
+        # no address getaddrinfo takes).
+        Net::HTTP.start(uri.hostname, uri.port, **options, &)
       end
 
       # Runs the block (one attempt) until it returns, retrying network

@@ -209,6 +209,169 @@ class Plugin
       SQL
     end
 
+    # ── meaning search (docs/internals/knowledge.md, Meaning search) ─────
+    # Additive to SCHEMA, never in it: chunk_map's hash column and the vec
+    # table are made by the embedding pass (ensure_vectors!), so a db
+    # without them (never passed, or rebuilt by build!) is one with no
+    # vectors, never an error; SCHEMA, PUT and the refresh don't know them.
+    # A vector is keyed by its chunk's text's hash, not its chunk id (PUT
+    # reuses ids; a previous release's worker re-puts chunks any time).
+
+    # Fills the hash of every chunk that has none, from its text as it is
+    # now, in one transaction (a hash never names another text).
+    HASH_CHUNKS = <<~SQL
+      update chunk_map set hash = (select lower(substr(hex(sha3(coalesce(c.title, '') || char(10) || coalesce(c.body, ''), 256)), 1, 32))
+                                   from chunks c where c.rowid = chunk_map.chunk)
+      where hash is null;
+    SQL
+    HASH = /\A[0-9a-f]{32}\z/
+
+    # Whether +sqlite+ has the CLI's sha3() under -safe: nil, or why not.
+    def self.sha3_refusal(sqlite)
+      out, err, status = Open3.capture3(sqlite, *BASE_ARGS, ":memory:", stdin_data: "select hex(sha3('x', 256));\n")
+      return nil if status.success? && out.strip.match?(/\A[0-9A-F]{64}\z/)
+
+      err.to_s.lines.first.to_s.strip.then { |line| line.empty? ? "sha3() gave nothing" : line }
+    rescue SystemCallError => e
+      e.message
+    end
+
+    # Whether the db has vectors' tables (chunk_map.hash and vec).
+    def vectors?
+      return false unless exists?
+
+      row = select("select (select count(*) from pragma_table_info('chunk_map') where name = 'hash') as h, " \
+                   "(select count(*) from sqlite_master where type = 'table' and name = 'vec') as v;", read_only: true).first
+      row.to_h["h"].to_i == 1 && row.to_h["v"].to_i == 1
+    end
+
+    # Add chunk_map's hash column and the vec table when missing (a write;
+    # the pass calls it under the index lock, never a search).
+    def ensure_vectors!
+      columns = select("select name from pragma_table_info('chunk_map');").map { |row| row["name"] }
+      sql = []
+      sql << "alter table chunk_map add column hash text;" unless columns.include?("hash")
+      sql << "create table if not exists vec(hash text primary key, short blob, full blob);"
+      write(sql.join("\n"))
+    end
+
+    # {total:, done:} chunks of +sources+ (done: its hash has a vec row,
+    # with or without a vector). Read-only.
+    def vector_coverage(sources:)
+      return { total: 0, done: 0 } unless exists?
+
+      in_sources = "i.source in (select value from json_each(cast(#{Store.json(sources)} as text)))"
+      unless vectors?
+        row = select("select count(*) as n from chunk_map m join items i on i.id = m.item where #{in_sources};",
+                     read_only: true).first
+        return { total: row.to_h["n"].to_i, done: 0 }
+      end
+      row = select(<<~SQL, read_only: true).first.to_h
+        select count(*) as total, count(v.hash) as done
+        from chunk_map m join items i on i.id = m.item left join vec v on v.hash = m.hash
+        where #{in_sources};
+      SQL
+      { total: row["total"].to_i, done: row["done"].to_i }
+    end
+
+    # Rows {chunk, source, key, s (the scan vector, hex)} of every chunk of
+    # +sources+ with a vector, filtered as #search is. Read-only.
+    def short_vectors(sources:, since: nil, skip: [])
+      return [] unless vectors?
+
+      filters = ["v.short is not null", *item_filters(sources, since, skip)]
+      select(<<~SQL, read_only: true)
+        select m.chunk as chunk, i.source as source, i.key as key, hex(v.short) as s
+        from chunk_map m join vec v on v.hash = m.hash join items i on i.id = m.item
+        where #{filters.join(" and ")};
+      SQL
+    end
+
+    # Rows {chunk, f (the full vector, hex)} of the chunk ids +chunks+.
+    def full_vectors(chunks)
+      return [] if chunks.empty? || !vectors?
+
+      select(<<~SQL, read_only: true)
+        select m.chunk as chunk, hex(v.full) as f
+        from chunk_map m join vec v on v.hash = m.hash
+        where v.full is not null and m.chunk in (select value from json_each(cast(#{chunk_ids(chunks)} as text)));
+      SQL
+    end
+
+    # The chunk ids +chunks+ as #search's rows (snippet: the body's first
+    # 200 chars, score nil), in no order. Read-only.
+    def chunk_rows(chunks)
+      return [] if chunks.empty? || !exists?
+
+      select(<<~SQL, read_only: true)
+        select m.chunk as chunk, i.source as source, i.key as key, i.title as title, i.ptr as ptr, i.url as url,
+               i.path as path, i.updated_at as updated_at, chunks.title as chunk_title, m.line as line,
+               (select count(*) from chunk_map p where p.item = m.item and p.line = m.line and p.chunk < m.chunk) as part,
+               substr(chunks.body, 1, 200) as snippet, null as score
+        from chunk_map m join chunks on chunks.rowid = m.chunk join items i on i.id = m.item
+        where m.chunk in (select value from json_each(cast(#{chunk_ids(chunks)} as text)));
+      SQL
+    end
+
+    # At most +limit+ distinct {hash, title, body} with a hash and no vec row.
+    def pending(limit)
+      return [] unless vectors?
+
+      select(<<~SQL, read_only: true)
+        select m.hash as hash, c.title as title, c.body as body
+        from chunk_map m join chunks c on c.rowid = m.chunk left join vec v on v.hash = m.hash
+        where m.hash is not null and v.hash is null
+        group by m.hash
+        limit #{Integer(limit)};
+      SQL
+    end
+
+    # Fill the chunks' missing hashes (a write, under the index lock).
+    def hash_chunks = write(HASH_CHUNKS)
+
+    # Insert +rows+ ({hash:, short:, full:}: packed byte Strings, or nil for
+    # a text the server rejected: done, no vector). The one place values
+    # are literals in the SQL (a blob can't come through cast(… as text),
+    # unhex() needs SQLite 3.41): a hash is checked against HASH and the
+    # blobs are hex this method makes.
+    def put_vectors(rows)
+      return if rows.empty?
+
+      blob = ->(bytes) { bytes.nil? ? "null" : "x'#{bytes.b.unpack1("H*")}'" }
+      values = rows.map do |row|
+        hash = row[:hash].to_s
+        raise Error, "not a chunk hash: #{hash[0, 40].inspect}" unless hash.match?(HASH)
+
+        "('#{hash}', #{blob.call(row[:short])}, #{blob.call(row[:full])})"
+      end
+      write("insert or ignore into vec(hash, short, full) values #{values.join(", ")};")
+    end
+
+    # Delete the vec rows no chunk's hash names.
+    def sweep_vectors = write("delete from vec where hash not in (select hash from chunk_map where hash is not null);")
+
+    # Empty vec and record +model+ as the vectors' (a model change).
+    def reset_vectors(model)
+      write("delete from vec;\ninsert or replace into meta(k, v) values('vec_model', cast(#{Store.hex(model)} as text));")
+    end
+
+    # {"vec_model" => …, "vec_error" => …} as recorded (each may be absent).
+    def vector_meta
+      return {} unless exists?
+
+      select("select k, v from meta where k in ('vec_model', 'vec_error');", read_only: true)
+        .to_h { |row| [row["k"], row["v"]] }
+    end
+
+    # Record the last pass's failure (nil: it finished), for every worker.
+    def vec_error=(text)
+      write(if text.nil?
+              "delete from meta where k = 'vec_error';"
+            else
+              "insert or replace into meta(k, v) values('vec_error', cast(#{Store.hex(text)} as text));"
+            end)
+    end
+
     # Rows of a select, as Hashes; +read_only+ runs it under query_only.
     def select(sql, read_only: false)
       out = run(read_only ? "pragma query_only=1;\n#{sql}" : sql, json: true)
@@ -216,6 +379,21 @@ class Plugin
     end
 
     private
+
+    # #search's source, since and skip filters, on items i (#search keeps
+    # its own copy: it is left as the previous release has it).
+    def item_filters(sources, since, skip)
+      filters = ["i.source in (select value from json_each(cast(#{Store.json(sources)} as text)))"]
+      filters << "i.updated_at >= #{Integer(since)}" if since
+      unless skip.empty?
+        pairs = Store.json(skip.map { |source, key| { s: source, k: key } })
+        filters << "(i.source, i.key) not in (select json_extract(value, '$.s'), json_extract(value, '$.k') " \
+                   "from json_each(cast(#{pairs} as text)))"
+      end
+      filters
+    end
+
+    def chunk_ids(chunks) = Store.json(chunks.map { |chunk| Integer(chunk) })
 
     # index.db.new made 0600 with the schema, then renamed to index.db: a
     # search finds no db or a whole one, never one without its tables or
