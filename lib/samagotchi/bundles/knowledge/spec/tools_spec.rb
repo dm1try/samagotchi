@@ -321,6 +321,201 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     end
   end
 
+  # Spec 1 of docs/internals/knowledge.md's promise: with no embed_url,
+  # nothing of meaning search runs or shows.
+  it "changes nothing with embed_url unset: the answer, the db's tables, the query log, no request, no sha3 check" do
+    stdins = []
+    allow(Open3).to receive(:capture3).and_wrap_original do |original, *args, **opts|
+      stdins << opts[:stdin_data].to_s
+      original.call(*args, **opts)
+    end
+    bundle.plugin.spawn = ->(&_pass) { raise "no embedding pass with embed_url unset" }
+    out = search("SSO state cookie")
+    expect(out.lines.last).to match(/\ASources: project-docs as of just now · chi-memories as of just now\z/)
+    expect(out).not_to include("Ranked by")
+    expect(search("acme zebra")).to include("README.md:1") # the OR fill, as before
+
+    store = ns::Store.new(catalog.dir, sqlite: bundle.plugin.sqlite)
+    expect(store.select("select name from sqlite_master where type = 'table' and name not like 'chunks%' order by name;")
+                .map { |row| row["name"] }).to eq(%w[chunk_map items meta])
+    expect(store.select("select name from pragma_table_info('chunk_map');").map { |row| row["name"] }).to eq(%w[chunk item line])
+    expect(store.select("select k from meta;").map { |row| row["k"] }).to eq(["schema"])
+    expect(log_lines.first.keys).to eq(%w[at session_id toolkit model catalog query words sources since hits top stale ms author])
+    expect(bundle.command("/knowledge")).not_to include("meaning")
+    expect(bundle.http.requests).to eq([])
+    expect(stdins.grep(/sha3|vec/)).to eq([])
+  end
+
+  describe "meaning search (embed_url set)" do
+    let(:url) { "http://127.0.0.1:18089" }
+    let(:settings) { { "refresh_budget_ms" => 10_000, "embed_url" => url } }
+    # A fake embedding: one axis per group of words of one meaning, an
+    # axis of its own for a text with none.
+    let(:meanings) { [%w[cookie biscuit crumbly], %w[outage downtime], %w[gateway proxy]] }
+    let(:notes) do
+      File.join(sandbox.root, "kb-notes").tap do |dir|
+        FileUtils.mkdir_p(dir)
+        File.write(File.join(dir, "outage.md"), "# The 2025 outage\n\nThe token refresh loop took the gateway down.\n")
+        File.write(File.join(dir, "login.md"), "# Login\n\nThe callback drops the state cookie.\n")
+        File.write(File.join(dir, "ids.md"), "# Tickets\n\nPROJ-12 is the retry ticket for the gateway.\n")
+      end
+    end
+
+    before { bundle.plugin.spawn = ->(&pass) { pass.call } }
+
+    def vector(text)
+      text = text.downcase
+      vec = Array.new(768, 0.0)
+      meanings.each_with_index { |words, axis| vec[axis] = 1.0 if words.any? { |word| text.include?(word) } }
+      vec[767] = 1.0 if vec.none?(&:positive?)
+      norm = Math.sqrt(vec.sum { |x| x * x })
+      vec.map { |x| x / norm }
+    end
+
+    def serve
+      bundle.http.stub(:post, "#{url}/v1/embeddings") do |request|
+        { json: { data: request.json["input"].each_with_index.map { |input, index| { index: index, embedding: vector(input) } } } }
+      end
+    end
+
+    def add(dir = notes) = bundle.tool("knowledge_add", kind: "folder", location: dir, max_age: "1d", catalog: "kb")
+
+    def kb(query, **) = search(query, catalog: "kb", **)
+
+    def kb_dir = bundle.plugin.send(:catalog_for, bundle.ctx, "kb").dir
+
+    def hit_lines(out) = out.lines.grep(/^\d+\. /)
+
+    def folder(name, files)
+      File.join(sandbox.root, name).tap do |dir|
+        FileUtils.mkdir_p(dir)
+        files.each { |file, body| File.write(File.join(dir, file), body) }
+      end
+    end
+
+    it "finds a chunk that shares no word with the query by its meaning, and says how it ranked" do
+      serve
+      add
+      out = kb("biscuit")
+      expect(hit_lines(out).first).to include("login.md:1")
+      expect(out).to include("The callback drops the state cookie.")
+      expect(out.lines.last).to eq("Ranked by words and meaning (embeddinggemma-2).")
+      expect(out.lines[-2]).to start_with("Sources: ")
+      log = log_lines(kb_dir).last
+      expect(log).to include("rank" => "meaning")
+      expect(log["embed_ms"]).to be_a(Integer)
+      expect(log["scan_ms"]).to be_a(Integer)
+      expect(bundle.command("/knowledge kb")).to include("meaning search: embeddinggemma-2 · 3 of 3 chunks indexed")
+    end
+
+    it "keeps an exact identifier first, and a tag's exact matches in the first hits among many meaning-near ones" do
+      serve
+      add
+      expect(hit_lines(kb("PROJ-12")).first).to include("ids.md:1")
+
+      near = (1..10).to_h { |n| ["near#{n}.md", "# Note #{n}\n\nA plain note number #{n}.\n"] }
+      tagged = (1..3).to_h { |n| ["tag#{n}.md", "# Tagged #{n}\n\nTAG-77 marks the gateway work #{n}.\n"] }
+      add(folder("tags", near.merge(tagged)))
+      hits = hit_lines(kb("TAG-77")).first(6).join
+      expect(%w[tag1.md tag2.md tag3.md].map { |file| hits.include?(file) }).to eq([true, true, true])
+    end
+
+    it "answers by words, with the reason, when the server refuses, answers 500 or a wrong shape" do
+      serve
+      add
+      {
+        { error: :refused } => "the embedding server at 127.0.0.1:18089 is not reachable (connection refused)",
+        { status: 500, body: "oops" } => "the embedding server at 127.0.0.1:18089 answered 500",
+        { json: { data: [] } } => "the embedding server at 127.0.0.1:18089 answered without 1 vectors of 768 numbers"
+      }.each do |answer, reason|
+        bundle.http.stub(:post, "#{url}/v1/embeddings", **answer)
+        out = kb("gateway outage")
+        expect(out).not_to start_with("Error")
+        expect(hit_lines(out).first).to include("outage.md:1")
+        expect(out.lines.last).to eq("Ranked by words only: #{reason}.")
+        expect(log_lines(kb_dir).last).to include("rank" => "words")
+        expect(log_lines(kb_dir).last).not_to have_key("embed_ms")
+      end
+    end
+
+    it "answers by words while the vectors are being built, by meaning once nearly all are" do
+      bundle.plugin.spawn = ->(&_pass) {}
+      add
+      store = ns::Store.new(kb_dir, sqlite: bundle.plugin.sqlite)
+      expect(store.vectors?).to be(false)
+      out = kb("gateway")
+      expect(out).to include("outage.md:1")
+      expect(out.lines.last).to eq("Ranked by words only: meaning search is still indexing (0 of 3 chunks).")
+      expect(bundle.http.requests).to eq([])
+
+      serve
+      bundle.plugin.spawn = ->(&pass) { pass.call }
+      kb("gateway") # answers, then runs the pass
+      expect(kb("gateway").lines.last).to eq("Ranked by words and meaning (embeddinggemma-2).")
+
+      bundle.plugin.spawn = ->(&_pass) {}
+      add(folder("many", (1..30).to_h { |n| ["m#{n}.md", "note #{n}\n"] }))
+      expect(kb("gateway").lines.last).to eq("Ranked by words only: meaning search is still indexing (3 of 33 chunks).")
+      bundle.plugin.spawn = ->(&pass) { pass.call }
+      kb("gateway")
+      bundle.plugin.spawn = ->(&_pass) {}
+      add(folder("one", { "late.md" => "late note\n" }))
+      expect(kb("gateway").lines.last).to eq("Ranked by words and meaning (embeddinggemma-2). 1 chunk not yet indexed for meaning.")
+    end
+
+    it "shows the last pass's error in another worker's answer and /knowledge" do
+      bundle.http.stub(:post, "#{url}/v1/embeddings", error: :refused)
+      add
+      other = shipped_bundle("knowledge", settings: settings, host: { cwd: repo, session_id: "s-2" })
+      other.plugin.spawn = ->(&_pass) {}
+      out = other.tool("knowledge_search", query: "gateway", catalog: "kb")
+      expect(out).to include("outage.md:1")
+      expect(out.lines.last).to eq("Ranked by words only: the embedding server at 127.0.0.1:18089 is not reachable " \
+                                   "(connection refused) (0 of 3 chunks indexed for meaning).")
+      expect(other.command("/knowledge kb")).to include("meaning search: embeddinggemma-2 · 0 of 3 chunks indexed · " \
+                                                        "last pass failed: the embedding server at 127.0.0.1:18089")
+    end
+
+    it "never lets a participant's turn reach a chi source by meaning either" do
+      serve
+      sandbox.write_memory("handoff_crumbly", "# Handoff\nThe crumbly notes.\n", scope: "project", cwd: repo)
+      search("biscuit") # the owner's: builds the vectors
+      expect(search("biscuit")).to include("[chi-memories]")
+
+      bundle.set(turn_author: "p:p_0123abcd")
+      out = search("biscuit")
+      expect(out).to include("[project-docs]")
+      expect(out).not_to include("[chi-memories]")
+      expect(out.lines.last).to eq("Ranked by words and meaning (embeddinggemma-2).")
+    end
+
+    it "stays off at a host that isn't this machine, with the reason in /knowledge" do
+      other = shipped_bundle("knowledge", settings: { "embed_url" => "http://10.0.0.5:8080" }, host: { cwd: repo })
+      other.plugin.spawn = ->(&_pass) { raise "no pass" }
+      expect(other.command("/knowledge")).to include("meaning search off: embed_url's host 10.0.0.5 isn't this machine " \
+                                                     "(127.0.0.1, ::1 or localhost): indexed text never leaves it")
+      out = other.tool("knowledge_search", query: "login")
+      expect(out).to include("sso.md")
+      expect(out).not_to include("Ranked by")
+      expect(other.http.requests).to eq([])
+      expect(shipped_bundle("knowledge", settings: { "embed_url" => "http://[::1]:18089" }, host: { cwd: repo })
+               .command("/knowledge")).to include("meaning search: embeddinggemma-2")
+    end
+
+    it "stays off on a sqlite3 without sha3(), with the reason in /knowledge" do
+      real = bundle.plugin.sqlite
+      wrapper = sandbox.fake_executable("sqlite3-nosha3", <<~SH)
+        input=$(cat)
+        case "$input" in *sha3*) echo 'Parse error: no such function: sha3' >&2; exit 1;; esac
+        printf '%s\n' "$input" | exec #{real} "$@"
+      SH
+      other = shipped_bundle("knowledge", settings: { "embed_url" => url, "sqlite3" => wrapper }, host: { cwd: repo })
+      expect(other.command("/knowledge")).to include("meaning search off: meaning search needs the sqlite3 CLI's sha3(); " \
+                                                     "#{wrapper}: Parse error: no such function: sha3")
+      expect(other.tool("knowledge_search", query: "login")).to include("sso.md")
+    end
+  end
+
   it "registers no tool on a sqlite3 that fails the probe, and /knowledge says why" do
     broken = sandbox.fake_executable("sqlite3-nofts", "echo 'Parse error: no such module: fts5' >&2; exit 1")
     other = shipped_bundle("knowledge", settings: { "sqlite3" => broken }, host: { cwd: repo })

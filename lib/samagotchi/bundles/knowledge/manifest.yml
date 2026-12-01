@@ -1,12 +1,12 @@
 ---
 name: knowledge
-version: 0.1.1
+version: 0.2.0
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:7be6c875f2fd00f8513eb296c21f8d0dd7dc67a8b0a480faa647b24e4a75565e
+  sha256: sha256:dcf0e11d624736b44c7cb575d9315ab0fb05b987722a60cb0969828417dbbe6b
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:d2f10ad13de9640d97b5b692ab776c555e119f57b2b10c84ebcf09b796e59c01
@@ -26,4 +26,4 @@ requires_chi: ">= 0.196.0"
 # chi.tool(participant:) (the catalog tools kept for the owner) are new.
 needs: [sqlite3, gh, git]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
-settings: {refresh_budget_ms: number, max_files: number, sqlite3: string}
+settings: {refresh_budget_ms: number, max_files: number, sqlite3: string, embed_url: string, embed_model: string}
