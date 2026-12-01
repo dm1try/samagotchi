@@ -205,6 +205,31 @@ RSpec.describe Samagotchi::Plugin::Http do
       raw&.close
     end
 
+    it "reaches an IPv6 loopback URL (http://[::1]:port), its address passed without brackets" do
+      raw = begin
+        TCPServer.new("::1", 0)
+      rescue SystemCallError
+        skip "no IPv6 loopback here"
+      end
+      thread = Thread.new do
+        client = raw.accept
+        client.readpartial(4096)
+        client.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        client.close
+      end
+      addresses = []
+      allow(Net::HTTP).to receive(:start).and_wrap_original do |original, address, *args, **opts, &block|
+        addresses << address
+        original.call(address, *args, **opts, &block)
+      end
+
+      expect(http.get("http://[::1]:#{raw.addr[1]}/x").body).to eq("ok")
+      expect(addresses).to eq(["::1"])
+    ensure
+      thread&.kill
+      raw&.close
+    end
+
     it "maps a bad gzip body to HttpError" do
       server.enqueue("/x", body: "this is not gzip", headers: { "Content-Encoding" => "gzip" })
 
