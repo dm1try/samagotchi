@@ -83,13 +83,18 @@ class FakeProviderServer
   end
 
   def start
+    ready = Queue.new
     @server = WEBrick::HTTPServer.new(
       BindAddress: "127.0.0.1", Port: 0,
-      Logger: WEBrick::Log.new(File::NULL), AccessLog: []
+      Logger: WEBrick::Log.new(File::NULL), AccessLog: [],
+      StartCallback: -> { ready << true }
     )
     @port = @server.config[:Port]
     @server.mount_proc("/") { |req, res| handle(req, res) }
     @thread = Thread.new { @server.start }
+    # The ready queue is fed inside the server's thread once the accept loop is
+    # armed: a caller gets a server that accepts, not one that is still starting.
+    SpecWaiting.pop!(ready, "the fake provider server to start")
     self
   end
 

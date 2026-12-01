@@ -32,6 +32,18 @@ RSpec.describe FakeProviderServer do
     expect(described_class.fixture_dir("anthropic")).to eq(File.join(providers, "anthropic"))
   end
 
+  it "returns once the server is accepting, not while it is still starting" do
+    server = described_class.start
+
+    # The accept loop and @status flip happen inside the server's own thread;
+    # a start that returned before that races the accept loop (a client that
+    # connects the moment start returns can be served late). The sibling
+    # WebServer waits for the same readiness (a ready queue + SpecWaiting).
+    expect(server.instance_variable_get(:@server).status).to eq(:Running)
+  ensure
+    server&.stop
+  end
+
   it "replays a recorded stream byte for byte" do
     fixture = described_class.fixture("text_stream.sse")
     server.enqueue("/v1/chat/completions", sse: fixture)
