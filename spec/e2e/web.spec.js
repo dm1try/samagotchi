@@ -2132,6 +2132,35 @@ test("a step whose stream drops mid-answer is asked again: the partial goes live
   await expect(page.locator("#history .bubble.output")).toHaveText(answer);
 });
 
+test("an agent's message (chi send) is a closed row like a delegate report's, live and after a reload", async ({ page, script }) => {
+  script("plain");
+  await send(page, "Hello");
+  await turnEnded(page, 1);
+  const id = page.url().split("/s/")[1];
+  const text = `Review the rebase\n${Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n")}`;
+  // As chi send names an agent (agent:<name>): the owner's turn route, the body's client.
+  const res = await page.request.post(new URL(`/api/sessions/${id}/turn`, page.url()).href, { data: { prompt: text, client_id: "agent:codex" } });
+  expect(res.ok()).toBe(true);
+  await turnEnded(page, 2);
+  const bubble = page.locator("#history > .bubble.user[data-agent]");
+  const row = page.locator("#history > .answer-fold.agent-row");
+  for (const when of ["live", "reload"]) {
+    await expect(row, when).toHaveCount(1);
+    await expect(row, when).toHaveAttribute("aria-expanded", "false");
+    await expect(row.locator(".answer-fold-label"), when).toHaveText("agent codex · Review the rebase");
+    await expect(bubble, when).toBeHidden();
+    await expect(page.locator("#history > .answer-fold.prompt"), when).toHaveCount(0);
+    if (when === "live") {
+      await row.click();
+      await expect(bubble).toBeVisible();
+      await row.click();
+      await expect(bubble).toBeHidden();
+      await page.reload();
+      await turnEnded(page, 2);
+    }
+  }
+});
+
 test("objectives: Check this shows a verdict and leaves the conversation alone", async ({ page, script, chi }) => {
   script("objectives_check");
   fs.rmSync(path.join(chi.dirs.fake, "objectives_check_go"), { force: true });
