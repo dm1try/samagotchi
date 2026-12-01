@@ -629,7 +629,13 @@ test("reset and card", () => {
   const { page, handlers } = fakePage();
   handlers.reset();
   handlers.card({ id: "c", body: "x" });
-  assert.deepEqual(page.names(), ["resync", "upsertCard", "refreshCardBodies"]);
+  assert.deepEqual(page.names(), ["contextChips.refresh", "resync", "upsertCard", "refreshCardBodies"]);
+});
+
+test("reset still resyncs for a viewer without context chips", () => {
+  const { page, deps } = fakePage();
+  createStreamHandlers({ ...deps, contextChips: null }).reset();
+  assert.deepEqual(page.names(), ["resync"]);
 });
 
 test("question_requested: a question's refs go on its step before the card draws (the asking slot pairs them); none, no call", () => {

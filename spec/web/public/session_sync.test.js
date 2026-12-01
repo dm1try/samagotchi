@@ -44,7 +44,7 @@ function fakePage({ read = async () => ({ messages: [] }) } = {}) {
     liveTurn,
     turnDom: proxy("turnDom"),
     questionCards: proxy("questionCards"),
-    contextChips: { load: rec("contextChips.load") },
+    contextChips: { load: rec("contextChips.load"), refresh: rec("contextChips.refresh") },
     participantsControl: { load: rec("participantsControl.load") },
     view: {
       forgetSession: rec("forgetSession"),
@@ -81,6 +81,8 @@ test("select shows Loading… and forgets the last session before its read lands
   pending.resolve({ messages: [], last_event_seq: 4 });
   await opened;
   assert.deepEqual(page.calls.find((c) => c[0] === "openStream"), ["openStream", "s1", 4]);
+  assert.equal(count(page, "contextChips.load"), 1);
+  assert.equal(count(page, "contextChips.refresh"), 0);
   assert.deepEqual(page.calls.at(-1), ["focusPrompt", { open: false }]);
 
   page.read = async () => ({ messages: [] });
@@ -274,13 +276,28 @@ test("workerGone of a stream that had opened resyncs at once; one that never ope
   assert.equal(sync.hasStream(), false);
   assert.equal(count(page, "getSession"), 1);
   await settle();
+  assert.equal(count(page, "contextChips.refresh"), 1);
 
   sync.startStream("s1", 3);
   page.streams[1].opts.onStreamError();
   assert.equal(count(page, "getSession"), 1);
+  assert.equal(count(page, "contextChips.refresh"), 1);
   t.mock.timers.tick(STREAM_RETRY_MS);
   assert.equal(count(page, "getSession"), 2);
+  assert.equal(count(page, "contextChips.refresh"), 2);
   await settle();
+});
+
+test("a delayed reconnect does not refresh chips after switching sessions", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", 3);
+  page.streams[0].opts.onStreamError();
+  store.update({ selected: "s2" });
+  t.mock.timers.tick(STREAM_RETRY_MS);
+  assert.equal(count(page, "contextChips.refresh"), 0);
+  assert.equal(count(page, "getSession"), 0);
 });
 
 test("workerGone during a stopped turn ends it now; another session's is ignored", async () => {
@@ -324,4 +341,11 @@ test("closeLive closes the stream but keeps the handle; restart drops it and res
   assert.equal(sync.hasStream(), false);
   assert.equal(count(page, "getSession"), 1);
   await settle();
+});
+
+test("a plain resync does not refresh the context chips", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  await sync.resync();
+  assert.equal(count(page, "contextChips.refresh"), 0);
 });

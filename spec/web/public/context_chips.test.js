@@ -793,3 +793,68 @@ test("the minute's tick moves a bundle chip's age when it has a time, and doesn'
     Date.now = real;
   }
 });
+
+test("the minute's tick updates an open group's row ages without moving focus or scroll", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"] });
+  const at = new Date(Date.now() - 180_000).toISOString();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {},
+                setInterval: (fn, delay) => globalThis.setInterval(fn, delay), confirm: () => true };
+  const ctl = createContextChips({
+    el, api: { list: async () => ({ sources: [prOf(1, { fetched_at: at }), prOf(2, { fetched_at: at })] }),
+               show: async (_id, name) => ({ text: `text of ${name}` }), detach: async () => {} }, win,
+  });
+  const pop = document.getElementById("contextPopover");
+  try {
+    await ctl.load("s1");
+    el.querySelector(".ctx-chip").click();
+    const member = pop.querySelector('[data-member="pr-2"]');
+    member.focus();
+    pop.scrollTop = 42;
+    assert.equal(member.querySelector(".ctx-group-age").textContent, "3m");
+
+    t.mock.timers.tick(60_000);
+
+    assert.equal(member.querySelector(".ctx-group-age").textContent, "4m");
+    same(pop.querySelector('[data-member="pr-2"]'), member, "group row");
+    same(document.activeElement, member, "focus");
+    assert.equal(pop.scrollTop, 42);
+
+    member.click();
+    const back = pop.querySelector('[data-act="back"]');
+    pop.scrollTop = 24;
+    t.mock.timers.tick(60_000);
+    assert.match(pop.querySelector(".ctx-pop-meta").textContent, /fetched 5m ago/);
+    same(document.activeElement, back, "member focus");
+    assert.equal(pop.scrollTop, 24);
+  } finally {
+    ctl.clear();
+    el.remove();
+    pop.remove();
+  }
+});
+
+test("showText keeps the caller's focus for both a lone source and a grouped source", async () => {
+  const c = chipsControl({ list: async () => ({ sources: [row({ name: "plain" }), prOf(1), prOf(2)] }) });
+  const caller = document.createElement("button");
+  document.body.append(caller);
+  caller.focus();
+  try {
+    await c.ctl.load("s1");
+    c.ctl.showText("plain");
+    await c.settle();
+    await c.settle();
+    same(document.activeElement, caller, "lone source showText focus");
+
+    c.ctl.close();
+    caller.focus();
+    c.ctl.showText("pr-2");
+    await c.settle();
+    await c.settle();
+    same(document.activeElement, caller, "grouped source showText focus");
+  } finally {
+    caller.remove();
+    c.done();
+  }
+});
