@@ -164,7 +164,7 @@ module Samagotchi
       return unless text.include?("```") || text.include?("~~~")
 
       nodes = []
-      Commonmarker.parse(text, options: { extension: { header_ids: nil } }).walk do |node|
+      Commonmarker.parse(text, options: { extension: MarkdownParser::EXTENSIONS }).walk do |node|
         nodes << node if node.type == :code_block
       end
       nodes.each(&)

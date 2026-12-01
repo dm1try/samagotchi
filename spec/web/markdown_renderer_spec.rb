@@ -60,6 +60,14 @@ RSpec.describe Samagotchi::Web::MarkdownRenderer do
     expect(html).not_to include("onclick")
   end
 
+  it "keeps the commonmarker 2 defaults for GitHub-flavored Markdown and soft breaks" do
+    html = renderer.render("| a | b |\n| - | - |\n| x | y |\n\n- [x] done\n\n~~old~~ :smile:\nnext https://example.test\n")
+
+    expect(html).to include("<table>", "<td>x</td>", "<li> done</li>", "<del>old</del>", "😄", "<br>")
+    expect(html).to include('href="https://example.test"')
+    expect(renderer.render("# Heading\n")).to eq("<h1>Heading</h1>\n")
+  end
+
   it "highlights code blocks with CSS classes, not inline styles, so both palettes can colour them" do
     html = renderer.render("```ruby\nputs \"hi\" # note\n```")
 
@@ -82,6 +90,12 @@ RSpec.describe Samagotchi::Web::MarkdownRenderer do
     it "keeps the source as the block's text, with or without a highlighter grammar" do
       pre = Nokogiri::HTML5.fragment(renderer.render("```mermaid\ngraph TD\n  A-->B\n```")).at_css("pre")
       expect(pre.text).to eq("graph TD\n  A-->B\n")
+    end
+
+    it "keeps math fences as source with their language" do
+      pre = Nokogiri::HTML5.fragment(renderer.render("```math\nx+y\n```")).at_css("pre")
+      expect(pre["data-lang"]).to eq("math")
+      expect(pre.text).to eq("x+y\n")
     end
 
     it "pairs each block with its own fence, in document order, whatever holds it" do

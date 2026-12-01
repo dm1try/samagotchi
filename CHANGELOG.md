@@ -22,6 +22,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi web: Markdown answers keep their tables, strikethrough, task lists, links and emoji with commonmarker 3, which
+  turned them off by default (a fresh `chi bootstrap` installs it).
 - chi web: after a reload, a message keeps the label of who sent it on `api: openai` and `api: anthropic` hosts too,
   as it already did live and on the other hosts: "agent codex" for an agent's, and "web" or "tui" for your own
   messages sent from another tab or a terminal.

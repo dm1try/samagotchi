@@ -24,8 +24,9 @@ module Samagotchi
       # Both Commonmarker calls take these: the parse that reads the fences has
       # to see the blocks #render's own parse does.
       OPTIONS = {
-        render: { escape: true }, # escape raw HTML from source; highlighter output is still emitted
-        extension: { header_ids: nil }
+        # Escape source HTML; the highlighter's output is still emitted.
+        render: { escape: true, hardbreaks: true, github_pre_lang: true, width: 80, escaped_char_spans: true },
+        extension: MarkdownParser::EXTENSIONS
       }.freeze
 
       # A code block as the parse tree has it: its language (nil for an indented
