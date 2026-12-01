@@ -256,11 +256,12 @@ returns). `Catalog#lock` (blocking, not re-entrant) is held only around a `Store
 nested. Steps: the schema and `ensure_vectors!`; `reset_vectors` when `vec_model` differs; `hash_chunks`; then rounds
 of `pending(64)` → requests of 16 texts at once (timeout 30 s; the model card's form `title: … | text: …`) →
 `put_vectors`, until none are pending; `sweep_vectors` (rows no hash names). A request that fails is asked again one
-text at a time: a text the server rejects alone, while it still embeds a known text (`Embedder::CHECK_TEXT`), gets a
+text at a time: a text the server rejects or times out on alone, while it still embeds a known text (`Embedder::CHECK_TEXT`), gets a
 row with NULL vectors (done, never asked again, left out of the scan), so one chunk can't hold coverage down; a
 server that doesn't answer (refused, timed out, cancelled), or rejects the known text too (no `--embeddings`,
-another model's dimensions), ends the pass, writes nothing for that round, and sets `vec_error`, which a finished
-pass clears. The plugin starts
+another model's dimensions), ends the pass, and sets `vec_error`, which a finished pass clears; the round's other
+requests are waited for and what they got is written first (no request outlives the pass's `embed.lock`). The
+sweep hashes again first, so an item re-put during the pass keeps its text's vector. The plugin starts
 a pass at the end of every `knowledge_search` and `knowledge_add` in a catalog (`Plugin#start_pass`, through the
 `@spawn` seam: `Thread.new`, inline or nothing in specs), unless one is running in this worker; never waited for,
 not joined at worker exit (a killed pass loses at most a round). Off the turn's thread `ctx.http` has no cancel,
@@ -272,7 +273,8 @@ only its timeout.
 
 1. Under 90 % of the selected sources' chunks done (`MIN_COVERAGE`; done: a `vec` row, with or without a vector), or
    no vectors' tables: `find`, line `Ranked by words only: meaning search is still indexing (N of M chunks).`, or
-   with `vec_error` set `Ranked by words only: <vec_error> (N of M chunks indexed for meaning).`
+   with `vec_error` set `Ranked by words only: <vec_error>; N of M chunks indexed for meaning.` No chunk in the
+   selected sources: `find`, line `Ranked by words only: nothing is indexed yet.` (no query embedded).
 2. The query embedded (`task: search result | query: …`, timeout 2 s, the turn's cancel). A failure: `find`, line
    `Ranked by words only: <the error>.`
 3. The vector list: `short_vectors` (the search's `sources`, `since`, `skip`) → `Vectors.scan` (best 100 by the

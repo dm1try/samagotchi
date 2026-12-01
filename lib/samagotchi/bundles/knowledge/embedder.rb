@@ -29,6 +29,9 @@ class Plugin
       end
 
       def unreachable? = @unreachable
+
+      # It didn't answer in time (unreachable, or one slow text).
+      def timed_out? = @unreachable && message.include?("timed out")
     end
 
     DEFAULT_MODEL = "embeddinggemma-2"
@@ -122,10 +125,14 @@ class Plugin
         break if rows.empty? || rows.all? { |row| seen.key?(row["hash"]) }
 
         rows.each { |row| seen[row["hash"]] = true }
-        vectors = embed(rows, ctx)
-        catalog.lock { store.put_vectors(vectors) }
+        vectors, error = embed(rows, ctx)
+        catalog.lock { store.put_vectors(vectors) } unless vectors.empty?
+        raise error if error
       end
       catalog.lock do
+        # Hashed again first: an item re-put during the pass has new chunks
+        # (hash NULL) whose text may still have its vec row.
+        store.hash_chunks
         store.sweep_vectors
         store.vec_error = nil if meta.key?("vec_error")
       end
@@ -142,7 +149,9 @@ class Plugin
       nil
     end
 
-    # +rows+' vectors ({hash:, short:, full:}), their requests at once.
+    # [the vectors ({hash:, short:, full:}) of the slices that got them,
+    # the first slice's Error or nil]: the requests run at once, and every
+    # one is waited for (none outlives the pass's embed.lock).
     def embed(rows, ctx)
       threads = rows.each_slice(BATCH).map do |slice|
         Thread.new do
@@ -150,13 +159,20 @@ class Plugin
           embed_slice(slice, ctx)
         end
       end
-      threads.flat_map(&:value)
+      vectors = []
+      error = nil
+      threads.each do |thread|
+        vectors.concat(thread.value)
+      rescue Error => e
+        error ||= e
+      end
+      [vectors, error]
     end
 
     # A slice's vectors; a request that fails is asked again one text at a
-    # time, and a text the server rejects alone, while it embeds
-    # CHECK_TEXT, is done without a vector (never asked again). A server
-    # that doesn't answer, or rejects CHECK_TEXT too, ends the pass.
+    # time, and a text the server rejects or times out on alone, while it
+    # embeds CHECK_TEXT, is done without a vector (never asked again). A
+    # server that doesn't answer, or fails CHECK_TEXT too, ends the pass.
     def embed_slice(slice, ctx)
       found = begin
         texts(slice.map { |row| document(row) }, ctx: ctx, timeout: PASS_TIMEOUT)
@@ -172,7 +188,7 @@ class Plugin
     def alone(row, ctx, checked)
       texts([document(row)], ctx: ctx, timeout: PASS_TIMEOUT).first
     rescue Error => e
-      raise if e.unreachable?
+      raise if e.unreachable? && !e.timed_out?
 
       unless checked[:done]
         texts([CHECK_TEXT], ctx: ctx, timeout: PASS_TIMEOUT)

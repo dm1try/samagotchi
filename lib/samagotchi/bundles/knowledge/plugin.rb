@@ -310,10 +310,13 @@ class Plugin
   # chunks have vectors.
   def by_meaning(store, words, query, sources, since, limit, skip, ctx)
     total, done = store.vector_coverage(sources: sources).values_at(:total, :done)
-    if total.positive? && (done < total * MIN_COVERAGE || !store.vectors?)
+    # Nothing indexed in these sources: no query to embed.
+    return [find(store, words, sources, since, limit, skip: skip), "Ranked by words only: nothing is indexed yet.", { rank: "words" }] if total.zero?
+
+    if done < total * MIN_COVERAGE || !store.vectors?
       error = store.vector_meta["vec_error"]
       line = if error
-               "Ranked by words only: #{error} (#{done} of #{total} chunks indexed for meaning)."
+               "Ranked by words only: #{error}; #{done} of #{total} chunks indexed for meaning."
              else
                "Ranked by words only: meaning search is still indexing (#{done} of #{total} chunks)."
              end

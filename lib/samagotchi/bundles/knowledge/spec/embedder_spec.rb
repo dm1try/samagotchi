@@ -148,6 +148,55 @@ RSpec.describe "The knowledge bundle's embedder", :bundle do
       expect(store.vector_meta).not_to have_key("vec_error")
     end
 
+    it "writes what the round's other requests got when one fails, waiting for all of them" do
+      store.put([*(1..16).map { |n| item("n#{n}.md", "note #{n}") }, item("down.md", "down here")])
+      bundle.http.stub(:post, endpoint) do |request|
+        inputs = request.json["input"]
+        next { error: :refused } if inputs.any? { |input| input.include?("down here") }
+
+        { json: { data: inputs.each_with_index.map { |input, index| { index: index, embedding: vector(input) } } } }
+      end
+      expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:failed)
+      done = coverage[:done]
+      expect(done).to be_between(1, 16) # the slice without down.md, whichever it was
+      expect(store.short_vectors(sources: %w[docs]).map { |row| row["key"] }).not_to include("down.md")
+      expect(store.vector_meta["vec_error"]).to include("not reachable (connection refused)")
+    end
+
+    it "records a text the server times out on alone as done without a vector, while it answers the check" do
+      store.put([item("a.md", "alpha"), item("b.md", "beta slow"), item("c.md", "gamma")])
+      bundle.http.stub(:post, endpoint) do |request|
+        inputs = request.json["input"]
+        next { error: :timeout } if inputs.any? { |input| input.include?("slow") }
+
+        { json: { data: inputs.each_with_index.map { |input, index| { index: index, embedding: vector(input) } } } }
+      end
+      expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:done)
+      expect(coverage).to eq(total: 3, done: 3)
+      expect(store.short_vectors(sources: %w[docs]).map { |row| row["key"] }).to contain_exactly("a.md", "c.md")
+
+      store.put([item("d.md", "delta")])
+      bundle.http.stub(:post, endpoint, error: :timeout)
+      expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:failed)
+      expect(coverage).to eq(total: 4, done: 3)
+    end
+
+    it "keeps the vector of an item re-put during the pass (hashed again before the sweep)" do
+      store.put([item("a.md", "alpha")])
+      reput = false
+      bundle.http.stub(:post, endpoint) do |request|
+        unless reput
+          reput = true
+          store.put([item("a.md", "alpha")]) # new chunk ids, hash NULL: what another worker's refresh does
+        end
+        { json: { data: request.json["input"].each_with_index.map { |input, index| { index: index, embedding: vector(input) } } } }
+      end
+      expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:done)
+      expect(store.select("select count(*) as n from vec;").first["n"]).to eq(1)
+      expect(coverage).to eq(total: 1, done: 1)
+      expect(bundle.http.requests.size).to eq(1)
+    end
+
     it "drops and rebuilds the vectors when the model label changes" do
       store.put([item("a.md", "alpha")])
       serve

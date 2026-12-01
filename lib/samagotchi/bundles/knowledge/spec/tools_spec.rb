@@ -471,9 +471,17 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       out = other.tool("knowledge_search", query: "gateway", catalog: "kb")
       expect(out).to include("outage.md:1")
       expect(out.lines.last).to eq("Ranked by words only: the embedding server at 127.0.0.1:18089 is not reachable " \
-                                   "(connection refused) (0 of 3 chunks indexed for meaning).")
+                                   "(connection refused); 0 of 3 chunks indexed for meaning.")
       expect(other.command("/knowledge kb")).to include("meaning search: embeddinggemma-2 · 0 of 3 chunks indexed · " \
                                                         "last pass failed: the embedding server at 127.0.0.1:18089")
+    end
+
+    it "embeds no query for sources with no chunk" do
+      serve
+      add(folder("empty", {}))
+      out = kb("gateway")
+      expect(out.lines.last).to eq("Ranked by words only: nothing is indexed yet.")
+      expect(bundle.http.requests).to eq([])
     end
 
     it "never lets a participant's turn reach a chi source by meaning either" do
