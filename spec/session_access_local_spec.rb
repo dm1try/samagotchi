@@ -230,6 +230,23 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       expect(say.status).to eq(:gone)
     end
 
+    it "answers 'is being continued' when a saved successor and a continue in flight name the same link" do
+      link
+      holding_transition(previous.id, state_dir: tmpdir, successor: link.id) do
+        # The delivery's own answer in this state (successor_spec.rb's
+        # saved-successor-plus-in-flight example): the in-flight continue
+        # wins over the saved successor.
+        successor = Samagotchi::SessionChain::Sharing.under(previous.id, state_dir: tmpdir) do |sharing|
+          sharing.successor
+        end
+
+        said = access.send(:refused_say, previous.id, :continued, successor)
+
+        expect(said).to have_attributes(status: :continued, next_id: link.id, in_flight: true)
+        expect(said.line("claude")).to include("is being continued")
+      end
+    end
+
     it "ends the pairing of the asked link and of the live link alike, naming it" do
       link
       expect(access.peer_unpair(previous.id, "claude")).to eq(Samagotchi::PeerUnpaired.new(unpaired: true, forwarded_to: link.id))

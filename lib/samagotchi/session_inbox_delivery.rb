@@ -65,8 +65,11 @@ module Samagotchi
     #   file goes with the session (a caller that reports the delivery takes
     #   it back, SessionInbox.withdraw)
     # @!attribute queued [Integer, nil] notes waiting (a note kind's), nil else
-    Delivered = Data.define(:kind, :id, :asked, :via, :status, :wake, :queued) do
-      def initialize(kind:, id:, asked:, via:, status:, wake:, queued: nil) = super
+    # @!attribute successor [SessionChain::Successor, nil] the new link a
+    #   refused :continued names (the continue in flight, or the saved
+    #   successor: Hold.under / Sharing.answer's read), nil otherwise
+    Delivered = Data.define(:kind, :id, :asked, :via, :status, :wake, :queued, :successor) do
+      def initialize(kind:, id:, asked:, via:, status:, wake:, queued: nil, successor: nil) = super
 
       def refused? = status == :refused
     end
@@ -376,7 +379,7 @@ module Samagotchi
       # (+successor+ names the continue's new link) or :busy.
       def held(policy, resolved, successor)
         Delivered.new(kind: policy.kind, id: resolved.id, asked: resolved.asked, via: resolved.via, status: :refused,
-                      wake: successor ? :continued : :busy)
+                      wake: successor ? :continued : :busy, successor: successor)
       end
 
       # Every kind reads the presence: a session being deleted refuses

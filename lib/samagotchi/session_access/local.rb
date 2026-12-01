@@ -760,7 +760,7 @@ module Samagotchi
           start_failed = true
           nil
         end
-        return refused_say(id, delivered.wake) if delivered&.refused?
+        return refused_say(id, delivered.wake, delivered.successor) if delivered&.refused?
 
         at_once = start_failed ? :start_failed : peer_at_once(id, delivered.wake)
         receipt = at_once ? nil : peer_receipt_within(id, peer, message.serial, wait, sleeper, clock)
@@ -769,13 +769,13 @@ module Samagotchi
 
       # A say the delivery refused, nothing written: a transition's hold
       # (Hold.under: a continue naming its new link, else busy), a delete,
-      # or the session gone.
-      def refused_say(id, why)
+      # or the session gone. The +successor+ the delivery already named:
+      # its answer, never a re-read with a different order.
+      def refused_say(_id, why, successor)
         case why
         when :deleting then PeerSay.new(status: :deleting)
         when :busy then PeerSay.new(status: :busy)
         when :continued
-          successor = SessionChain::Successor.of(id, state_dir: state_dir!, in_flight: true)
           successor ? PeerSay.new(status: :continued, next_id: successor.id, in_flight: successor.in_flight?) : PeerSay.new(status: :busy)
         else PeerSay.new(status: :gone)
         end
