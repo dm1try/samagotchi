@@ -5209,6 +5209,69 @@ RSpec.describe Samagotchi::Web::App do
       build_app(manager: manager, state_dir: Dir.mktmpdir).tap { |app| allow(app).to receive(:worker_link).and_return(link_at(port)) }
     end
 
+    it "refuses an archived session's command, 409, without waking it" do
+      state_dir = Dir.mktmpdir("web-archived-command-spec")
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: Dir.pwd).tap do |s|
+        s.save(state_dir: state_dir)
+      end
+      Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
+      manager = FakeResponsesManager.new
+      app = build_app(manager: manager, state_dir: state_dir)
+
+      status, _headers, resp = app.call(env_for("/api/sessions/#{session.id}/command", method: "POST",
+                                                body: '{"line":"/model x","client_id":"web:1"}'))
+
+      expect(status).to eq(409)
+      expect(JSON.parse(resp.first)["error"]).to eq("session_archived")
+      expect(JSON.parse(resp.first)["detail"]).to include("archived")
+      expect(manager.resume_calls).to be_empty
+    ensure
+      FileUtils.rm_rf(state_dir)
+    end
+
+    # The normal run: chi web builds the app with no state_dir (its own
+    # default: Session.default_state_dir). The refusal must read the same
+    # place, or every command fails on the nil path.
+    def cleanup_default_session(session)
+      return if session.nil?
+
+      FileUtils.rm_rf(Samagotchi::Session.session_dir(session.id))
+      FileUtils.rm_f(Samagotchi::Session.session_file(session.id))
+    end
+
+    it "runs a command for an unarchived session with the normal nil state_dir" do
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: Dir.pwd).tap { |s| s.save }
+      manager = FakeResponsesManager.new
+      app = build_app(manager: manager)
+
+      status, _headers, = app.call(env_for("/api/sessions/#{session.id}/command", method: "POST",
+                                                                            body: '{"line":"/model x","client_id":"web:1"}'))
+
+      expect(status).not_to eq(409)
+      expect(status).not_to eq(500)
+      expect(manager.resume_calls).not_to be_empty
+    ensure
+      cleanup_default_session(session)
+    end
+
+    it "refuses an archived session's command with the normal nil state_dir, 409" do
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: Dir.pwd).tap do |s|
+        s.save
+      end
+      Samagotchi::ArchiveStore.archive(session.id, state_dir: Samagotchi::Session.default_state_dir)
+      manager = FakeResponsesManager.new
+      app = build_app(manager: manager)
+
+      status, _headers, resp = app.call(env_for("/api/sessions/#{session.id}/command", method: "POST",
+                                                                                body: '{"line":"/model x","client_id":"web:1"}'))
+
+      expect(status).to eq(409)
+      expect(JSON.parse(resp.first)["error"]).to eq("session_archived")
+      expect(manager.resume_calls).to be_empty
+    ensure
+      cleanup_default_session(session)
+    end
+
     it "wakes the session's worker and hands the command to its Bridge" do
       manager = FakeResponsesManager.new
       server, thread, received = serve_bridge_once("202 Accepted", '{"status":"accepted","command_id":"c1","session_id":"s1"}')

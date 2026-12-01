@@ -179,6 +179,12 @@ module Samagotchi
         line = body["line"].to_s.strip
         return error_response(400, "missing_fields", "line is required") if line.empty?
 
+        # An archived session's command is refused before anything is woken:
+        # the archive is its owner's, not the page's.
+        if ArchiveStore.archived?(Session.session_dir(id, state_dir: default_state_dir))
+          return error_response(409, "session_archived", "session #{id[0, 8]} is archived: unarchive it to run this command")
+        end
+
         @manager.resume_session(id, state_dir: @state_dir)
         # card: a card's action; its command events say so (no echo).
         client_id = owner_sender(body)

@@ -27,6 +27,8 @@ and commands may change between minor versions. How releases are made:
   messages sent from another tab or a terminal.
 - chi web: undoing a continue ("Delete this link" right after a continue) now sends the draft that followed the
   continue back to the link that comes back, instead of dropping it ([docs/sessions.md](docs/sessions.md#session-chains)).
+- chi web: a command for an archived session is refused with 409 ("unarchive it") instead of waking a worker for
+  it ([docs/sessions.md](docs/sessions.md)).
 
 ## [0.197.0] - 2026-12-01
 
