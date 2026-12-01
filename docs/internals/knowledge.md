@@ -256,9 +256,11 @@ returns). `Catalog#lock` (blocking, not re-entrant) is held only around a `Store
 nested. Steps: the schema and `ensure_vectors!`; `reset_vectors` when `vec_model` differs; `hash_chunks`; then rounds
 of `pending(64)` → requests of 16 texts at once (timeout 30 s; the model card's form `title: … | text: …`) →
 `put_vectors`, until none are pending; `sweep_vectors` (rows no hash names). A request that fails is asked again one
-text at a time: a text the server rejects alone gets a row with NULL vectors (done, never asked again, left out of
-the scan), so one chunk can't hold coverage down; a server that doesn't answer (refused, timed out, cancelled)
-ends the pass, writes nothing for that round, and sets `vec_error`, which a finished pass clears. The plugin starts
+text at a time: a text the server rejects alone, while it still embeds a known text (`Embedder::CHECK_TEXT`), gets a
+row with NULL vectors (done, never asked again, left out of the scan), so one chunk can't hold coverage down; a
+server that doesn't answer (refused, timed out, cancelled), or rejects the known text too (no `--embeddings`,
+another model's dimensions), ends the pass, writes nothing for that round, and sets `vec_error`, which a finished
+pass clears. The plugin starts
 a pass at the end of every `knowledge_search` and `knowledge_add` in a catalog (`Plugin#start_pass`, through the
 `@spawn` seam: `Thread.new`, inline or nothing in specs), unless one is running in this worker; never waited for,
 not joined at worker exit (a killed pass loses at most a round). Off the turn's thread `ctx.http` has no cancel,

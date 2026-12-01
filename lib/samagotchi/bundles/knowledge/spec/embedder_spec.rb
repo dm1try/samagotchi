@@ -119,7 +119,20 @@ RSpec.describe "The knowledge bundle's embedder", :bundle do
       expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:done)
       expect(coverage).to eq(total: 3, done: 3)
       expect(store.short_vectors(sources: %w[docs]).map { |row| row["key"] }).to contain_exactly("a.md", "c.md")
-      expect(bundle.http.requests.map { |request| request.json["input"].size }).to eq([3, 1, 1, 1])
+      expect(bundle.http.requests.map { |request| request.json["input"].size }).to eq([3, 1, 1, 1, 1])
+    end
+
+    it "ends at a server that rejects every text (500, or another model's vectors), recording nothing as done" do
+      store.put([item("a.md", "alpha"), item("b.md", "beta")])
+      [{ status: 500, body: "no --embeddings" }, { json: { data: [{ index: 0, embedding: [0.1] * 1024 }] } }].each do |answer|
+        bundle.http.stub(:post, endpoint, **answer)
+        expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:failed)
+        expect(coverage).to eq(total: 2, done: 0)
+        expect(store.vector_meta["vec_error"]).to start_with("the embedding server at 127.0.0.1:18089 answered")
+      end
+      serve
+      expect(embedder.pass(catalog, store, bundle.ctx)).to eq(:done)
+      expect(store.short_vectors(sources: %w[docs]).size).to eq(2)
     end
 
     it "ends at a server that doesn't answer, writing nothing, the error recorded for every worker; a pass that finishes clears it" do

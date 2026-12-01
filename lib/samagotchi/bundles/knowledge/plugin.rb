@@ -346,11 +346,14 @@ class Plugin
 
   def ms(seconds) = (seconds * 1000).round
 
-  # The embedding pass for +catalog+, on @spawn, unless meaning search is
-  # off or one is running in this worker (embed.lock stops one in
-  # another). Never waited for, not joined at worker exit.
+  # The embedding pass for +catalog+ (+store+, else its own), on @spawn,
+  # unless meaning search is off or one is running in this worker
+  # (embed.lock stops one in another). Never waited for, not joined at
+  # worker exit.
   def start_pass(catalog, store, ctx)
     return unless @embedder
+
+    store ||= store_for(catalog)
 
     key = catalog.dir
     return if pass_running?(catalog)
@@ -582,7 +585,7 @@ class Plugin
 
     clear_rows(catalog, moved) if moved == name
 
-    add_result(catalog, name, ctx).tap { start_pass(catalog, store_for(catalog), ctx) }
+    add_result(catalog, name, ctx).tap { start_pass(catalog, nil, ctx) }
   rescue Catalog::Error, Store::Error => e
     "Error: #{e.message}"
   end

@@ -41,6 +41,10 @@ class Plugin
     PASS_TIMEOUT = 30
     # A search's query embedding: the turn waits on it.
     QUERY_TIMEOUT = 2
+    # A text any working server embeds: asked before a chunk is recorded
+    # as rejected, so a server that rejects everything (no --embeddings,
+    # another model's dimensions) never marks the index done.
+    CHECK_TEXT = "title: check | text: a short note."
 
     # nil when +url+ may be the embedding server, else why not.
     def self.refusal(url)
@@ -150,24 +154,30 @@ class Plugin
     end
 
     # A slice's vectors; a request that fails is asked again one text at a
-    # time, and a text the server rejects alone is done without a vector
-    # (never asked again). A server that doesn't answer ends the pass.
+    # time, and a text the server rejects alone, while it embeds
+    # CHECK_TEXT, is done without a vector (never asked again). A server
+    # that doesn't answer, or rejects CHECK_TEXT too, ends the pass.
     def embed_slice(slice, ctx)
       found = begin
         texts(slice.map { |row| document(row) }, ctx: ctx, timeout: PASS_TIMEOUT)
       rescue Error
-        slice.map { |row| alone(row, ctx) }
+        checked = { done: false }
+        slice.map { |row| alone(row, ctx, checked) }
       end
       slice.zip(found).map do |row, vector|
         { hash: row["hash"], short: vector && Vectors.short(vector), full: vector && Vectors.full(vector) }
       end
     end
 
-    def alone(row, ctx)
+    def alone(row, ctx, checked)
       texts([document(row)], ctx: ctx, timeout: PASS_TIMEOUT).first
     rescue Error => e
       raise if e.unreachable?
 
+      unless checked[:done]
+        texts([CHECK_TEXT], ctx: ctx, timeout: PASS_TIMEOUT)
+        checked[:done] = true
+      end
       nil
     end
 
