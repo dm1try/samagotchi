@@ -36,6 +36,7 @@ function fakePage({ selectionText = "the answer", inRoot = true, commands = [], 
     body: el("body"),
     createElement: (tag) => el(tag),
     addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
+    fire(type, e) { (docListeners[type] || []).forEach((fn) => fn(e)); },
   };
   const history = el("div");
   const answer = el("div", { classes: ["bubble", "output"] });
@@ -51,6 +52,7 @@ function fakePage({ selectionText = "the answer", inRoot = true, commands = [], 
     getClientRects: () => [{ top: 100, bottom: 120, left: 50, right: 300 }],
   };
   const frames = [];
+  const winListeners = {};
   const win = {
     innerWidth: 1000, innerHeight: 800,
     getSelection: () => ({
@@ -60,7 +62,8 @@ function fakePage({ selectionText = "the answer", inRoot = true, commands = [], 
       removeAllRanges: () => { ranges = 0; },
     }),
     requestAnimationFrame: (fn) => frames.push(fn),
-    addEventListener() {},
+    addEventListener(type, fn) { (winListeners[type] ||= []).push(fn); },
+    fire(type, e) { (winListeners[type] || []).forEach((fn) => fn(e)); },
     matchMedia: (query) => ({ matches: touch && query === "(pointer: coarse)" }),
   };
   const quotes = [];
@@ -79,11 +82,12 @@ function fakePage({ selectionText = "the answer", inRoot = true, commands = [], 
     doc, win,
     ...options,
   });
+  const flush = () => frames.splice(0).forEach((fn) => fn());
   const selectionChange = () => {
     docListeners.selectionchange.forEach((fn) => fn());
-    frames.splice(0).forEach((fn) => fn());
+    flush();
   };
-  return { actions, answer, bar, doc, quotes, state, selectionChange, win };
+  return { actions, answer, bar, doc, flush, quotes, state, selectionChange, textNode, win };
 }
 
 const click = (bar, btn) => bar.fire("click", { target: btn });
@@ -357,4 +361,78 @@ test("a preset the selection doesn't offer (Verify outside a turn's final answer
   assert.equal(verify.hidden, false);
   click(bar.el, verify);
   assert.deepEqual(quotes, ["> the answer\n\nCheck it."]);
+});
+
+// A mouse drag: the press, then the selection growing frame by frame.
+const press = (page, opts = {}) =>
+  page.doc.fire("pointerdown", { pointerType: "mouse", button: 0, buttons: 1, target: page.textNode, ...opts });
+
+test("with a mouse the bar waits for the button's release: hidden while a drag grows the selection", () => {
+  const page = fakePage();
+  press(page);
+  page.selectionChange();
+  page.selectionChange();
+  assert.equal(page.bar.el.hidden, true);
+  page.win.fire("pointerup", { pointerType: "mouse", button: 0, buttons: 0 });
+  page.flush();
+  assert.equal(page.bar.el.hidden, false);
+  assert.equal(page.bar.el.style.top, "126px");
+});
+
+test("a mouse press that doesn't change the selection keeps the bar (no flicker on a copy button)", () => {
+  const page = fakePage();
+  page.selectionChange();
+  press(page);
+  page.flush();
+  assert.equal(page.bar.el.hidden, false);
+});
+
+test("a lost pointerup still ends the hold: a move with no button, a context menu, a drag's end, a blur", () => {
+  for (const [type, e] of [["pointermove", { buttons: 0 }], ["contextmenu", {}], ["dragend", {}], ["blur", {}], ["pointercancel", {}]]) {
+    const page = fakePage();
+    press(page);
+    page.selectionChange();
+    assert.equal(page.bar.el.hidden, true, type);
+    page.win.fire(type, e);
+    page.flush();
+    assert.equal(page.bar.el.hidden, false, type);
+  }
+});
+
+test("a move with the button still held keeps the hold", () => {
+  const page = fakePage();
+  press(page);
+  page.win.fire("pointermove", { pointerType: "mouse", buttons: 1 });
+  page.selectionChange();
+  assert.equal(page.bar.el.hidden, true);
+});
+
+test("a scroll mid-drag (schedule) doesn't show the bar either", () => {
+  const page = fakePage();
+  page.selectionChange();
+  press(page);
+  page.bar.schedule();
+  page.flush();
+  assert.equal(page.bar.el.hidden, true);
+  page.win.fire("pointerup", { pointerType: "mouse", button: 0, buttons: 0 });
+  page.flush();
+  assert.equal(page.bar.el.hidden, false);
+});
+
+test("not held back: a press inside the bar, a touch or pen, a right button, a synthetic event", () => {
+  const cases = [
+    (page) => ({ target: page.bar.el.children[0] }),
+    () => ({ pointerType: "touch" }),
+    () => ({ pointerType: "pen" }),
+    () => ({ button: 2, buttons: 2 }),
+    () => ({ pointerType: "" }),
+    () => ({ target: null }),
+  ];
+  cases.forEach((opts, i) => {
+    const page = fakePage();
+    press(page, opts(page));
+    page.selectionChange();
+    // A null target is outside the bar: held, but it must not throw.
+    assert.equal(page.bar.el.hidden, i === cases.length - 1, String(i));
+  });
 });

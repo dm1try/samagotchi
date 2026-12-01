@@ -1622,8 +1622,9 @@ members as `✂n`, and a footprint adds `n forgotten`.
 ### Web annotate presets
 
 Selecting text in an answer, a thinking block, a tool row or one of your
-messages shows **Annotate**, which quotes the selection into the composer
-for a note under it. Next to it sit quick replies, by default `Agreed` and
+messages shows **Annotate** (with a mouse, once you let go of the button),
+which quotes the selection into the composer for a note under it. Next to
+it sit quick replies, by default `Agreed` and
 `Could you please elaborate?`: a click quotes the selection the same way
 with that text already written as the note. It only fills the composer,
 never sends, so you can collect several quotes and edit before sending.
