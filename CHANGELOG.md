@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.198.0] - 2026-12-01
+
 ### Added
 
 - **knowledge** 0.2.1: the `meaning_rank` setting. `or_fill` lets meaning search also take hits that match only some
@@ -16,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- chi web: with a mouse, the Annotate bar shows once you let go of the button, instead of following the selection
+  while you drag.
 - chi web: a message an agent sends into a session (`chi send` from Claude Code, Codex or another agent, and another
   chi session's question) starts as one closed row, like a delegate report's: "agent codex · ‹first line› · N lines",
   a tap opens it, live and after a reload ([docs/sub-agent.md](docs/sub-agent.md)).
@@ -31,6 +35,8 @@ and commands may change between minor versions. How releases are made:
   continue back to the link that comes back, instead of dropping it ([docs/sessions.md](docs/sessions.md#session-chains)).
 - chi web: a command for an archived session is refused with 409 ("unarchive it") instead of waking a worker for
   it ([docs/sessions.md](docs/sessions.md)).
+
+Update with `chi update` (knowledge 0.2.1).
 
 ## [0.197.0] - 2026-12-01
 
@@ -7270,7 +7276,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.197.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.198.0...HEAD
+[0.198.0]: https://github.com/dm1try/samagotchi/compare/v0.197.0...v0.198.0
 [0.197.0]: https://github.com/dm1try/samagotchi/compare/v0.196.0...v0.197.0
 [0.196.0]: https://github.com/dm1try/samagotchi/compare/v0.195.0...v0.196.0
 [0.195.0]: https://github.com/dm1try/samagotchi/compare/v0.194.0...v0.195.0
