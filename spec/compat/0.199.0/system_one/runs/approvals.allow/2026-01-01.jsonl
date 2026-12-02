@@ -1,0 +1,4 @@
+{"kind":"run","id":"approvals.allow/compat-run","judgment":"approvals.allow","at":"2026-01-01T00:00:00.000Z","instructions_digest":"dd5e9aa07abf86fd","criteria_digest":"aca02dbb2287f108","session_id":"compat-session","origin":"live","mode":"on","model":"compat:model","asked":true,"latency_ms":0,"state":{"rule":"git-push","tool":"execute","command":"git push origin main","cwd":"/compat-fixture"},"answers":{"allow":{"noul":0.97}}}
+{"kind":"gates","run_id":"approvals.allow/compat-run","at":"2026-01-01T00:00:00.000Z","rule":"git-push","rule_listed":true,"self_protect_refused":false,"threshold":0.9}
+{"kind":"acted","run_id":"approvals.allow/compat-run","at":"2026-01-01T00:00:00.000Z","what":"asked"}
+{"kind":"label","run_id":"approvals.allow/compat-run","at":"2026-01-01T00:00:00.000Z","value":"allow_once","by":"user","question":"allow"}

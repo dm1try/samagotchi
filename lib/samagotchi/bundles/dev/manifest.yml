@@ -1,10 +1,10 @@
 ---
 name: dev
-version: 0.7.14
+version: 0.7.15
 scope: system
 description: "Developer tools"
 trust_level: reviewed
-requires_chi: ">= 0.196.0"
+requires_chi: ">= 0.199.0"
 includes:
 - known-names
 - mcp

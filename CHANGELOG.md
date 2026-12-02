@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.199.0] - 2026-12-02
+
 ### Added
 
 - **knowledge** 0.3.0: a Knowledge page in chi web (`#/p/knowledge`, `chi page run knowledge`): how searches went
@@ -20,6 +22,8 @@ and commands may change between minor versions. How releases are made:
 
 - Pages: a page's last result (`output.json`) is readable by you only (0600 in a 0700 folder); it was readable by
   other users of the machine.
+
+Update with `chi update` (the dev profile 0.7.15).
 
 ## [0.198.0] - 2026-12-01
 
@@ -7289,7 +7293,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.198.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.199.0...HEAD
+[0.199.0]: https://github.com/dm1try/samagotchi/compare/v0.198.0...v0.199.0
 [0.198.0]: https://github.com/dm1try/samagotchi/compare/v0.197.0...v0.198.0
 [0.197.0]: https://github.com/dm1try/samagotchi/compare/v0.196.0...v0.197.0
 [0.196.0]: https://github.com/dm1try/samagotchi/compare/v0.195.0...v0.196.0

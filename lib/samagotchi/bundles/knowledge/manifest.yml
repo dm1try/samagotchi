@@ -21,9 +21,8 @@ plugin:
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
     embedder.rb: sha256:22af7c9401aa9da0e122c0815066e3ebf8c65732b14eb17f14ec97667602b50b
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
-requires_chi: ">= 0.196.0"
+requires_chi: ">= 0.199.0"
 # runtime.data_dir (the page's data folder) is new in the next chi: release:bump raises requires_chi.
-requires_chi_next: true
 # ctx.speaker (a participant's turns left out of the sessions source) and
 # chi.tool(participant:) (the catalog tools kept for the owner) are new.
 needs: [sqlite3, gh, git]
