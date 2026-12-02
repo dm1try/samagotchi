@@ -8,6 +8,22 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- A `/model` switch leaves a line where it happened: `model: gemma-4 → qwen-3.5 · Dec 3, 09:31`, a quiet divider in
+  chi web's conversation (kept after a reload and on an archived link) and `model> …` in the attached terminal. The model
+  never reads it; a participant never sees it. A switch before the first reply leaves none.
+- chi web: the info bar's model name is a button: a click (on a phone, ⋯ → Model) opens the searchable model list for
+  the session; a pick asks first when it restarts the prompt cache, and once applied only the line above shows. Plain
+  text while a turn runs, for a terminal's session, an archived or continued link, and for participants.
+
+### Changed
+
+- Every prompt-cache confirm (`/model`, `/thinking`, `/reasoning-history`, `/llm-context`, `/toolkit`, a plugin's
+  `ctx.cache_confirm`) says the next turn pays: "The next turn starts without a prompt cache: X reads the whole
+  conversation again (about N tokens). Nothing has changed yet." In chi web it is a yellow warning block with one button
+  (`Switch model`, …) instead of the plain bubble's Apply; the ⚙ panel's note uses the same words.
+
 ### Fixed
 
 - **knowledge** 0.3.1: a github source failed to clone with gh older than 2.90 (`gh repo clone` has no `--no-upstream`

@@ -241,8 +241,11 @@ the "asking again" and steer-cut rows, ✂ rows and questions (with how they wer
 - **A command's card.** `SessionCommands#run` wraps its dispatch in `Engine#running_command`, so a card shown on that thread
   carries `command:` (the event's field, `show_card` adds it). The store keeps the first show's (a replacement keeps it, even
   none) and lists `label: "from /short"`, never `command`. The page draws it after a reload, where the command's line is gone.
-- **Caps.** `CAPACITY` (20) each for notices, ✂ rows (`LLM_CONTEXT_TYPES`) and cards, so one burst cannot push out
-  another kind. An open question (an approval too) is never pushed out.
+- **Caps.** `CAPACITY` (20) each for notices, ✂ rows (`LLM_CONTEXT_TYPES`), a `/model` switch's marks and cards
+  (`CardStore.cap_class`: `:notice`, `:llm_context`, `:model`, `:card`), so one burst cannot push out another kind. A
+  mark is a between-turns hook notice of hook `model` (`ModelSwitchMark.mark?`: hook `model`, `in_turn: false`; a served
+  follow's `model:` row is a turn's own and counts as a notice). An older chi reading the file counts a mark as a notice.
+  An open question (an approval too) is never pushed out.
 - **Saved.** With a `path` (`cards.json` in the session's folder) the store rewrites the file after each event in
   `SAVED_ON`, and a later worker's store starts from it, so a turn's cards outlive the worker; `CardStore.saved(dir, messages:)`
   is what chi web reads for a session no worker runs. The file is `{version: 2, turn_log:, entries:}`. The log is pruned at
@@ -257,8 +260,9 @@ the "asking again" and steer-cut rows, ✂ rows and questions (with how they wer
 - **Version 1.** A file from before the log (top-level `turns`, each entry its own, maybe `running`) is no longer read, so its
   earlier cards do not show. `SessionManager.cards_empty?` still reads both versions to decide whether a session is empty.
 - **Other readers.** Besides the web and `chi guardrails replay`, `SessionStats` (a page's `runtime.sessions`) reads
-  `cards.json` raw, read-only: version 2 only, its approvals and hook notices by turn id, and the caps by
-  `CAPACITY`, `NOTICE_TYPES` and `LLM_CONTEXT_TYPES` (the rule `cap_class` keeps private). A change to the entries'
+  `cards.json` raw, read-only: version 2 only, its approvals and hook notices by turn id (chi's own `model` and
+  `thinking` notices left out), and the caps by `CAPACITY` and `CardStore.cap_class` (public: it reads a saved
+  entry's string keys too). A change to the entries'
   shape or to those constants must keep it working (`spec/session_stats_spec.rb`).
 - **An older chi on a version 2 file.** Its `seed` wants an integer `turns`, finds none, and starts with no entries. A chi web not
   yet restarted only reads: it lists no cards for that session until restarted, and the file stays whole. An older **writer** does
@@ -695,6 +699,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `block_fix` | `POST /session/:id/blocks/fix` asks again for a block the page couldn't draw; the owner's page without it says "restart this session to fix". |
 | `working_set_item` | `GET /session/:id/working_set/item` answers one item's timeline (the running turn's mid-turn), so chi web asks for it instead of the whole snapshot. |
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
+| `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). Without it `SessionManager#deliver_turn_now` sends `cli:send` instead (compat shim agent_client_id), also on the file path while a worker holds the session; chi web lists it in `/api/info` too, for `SessionAccess::Remote#sent_id`. |
 | `ask_session` | The worker runs another session's question (`session:<id8>`) as a visitor's turn. Without it the question is refused (409 `ask_unavailable`), and its file is not written while a worker may hold the session. |
 

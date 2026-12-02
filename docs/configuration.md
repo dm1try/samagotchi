@@ -876,15 +876,20 @@ every request ("Toolkits"). They ask only when what the next turn runs under rea
 it already runs, by its resolved ref, doesn't ask) and the session has a model reply. A `/model` name is checked
 first: an unknown host or a bad alias is an error at once, not a question.
 
-- The reply says what it costs and changes nothing yet. When known, it estimates the reread size: the whole
-  conversation for full-prefix changes, or from the first changed reply for reasoning history. On `api: anthropic`,
-  a full-prefix change also says preserved thinking in replies is dropped from then on.
-- `Nothing changed yet: send /thinking low --yes to apply.` names the line that applies it.
+- The reply says when the cost lands and changes nothing yet: the change itself costs nothing, the next turn pays
+  (`The next turn starts without a prompt cache: qwen-3.5 reads the whole conversation again (about 41k tokens).`;
+  for reasoning history, `The next turn reads the conversation again from the first changed reply`). The size is an
+  estimate, left out when unknown. On `api: anthropic`, a full-prefix change also says preserved thinking in replies
+  is dropped from then on.
+- `Nothing has changed yet: send /thinking low --yes to apply.` names the line that applies it.
 - `--yes` (or `-y`, anywhere after the command) applies it at once.
 - The attached terminal puts the `--yes` line in the next input: Enter applies it.
-- The web's reply bubble has an **Apply (restarts the cache)** button. The session bar's ⚙ panel is already an
-  explicit choice: a tap sends the `--yes` line, and its note says what a change costs. Command bubbles are page-only, so
-  the button is gone after a reload.
+- The web shows the question as a yellow warning block: its title (`Switch to qwen-3.5?`, `Switch thinking to low?`,
+  `Change the LLM context?`, `Change the toolkit?`), the same cost sentence ending `Nothing has changed yet.`, and one
+  solid button that sends the `--yes` line (`Switch model`, `Switch thinking`, …). Another tab, and an older worker's
+  question, show the reply as a plain bubble with **Apply (restarts the cache)**. The session bar's ⚙ panel is already
+  an explicit choice: a tap sends the `--yes` line, and its note says what a change costs, in the same words. Command
+  bubbles are page-only, so the block is gone after a reload.
 - Only a person at a web tab or a chi TUI is asked. `chi send ID "/thinking low"`,
   `chi -p "/thinking low" --non-interactive`, a delegate, a plugin and a card's action
   apply directly, since nobody would see the question; so do the start flags (`chi --thinking`, `--model` and

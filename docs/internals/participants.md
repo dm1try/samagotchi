@@ -511,7 +511,8 @@ fields: a field added to an event later reaches nobody until it is named there.
   `working_set_updated`: `.working_set`, below); and bare markers (the type alone) for the answers to a question or
   offer, and `snapshot` / `reset` (the page re-reads the session at a `reset`, as the owner's). Every other type,
   known (`DROPPED`) or new, is dropped (`chips_updated` among them: a bundle's chips are the owner's session bar, and
-  `GET …/context` is owner-only). `spec/web/participant_view_spec.rb` scans every `type: :name` chi emits and
+  `GET …/context` is owner-only; `hook_notice` too, so a `/model` switch's line, `ModelSwitchMark`, never reaches them,
+  live or, with `cards: []`, on a reload: a participant sees no model). `spec/web/participant_view_spec.rb` scans every `type: :name` chi emits and
   every handler of the web's stream, and fails until a new one is named in `EVENTS` or `DROPPED`.
 - **The frames** (`Web::ParticipantStreamFilter`). The Bridge's chunks are cut into frames (`\r?\n\r?\n`, a partial
   one kept for the next chunk, one over 1 MiB dropped to its end); each frame's JSON goes through `.event` and is

@@ -198,8 +198,10 @@ A command whose change restarts the model server's prompt cache (one that change
 text, `[text, confirm]`, changing nothing. `line` is the command line that applies it (without `--yes`), `changed:`
 whether your text would change. chi decides the rest: it asks only a person at a web tab or a TUI (never `chi send`,
 a delegate or `chi -p`), only once the session has a model reply, never for a line with `--yes` (or `-y`), and
-writes the confirm's text (the conversation's size to read again; on an `api: anthropic` host, that preserved
-thinking is dropped). The TUI prefills `line --yes`, the web shows an Apply button that sends it, and the command
+writes the confirm's text (that the next turn reads the conversation again, and its size; on an `api: anthropic` host,
+that preserved thinking is dropped; then `Nothing has changed yet: send … --yes to apply.`). The TUI prefills
+`line --yes`; the web shows a warning block titled `Apply change?` with that cost sentence and an **Apply** button that
+sends it (the confirm's `title`, `body` and `button`: chi's own commands name their change there), and the command
 then runs again with `--yes` in `args` (drop it from your words). Outside a command (a hook, an init task, your
 own thread) it is always nil. A plain String or nil return is unchanged.
 
