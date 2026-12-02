@@ -47,6 +47,11 @@ RSpec.describe Samagotchi::Web::ParticipantView do
       expect(shown({ output: "no type" })).to be_nil
     end
 
+    it "drops a model switch's mark (ModelSwitchMark): a participant never sees the owner's model" do
+      expect(shown({ type: :hook_notice, hook: "model", text: "gemma-4 → qwen-3.5 · Dec 3, 09:31", level: :info,
+                     between_turns: true, event_seq: 4 })).to be_nil
+    end
+
     it "keeps only named fields of every shown type, whatever an event carries" do
       noisy = { event_seq: 7, turn_id: "t", iteration: 1, call_index: 0, text: "hi", tool: "read", output: "SECRET OUTPUT",
                 params: "cat ~/.ssh/id_rsa", call: { name: "execute" }, thinking: "plan", pending_question: { q: 1 },

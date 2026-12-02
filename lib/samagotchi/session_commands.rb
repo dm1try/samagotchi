@@ -729,9 +729,16 @@ module Samagotchi
     end
 
     # Engine owns the switch (alias resolution, profile, kernel, client and
-    # the optional default persist); the session keeps the new model.
+    # the optional default persist); the session keeps the new model. A
+    # switch to another ref in a session with a model reply leaves its mark
+    # (ModelSwitchMark: the condition model_ask asks on).
     def switch_model(name, persist_default: false)
+      was_ref = model_name
+      was_name = @engine.effective_model_name
       @engine.switch_model!(name, persist_default: persist_default)
+      if model_name != was_ref && @engine.history?
+        @engine.announce_model_switch(from: was_name, to: @engine.effective_model_name)
+      end
       @default_model = @engine.default_model_name if persist_default
       persist_session_model
       # The ctx % on the new model's window, before its first turn; saved

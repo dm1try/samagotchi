@@ -511,6 +511,28 @@ RSpec.describe "Cards" do
       expect(listed(store).map { |e| e[:id] || e[:text] || e[:type] }).to eq(%w[a n1 n2])
     end
 
+    it "caps a model switch's marks apart: a burst of notices keeps them, saved, listed with their place" do
+      dir = Dir.mktmpdir("chi-cards")
+      store = described_class.new(capacity: 2, path: File.join(dir, "cards.json"), messages: -> { conversation })
+      mark = ->(n) { { type: :hook_notice, hook: "model", text: "a → b · Dec 3, 09:3#{n}", level: :info, between_turns: true } }
+      turn(:turn_started, :turn_completed, on: store)
+      store.call(mark.call(1))
+      store.call(mark.call(2))
+      5.times { |n| store.call({ type: :hook_notice, hook: "h", text: "n#{n}", level: :info, between_turns: true }) }
+      expect(listed(store).map { |e| e[:text] }).to eq(["a → b · Dec 3, 09:31", "a → b · Dec 3, 09:32", "n3", "n4"])
+      expect(described_class.cap_class(listed(store).first)).to eq(:model)
+      store.call(mark.call(3))
+      expect(listed(store).map { |e| e[:text] }).to eq(["a → b · Dec 3, 09:32", "n3", "n4", "a → b · Dec 3, 09:33"])
+
+      later = described_class.saved(dir, messages: conversation)
+      expect(later.first).to include(type: :hook_notice, hook: "model", in_turn: false, turns_since: 0, earlier: true)
+      # The saved file's shape (string keys) counts in the same class.
+      saved = JSON.parse(File.read(File.join(dir, "cards.json")))["entries"].first
+      expect(described_class.cap_class(saved)).to eq(:model)
+    ensure
+      FileUtils.remove_entry(dir)
+    end
+
     it "keeps a ✂ row in its step, saved, and caps ✂ rows apart from notices and cards" do
       dir = Dir.mktmpdir("chi-cards")
       path = File.join(dir, "cards.json")

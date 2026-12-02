@@ -285,6 +285,15 @@ RSpec.describe Samagotchi::SessionStats do
       expect([second.cards_at_cap, second.notices_at_cap]).to eq([false, true])
     end
 
+    it "counts a model switch's marks in their own cap, and never as a plugin's notices" do
+      marks = Array.new(20) { { "type" => "hook_notice", "hook" => "model", "in_turn" => false, "turn_id" => "a" } }
+      n = Array.new(19) { { "type" => "hook_notice", "hook" => "toolkit", "turn_id" => "a" } }
+      write_session(1, analytics: { "turn_records" => [turn("a", now - 60)] }, cards: cards(*marks, *n))
+      counts = read.sessions.first
+      expect(counts.notices_at_cap).to be(false)
+      expect(counts.hook_notices_by_bundle).to eq("toolkit" => 19)
+    end
+
     it "keys hook notices by bundle, a one-word label as itself, and skips a label with a space" do
       write_session(1, analytics: { "turn_records" => [turn("a", now - 60)] }, cards: cards(
         { "type" => "hook_notice", "hook" => "plugin.rb (bundle skills)", "turn_id" => "a" },
