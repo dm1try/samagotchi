@@ -362,10 +362,11 @@ module Samagotchi
         Project.for(dir, env: @env).tap { |found| @project = [dir, found] }
       end
 
-      # $XDG_STATE_HOME/samagotchi/plugins/<bundle>/, created on first use.
+      # $XDG_STATE_HOME/samagotchi/plugins/<bundle>/ (Paths.plugin_data_dir),
+      # created on first use.
       # @return [String]
       def data_dir
-        @data_dir ||= File.join(Paths.state_dir(env: @env), "plugins", @bundle).tap { |dir| FileUtils.mkdir_p(dir) }
+        @data_dir ||= Paths.plugin_data_dir(@bundle, env: @env).tap { |dir| FileUtils.mkdir_p(dir) }
       end
 
       # This session's own folder under #data_dir, created on use and read

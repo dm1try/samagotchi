@@ -10,7 +10,7 @@ The user side is [pages.md](../pages.md). This is how a run happens and what it 
 | `pages/builder.rb` | `Builder` (the script's `ui`: `text`, `table`, `walk`) and `TableBlock` (columns, formats, key columns, cells, the total) |
 | `pages/store.rb` | `Store`: read, list, `record_run`, `record_failure`, `locked`, `remove`, `file_id`, `remove_temporary_outputs` |
 | `pages/runner.rb` | `Runner.run(argv)`: the runner process's whole job |
-| `pages/runtime.rb` | `Runtime`, a script's `runtime` (`Runtime.new(page:)`, the run's page from `Runner::Collector.new(name)`): `#schedules` (`ScheduleList`, `Schedule`, `Run`, `Unreadable`), `#sessions` (`SessionStats.read`), `#turn_excerpts` (`TurnExcerpts.read`), `#launch_dir` (`Pages::LAUNCH_DIR_KEY`), `#settings` (the bundle's `settings:` keys of `ConfigFile.bundle_settings`) |
+| `pages/runtime.rb` | `Runtime`, a script's `runtime` (`Runtime.new(page:)`, the run's page from `Runner::Collector.new(name)`): `#schedules` (`ScheduleList`, `Schedule`, `Run`, `Unreadable`), `#sessions` (`SessionStats.read`), `#turn_excerpts` (`TurnExcerpts.read`), `#launch_dir` (`Pages::LAUNCH_DIR_KEY`), `#settings` (the bundle's `settings:` keys of `ConfigFile.bundle_settings`), `#data_dir` (the bundle's plugin data folder, `Paths.plugin_data_dir`: the rule `Plugin::Context#data_dir` uses, with no mkdir) |
 | `session_stats.rb` (core) | `SessionStats.window` (the one listing seat: window, filters, project pick, cap) and `.read` (its counts: `Listing`, `Project`, `SessionCounts`, `TurnCounts`, `FAILURE_KINDS`) |
 | `turn_excerpts.rb` (core) | `TurnExcerpts.read`: given turns' failing calls (`Result`, `Excerpt`, `Call`), redacted and cut, the one text reader |
 | `pages/bundled.rb` | `Bundled`: the pages installed bundles ship (a manifest's `pages:`), `Page#refusal` |
@@ -25,10 +25,10 @@ config, `SessionManager` and `ProcessGroup`; about 70 ms) when a script calls it
 `installed_bundles.rb` (the config) when a name has no script of the user's. `Runtime#sessions` requires
 `session_stats.rb` (the session file, analytics, `CardStore`'s constants, `SessionWindow` and so the config: 75
 files, about 20 ms on the Studio) and `Runtime#turn_excerpts` `turn_excerpts.rb` (`SessionPaths`, `AnalyticsFile`,
-`Redact`: about 1 ms). `#launch_dir` loads nothing, and `#settings` loads the config only for a bundle's page (whose
-run has loaded it already through `Bundled`). `spec/pages_runtime_spec.rb` pins it: a real runner process running a
+`Redact`: about 1 ms). `#launch_dir` loads nothing, and `#settings` and `#data_dir` load the config only for a bundle's
+page (whose run has loaded it already through `Bundled`). `spec/pages_runtime_spec.rb` pins it: a real runner process running a
 user's page that never calls `runtime` has loaded no `runtime.rb`, `schedules.rb`, `config.rb`, `session_stats.rb`,
-`turn_excerpts.rb` or `launch.rb`, and one calling `runtime.settings` or `runtime.launch_dir` no `config.rb`.
+`turn_excerpts.rb` or `launch.rb`, and one calling `runtime.settings`, `runtime.launch_dir` or `runtime.data_dir` no `config.rb`.
 
 **The resolver.** `Pages.script_path(name)` is the script a name runs: the user's `NAME.rb` when it exists, else the
 page of that name an installed bundle ships (`Bundled.find`), else the user's path (no such page). Every read and run
@@ -224,7 +224,8 @@ owner's `~/.claude/plans/evals/0016-pages-skill/`.
 ## Later builds
 
 - `runtime` has `schedules` (its first page: the schedules bundle), and, experimental, `sessions`, `turn_excerpts`,
-  `launch_dir` and `settings` (their first page: the reflect bundle). A method comes with its first caller.
+  `launch_dir` and `settings` (their first page: the reflect bundle) and `data_dir` (its first page: the knowledge
+  bundle). A method comes with its first caller.
   `launch_dir` is not a page parameter: it is only where the run was typed.
 - Not planned yet: picks on a page, parameters, a live install (the hub watches the pages folder only, so a bundle's
   page shows on the next list read).

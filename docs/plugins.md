@@ -978,7 +978,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.turn_interactive?` | whether the running turn was sent from a screen that shows a question and can answer it now: the owner's web tab or TUI (their first prompt, and a Continue tap on such a turn, too), and a thin client's `POST …/ask` (`web:unnamed`), which can answer a question through `…/answer`. False between turns and for every other turn (`chi send`'s, a schedule's, a delegate's, a wake turn, a participant's, a one-shot run), where a `ctx.ask_user` would wait with nobody to answer it: decide without asking there. The peer bundles' dormant send asks only when it is true. Needs the next chi (guard it with `ctx.respond_to?(:turn_interactive?)`) |
 | `ctx.tool_id` | inside a tool's block, the run's own id (chi's tool id, `"t41"`), the one a two-arg `refs:` lambda got for its row ([Refs on a tool's row](#refs-on-a-tools-row)); nil anywhere else (a hook, a command, a thread the block started) and for a run with none. Needs chi 0.181.0 (guard it with `ctx.respond_to?(:tool_id)`) |
 | `ctx.settings` | the bundle's settings, frozen: config.yml's `bundles: <bundle>:` with the session's own `--set` values laid over it ([Per-session settings](#per-session-settings)); the config alone until the session is bound (in `register` and `chi.ctx`) |
-| `ctx.data_dir` | `$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, created on first use: what the bundle keeps across sessions |
+| `ctx.data_dir` | `$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, created on first use: what the bundle keeps across sessions (its pages read it as `runtime.data_dir`) |
 | `ctx.session_dir` | this session's own folder there, created on use, read now; nil with no session yet. `ctx.session_dir(create: false)` is the same path with no folder made, for a read, so a session that saved nothing leaves none (a `File.read` of what isn't there raises `Errno::ENOENT`); needs chi newer than 0.143.0. chi removes it when the session is deleted, discarded or pruned, so don't build the path yourself. A `sessions/<id>.json` an older version of your bundle kept moves in as `state.json` (chi still removes one left there). Needs chi newer than 0.142.0 |
 | `ctx.log` | `ctx.log.info(:event, key: value)`: debug-log records tagged `plugins`, with `bundle=<bundle>` |
 | `ctx.messages` | the conversation, as a frozen copy, without the system prompt. While a turn runs, a session worker's (attached, web) adds that turn so far: its prompt, the model's text and the lines merged into it (no tool calls or thinking); a `--non-interactive` one-shot's is the conversation before that turn. An entry may carry `at`, when it happened (docs/sessions.md, Message times) |
@@ -1988,7 +1988,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
      `ui.walk`, and `runtime` with what it returns (`runtime.schedules`: its members, `rows`, `warning`,
      `unreadable_ids`, `Pages::Runtime::Unreadable`) ([pages.md](pages.md)). A page runs in the page runner, not as a
      plugin, so the scan below doesn't see it either. `runtime.sessions(project:)`, `runtime.turn_excerpts`,
-     `runtime.launch_dir` and `runtime.settings` are **experimental**: their members may still change
+     `runtime.launch_dir`, `runtime.settings` and `runtime.data_dir` are **experimental**: their members may still change
      ([pages.md](pages.md#reading-chis-data-runtime)).
 
 `Samagotchi::Testing::Boundary::ALLOWED` is the checked copy of items 1-6,

@@ -170,6 +170,24 @@ RSpec.describe Samagotchi::Pages::Runtime do
     end
   end
 
+  describe "#data_dir" do
+    it "is a bundle page's plugin data folder, the one ctx.data_dir makes, and makes nothing" do
+      install_page_bundle(name: "pager")
+      dir = described_class.new(page: "board").data_dir
+      expect(dir).to eq(File.join(tmp, "state", "samagotchi", "plugins", "pager"))
+      expect(dir).to eq(Samagotchi::Paths.plugin_data_dir("pager"))
+      expect(File.exist?(dir)).to be(false)
+    end
+
+    it "is nil for a user's page and with no page" do
+      install_page_bundle(name: "pager")
+      FileUtils.mkdir_p(pages.scripts_dir)
+      File.write(pages.user_script_path("board"), "page('Mine') { }\n")
+      expect(described_class.new(page: "board").data_dir).to be_nil
+      expect(described_class.new.data_dir).to be_nil
+    end
+  end
+
   # A real runner process (Runner.run, as Launch starts it): what the page's
   # own process has loaded when its script ends.
   describe "the runner's weight" do
@@ -197,9 +215,10 @@ RSpec.describe Samagotchi::Pages::Runtime do
       expect(Samagotchi::Pages::Store.read("reads").blocks.last["text"]).to eq("config.rb,runtime.rb,schedules.rb")
     end
 
-    it "loads no config for a user's page reading runtime.settings or runtime.launch_dir" do
-      text = run_page("own", "page 'Own' do |ui|\n  ui.text runtime.settings.inspect + runtime.launch_dir.inspect\n  #{loaded}\nend\n")
-      expect(text).to eq("{}nil")
+    it "loads no config for a user's page reading runtime.settings, runtime.launch_dir or runtime.data_dir" do
+      text = run_page("own", "page 'Own' do |ui|\n  ui.text runtime.settings.inspect + runtime.launch_dir.inspect + " \
+                             "runtime.data_dir.inspect\n  #{loaded}\nend\n")
+      expect(text).to eq("{}nilnil")
       expect(Samagotchi::Pages::Store.read("own").blocks.last["text"]).to eq("runtime.rb")
     end
 
