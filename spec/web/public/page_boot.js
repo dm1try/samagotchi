@@ -153,6 +153,8 @@ const CONTROLS = {
   infoArchiveBtn: "#infoArchiveBtn", infoDeleteBtn: "#infoDeleteBtn",
   stopTurn: ".ts-cancel", questionCard: ".bubble.question, details.question",
   reviseBtn: ".revise-btn", settingsChip: ".settings-chip", pagesBtn: "#pagesBtn",
+  // The bar's model name as a button (model_switch.js): the owner's, with the models list.
+  modelSwitch: "[data-model-switch]",
 };
 const controls = Object.fromEntries(Object.entries(CONTROLS).map(([name, selector]) => [name, state(selector)]));
 process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, errors })}\n`);

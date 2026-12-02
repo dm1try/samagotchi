@@ -954,7 +954,7 @@ body.has-session.fresh-link #composer .actions-col .model-pick:not([hidden]){dis
 #modelPanel{position:absolute;left:10px;width:min(560px,calc(100% - 20px));bottom:calc(100% + 8px);max-height:360px;border-radius:12px;z-index:21;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-panel);border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),var(--glass-shadow)}
 #modelPanel.down{bottom:auto;top:calc(100% + 8px)}
 #modelPanel.over{bottom:0}
-#modelPanel[hidden],body.has-session:not(.fresh-link) #modelPanel{display:none}
+#modelPanel[hidden],body.has-session:not(.fresh-link):not(.model-switch) #modelPanel{display:none}
 #modelPanel .model-search{flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border)}
 #modelPanel .model-search svg{flex:none;width:14px;height:14px;color:var(--text-faint)}
 #modelSearch{flex:1;min-width:0;height:38px;background:transparent;border:0;color:var(--text);font-size:13px}
@@ -1453,6 +1453,14 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 /* A chip is capped, cut with "…", its full text in the title: the model (and ⚙'s values) at 40ch, the folder at 48ch
    (its own rule above). The caps hold while the fold measures, so a chip's measured width is its drawn one. */
 #infoBar .meta .model{max-width:40ch;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The model's name as a button (model_switch.js): the chip's own box and width (no border: an inset ring; the small
+   chevron takes the right padding's place: 4 + text + 1 + 6 + 1 = the span's 6 + text + 6), so the row folds as before;
+   its text cut inside; hover, focus and the open list give it the accent. */
+#infoBar .meta button.model-name{font:inherit;font-size:11px;line-height:inherit;margin:0;border:0;padding:2px 1px 2px 4px;cursor:pointer;display:inline-flex;align-items:center;gap:0}
+#infoBar .meta button.model-name .mn-text{min-width:0;margin-right:1px;overflow:hidden;text-overflow:ellipsis}
+#infoBar .meta button.model-name .mn-chev{flex:none;width:6px;height:6px;fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){#infoBar .meta button.model-name:hover{background:var(--accent-bg);color:var(--text-bright);box-shadow:inset 0 0 0 1px var(--accent-border)}}
+#infoBar .meta button.model-name:focus-visible,#infoBar .meta button.model-name[aria-expanded="true"]{background:var(--accent-bg);color:var(--text-bright);box-shadow:inset 0 0 0 1px var(--accent);outline:none}
 /* The fold (bar_fold.js) as attributes on #infoBar: a folded item is display:none (still in the DOM: ⋯'s rows click
    it), ⚙ compact is its icon with the dot when the session set its own, an empty group goes with its hairline. One
    selector per BAR_ITEMS key (info_bar_model.js; info_bar_fold_css.test.js checks every foldable key has one). */
@@ -1860,6 +1868,10 @@ div.more-row{cursor:default}
 .more-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .more-row.warn .more-text{color:var(--warn-text);font-weight:600}
 a.more-row .more-text{color:var(--accent)}
+/* The Model row as the action (more_sheet.js modelRow): a chevron after the name, the model's title on a line under it. */
+.more-chev{flex:none;color:var(--accent);font-size:1.1em;line-height:1}
+.more-row:has(> .more-sub){flex-wrap:wrap;row-gap:2px}
+.more-sub{flex:1 0 100%;font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
 .more-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .more-dot.warn{background:var(--warn-bright)}
 .more-sheet .chip-icon{flex:none;width:12px;height:12px;font-size:0;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}

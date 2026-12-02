@@ -275,3 +275,36 @@ test("barItemKeys: a bare session's keys; a button not shown is absent; no sessi
   assert.ok(!barItemKeys(tui.bar, tui.buttons).includes("continue"));
   assert.deepEqual(barItemKeys(null, buttons), []);
 });
+
+test("the model's name is a button only where the session may switch (modelSwitch: the list is in)", () => {
+  const model = (over) => sessionBar(args(over)).bar.model;
+  assert.equal(model({}).switchable, undefined, "no list: plain text as before");
+  const on = model({ modelSwitch: true });
+  assert.equal(on.switchable, true);
+  assert.equal(on.switchTitle, "Model: qwen — click to change");
+  assert.equal(on.switchLabel, "Model: qwen. Click to change");
+  const running = model({ modelSwitch: true, running: true });
+  assert.equal(running.switchable, undefined);
+  assert.equal(running.runningTitle, "qwen (a turn is running)");
+  assert.equal(running.title, "qwen", "⋯'s Model row stays plain text");
+  assert.equal(model({ modelSwitch: true, state: { ...args().state, owner: "tui" } }).switchable, undefined);
+  assert.equal(model({ modelSwitch: true, sessions: [{ id: ID, archived: true }] }).switchable, undefined);
+  assert.equal(model({ modelSwitch: true, state: { ...args().state, continues: "p" },
+                      sessions: [{ id: ID, continues: "p" }, { id: "n".repeat(16), continues: ID }] }).switchable, undefined);
+});
+
+test("renderInfoBar: a switchable model is a button with the same class and place; else the span", () => {
+  const el = document.createElement("div");
+  renderInfoBar(el, sessionBar(args({ modelSwitch: true })).bar);
+  const button = el.querySelector(".settings-chip + .model-name + .tools-chip") || el.querySelector(".model-name");
+  assert.equal(button.tagName, "BUTTON");
+  assert.equal(button.className, "model model-name switch");
+  assert.equal(button.textContent, "qwen");
+  assert.equal(button.getAttribute("aria-haspopup"), "listbox");
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+  assert.ok(button.hasAttribute("data-model-switch"));
+  renderInfoBar(el, sessionBar(args({ modelSwitch: true, running: true })).bar);
+  assert.equal(el.querySelector(".model-name").tagName, "SPAN");
+  assert.equal(el.querySelector(".model-name").title, "qwen (a turn is running)");
+  assert.ok(el.querySelector("[data-model-switch]") === null);
+});

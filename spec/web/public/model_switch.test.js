@@ -1,6 +1,7 @@
+import "./dom_shim.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { freshLinkPick, modelSwitchable } from "../../../lib/samagotchi/web/public/model_switch.js";
+import { freshLinkPick, MODEL_SWITCH_SELECTOR, modelSwitchable, wireModelSwitch } from "../../../lib/samagotchi/web/public/model_switch.js";
 
 const idle = (fields = {}) => ({ model: "fake", owner: null, continues: null, timing: { turnRecords: [{ id: "t1" }] }, ...fields });
 
@@ -25,4 +26,14 @@ test("freshLinkPick: a link that may switch and has no turn yet", () => {
   assert.equal(freshLinkPick(fresh, { running: true }), false);
   assert.equal(freshLinkPick(fresh, { hasNext: true }), false);
   assert.equal(freshLinkPick({ ...fresh, owner: "tui" }), false);
+});
+
+test("wireModelSwitch: a click on the bar's name (or inside it) opens the list, given the name's selector", () => {
+  const el = document.createElement("div");
+  el.innerHTML = '<button data-model-switch><span class="mn-text">qwen</span></button><span class="ctx">ctx</span>';
+  const opened = [];
+  wireModelSwitch({ el, open: (from) => opened.push(from) });
+  el.querySelector(".mn-text").click();
+  el.querySelector(".ctx").click();
+  assert.deepEqual(opened, [MODEL_SWITCH_SELECTOR]);
 });
