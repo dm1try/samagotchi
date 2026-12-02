@@ -216,6 +216,52 @@ open:` is a follow-up, a new search is not); a `before_turn` ends the count. At 
 file moves to `queries.1.jsonl` (one kept). Nothing is classified when it is written: the knowledge page reads it
 ("The page" below).
 
+## The page
+
+`scripts/knowledge.rb`, the bundle's page (`pages: [knowledge.rb]`, a `scripts:` sha; the user side is
+[bundles.md](../bundles.md#the-knowledge-bundle)). It runs in the page runner, not as the plugin: it loads none of
+the plugin's parts (only the page script is sha-checked for a run), so it copies what it needs: the `sqlite3` path
+lookup (the `sqlite3` setting, else `/usr/bin/sqlite3`, else PATH) and a few lines of SQL.
+
+**Data.** `runtime.data_dir` (`Paths.plugin_data_dir`, the folder `ctx.data_dir` names), realpath'd by the page
+(`-nofollow`) and never created. Every folder under `projects/*`, `system` and `catalogs/*` holding `catalog.json`,
+a log or `index.db` is a catalog (labelled `project <folder>`, `system`, `catalog <name>`). Per catalog, all read
+without a chi lock: `queries.1.jsonl` then `queries.jsonl`, line by line (an unparsable line, a writer mid-line, is
+skipped); `catalog.json` as the plugin reads it; `index.db` through the `sqlite3` CLI with the plugin's flags
+(`-init /dev/null -safe -bail -nofollow -json`, `.timeout 2000`, `pragma query_only=1`): one run for the shape
+(`vec` table, `chunk_map.hash`, chunks, `meta` `vec_model` and `vec_error`) and, once meaning search ran, one more for
+the chunks with a `vec` row. sqlite's own brief open/close locks remain (the store's header). It is the first shipped
+page to run a command; the runner's deadline KILLs its whole group, `sqlite3` included. A catalog that fails to read
+(a log, an index, a `catalog.json`) gets a health line and the rest renders.
+
+**Joins.** A follow-up joins its search by `after == at` in the same catalog's log. "Searched again" is exact: a
+search whose `(session_id, at)` a later search names in `prev`, across every catalog's lines; it is counted only
+over lines that have the `prev` key ("—" before it). A search's first follow-up is its kind, in this order: opened a
+hit (about: a `knowledge_search open:`, or the follow-up's `arg` naming one of its `top` pointers: a path or its
+file name of 3+ characters, a session's 8-char id prefix for `s:`, a memory's name for `memory_read NAME scope`, a
+`c:` key ending in the arg or the arg holding the key), read something else (`read`, `memory_read`, `context_read`),
+grep / find (`execute` starting with `grep`, `rg`, `find`, `ag`, `git grep`), other command, other tool; with no
+follow-up, searched again (from `prev`), else nothing logged. Rankings: no `rank` key is "meaning off", `rank: words`
+"words (fallback)" (the meaning side didn't answer), `meaning` by `meaning_rank` (none, from before the key: `and`).
+
+**Blocks** (8 at most, whatever the catalogs): the head text; the health text (one block, catalogs with a problem
+first, cut at 10,000 bytes with "+N more catalogs"; the scan warning when the last completed ISO week's median
+`scan_ms` is over 300, `SCAN_WARN_MS`, commented with the latency budget); Ranking; its footnote; After a search;
+Week of (the newest 12 ISO weeks, local time); Last searches (30, newest first: When, Catalog when more than one,
+Query cut at 120, Hits with 0 as "none", Ranking, Then, Searched again); Source: catalog (failing first, 40 rows, then
+a "+N more sources" row). As `--format lines` prints it, the page stays under 40,000 characters and 60 KB with 60
+catalogs of 30 sources (the spec).
+
+**`mask`** (`settings: {…, mask: boolean}`): anything but `false` or no value masks (fail closed). Catalogs read
+`catalog N`, sources `source N`, weeks `week 0 / -1 …`, every error "yes" or a fixed label ("index unreadable"), no
+date, no model label, no Last searches table; a raised error anywhere becomes one fixed message (`cause: nil`), so no
+exception text can quote a query or a path. The runner's `ran_at` line in `--format lines` is outside the script.
+The setting masks this machine's chi web page too. `output.json` is 0600 for every page (`Pages::Store#write`).
+
+**Spec:** `spec/knowledge_page_spec.rb` (a real runner process over fixture catalogs, an `index.db` made with the real
+`sqlite3`, times relative to this ISO week's Monday at noon UTC with `TZ=UTC`, a golden with dates masked,
+`SAMAGOTCHI_SKIP_SQLITE` honoured).
+
 ## Meaning search (`embed_url`)
 
 Off unless `bundles: knowledge: embed_url:` names a local OpenAI-style embeddings server (`llama-server

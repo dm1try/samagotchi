@@ -170,7 +170,8 @@ uses them (the reflect bundle's) settles.
 
 A bundle can ship pages: its manifest's `pages:` names scripts in its `scripts/` ([plugins.md](plugins.md)), each
 `NAME.rb` the page `NAME`. The shipped **schedules** bundle is one: `chi bundle install schedules` adds a
-**Schedules** page ([scheduling.md](scheduling.md#the-schedules-page)).
+**Schedules** page ([scheduling.md](scheduling.md#the-schedules-page)). The **reflect** bundle adds a **Reflect** page
+and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-knowledge-bundle)).
 
 - A bundle's page is listed and runs as yours does (`chi page list` says `schedules bundle`; its JSON carries
   `bundle` and `script`, the path of the script it runs). It shows in chi web after the next list read (a reload, or
