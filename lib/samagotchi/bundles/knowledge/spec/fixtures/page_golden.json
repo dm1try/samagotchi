@@ -1,0 +1,393 @@
+[
+  {
+    "type": "text",
+    "text": "8 searches since DATE · 2 catalogs · meaning search: MARKER-model\n(the log keeps about 5 MB twice; older searches are gone)"
+  },
+  {
+    "type": "text",
+    "text": "median meaning scan 301 ms last week: time for the vector cache\nproject acme_1234abcd: 3 of 4 chunks indexed for meaning\nproject acme_1234abcd: last pass failed: MARKER-error at /work/MARKER-path\nproject acme_1234abcd: 1 source failing (MARKER-source)\nsystem: words only (2 chunks, none indexed for meaning)"
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "rank",
+        "label": "Ranking"
+      },
+      {
+        "key": "searches",
+        "label": "Searches",
+        "key_column": true
+      },
+      {
+        "key": "none",
+        "label": "No hits %",
+        "key_column": true
+      },
+      {
+        "key": "opened",
+        "label": "Opened a hit % (about)"
+      },
+      {
+        "key": "again",
+        "label": "Searched again %"
+      },
+      {
+        "key": "ms",
+        "label": "Median ms"
+      }
+    ],
+    "rows": [
+      [
+        "meaning off",
+        3,
+        0.0,
+        0.0,
+        33.3,
+        40
+      ],
+      [
+        "words (fallback)",
+        2,
+        0.0,
+        50.0,
+        0.0,
+        40
+      ],
+      [
+        "meaning · and",
+        2,
+        0.0,
+        50.0,
+        0.0,
+        255
+      ],
+      [
+        "meaning · or_fill",
+        1,
+        100.0,
+        0.0,
+        100.0,
+        300
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "text",
+    "text": "Opened a hit is about: a hit named in what the agent typed next. Searched again counts only searches logged since the log's prev key (— before). words (fallback) is a search the meaning side didn't answer, not a control group. A row under 20 searches is too thin to compare."
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "kind",
+        "label": "After a search"
+      },
+      {
+        "key": "count",
+        "label": "Searches",
+        "key_column": true
+      },
+      {
+        "key": "pct",
+        "label": "%",
+        "key_column": true
+      }
+    ],
+    "rows": [
+      [
+        "opened a hit (about)",
+        2,
+        25.0
+      ],
+      [
+        "read something else",
+        1,
+        12.5
+      ],
+      [
+        "grep / find",
+        1,
+        12.5
+      ],
+      [
+        "other command",
+        1,
+        12.5
+      ],
+      [
+        "other tool",
+        1,
+        12.5
+      ],
+      [
+        "searched again",
+        1,
+        12.5
+      ],
+      [
+        "nothing logged",
+        1,
+        12.5
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "week",
+        "label": "Week of"
+      },
+      {
+        "key": "searches",
+        "label": "Searches",
+        "key_column": true
+      },
+      {
+        "key": "ms",
+        "label": "ms",
+        "key_column": true
+      },
+      {
+        "key": "ms90",
+        "label": "ms p90"
+      },
+      {
+        "key": "embed",
+        "label": "Embed ms"
+      },
+      {
+        "key": "embed90",
+        "label": "Embed p90"
+      },
+      {
+        "key": "scan",
+        "label": "Scan ms"
+      },
+      {
+        "key": "scan90",
+        "label": "Scan p90"
+      }
+    ],
+    "rows": [
+      [
+        "DATE",
+        4,
+        40,
+        40,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        "DATE",
+        3,
+        260,
+        300,
+        20,
+        20,
+        301,
+        301
+      ],
+      [
+        "DATE",
+        1,
+        250,
+        250,
+        18,
+        18,
+        120,
+        120
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "when",
+        "label": "Last searches"
+      },
+      {
+        "key": "catalog",
+        "label": "Catalog"
+      },
+      {
+        "key": "query",
+        "label": "Query",
+        "key_column": true
+      },
+      {
+        "key": "hits",
+        "label": "Hits",
+        "key_column": true
+      },
+      {
+        "key": "rank",
+        "label": "Ranking"
+      },
+      {
+        "key": "then",
+        "label": "Then"
+      },
+      {
+        "key": "again",
+        "label": "Searched again"
+      }
+    ],
+    "rows": [
+      [
+        "DATE",
+        "system",
+        "nothing after",
+        1,
+        "meaning off",
+        "nothing logged",
+        "no"
+      ],
+      [
+        "DATE",
+        "system",
+        "deploy steps",
+        2,
+        "meaning off",
+        "other command",
+        "no"
+      ],
+      [
+        "DATE",
+        "project acme_1234abcd",
+        "retry ticket",
+        1,
+        "words (fallback)",
+        "other tool",
+        "no"
+      ],
+      [
+        "DATE",
+        "system",
+        "readme setup",
+        1,
+        "meaning off",
+        "read something else",
+        "yes"
+      ],
+      [
+        "DATE",
+        "project acme_1234abcd",
+        "MARKER-query /work/MARKER-path",
+        3,
+        "meaning · and",
+        "grep / find",
+        "no"
+      ],
+      [
+        "DATE",
+        "project acme_1234abcd",
+        "gateway notes",
+        1,
+        "words (fallback)",
+        "opened a hit (about)",
+        "no"
+      ],
+      [
+        "DATE",
+        "project acme_1234abcd",
+        "gateway outage",
+        "none",
+        "meaning · or_fill",
+        "searched again",
+        "yes"
+      ],
+      [
+        "DATE",
+        "project acme_1234abcd",
+        "sso callback",
+        2,
+        "meaning · and",
+        "opened a hit (about)",
+        null
+      ]
+    ],
+    "dropped": 0
+  },
+  {
+    "type": "table",
+    "columns": [
+      {
+        "key": "catalog",
+        "label": "Source: catalog"
+      },
+      {
+        "key": "source",
+        "label": "Source",
+        "key_column": true
+      },
+      {
+        "key": "kind",
+        "label": "Kind"
+      },
+      {
+        "key": "items",
+        "label": "Items",
+        "format": "count"
+      },
+      {
+        "key": "chunks",
+        "label": "Chunks",
+        "format": "count"
+      },
+      {
+        "key": "age",
+        "label": "Age",
+        "key_column": true
+      },
+      {
+        "key": "error",
+        "label": "Error"
+      },
+      {
+        "key": "skipped",
+        "label": "Skipped"
+      }
+    ],
+    "rows": [
+      [
+        "project acme_1234abcd",
+        "MARKER-source",
+        "folder",
+        3,
+        4,
+        "2 h",
+        "MARKER-error no such folder",
+        0
+      ],
+      [
+        "project acme_1234abcd",
+        "project-docs",
+        "folder",
+        3,
+        4,
+        "2 h",
+        null,
+        2
+      ],
+      [
+        "system",
+        "chi-memories",
+        "chi",
+        1,
+        2,
+        "2 h",
+        null,
+        0
+      ]
+    ],
+    "dropped": 0
+  }
+]
