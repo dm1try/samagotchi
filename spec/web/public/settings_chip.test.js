@@ -85,10 +85,10 @@ test("the panel: Thinking, Reasoning history (a chat host's) and Context; the de
 
 test("the note: from the next turn's start, after the running turn while one runs, each drawn row's cost", () => {
   assert.equal(noteText({ thinking: true, llmContext: true }),
-    "From the next turn's start. A thinking change: on Gemma the whole prompt is read again; a hosted API reads the " +
-    "whole conversation again. Turning forget on or off re-reads the whole prompt once.");
+    "From the next turn's start. A thinking change on Gemma or a hosted API: the next turn starts without a prompt " +
+    "cache and reads the whole conversation again. Turning forget on or off: the next turn reads the whole prompt again.");
   assert.match(noteText({ thinking: true, running: true }), /^From the next turn's start\. A turn is running: it applies after this turn\. A thinking/);
-  assert.match(noteText({ reasoningHistory: true }), /to or from all makes the server read the conversation again\.$/);
+  assert.match(noteText({ reasoningHistory: true }), /to or from all: the next turn reads the conversation again from the first changed reply\.$/);
 });
 
 test("a pick runs its field alone: a strategy tap keeps the session's own apply and budget", () => {

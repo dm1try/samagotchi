@@ -721,11 +721,11 @@ module Samagotchi
     # @param line [String] the /model line as typed (its flags too), --yes taken out
     def model_ask(name, line)
       ref = @engine.model_switch_ref(name)
-      step = CacheConfirm.ask(line: line, cost: :full, changed: ref != model_name, engine: @engine)
+      step = CacheConfirm.ask(line: line, cost: :full, changed: ref != model_name, engine: @engine,
+                              kind: :model, subject: name)
       return nil unless step
 
-      ["runtime model: #{model_name}\nSwitching to #{ref} restarts the prompt cache: the new model has no cache of " \
-       "this conversation.\n#{step.text}", false, step]
+      ["runtime model: #{model_name}\n#{step.title}\n#{step.text}", false, step]
     end
 
     # Engine owns the switch (alias resolution, profile, kernel, client and

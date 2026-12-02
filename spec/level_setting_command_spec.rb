@@ -79,7 +79,7 @@ RSpec.describe Samagotchi::LevelSettingCommand do
 
       reply, changed, confirm = command.run(level)
       expect([changed, own.call(session)]).to eq([false, nil])
-      expect(reply).to include("restarts the prompt cache")
+      expect(reply).to include("Nothing has changed yet: send `")
       expect(confirm).not_to be_nil
 
       _reply, changed, = command.run("#{level} --yes")

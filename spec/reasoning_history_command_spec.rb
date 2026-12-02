@@ -74,9 +74,10 @@ RSpec.describe Samagotchi::ReasoningHistoryCommand do
 
       expect([changed, session.reasoning_history, saved]).to eq([false, nil, []])
       expect(ask.line).to eq("/reasoning-history all --yes")
-      expect(output).to end_with("Switching to all restarts the prompt cache: Earlier replies gain or lose their reasoning: the server " \
+      expect(output).to end_with("Switch reasoning history to all?\nEarlier replies gain or lose their reasoning: the server " \
                                  "reads the conversation again from the first earlier thought.\n" \
-                                 "Nothing changed yet: send `/reasoning-history all --yes` to apply.")
+                                 "The next turn reads the conversation again from the first changed reply.\n" \
+                                 "Nothing has changed yet: send `/reasoning-history all --yes` to apply.")
     end
 
     it "applies it with --yes, or when told not to ask" do
