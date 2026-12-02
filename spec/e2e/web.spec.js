@@ -976,7 +976,8 @@ test("a host serving one model offers served: the picker and the info bar name w
     await turnEnded(page, 1);
     const infoModel = page.locator("#infoText .meta .model-name");
     await expect(infoModel).toHaveText("served · fake-q8");
-    await expect(infoModel).toHaveAttribute("title", /^main:served → fake-q8/);
+    // A button now (the session may switch): its title is the model's own after "Model: " (model_switch.js switchWords).
+    await expect(infoModel).toHaveAttribute("title", /^Model: main:served → fake-q8 .* — click to change$/);
 
     fs.rmSync(listed, { force: true });
     await send(page, "Served again");
@@ -1323,6 +1324,53 @@ const TWO_MODELS = {
     { name: "fake-b", host: "main", id: "fake-b" },
   ],
 };
+
+// The bar's model name opens the same list (model_switch.js); a pick on a session with a reply asks in the warning
+// block, "Switch model" switches, and a picked switch leaves only its mark (D9 B), which a reload keeps. The variants
+// (hide states, the registry, an older worker) are node's: model_switch.test.js, start_page.test.js.
+test("the bar's model name: pick → the warning block → Switch model → the mark alone, kept after a reload", async ({ page, script }) => {
+  script("plain");
+  await page.route("**/api/models", (route) => route.fulfill({ json: TWO_MODELS }));
+  await page.reload();
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  const name = page.locator("#infoText .meta button.model-name");
+  await expect(name).toHaveText("fake-script");
+  await expect(page.locator("#modelPick")).toBeHidden();
+
+  await test.step("the list opens above the composer, the session's model chosen", async () => {
+    await name.click();
+    await expect(name).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#modelPanel")).toBeVisible();
+    await expect(page.locator("#modelList .model-option.chosen")).toContainText("fake-script");
+    await page.locator("#modelSearch").fill("fake-b");
+    await page.locator("#modelSearch").press("Enter");
+    await expect(page.locator("#modelPanel")).toBeHidden();
+  });
+
+  const block = page.locator(`${H} .bubble.command.cache-confirm`);
+  await test.step("the warning block asks; nothing has changed", async () => {
+    await expect(block.locator(".cc-title")).toHaveText("Switch to fake-b?");
+    await expect(block.locator(".cc-body")).toHaveText(
+      /^The next turn starts without a prompt cache: fake-b reads the whole conversation again.*Nothing has changed yet\.$/);
+    await expect(name).toHaveText("fake-script");
+  });
+
+  const mark = page.locator(`${H} .model-mark`);
+  await test.step("Switch model: the bar's name, the mark, no command lines", async () => {
+    await block.getByRole("button", { name: "Switch model" }).click();
+    await expect(name).toHaveText("fake-b");
+    await expect(mark).toHaveText(/^model: fake-script → fake-b · [A-Z][a-z]{2} \d{1,2}, \d{2}:\d{2}$/);
+    await expect(block).toHaveCount(0);
+    await expect(page.locator(`${H} .bubble.command`)).toHaveCount(0);
+  });
+
+  await test.step("a reload keeps the mark, and the history reads the same", async () => {
+    await expectSameAfterReload(page, ended(1));
+    await expect(mark).toHaveCount(1);
+    await expect(page.locator("#infoText .meta .model-name")).toHaveText("fake-b");
+  });
+});
 
 test("continue → starts the next link with the opener in the composer, unsent, and the model picker until its first turn; the previous link is archived and reached from the chain's chip and the ← → links; its open delegate moves to the new link", async ({ page, script, chi }) => {
   script("plain");
@@ -2280,6 +2328,8 @@ test("/model X sent mid-turn shows queued, survives a reload, and applies once t
   await expect(bubble).not.toHaveClass(/queued|failed|busy/);
   await expect(bubble.locator(".command-output")).toContainText("fake-other");
   await expect(model).toHaveText(/^fake-other/);
+  // A switch after a model reply leaves its mark under the command's line (ModelSwitchMark).
+  await expect(page.locator(`${H} .model-mark`)).toHaveText(/^model: fake-script → fake-other · /);
   // It ran after the turn: its bubble follows the turn's answer and timing
   // line, not where it waited among the turn's rows.
   const after = (sel) => bubble.evaluate((el, s) => {
