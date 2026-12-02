@@ -128,7 +128,8 @@ The result reaches the launcher through the file only: a `puts` in a script corr
 
 ## The output file
 
-`<state>/samagotchi/pages/NAME/output.json`, written with `AtomicFile.write`:
+`<state>/samagotchi/pages/NAME/output.json`, written with `AtomicFile.write`, 0600 in a 0700 folder (`Store#write`, every
+page and every write: a page's blocks can hold what it read, a query log or a turn's text, and the state dir is 0755):
 
 ```json
 {"name": "usage", "title": "Usage, last 7 days",

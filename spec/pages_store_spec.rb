@@ -72,6 +72,17 @@ RSpec.describe Samagotchi::Pages::Store do
       expect(page.error).to be_nil
     end
 
+    it "writes the output 0600 in a 0700 folder, a failure too, and tightens a folder an older chi made" do
+      FileUtils.mkdir_p(described_class.output_dir("usage"), mode: 0o755)
+      File.chmod(0o755, described_class.output_dir("usage"))
+      script("usage")
+      good_run("usage")
+      expect(File.stat(described_class.output_path("usage")).mode & 0o777).to eq(0o600)
+      expect(File.stat(described_class.output_dir("usage")).mode & 0o777).to eq(0o700)
+      described_class.record_failure("usage", message: "boom", line: nil, script_sha: "x")
+      expect(File.stat(described_class.output_path("usage")).mode & 0o777).to eq(0o600)
+    end
+
     it "says changed once the script differs from the one that made the blocks" do
       script("usage")
       good_run("usage")

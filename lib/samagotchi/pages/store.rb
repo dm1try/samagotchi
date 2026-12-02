@@ -137,9 +137,13 @@ module Samagotchi
         nil
       end
 
+      # 0600 in a 0700 folder, every page: a page's blocks can hold what it
+      # read (a query log, a turn's text), so only you read them.
       def write(name, json)
-        FileUtils.mkdir_p(output_dir(name))
-        AtomicFile.write(output_path(name), json)
+        dir = output_dir(name)
+        FileUtils.mkdir_p(dir, mode: 0o700)
+        File.chmod(0o700, dir)
+        AtomicFile.write(output_path(name), json, perm: 0o600)
       end
 
       def remove_temporary_outputs(name)

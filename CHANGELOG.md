@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Security
+
+- Pages: a page's last result (`output.json`) is readable by you only (0600 in a 0700 folder); it was readable by
+  other users of the machine.
+
 ## [0.198.0] - 2026-12-01
 
 ### Added
