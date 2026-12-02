@@ -32,7 +32,7 @@ require "time"
 
 LOG_FILES = %w[queries.1.jsonl queries.jsonl].freeze
 LOG_NOTE = "(the log keeps about 5 MB twice; older searches are gone)"
-CATALOG_FILE = "catalog.json"
+CATALOG_JSON = "catalog.json"
 DB = "index.db"
 # The plugin's own sqlite3 invocation (Store::BASE_ARGS, Store::BUSY_MS):
 # no rc file, -safe, -bail, a db reached through a symlink refused.
@@ -178,7 +178,7 @@ end
 # Every catalog folder with a catalog.json, a log or an index:
 # [label, folder], projects first, then system, then named catalogs.
 def catalog_dirs(data_dir)
-  found = ->(dir) { [CATALOG_FILE, DB, *LOG_FILES].any? { |file| File.file?(File.join(dir, file)) } }
+  found = ->(dir) { [CATALOG_JSON, DB, *LOG_FILES].any? { |file| File.file?(File.join(dir, file)) } }
   children = lambda do |sub|
     path = File.join(data_dir, sub)
     File.directory?(path) ? Dir.children(path).sort.map { |name| [name, File.join(path, name)] } : []
@@ -279,7 +279,7 @@ page "Knowledge" do |ui|
         lines << "#{name}: index unreadable#{": #{cut(e.message.to_s, ERROR_CHARS)}" unless mask}"
       end
       begin
-        path = File.join(dir, CATALOG_FILE)
+        path = File.join(dir, CATALOG_JSON)
         data = File.file?(path) ? JSON.parse(File.read(path, encoding: Encoding::UTF_8)) : {}
         list = data.is_a?(Hash) && data["sources"].is_a?(Array) ? data["sources"].grep(Hash) : []
         failing = list.select { |source| source["last_error"] }

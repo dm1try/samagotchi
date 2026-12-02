@@ -28,7 +28,7 @@ requires_chi_next: true
 # chi.tool(participant:) (the catalog tools kept for the owner) are new.
 needs: [sqlite3, gh, git]
 scripts:
-  knowledge.rb: sha256:e697eb89a841aed2723880b5444567831467bcd776e4e6bcbe9734b5b87e2465
+  knowledge.rb: sha256:5851abff555fa01948c771d0bcac4e438364b11d29b2b7cfeb6483d1dde29df0
 pages: [knowledge.rb]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
 settings: {refresh_budget_ms: number, max_files: number, sqlite3: string, embed_url: string, embed_model: string, meaning_rank: string, mask: boolean}
