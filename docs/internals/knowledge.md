@@ -203,7 +203,9 @@ is a 403 already, so `/knowledge` is the owner's.
 ## The query log
 
 `queries.jsonl` beside the index, 0600, one line per search: `at, session_id, toolkit, model, catalog, query, words,
-sources, since, hits, top (pointers), stale (names), ms, author (owner|participant)`, and, only when `embed_url` is
+sources, since, hits, top (pointers), stale (names), ms, author (owner|participant), prev` (the `at` of the same
+session's previous search in this turn, in any catalog; `null` for a turn's first: kept apart from the follow-up
+count, cleared by `before_turn`, so a line with the key is one "searched again" can be said of exactly), and, only when `embed_url` is
 set, `rank` (`words` | `meaning`), `meaning_rank` (`and` | `or_fill`, on a `meaning` line only), `embed_ms` (the query's embedding) and `scan_ms` (the vector read, scan and
 re-rank: how a catalog outgrowing meaning search's v1 shows). An `after_tool_call` hook
 appends the **next 3 tool calls of the same turn** after a search, raw: `{after: <the search's at>, tool, arg}`
@@ -211,7 +213,8 @@ appends the **next 3 tool calls of the same turn** after a search, raw: `{after:
 target, the flattened call's (`Tools::BuiltinCalls.build`) `path`, else its main argument in `content` (`read`'s
 path, `execute`'s command; a `write` logs its file, never its body), never the tool's name; a `knowledge_search
 open:` is a follow-up, a new search is not); a `before_turn` ends the count. At 5 MB the
-file moves to `queries.1.jsonl` (one kept). Nothing is classified in the bundle: an offline script reads it.
+file moves to `queries.1.jsonl` (one kept). Nothing is classified when it is written: the knowledge page reads it
+("The page" below).
 
 ## Meaning search (`embed_url`)
 
@@ -221,7 +224,7 @@ Off unless `bundles: knowledge: embed_url:` names a local OpenAI-style embedding
 ranking; exact-identifier queries 8 of 8 either way, more of them at rank 1.
 
 **Unset means untouched.** With no `embed_url`: `Store.new`'s callers and `PUT` are unchanged; `ensure_vectors!` and
-the pass never run (search, add, refresh); `find` keeps its OR fill; the query log gets no new key; `/knowledge` no
+the pass never run (search, add, refresh); `find` keeps its OR fill; the query log gets no meaning-search key; `/knowledge` no
 new line; `PROBE` is unchanged (no `sha3`: an older `sqlite3` must not lose the whole bundle). A spec holds this
 (`tools_spec.rb`, "changes nothing with embed_url unset"). A db that had meaning search on once keeps its `hash`
 column and `vec` table when the setting is removed; nothing reads them.

@@ -297,6 +297,24 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(log_lines.size).to eq(5)
     end
 
+    it "names the turn's previous search in prev, in any catalog, null for a turn's first, and keeps it past the follow-ups" do
+      search("login callback")
+      4.times { bundle.fire(:after_tool_call, tool: "read", call: { name: "read", args: { "path" => "a.md" } }, status: "ok") }
+      kb = File.join(sandbox.root, "kb-prev").tap { |dir| FileUtils.mkdir_p(dir) && File.write(File.join(dir, "a.md"), "callback notes\n") }
+      bundle.tool("knowledge_add", kind: "folder", location: kb, max_age: "1d", catalog: "kb")
+      search("callback again", catalog: "kb")
+      search("state cookie")
+      first, second = log_lines.select { |line| line.key?("query") }
+      in_kb = log_lines(bundle.plugin.send(:catalog_for, bundle.ctx, "kb").dir).last
+      expect(first).to include("prev" => nil)
+      expect(in_kb).to include("query" => "callback again", "prev" => first["at"])
+      expect(second).to include("prev" => in_kb["at"])
+
+      bundle.fire(:before_turn)
+      search("next turn")
+      expect(log_lines.last).to include("query" => "next turn", "prev" => nil)
+    end
+
     it "logs a built-in follow-up's target (its path, else its main argument), never its name or a written body" do
       search("login callback")
       # Built-in calls as chi's Tools::BuiltinCalls.build flattens them (no args:, the main argument in content).
@@ -340,7 +358,8 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
                 .map { |row| row["name"] }).to eq(%w[chunk_map items meta])
     expect(store.select("select name from pragma_table_info('chunk_map');").map { |row| row["name"] }).to eq(%w[chunk item line])
     expect(store.select("select k from meta;").map { |row| row["k"] }).to eq(["schema"])
-    expect(log_lines.first.keys).to eq(%w[at session_id toolkit model catalog query words sources since hits top stale ms author])
+    expect(log_lines.first.keys).to eq(%w[at session_id toolkit model catalog query words sources since hits top stale ms author prev])
+    expect(log_lines.map { |line| line["prev"] }).to eq([nil, log_lines.first["at"]])
     expect(bundle.command("/knowledge")).not_to include("meaning")
     expect(bundle.http.requests).to eq([])
     expect(stdins.grep(/sha3|vec/)).to eq([])
