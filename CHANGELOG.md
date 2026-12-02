@@ -8,6 +8,19 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- **knowledge** 0.3.0: a Knowledge page in chi web (`#/p/knowledge`, `chi page run knowledge`): how searches went
+  on this machine, every catalog stacked: each catalog's health, searches by ranking, what the agent did after a
+  search, speed by week, the last 30 searches and the sources. `mask: true` shows counts only, for a printout from
+  another machine ([docs/bundles.md](docs/bundles.md#the-knowledge-bundle)). The query log now says which search of
+  the turn came before.
+
+### Security
+
+- Pages: a page's last result (`output.json`) is readable by you only (0600 in a 0700 folder); it was readable by
+  other users of the machine.
+
 ## [0.198.0] - 2026-12-01
 
 ### Added

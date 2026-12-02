@@ -158,6 +158,10 @@ uses them (the reflect bundle's) settles.
 - **`runtime.settings`**: a bundle page's own settings: the keys its manifest lists in `settings:`, from config.yml
   `bundles: <bundle>:`, as written (the page checks their types). `{}` for your own page, for a bundle with no
   `settings:`, and when config.yml has none.
+- **`runtime.data_dir`**: a bundle page's own plugin data folder, the one its plugin writes as `ctx.data_dir`
+  (`$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, the same rule: `Paths.plugin_data_dir`), absolute and not
+  realpath'd. Read it only: the runtime never creates it, so it may not exist yet (say so on the page). nil for your
+  own page: nil means only "not a bundle's page".
 
 `runtime`, like the rest of the page script DSL, is stable for bundles (except the experimental ones above;
 [plugins.md](plugins.md#stable-for-bundles)).
@@ -166,7 +170,8 @@ uses them (the reflect bundle's) settles.
 
 A bundle can ship pages: its manifest's `pages:` names scripts in its `scripts/` ([plugins.md](plugins.md)), each
 `NAME.rb` the page `NAME`. The shipped **schedules** bundle is one: `chi bundle install schedules` adds a
-**Schedules** page ([scheduling.md](scheduling.md#the-schedules-page)).
+**Schedules** page ([scheduling.md](scheduling.md#the-schedules-page)). The **reflect** bundle adds a **Reflect** page
+and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-knowledge-bundle)).
 
 - A bundle's page is listed and runs as yours does (`chi page list` says `schedules bundle`; its JSON carries
   `bundle` and `script`, the path of the script it runs). It shows in chi web after the next list read (a reload, or

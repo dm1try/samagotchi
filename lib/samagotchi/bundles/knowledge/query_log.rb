@@ -4,8 +4,8 @@
 # queries.jsonl beside a catalog's index, 0600, one line per search (what
 # was asked, what it found, how long it took) and, raw, the next tool calls
 # of the same turn after it ({after:, tool:, arg:}, arg the call's target).
-# Nothing is classified here and nothing leaves the machine: an offline
-# script reads it (docs/internals/knowledge.md). At MAX bytes it moves to
+# Nothing is classified here and nothing leaves the machine: the knowledge
+# page (scripts/knowledge.rb) reads it (docs/internals/knowledge.md). At MAX bytes it moves to
 # queries.1.jsonl (one kept).
 require "fileutils"
 require "json"

@@ -1787,7 +1787,7 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   repo too: it is a read). For an ask, add a rule: `{ id: knowledge-add, tool: knowledge_add, verdict: ask }`.
 - **Settings** (config.yml `bundles: knowledge:`): `refresh_budget_ms` (1500), `max_files` (per folder source,
   20,000), `sqlite3` (the CLI; else `/usr/bin/sqlite3`, else the first on PATH), `embed_url` and `embed_model`
-  (meaning search, below). It needs a `sqlite3` with FTS5 and `-safe` (3.37+): one without gets no tools, and
+  (meaning search, below), `mask` (the Knowledge page, below). It needs a `sqlite3` with FTS5 and `-safe` (3.37+): one without gets no tools, and
   `/knowledge` says why.
 - **Meaning search** (optional): by default a search matches words, so a question worded differently from the
   document ("do chi have long-lived sessions?" for `docs/sessions.md`) often misses it. With a local embedding
@@ -1818,7 +1818,21 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
   `meaning_rank: or_fill`: the words side also takes hits that match only some of the words, and the last line ends
   `, or-fill).` The default, `and`, takes only hits that match every word.
 - **The query log:** each catalog keeps `queries.jsonl` (what was searched, what it found, the next 3 tool calls,
-  and with meaning search how it ranked and how long the embedding and the scan took). Nothing leaves the machine but
-  the hits the model reads, and the GitHub pulls.
+  the turn's previous search, and with meaning search how it ranked and how long the embedding and the scan took).
+  Nothing leaves the machine but the hits the model reads, and the GitHub pulls.
+- **The Knowledge page:** in chi web under the `pages` pill (`#/p/knowledge`), and `chi page run knowledge` in a
+  terminal. Read-only, no model: every catalog on this machine stacked. A head line (searches since when, catalogs,
+  meaning search's model or off); each catalog's health (how many chunks are indexed for meaning or "words only", a
+  failed meaning pass, failing sources, and "median meaning scan N ms last week: time for the vector cache" past
+  300 ms); a table by ranking (meaning off, words as a fallback, meaning `and`, meaning `or_fill`: searches, no hits,
+  opened a hit, searched again, median ms); what the agent did right after a search; speed by week (median and p90 of
+  the search, the embedding and the scan); the last 30 searches (when, catalog, query, hits, ranking, what came next,
+  searched again); and the sources (items, chunks, age, error, skipped). "Opened a hit" is about: a hit named in
+  what the agent typed next. "Searched again" counts only searches logged by this version on.
+  - **`mask: true`** (`bundles: knowledge: mask:`) shows counts, percentages and medians under fixed labels only
+    (`catalog 1`, `source 2`, `week -1`, "yes" for an error): no query text, session ids, paths, project, source or
+    model names, error text or dates, and no last-searches table. Any value but `false` masks. With it on,
+    `chi page run knowledge --format lines` is a printout you can paste from another machine (delete its `ran_at`
+    line: that one is the runner's). It masks this machine's chi web page too.
 - **Uninstall:** `chi bundle uninstall knowledge` leaves the index; remove it with
   `rm -r ~/.local/state/samagotchi/plugins/knowledge` (or under your `XDG_STATE_HOME`).

@@ -111,6 +111,10 @@ class Plugin
     @unavailable = probe
     @refreshes = {}
     @follow_ups = {}
+    # Each session's last search of this turn (its log line's at): the next
+    # search's prev. Apart from @follow_ups, which drops a search after
+    # FOLLOW_UPS calls.
+    @turn_searches = {}
     @mutex = Mutex.new
     Samagotchi::Log.warn(:plugins, "knowledge_unavailable", bundle: "knowledge", msg: @unavailable) if @unavailable
     @embedder, @meaning_off = meaning_search unless @unavailable
@@ -186,7 +190,12 @@ class Plugin
                                                    catalog: CATALOG_PARAM } do |args, ctx|
       remove(args, ctx)
     end
-    chi.on(:before_turn) { |_event, ctx| @mutex.synchronize { @follow_ups.delete(ctx.session_id) } }
+    chi.on(:before_turn) do |_event, ctx|
+      @mutex.synchronize do
+        @follow_ups.delete(ctx.session_id)
+        @turn_searches.delete(ctx.session_id)
+      end
+    end
     chi.on(:after_tool_call) { |event, ctx| follow_up(event, ctx) }
   end
 
@@ -920,15 +929,20 @@ class Plugin
   # ── the query log ────────────────────────────────────────────────────
 
   # +timing+: meaning search's keys (rank, meaning_rank, embed_ms, scan_ms), appended
-  # only when embed_url is set.
+  # only when embed_url is set. prev: the at of the same session's previous
+  # search in this turn (in any catalog), null for the turn's first: a line
+  # with the key is one the knowledge page can say "searched again" of.
   def log_search(catalog, ctx, args, words, hits, states, started, participant, timing = nil)
     at = Time.now.utc.iso8601(3)
+    prev = @mutex.synchronize do
+      @turn_searches[ctx.session_id].tap { @turn_searches[ctx.session_id] = at }
+    end
     record = {
       at: at, session_id: ctx.session_id, toolkit: ctx.toolkit, model: ctx.model, catalog: catalog.label,
       query: args["query"].to_s, words: words, sources: Array(args["sources"]), since: args["since"],
       hits: hits.size, top: hits.map { |hit| hit["ptr"] }, stale: states.keys,
       ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round,
-      author: participant ? "participant" : "owner"
+      author: participant ? "participant" : "owner", prev: prev
     }
     record.merge!(timing || { rank: "words" }) if meaning_set?
     QueryLog.new(catalog.dir).append(record)

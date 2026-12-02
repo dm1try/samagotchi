@@ -18,6 +18,7 @@ module Samagotchi
     #                                (TurnExcerpts::Result)
     #   runtime.launch_dir           the folder `chi page run` was typed in
     #   runtime.settings             a bundle page's own config.yml settings
+    #   runtime.data_dir             a bundle page's own plugin data folder
     #
     # A method comes with its first page (docs/internals/pages.md). All but
     # schedules are experimental.
@@ -138,6 +139,17 @@ module Samagotchi
 
         values = ConfigFile.bundle_settings[bundled.bundle] || {}
         values.transform_keys(&:to_s).slice(*keys).freeze
+      end
+
+      # A bundle page's own plugin data folder, the one its bundle's plugin
+      # writes as ctx.data_dir (Paths.plugin_data_dir: the same rule):
+      # absolute, not realpath'd, and never created here, so it may not
+      # exist yet (the page says so). nil for a user's page and with no
+      # page: nil means only "not a bundle's page".
+      # @return [String, nil]
+      def data_dir
+        bundled = @page && Pages.bundled(@page)
+        bundled ? Paths.plugin_data_dir(bundled.bundle) : nil
       end
     end
   end

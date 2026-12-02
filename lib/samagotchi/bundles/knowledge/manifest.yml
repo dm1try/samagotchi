@@ -1,12 +1,12 @@
 ---
 name: knowledge
-version: 0.2.1
+version: 0.3.0
 scope: system
-description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog"
+description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:2b88b8fd29466e7eafc7e4d4257d933f84bd00df2517821aee905ebb1bcbc17c
+  sha256: sha256:d88f72dd6470729595fc5f6fc8147e1c8e30a3a8bf06f55f9d15f9464a441152
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:d2f10ad13de9640d97b5b692ab776c555e119f57b2b10c84ebcf09b796e59c01
@@ -17,13 +17,18 @@ plugin:
     github.rb: sha256:ced3a64d7b03a8b2e724b9d3d8bb8626ffaf66bcdaafd2f2ff41b5888b076a9c
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
     refresh.rb: sha256:085545276488772f830757f9f1fe2da9807fb0fdc3a6f1c8851737412ffd3938
-    query_log.rb: sha256:bd1bc0e7b69a9b488b6f6617502ae6e05d082b184b834637668ad80f9884e9e3
+    query_log.rb: sha256:57841260a62451862ba75e3a5d8f5326cafaf89189ca1032ef7493f964d24f37
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
     embedder.rb: sha256:22af7c9401aa9da0e122c0815066e3ebf8c65732b14eb17f14ec97667602b50b
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.196.0"
+# runtime.data_dir (the page's data folder) is new in the next chi: release:bump raises requires_chi.
+requires_chi_next: true
 # ctx.speaker (a participant's turns left out of the sessions source) and
 # chi.tool(participant:) (the catalog tools kept for the owner) are new.
 needs: [sqlite3, gh, git]
+scripts:
+  knowledge.rb: sha256:5851abff555fa01948c771d0bcac4e438364b11d29b2b7cfeb6483d1dde29df0
+pages: [knowledge.rb]
 # config.yml bundles: knowledge: (another key warns; an older chi ignores this)
-settings: {refresh_budget_ms: number, max_files: number, sqlite3: string, embed_url: string, embed_model: string, meaning_rank: string}
+settings: {refresh_budget_ms: number, max_files: number, sqlite3: string, embed_url: string, embed_model: string, meaning_rank: string, mask: boolean}

@@ -95,7 +95,16 @@ module Samagotchi
         "knowledge" => {
           'require "samagotchi/redact"' => "for Redact: a ctx helper that redacts a text as a participant's page shows it could replace it",
           "Samagotchi::Redact.text" => "a past session's text and title, redacted before the index stores them",
-          "Samagotchi::Redact::Viewer.new" => "Redact.text's viewer (no folder, nothing of a participant's)"
+          "Samagotchi::Redact::Viewer.new" => "Redact.text's viewer (no folder, nothing of a participant's)",
+          # The kit has no page runner: the page's spec runs it through chi's own (Pages::Launch), as reflect's.
+          'require "samagotchi/memory_bundle/installer"' => "spec: installs the bundle as chi does (the page and its settings are read from the record)",
+          "Samagotchi::MemoryBundle::Installer.new" => "spec: installs the bundle as chi does",
+          'require "samagotchi/pages"' => "spec: for Pages",
+          'require "samagotchi/pages/launch"' => "spec: for Pages::Launch",
+          'require "samagotchi/page_command"' => "spec: for PageCommand.lines, the --format lines the budget is on",
+          "Samagotchi::Pages::Launch.run" => "spec: a run as chi page run and chi web's Refresh start it: a kit page runner could replace it",
+          "Samagotchi::PageCommand.lines" => "spec: the page as `chi page run --format lines` prints it (the budget, the mask)",
+          "Samagotchi::Paths.plugin_data_dir" => "spec: where the fixture catalogs go (the folder ctx.data_dir and runtime.data_dir name)"
         },
         "loop-guard" => {
           'require "samagotchi/llm/native_tool_normalizer"' => "spec: for NativeToolNormalizer",

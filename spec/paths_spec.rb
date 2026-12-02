@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "tmpdir"
 require "samagotchi/paths"
 require "samagotchi/session"
 require "samagotchi/log_path"
@@ -31,6 +32,16 @@ RSpec.describe Samagotchi::Paths do
   describe ".state_dir" do
     it "is the samagotchi folder in the state home" do
       expect(described_class.state_dir(env: { "XDG_STATE_HOME" => "/s" })).to eq("/s/samagotchi")
+    end
+  end
+
+  describe ".plugin_data_dir" do
+    it "is the bundle's folder under the state dir's plugins, and makes nothing" do
+      Dir.mktmpdir do |dir|
+        expect(described_class.plugin_data_dir("knowledge", env: { "XDG_STATE_HOME" => dir }))
+          .to eq(File.join(dir, "samagotchi", "plugins", "knowledge"))
+        expect(Dir.children(dir)).to eq([])
+      end
     end
   end
 
