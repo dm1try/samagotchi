@@ -134,13 +134,16 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   can't tell a branch with a `/` from its path (`feature/x` reads as branch `feature`, path `x`): that one is
   `OWNER/REPO@feature/x:docs`.
   The clone is `clones/<owner>__<repo>__<digest of the location>/` (two refs of one repo, a case-insensitive disk):
-  `gh repo clone --no-upstream OWNER/REPO DIR.partial -- --depth 1 --single-branch --no-tags --config <SAFE>…
-  [--branch REF]` (gh's parser takes no `--` before its positionals: the validated name and the bundle's folder are
-  its only ones), renamed into place. `SAFE` (`GithubAdapter::SAFE`, a `--config` each on the clone, a `-c` each on
-  every other git spawn): `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `protocol.allow=never`,
+  `git <SAFE> -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --depth 1 --single-branch
+  --no-tags [--branch REF] -- https://github.com/OWNER/REPO.git DIR.partial`, renamed into place (plain git, gh only
+  as the credential helper: no gh subcommand whose flags differ between gh versions, `gh repo clone --no-upstream`
+  being 2.90+; a public repo clones without a gh login, a private one fails with git's first `fatal:` line). Origin
+  is the https URL the pull fetches; a clone an older bundle made through `gh repo clone` keeps its own origin and
+  pulls as before. `SAFE` (`GithubAdapter::SAFE`, a `-c` each on every git spawn, the clone's included; a `-c` isn't
+  saved in the clone's config, so each later spawn passes them again): `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `protocol.allow=never`,
   `protocol.https.allow=always`, `protocol.ssh.allow=always`, `submodule.recurse=false` (no `file://`, `ext::` or
   other transport a repo's config could name; the spec's git wrapper alone adds `protocol.file.allow=always` for
-  its `file://` origin). A pull: `git <SAFE> -C DIR -c credential.helper= -c 'credential.helper=!gh auth
+  its `file://` origin, and an `insteadOf` reading the GitHub URL as it). A pull: `git <SAFE> -C DIR -c credential.helper= -c 'credential.helper=!gh auth
   git-credential' fetch --depth 1 --no-tags origin -- REF|HEAD`, then `reset --hard FETCH_HEAD`; a failing one
   clones again. Every spawn: no shell,
   env `GitEnv::UNSET` + `GIT_TERMINAL_PROMPT=0` + `GIT_LFS_SKIP_SMUDGE=1`, its own process group killed after 120 s.

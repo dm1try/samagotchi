@@ -5,9 +5,10 @@ require "open3"
 require "samagotchi/testing/rspec"
 
 # The knowledge bundle's github sources against a local bare repository
-# (a file:// origin), gh faked (sandbox.fake_executable: its clone runs
-# the real git on the bare repo) and git wrapped to log every spawn's
-# flags and env: never the network. The real sqlite3 CLI
+# (a file:// origin), git wrapped to log every spawn's flags and env and
+# to read https://github.com/acme/vendor.git as the bare repo (an
+# insteadOf of the wrapper's own), gh faked to log and fail (the clone
+# and the pull never need it here): never the network. The real sqlite3 CLI
 # (SAMAGOTCHI_SKIP_SQLITE=1 skips them where there is none).
 RSpec.describe "The knowledge bundle's github sources", :bundle do
   before do
@@ -21,19 +22,13 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     File.symlink("/etc/hosts", File.join(work, "docs", "hosts.md"))
     commit({}, "a symlink")
     # The bare origin is a file:// one, which the bundle's git flags refuse
-    # (protocol.allow=never): the spec's git alone allows it, after the log.
+    # (protocol.allow=never): the spec's git alone allows it, after the log,
+    # and reads the GitHub URL as it (the clone's origin stays that URL).
     sandbox.fake_executable("git", %(echo "git TP=$GIT_TERMINAL_PROMPT LFS=$GIT_LFS_SKIP_SMUDGE $*" >> "#{log}"\n) +
-                                   %(exec "#{real_git}" -c protocol.file.allow=always "$@"))
-    sandbox.fake_executable("gh", <<~SH)
-      echo "gh TP=$GIT_TERMINAL_PROMPT LFS=$GIT_LFS_SKIP_SMUDGE $*" >> "#{log}"
-      [ "$1 $2" = "repo clone" ] || exit 2
-      shift 2
-      [ "$1" = "--no-upstream" ] && shift
-      dir=$2
-      shift 2
-      [ "$1" = "--" ] && shift
-      exec git clone -q "$@" "file://#{bare}" "$dir"
-    SH
+                                   %(exec "#{real_git}" -c protocol.file.allow=always ) +
+                                   %(-c "url.file://#{bare}.insteadOf=https://github.com/acme/vendor.git" ) +
+                                   %(-c "url.file:///nowhere/gone.git.insteadOf=https://github.com/acme/gone.git" "$@"))
+    sandbox.fake_executable("gh", %(echo "gh $*" >> "#{log}"\nexit 1\n))
   end
 
   let(:real_git) do
@@ -72,7 +67,7 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
   def safe(flag) = "#{flag} core.hooksPath=/dev/null #{flag} core.fsmonitor=false #{flag} protocol.allow=never " \
                    "#{flag} protocol.https.allow=always #{flag} protocol.ssh.allow=always #{flag} submodule.recurse=false"
 
-  it "clones it shallow through gh, indexes its tracked text files, and points a hit at its GitHub URL" do
+  it "clones it shallow with git, indexes its tracked text files, and points a hit at its GitHub URL" do
     out = add("acme/vendor", why: "the vendor client")
     expect(out).to match(%r{\Aadded vendor-repo \(github acme/vendor, max_age 1d\): 2 items, \d+ chunks, indexed in})
 
@@ -84,8 +79,12 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     expect(bundle.tool("knowledge_list")).to include("vendor-repo · github · acme/vendor · max_age 1d · as of just now · " \
                                                      "2 items/2 chunks · skipped 1 secret, 1 symlink · the vendor client")
 
-    clone = spawns.find { |line| line.start_with?("gh ") }
-    expect(clone).to match(%r{\Agh TP=0 LFS=1 repo clone --no-upstream acme/vendor \S+/clones/acme__vendor__\h{8}\.partial -- --depth 1 --single-branch --no-tags #{safe("--config")}\z})
+    clone = spawns.find { |line| line.include?(" clone ") }
+    expect(clone).to match(%r{\Agit TP=0 LFS=1 #{safe("-c")} -c credential\.helper= -c credential\.helper=!gh auth git-credential clone --depth 1 --single-branch --no-tags -- https://github\.com/acme/vendor\.git \S+/clones/acme__vendor__\h{8}\.partial\z})
+    # No gh subcommand (gh repo clone --no-upstream is gh 2.90+): gh is only git's credential helper.
+    expect(spawns.grep(/\Agh |repo clone|--no-upstream/)).to eq([])
+    dir = File.join(catalog.dir, "clones", catalog.source("vendor-repo")["clone"])
+    expect(git(dir, "remote", "get-url", "origin").strip).to eq("https://github.com/acme/vendor.git")
   end
 
   it "pulls at a refresh with gh's credential helper, the hooks off, and the ref after --; a removed file leaves" do
@@ -121,8 +120,13 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     catalog.update { |data| data["sources"].find { |s| s["name"] == "vendor-repo" }["refreshed_at"] = 0 }
     search("token")
     wait_for("the re-clone") { catalog.source("vendor-repo")["refreshed_at"].to_i.positive? }
-    expect(spawns.count { |line| line.start_with?("gh ") }).to eq(2)
+    expect(spawns.count { |line| line.include?(" clone ") }).to eq(2)
     expect(catalog.source("vendor-repo")["last_error"]).to be_nil
+  end
+
+  it "says which repository failed to clone, with git's fatal line, and leaves no partial clone" do
+    expect(add("acme/gone")).to include("indexing failed: Error: git clone acme/gone: fatal: '/nowhere/gone.git' does not appear to be a git repository")
+    expect(Dir.glob(File.join(catalog.dir, "clones", "*"))).to eq([])
   end
 
   it "removes the clone with the source" do
@@ -153,7 +157,7 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     }.each do |location, why|
       expect(add(location)).to start_with("Error: knowledge_add: ").and(include(why)), location
     end
-    expect(spawns.grep(/\Agh |clone/)).to eq([])
+    expect(spawns.grep(/\Agh | clone /)).to eq([])
   end
 
   it "takes a chi-style guardrail target: its args and a label" do

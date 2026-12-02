@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- **knowledge** 0.3.1: a github source failed to clone with gh older than 2.90 (`gh repo clone` has no `--no-upstream`
+  there); the bundle now clones with git, your `gh` login as its credentials.
+
 ## [0.199.0] - 2026-12-02
 
 ### Added

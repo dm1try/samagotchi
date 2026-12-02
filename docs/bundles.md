@@ -1758,7 +1758,7 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
 - **GitHub repositories** (`kind: github`, github.com only): `location` is `OWNER/REPO[@REF][:PATH]` or
   `https://github.com/OWNER/REPO[/tree/REF[/PATH]]`, nothing else (no leading `-`, no `..`, a ref `git check-ref-format`
   takes). `REF` is a branch or a tag (not a commit); a branch with a `/` takes the first form
-  (`acme/vendor@feature/x:docs`). The bundle keeps a shallow clone of its own (`gh repo clone`, your `gh` login: no token in chi) and pulls
+  (`acme/vendor@feature/x:docs`). The bundle keeps a shallow clone of its own (`git clone` with your `gh` login as its credentials: no token in chi) and pulls
   it when a search finds it stale, **in the background** (a search never waits for GitHub; the age line says
   `refreshing now`); a failing pull clones again. Its tracked text files follow the folder rules (no symlinks,
   submodules or secret-named files). It needs `gh` and `git` on PATH.

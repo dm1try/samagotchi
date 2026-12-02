@@ -1,6 +1,6 @@
 ---
 name: knowledge
-version: 0.3.0
+version: 0.3.1
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
@@ -14,7 +14,7 @@ plugin:
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
     chi_adapters.rb: sha256:897ef55c077df1fdab371753f6c0a9fabb5e477a3646ffc96a756b2364266ebb
-    github.rb: sha256:ced3a64d7b03a8b2e724b9d3d8bb8626ffaf66bcdaafd2f2ff41b5888b076a9c
+    github.rb: sha256:6b1fb73cc8e7b3b95833e23a963d34c842ef34721ccd3f5a3280549640400dbb
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
     refresh.rb: sha256:085545276488772f830757f9f1fe2da9807fb0fdc3a6f1c8851737412ffd3938
     query_log.rb: sha256:57841260a62451862ba75e3a5d8f5326cafaf89189ca1032ef7493f964d24f37

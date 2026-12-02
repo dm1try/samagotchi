@@ -4,8 +4,9 @@
 # GitHub repository (github.com only) as a source, through a shallow clone
 # of the bundle's own under the catalog's clones/ folder, pulled at refresh
 # (never in a search's own budget: Refresh runs it in the background).
-# Auth is gh's own login (gh repo clone, and `gh auth git-credential` as the
-# fetch's credential helper): no token here.
+# Auth is gh's own login (`gh auth git-credential` as the clone's and the
+# fetch's credential helper): no token here, and no gh subcommand whose
+# flags change between gh versions (gh repo clone --no-upstream is 2.90+).
 #
 # The location is model-supplied on a tool that runs unasked, so it is
 # parsed strictly (GithubAdapter.parse): OWNER/REPO[@REF][:SUBPATH] or
@@ -39,9 +40,9 @@ class Plugin
     SAFE = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "protocol.allow=never", "protocol.https.allow=always",
             "protocol.ssh.allow=always", "submodule.recurse=false"].freeze
     GIT = ["git", *SAFE.flat_map { |setting| ["-c", setting] }].freeze
-    # The fetch's credentials: gh's login, no other helper.
+    # The clone's and the fetch's credentials: gh's login, no other helper.
     CREDENTIAL = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"].freeze
-    CLONE_FLAGS = ["--depth", "1", "--single-branch", "--no-tags", *SAFE.flat_map { |setting| ["--config", setting] }].freeze
+    CLONE_FLAGS = ["--depth", "1", "--single-branch", "--no-tags"].freeze
     # ls-tree modes that aren't a plain file: a symlink, a submodule.
     LINK_MODES = %w[120000 160000].freeze
 
@@ -143,16 +144,18 @@ class Plugin
       clone!
     end
 
-    # gh repo clone takes no "--" before its positionals: the validated
-    # OWNER/REPO and the bundle's own folder are its only ones; the git
-    # flags after its "--" are constants and the validated REF.
+    # Plain git with gh's credential helper (the pull's auth), the SAFE
+    # -c's on the clone's own process (they reach its checkout; every later
+    # spawn passes them again), origin the https URL the pull fetches. The
+    # validated OWNER/REPO and the bundle's own folder after "--".
     def clone!
       FileUtils.mkdir_p(File.dirname(@dir), mode: 0o700)
       partial = "#{@dir}.partial"
       FileUtils.rm_rf(partial)
+      name = "#{@location.owner}/#{@location.repo}"
       flags = CLONE_FLAGS + (@location.ref ? ["--branch", @location.ref] : [])
-      ok, out = run(["gh", "repo", "clone", "--no-upstream", "#{@location.owner}/#{@location.repo}", partial, "--", *flags])
-      raise Error, "gh repo clone #{@location.owner}/#{@location.repo}: #{last_line(out)}" unless ok
+      ok, out = run([*GIT, *CREDENTIAL, "clone", *flags, "--", "https://github.com/#{name}.git", partial])
+      raise Error, "git clone #{name}: #{fatal_line(out)}" unless ok
 
       File.rename(partial, @dir)
     ensure
@@ -242,5 +245,9 @@ class Plugin
     end
 
     def last_line(out) = out.to_s.lines.map(&:strip).reject(&:empty?).last.to_s[0, 300]
+
+    # git clone's first "fatal:" line (its last is often the generic "and
+    # the repository exists."), else its last line.
+    def fatal_line(out) = out.to_s.lines.map(&:strip).find { |line| line.start_with?("fatal:") }&.slice(0, 300) || last_line(out)
   end
 end
