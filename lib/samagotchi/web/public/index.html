@@ -722,6 +722,10 @@ button.peer-state{cursor:pointer}
 .bubble.guardrail-warning{border-left:3px solid var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--bg-panel));color:var(--danger-text);font-size:13px;padding:8px 12px;white-space:pre-wrap}
 .bubble.hook-notice{border-left:3px solid var(--text-faint);background:var(--bg-panel);color:var(--text-3);font-size:13px;padding:8px 12px;white-space:pre-wrap}
 .bubble.hook-notice.warn{border-left-color:var(--warn);color:var(--warn-text)}
+/* A /model switch's mark (model_mark.js): a quiet centred divider; on a phone the line wraps centred between short rules. */
+.bubble.hook-notice.model-mark{display:flex;align-items:center;gap:10px;background:none;border:0;padding:2px 0;color:var(--text-muted);font-size:12px;white-space:normal;text-align:center;line-height:1.5}
+.bubble.hook-notice.model-mark::before,.bubble.hook-notice.model-mark::after{content:"";flex:1 1 18px;min-width:18px;height:1px;background:var(--border)}
+.model-mark .mm-text{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .gen .hook-notice{font-size:13px;color:var(--text-3);padding:5px 2px 5px 8px;border-top:1px solid var(--border);border-left:2px solid var(--text-faint);white-space:pre-wrap;word-break:break-word}
 .gen .activity-body>.hook-notice:first-child{border-top:none}
 .gen .hook-notice.warn{border-left-color:var(--warn);color:var(--warn-text)}
