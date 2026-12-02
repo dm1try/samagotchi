@@ -1840,11 +1840,12 @@ test("a costly /reasoning-history asks first; the reply's Apply sends it, and th
 
   await page.locator("#prompt").fill("/reasoning-history all");
   await page.locator("#actionBtn").click();
-  // Filtered, not .last(): the --yes reply adds a newer bubble once Apply is clicked.
-  const asked = page.locator("#history .bubble.command").filter({ hasText: "Nothing changed yet" });
-  await expect(asked).toContainText("Nothing changed yet: send `/reasoning-history all --yes` to apply.");
+  // The warning block (confirm_block.js); not .last(): the --yes reply adds a newer bubble once its button is clicked.
+  const asked = page.locator("#history .bubble.command.cache-confirm");
+  await expect(asked.locator(".cc-title")).toHaveText("Switch reasoning history to all?");
+  await expect(asked.locator(".cc-body")).toHaveText(/^The next turn reads the conversation again from the first changed reply.*Nothing has changed yet\.$/);
   const apply = asked.locator("[data-confirm-line]");
-  await expect(apply).toHaveText("Apply (restarts the cache)");
+  await expect(apply).toHaveText("Switch reasoning history");
   await expect(chip).toHaveText("⚙");
 
   await apply.click();

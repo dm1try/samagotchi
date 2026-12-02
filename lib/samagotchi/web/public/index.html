@@ -614,6 +614,15 @@ button.peer-state{cursor:pointer}
 .bubble.command .command-confirm{margin-top:8px;padding:3px 10px;border-radius:6px;font:inherit;font-size:12px;cursor:pointer;background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-border)}
 @media(hover:hover){.bubble.command .command-confirm:hover:not(:disabled){border-color:var(--accent)}}
 .bubble.command .command-confirm:disabled{opacity:.55;cursor:default}
+/* A cache confirm (confirm_block.js): a warning block, the title with its icon, the body, then the one solid button and the line it sends. Still a .bubble.command (kept across a resync). */
+.bubble.command.cache-confirm{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 10px;background:var(--warn-bg);border:1px solid var(--warn-border);border-radius:10px;padding:12px}
+.cache-confirm .cc-title{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--warn-bright)}
+.cache-confirm .cc-icon{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.cache-confirm .cc-body{grid-column:1/-1;color:var(--warn-text);line-height:1.5;white-space:pre-wrap}
+.bubble.command.cache-confirm .command-line{grid-row:3;grid-column:2;font-size:11px;color:var(--text-muted);overflow-wrap:anywhere}
+.bubble.command.cache-confirm .cc-apply{grid-row:3;grid-column:1;margin:0;padding:7px 14px;border-radius:8px;font-weight:600;font-size:13px;background:var(--warn-solid);color:var(--on-warn-solid);border:1px solid var(--warn-solid-edge)}
+@media(hover:hover){.bubble.command.cache-confirm .cc-apply:hover:not(:disabled){border-color:var(--warn-bright);filter:brightness(1.06)}}
+@media(max-width:600px){.bubble.command.cache-confirm{grid-template-columns:minmax(0,1fr)}.bubble.command.cache-confirm .cc-apply{grid-column:1;min-height:44px;font-size:15px}.bubble.command.cache-confirm .command-line{display:none}}
 .bubble.continue{border-left:3px solid var(--accent);background:var(--bg-panel);padding:10px 12px}
 .bubble.continue.resolved{border-left-color:var(--text-muted);opacity:.8}
 .continue-text{font-size:14px;color:var(--text);margin-bottom:6px}
