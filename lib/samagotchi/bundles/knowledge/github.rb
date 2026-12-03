@@ -236,12 +236,23 @@ class Plugin
             # gone in between
           end
           wait.join
-          raise Error, "#{argv.first} #{argv[1]} took over #{@timeout} s"
+          raise Error, "#{command_name(argv)} took over #{@timeout} s"
         end
         [wait.value.success?, reader.value.to_s]
       end
     rescue SystemCallError => e
       raise Error, "#{argv.first}: #{e.message}"
+    end
+
+    # "git clone", "gh api": the command and its subcommand, skipping the
+    # global -c/-C flags and their values (a gh call has only its subcommand).
+    def command_name(argv)
+      command, *tokens = argv
+      while (token = tokens.first) && %w[-c -C].include?(token)
+        tokens.shift(2)
+      end
+      subcommand = tokens.first
+      subcommand ? "#{command} #{subcommand}" : command
     end
 
     def last_line(out) = out.to_s.lines.map(&:strip).reject(&:empty?).last.to_s[0, 300]

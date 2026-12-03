@@ -28,6 +28,8 @@ and commands may change between minor versions. How releases are made:
 
 - **knowledge** 0.3.1: a github source failed to clone with gh older than 2.90 (`gh repo clone` has no `--no-upstream`
   there); the bundle now clones with git, your `gh` login as its credentials.
+- **knowledge** 0.3.1: a git timeout names the git command and its subcommand (`git clone`, `git fetch`, …),
+  not the `-c` flag it can't tell apart.
 
 ## [0.199.0] - 2026-12-02
 

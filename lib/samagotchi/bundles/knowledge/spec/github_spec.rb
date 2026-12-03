@@ -160,6 +160,19 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     expect(spawns.grep(/\Agh | clone /)).to eq([])
   end
 
+  it "names the git command and its subcommand in its timeout, not the -c flag" do
+    sandbox.fake_executable("git", "sleep 5")
+    ns = bundle.namespace::Plugin
+    adapter = ns::GithubAdapter.new({ "location" => "acme/vendor" },
+                                    dir: File.join(sandbox.root, "clone"),
+                                    project: bundle.ctx.project, timeout: 0.1)
+
+    expect { adapter.send(:git, "ls-tree", "-r", "-z", "--full-tree", "HEAD") }
+      .to raise_error(ns::GithubAdapter::Error, /git ls-tree took over 0.1 s/)
+    expect { adapter.send(:clone!) }
+      .to raise_error(ns::GithubAdapter::Error, /git clone took over 0.1 s/)
+  end
+
   it "takes a chi-style guardrail target: its args and a label" do
     targets = bundle.tools["knowledge_add"].targets
     expect(targets.call({ name: "knowledge_add", args: { "kind" => "github", "location" => "acme/vendor" } }))

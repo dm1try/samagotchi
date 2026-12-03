@@ -154,7 +154,7 @@ module Samagotchi
 
         # @param bundle [String]
         def self.for_bundle(bundle, env: ENV)
-          new(File.join(Paths.state_dir(env: env), "plugins", bundle.to_s, "secrets"))
+          new(File.join(Paths.plugin_data_dir(bundle, env: env), "secrets"))
         end
 
         def backend = :file

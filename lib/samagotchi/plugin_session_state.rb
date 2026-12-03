@@ -49,7 +49,7 @@ module Samagotchi
       # Only a plain id: anything else could name a path outside the dir.
       return [] unless Session.valid_id?(id)
 
-      Dir.glob(File.join(Paths.state_dir(env: env), "plugins", "*", "sessions")).flat_map do |dir|
+      Dir.glob(File.join(Paths.plugins_dir(env: env), "*", "sessions")).flat_map do |dir|
         [File.join(dir, "#{id}.json"), File.join(dir, id)].select { |path| File.exist?(path) }
                                                          .each { |path| FileUtils.rm_rf(path) }
       end
