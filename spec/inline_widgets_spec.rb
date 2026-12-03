@@ -326,6 +326,12 @@ RSpec.describe Samagotchi::InlineWidgets do
       expect(parse("type: picks\nrows: #{"[" * 8}#{"]" * 8}\n").error).to eq("the block nests too deep")
     end
 
+    it "treats libyaml's own nesting limit as our nesting refusal" do
+      allow(Psych).to receive(:parse_stream).and_raise(Psych::SyntaxError.new("<unknown>", 2, 1, 10, "exceeded maximum nesting depth", "while parsing"))
+
+      expect(parse(picks(row)).error).to eq("the block nests too deep")
+    end
+
     it "falls back on a stack overflow it didn't see coming" do
       allow(Samagotchi::InlineWidgets::Schema).to receive(:new).and_raise(SystemStackError)
 

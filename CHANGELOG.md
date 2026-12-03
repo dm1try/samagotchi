@@ -30,6 +30,8 @@ and commands may change between minor versions. How releases are made:
   there); the bundle now clones with git, your `gh` login as its credentials.
 - **knowledge** 0.3.1: a git timeout names the git command and its subcommand (`git clone`, `git fetch`, …),
   not the `-c` flag it can't tell apart.
+- A `chi-ui` block that nests too deep is refused with "the block nests too deep", whichever libyaml reports the
+  limit: on the one that carries its own nesting-depth cap it was "not YAML: exceeded maximum nesting depth".
 
 ## [0.199.0] - 2026-12-02
 
