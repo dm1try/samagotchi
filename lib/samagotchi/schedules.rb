@@ -240,9 +240,10 @@ module Samagotchi
     def lock_path = File.join(@store_dir, LOCK)
 
     # @param include_disabled [Boolean] the disabled and the fired one-offs too
+    # @param quiet [Boolean] no log lines for what doesn't read (#read)
     # @return [Array<Entry>] every entry, the earliest due first
-    def entries(include_disabled: false)
-      list = read.entries.grep(Entry).sort_by { |entry| [entry.next_due.to_s, entry.id] }
+    def entries(include_disabled: false, quiet: false)
+      list = read(quiet: quiet).entries.grep(Entry).sort_by { |entry| [entry.next_due.to_s, entry.id] }
       include_disabled ? list : list.select(&:enabled)
     end
 
