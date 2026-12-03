@@ -106,11 +106,11 @@ module Samagotchi
       was = before&.resolved
       now = would&.resolved
       cost = cache_cost(session, was, now)
-      step = CacheConfirm.ask(line: "#{NAME} #{args}", cost: cost, changed: !cost.nil?, engine: @engine)
+      step = CacheConfirm.ask(line: "#{NAME} #{args}", cost: cost, changed: !cost.nil?, engine: @engine, kind: :llm_context)
       return nil unless step
 
       costs = notes(session, was, now).drop(1).reject { |note| note.start_with?("stale:") }
-      [[listing(before), "This change restarts the prompt cache:", *costs, step.text].join("\n"), false, step]
+      [[listing(before), step.title, *costs, step.text].join("\n"), false, step]
     end
 
     # "strategy stale stale forget apply turn_end budget 64k" as fields

@@ -408,8 +408,9 @@ RSpec.describe Samagotchi::SessionCommands do
         expect(result.status).to eq(:ok)
         expect(result.changed).to eq([])
         expect(result.confirm.line).to eq(line)
-        expect(result.output).to start_with("runtime model: beta:Qwen3-14B\nSwitching to ")
-        expect(result.output).to end_with("Nothing changed yet: send `#{line}` to apply.")
+        expect(result.output).to start_with("runtime model: beta:Qwen3-14B\nSwitch to ")
+        expect(result.output).to end_with("Nothing has changed yet: send `#{line}` to apply.")
+        expect(result.confirm.button).to eq("Switch model")
         expect(engine.effective_model_name).to eq("beta:Qwen3-14B")
         expect(saved).to eq([])
       end
@@ -418,7 +419,8 @@ RSpec.describe Samagotchi::SessionCommands do
         result = commands.run("/model chat:Some/Model")
 
         expect_asked(result, "/model chat:Some/Model --yes")
-        expect(result.output).to include("Switching to chat:Some/Model restarts the prompt cache")
+        expect(result.output).to include("Switch to chat:Some/Model?\nThe next turn starts without a prompt cache: " \
+                                         "chat:Some/Model reads the whole conversation again.")
       end
 
       it "asks before --default, --alias and clear, repeating the line's flags" do
@@ -469,7 +471,7 @@ RSpec.describe Samagotchi::SessionCommands do
         allow(engine).to receive(:cache_restart_tokens).and_return(12_400)
 
         expect(commands.run("/model alpha:gemma-small").output)
-          .to include("The next request reads the whole conversation again (about 12.4k tokens).")
+          .to include("reads the whole conversation again (about 12.4k tokens).")
       end
     end
   end

@@ -304,10 +304,15 @@ is prefilled once. The native and the chat loop use the same plan.
    the session has a model reply. The confirmation estimates the reread size from the latest known context count:
    the whole conversation for `:full` / `:provider`, or up to the first changed reply for `:history`; it omits the
    estimate when no count is known. On `api: anthropic`, a `:full` / `:provider` change also warns that preserved
-   thinking in replies is dropped from then on. A new setting with a cost adds its classifier and goes through
-   the same step. A launch flag (`chi --model`, `--llm-context`, `--thinking` on an attached or resumed session,
-   `LLMContextOverride.command_line`) and the session bar's ⚙ panel, whose note states the cost (`settings_chip.js`)
-   send their line with `--yes`: typing the flag, or the Set, is the choice. A plugin command asks
+   thinking in replies is dropped from then on. The words say when the cost lands: the change costs nothing, the next
+   turn pays ("The next turn starts without a prompt cache: X reads the whole conversation again (about N tokens).
+   Nothing has changed yet."); `CacheConfirm` owns every sentence (`Confirm#title`, `#body`, `#button` per kind,
+   for the web's warning block; `#text` with the line to send, for the TUI). A new setting with a cost adds its
+   classifier and goes through the same step. A launch flag (`chi --model`, `--llm-context`, `--thinking` on an
+   attached or resumed session, `LLMContextOverride.command_line`) and the session bar's ⚙ panel, whose note states
+   the cost in the same words (`cache_cost_text.js`, read by `settings_chip.js`), send their line with `--yes`:
+   typing the flag, or the Set, is the choice. The info bar's model picker (`model_switch.js`) sends no `--yes`: a
+   pick is not the choice to pay, so it asks as a typed `/model` does. A plugin command asks
    through `ctx.cache_confirm(line, changed:)` (cost `:full`: its prompt section is in the stable part), with the
    sender's flag `SessionCommands#run` gives it (`CacheConfirm.asking`), and returns `[text, confirm]`.
    A `served` model (`main:served`) whose host now serves another model restarts the prompt as a `/model` does

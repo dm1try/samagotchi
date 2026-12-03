@@ -16,11 +16,30 @@ module Samagotchi
     # thread may ask (#asking).
     ASKING = :samagotchi_cache_confirm_asking
 
-    # The line that applies a change, and the question the reply ends with.
-    Confirm = Data.define(:line, :text) do
+    # What a confirm asks, per kind of change: its title (a format with the
+    # change's subject, %<subject>s) and the button that applies it. A
+    # plugin's (ctx.cache_confirm) is generic.
+    KINDS = {
+      model: { title: "Switch to %<subject>s?", button: "Switch model" },
+      thinking: { title: "Switch thinking to %<subject>s?", button: "Switch thinking" },
+      reasoning_history: { title: "Switch reasoning history to %<subject>s?", button: "Switch reasoning history" },
+      llm_context: { title: "Change the LLM context?", button: "Change LLM context" },
+      toolkit: { title: "Change the toolkit?", button: "Change toolkit" },
+      plugin: { title: "Apply change?", button: "Apply" }
+    }.freeze
+    # The body's last sentence: nothing is applied before the button.
+    NOTHING_YET = "Nothing has changed yet."
+
+    # The line that applies a change, and what the reply asks: +text+ the
+    # whole question as a terminal prints it (it ends with the line to send),
+    # and for a page's warning block +title+, +body+ (when the cost lands and
+    # how much, then NOTHING_YET) and +button+ (what applies it).
+    Confirm = Data.define(:line, :text, :title, :body, :button) do
+      def initialize(line:, text:, title: nil, body: nil, button: nil) = super
+
       # The plain form the worker's command_ran carries.
       # @return [Hash] symbol keys
-      def to_h = { line: line, text: text }
+      def to_h = { line: line, text: text, title: title, body: body, button: button }.compact
     end
 
     module_function
@@ -66,27 +85,44 @@ module Samagotchi
     # @param cost [Symbol, nil] the change's cache cost
     # @param changed [Boolean] whether the effective setting changes
     # @param engine [Engine] supplies history, used tokens and model host
+    # @param kind [Symbol] a KINDS key: the title and the button
+    # @param subject [String, nil] what the title names (the model, the level)
     # @return [Confirm, nil]
-    def ask(line:, cost:, changed:, engine:)
+    def ask(line:, cost:, changed:, engine:, kind: :plugin, subject: nil)
       return nil unless needed?(cost: cost, history: engine.history?, changed: changed)
 
       apply_line = "#{line.to_s.strip} --yes"
+      words = KINDS.fetch(kind, KINDS[:plugin])
+      notes = cost_notes(cost, engine, reader: kind == :model && subject ? subject.to_s : "the model")
+      Confirm.new(line: apply_line, text: [*notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
+                  title: format(words[:title], subject: subject.to_s), body: [*notes, NOTHING_YET].join(" "),
+                  button: words[:button])
+    end
+
+    # When the cost lands (the next turn: the change itself costs nothing)
+    # and about how much; +reader+ is who reads the conversation again.
+    def cost_notes(cost, engine, reader:)
+      size = size_text(engine.cache_restart_tokens)
       notes = []
-      tokens = engine.cache_restart_tokens
-      if tokens
-        size = tokens >= 1000 ? "#{format("%.1f", tokens / 1000.0).delete_suffix(".0")}k" : tokens.to_s
-        notes << case cost
-                 when :full, :provider
-                   "The next request reads the whole conversation again (about #{size} tokens)."
-                 when :history
-                   "The next request reads again from the first changed reply (up to about #{size} tokens)."
-                 end
+      case cost
+      when :full, :provider
+        notes << "The next turn starts without a prompt cache: #{reader} reads the whole conversation again" \
+                 "#{" (about #{size} tokens)" if size}."
+        if engine.cache_restart_anthropic?
+          notes << "On an `api: anthropic` host, preserved thinking in replies is dropped from then on."
+        end
+      when :history
+        notes << "The next turn reads the conversation again from the first changed reply" \
+                 "#{" (up to about #{size} tokens)" if size}."
       end
-      if %i[full provider].include?(cost) && engine.cache_restart_anthropic?
-        notes << "On an `api: anthropic` host, preserved thinking in replies is dropped from then on."
-      end
-      notes << "Nothing changed yet: send `#{apply_line}` to apply."
-      Confirm.new(line: apply_line, text: notes.compact.join("\n"))
+      notes
+    end
+
+    # "104k", "8.2k", "950"; nil without a count.
+    def size_text(tokens)
+      return nil unless tokens
+
+      tokens >= 1000 ? "#{format("%.1f", tokens / 1000.0).delete_suffix(".0")}k" : tokens.to_s
     end
   end
 end

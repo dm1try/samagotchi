@@ -44,6 +44,9 @@ module Samagotchi
     DAYS = 14
     MAX_SESSIONS = 500
     DAY_SECONDS = 86_400
+    # chi's own bare-word notice hooks (ModelSwitchMark::HOOK, ThinkingNotices):
+    # not a plugin's, never counted as one.
+    CHI_OWN_HOOKS = %w[model thinking].freeze
 
     # A failed turn's kind, from its failure line (summary, else message,
     # else error class) by the first rule that matches; "none" when it has
@@ -349,12 +352,10 @@ module Samagotchi
 
       entries = data[:entries].grep(Hash)
       in_window = entries.select { |entry| entry_in_window?(entry, turn_ids, since) }
-      notice_types = Bridge::CardStore::NOTICE_TYPES.map(&:to_s)
-      llm_types = Bridge::CardStore::LLM_CONTEXT_TYPES.map(&:to_s)
-      types = entries.map { |entry| entry[:type].to_s }
+      caps = entries.map { |entry| Bridge::CardStore.cap_class(entry) }
       [{ approvals_by_rule: approvals(in_window), hook_notices_by_bundle: hook_notices(in_window),
-         cards_at_cap: types.count { |t| !notice_types.include?(t) && !llm_types.include?(t) } >= Bridge::CardStore::CAPACITY,
-         notices_at_cap: types.count { |t| notice_types.include?(t) } >= Bridge::CardStore::CAPACITY }, 0]
+         cards_at_cap: caps.count(:card) >= Bridge::CardStore::CAPACITY,
+         notices_at_cap: caps.count(:notice) >= Bridge::CardStore::CAPACITY }, 0]
     rescue JSON::ParserError, SystemCallError
       [empty_cards, 1]
     end
@@ -394,13 +395,17 @@ module Samagotchi
     end
 
     # Hook notices by bundle (HookLabel.source). A label that is neither a
-    # bundle hook's nor one word (a hook's failure line) is skipped.
+    # bundle hook's nor one word (a hook's failure line) is skipped, and so
+    # are chi's own (CHI_OWN_HOOKS: a model switch's mark, a served follow,
+    # a thinking note), which no plugin wrote.
     def hook_notices(entries)
       counts = Hash.new(0)
       entries.each do |entry|
         next unless entry[:type] == "hook_notice"
 
         label = entry[:hook].to_s
+        next if CHI_OWN_HOOKS.include?(label)
+
         source = HookLabel.source(label)
         next if source == label && (label.empty? || label.match?(/\s/))
 

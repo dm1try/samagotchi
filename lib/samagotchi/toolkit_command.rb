@@ -52,7 +52,7 @@ module Samagotchi
       end
 
       cost = Toolkit.cache_cost(before.prompt_key, after.prompt_key)
-      step = CacheConfirm.ask(line: "#{NAME} #{words}", cost: cost, changed: true, engine: @engine) if confirm && !yes
+      step = CacheConfirm.ask(line: "#{NAME} #{words}", cost: cost, changed: true, engine: @engine, kind: :toolkit) if confirm && !yes
       if step
         return [[change_line(before, after), reread_line(before, after), step.text].join("\n"), false, step]
       end

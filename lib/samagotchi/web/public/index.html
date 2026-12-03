@@ -614,6 +614,15 @@ button.peer-state{cursor:pointer}
 .bubble.command .command-confirm{margin-top:8px;padding:3px 10px;border-radius:6px;font:inherit;font-size:12px;cursor:pointer;background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-border)}
 @media(hover:hover){.bubble.command .command-confirm:hover:not(:disabled){border-color:var(--accent)}}
 .bubble.command .command-confirm:disabled{opacity:.55;cursor:default}
+/* A cache confirm (confirm_block.js): a warning block, the title with its icon, the body, then the one solid button and the line it sends. Still a .bubble.command (kept across a resync). */
+.bubble.command.cache-confirm{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 10px;background:var(--warn-bg);border:1px solid var(--warn-border);border-radius:10px;padding:12px}
+.cache-confirm .cc-title{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--warn-bright)}
+.cache-confirm .cc-icon{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.cache-confirm .cc-body{grid-column:1/-1;color:var(--warn-text);line-height:1.5;white-space:pre-wrap}
+.bubble.command.cache-confirm .command-line{grid-row:3;grid-column:2;font-size:11px;color:var(--text-muted);overflow-wrap:anywhere}
+.bubble.command.cache-confirm .cc-apply{grid-row:3;grid-column:1;margin:0;padding:7px 14px;border-radius:8px;font-weight:600;font-size:13px;background:var(--warn-solid);color:var(--on-warn-solid);border:1px solid var(--warn-solid-edge)}
+@media(hover:hover){.bubble.command.cache-confirm .cc-apply:hover:not(:disabled){border-color:var(--warn-bright);filter:brightness(1.06)}}
+@media(max-width:600px){.bubble.command.cache-confirm{grid-template-columns:minmax(0,1fr)}.bubble.command.cache-confirm .cc-apply{grid-column:1;min-height:44px;font-size:15px}.bubble.command.cache-confirm .command-line{display:none}}
 .bubble.continue{border-left:3px solid var(--accent);background:var(--bg-panel);padding:10px 12px}
 .bubble.continue.resolved{border-left-color:var(--text-muted);opacity:.8}
 .continue-text{font-size:14px;color:var(--text);margin-bottom:6px}
@@ -713,6 +722,10 @@ button.peer-state{cursor:pointer}
 .bubble.guardrail-warning{border-left:3px solid var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--bg-panel));color:var(--danger-text);font-size:13px;padding:8px 12px;white-space:pre-wrap}
 .bubble.hook-notice{border-left:3px solid var(--text-faint);background:var(--bg-panel);color:var(--text-3);font-size:13px;padding:8px 12px;white-space:pre-wrap}
 .bubble.hook-notice.warn{border-left-color:var(--warn);color:var(--warn-text)}
+/* A /model switch's mark (model_mark.js): a quiet centred divider; on a phone the line wraps centred between short rules. */
+.bubble.hook-notice.model-mark{display:flex;align-items:center;gap:10px;background:none;border:0;padding:2px 0;color:var(--text-muted);font-size:12px;white-space:normal;text-align:center;line-height:1.5}
+.bubble.hook-notice.model-mark::before,.bubble.hook-notice.model-mark::after{content:"";flex:1 1 18px;min-width:18px;height:1px;background:var(--border)}
+.model-mark .mm-text{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .gen .hook-notice{font-size:13px;color:var(--text-3);padding:5px 2px 5px 8px;border-top:1px solid var(--border);border-left:2px solid var(--text-faint);white-space:pre-wrap;word-break:break-word}
 .gen .activity-body>.hook-notice:first-child{border-top:none}
 .gen .hook-notice.warn{border-left-color:var(--warn);color:var(--warn-text)}
@@ -941,7 +954,7 @@ body.has-session.fresh-link #composer .actions-col .model-pick:not([hidden]){dis
 #modelPanel{position:absolute;left:10px;width:min(560px,calc(100% - 20px));bottom:calc(100% + 8px);max-height:360px;border-radius:12px;z-index:21;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-panel);border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),var(--glass-shadow)}
 #modelPanel.down{bottom:auto;top:calc(100% + 8px)}
 #modelPanel.over{bottom:0}
-#modelPanel[hidden],body.has-session:not(.fresh-link) #modelPanel{display:none}
+#modelPanel[hidden],body.has-session:not(.fresh-link):not(.model-switch) #modelPanel{display:none}
 #modelPanel .model-search{flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border)}
 #modelPanel .model-search svg{flex:none;width:14px;height:14px;color:var(--text-faint)}
 #modelSearch{flex:1;min-width:0;height:38px;background:transparent;border:0;color:var(--text);font-size:13px}
@@ -1440,6 +1453,14 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 /* A chip is capped, cut with "…", its full text in the title: the model (and ⚙'s values) at 40ch, the folder at 48ch
    (its own rule above). The caps hold while the fold measures, so a chip's measured width is its drawn one. */
 #infoBar .meta .model{max-width:40ch;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The model's name as a button (model_switch.js): the chip's own box and width (no border: an inset ring; the small
+   chevron takes the right padding's place: 4 + text + 1 + 6 + 1 = the span's 6 + text + 6), so the row folds as before;
+   its text cut inside; hover, focus and the open list give it the accent. */
+#infoBar .meta button.model-name{font:inherit;font-size:11px;line-height:inherit;margin:0;border:0;padding:2px 1px 2px 4px;cursor:pointer;display:inline-flex;align-items:center;gap:0}
+#infoBar .meta button.model-name .mn-text{min-width:0;margin-right:1px;overflow:hidden;text-overflow:ellipsis}
+#infoBar .meta button.model-name .mn-chev{flex:none;width:6px;height:6px;fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){#infoBar .meta button.model-name:hover{background:var(--accent-bg);color:var(--text-bright);box-shadow:inset 0 0 0 1px var(--accent-border)}}
+#infoBar .meta button.model-name:focus-visible,#infoBar .meta button.model-name[aria-expanded="true"]{background:var(--accent-bg);color:var(--text-bright);box-shadow:inset 0 0 0 1px var(--accent);outline:none}
 /* The fold (bar_fold.js) as attributes on #infoBar: a folded item is display:none (still in the DOM: ⋯'s rows click
    it), ⚙ compact is its icon with the dot when the session set its own, an empty group goes with its hairline. One
    selector per BAR_ITEMS key (info_bar_model.js; info_bar_fold_css.test.js checks every foldable key has one). */
@@ -1847,6 +1868,10 @@ div.more-row{cursor:default}
 .more-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .more-row.warn .more-text{color:var(--warn-text);font-weight:600}
 a.more-row .more-text{color:var(--accent)}
+/* The Model row as the action (more_sheet.js modelRow): a chevron after the name, the model's title on a line under it. */
+.more-chev{flex:none;color:var(--accent);font-size:1.1em;line-height:1}
+.more-row:has(> .more-sub){flex-wrap:wrap;row-gap:2px}
+.more-sub{flex:1 0 100%;font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
 .more-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .more-dot.warn{background:var(--warn-bright)}
 .more-sheet .chip-icon{flex:none;width:12px;height:12px;font-size:0;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}

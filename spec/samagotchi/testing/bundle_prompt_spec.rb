@@ -70,11 +70,10 @@ RSpec.describe Samagotchi::Testing::Bundle, "prompt sections" do
     bundle.set(history: true, context_tokens: 900)
     text, ask = bundle.command("/tone teaching", confirm: true)
     expect(text).to eq("tone: teaching restarts the cache.")
-    expect(ask).to eq(Samagotchi::CacheConfirm::Confirm.new(
-      line: "/tone teaching --yes",
-      text: "The next request reads the whole conversation again (about 900 tokens).\n" \
-            "Nothing changed yet: send `/tone teaching --yes` to apply."
-    ))
+    expect([ask.line, ask.title, ask.button]).to eq(["/tone teaching --yes", "Apply change?", "Apply"])
+    expect(ask.text).to eq("The next turn starts without a prompt cache: the model reads the whole conversation again " \
+                           "(about 900 tokens).\n" \
+                           "Nothing has changed yet: send `/tone teaching --yes` to apply.")
     expect(bundle.command("/tone teaching --yes", confirm: true)).to eq("tone: teaching")
     expect(bundle.command("/tone concise")).to eq("tone: concise")
   end

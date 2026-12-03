@@ -211,8 +211,8 @@ RSpec.describe Samagotchi::ToolkitCommand do
     expect(changed).to be(false)
     expect(session.toolkit).to be_nil
     expect(output).to start_with("Switching to lean declares call_tool, find_tools; leaves out register_reminder, cancel_reminder")
-    expect(ask).to eq(Samagotchi::CacheConfirm::Confirm.new(line: "/toolkit lean --yes",
-                                                            text: "Nothing changed yet: send `/toolkit lean --yes` to apply."))
+    expect([ask.line, ask.title, ask.button]).to eq(["/toolkit lean --yes", "Change the toolkit?", "Change toolkit"])
+    expect(ask.text).to end_with("Nothing has changed yet: send `/toolkit lean --yes` to apply.")
     expect(command.run("lean --yes")[1]).to be(true)
     expect(command.run("add delegate", confirm: false)[1]).to be(true)
   end

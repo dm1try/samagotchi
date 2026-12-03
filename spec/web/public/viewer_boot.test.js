@@ -46,6 +46,8 @@ test("every capability: today's calls and controls", () => {
     stopTurn: "shown", questionCard: "shown", reviseBtn: "shown", settingsChip: "shown",
     // The pages pill: one page answered.
     pagesBtn: "shown",
+    // The model's name is a button only with the models list (unit: info_bar_model.test.js).
+    modelSwitch: "absent",
   });
 });
 

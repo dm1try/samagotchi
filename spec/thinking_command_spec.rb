@@ -7,6 +7,8 @@ require "samagotchi/session"
 # /thinking: shows the level the next turn runs at, sets or unsets the
 # session's own, and says what a change costs.
 RSpec.describe Samagotchi::ThinkingCommand do
+  let(:full_cost) { "The next turn starts without a prompt cache: the model reads the whole conversation again." }
+
   # The Engine's side of it: the session's own level over a model's.
   let(:engine_class) do
     Class.new do
@@ -79,12 +81,14 @@ RSpec.describe Samagotchi::ThinkingCommand do
       output, changed, ask = command.run("low")
 
       expect([changed, session.thinking, saved]).to eq([false, nil, []])
-      expect(ask).to eq(Samagotchi::CacheConfirm::Confirm.new(line: "/thinking low --yes",
-                                                              text: "Nothing changed yet: send `/thinking low --yes` to apply."))
+      expect(ask).to eq(Samagotchi::CacheConfirm::Confirm.new(
+        line: "/thinking low --yes", text: "#{full_cost}\nNothing has changed yet: send `/thinking low --yes` to apply.",
+        title: "Switch thinking to low?", body: "#{full_cost} Nothing has changed yet.", button: "Switch thinking"
+      ))
       expect(output).to eq("thinking: medium (models: qwen)\n  this session's own: none (follows chi web --thinking / " \
                            "SAMAGOTCHI_THINKING_LEVEL, the model, its host, then thinking.level)\n" \
-                           "Switching to low restarts the prompt cache: #{described_class::COST_NOTES[:provider]}\n" \
-                           "Nothing changed yet: send `/thinking low --yes` to apply.")
+                           "Switch thinking to low?\n#{described_class::COST_NOTES[:provider]}\n#{full_cost}\n" \
+                           "Nothing has changed yet: send `/thinking low --yes` to apply.")
     end
 
     it "applies it with --yes or -y, anywhere, or when told not to ask" do

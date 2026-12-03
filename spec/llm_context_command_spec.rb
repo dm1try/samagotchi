@@ -123,8 +123,9 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
     def expect_asked(result, line)
       expect([result.status, result.changed, result.confirm&.line]).to eq([:ok, [], line])
       expect(result.output).to start_with("llm context: stale (models: qwen3-14b)")
-      expect(result.output).to include("This change restarts the prompt cache:")
-      expect(result.output).to end_with("Nothing changed yet: send `#{line}` to apply.")
+      expect(result.output).to include("\nChange the LLM context?\n")
+      expect(result.output).to end_with("Nothing has changed yet: send `#{line}` to apply.")
+      expect([result.confirm.title, result.confirm.button]).to eq(["Change the LLM context?", "Change LLM context"])
       expect(session.llm_context).to be_nil
       expect(saved).to be_empty
     end
@@ -135,7 +136,8 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
 
       expect_asked(result, "/llm-context strategy stale,forget --yes")
       expect(result.output).to include("forget_outputs joins the tool list",
-                                       "The next request reads the whole conversation again (about 30k tokens).")
+                                       "The next turn starts without a prompt cache: the model reads the whole " \
+                                       "conversation again (about 30k tokens).")
 
       session.llm_context = Samagotchi::LLMContextOverride.new(strategy: %i[stale forget])
       off = run("/llm-context reset")

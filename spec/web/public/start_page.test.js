@@ -375,3 +375,52 @@ test("🧰 is hidden without the payload's toolkits; Start's refusal of a picked
   assert.equal(p.kitList().querySelector(".ctx-pop-error").textContent, "toolkit.kits.lean: bad groups");
   assert.equal(p.startPage.newChoices().toolkit, "lean"); // a failed create keeps it
 });
+
+// The bar's model name (model_switch.js): openForSession opens the same list
+// for a session with turns, its model chosen; a pick runs /model there.
+test("openForSession: the list opens from the bar's name, its model chosen; a pick runs /model in the session", async (t) => {
+  const p = page(t);
+  await p.startPage.loadModels();
+  assert.equal(p.startPage.modelsLoaded(), true);
+  document.body.insertAdjacentHTML("beforeend", '<div id="infoText"><button data-model-switch aria-expanded="false">qwen</button></div>');
+  p.world.selected = "s1";
+  p.world.state = { model: "qwen", timing: { turnRecords: [{ id: "t1" }] } };
+  p.startPage.syncModelPick();
+  p.startPage.openForSession("#infoText [data-model-switch]");
+  const panel = document.getElementById("modelPanel");
+  assert.equal(panel.hidden, false);
+  assert.equal(document.body.classList.contains("model-switch"), true);
+  assert.equal(document.querySelector("[data-model-switch]").getAttribute("aria-expanded"), "true");
+  assert.ok(document.querySelector("#modelList .model-option.chosen").textContent.includes("qwen"));
+  // Its own model again: nothing runs, the list closes.
+  document.querySelector("#modelList .model-option.chosen").click();
+  assert.deepEqual(p.ran, []);
+  assert.equal(panel.hidden, true);
+  assert.equal(document.body.classList.contains("model-switch"), false);
+  assert.equal(document.querySelector("[data-model-switch]").getAttribute("aria-expanded"), "false");
+  // Another model: /model as typed, not this browser's start choice.
+  p.startPage.openForSession("#infoText [data-model-switch]");
+  [...document.querySelectorAll("#modelList .model-option")].find((el) => el.querySelector(".model-id").textContent === "fake").click();
+  assert.deepEqual(p.ran, ["/model fake"]);
+  assert.equal(localStorage.getItem(MODEL_KEY), null);
+});
+
+test("openForSession: a second click closes it; a turn starting closes it; no list while one runs", async (t) => {
+  const p = page(t);
+  await p.startPage.loadModels();
+  p.world.selected = "s1";
+  p.world.state = { model: "qwen", timing: { turnRecords: [{ id: "t1" }] } };
+  p.startPage.syncModelPick();
+  const panel = document.getElementById("modelPanel");
+  p.startPage.openForSession("#nowhere");
+  assert.equal(panel.hidden, false);
+  p.startPage.openForSession("#nowhere");
+  assert.equal(panel.hidden, true);
+  p.startPage.openForSession("#nowhere");
+  p.world.running = true;
+  p.startPage.syncModelPick();
+  assert.equal(panel.hidden, true);
+  assert.equal(document.body.classList.contains("model-switch"), false);
+  p.startPage.openForSession("#nowhere");
+  assert.equal(panel.hidden, true);
+});

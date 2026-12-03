@@ -83,11 +83,10 @@ module Samagotchi
 
       cost = spec.cache_cost.call(@engine, before.level, would.level)
       step = CacheConfirm.ask(line: "#{spec.name} #{word}", cost: cost, changed: would.level != before.level,
-                              engine: @engine)
+                              engine: @engine, kind: spec.label.tr(" ", "_").to_sym, subject: would.level)
       return nil unless step
 
-      [[listing(before), "Switching to #{would.level} restarts the prompt cache: #{spec.cost_notes[cost]}", step.text].join("\n"),
-       false, step]
+      [[listing(before), step.title, spec.cost_notes[cost], step.text].compact.join("\n"), false, step]
     end
 
     def notes(before, after)

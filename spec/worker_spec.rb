@@ -2778,8 +2778,10 @@ RSpec.describe Samagotchi::Worker do
           start_worker(poll_interval: 5)
 
           asked = ran(JSON.parse(post_command("/thinking low", client_id: "web:tab").body)["command_id"])
-          expect(asked).to include(status: "ok", changed: [], confirm: { line: "/thinking low --yes",
-                                                                         text: "Nothing changed yet: send `/thinking low --yes` to apply." })
+          expect(asked).to include(status: "ok", changed: [])
+          expect(asked[:confirm]).to include(line: "/thinking low --yes", title: "Switch thinking to low?", button: "Switch thinking")
+          expect(asked[:confirm][:text]).to end_with("Nothing has changed yet: send `/thinking low --yes` to apply.")
+          expect(asked[:confirm][:body]).to end_with("Nothing has changed yet.")
           expect(asked).not_to have_key(:thinking)
           expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).thinking).to be_nil
 

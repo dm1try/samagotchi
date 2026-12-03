@@ -10,6 +10,7 @@ require_relative "../llm/prompt_cache"
 require_relative "../log"
 require_relative "../model_notes"
 require_relative "../model_profile"
+require_relative "../model_switch_mark"
 require_relative "../prompt_note"
 require_relative "../served_lookup"
 require_relative "../system_prompt"
@@ -369,6 +370,15 @@ module Samagotchi
         effective_model
       end
       private :generate_model
+
+      # The line a /model switch leaves where it happened (ModelSwitchMark): a
+      # between-turns notice, hook "model", in the CardStore and every UI but a
+      # participant's; never a message. SessionCommands#switch_model decides.
+      # @param from [String] the model's name before (as the bar shows it)
+      # @param to [String] its name now
+      def announce_model_switch(from:, to:)
+        hook_notify(ModelSwitchMark.text(from: from, to: to), :info, ModelSwitchMark::HOOK)
+      end
 
       # After /model: how full the context is on the new model's window,
       # before its first turn: the last turn's count (the old model's

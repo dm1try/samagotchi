@@ -26,22 +26,41 @@ RSpec.describe Samagotchi::CacheConfirm do
     expect(described_class.ask(line: "/thinking low", cost: :tail, changed: true, engine: cache_engine)).to be_nil
   end
 
-  it "asks with the full-conversation size for full and provider costs" do
+  it "asks with the full-conversation size for full and provider costs, saying the next turn pays it" do
     %i[full provider].each do |cost|
       confirm = described_class.ask(line: "/model X --default --alias N", cost: cost, changed: true,
                                     engine: cache_engine)
 
       expect(confirm.line).to eq("/model X --default --alias N --yes")
-      expect(confirm.text).to include("The next request reads the whole conversation again (about 104k tokens).")
-      expect(confirm.text).to end_with("Nothing changed yet: send `/model X --default --alias N --yes` to apply.")
+      expect(confirm.text).to include("The next turn starts without a prompt cache: the model reads the whole " \
+                                      "conversation again (about 104k tokens).")
+      expect(confirm.text).to end_with("Nothing has changed yet: send `/model X --default --alias N --yes` to apply.")
     end
+  end
+
+  it "gives a page's warning block its title, body and button, per kind of change" do
+    confirm = described_class.ask(line: "/model qwen-3.5", cost: :full, changed: true, engine: cache_engine(tokens: 41_000),
+                                  kind: :model, subject: "qwen-3.5")
+
+    expect(confirm.title).to eq("Switch to qwen-3.5?")
+    expect(confirm.body).to eq("The next turn starts without a prompt cache: qwen-3.5 reads the whole conversation again " \
+                               "(about 41k tokens). Nothing has changed yet.")
+    expect(confirm.button).to eq("Switch model")
+    expect(confirm.to_h).to eq(line: "/model qwen-3.5 --yes", text: confirm.text, title: confirm.title, body: confirm.body,
+                               button: "Switch model")
+    thinking = described_class.ask(line: "/thinking high", cost: :provider, changed: true, engine: cache_engine,
+                                   kind: :thinking, subject: :high)
+    expect([thinking.title, thinking.button]).to eq(["Switch thinking to high?", "Switch thinking"])
+    plugin = described_class.ask(line: "/mine on", cost: :full, changed: true, engine: cache_engine)
+    expect([plugin.title, plugin.button]).to eq(["Apply change?", "Apply"])
   end
 
   it "names the changed-reply size for history costs" do
     confirm = described_class.ask(line: "/reasoning-history all", cost: :history, changed: true,
                                   engine: cache_engine(tokens: 8_200))
 
-    expect(confirm.text).to include("The next request reads again from the first changed reply (up to about 8.2k tokens).")
+    expect(confirm.text).to include("The next turn reads the conversation again from the first changed reply " \
+                                    "(up to about 8.2k tokens).")
   end
 
   it "leaves out the size when the engine has no token count" do
@@ -49,7 +68,10 @@ RSpec.describe Samagotchi::CacheConfirm do
                                   engine: cache_engine(tokens: nil))
 
     expect(confirm.text).not_to include("tokens")
-    expect(confirm.text).to eq("Nothing changed yet: send `/thinking low --yes` to apply.")
+    expect(confirm.text).to eq("The next turn starts without a prompt cache: the model reads the whole conversation again.\n" \
+                               "Nothing has changed yet: send `/thinking low --yes` to apply.")
+    expect(confirm.body).to eq("The next turn starts without a prompt cache: the model reads the whole conversation again. " \
+                               "Nothing has changed yet.")
   end
 
   it "notes preserved thinking on Anthropic full-prefix changes" do

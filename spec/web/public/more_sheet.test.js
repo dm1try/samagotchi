@@ -303,3 +303,10 @@ test("the ⚙ row says the session's own values, or that it follows the model", 
   assert.deepEqual([row(settings).label, row(settings).value], ["Settings", "think low"]);
   assert.equal(row(follows).value, "follows the model");
 });
+
+test("the Model row is the action that opens the list where the session may switch, and keeps its title", () => {
+  const plain = moreRows({ model: { text: "qwen", title: "qwen" } }).find((r) => r.key === "model");
+  assert.equal(plain.go, undefined);
+  const row = moreRows({ model: { text: "served · q8", title: "main:served → q8", switchable: true } }).find((r) => r.key === "model");
+  assert.deepEqual(row, { key: "model", label: "Model", value: "served · q8", go: "model", chevron: true, sub: "main:served → q8" });
+});

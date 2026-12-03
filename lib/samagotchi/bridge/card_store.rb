@@ -8,6 +8,7 @@ require_relative "../state_format"
 require_relative "card_places"
 require_relative "turn_notice"
 require_relative "../log"
+require_relative "../model_switch_mark"
 
 module Samagotchi
   class Bridge
@@ -41,10 +42,10 @@ module Samagotchi
     # kept Continue or reminder turn never has an opening: its entries are
     # +continued+ and stay rows.
     #
-    # Notices (hook notices, load warnings, "asking again" rows), ✂ rows
-    # and cards (with questions) are capped apart, +capacity+ each, so a
-    # burst of notices can't push out a card, nor a long turn's ✂ rows a
-    # hook's notice. An open question (an approval too) is
+    # Notices (hook notices, load warnings, "asking again" rows), ✂ rows,
+    # model switch marks (ModelSwitchMark) and cards (with questions) are
+    # capped apart, +capacity+ each (.cap_class), so a burst of notices can't
+    # push out a card or a mark, nor a long turn's ✂ rows a hook's notice. An open question (an approval too) is
     # never pushed out: the oldest other card or answered question goes.
     #
     # With a +path+ (the Bridge's: FILE in the session's folder) the store
@@ -84,6 +85,19 @@ module Samagotchi
       SAVED_ON = (%i[turn_started card question_relay] + TurnNotice::FIELDS.keys + Events::TURN_END).uniq.freeze
       # What only the store reads: never listed.
       INTERNAL_FIELDS = %i[turn_id continued base_since past_idless after_opening during after_failed command].freeze
+
+      # Which cap +entry+ counts against: :notice, :llm_context, :model (a
+      # model switch's mark) or :card. A saved file's entry too (string keys
+      # and type): SessionStats reads the file.
+      # @return [Symbol]
+      def self.cap_class(entry)
+        return :model if ModelSwitchMark.mark?(entry)
+
+        type = (entry[:type] || entry["type"]).to_s.to_sym
+        return :llm_context if LLM_CONTEXT_TYPES.include?(type)
+
+        NOTICE_TYPES.include?(type) ? :notice : :card
+      end
 
       # What a session's saved file lists, as a store started from it lists
       # (no turn running): the web's cards for a session no worker runs.
@@ -438,12 +452,7 @@ module Samagotchi
         entry[:after_opening] = after if after
       end
 
-      # Which cap +entry+ counts against: :notice, :llm_context or :card.
-      def cap_class(entry)
-        return :llm_context if LLM_CONTEXT_TYPES.include?(entry[:type])
-
-        NOTICE_TYPES.include?(entry[:type]) ? :notice : :card
-      end
+      def cap_class(entry) = self.class.cap_class(entry)
 
       def open_question?(entry)
         entry[:type] == :question && !entry.key?(:answer) && !entry[:cancelled]

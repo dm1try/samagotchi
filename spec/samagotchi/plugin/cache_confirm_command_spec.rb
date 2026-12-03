@@ -13,6 +13,7 @@ require "support/test_kernel"
 # hands it the sender's confirm flag, and its [text, confirm] reply becomes
 # Result#confirm, as /thinking's does.
 RSpec.describe "ctx.cache_confirm in a plugin command" do
+  let(:full_cost) { "The next turn starts without a prompt cache: the model reads the whole conversation again." }
   let(:engine) { Samagotchi::Engine.new(client: test_client, kernel: test_kernel, profile: "gemma4") }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: Dir.pwd) }
   let(:commands) do
@@ -58,7 +59,8 @@ RSpec.describe "ctx.cache_confirm in a plugin command" do
     expect(result.output).to eq("tone: detailed restarts the prompt cache.")
     expect(result.confirm).to eq(Samagotchi::CacheConfirm::Confirm.new(
       line: "/tone detailed --yes",
-      text: "Nothing changed yet: send `/tone detailed --yes` to apply."
+      text: "#{full_cost}\nNothing has changed yet: send `/tone detailed --yes` to apply.",
+      title: "Apply change?", body: "#{full_cost} Nothing has changed yet.", button: "Apply"
     ))
     expect(state).to eq({ style: "concise", changes: 0 })
   end
@@ -79,9 +81,10 @@ RSpec.describe "ctx.cache_confirm in a plugin command" do
     allow(engine).to receive_messages(cache_restart_tokens: 12_400, cache_restart_anthropic?: true)
     text = commands.run("/tone detailed").confirm.text
 
-    expect(text).to eq("The next request reads the whole conversation again (about 12.4k tokens).\n" \
+    expect(text).to eq("The next turn starts without a prompt cache: the model reads the whole conversation again " \
+                       "(about 12.4k tokens).\n" \
                        "On an `api: anthropic` host, preserved thinking in replies is dropped from then on.\n" \
-                       "Nothing changed yet: send `/tone detailed --yes` to apply.")
+                       "Nothing has changed yet: send `/tone detailed --yes` to apply.")
   end
 
   it "keeps a plain String or nil reply as it was" do

@@ -1140,10 +1140,11 @@ events, the logs, the shared prompt history); your own terminal's ↑ still has 
 can a parent agent's `chi answer`.
 
 A `/model`, `/llm-context`, `/thinking`, `/reasoning-history` or `/toolkit` change that restarts the prompt cache
-asks first: the reply says what it costs, changes nothing, and names the line
+asks first: the reply says the next turn pays it (`The next turn starts without a prompt cache: qwen reads the whole
+conversation again (about 41k tokens).`), changes nothing, and names the line
 that applies it (`/thinking low --yes`, `/model qwen --default --yes`). `--yes` (or `-y`) applies it at once.
-The terminal puts that line in the next input (Enter applies it); the web's
-reply has an Apply button. `chi send ID "/thinking low"`,
+The terminal puts that line in the next input (Enter applies it); the web shows a warning block whose button
+(`Switch model`, …) sends it. `chi send ID "/thinking low"`,
 and `chi -p "/thinking low" --non-interactive` apply without asking. See "Changes that
 restart the prompt cache" in [configuration.md](configuration.md).
 
@@ -2047,6 +2048,20 @@ In interactive assist mode, you can switch the request model without restarting:
   has no cache of the conversation): the reply names the line with `--yes` that applies it, flags and all
   (`/model qwen --alias q --yes`); `--yes` (or `-y`) applies at once. A typo (an unknown host, a bad alias) is an
   error before any question. See "Changes that restart the prompt cache" in [configuration.md](configuration.md).
+- A switch that changed the model (by its resolved ref) in a session with a model reply leaves a line where it
+  happened: `model: gemma-4 → qwen-3.5 · Dec 3, 09:31` (the names as the info bar shows them: an alias as typed,
+  else `host:id`; the worker's clock). The web draws it as a quiet divider in the conversation, kept after a reload
+  and on an archived link; the attached terminal prints `model> gemma-4 → qwen-3.5 · Dec 3, 09:31` (again when it
+  joins, if no turn came since). The model never reads it, and a participant never sees it. Every way a switch
+  comes in leaves it: typed, picked in the web, `--default`, `--alias`, `clear`, `chi send -m "/model x"`, a
+  schedule's `/model` line, and `chi --model X --attach` / `--resume` (sent as `/model X --yes`). A switch before the
+  first model reply (a fresh chain link) leaves none: the link simply starts on that model.
+- In the web, the info bar's model name is a button (its small chevron) while the session may switch: a click opens
+  the start page's searchable model list above the composer, the session's model chosen; a pick sends `/model
+  <name>` as typed (its question is the warning block; **Switch model** applies it, and then only the line above
+  shows, no command lines). On a phone, ⋯'s **Model** row opens it. While a turn runs, in a session a terminal owns,
+  on an archived or continued link, and for a participant, the name is plain text (`/model` typed mid-turn still
+  waits for the turn's end).
 - `/guardrails`: the guardrail rules (by source), what failed to load, your stored approvals, and System 1's
   recent auto-allows; `/guardrails revoke N` removes approval N and `/guardrails wrong [N]` flags an auto-allow
   this session should have been asked about (see [Guardrails](guardrails.md)).
