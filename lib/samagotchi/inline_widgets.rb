@@ -122,18 +122,30 @@ module Samagotchi
     end
 
     # [Tree, lenient?]: strict first; only a block that isn't YAML gets the
-    # lenient pass. A refused feature (an alias) is final either way.
+    # lenient pass. A refused feature (an alias) is final either way. libyaml's
+    # own nesting limit ("exceeded maximum nesting depth", a newer runner image's
+    # libyaml) is the same refusal as ours, whichever pass it surfaces in.
     def load(source)
       [Tree.new(source, Psych.parse_stream(source)), false]
-    rescue Psych::Exception
+    rescue Psych::Exception => e
+      raise Refused, "the block nests too deep" if nesting_limit?(e)
+
       begin
         quoted = Lenient.quote(source)
         [Tree.new(quoted, Psych.parse_stream(quoted)), true]
       rescue Psych::SyntaxError => e
+        raise Refused, "the block nests too deep" if nesting_limit?(e)
+
         raise Refused, "not YAML: #{e.problem} at line #{e.line}"
       rescue Psych::Exception => e
         raise Refused, "not YAML: #{e.message.lines.first.to_s.strip}"
       end
+    end
+
+    # True for libyaml's own nesting-depth refusal (a SyntaxError, so only it
+    # carries a problem); our own MAX_DEPTH covers the rest.
+    def nesting_limit?(exception)
+      exception.is_a?(Psych::SyntaxError) && exception.problem.to_s.include?("maximum nesting depth")
     end
 
     # Psych's node tree to Hashes, Arrays and Strings (nil for a plain empty
