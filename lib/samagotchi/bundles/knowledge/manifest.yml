@@ -22,9 +22,9 @@ plugin:
     embedder.rb: sha256:22af7c9401aa9da0e122c0815066e3ebf8c65732b14eb17f14ec97667602b50b
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.199.0"
-# runtime.data_dir (the page's data folder) is new in the next chi: release:bump raises requires_chi.
+# 0.199.0 brings what the bundle needs: runtime.data_dir (the page's data folder),
 # ctx.speaker (a participant's turns left out of the sessions source) and
-# chi.tool(participant:) (the catalog tools kept for the owner) are new.
+# chi.tool(participant:) (the catalog tools kept for the owner).
 needs: [sqlite3, gh, git]
 scripts:
   knowledge.rb: sha256:5851abff555fa01948c771d0bcac4e438364b11d29b2b7cfeb6483d1dde29df0
