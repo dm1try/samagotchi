@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Stopping a session a schedule runs on says the schedule will be skipped: chi web's Stop confirm (or its sheet) names
+  the schedule and says that it turns itself off after enough skips, and that your message starts the session again.
+  A warning, never a refusal.
+
 ### Fixed
 
 - chi web: the Stop sheet's "Stop session only" stops the session. It asked the worker again and reopened the

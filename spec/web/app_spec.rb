@@ -4822,6 +4822,9 @@ RSpec.describe Samagotchi::Web::App do
       build_app(state_dir: state_dir).tap { |app| allow(app).to receive(:bridge_client).with("s1").and_return(bridge) }
     end
 
+    # No schedule waits on s1 unless a case says so (Schedules.waiting_on
+    # has its own specs; this route only carries its answer).
+    before { allow(Samagotchi::Schedules).to receive(:waiting_on).and_return([]) }
     after { FileUtils.rm_rf(state_dir) }
 
     def holds
@@ -4844,24 +4847,49 @@ RSpec.describe Samagotchi::Web::App do
       expect(holds).to eq([200, { "session_id" => "s1", "holds" => [
         { "kind" => "reminders", "items" => [{ "id" => "api_health", "label" => "api_health", "detail" => "every 20m" }] },
         { "kind" => "delegates", "items" => [{ "id" => "c1c1", "label" => "fix the grip", "detail" => "running a turn" }] }
-      ] }])
+      ], "schedules" => [] }])
     end
 
     it "answers with nothing to ask about when there is no live worker, so Stop stays one tap" do
       allow(app).to receive(:bridge_client).with("s1").and_return(nil)
 
-      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [] }])
+      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => [] }])
     end
 
     it "answers with nothing for a worker from before the route, or one that did not answer" do
       allow(bridge).to receive(:get).with("holds").and_return([404, { "error" => "not_found" }])
-      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [] }])
+      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => [] }])
 
       allow(bridge).to receive(:get).with("holds").and_return([nil, nil])
-      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [] }])
+      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => [] }])
 
       allow(bridge).to receive(:get).with("holds").and_return([500, {}])
-      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [] }])
+      expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => [] }])
+    end
+
+    # The schedules a stop leaves waiting are read from the files, beside
+    # holds (never one of them: an older page would draw it as stoppable), in
+    # every 200: a live worker's, no worker's, and the rescue's.
+    describe "the schedules the stop leaves waiting" do
+      let(:waiting) { [{ id: "ab12cd34ef567890", title: "reflect samagotchi" }] }
+      let(:answer) { [{ "id" => "ab12cd34ef567890", "title" => "reflect samagotchi" }] }
+
+      before { allow(Samagotchi::Schedules).to receive(:waiting_on).with("s1", state_dir: state_dir).and_return(waiting) }
+
+      it "rides beside a live worker's holds" do
+        allow(bridge).to receive(:get).with("holds").and_return([200, { "holds" => [] }])
+        expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => answer }])
+      end
+
+      it "is there with no live worker" do
+        allow(app).to receive(:bridge_client).with("s1").and_return(nil)
+        expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => answer }])
+      end
+
+      it "is there when asking the worker fails" do
+        allow(bridge).to receive(:get).with("holds").and_raise(Errno::ECONNREFUSED)
+        expect(holds).to eq([200, { "session_id" => "s1", "holds" => [], "schedules" => answer }])
+      end
     end
 
     it "runs the worker's stop-all step and answers with what it stopped" do

@@ -6,6 +6,7 @@ require_relative "../delivery"
 require_relative "../image_store"
 require_relative "../prompt_history"
 require_relative "../reply_for"
+require_relative "../schedules"
 require_relative "../session"
 require_relative "../session_command_catalog"
 require_relative "../session_manager"
@@ -468,19 +469,25 @@ module Samagotchi
       # right now (its Bridge's GET holds: reminders, the background tasks a
       # finish wake watches that still run, the delegate children with a live
       # worker), so the page's Stop can ask about them before TERMed-ing the
-      # worker. 200 {session_id, holds: []} — always a list: with no live
-      # worker, a worker from before the route, or one that didn't answer
-      # there is nothing to ask about, and Stop stays one tap as it was.
+      # worker. 200 {session_id, holds: [], schedules: []} — holds always a
+      # list: with no live worker, a worker from before the route, or one that
+      # didn't answer there is nothing to ask about, and Stop stays one tap as
+      # it was. +schedules+ ([{id, title}], Schedules.waiting_on) are the
+      # enabled schedules whose target this session is, which every tick skips
+      # while it is stopped: read from the files, so in every 200 here (no
+      # worker, the worker's answer, the rescue), and a key of its own, never
+      # a holds entry (an older page would draw it as something to stop).
       def handle_session_holds(_req, id)
         @session_class.load(id, state_dir: default_state_dir)
+        schedules = Schedules.waiting_on(id, state_dir: default_state_dir)
         client = bridge_client(id)
-        return json_response(200, { session_id: id, holds: [] }) unless client
+        return json_response(200, { session_id: id, holds: [], schedules: schedules }) unless client
 
         status, json = client.get("holds")
         holds = status == 200 && json.is_a?(Hash) ? json["holds"] : nil
-        json_response(200, { session_id: id, holds: holds.is_a?(Array) ? holds : [] })
+        json_response(200, { session_id: id, holds: holds.is_a?(Array) ? holds : [], schedules: schedules })
       rescue SystemCallError, IOError, SocketError
-        json_response(200, { session_id: id, holds: [] })
+        json_response(200, { session_id: id, holds: [], schedules: schedules || Schedules.waiting_on(id, state_dir: default_state_dir) })
       end
 
       # POST /api/sessions/:id/holds/stop: the sheet's "Stop all" — the worker
