@@ -31,7 +31,7 @@ module Samagotchi
     # @param now [Time] the worker's clock
     # @return [String] "gemma-4 → qwen-3.5 · Dec 3, 09:31"
     def text(from:, to:, now: MessageTime.now)
-      "#{from} → #{to} · #{now.localtime.strftime("%b %-d, %H:%M")}"
+      "#{from} → #{to} · #{now.getlocal.strftime("%b %-d, %H:%M")}"
     end
 
     # Whether a CardStore entry (symbol or string keys and type, as the
