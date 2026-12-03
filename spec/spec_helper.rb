@@ -300,6 +300,29 @@ RSpec.configure do |config|
           "#{e.backtrace&.first(8)&.join("\n  ")}"
   end
 
+  # The suite's shared clock must survive every example: a spec that mutates
+  # the one Time object the before hook pins MessageTime.now to (Time#localtime
+  # is in-place) makes every later golden compare a different time instead of
+  # its own, so it fails loudly here — for the spec that leaked, not the next
+  # golden that noticed — and a leaked TZ of the same kind fails the same way.
+  # Only when the example itself did not fail already: a red example fails
+  # with its own error, not this guard's (the leak is still caught in the
+  # examples after it).
+  config.around do |example|
+    saved_tz = ENV["TZ"]
+    saved_clock = SpecStamps::MESSAGE_TIME.iso8601(3)
+    example.run
+  ensure
+    if example.exception.nil?
+      if ENV["TZ"] != saved_tz
+        raise "ENV[\"TZ\"] changed during the example (#{saved_tz.inspect} -> #{ENV["TZ"].inspect}) (a leaked time zone poisons the goldens)"
+      end
+      if SpecStamps::MESSAGE_TIME.iso8601(3) != saved_clock
+        raise "SpecStamps::MESSAGE_TIME was mutated during the example (Time#localtime mutates its receiver; use Time#getlocal)"
+      end
+    end
+  end
+
   # A hung example fails instead of hanging the run. The slowest examples take
   # ~15 s alone and ~31 s under a loaded parallel run (the peer pair specs),
   # so 120 s only fires on a real hang: an unbounded wait, a Queue#pop or a
