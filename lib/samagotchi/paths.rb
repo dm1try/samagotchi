@@ -25,13 +25,20 @@ module Samagotchi
       File.join(state_home(env: env), APP_DIR)
     end
 
+    # The bundles' data folder: <state dir>/plugins. Only the path:
+    # nothing is made.
+    # @return [String]
+    def plugins_dir(env: ENV)
+      File.join(state_dir(env: env), "plugins")
+    end
+
     # A bundle's plugin data folder: <state dir>/plugins/<bundle>. The one
     # rule for ctx.data_dir (which creates it) and a bundle page's
     # runtime.data_dir (which doesn't). Only the path: nothing is made.
     # @param bundle [String] the bundle's name
     # @return [String]
     def plugin_data_dir(bundle, env: ENV)
-      File.join(state_dir(env: env), "plugins", bundle.to_s)
+      File.join(plugins_dir(env: env), bundle.to_s)
     end
 
     # @return [String] $XDG_CONFIG_HOME (absolute), else ~/.config

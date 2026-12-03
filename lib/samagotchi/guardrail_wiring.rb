@@ -284,7 +284,7 @@ module Samagotchi
           runs_dir: File.join(File.dirname(@approvals.path, 2), "system_one"),
           home_path: ChiHome.path,
           shim_path: ChiShim.path,
-          plugins_dir: File.join(Paths.state_dir, "plugins"),
+          plugins_dir: Paths.plugins_dir,
           schedules_path: Guardrails::ChiDirs.schedules_file
         )
       end

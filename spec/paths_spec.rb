@@ -35,6 +35,16 @@ RSpec.describe Samagotchi::Paths do
     end
   end
 
+  describe ".plugins_dir" do
+    it "is the plugins folder in the state dir, and makes nothing" do
+      Dir.mktmpdir do |dir|
+        expect(described_class.plugins_dir(env: { "XDG_STATE_HOME" => dir }))
+          .to eq(File.join(dir, "samagotchi", "plugins"))
+        expect(Dir.children(dir)).to eq([])
+      end
+    end
+  end
+
   describe ".plugin_data_dir" do
     it "is the bundle's folder under the state dir's plugins, and makes nothing" do
       Dir.mktmpdir do |dir|
