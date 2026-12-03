@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.200.0] - 2026-12-03
+
 ### Added
 
 - A `/model` switch leaves a line where it happened: `model: gemma-4 → qwen-3.5 · Dec 3, 09:31`, a quiet divider in
@@ -32,6 +34,8 @@ and commands may change between minor versions. How releases are made:
   not the `-c` flag it can't tell apart.
 - A `chi-ui` block that nests too deep is refused with "the block nests too deep", whichever libyaml reports the
   limit: on the one that carries its own nesting-depth cap it was "not YAML: exceeded maximum nesting depth".
+
+Update with `chi update` (knowledge 0.3.1).
 
 ## [0.199.0] - 2026-12-02
 
@@ -7318,7 +7322,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.199.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.200.0...HEAD
+[0.200.0]: https://github.com/dm1try/samagotchi/compare/v0.199.0...v0.200.0
 [0.199.0]: https://github.com/dm1try/samagotchi/compare/v0.198.0...v0.199.0
 [0.198.0]: https://github.com/dm1try/samagotchi/compare/v0.197.0...v0.198.0
 [0.197.0]: https://github.com/dm1try/samagotchi/compare/v0.196.0...v0.197.0

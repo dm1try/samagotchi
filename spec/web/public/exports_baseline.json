@@ -191,6 +191,9 @@
     "setBubbleState",
     "turnPromptBubbles"
   ],
+  "cache_cost_text.js": [
+    "CACHE_COST"
+  ],
   "card.js": [
     "NOTICE_CHARS",
     "cardBodyTemplate",
@@ -349,6 +352,10 @@
     "gripFolds",
     "gripGesture",
     "promptHeight"
+  ],
+  "confirm_block.js": [
+    "confirmBlockOf",
+    "drawConfirmBlock"
   ],
   "context_chips.js": [
     "ageText",
@@ -682,6 +689,10 @@
   "method_api.js": [
     "methodApi"
   ],
+  "model_mark.js": [
+    "MODEL_MARK_CLASS",
+    "isModelMark"
+  ],
   "model_pick.js": [
     "MODEL_KEY",
     "RECENT_KEY",
@@ -698,6 +709,18 @@
   ],
   "model_picker.js": [
     "createModelPicker"
+  ],
+  "model_switch.js": [
+    "MODEL_SWITCH_SELECTOR",
+    "RUNNING_TITLE",
+    "dropAnsweredBlock",
+    "freshLinkPick",
+    "modelSwitchable",
+    "pickReply",
+    "registerPick",
+    "switchWords",
+    "wireModelSwitch",
+    "workerMarks"
   ],
   "more_sheet.js": [
     "ACTION_KEYS",
