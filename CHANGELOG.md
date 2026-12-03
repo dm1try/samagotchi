@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- chi web: the Stop sheet's "Stop session only" stops the session. It asked the worker again and reopened the
+  sheet, so a session holding a reminder, a background task or a delegate could only be stopped with "Stop all".
+
 ## [0.200.0] - 2026-12-03
 
 ### Added

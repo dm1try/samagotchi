@@ -371,6 +371,18 @@ test("a worker that can't answer what it holds is today's one-tap stop", async (
   assert.deepEqual(h.toasts, []);
 });
 
+// The sheet's "Stop session only" (app.js wires it as { asked: true }): the
+// sheet already asked, so no second holds read, no sheet, no confirm: one stop.
+test("the sheet's Stop session only: one stop, no second holds read, no sheet, no confirm", async () => {
+  const held = [{ kind: "reminders", items: [{ id: "r1", label: "standup", detail: "every 1d" }] }];
+  const h = harness({ holds: held, confirms: false });
+  await h.actions.stopSelected("s1aaaaaaaa", { asked: true });
+
+  assert.deepEqual(h.calls, [["stopSession", "s1aaaaaaaa"]]);
+  assert.deepEqual(h.opened, []);
+  assert.deepEqual(h.asked, []);
+});
+
 test("the sheet's Stop all: the worker's stop-all step, then the stop; a failed step is a sticky toast and stops anyway", async () => {
   const h = harness();
   await h.actions.stopSelected("s1aaaaaaaa", { stopHolds: true });
