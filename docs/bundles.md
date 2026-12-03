@@ -1771,7 +1771,8 @@ indexed locally, in one SQLite FTS5 file per catalog, through the system `sqlite
 - **Attached context** (`kind: chi, location: context`, opt-in): the latest texts of this project's attached context
   (`chi context`) and its sessions' own sources, as last fetched (the bundle never runs a source's command).
 - In a named catalog, a sessions or context source refreshes only from a session of the project it was added in;
-  elsewhere it answers from its index.- **Catalogs:** a session in a project (a git repository, its worktrees sharing it, or a `chi project init` folder)
+  elsewhere it answers from its index.
+- **Catalogs:** a session in a project (a git repository, its worktrees sharing it, or a `chi project init` folder)
   reads the project's; one in no project the `system` one; `catalog: NAME` (`daily-review`) any of the four tools
   reads a **named** catalog instead, shared across projects, made at its first `knowledge_add`, with no default
   sources. One catalog per call.
