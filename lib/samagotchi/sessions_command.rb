@@ -290,6 +290,9 @@ module Samagotchi
       ok = ids.uniq.map do |given|
         begin
           id = @access.resolve_id(given)
+          # Before the stop: after it, a remote's chi web would ask a worker
+          # that is leaving. Said only once the stop went through.
+          waiting = @access.waiting_schedules(id)
           released = @access.stop(id, wait: Samagotchi::SessionManager::STOP_WAIT)
         rescue Samagotchi::SessionManager::OwnedByTUI, Samagotchi::SessionTransition::Busy => e
           @stdout.flush
@@ -308,9 +311,20 @@ module Samagotchi
           @stdout.flush
           @stderr.puts "Stopped session #{id}, but its worker is still shutting down; try #{resume} in a moment."
         end
+        (released ? @stdout : @stderr).puts(waiting.map { |schedule| waiting_line(schedule, id) }) if waiting.any?
         true
       end
       ok.all? ? 0 : 1
+    end
+
+    # A schedule the stop of +id+ leaves waiting (Schedules.waiting_on):
+    # every tick skips a stopped session, and enough skips turn it off.
+    def waiting_line(schedule, id)
+      short = schedule[:id].to_s[0, 8]
+      title = schedule[:title].to_s.strip
+      name = title.empty? ? short : "\"#{title}\" (#{short})"
+      "Schedule #{name} is skipped while it is stopped, and turns itself off after enough skips. " \
+        "Start it yourself: #{@access.invocation.start_stopped(id)}."
     end
 
     # Each session in turn: its worker hands over to a new one on the newest

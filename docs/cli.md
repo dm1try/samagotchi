@@ -775,7 +775,17 @@ note or image) is deleted as its worker exits, and `/exit` says so; set
 [Sessions](sessions.md).
 
 `chi sessions stop ID...` stops each session's worker and waits for it to exit, so
-a `chi --resume ID` after it starts a fresh one. A session being continued,
+a `chi --resume ID` after it starts a fresh one. A session a schedule runs on gets
+one more line per schedule under its stop line, on the same stream, since every
+tick skips a stopped session ([The busy check](scheduling.md#the-busy-check)):
+
+    Stopped session 3f9a1c2e-…. chi --resume 3f9a1c2e-… starts a fresh worker.
+    Schedule "reflect samagotchi" (ab12cd34) is skipped while it is stopped, and turns itself off after enough skips. Start it yourself: `chi --resume 3f9a1c2e-…`, or a message from a terminal or the web.
+
+A warning, not a question: the stop goes through either way, and a refused stop
+says nothing of schedules. With `--remote` the line comes from chi web's
+`GET /api/sessions/:id/holds` (read before the stop); a chi web from before it
+prints none. A session being continued,
 deleted or archived refuses the stop at once, saying so ("session ab12cd34 is
 being deleted", "session ab12cd34 is being continued as 7b2d41aa-…: stop that
 one"); a short hold (a send) is waited for up to 10 s, then refused ("…; try

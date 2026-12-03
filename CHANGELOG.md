@@ -10,9 +10,9 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- Stopping a session a schedule runs on says the schedule will be skipped: chi web's Stop confirm (or its sheet) names
-  the schedule and says that it turns itself off after enough skips, and that your message starts the session again.
-  A warning, never a refusal.
+- Stopping a session a schedule runs on says the schedule will be skipped (web and `chi sessions stop`): chi web's Stop
+  confirm (or its sheet) and `chi sessions stop` (`--remote` too) name the schedule, say that it turns itself off after
+  enough skips, and how to start the session again. A warning, never a refusal.
 
 ### Fixed
 

@@ -8,6 +8,7 @@ require "spec_helper"
 require "samagotchi/session"
 require "samagotchi/sessions_command"
 require "samagotchi/session_access/local"
+require "samagotchi/schedules"
 require_relative "support/remote_backend"
 
 # The run that reads stdout and stderr interleaved (2>&1) is a real bin/chi;
@@ -99,6 +100,69 @@ RSpec.describe "chi sessions stop" do
         expect(stop(session.id)).to eq(0)
         expect(err.string).to eq("Stopped session #{session.id}, but its worker is still shutting down; " \
                                  "try #{via.resume(session.id)} in a moment.\n")
+      end
+
+      # A schedule whose target the session is (Schedules.waiting_on) is
+      # skipped while it is stopped: one line per schedule, after that id's
+      # own stop line, on its stream; nothing on a refusal.
+      def schedule(target, title: nil, every: "1d")
+        Samagotchi::Schedules.new(state_dir: state_dir)
+                             .add(target: target, prompt: "Reflect", title: title, recurrence: Samagotchi::Schedules.recurrence(every: every))
+      end
+
+      def waiting_line(entry, id)
+        name = entry.title ? "\"#{entry.title}\" (#{entry.id[0, 8]})" : entry.id[0, 8]
+        "Schedule #{name} is skipped while it is stopped, and turns itself off after enough skips. " \
+          "Start it yourself: #{via.start_stopped(id)}.\n"
+      end
+
+      it "names each schedule the stop leaves waiting under its stop line, on that line's stream" do
+        reflect = schedule(session.id, title: "reflect samagotchi")
+        untitled = schedule(session.id, every: "2d")
+        allow(Samagotchi::SessionManager).to receive(:stop_session).and_return(true)
+
+        expect(stop(session.id)).to eq(0)
+        expect(out.string).to eq("Stopped session #{session.id}. #{via.resume(session.id)} starts a fresh worker.\n" \
+                                 "#{waiting_line(reflect, session.id)}#{waiting_line(untitled, session.id)}")
+
+        out.truncate(0)
+        out.rewind
+        allow(Samagotchi::SessionManager).to receive(:stop_session).and_return(false)
+        expect(stop(session.id)).to eq(0)
+        expect(out.string).to eq("")
+        expect(err.string).to eq("Stopped session #{session.id}, but its worker is still shutting down; " \
+                                 "try #{via.resume(session.id)} in a moment.\n" \
+                                 "#{waiting_line(reflect, session.id)}#{waiting_line(untitled, session.id)}")
+      end
+
+      it "keeps each id's lines with it, and says nothing of a schedule after a refused stop" do
+        other = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
+                                   .tap { |s| s.save(state_dir: state_dir) }
+        first = schedule(session.id, title: "first")
+        second = schedule(other.id, title: "second")
+        allow(Samagotchi::SessionManager).to receive(:stop_session).and_return(true)
+
+        expect(stop(session.id, other.id)).to eq(0)
+        expect(out.string.lines).to eq(["Stopped session #{session.id}. #{via.resume(session.id)} starts a fresh worker.\n",
+                                        waiting_line(first, session.id),
+                                        "Stopped session #{other.id}. #{via.resume(other.id)} starts a fresh worker.\n",
+                                        waiting_line(second, other.id)])
+
+        out.truncate(0)
+        out.rewind
+        allow(Samagotchi::SessionManager).to receive(:stop_session)
+          .and_raise(Samagotchi::SessionTransition::Busy.new(session.id, kind: :delete, successor_id: nil, taker: :stop))
+        expect(stop(session.id)).to eq(1)
+        expect(out.string).to eq("")
+        expect(err.string).to eq("session #{session.id[0, 8]} is being deleted\n")
+      end
+
+      it "says nothing more for a disabled schedule" do
+        Samagotchi::Schedules.new(state_dir: state_dir).disable(schedule(session.id, title: "off").id)
+        allow(Samagotchi::SessionManager).to receive(:stop_session).and_return(true)
+
+        expect(stop(session.id)).to eq(0)
+        expect(out.string).to eq("Stopped session #{session.id}. #{via.resume(session.id)} starts a fresh worker.\n")
       end
 
       it "refuses in the holder's words while another change holds the session's transition lock" do
