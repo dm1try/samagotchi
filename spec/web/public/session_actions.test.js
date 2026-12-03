@@ -15,7 +15,7 @@ function failure(status, code = null, message = "boom", body = null) {
 // +holds+: what the worker answers GET …/holds with; +sheet+ stands in for
 // stop_sheet.js' sheet (the default opens when there is something, as it does).
 function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {}, confirms = true, eventsLive = true,
-                  holds = [], sheet = null, deleteSheet = null, doc = null } = {}) {
+                  holds = [], schedules = undefined, sheet = null, deleteSheet = null, doc = null } = {}) {
   // world.state reads the page's session store (Stop writes its status there).
   const store = createSessionStore({ initial: { status: "running" } });
   const world = { selected: open, sessions: list, get state() { return store.current; } };
@@ -46,7 +46,7 @@ function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {},
       continueSession: wrap("continueSession", async () => ({ id: "s2bbbbbbbb", continues: "s1aaaaaaaa" })),
       archiveSession: wrap("archiveSession", async (id) => ({ archived: [id], stopped: [] })),
       unarchiveSession: wrap("unarchiveSession", async (id) => ({ unarchived: [id] })),
-      sessionHolds: wrap("sessionHolds", async () => ({ holds })),
+      sessionHolds: wrap("sessionHolds", async () => (schedules === undefined ? { holds } : { holds, schedules })),
       stopSessionHolds: wrap("stopSessionHolds", async () => ({ status: "stopped", stopped: {} })),
       deletePlan: wrap("deletePlan", async () => ({ chained: false, link: {} })),
       deleteChain: wrap("deleteChain", async () => ({})),
@@ -66,7 +66,10 @@ function harness({ list = [{ id: "s1aaaaaaaa" }], open = "s1aaaaaaaa", api = {},
     workerGone: (id) => log.push(`workerGone ${id} stopping=${actions.stoppingId()}`),
     alert: (text) => alerts.push(text),
     confirm: (text) => { asked.push(text); return Array.isArray(confirms) ? confirms.shift() : confirms; },
-    stopSheet: sheet ?? { open: (id, held) => { opened.push([id, held]); return Array.isArray(held) && held.length > 0; } },
+    stopSheet: sheet ?? { open: (id, held, waiting) => {
+      opened.push(waiting === undefined || (Array.isArray(waiting) && !waiting.length) ? [id, held] : [id, held, waiting]);
+      return Array.isArray(held) && held.length > 0;
+    } },
     deleteSheet,
     doc,
   });
@@ -369,6 +372,49 @@ test("a worker that can't answer what it holds is today's one-tap stop", async (
 
   assert.deepEqual(h.calls, [["sessionHolds", "s1aaaaaaaa"], ["stopSession", "s1aaaaaaaa"]]);
   assert.deepEqual(h.toasts, []);
+});
+
+// The schedules the stop leaves waiting (GET …/holds' +schedules+): said in
+// the plain confirm, handed to the sheet beside the holds. An answer without
+// the key (a chi web from before it) or a failed read says nothing more.
+test("Stop with a schedule on the session: the confirm says it, and the stop goes on", async () => {
+  const h = harness({ schedules: [{ id: "ab12cd34ef567890", title: "reflect samagotchi" }] });
+  await h.actions.stopSelected();
+
+  assert.equal(h.asked.length, 1);
+  assert.equal(h.asked[0], 'Stop session s1aaaaaaaa?\n\nSchedule "reflect samagotchi" runs on this session. '
+    + "It is skipped while the session is stopped, and turns itself off after enough skips. Your message starts it again.");
+  assert.deepEqual(h.calls, [["sessionHolds", "s1aaaaaaaa"], ["stopSession", "s1aaaaaaaa"]]);
+});
+
+test("Stop's confirm is as it was with no schedules, an answer without the key, or a failed read", async () => {
+  for (const options of [{ schedules: [] }, {}, { api: { sessionHolds: async () => { throw failure(503, "not_live", "x"); } } }]) {
+    const h = harness(options);
+    await h.actions.stopSelected();
+    assert.deepEqual(h.asked, ["Stop session s1aaaaaaaa?"], JSON.stringify(options));
+  }
+});
+
+test("with something to stop, the sheet gets the schedules beside the holds", async () => {
+  const held = [{ kind: "reminders", items: [{ id: "r1", label: "standup" }] }];
+  const waiting = [{ id: "ab12cd34ef567890", title: "reflect" }];
+  const h = harness({ holds: held, schedules: waiting });
+  await h.actions.stopSelected();
+
+  assert.deepEqual(h.opened, [["s1aaaaaaaa", held, waiting]]);
+  assert.deepEqual(h.asked, []);
+});
+
+// The sheet's "Stop session only" (app.js wires it as { asked: true }): the
+// sheet already asked, so no second holds read, no sheet, no confirm: one stop.
+test("the sheet's Stop session only: one stop, no second holds read, no sheet, no confirm", async () => {
+  const held = [{ kind: "reminders", items: [{ id: "r1", label: "standup", detail: "every 1d" }] }];
+  const h = harness({ holds: held, confirms: false });
+  await h.actions.stopSelected("s1aaaaaaaa", { asked: true });
+
+  assert.deepEqual(h.calls, [["stopSession", "s1aaaaaaaa"]]);
+  assert.deepEqual(h.opened, []);
+  assert.deepEqual(h.asked, []);
 });
 
 test("the sheet's Stop all: the worker's stop-all step, then the stop; a failed step is a sticky toast and stops anyway", async () => {

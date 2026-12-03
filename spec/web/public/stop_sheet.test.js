@@ -4,7 +4,7 @@
 import { markupOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createStopSheet, MAX_NAMED, stopSheetModel, stopSheetTemplate } from
+import { createStopSheet, MAX_NAMED, scheduleWords, stopSheetModel, stopSheetTemplate } from
   "../../../lib/samagotchi/web/public/stop_sheet.js";
 
 const task = (id, command, age) => ({ id, label: command, detail: age });
@@ -128,4 +128,62 @@ test("the sheet opens at the Stop button for something to stop, and not for noth
   assert.deepEqual(calls, [["all", "s1"], ["session", "s2"]]);
   assert.equal(sheet.isOpen(), false);
   button.remove();
+});
+
+// The schedules a stop leaves waiting (GET …/holds' +schedules+, beside the
+// holds): one sentence, the same in the sheet and in the plain confirm.
+const sched = (id, title = null) => ({ id, title });
+
+test("scheduleWords: one schedule, by its title, and how it comes back", () => {
+  assert.equal(scheduleWords([sched("ab12cd34ef567890", "reflect samagotchi")]),
+               'Schedule "reflect samagotchi" runs on this session. It is skipped while the session is stopped, '
+               + "and turns itself off after enough skips. Your message starts it again.");
+});
+
+test("scheduleWords: several are named together; more than three are +N more; an untitled one is its short id", () => {
+  assert.equal(scheduleWords([sched("a1", "reflect a"), sched("b2", "morning check")]),
+               'Schedules "reflect a", "morning check" run on this session. They are skipped while the session is stopped, '
+               + "and turn themselves off after enough skips. Your message starts it again.");
+  const five = ["a", "b", "c", "d", "e"].map((t, i) => sched(`id${i}`, t));
+  assert.match(scheduleWords(five), /^Schedules "a", "b", "c" \+2 more run on this session\./);
+  assert.match(scheduleWords([sched("ab12cd34ef567890")]), /^Schedule ab12cd34 runs on this session\./);
+  assert.match(scheduleWords([sched("ab12cd34ef567890", "  ")]), /^Schedule ab12cd34 runs/);
+});
+
+test("scheduleWords: none, or no list at all, is no sentence", () => {
+  for (const none of [[], null, undefined, "x", [null]]) assert.equal(scheduleWords(none), "", String(none));
+});
+
+test("the schedules never make a sheet by themselves, and never count as things to stop", () => {
+  assert.equal(stopSheetModel([], [sched("a1", "reflect")]), null);
+
+  const model = stopSheetModel(holds(), [sched("a1", "reflect")]);
+  assert.equal(model.total, 2);
+  assert.match(model.schedules, /^Schedule "reflect" runs on this session/);
+  assert.equal(stopSheetModel(holds()).schedules, "");
+});
+
+test("the sheet says the schedules as one line between the list and the buttons, not an item", () => {
+  const div = document.createElement("div");
+  div.innerHTML = markupOf(stopSheetTemplate(stopSheetModel(holds(), [sched("a1", "reflect")])));
+  const line = div.querySelector(".ss-schedules");
+
+  assert.ok(line);
+  assert.match(line.textContent, /Schedule "reflect" runs on this session/);
+  assert.equal(div.querySelectorAll(".ss-line").length, 2);
+  assert.ok(line.closest(".ss-lines") === null);
+  const order = [...div.children].map((el) => el.className.split(" ")[0]);
+  assert.ok(order.indexOf("ss-lines") < order.indexOf("ss-schedules") && order.indexOf("ss-schedules") < order.indexOf("ss-acts"), order.join(","));
+  assert.match(div.textContent.replace(/\s+/g, " "), /2 things/);
+
+  const plain = document.createElement("div");
+  plain.innerHTML = markupOf(stopSheetTemplate(stopSheetModel(holds())));
+  assert.ok(plain.querySelector(".ss-schedules") === null);
+});
+
+test("the sheet opened with schedules shows their line", () => {
+  const sheet = createStopSheet({ doc: document, win: { innerWidth: 1024, innerHeight: 768 } });
+  assert.equal(sheet.open("s1", holds(), [sched("a1", "reflect")]), true);
+  assert.match(sheet.pop.querySelector(".ss-schedules").textContent, /Schedule "reflect"/);
+  sheet.close();
 });

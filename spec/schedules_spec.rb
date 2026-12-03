@@ -3076,4 +3076,102 @@ RSpec.describe Samagotchi::Schedules do
       expect(Samagotchi::SessionManager).to have_received(:deliver_turn).once
     end
   end
+
+  # What a stop leaves waiting (#waiting_on, Schedules.waiting_on): the enabled
+  # schedules whose resolved target (#target_of) is the stopped session.
+  describe "the schedules a stop leaves waiting (#waiting_on)" do
+    it "names the schedules on a chain's end, a hand-continued link included, not the archived link before it" do
+      Dir.mktmpdir("schedules-waiting-chain") do |root|
+        dir = File.join(root, "sessions")
+        first = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: first, prompt: "Reflect", recurrence: every("1d"), title: "reflect")
+        expect(schedules.waiting_on(first).map(&:id)).to eq([entry.id])
+
+        Samagotchi::ArchiveStore.archive(first, state_dir: dir)
+        continued = session(dir, continues: first).id
+
+        expect(schedules.waiting_on(continued).map(&:id)).to eq([entry.id])
+        expect(schedules.waiting_on(first)).to eq([])
+      end
+    end
+
+    it "names a same-mode schedule's session, never a disabled one, and several in due order" do
+      Dir.mktmpdir("schedules-waiting-same") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        later = schedules.add(target: id, prompt: "Later", recurrence: every("2h"), mode: described_class::SAME)
+        sooner = schedules.add(target: id, prompt: "Sooner", recurrence: every("1h"))
+        off = schedules.add(target: id, prompt: "Off", recurrence: every("30m"))
+        schedules.disable(off.id)
+
+        expect(schedules.waiting_on(id).map(&:id)).to eq([sooner.id, later.id])
+        expect(schedules.waiting_on(session(dir).id)).to eq([])
+      end
+    end
+
+    it "lists no session when no schedule is enabled" do
+      Dir.mktmpdir("schedules-waiting-none") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        schedules.disable(schedules.add(target: id, prompt: "Off", recurrence: every("1h")).id)
+
+        expect(Samagotchi::SessionChain::Links).not_to receive(:new)
+        expect(schedules.waiting_on(id)).to eq([])
+      end
+    end
+
+    describe ".waiting_on (the stop's caller: never raises)" do
+      it "answers each schedule's id and title" do
+        Dir.mktmpdir("schedules-waiting-class") do |root|
+          dir = File.join(root, "sessions")
+          id = session(dir).id
+          entry = store(dir).add(target: id, prompt: "Reflect", recurrence: every("1d"), title: "reflect samagotchi")
+          untitled = store(dir).add(target: id, prompt: "Check", recurrence: every("2d"))
+
+          expect(described_class.waiting_on(id, state_dir: dir))
+            .to eq([{ id: entry.id, title: "reflect samagotchi" }, { id: untitled.id, title: nil }])
+        end
+      end
+
+      it "is empty with no schedules.json, and quietly so" do
+        Dir.mktmpdir("schedules-waiting-missing") do |root|
+          dir = File.join(root, "sessions")
+          id = session(dir).id
+          expect(Samagotchi::Log).not_to receive(:warn)
+
+          expect(described_class.waiting_on(id, state_dir: dir)).to eq([])
+        end
+      end
+
+      # The lenient read, quiet: a Stop tap must not log the store's
+      # complaint each time (the tick and chi schedule say it).
+      it "is empty with a schedules.json that isn't JSON, no raise and no log line" do
+        Dir.mktmpdir("schedules-waiting-corrupt") do |root|
+          dir = File.join(root, "sessions")
+          id = session(dir).id
+          FileUtils.mkdir_p(root)
+          File.write(store(dir).path, "{ not json")
+          expect(Samagotchi::Log).not_to receive(:warn)
+
+          expect(described_class.waiting_on(id, state_dir: dir)).to eq([])
+        end
+      end
+
+      it "is empty when the chain walk fails, one warn line and no raise" do
+        Dir.mktmpdir("schedules-waiting-walk") do |root|
+          dir = File.join(root, "sessions")
+          id = session(dir).id
+          store(dir).add(target: id, prompt: "Reflect", recurrence: every("1d"))
+          allow(Samagotchi::SessionChain::Links).to receive(:new).and_raise(Errno::EACCES, "sessions")
+          allow(Samagotchi::Log).to receive(:warn)
+
+          expect(described_class.waiting_on(id, state_dir: dir)).to eq([])
+          expect(Samagotchi::Log).to have_received(:warn).with(:worker, "schedules_waiting_unreadable", hash_including(sid: id)).once
+        end
+      end
+    end
+  end
 end

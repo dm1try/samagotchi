@@ -315,6 +315,15 @@ module Samagotchi
       # @return [Boolean] whether the worker released the session
       def stop(id, wait:) = SessionManager.stop_session(id, wait: wait, **dir)
 
+      # The schedules a stop of +id+ leaves waiting (Schedules.waiting_on):
+      # [{id:, title:}], never raising. Required here: schedules.rb loads
+      # SessionManager, which chi context never needs.
+      # @return [Array<Hash>]
+      def waiting_schedules(id)
+        require_relative "../schedules"
+        Schedules.waiting_on(id, **dir)
+      end
+
       # @return [SessionManager::Restarted]
       # @param start_stopped [Boolean] a person's restart: start a stopped session again
       def restart(id, start_stopped: false) = SessionManager.restart_session(id, start_stopped: start_stopped, **dir)

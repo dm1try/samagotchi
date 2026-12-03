@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../log"
 require_relative "../session_protection"
 require_relative "../state_format"
 
@@ -13,7 +14,37 @@ module Samagotchi
     # SessionProtection::Unreadable (the tick and the other readers keep
     # their own rules; chi schedule cancel ID drops such an entry,
     # #cancel_unreadable). A missing file holds nothing.
+    #
+    # Its lenient sibling, #waiting_on: the schedules a stop of a session
+    # leaves waiting (the same target predicate, #targeting, over the
+    # lenient read), which a stop only says and never refuses on.
     module ProtectionPart
+      def self.included(base) = base.extend(ClassMethods)
+
+      module ClassMethods
+        # The stop's caller (chi web's holds route, chi sessions stop): the
+        # schedules #waiting_on names, as [{id:, title:}]. It never raises: a
+        # store or a chain walk that fails is no schedules and one log line,
+        # and the stop goes on.
+        # @param state_dir [String, nil] the sessions' directory
+        # @return [Array<Hash>]
+        def waiting_on(session_id, state_dir: nil)
+          new(state_dir: state_dir).waiting_on(session_id).map { |entry| { id: entry.id, title: entry.title } }
+        rescue StandardError => e
+          Log.warn(:worker, "schedules_waiting_unreadable", sid: session_id, error: e.class.name, msg: e.message)
+          []
+        end
+      end
+
+      # The enabled schedules a stop of +session_id+ leaves waiting: the ones
+      # whose resolved target (#target_of: a chain's end, a hand-continued
+      # link too, or a same-mode session) it is, the earliest due first. Every
+      # tick skips them while it is stopped. A lenient, quiet read (a Stop
+      # tap logs nothing about the store); no enabled schedule lists no
+      # session.
+      # @return [Array<Entry>]
+      def waiting_on(session_id) = targeting(session_id, entries(quiet: true))
+
       # @return [Array<String>] the ids retention keeps
       def protected_ids
         links = links_now
@@ -54,9 +85,15 @@ module Samagotchi
 
       private
 
-      def protecting(session_id, list)
+      def protecting(session_id, list) = targeting(session_id, list).first
+
+      # The entries of +list+ whose resolved target is +session_id+, over one
+      # session listing (none when +list+ is empty).
+      def targeting(session_id, list)
+        return [] if list.empty?
+
         links = links_now
-        list.find { |entry| target_of(entry, links).first == session_id }
+        list.select { |entry| target_of(entry, links).first == session_id }
       end
 
       # The enabled entries, the earliest due first (as #entries), from a

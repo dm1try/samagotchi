@@ -508,6 +508,7 @@ chi schedule add --session <ID> --every 1d --title "reflect <project>" --keep-li
 - **Leave the session after replying.** A chain link doesn't fire while its newest link is open in a chi web tab or
   a terminal ([The busy check](scheduling.md#the-busy-check)): each tick then counts a skip, and at `max-skips` the
   schedule turns itself off. `--max-skips 288` is a day of 5-minute ticks; switch to another session after you reply.
+  Don't stop it either: a stopped link is skipped the same way (the stop says so).
 - **The cost cap.** `--set cost-cap.cap=0.5` on the anchor carries to every link, so each night's link (its turn
   plus your replies) has its own $0.50 (a night cost $0.13-0.19 on Sonnet 5.5 in the first trials). At the cap, a
   scheduled turn asks Continue / Stop, and with no one there the question waits inside the running turn: spend stops

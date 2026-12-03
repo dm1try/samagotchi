@@ -19,7 +19,7 @@ through it. Both backends have the same methods and raise the same errors with t
 |---|---|---|
 | `SessionAccess` | `lib/samagotchi/session_access.rb` | The module: value objects and error classes (below) |
 | `Local` | `session_access/local.rb` | This machine: the `Session`, `SessionManager`, `ReplyWait`, `NoteDelivery`, `ContextSources` and `BridgeClient` calls the commands used to make, moved here |
-| `Remote` | `session_access/remote.rb` | Another machine: each method is one request (or a loop of them) to chi web's route of the same name |
+| `Remote` | `session_access/remote.rb` | Another machine: each method is one request (or a loop of them) to chi web's route of the same name. Its parts: `RemotePeers` (`remote_peers.rb`), `RemoteStop` (`remote_stop.rb`: `stop`, and `waiting_schedules`, chi sessions stop's `GET …/holds` read before the stop, none on any failure) |
 | `HTTPTransport` | `session_access/http_transport.rb` | `Net::HTTP`, one connection per call, `Authorization: Bearer <token>`; returns `HTTPTransport::Reply` (`status`, `body`, `json`, `#error`) |
 | `Dispatch` | `session_access/dispatch.rb` | bin/chi's front for `--remote` / `CHI_REMOTE` |
 | `Contract` | `session_access/contract.rb` | Which commands, subcommands and flags are `:supported` remotely and which are `:local_only` |

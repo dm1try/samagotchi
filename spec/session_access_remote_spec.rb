@@ -57,6 +57,37 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
     [described_class.new(RemoteBackend.entry, transport: fake, sleeper: ->(_s) {}, **clock), calls]
   end
 
+  # chi sessions stop's read before the stop (GET …/holds' schedules): a
+  # chi web from before the key, or a GET that fails, is no schedules and
+  # never fails the stop.
+  describe "#waiting_schedules" do
+    it "reads the schedules beside the holds" do
+      remote, calls = scripted([200, { session_id: "s-1", holds: [],
+                                       schedules: [{ id: "ab12cd34ef567890", title: "reflect" }, { id: "cd34", title: nil }] }])
+
+      expect(remote.waiting_schedules("s-1")).to eq([{ id: "ab12cd34ef567890", title: "reflect" }, { id: "cd34", title: nil }])
+      expect(calls.last[0..1]).to eq([:get, "/api/sessions/s-1/holds"])
+    end
+
+    it "is empty for a chi web whose answer lacks the key, or an odd one" do
+      remote, = scripted([200, { session_id: "s-1", holds: [] }])
+      expect(remote.waiting_schedules("s-1")).to eq([])
+
+      odd, = scripted([200, { session_id: "s-1", holds: [], schedules: ["x", { title: "no id" }, 3] }])
+      expect(odd.waiting_schedules("s-1")).to eq([])
+    end
+
+    it "is empty when the GET fails: a 404 from an older chi web, a 403, a dead server" do
+      [[404, { error: "not_found" }], [403, { error: "forbidden" }], [500, {}]].each do |reply|
+        remote, = scripted(reply)
+        expect(remote.waiting_schedules("s-1")).to eq([]), reply.inspect
+      end
+
+      dead = described_class.new(RemoteBackend.entry, transport: ->(*, **) { raise Errno::ECONNREFUSED }, sleeper: ->(_s) {})
+      expect(dead.waiting_schedules("s-1")).to eq([])
+    end
+  end
+
   describe "an answer chi web relays" do
     it "reads chi web's 502 bridge_secret as the worker's 403 refusal for want of its secret" do
       remote, = scripted([502, { error: "bridge_secret", detail: Samagotchi::BridgeSecret.refused("s-1") }])

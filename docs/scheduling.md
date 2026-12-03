@@ -126,7 +126,11 @@ gone.
 stopped; only its owner's message starts it again"), never a restart. A stop that
 lands between the check and a same-mode firing is the same skip: `deliver_turn`
 refuses a schedule's wake of a stopped session (a schedule is no person,
-`ClientId.wake_kind`).
+`ClientId.wake_kind`). Each skip counts, so at `max_skips` the schedule turns
+itself off: the stop says so when it happens (the web's Stop confirm or sheet,
+and `chi sessions stop`, name the schedules the stop leaves waiting,
+`Schedules.waiting_on`), a warning, never a refusal. A message of yours (or
+`chi --resume ID`) starts the session again.
 
 **No live worker** (the usual case for a weekly schedule): the files say what can
 be known — the saved status is not `running` (and not inside the starting grace),

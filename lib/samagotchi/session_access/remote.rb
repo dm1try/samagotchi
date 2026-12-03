@@ -17,6 +17,7 @@ require_relative "../model_profile"
 require_relative "../grants"
 require_relative "http_transport"
 require_relative "remote_peers"
+require_relative "remote_stop"
 require_relative "../chi_invocation"
 require_relative "../client_id"
 require_relative "../delivery"
@@ -37,6 +38,7 @@ module Samagotchi
     # here asks again until it ends or the caller's own timeout passes.
     class Remote
       include RemotePeers
+      include RemoteStop
 
       # The longest a wait route waits (Web::SessionAccessRoutes::
       # WAIT_MAX_SECONDS): each request asks for at most this.
@@ -472,18 +474,6 @@ module Samagotchi
       end
 
       # --- sessions
-
-      # chi web stops it and waits up to +wait+ seconds (capped there at
-      # SessionManager::STOP_WAIT; a chi web before the field waits its
-      # Web::App::STOP_WAIT_SECONDS).
-      # @return [Boolean] whether the worker had released it by then, as
-      #   chi web's released says (absent: true)
-      def stop(id, wait:)
-        reply = request(:post, "#{session_path(id)}/stop", body: { wait: wait })
-        raise_refusal(reply) unless reply.status == 200
-
-        reply.json["released"] != false
-      end
 
       # @return [SessionManager::Restarted] +start_stopped+ is always sent (chi web takes none as a person's: the page's)
       def restart(id, start_stopped: false)

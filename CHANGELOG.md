@@ -8,6 +8,17 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Stopping a session a schedule runs on says the schedule will be skipped (web and `chi sessions stop`): chi web's Stop
+  confirm (or its sheet) and `chi sessions stop` (`--remote` too) name the schedule, say that it turns itself off after
+  enough skips, and how to start the session again. A warning, never a refusal.
+
+### Fixed
+
+- chi web: the Stop sheet's "Stop session only" stops the session. It asked the worker again and reopened the
+  sheet, so a session holding a reminder, a background task or a delegate could only be stopped with "Stop all".
+
 ## [0.200.0] - 2026-12-03
 
 ### Added
