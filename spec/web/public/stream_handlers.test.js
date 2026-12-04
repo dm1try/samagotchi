@@ -691,6 +691,18 @@ test("chips_updated reads the context chips again, once per event", () => {
   assert.deepEqual(page.calls.filter((c) => c[0] === "contextChips.refresh"), [["contextChips.refresh"]]);
 });
 
+// The worker wrote a peer message's receipt after its note's context_added
+// (WorkerInbound#absorb_mail): the peers again, not the bundles' chips.
+test("chips_updated with peers reads the peers again, not the context chips", () => {
+  const { page, deps } = fakePage();
+  const handlers = createStreamHandlers({ ...deps, peers: { refresh: () => page.calls.push(["peers.refresh"]) } });
+  handlers.chips_updated({ type: "chips_updated", session_id: "s1", at: "2026-12-04T12:00:00Z", peers: true });
+  assert.deepEqual(page.calls.filter((c) => ["peers.refresh", "contextChips.refresh"].includes(c[0])), [["peers.refresh"]]);
+  handlers.chips_updated({ type: "chips_updated", session_id: "s1", at: "2026-12-04T12:00:01Z" });
+  assert.deepEqual(page.calls.filter((c) => ["peers.refresh", "contextChips.refresh"].includes(c[0])),
+                   [["peers.refresh"], ["contextChips.refresh"]]);
+});
+
 test("a peer's note, send and command read the peers again; an ordinary note or tool row doesn't", async () => {
   const { page, deps } = fakePage();
   const handlers = createStreamHandlers({ ...deps, peers: { refresh: () => page.calls.push(["peers.refresh"]), touch: () => page.calls.push(["peers.touch"]) } });

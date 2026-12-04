@@ -191,6 +191,32 @@ RSpec.describe "the worker's peer mail" do
         .to eq(["Claude answered again; it waits as a note for your next message (3 wake turns in a row, peer.turns)"])
     end
 
+    # The page reads GET …/peers again on a peer note's :context_added and on
+    # a :chips_updated with peers (stream_handlers.js). The note is announced
+    # before the save and the receipt (the order of writes), so a read on it
+    # alone can miss the receipt: the last of those events comes after it.
+    it "announces the peers changed after the receipts are written, with or without a held notice" do
+      seen = []
+      engine.event_log.subscribe(observer: lambda { |event|
+        reread = (event[:type] == :context_added && event[:peer]) || (event[:type] == :chips_updated && event[:peers])
+        seen << [event[:type], states] if reread
+      })
+      engine.define_singleton_method(:add_context_note) do |session, note|
+        super(session, note)
+        event_log.announce(type: :context_added, session_id: session.id, note_id: note[:note_id], peer: note[:peer])
+      end
+      peer_max[0] = 0
+      say("held, no notice")
+      say("noted", wake: false)
+      inbound.absorb_mail
+      expect(seen.first).to eq([:context_added, {}])
+      expect(seen.last).to eq([:chips_updated, { 1 => %w[held off], 2 => ["noted"] }])
+      announced = []
+      engine.event_log.subscribe(observer: ->(event) { announced << event[:type] })
+      inbound.absorb_mail
+      expect(announced).to be_empty
+    end
+
     describe "the cold hold (chi's cache is cold)" do
       let(:ended) { Time.utc(2026, 11, 29, 12, 0, 0) }
       let(:now) { [ended + 600] }

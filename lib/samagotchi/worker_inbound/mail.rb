@@ -83,6 +83,7 @@ module Samagotchi
         return nil if taken.any? && !save(:mail)
 
         @peer_receipts.absorbed(items.map { |item| receipt_item(item) }, waking: waking, hold: reason)
+        receipts_written if items.any?
         @mail_signature = signature
         mail_held(asking, reason)
         waking && MailWake.new(peer: asking.peer, turn_id: waking, plain_note: plain, agreed: agreed?(asking))
@@ -215,6 +216,13 @@ module Samagotchi
         @wakes.pause!
         Log.warn(:peer, "mail_wake_recovered", notes: marked_notes.size)
         true
+      end
+
+      # The receipts changed: an open page reads GET …/peers again (its
+      # chip's list). The notes' :context_added went out before the save
+      # and the receipts, so a read on them could miss what chi did.
+      def receipts_written
+        @event_log.announce(type: :chips_updated, session_id: @session.id, at: Time.now.utc.iso8601(3), peers: true)
       end
 
       def receipt_item(item) = PeerReceipts::Absorbed.new(peer: item.peer, serial: item.serial, asked: item.asked,
