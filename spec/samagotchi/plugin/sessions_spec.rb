@@ -7,6 +7,7 @@ require "samagotchi/plugin/context"
 require "samagotchi/session_manager"
 require "samagotchi/bridge/turn_drawings"
 require "samagotchi/session_stats" # Sessions loads it lazily; the stub below needs the constant
+require "samagotchi/schedules"
 
 # ctx.sessions (docs/plugins.md, Sessions): fork, send and read.
 RSpec.describe Samagotchi::Plugin::Sessions do
@@ -372,6 +373,49 @@ RSpec.describe Samagotchi::Plugin::Sessions do
       it "is empty" do
         expect(sessions.children).to eq([])
       end
+    end
+  end
+
+  describe "#waiting_schedules" do
+    let(:child) do
+      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir,
+                                      parent_id: parent.id, delegate: true).tap { |s| s.save(state_dir: tmpdir) }
+    end
+
+    def schedules = Samagotchi::Schedules.new(state_dir: tmpdir)
+
+    it "answers the enabled schedules whose target the child is, for this session's own children" do
+      entry = schedules.add(target: child.id, prompt: "Reflect", title: "reflect",
+                            recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      child_of_parent = schedules.add(target: child.id, prompt: "Check",
+                                      recurrence: Samagotchi::Schedules.recurrence(every: "2d"))
+      schedules.disable(child_of_parent.id)
+
+      expect(sessions.waiting_schedules(child.id))
+        .to eq([{ id: entry.id, title: "reflect" }])
+
+      # The enabled schedules are this session's own children only: a schedule
+      # whose target is a stranger is not named.
+      stranger = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir)
+      stranger.save(state_dir: tmpdir)
+      stranger_entry = schedules.add(target: stranger.id, prompt: "Outsider", recurrence: Samagotchi::Schedules.recurrence(every: "1h"))
+      expect(sessions.waiting_schedules(child.id)).to eq([{ id: entry.id, title: "reflect" }])
+      expect(sessions.waiting_schedules(stranger.id)).to eq([])
+      expect(stranger_entry.id).not_to be_nil
+    end
+
+    it "is empty and never raises for an unknown id, a corrupt file or an unreadable store" do
+      expect(sessions.waiting_schedules("nope")).to eq([])
+
+      allow(Samagotchi::Schedules).to receive(:waiting_on).and_raise(StandardError)
+      expect(sessions.waiting_schedules(child.id)).to eq([])
+      allow(Samagotchi::Schedules).to receive(:waiting_on).and_call_original
+
+      corrupt = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmpdir,
+                                                parent_id: parent.id)
+      corrupt.save(state_dir: tmpdir)
+      File.write(File.join(tmpdir, "#{corrupt.id}.json"), "{not json")
+      expect(sessions.waiting_schedules(corrupt.id)).to eq([])
     end
   end
 

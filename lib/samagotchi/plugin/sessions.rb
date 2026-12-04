@@ -197,6 +197,26 @@ module Samagotchi
         ChildrenStatus.of(parent_id, state_dir: state_dir, include_archived: all).map { |child| child.to_h.freeze }
       end
 
+      # The enabled schedules whose target is +id+ (Schedules.waiting_on: the
+      # same target predicate the tick uses, over one lenient read), for this
+      # session's own children only (the same #child_of? check as #stop).
+      # Never raises: an unreadable store, an unreadable chain walk or a
+      # session file that cannot be read is no schedules — the caller names
+      # a stop, not a schedule, and the Stop goes on.
+      # @param id [String] the child's id or a unique prefix
+      # @return [Array<Hash>] [{id:, title:}]
+      def waiting_schedules(id)
+        state_dir = self.state_dir
+        sid = resolve(id, state_dir)
+        parent_id = @host.session_id.call
+        return [] unless parent_id && child_of?(sid, parent_id, state_dir)
+
+        require_relative "../schedules"
+        Schedules.waiting_on(sid, state_dir: state_dir)
+      rescue StandardError
+        []
+      end
+
       # Stop one of this session's own children as `chi sessions stop` does
       # (by session id; no pid is read here), waiting up to STOP_WAIT s for
       # its worker to let go. Its transition lock is one try (this worker

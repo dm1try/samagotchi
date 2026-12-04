@@ -85,6 +85,7 @@ module Samagotchi
         "ctx.speaker" => "0.196.0",
         "chi.tool(participant:)" => "0.196.0",
         "ctx.chips" => "0.196.0"
+        # Unreleased: "ctx.sessions.waiting_schedules".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

@@ -135,8 +135,17 @@ class Plugin
   end
 
   def stop(id, ctx)
+    # Before the stop, as chi sessions stop reads it: a stopped session is
+    # skipped by every tick, so the schedule is named rather than left
+    # unsaid.
+    waiting = ctx.sessions.waiting_schedules(id)
     stopped = ctx.sessions.stop(id)
-    show(ctx, all: false, note: "stopped #{stopped[0, 8]}")
+    note = "stopped #{stopped[0, 8]}"
+    if waiting.any?
+      names = waiting.map { |schedule| schedule[:title].to_s.strip.empty? ? schedule[:id][0, 8] : "\"#{schedule[:title]}\"" }
+      note += " · schedule #{names.join(", ")} now waits on it"
+    end
+    show(ctx, all: false, note: note)
   rescue Samagotchi::Plugin::Sessions::Error => e
     "/children stop: #{e.message}"
   end
