@@ -147,7 +147,7 @@ module Samagotchi
       when "show" then show
       when "tick" then tick
       when "run-now" then act { |id| @schedules.run_now(id) }
-      when "enable" then act { |id| @schedules.enable(id) }
+      when "enable" then act(stopped: true) { |id| @schedules.enable(id) }
       when "disable" then act { |id| @schedules.disable(id) }
       when "cancel" then act { |id| @schedules.cancel(id) }
       end
@@ -184,6 +184,7 @@ module Samagotchi
         print_gate_warning(entry)
       end
       print_tick_warning
+      print_stopped_line(entry)
       CLI::Exit::OK
     end
 
@@ -306,7 +307,7 @@ module Samagotchi
       failed("#{e.message.lines.first.chomp}; left as is")
     end
 
-    def act
+    def act(stopped: false)
       id = @args.first
       return usage_error("#{@argv[0]} needs a schedule id") if id.to_s.strip.empty?
 
@@ -320,6 +321,7 @@ module Samagotchi
 
       @stdout.puts("#{id} #{@argv[0]}: ok")
       @stdout.puts(result.warning) if result.is_a?(Schedules::Cancelled) && result.warning
+      print_stopped_line(result) if stopped && result.is_a?(Schedules::Entry)
       CLI::Exit::OK
     rescue Schedules::Usage => e
       usage_error(e.message)
@@ -423,6 +425,17 @@ module Samagotchi
     end
 
     def plural(count, word) = "#{count} #{word}#{"s" unless count == 1}"
+
+    # The line add and enable print when the session the entry runs against
+    # is stopped: it is skipped until the session starts and turns itself off
+    # after enough skips, and how to start it again. stdout, exit code
+    # unchanged, never a refusal (Schedules#stopped_target is never a check).
+    def print_stopped_line(entry)
+      target = @schedules.stopped_target(entry)
+      return if target.nil?
+
+      @stdout.puts(ScheduleDisplay.stopped_line(target))
+    end
 
     def print_tick_warning(stream = @stdout)
       warning = @schedules.tick_warning

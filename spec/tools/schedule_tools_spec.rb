@@ -29,6 +29,23 @@ RSpec.describe Samagotchi::Tools::ScheduleTask do
     Samagotchi::Schedules.new(state_dir: state_dir)
   end
 
+  it "says the session is stopped when the target is, and says nothing when it runs" do
+    Dir.mktmpdir("schedule-task") do |root|
+      dir = File.join(root, "sessions")
+      id = session(dir).id
+      Samagotchi::Session.mark_stopped(id, state_dir: dir)
+
+      answer = described_class.call(nil, prompt: "Audit", every: "1h", peers: peers(dir, id))
+      expect(answer).to include("Session #{id[0, 8]} is stopped: this schedule is skipped until it starts, and turns itself off after enough skips.")
+      expect(answer).to include("Start it yourself: `chi --resume #{id}`, or a message from a terminal or the web.")
+
+      running = session(dir).id
+      Samagotchi::Session.clear_stopped(id, state_dir: dir)
+      answer = described_class.call(nil, prompt: "Audit", every: "1h", title: "Other", peers: peers(dir, running))
+      expect(answer).not_to include("is stopped")
+    end
+  end
+
   it "registers a schedule anchored at the session the model is in" do
     Dir.mktmpdir("schedule-task") do |root|
       dir = File.join(root, "sessions")

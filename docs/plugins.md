@@ -1004,7 +1004,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.secrets` | the bundle's tokens, kept apart from its data files (`get`, `set`, `delete`, `update`): see [Secrets](#secrets-ctxsecrets) |
 | `ctx.chips` | the bundle's own chips in chi web's session bar (`set`, `remove`, `list`): see [Chips](#chips-ctxchips) |
 | `ctx.http` | an HTTP client for calling services (`get`, `post_json`, `request`, `stream`): see [Calling services](#calling-services-ctxhttp) |
-| `ctx.sessions` | fork, send to, read, list and stop other sessions: see [Other sessions](#other-sessions-ctxsessions) |
+| `ctx.sessions` | fork, send to, read, list and stop other sessions, and name the schedules a stop leaves waiting: see [Other sessions](#other-sessions-ctxsessions) |
 | `ctx.toolkit` | the name of the session's toolkit (`full` for a session from before toolkits); nil with no session |
 | `ctx.declared_tools` | the tool names the session's next turn declares (its toolkit resolved, with its own adds and removes): ask this, not the name, whether a tool is there. Your bundle's own `chi.tool` tools are in it only on a kit that declares them (`full`, an `add:`); elsewhere they are reachable, not declared (the testing kit answers every tool, as on full, unless `bundle.set(declared_tools: […])`) |
 | `ctx.use_toolkit(name)` | put the session on toolkit `name` (yours from `chi.toolkit`, or chi's): saved, applied at the next turn's start and announced (`toolkit> toolkit: NAME from the next turn's start`, the web's tools chip follows). Only before the session's first model reply and outside a turn (the declared tools start every request, and a plugin doesn't ask first); otherwise it returns false and changes nothing: tell the user to run `/toolkit NAME`. An unknown name raises ArgumentError. Needs chi 0.66.0 |
@@ -1604,6 +1604,7 @@ ctx.sessions.send(id, "then the docs", delivery: :queue)  # after its running tu
 ctx.sessions.read(id)      # => {id:, title:, status:, parent_id:, running:, messages:}  (title: its /title, else its preview)
 ctx.sessions.children      # => [{id:, short_id:, state:, branch:, last_reply:, reported:, ...}]
 ctx.sessions.stop(id)      # one of this session's own children
+ctx.sessions.waiting_schedules(id)  # => [{id:, title:}]  this child's enabled schedules
 ctx.sessions.list(changed_since: nil)  # => [{id:, title:, updated_at:, archived:}]  this project's saved sessions
 ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
 ```
@@ -1658,6 +1659,14 @@ ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
 - `stop(id)` stops one of this session's own children, as
   `chi sessions stop` does, and waits up to 2 s for its worker to let go. It
   returns the child's id. Any other session raises.
+- `waiting_schedules(id)` answers the enabled schedules whose target is
+  +id+ (the same target predicate the tick uses: a chain's end, a same-mode
+  session, a hand-continued link too), as Hashes `{id:, title:}` — the
+  ones a stop of +id+ leaves waiting (every tick skips them while it is
+  stopped). Own children only; an id that is not a child, a corrupt file or
+  an unreadable store is no schedules, never a raise. An older chi has no
+  `waiting_schedules`: guard with `ctx.sessions.respond_to?(:waiting_schedules)` and
+  degrade (the note just names no schedule).
 - `list(changed_since: nil)` lists this project's saved sessions
   (`ctx.project.root`'s; a session in no project lists the ones in none),
   newest updated first, archived ones included, never a scratch or test_run

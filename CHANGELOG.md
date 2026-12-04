@@ -14,6 +14,12 @@ and commands may change between minor versions. How releases are made:
   confirm (or its sheet) and `chi sessions stop` (`--remote` too) name the schedule, say that it turns itself off after
   enough skips, and how to start the session again. A warning, never a refusal.
 
+### Changed
+
+- `chi schedule add` / `chi schedule enable` and the `schedule_task` tool say when the session the schedule runs against is
+  stopped — one line naming it and how to start it again, after the usual output. The coordinator's `/children` card
+  Stop says the same of a waiting schedule: it names it before stopping and appends it to the card's note.
+
 ### Fixed
 
 - chi web: the Stop sheet's "Stop session only" stops the session. It asked the worker again and reopened the

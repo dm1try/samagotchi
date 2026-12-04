@@ -16,7 +16,7 @@ module Samagotchi
     #   bundle.sessions.on(:children) { |all:| [{ id: "c1", status: "running" }] }
     #   bundle.sessions.on(:send) { |id, text, delivery:| raise Samagotchi::Plugin::Sessions::Error, "busy" }
     class Sessions
-      METHODS = %i[fork send read children stop list present_ids].freeze
+      METHODS = %i[fork send read children stop list present_ids waiting_schedules].freeze
 
       def initialize
         @calls = []
@@ -61,6 +61,10 @@ module Samagotchi
 
       def stop(id)
         answer(:stop, [id], {}) { id }
+      end
+
+      def waiting_schedules(id)
+        answer(:waiting_schedules, [id], {}) { [] }
       end
 
       def list(changed_since: nil)

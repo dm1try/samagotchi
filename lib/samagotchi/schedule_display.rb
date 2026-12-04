@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "schedules"
+require_relative "chi_invocation"
 
 module Samagotchi
   # What a schedule is called when it is listed: `chi schedule list` and the
@@ -84,6 +85,18 @@ module Samagotchi
       when "skipped" then "skips"
       else "off"
       end
+    end
+
+    # The line `chi schedule` prints (and the schedule_task tool's result
+    # text carries) when the session the entry runs against is stopped: the
+    # schedule is skipped until it starts and turns itself off after enough
+    # skips, and how to start it again (ChiInvocation#start_stopped). A
+    # courtesy, never a refusal.
+    # @param target [String] the id of the stopped session
+    # @param via [ChiInvocation] this machine's, chi schedule is local-only
+    # @return [String]
+    def self.stopped_line(target, via: ChiInvocation::HERE)
+      "Session #{target[0, 8]} is stopped: this schedule is skipped until it starts, and turns itself off after enough skips. Start it yourself: #{via.start_stopped(target)}."
     end
 
     # A skip budget as a time window: 3 of 12 at a 5 minute tick is about 1
