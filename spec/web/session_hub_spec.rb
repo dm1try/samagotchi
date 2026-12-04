@@ -1194,7 +1194,10 @@ RSpec.describe Samagotchi::Web::SessionHub do
       hub.scan(tick: false)
       expect(count).to eq(2)
 
-      save_session # (b) the sessions folder
+      save_session # (b) the sessions folder: at most once every 5 s
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+      clock[0] += 5
       hub.scan(tick: false)
       hub.scan(tick: false)
       expect(count).to eq(3)
@@ -1209,6 +1212,48 @@ RSpec.describe Samagotchi::Web::SessionHub do
       hub.scan
       hub.scan(tick: false)
       expect(count).to eq(5)
+    end
+
+    it "reads the schedules again for a changing sessions folder at most once every 5 s, the last change not lost" do
+      session = save_session
+      schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      count = 0
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        count += 1
+        original.call(**kw)
+      end)
+      hub.scan(tick: false)
+      expect(count).to eq(1)
+
+      4.times do
+        clock[0] += 1
+        save_session # a worker saving every second, as during a turn
+        hub.scan(tick: false)
+      end
+      expect(count).to eq(1)
+      clock[0] += 1
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+      clock[0] += 10 # nothing changed since: no read
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+    end
+
+    it "reads the schedules outside the projection's lock, and swaps them in under it" do
+      session = save_session
+      schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      monitor = hub.instance_variable_get(:@monitor)
+      held = []
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        held << monitor.mon_owned?
+        original.call(**kw)
+      end)
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+
+      hub.scan(tick: false)
+
+      expect(held).to eq([false])
+      expect(marks_of(session.id).map { |mark| mark[:kind] }).to eq(["stopped"])
     end
 
     it "is no marks, and no error, for a payload of a schedules.json that isn't JSON" do

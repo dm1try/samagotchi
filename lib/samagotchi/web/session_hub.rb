@@ -50,6 +50,9 @@ module Samagotchi
       # The pages folder's stamp before the first look (nil is a folder that isn't there).
       UNSEEN = Object.new.freeze
       SWEEP_STOP_WAIT = 5.0
+      # A changing sessions folder (a worker saves several times a turn) reads
+      # the schedule marks again at most this often (#schedule_marks_due?).
+      MARKS_FOLDER_INTERVAL = 5.0
 
       # What a subscriber gets: `session` with {session: summary} for an
       # upsert, `session_gone` with {id:} for a removal, `chi` with
@@ -124,13 +127,16 @@ module Samagotchi
         @next_notice_claim = nil
         @schedule_tick_in_flight = false
         @schedule_tick_thread = nil
-        # Schedules.session_marks, cached (#check_schedule_marks): session id
-        # → its marks. Read again only when schedules.json's stamp changed,
-        # the sessions folder did (#scan_files), or the disabled-notice claim
-        # came due (#claim_disabled_if_due).
+        # Schedules.session_marks, cached (#schedule_marks_due?,
+        # #recompute_schedule_marks): session id → its marks. Read again when
+        # schedules.json's stamp changed or the disabled-notice claim came due
+        # (#claim_disabled_if_due: stale), and when the sessions folder did
+        # (#scan_files) at most once every MARKS_FOLDER_INTERVAL.
         @schedule_marks = {}
         @schedules_stamp = UNSEEN
         @schedule_marks_stale = true
+        @schedule_marks_folder_changed = false
+        @schedule_marks_read_at = nil
         @sweep_thread = nil
         @wakeup = Queue.new # stop wakes the tick thread out of its sleep
         @thread = nil
@@ -169,19 +175,19 @@ module Samagotchi
       # gives the retention sweep its chance (it used to run on
       # GET /api/sessions, which the page no longer calls).
       def scan(tick: true)
-        full = @monitor.synchronize do
+        full, marks_due = @monitor.synchronize do
           full = full_probe_due?
           SessionContinue.repair_interrupted(state_dir: @state_dir)
           scan_files
           check_pages
-          marks_changed = check_schedule_marks
           @sessions.each_key { |id| refresh(id, probe: full) }
-          refresh_schedule_marks(marks_changed)
           if full
             check_installed
           end
-          full
+          [full, schedule_marks_due?]
         end
+        # Outside the projection's lock: a session listing (tens of ms).
+        recompute_schedule_marks if marks_due
         sweep_if_due if full
         # Outside the projection's lock: a firing can wait for a recap.
         schedule_tick if tick
@@ -514,22 +520,38 @@ module Samagotchi
         end
       end
 
-      # The schedules waiting on each session (Schedules.session_marks: one
-      # read of schedules.json and one session listing), read again only
-      # when schedules.json's stamp changed or a trigger marked the cache
-      # stale; a scan where nothing changed costs one stat.
-      # @return [Boolean] whether the cached marks changed
-      def check_schedule_marks
+      # Whether the schedule marks are to be read again (under the lock; the
+      # read itself is #recompute_schedule_marks', outside it): schedules.json's
+      # stamp changed or the cache is stale, read now; the sessions folder
+      # changed, read once MARKS_FOLDER_INTERVAL has passed since the last
+      # read (the change stays noted until then). A scan where nothing
+      # changed costs one stat.
+      def schedule_marks_due?
         stamp = schedules_stamp
-        return false unless @schedule_marks_stale || stamp != @schedules_stamp
+        now = @now.call
+        folder_due = @schedule_marks_folder_changed &&
+                     (@schedule_marks_read_at.nil? || now - @schedule_marks_read_at >= MARKS_FOLDER_INTERVAL)
+        return false unless @schedule_marks_stale || stamp != @schedules_stamp || folder_due
 
         @schedules_stamp = stamp
         @schedule_marks_stale = false
-        marks = Samagotchi::Schedules.session_marks(state_dir: @state_dir)
-        return false if marks == @schedule_marks
-
-        @schedule_marks = marks
+        @schedule_marks_folder_changed = false
+        @schedule_marks_read_at = now
         true
+      end
+
+      # The schedules waiting on each session (Schedules.session_marks: one
+      # read of schedules.json and one session listing), read outside the
+      # lock; the lock is taken only to swap the cache in and re-emit the
+      # sessions whose marks changed.
+      def recompute_schedule_marks
+        marks = Samagotchi::Schedules.session_marks(state_dir: @state_dir)
+        @monitor.synchronize do
+          next if marks == @schedule_marks
+
+          @schedule_marks = marks
+          refresh_schedule_marks
+        end
       end
 
       def schedules_stamp
@@ -543,9 +565,7 @@ module Samagotchi
       # #refresh didn't rebuild those summaries: each whose shown marks
       # differ gets them merged in and its `session` event again (as
       # #refresh_worker_compat), built the way SessionSummary.build builds them.
-      def refresh_schedule_marks(changed)
-        return unless changed
-
+      def refresh_schedule_marks
         @sessions.each do |id, entry|
           summary = entry.summary
           next if summary.nil?
@@ -590,7 +610,7 @@ module Samagotchi
 
         @dir_mtime = dir_stat.mtime
         # A session saved, made, archived or gone: a schedule's target may be another link now.
-        @schedule_marks_stale = true
+        @schedule_marks_folder_changed = true
         on_disk = Dir.glob(File.join(@state_dir, "*#{SessionPaths::FILE_EXT}")).to_h do |path|
           [File.basename(path, SessionPaths::FILE_EXT), path]
         end.select { |id, _| Session.valid_id?(id) }
