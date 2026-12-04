@@ -124,6 +124,13 @@ module Samagotchi
         @next_notice_claim = nil
         @schedule_tick_in_flight = false
         @schedule_tick_thread = nil
+        # Schedules.session_marks, cached (#check_schedule_marks): session id
+        # → its marks. Read again only when schedules.json's stamp changed,
+        # the sessions folder did (#scan_files), or the disabled-notice claim
+        # came due (#claim_disabled_if_due).
+        @schedule_marks = {}
+        @schedules_stamp = UNSEEN
+        @schedule_marks_stale = true
         @sweep_thread = nil
         @wakeup = Queue.new # stop wakes the tick thread out of its sleep
         @thread = nil
@@ -167,7 +174,9 @@ module Samagotchi
           SessionContinue.repair_interrupted(state_dir: @state_dir)
           scan_files
           check_pages
+          marks_changed = check_schedule_marks
           @sessions.each_key { |id| refresh(id, probe: full) }
+          refresh_schedule_marks(marks_changed)
           if full
             check_installed
           end
@@ -444,6 +453,9 @@ module Samagotchi
           next false if @next_notice_claim && now < @next_notice_claim
 
           @next_notice_claim = now + (Samagotchi::Schedules.tick_interval_minutes * 60)
+          # The marks are read again at the next scan too: a target that
+          # changed with neither schedules.json nor the sessions folder.
+          @schedule_marks_stale = true
           true
         end
         retry_notices_next_scan if due && publish_disabled(Samagotchi::Schedules.new(state_dir: @state_dir))
@@ -502,6 +514,50 @@ module Samagotchi
         end
       end
 
+      # The schedules waiting on each session (Schedules.session_marks: one
+      # read of schedules.json and one session listing), read again only
+      # when schedules.json's stamp changed or a trigger marked the cache
+      # stale; a scan where nothing changed costs one stat.
+      # @return [Boolean] whether the cached marks changed
+      def check_schedule_marks
+        stamp = schedules_stamp
+        return false unless @schedule_marks_stale || stamp != @schedules_stamp
+
+        @schedules_stamp = stamp
+        @schedule_marks_stale = false
+        marks = Samagotchi::Schedules.session_marks(state_dir: @state_dir)
+        return false if marks == @schedule_marks
+
+        @schedule_marks = marks
+        true
+      end
+
+      def schedules_stamp
+        stat = File.stat(File.join(File.dirname(File.expand_path(@state_dir)), Samagotchi::Schedules::FILE))
+        [stat.mtime, stat.size]
+      rescue SystemCallError
+        nil
+      end
+
+      # A change of the cached marks alone changes no session's stamps, so
+      # #refresh didn't rebuild those summaries: each whose shown marks
+      # differ gets them merged in and its `session` event again (as
+      # #refresh_worker_compat), built the way SessionSummary.build builds them.
+      def refresh_schedule_marks(changed)
+        return unless changed
+
+        @sessions.each do |id, entry|
+          summary = entry.summary
+          next if summary.nil?
+
+          marks = SessionSummary.schedule_marks_shown(@schedule_marks[id], summary[:status])
+          next if summary[:schedule_marks] == marks
+
+          entry.summary = summary.merge(schedule_marks: marks)
+          emit("session", session: entry.summary)
+        end
+      end
+
       # The pages' scripts folder: one stat a tick. Creating, renaming in or
       # removing a script changes its mtime (a run doesn't: its output is
       # under the state dir), and the page reads GET /api/pages again on the
@@ -533,6 +589,8 @@ module Samagotchi
         return if dir_stat.mtime == @dir_mtime
 
         @dir_mtime = dir_stat.mtime
+        # A session saved, made, archived or gone: a schedule's target may be another link now.
+        @schedule_marks_stale = true
         on_disk = Dir.glob(File.join(@state_dir, "*#{SessionPaths::FILE_EXT}")).to_h do |path|
           [File.basename(path, SessionPaths::FILE_EXT), path]
         end.select { |id, _| Session.valid_id?(id) }
@@ -585,7 +643,7 @@ module Samagotchi
         entry.owner = owner
         entry.live = live
         summary = SessionSummary.build(entry.session, owner: owner, session_dir: dir, registry: hub_registry,
-                                       compat_version: @installed || VERSION)
+                                       compat_version: @installed || VERSION, schedule_marks: @schedule_marks[id])
         # A new worker (pid) or a new Bridge for the same session is an
         # event for the page even when the summary reads the same: it
         # reconnects its stream on it.
