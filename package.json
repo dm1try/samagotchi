@@ -8,8 +8,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
-    "eslint": "^10.13.0",
-    "globals": "^17.13.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "happy-dom": "^21.0.4"
   }
 }
