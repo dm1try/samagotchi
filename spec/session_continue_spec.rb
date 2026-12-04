@@ -1697,6 +1697,16 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         SpecWaiting.pop!(gate, "the second continue to meet the lock", timeout: 30) if (archives += 1) == 1
         original.call(*args, **opts)
       end
+      holding = nil
+      # The last:<id> continue's next try looks once the first continue is
+      # over, however long its carry and spawn take: its new link is the
+      # chain's end then, its start over (the example below has the try
+      # meet that start).
+      resolves = 0
+      allow(Samagotchi::SessionChain).to receive(:resolve).and_wrap_original do |original, ref, **opts|
+        join!(holding, "the first continue") if ref == "last:#{first.id}" && (resolves += 1) > 1
+        original.call(ref, **opts)
+      end
       holding = Thread.new { continue(first.id) }
       wait_for("the first continue to hold the lock", timeout: 10) { transition.held?(first.id, state_dir: tmpdir) }
 
@@ -1767,6 +1777,24 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(Samagotchi::StartingMarker).to have_received(:fresh?).with(second.id, state_dir: tmpdir).at_least(2).times
       expect(archived?(second.id)).to be(false)
       expect(Samagotchi::SessionChain.next_of(second.id, state_dir: tmpdir)).to be_nil
+    end
+
+    it "waits on the last try too, with no try left to look again: a start over within the wait, it continues the end" do
+      first = make
+      second = continue(first.id)
+      stub_const("#{described_class}::TRIES", 1)
+      Samagotchi::StartingMarker.mark(second.id, state_dir: tmpdir)
+      looks = 0
+      allow(Samagotchi::StartingMarker).to receive(:fresh?).and_wrap_original do |original, id, **opts|
+        Samagotchi::StartingMarker.clear(id, **opts) if id == second.id && (looks += 1) == 2
+        original.call(id, **opts)
+      end
+      allow(Samagotchi::BridgeClient).to receive(:poll).and_call_original
+
+      link = continue("last:#{first.id}", lock_wait: 5)
+
+      expect(load(link.id).continues).to eq(second.id)
+      expect(Samagotchi::BridgeClient).to have_received(:poll).with(5, interval: described_class::START_POLL)
     end
 
     it "refuses a continue by id at once when its worker is starting: only a last:<id> one waits" do
