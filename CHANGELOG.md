@@ -27,7 +27,8 @@ and commands may change between minor versions. How releases are made:
 
 - A `last:<id>` continue (`chi send --new --continues last:ID`, a schedule's chain firing) that met another continue of
   the same chain now follows to its new link even while that link's worker is still starting: it waits for the start
-  (out of its 10 s lock wait) instead of refusing "its worker is starting; try again in a moment".
+  (out of its 10 s lock wait) instead of refusing "its worker is starting; try again in a moment". A new link started
+  with a message is running its first turn by then, and is refused as a running turn is.
 - chi web: the Stop sheet's "Stop session only" stops the session. It asked the worker again and reopened the
   sheet, so a session holding a reminder, a background task or a delegate could only be stopped with "Stop all".
 
