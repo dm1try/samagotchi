@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../degrade"
 require_relative "../log"
 require_relative "../session_protection"
 require_relative "../state_format"
@@ -44,6 +45,24 @@ module Samagotchi
       # session.
       # @return [Array<Entry>]
       def waiting_on(session_id) = targeting(session_id, entries(quiet: true))
+
+      # The session the entry would act on when it is stopped now: the same
+      # resolution the tick uses (#target_of), read from the marker
+      # (WorkerPresence#stop_marked?: a stop is a marker, not the saved status).
+      # nil when the entry does not resolve, the target is not stopped, or the
+      # walk or the presence cannot be read: this is a line a caller prints,
+      # never a check, so it never raises.
+      # @return [String, nil] the id of the stopped session
+      def stopped_target(entry)
+        Degrade.call(:worker, "schedules_stopped_target_unreadable") do
+          target = target_of(entry, links_now).first
+          if target.nil?
+            nil
+          else
+            WorkerPresence.read(target, state_dir: @state_dir).stop_marked? ? target : nil
+          end
+        end
+      end
 
       # @return [Array<String>] the ids retention keeps
       def protected_ids

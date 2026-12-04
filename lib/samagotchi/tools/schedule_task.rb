@@ -20,6 +20,7 @@ module Samagotchi
         # Required here, not at the top of the file: the kit does not pay
         # for the session lifecycle until a schedule is actually used.
         require_relative "../schedules"
+        require_relative "../schedule_display"
         return "Error: this session's id is not known here" unless peers&.session_id
 
         prompt = content.to_s if prompt.to_s.strip.empty?
@@ -34,7 +35,10 @@ module Samagotchi
                  "It fires outside this worker (chi schedule tick, run by cron or chi web's hub); " \
                  "chi schedule list and cancel_schedule show and stop it."
         warning = schedules.tick_warning
-        warning ? "#{result}\n#{warning}" : result
+        result = "#{result}\n#{warning}" if warning
+        target = schedules.stopped_target(entry)
+        result = "#{result}\n#{ScheduleDisplay.stopped_line(target)}" if target
+        result
       rescue Schedules::Usage, Session::NotFound, Session::AmbiguousId => e
         "Error: #{e.message}"
       end

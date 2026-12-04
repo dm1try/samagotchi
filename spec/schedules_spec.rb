@@ -2053,6 +2053,28 @@ RSpec.describe Samagotchi::Schedules do
 
   # A stop that lands between the tick's check and the firing: deliver_turn
   # refuses the schedule's wake, and that counts as a skip, not a failure.
+  it "names the stopped target, nothing for a running one, and never raises" do
+    Dir.mktmpdir("schedules-stopped-target") do |root|
+      dir = File.join(root, "sessions")
+      anchor = session(dir).id
+      schedules = store(dir)
+      entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1h"))
+
+      expect(schedules.stopped_target(entry)).to be_nil
+
+      Samagotchi::Session.mark_stopped(anchor, state_dir: dir)
+      expect(schedules.stopped_target(entry)).to eq(anchor)
+
+      # An unreadable presence or a walk that fails is no stop, no line: the
+      # question is a courtesy, never a check.
+      allow(Samagotchi::WorkerPresence).to receive(:read).and_raise(StandardError)
+      expect(schedules.stopped_target(entry)).to be_nil
+
+      allow(Samagotchi::SessionChain::Links).to receive(:new).and_raise(StandardError)
+      expect(schedules.stopped_target(entry)).to be_nil
+    end
+  end
+
   it "counts a same-mode firing deliver_turn refused as stopped as a skip" do
     Dir.mktmpdir("schedules-stopped-race") do |root|
       dir = File.join(root, "sessions")

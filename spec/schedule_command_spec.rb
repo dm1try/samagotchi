@@ -241,6 +241,32 @@ RSpec.describe Samagotchi::ScheduleCommand do
       expect(status).to eq(1)
       expect(error).to eq("no session zzzzzzzz\n")
     end
+
+    it "names the stopped target after the add, and says nothing for a running one" do
+      id = session
+      Samagotchi::Session.mark_stopped(id, state_dir: @dir)
+
+      status, printed, error = run("add", "--session", id, "--every", "1h", "-m", "x")
+      expect([status, error.lines.first]).to eq([0, nil])
+      expect(printed.lines.first).to include("added: chain")
+      expect(printed.lines.last.chomp)
+        .to eq("Session #{id[0, 8]} is stopped: this schedule is skipped until it starts, and turns itself off after enough skips. " \
+              "Start it yourself: `chi --resume #{id}`, or a message from a terminal or the web.")
+
+      running = session
+      status, printed, error = run("add", "--session", running, "--every", "1h", "-m", "y")
+      expect(status).to eq(0), error
+      expect(printed).not_to include("is stopped")
+    end
+
+    it "prints no stopped line when the presence cannot be read" do
+      id = session
+      allow(Samagotchi::WorkerPresence).to receive(:read).and_raise(StandardError)
+
+      status, printed, error = run("add", "--session", id, "--every", "1h", "-m", "x")
+      expect(status).to eq(0), error
+      expect(printed).not_to include("is stopped")
+    end
   end
 
   describe "list" do
@@ -839,6 +865,39 @@ RSpec.describe Samagotchi::ScheduleCommand do
       expect(status).to eq(0), error
       expect(printed).to eq("#{entry.id} cancel: ok\n")
       expect(schedules.entries).to be_empty
+    end
+
+    it "names the stopped target after an enable, and says nothing for a running one" do
+      id = session
+      entry = schedules.add(target: id, prompt: "Audit", recurrence: every)
+      schedules.disable(entry.id)
+      Samagotchi::Session.mark_stopped(id, state_dir: @dir)
+
+      status, printed, error = run("enable", entry.id)
+      expect([status, error.lines.first]).to eq([0, nil])
+      expect(printed.lines.first).to eq("#{entry.id} enable: ok\n")
+      expect(printed.lines.last.chomp)
+        .to eq("Session #{id[0, 8]} is stopped: this schedule is skipped until it starts, and turns itself off after enough skips. " \
+              "Start it yourself: `chi --resume #{id}`, or a message from a terminal or the web.")
+
+      running = session
+      other = schedules.add(target: running, prompt: "Check", recurrence: every)
+      schedules.disable(other.id)
+      status, printed, error = run("enable", other.id)
+      expect(status).to eq(0), error
+      expect(printed).to eq("#{other.id} enable: ok\n")
+    end
+
+    it "prints no stopped line when the presence cannot be read" do
+      id = session
+      entry = schedules.add(target: id, prompt: "Audit", recurrence: every)
+      schedules.disable(entry.id)
+      Samagotchi::Session.mark_stopped(id, state_dir: @dir)
+      allow(Samagotchi::WorkerPresence).to receive(:read).and_raise(StandardError)
+
+      status, printed, error = run("enable", entry.id)
+      expect(status).to eq(0), error
+      expect(printed).to eq("#{entry.id} enable: ok\n")
     end
 
     it "adds a line naming the newest link when the cancel ends a pruned anchor's bridge, exit 0" do
