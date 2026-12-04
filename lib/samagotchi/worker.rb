@@ -260,7 +260,7 @@ module Samagotchi
       # A scratch worker's grace for its terminal's first stream counts from here.
       @started_at = monotonic_now
       # What this worker did with each peer message (PeerReceipts, read once).
-      @peer_receipts = PeerReceipts.new(session_id: @session_id, state_dir: @state_dir)
+      @peer_receipts = PeerReceipts.new(session_id: @session_id, state_dir: @state_dir, on_change: method(:peer_receipts_changed))
       # The wake turns' budget (delegate reports, attached context, peers), from
       # now; the peer wakes in a row from where the last worker left them.
       @wakes = WorkerWakes.new(grace: WAKE_START_GRACE, peer_in_a_row: @peer_receipts.peer_wakes,

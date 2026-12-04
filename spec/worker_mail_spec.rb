@@ -191,6 +191,36 @@ RSpec.describe "the worker's peer mail" do
         .to eq(["Claude answered again; it waits as a note for your next message (3 wake turns in a row, peer.turns)"])
     end
 
+    # The page reads GET …/peers again on a peer note's :context_added and on
+    # a :chips_updated with peers (stream_handlers.js). The note is announced
+    # before the save and the receipt (the order of writes), so a read on it
+    # alone can miss the receipt: the last of those events comes after it
+    # (the receipts' on_change, as the worker wires it: #peer_receipts_changed).
+    it "announces the peers changed after the receipts are written, with or without a held notice" do
+      announce = -> { engine.event_log.announce(type: :chips_updated, session_id: session.id, peers: true) }
+      inbound = build_inbound(receipts: Samagotchi::PeerReceipts.new(session_id: session.id, state_dir: state_dir,
+                                                                     on_change: announce))
+      seen = []
+      engine.event_log.subscribe(observer: lambda { |event|
+        reread = (event[:type] == :context_added && event[:peer]) || (event[:type] == :chips_updated && event[:peers])
+        seen << [event[:type], states] if reread
+      })
+      engine.define_singleton_method(:add_context_note) do |session, note|
+        super(session, note)
+        event_log.announce(type: :context_added, session_id: session.id, note_id: note[:note_id], peer: note[:peer])
+      end
+      peer_max[0] = 0
+      say("held, no notice")
+      say("noted", wake: false)
+      inbound.absorb_mail
+      expect(seen.first).to eq([:context_added, {}])
+      expect(seen.last).to eq([:chips_updated, { 1 => %w[held off], 2 => ["noted"] }])
+      announced = []
+      engine.event_log.subscribe(observer: ->(event) { announced << event[:type] })
+      inbound.absorb_mail
+      expect(announced).to be_empty
+    end
+
     describe "the cold hold (chi's cache is cold)" do
       let(:ended) { Time.utc(2026, 11, 29, 12, 0, 0) }
       let(:now) { [ended + 600] }
@@ -489,6 +519,36 @@ RSpec.describe "the worker's peer mail" do
       expect(states).to eq(1 => %w[ended failed], 2 => %w[ended failed], 3 => %w[held paused])
     end
 
+    # The page's chip list reads GET …/peers again on each change (the
+    # worker's on_change: :chips_updated with peers), with the change written.
+    describe "on_change, once per write that changes a receipt, none otherwise" do
+      let(:calls) { [] }
+      let(:receipts) do
+        Samagotchi::PeerReceipts.new(session_id: session.id, state_dir: state_dir, on_change: -> { calls << states })
+      end
+      let(:absorbed) { [Samagotchi::PeerReceipts::Absorbed.new(peer: "claude", serial: 3, asked: true, refused: nil)] }
+
+      {
+        "absorbed" => [->(r, b) { r.absorbed(b, waking: nil, hold: :off) }, { 1 => %w[held paused], 3 => %w[held off] }],
+        "turn_started" => [->(r, _) { r.turn_started("t2") }, { 1 => ["read"] }],
+        "turn_ended" => [->(r, _) { r.turn_ended("t1", outcome: :completed, unmarked: false) },
+                         { 1 => %w[held paused], 2 => %w[ended completed] }],
+        "settle_open" => [->(r, _) { r.settle_open }, { 1 => %w[held paused], 2 => %w[ended failed] }]
+      }.each do |name, (call, after)|
+        it "#{name}: called after the write when it changed one, not when it changed none" do
+          seed([1, "held", { reason: "paused" }], [2, "woke", { turn: "t1" }])
+          receipts.turn_ended("t-none", outcome: :completed, unmarked: false) unless name == "turn_started"
+          expect(calls).to be_empty
+          call.call(receipts, absorbed)
+          expect(calls.size).to eq(1)
+          expect(calls.last).to include(after)
+          call.call(receipts, []) unless name == "absorbed"
+          receipts.absorbed([], waking: nil, hold: nil)
+          expect(calls.size).to eq(1)
+        end
+      end
+    end
+
     it "keeps the last 20 receipts per peer, never trimming a held or noted one" do
       seed([1, "held", { reason: "paused" }], *(2..30).map { |n| [n, "ended", { outcome: "completed" }] })
       receipts.turn_started("t9")
@@ -674,6 +734,20 @@ RSpec.describe "the worker's peer mail" do
       _, _, _, during = pop!(turns, "the typed turn")
       expect(during[1]).to eq(["read"])
       wait_for("the receipt to end") { states[1] == %w[ended completed] }
+    end
+
+    it "tells the page the peers changed after each receipt write: held, read at the turn's start, ended at its end" do
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("peer.turns").and_return(0)
+      seen = Queue.new
+      start_worker
+      engine.event_log.subscribe(observer: ->(event) { seen << states[1] if event[:type] == :chips_updated && event[:peers] })
+      say("held")
+      expect(pop!(seen, "held's re-read")).to eq(%w[held off])
+      Samagotchi::SessionManager.write_turn_input(session.id, client_id: "web:tab1", prompt: "go", state_dir: state_dir)
+      pop!(turns, "the typed turn")
+      expect(pop!(seen, "read's re-read")).to eq(["read"])
+      expect(pop!(seen, "ended's re-read")).to eq(%w[ended completed])
     end
 
     it "leaves no receipt at read after a worker killed mid-turn" do

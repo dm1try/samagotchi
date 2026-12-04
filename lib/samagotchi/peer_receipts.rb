@@ -94,11 +94,14 @@ module Samagotchi
     OPEN = %w[woke read].freeze
 
     # The worker's side: the file in memory (read once), each change written
-    # whole. Its loop thread alone calls it.
-    def initialize(session_id:, state_dir: nil, clock: -> { Time.now })
+    # whole. Its loop thread alone calls it. +on_change+() after each write
+    # that changed a receipt (#absorbed, #turn_started, #turn_ended,
+    # #settle_open): the worker tells an open page to read GET …/peers again.
+    def initialize(session_id:, state_dir: nil, clock: -> { Time.now }, on_change: nil)
       @session_id = session_id
       @state_dir = state_dir
       @clock = clock
+      @on_change = on_change
       @book = self.class.read(session_id, state_dir: state_dir)
     end
 
@@ -163,7 +166,7 @@ module Samagotchi
         receipts = current.receipts.reject { |row| items.any? { |item| item.serial == row.serial } } + rows
         update_peer(name, current.with(taken: [current.taken, taken.to_i].max, receipts: receipts))
       end
-      write
+      write_changed
     rescue SystemCallError, IOError
       @book = previous
       raise
@@ -172,7 +175,7 @@ module Samagotchi
     # A turn starts (+turn_id+): every held or noted receipt is read by it.
     def turn_started(turn_id)
       changed = change_all { |row| %w[held noted].include?(row.state) ? row.with(state: "read", reason: nil, turn: turn_id, at: now) : row }
-      write if changed
+      write_changed if changed
     end
 
     # The turn +turn_id+ ended, +outcome+ (:completed, :failed, :canceled
@@ -192,14 +195,14 @@ module Samagotchi
           row.with(state: "ended", outcome: word, at: now)
         end
       end
-      write if changed
+      write_changed if changed
     end
 
     # At a worker's start no turn runs: a receipt left woke or read is a
     # dead worker's turn, ended failed.
     def settle_open
       changed = change_all { |row| OPEN.include?(row.state) ? row.with(state: "ended", outcome: "failed", at: now) : row }
-      write if changed
+      write_changed if changed
     end
 
     private
@@ -237,6 +240,12 @@ module Samagotchi
     end
 
     def write = self.class.write(@session_id, @book, state_dir: @state_dir)
+
+    # A receipt changed: written, then said (+on_change+).
+    def write_changed
+      write
+      @on_change&.call
+    end
 
     class << self
       def path(session_id, state_dir: nil)

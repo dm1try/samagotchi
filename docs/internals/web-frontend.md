@@ -967,7 +967,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   session left, is dropped); `exchange(id)` (the newest of an id: each send has its own, but an older chi's resend shared one), `answer(name, serial, re)`, `peers()`. It
   is the peer chip's only feed, so the page reads it for every session it opens (`hasPeer: () => true`).
   Read again on: the session drawn (`session_view.js renderSessionView`, through `peerLinks.drawn()`), a
-  `context_added` with `peer`, a `tool_call_completed` with a peer ref, `command_ran` (a `/claude validate`), window
+  `context_added` with `peer`, a `chips_updated` with `peers` (a receipt changed: a batch's, after its notes' `context_added`, a
+  turn's start or end, a worker's start; [peers.md](peers.md), The receipts' calls; an older worker sends none), a `tool_call_completed` with a peer ref, `command_ran` (a `/claude validate`), window
   focus, a peer bundle's `card` (`source` claude-peer or codex-peer) or `hook_notice` (its hook `… (bundle
   claude-peer)`: a wait that ran out), and a 60 s tick while an exchange waits or the session waits for a peer
   (`waiting` on its row: the chip turns paired, or goes, on a phone with no focus event); a `turn_completed` redraws without a fetch (`touch()`) (one interval, cleared with the session: `forgetSession` →
@@ -1094,8 +1095,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   asked before the controller's): a command button (`plugin-command`) closes the card and calls `api.command(id,
   line)`, app.js's `sendCommand(id, line, {clientId, card: true})` then `followWokenWorker`, as `cards_place.js
   onCardAction` sends a card's (so the reply shows as a bubble, the line isn't echoed as typed, and no cache-confirm
-  asks); a failure is a toast. The stream's `chips_updated` calls `contextChips.refresh()`: one `GET …/context` per
-  change per open tab, and an open card follows its chip in place. A lost event (a stream `reset`) leaves the strip
+  asks); a failure is a toast. The stream's `chips_updated` calls `contextChips.refresh()` (one with `peers`, a peer's receipts, calls
+  `peers.refresh()` instead: The peer exchange): one `GET …/context` per change per open tab, and an open card follows its chip in place. A lost event (a stream `reset`) leaves the strip
   as it was until the next event or the window's focus.
 
 ## The drafts

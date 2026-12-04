@@ -50,7 +50,8 @@ module Samagotchi
       # messages become notes (in order: by +at+, then peer, then serial;
       # within one peer serial order); an undeclared peer's are refused and
       # stay untaken; a bad file is refused and taken. Notes, the session
-      # saved, then the receipts (at least once; the note ids dedupe).
+      # saved, then the receipts (at least once; the note ids dedupe), whose
+      # on_change tells an open page (Worker#peer_receipts_changed).
       # +hold+: why a wake can't run now (CALLER_HOLDS), nil when it may: the
       # batch wakes when any message asked, +hold+ is nil and the gate is
       # open (#mail_hold); within the start grace such a batch waits,
