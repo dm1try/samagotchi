@@ -15,6 +15,7 @@ require_relative "../../support/mcp_plugin_of"
 # sockets, never the network.
 RSpec.describe "The mcp bundle's sign-in, end to end" do
   include_context "the mcp bundle in an Engine"
+
   include McpPluginOf
 
   around { |example| FakeProviderServer.without_webmock { example.run } }

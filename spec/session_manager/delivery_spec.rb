@@ -14,6 +14,7 @@ require_relative "../support/transition_holder"
 
 RSpec.describe Samagotchi::SessionManager do
   include_context "session manager files"
+
   include BridgeParts
   include TransitionHolder
 

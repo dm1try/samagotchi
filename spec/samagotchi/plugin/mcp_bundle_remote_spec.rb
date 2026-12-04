@@ -11,6 +11,7 @@ require_relative "../../support/mcp_plugin_of"
 # network.
 RSpec.describe "The mcp bundle with a remote server" do
   include_context "the mcp bundle in an Engine"
+
   include McpPluginOf
 
   around { |example| FakeProviderServer.without_webmock { example.run } }

@@ -14,6 +14,7 @@ require_relative "../support/session_manager_context"
 
 RSpec.describe Samagotchi::SessionManager do
   include_context "session manager files"
+
   include BridgeParts
 
   describe "single owner" do
