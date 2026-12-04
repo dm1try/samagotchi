@@ -2569,6 +2569,12 @@ test("a peer's message through the mailbox: paired from a card's row, its closed
     await expect(bubble).toHaveCount(1);
     await expect(bubble.locator(".note-text")).toHaveText("validate phase A: VERDICT CHANGES, 2 issues");
     await expect(bubble.locator(".peer-text strong")).toHaveText("The route");
+    // The wake turn's end is its receipt's own write (after turn_completed):
+    // the chip's list says completed live, before any reload or later note.
+    await ended(3)(page);
+    await chip.click();
+    await expect(page.locator("#contextPopover .pp-x-state").nth(0)).toHaveText(/^changes · \S+ · completed$/);
+    await page.keyboard.press("Escape");
     // The message woke chi: its turn (the third) ends before the reload
     // check, or a reload could draw it ended while the live page still ran it.
     // Closed live (its arrival) and after the reload (the shape leaves the

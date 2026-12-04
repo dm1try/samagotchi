@@ -62,6 +62,14 @@ module Samagotchi
         Log.exception(:worker, "peer_receipts_failed", e)
       end
 
+      # PeerReceipts' on_change: a receipt changed (held, noted, read,
+      # ended…), written after the notes' :context_added, so an open page
+      # reads GET …/peers again (its chip's list). An older page reads
+      # GET …/context instead; none before the Engine's event log.
+      def peer_receipts_changed
+        @event_log&.announce(type: :chips_updated, session_id: @session_id, at: Time.now.utc.iso8601(3), peers: true)
+      end
+
       # WorkerWakes' on_peer_count: the peer wake turns in a row, saved so
       # the next worker starts from them (PeerReceipts#peer_wakes=). Logged,
       # never raised: a lost save is a reset of the count.
