@@ -27,6 +27,9 @@ module Samagotchi
         stopped: SessionManager::DeliverResult::STOPPED["detail"],
         worker_busy: "its worker is starting or leaving"
       }.freeze
+      # A chain's skip while a terminal or a web tab is open on its target
+      # (#live_busy_reason): the words MarksPart compares a skip's with.
+      OPEN_TAB_WORDS = "a terminal or a web tab is open on it"
 
       private
 
@@ -104,7 +107,7 @@ module Samagotchi
         # A chain firing archives the session and stops its worker: a
         # terminal or a web tab on it would be cut off. A queued turn into
         # an open session is fine, so same mode does not count streams.
-        return [:skip, "a terminal or a web tab is open on it"] if entry.mode == CHAIN && activity[:open_streams].to_i.positive?
+        return [:skip, OPEN_TAB_WORDS] if entry.mode == CHAIN && activity[:open_streams].to_i.positive?
 
         # An idle live worker: free, whatever a starting marker its own
         # start left (Worker#start clears it just after the lock).

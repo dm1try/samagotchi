@@ -1,0 +1,88 @@
+# frozen_string_literal: true
+
+require_relative "../log"
+require_relative "busy_part"
+require_relative "history_part"
+
+module Samagotchi
+  class Schedules
+    # What a session's page says about the schedules waiting on it (chi web's
+    # notice strip under the session bar, the card's ⏸ schedule badge):
+    # .session_marks, every enabled schedule by its resolved target
+    # (#target_of, as the tick and #waiting_on resolve it), which the session
+    # hub caches; .shown_marks, the ones the page shows for one session,
+    # classified so the page never matches words.
+    module MarksPart
+      # A mark's kinds: the session is stopped (the page's own sentence), a
+      # chain skipped for an open terminal or tab (BusyPart::OPEN_TAB_WORDS),
+      # or another skip, its words as recorded.
+      KINDS = %w[stopped open_tab other].freeze
+
+      def self.included(base) = base.extend(ClassMethods)
+
+      module ClassMethods
+        # The session hub's read: one lenient, quiet read of the store and one
+        # session listing (none when no schedule is enabled). It never
+        # raises: a store that doesn't read is no marks and no log line (as
+        # .waiting_on), a chain walk that fails one warn line and no marks.
+        # @param state_dir [String, nil] the sessions' directory
+        # @return [Hash{String => Array<Hash>}] session id → its marks, the
+        #   earliest due first: {id:, title:, skips:, max_skips:, reason:
+        #   (the newest skipped row's words while skips > 0, else nil),
+        #   open_tab:}
+        def session_marks(state_dir: nil)
+          new(state_dir: state_dir).session_marks
+        rescue StandardError => e
+          Log.warn(:worker, "schedule_marks_unreadable", error: e.class.name, msg: e.message)
+          {}
+        end
+
+        # The marks one session's page shows: every one while the session
+        # is stopped (each firing skips), else the ones that skipped. Without
+        # the volatile fields, so a summary built twice compares equal.
+        # @param marks [Array<Hash>, nil] .session_marks' for the session
+        # @param stopped [Boolean] the session's status is stopped
+        # @return [Array<Hash>] {id:, title:, skips:, max_skips:, kind:
+        #   (KINDS), reason: (kind "other" only, else nil)}
+        def shown_marks(marks, stopped:)
+          Array(marks).filter_map do |mark|
+            next unless stopped || mark[:skips].to_i.positive?
+
+            kind = if stopped then "stopped"
+                   elsif mark[:open_tab] then "open_tab"
+                   else "other"
+                   end
+            { id: mark[:id], title: mark[:title], skips: mark[:skips], max_skips: mark[:max_skips], kind: kind,
+              reason: kind == "other" ? mark[:reason] : nil }
+          end
+        end
+      end
+
+      # @return [Hash{String => Array<Hash>}] .session_marks' answer
+      def session_marks
+        list = entries(quiet: true)
+        return {} if list.empty?
+
+        links = links_now
+        list.each_with_object({}) do |entry, marks|
+          target = target_of(entry, links).first
+          (marks[target] ||= []) << mark_of(entry) if target
+        end
+      end
+
+      private
+
+      def mark_of(entry)
+        reason = entry.skips.to_i.positive? ? newest_skip_words(entry) : nil
+        { id: entry.id, title: entry.title, skips: entry.skips.to_i, max_skips: entry.max_skips, reason: reason,
+          open_tab: reason == BusyPart::OPEN_TAB_WORDS }
+      end
+
+      # The newest skipped row's words (the newest row may be an edit or a
+      # missed occurrence).
+      def newest_skip_words(entry)
+        HistoryPart.rows(entry.history).reverse.find { |row| row[:status] == "skipped" }&.dig(:detail)
+      end
+    end
+  end
+end

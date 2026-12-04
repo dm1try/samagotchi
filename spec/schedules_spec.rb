@@ -3099,6 +3099,127 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
+  # What the session hub shows on a session (Schedules.session_marks, the
+  # cached marks; Schedules.shown_marks, the page's): every enabled
+  # schedule by its resolved target, with its skips and its newest skip's
+  # words, then the ones a session's page says.
+  describe "the marks a session shows (.session_marks, .shown_marks)" do
+    it "marks a schedule's target with no skip yet, the page showing it only while the session is stopped" do
+      Dir.mktmpdir("schedules-marks-none") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        entry = store(dir).add(target: id, prompt: "Reflect", recurrence: every("1d"), title: "nightly reflect")
+
+        marks = described_class.session_marks(state_dir: dir)
+        expect(marks).to eq(id => [{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12, reason: nil, open_tab: false }])
+        expect(described_class.shown_marks(marks[id], stopped: true))
+          .to eq([{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12, kind: "stopped", reason: nil }])
+        expect(described_class.shown_marks(marks[id], stopped: false)).to eq([])
+      end
+    end
+
+    it "marks a stopped session's skips, the page saying stopped in its own words" do
+      Dir.mktmpdir("schedules-marks-stopped") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1m"))
+        Samagotchi::Session.mark_stopped(id, state_dir: dir)
+        schedules.tick(now: Time.now + 120)
+
+        mark = described_class.session_marks(state_dir: dir).fetch(id)
+        expect(mark).to eq([{ id: entry.id, title: nil, skips: 1, max_skips: 12,
+                              reason: Samagotchi::Schedules::BusyPart::BUSY_WORDS[:stopped], open_tab: false }])
+        expect(described_class.shown_marks(mark, stopped: true))
+          .to eq([{ id: entry.id, title: nil, skips: 1, max_skips: 12, kind: "stopped", reason: nil }])
+        # Started again before the next firing: the recorded words, as they are.
+        expect(described_class.shown_marks(mark, stopped: false).first)
+          .to include(kind: "other", reason: Samagotchi::Schedules::BusyPart::BUSY_WORDS[:stopped])
+      end
+    end
+
+    it "classifies a chain's skip for an open tab, from the newest skipped row" do
+      Dir.mktmpdir("schedules-marks-open-tab") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        session_dir = Samagotchi::Session.session_dir(id, state_dir: dir)
+        Samagotchi::WorkerSidecar.new(port: 9, session_id: id, pid: Process.pid,
+                                      features: [Samagotchi::WorkerLink::ACTIVITY_FEATURE]).write(session_dir)
+        lock = Samagotchi::OwnerLock.acquire(session_dir, kind: "worker")
+        allow(Samagotchi::BridgeClient).to receive(:new).and_return(double("client", get: [200, { open_streams: 1 }]))
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1m"), title: "reflect")
+        schedules.tick(now: Time.now + 120)
+        # The newest row is the edit's, not the skip's.
+        schedules.edit(entry.id, title: "nightly reflect")
+        lock.release
+
+        mark = described_class.session_marks(state_dir: dir).fetch(id)
+        expect(mark.first).to include(skips: 1, open_tab: true, reason: described_class::BusyPart::OPEN_TAB_WORDS)
+        expect(described_class.shown_marks(mark, stopped: false))
+          .to eq([{ id: entry.id, title: "nightly reflect", skips: 1, max_skips: 12, kind: "open_tab", reason: nil }])
+      end
+    end
+
+    it "shows another skip's words as recorded, and several schedules in due order" do
+      later = { id: "b", title: nil, skips: 2, max_skips: 12, reason: "a turn is running in it", open_tab: false }
+      sooner = { id: "a", title: "t", skips: 0, max_skips: 12, reason: nil, open_tab: false }
+
+      expect(described_class.shown_marks([sooner, later], stopped: false))
+        .to eq([{ id: "b", title: nil, skips: 2, max_skips: 12, kind: "other", reason: "a turn is running in it" }])
+      expect(described_class.shown_marks([sooner, later], stopped: true).map { |m| m[:id] }).to eq(%w[a b])
+      expect(described_class.shown_marks(nil, stopped: true)).to eq([])
+    end
+
+    it "marks nothing for a disabled schedule, and reads no session list when none is enabled" do
+      Dir.mktmpdir("schedules-marks-disabled") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        schedules.disable(schedules.add(target: id, prompt: "Off", recurrence: every("1h")).id)
+
+        expect(Samagotchi::SessionChain::Links).not_to receive(:new)
+        expect(described_class.session_marks(state_dir: dir)).to eq({})
+      end
+    end
+
+    it "marks a same-mode session and a chain's end in due order" do
+      Dir.mktmpdir("schedules-marks-order") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        later = schedules.add(target: id, prompt: "Later", recurrence: every("2h"), mode: described_class::SAME)
+        sooner = schedules.add(target: id, prompt: "Sooner", recurrence: every("1h"))
+
+        expect(described_class.session_marks(state_dir: dir).fetch(id).map { |m| m[:id] }).to eq([sooner.id, later.id])
+      end
+    end
+
+    it "is empty, with no raise and no log line, for a schedules.json that isn't JSON" do
+      Dir.mktmpdir("schedules-marks-corrupt") do |root|
+        dir = File.join(root, "sessions")
+        session(dir)
+        FileUtils.mkdir_p(root)
+        File.write(store(dir).path, "{ not json")
+        expect(Samagotchi::Log).not_to receive(:warn)
+
+        expect(described_class.session_marks(state_dir: dir)).to eq({})
+      end
+    end
+
+    it "is empty when the chain walk fails, one warn line and no raise" do
+      Dir.mktmpdir("schedules-marks-walk") do |root|
+        dir = File.join(root, "sessions")
+        store(dir).add(target: session(dir).id, prompt: "Reflect", recurrence: every("1d"))
+        allow(Samagotchi::SessionChain::Links).to receive(:new).and_raise(Errno::EACCES, "sessions")
+        allow(Samagotchi::Log).to receive(:warn)
+
+        expect(described_class.session_marks(state_dir: dir)).to eq({})
+        expect(Samagotchi::Log).to have_received(:warn).with(:worker, "schedule_marks_unreadable", anything).once
+      end
+    end
+  end
+
   # What a stop leaves waiting (#waiting_on, Schedules.waiting_on): the enabled
   # schedules whose resolved target (#target_of) is the stopped session.
   describe "the schedules a stop leaves waiting (#waiting_on)" do
