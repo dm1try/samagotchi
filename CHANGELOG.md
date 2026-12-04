@@ -13,6 +13,9 @@ and commands may change between minor versions. How releases are made:
 - Stopping a session a schedule runs on says the schedule will be skipped (web and `chi sessions stop`): chi web's Stop
   confirm (or its sheet) and `chi sessions stop` (`--remote` too) name the schedule, say that it turns itself off after
   enough skips, and how to start the session again. A warning, never a refusal.
+- chi web shows the schedule waiting on a session: a line under the session bar (desktop and phone) says when a
+  schedule skips because the session is stopped (with Start) or because a terminal or a web tab is open on a chain's
+  link, and how many of its skips it has used ("skipped 3 of 12"); the session's card wears a `⏸ schedule` badge.
 
 ### Changed
 

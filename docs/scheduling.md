@@ -169,6 +169,19 @@ Schedules never hold a worker up: unlike reminders, they are not in
 `WorkerIdleExit#hold` (FR14) — the whole point is that the worker may be gone and
 the tick wakes it.
 
+**Seeing it on the session.** chi web says it where you look: a line under the session bar
+of the session a schedule acts on (its resolved target), and a `⏸ schedule` badge on its
+card, while the session is stopped (`Schedule "nightly reflect" waits: it skips while this
+session is stopped.`, with **Start**, which starts it through the restart route) or once
+the schedule has skipped (`skipped 3 of 12: …`, the newest skip's words; for a chain's open
+terminal or tab, "It runs once you leave."). The line goes once a firing runs (the skips
+reset), the schedule is disabled or removed, or the stopped session starts with no skip.
+No push: the turn-off at `max_skips` is the one push. The session hub reads the marks
+(`Schedules.session_marks`: one read of the store and one session listing) only when
+`schedules.json` or the sessions folder changed, or at the disabled-notice claim's
+interval, and puts them in each session's summary (`schedule_marks`,
+`Schedules.shown_marks`).
+
 ## Skip, not failure
 
 A firing that cannot run now is a **skip**: nothing happens, `skips += 1`,
