@@ -81,6 +81,9 @@ module Samagotchi
     # is refused :transition_busy (a last:<id> one with tries left looks
     # again, and waits again: the other continue's new link may be its end).
     LOCK_WAIT = 10.0
+    # How often a last:<id> continue that found its link's worker starting
+    # looks at the starting marker again (#archivable_after_start).
+    START_POLL = 0.05
 
     # One thing a continue carries from the previous link to the new one.
     # +carry+ names the method run in spawn_session's before_spawn (once the
@@ -206,7 +209,8 @@ module Samagotchi
     # +lock_wait+ seconds, then everything checked again): a double click
     # finds the first one's link and is refused (busy, when the first holds
     # the lock past the wait); a last:<id> one follows the chain to its new
-    # end instead.
+    # end instead, waiting out of +lock_wait+ for that end's worker to start
+    # (#archivable_after_start).
     # @param id_or_ref [String] an id, a prefix, or last:<id> (SessionChain.resolve)
     # @param prompt [String, nil] its first message (nil: it starts idle)
     # @param preview [String, nil] what the lists show before the first turn;
@@ -230,9 +234,9 @@ module Samagotchi
       last = id_or_ref.to_s.strip.start_with?(SessionChain::LAST_PREFIX)
       TRIES.times do |try|
         id = SessionChain.resolve(id_or_ref, state_dir: sd)
-        result = continue_once(id, follow: last && try < TRIES - 1, lock_wait: lock_wait, prompt: prompt, preview: preview,
-                                   model: model, state_dir: sd, recap_wait: recap_wait, archive_wait: archive_wait,
-                                   client_id: client_id)
+        result = continue_once(id, follow: last && try < TRIES - 1, wait_start: last, lock_wait: lock_wait, prompt: prompt,
+                                   preview: preview, model: model, state_dir: sd, recap_wait: recap_wait,
+                                   archive_wait: archive_wait, client_id: client_id)
         return result unless result == :moved
       end
     end
@@ -245,10 +249,14 @@ module Samagotchi
     # transition (#run_locked): each delivery and undo inside it runs on
     # this thread, under the token. :moved when +follow+ (a last:<id> try
     # with tries left) finds a link after +id+, or the locks held past the
-    # wait. Whatever way it ends, a reserved folder left with no session
-    # file goes (#drop_unsaved).
-    private_class_method def self.continue_once(id, follow:, lock_wait:, prompt:, preview:, model:, state_dir:, recap_wait:,
-                                                archive_wait:, client_id:)
+    # wait. With +wait_start+ (a last:<id> continue, every try, the last
+    # one too), +id+'s worker found starting (the other continue's new link,
+    # its worker spawned a moment ago) is waited for out of this try's
+    # +lock_wait+ (#archivable_after_start), the lock getting what is left.
+    # Whatever way it ends, a reserved folder left with no session file
+    # goes (#drop_unsaved).
+    private_class_method def self.continue_once(id, follow:, wait_start:, lock_wait:, prompt:, preview:, model:, state_dir:,
+                                                recap_wait:, archive_wait:, client_id:)
       return :moved if follow && SessionChain.next_of(id, state_dir: state_dir)
 
       previous = Session.load(id, state_dir: state_dir)
@@ -261,11 +269,11 @@ module Samagotchi
         return :moved
       end
       # archive_session's refusals that can be known now, before the wait.
-      SessionManager.archivable!(id, state_dir, except: checked.plan.move)
+      waited = archivable_after_start(id, state_dir, except: checked.plan.move, wait: wait_start ? start_wait(lock_wait) : 0)
       recap_before_archive(id, state_dir, wait: recap_wait)
       successor_id = SecureRandom.uuid
       begin
-        with_lock([id, successor_id], state_dir, deadline: lock_wait) do
+        with_lock([id, successor_id], state_dir, deadline: lock_wait && [lock_wait - waited, 0].max) do
           next :moved if follow && SessionChain.next_of(id, state_dir: state_dir)
 
           run_locked(id, successor_id, prompt: prompt, preview: preview, model: model, state_dir: state_dir,
@@ -279,6 +287,37 @@ module Samagotchi
         drop_unsaved(id, successor_id, state_dir)
       end
     end
+
+    # How long a last:<id> continue waits for its link's starting worker:
+    # its try's +lock_wait+ (the time it gives another change to finish; a
+    # continue's new link is marked starting until its worker holds it),
+    # never past StartingMarker::STALE, after which the marker holds
+    # nothing back anyway.
+    private_class_method def self.start_wait(lock_wait)
+      lock_wait ? [lock_wait, StartingMarker::STALE].min : StartingMarker::STALE
+    end
+
+    # SessionManager.archivable! for +id+; refused :starting (its worker is
+    # being started: the marker is fresh, its process alive), with +wait+,
+    # the marker is looked at every START_POLL s for up to +wait+ s and,
+    # once it is gone, +id+ checked again. A start that outlasts the wait
+    # is today's refusal, raised as it was. Any other refusal stays as is.
+    # @return [Float] the seconds spent waiting (0 when there was none)
+    # @raise [ArchiveRefused, OwnedByTUI] as archivable!
+    private_class_method def self.archivable_after_start(id, state_dir, except:, wait:)
+      SessionManager.archivable!(id, state_dir, except: except)
+      0.0
+    rescue SessionManager::ArchiveRefused => e
+      raise unless wait.positive? && e.reason == :starting
+
+      started = monotonic
+      raise e unless BridgeClient.poll(wait, interval: START_POLL) { !StartingMarker.fresh?(id, state_dir: state_dir) }
+
+      SessionManager.archivable!(id, state_dir, except: except)
+      monotonic - started
+    end
+
+    private_class_method def self.monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     # The block under the transition locks of +ids+ (sorted), tried until
     # +deadline+ seconds from now.

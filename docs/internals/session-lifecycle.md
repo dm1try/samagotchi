@@ -263,7 +263,10 @@ stop and delete of the new link). All of it runs on the continue's thread under 
 exclusive of either id passes through, so no step refuses itself (`exclusive` skips held ids). Busy: a plain id is
 refused `:transition_busy` (`SessionTransition::Busy.held`'s words naming the holder, a 409 of that name from chi
 web; a schedule's chain firing counts it a skip, `Schedules::SKIP_REASONS`); a `last:<id>` continue with tries left
-resolves again and waits again, so a second firing of the same chain follows the first one's new link. Any sender's turn
+resolves again and waits again, so a second firing of the same chain follows the first one's new link. Its check before the recap (`archivable!`) may find that link's worker starting (`StartingMarker`, fresh until
+the worker holds the session): a `last:<id>` continue, on every try, the last too (`wait_start`), polls the marker
+(`START_POLL`) for up to the try's `lock_wait` (capped at `StartingMarker::STALE`), checks again and gives the lock what
+is left (`archivable_after_start`); past it the `:starting` refusal stands. A plain id is refused at once. Any sender's turn
 that meets the hold is refused naming the successor from the intent (`follow_guard`, "Arrivals declare their hold"
 below: `SessionChain::Sharing`), else `transition_busy`; so are a peer say, a peer pair, a context push into the
 link's own source (`:continued` with `in_flight`, its new link saved or not), a context add or remove and an invite,
