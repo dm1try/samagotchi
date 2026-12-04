@@ -1095,8 +1095,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   asked before the controller's): a command button (`plugin-command`) closes the card and calls `api.command(id,
   line)`, app.js's `sendCommand(id, line, {clientId, card: true})` then `followWokenWorker`, as `cards_place.js
   onCardAction` sends a card's (so the reply shows as a bubble, the line isn't echoed as typed, and no cache-confirm
-  asks); a failure is a toast. The stream's `chips_updated` calls `contextChips.refresh()`: one `GET …/context` per
-  change per open tab, and an open card follows its chip in place. A lost event (a stream `reset`) leaves the strip
+  asks); a failure is a toast. The stream's `chips_updated` calls `contextChips.refresh()` (one with `peers`, a peer's receipts, calls
+  `peers.refresh()` instead: The peer exchange): one `GET …/context` per change per open tab, and an open card follows its chip in place. A lost event (a stream `reset`) leaves the strip
   as it was until the next event or the window's focus.
 
 ## The drafts
