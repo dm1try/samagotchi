@@ -31,8 +31,8 @@ and commands may change between minor versions. How releases are made:
   with a message is running its first turn by then, and is refused as a running turn is.
 - chi web: the Stop sheet's "Stop session only" stops the session. It asked the worker again and reopened the
   sheet, so a session holding a reminder, a background task or a delegate could only be stopped with "Stop all".
-- chi web: a paired peer's chip list says what chi did with a peer's message (held, noted) as soon as it did. It
-  could stay at "unread" until the next refresh (a window focus, a send).
+- chi web: a paired peer's chip list says what chi did with a peer's message (held, noted, read, completed) as soon
+  as it did. It could stay at "unread" or "woke" until the next refresh (a window focus, a send).
 
 ## [0.200.0] - 2026-12-03
 

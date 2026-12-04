@@ -211,8 +211,8 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   that asked; an agreeing one (`VERDICT OK`) counts toward `session.max_wakes` only. In the start grace nothing
   is taken and `mail_wake_waiting?` joins `idle_wait`'s check.
 - **Order of writes:** the notes, the session save, then the receipts (`PeerReceipts#absorbed`), then a
-  `:chips_updated` with `peers: true`: the notes' `:context_added` went out before the receipts, so an open page reads
-  `GET …/peers` again on it (its chip's list says held, noted, woke). A crash between
+  `:chips_updated` with `peers: true` (The receipts' calls, below): the notes' `:context_added` went out before the
+  receipts, so an open page reads `GET …/peers` again on it (its chip's list says held, noted, woke). A crash between
   the save and the receipts: the next pass finds the notes already there (ids dedupe); a turn-start note with no
   receipt is put back plain, wakes pause and its receipt is `held: paused`; no second wake turn. A batch with a
   note already in the conversation doesn't wake.
@@ -236,7 +236,7 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   through `run_wake`. The one-time hook notice for a held message (`WorkerInbound#peer_held`) is the TUI's and
   the web's.
 
-## The receipts' three calls
+## The receipts' calls
 
 `PeerReceipts` (loop thread only):
 
@@ -250,6 +250,12 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   stopped with nothing kept (`unmark_wake` ran) → `held: paused`; stopped after progress → `ended: stopped`.
 - `settle_open`, at every worker start: a receipt left `woke` or `read` (a crash cut its turn) ends
   `failed`.
+
+Each of the four that changed a receipt writes the file, then calls its `on_change` (one place:
+`PeerReceipts#write_changed`); the worker's (`Worker#peer_receipts_changed`) announces `:chips_updated` with
+`peers: true`, and an open page reads `GET …/peers` again (the chip's list: held, read, ended). A call that changed
+none writes and announces nothing. A turn's end is written after its `turn_completed`, so the page's `touch()` on
+that event can't show it: this event does.
 
 The last 20 receipts per peer are kept; a `held` or `noted` one is never trimmed.
 
