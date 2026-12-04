@@ -1697,6 +1697,16 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         SpecWaiting.pop!(gate, "the second continue to meet the lock", timeout: 30) if (archives += 1) == 1
         original.call(*args, **opts)
       end
+      holding = nil
+      # The last:<id> continue's next try looks once the first continue is
+      # over, however long its carry and spawn take: its new link is the
+      # chain's end then, its start over (the example below has the try
+      # meet that start).
+      resolves = 0
+      allow(Samagotchi::SessionChain).to receive(:resolve).and_wrap_original do |original, ref, **opts|
+        join!(holding, "the first continue") if ref == "last:#{first.id}" && (resolves += 1) > 1
+        original.call(ref, **opts)
+      end
       holding = Thread.new { continue(first.id) }
       wait_for("the first continue to hold the lock", timeout: 10) { transition.held?(first.id, state_dir: tmpdir) }
 
@@ -1707,6 +1717,106 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(load(second.id).continues).to eq(first.id)
     ensure
       gate << true
+    end
+
+    # The flake on CI: the holder's new link is saved and marked starting
+    # (spawn_session) while its worker spawns; the last:<id> continue's
+    # next try resolves that link and finds its worker starting. It waits
+    # for the start instead of refusing, then follows. The holder is held
+    # inside its spawn until the other's check has seen the marker.
+    it "follows a last:<id> continue whose new end's worker is still starting, waiting for the start" do
+      first = make
+      gate = Queue.new
+      at_check = Queue.new
+      archives = 0
+      holder = nil
+      allow(transition).to receive(:exclusive).and_wrap_original do |original, *args, **opts, &block|
+        original.call(*args, **opts, &block)
+      rescue Samagotchi::SessionTransition::Busy
+        gate << true
+        raise
+      end
+      allow(manager).to receive(:archive_session).and_wrap_original do |original, *args, **opts|
+        SpecWaiting.pop!(gate, "the second continue to meet the lock", timeout: 30) if (archives += 1) == 1
+        original.call(*args, **opts)
+      end
+      allow(Process).to receive(:spawn) do
+        SpecWaiting.pop!(at_check, "the follow try's check of the new link", timeout: 30) if Thread.current == holder
+        12_345
+      end
+      allow(manager).to receive(:archivable!).and_wrap_original do |original, id, *rest, **opts|
+        original.call(id, *rest, **opts)
+      ensure
+        at_check << true if Thread.current != holder && id != first.id
+      end
+      holder = Thread.new { continue(first.id) }
+      wait_for("the first continue to hold the lock", timeout: 10) { transition.held?(first.id, state_dir: tmpdir) }
+
+      followed = continue("last:#{first.id}", lock_wait: 1)
+
+      second = join!(holder, "the first continue").value
+      expect(load(followed.id).continues).to eq(second.id)
+      expect(load(second.id).continues).to eq(first.id)
+    ensure
+      gate << true
+      at_check << true
+    end
+
+    it "refuses a last:<id> continue as before when its end's worker is still starting past the lock wait, archiving nothing" do
+      first = make
+      second = continue(first.id)
+      Samagotchi::StartingMarker.mark(second.id, state_dir: tmpdir)
+      allow(Samagotchi::StartingMarker).to receive(:fresh?).and_call_original
+      started = SpecWaiting.mono
+
+      expect { continue("last:#{first.id}", lock_wait: 0.2) }.to raise_error(manager::ArchiveRefused) do |error|
+        expect(error.reason).to eq(:starting)
+        expect(error.message).to eq("its worker is starting; try again in a moment")
+      end
+      expect(SpecWaiting.mono - started).to be >= 0.2
+      expect(Samagotchi::StartingMarker).to have_received(:fresh?).with(second.id, state_dir: tmpdir).at_least(2).times
+      expect(archived?(second.id)).to be(false)
+      expect(Samagotchi::SessionChain.next_of(second.id, state_dir: tmpdir)).to be_nil
+    end
+
+    it "waits on the last try too, with no try left to look again: a start over within the wait, it continues the end" do
+      first = make
+      second = continue(first.id)
+      stub_const("#{described_class}::TRIES", 1)
+      Samagotchi::StartingMarker.mark(second.id, state_dir: tmpdir)
+      looks = 0
+      allow(Samagotchi::StartingMarker).to receive(:fresh?).and_wrap_original do |original, id, **opts|
+        Samagotchi::StartingMarker.clear(id, **opts) if id == second.id && (looks += 1) == 2
+        original.call(id, **opts)
+      end
+      allow(Samagotchi::BridgeClient).to receive(:poll).and_call_original
+
+      link = continue("last:#{first.id}", lock_wait: 5)
+
+      expect(load(link.id).continues).to eq(second.id)
+      expect(Samagotchi::BridgeClient).to have_received(:poll).with(5, interval: described_class::START_POLL)
+    end
+
+    it "refuses a continue by id at once when its worker is starting: only a last:<id> one waits" do
+      first = make
+      Samagotchi::StartingMarker.mark(first.id, state_dir: tmpdir)
+      allow(Samagotchi::StartingMarker).to receive(:fresh?).and_call_original
+
+      expect { continue(first.id) }.to raise_error(manager::ArchiveRefused) { |error| expect(error.reason).to eq(:starting) }
+      expect(Samagotchi::StartingMarker).to have_received(:fresh?).with(first.id, state_dir: tmpdir).once
+    end
+
+    it "follows a last:<id> continue past a stale starting marker without waiting, as it did before" do
+      first = make
+      second = continue(first.id)
+      stale = { "pid" => Process.pid, "at" => (Time.now - Samagotchi::StartingMarker::STALE - 1).iso8601(6) }
+      File.write(File.join(dir_of(second.id), Samagotchi::StartingMarker::FILE), JSON.generate(stale))
+      allow(Samagotchi::BridgeClient).to receive(:poll).and_call_original
+
+      link = continue("last:#{first.id}")
+
+      expect(load(link.id).continues).to eq(second.id)
+      expect(Samagotchi::BridgeClient).not_to have_received(:poll)
     end
 
     it "moves the last:<id> continue on, not refusing :continued, when the next_of look missed the save" do
