@@ -30,6 +30,7 @@ require_relative "schedules/condition_part"
 require_relative "schedules/edit_part"
 require_relative "schedules/history_part"
 require_relative "schedules/listing_part"
+require_relative "schedules/marks_part"
 require_relative "schedules/notices_part"
 require_relative "schedules/protection_part"
 require_relative "schedules/prune_part"
@@ -65,6 +66,7 @@ module Samagotchi
     include EditPart
     include HistoryPart
     include ListingPart
+    include MarksPart
     include NoticesPart
     include ProtectionPart
     include PrunePart

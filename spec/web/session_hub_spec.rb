@@ -1098,4 +1098,172 @@ RSpec.describe Samagotchi::Web::SessionHub do
       release << true if release
     end
   end
+
+  # The schedules waiting on a session (summary schedule_marks: the notice
+  # strip under the session bar, the card's badge). The hub caches
+  # Schedules.session_marks and reads it again only when schedules.json or
+  # the sessions folder changed, or the disabled-notice claim came due.
+  describe "the schedules waiting on a session (schedule_marks)" do
+    let(:clock) { [0.0] }
+    # No retention sweep: its .last_retention stamp is a change of the sessions folder.
+    let(:manager) { double("manager", retention_sweep_if_due: nil).tap { |m| allow(m).to receive(:session_owner).and_return(nil) } }
+    let(:hub) do
+      described_class.new(state_dir: state_dir, installed_versions: installed, manager: manager, now: -> { clock.first })
+    end
+    let(:schedules) { Samagotchi::Schedules.new(state_dir: state_dir) }
+
+    def marks_of(id)
+      hub.snapshot.find { |summary| summary[:id] == id }[:schedule_marks]
+    end
+
+    # A skip as a ticker writes it: the counter and the history row.
+    def record_skip(entry_id, detail)
+      data = JSON.parse(File.read(schedules.path))
+      row = data["schedules"].find { |entry| entry["id"] == entry_id }
+      row["skips"] = row["skips"].to_i + 1
+      row["history"] = Array(row["history"]) + [{ "at" => Time.now.utc.iso8601, "status" => "skipped", "detail" => detail }]
+      File.write(schedules.path, JSON.generate(data))
+    end
+
+    before { allow(Samagotchi::Config).to receive(:get).and_call_original }
+
+    it "carries a stopped session's schedule from the first scan, none on another session" do
+      stopped = save_session
+      other = save_session
+      entry = schedules.add(target: stopped.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"),
+                            title: "nightly reflect")
+      Samagotchi::Session.mark_stopped(stopped.id, state_dir: state_dir)
+
+      hub.scan(tick: false)
+
+      expect(marks_of(stopped.id)).to eq([{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12,
+                                            kind: "stopped", reason: nil }])
+      expect(marks_of(other.id)).to eq([])
+    end
+
+    it "re-emits the target's session event when a skip is written to schedules.json" do
+      session = save_session
+      other = save_session
+      entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      hub.scan(tick: false)
+      expect(marks_of(session.id)).to eq([])
+      events.clear
+
+      record_skip(entry.id, "a turn is running in it")
+      hub.scan(tick: false)
+
+      expect(events.map { |event| [event.type, event.data[:session][:id]] }).to eq([["session", session.id]])
+      expect(events.first.data[:session][:schedule_marks])
+        .to eq([{ id: entry.id, title: nil, skips: 1, max_skips: 12, kind: "other", reason: "a turn is running in it" }])
+      expect(marks_of(other.id)).to eq([])
+    end
+
+    it "lights a session that stops, from the cache, and drops it when it starts with no skip" do
+      session = save_session
+      schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      FileUtils.mkdir_p(session_dir(session)) # its folder made: a stop changes nothing in the sessions folder
+      hub.scan(tick: false)
+      allow(Samagotchi::Schedules).to receive(:session_marks).and_call_original
+
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+      hub.scan(tick: false)
+      expect(marks_of(session.id).map { |mark| mark[:kind] }).to eq(["stopped"])
+
+      FileUtils.rm_f(File.join(session_dir(session), Samagotchi::Session::STOPPED_FILE))
+      File.utime(Time.now + 5, Time.now + 5, session_dir(session))
+      hub.scan(tick: false)
+      expect(marks_of(session.id)).to eq([])
+      expect(Samagotchi::Schedules).not_to have_received(:session_marks)
+    end
+
+    it "reads the schedules again only on its three triggers, never on a scan where nothing changed" do
+      session = save_session
+      entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      allow(Samagotchi::Config).to receive(:get).with("schedule.auto_tick").and_return(false)
+      allow(Samagotchi::Config).to receive(:get).with("schedule.tick_interval_minutes").and_return(5)
+      count = 0
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original { |original, **kw| count += 1; original.call(**kw) })
+
+      hub.scan(tick: false) # the first look
+      hub.scan(tick: false)
+      hub.scan(tick: false)
+      expect(count).to eq(1)
+
+      record_skip(entry.id, "a turn is running in it") # (a) schedules.json
+      hub.scan(tick: false)
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+
+      save_session # (b) the sessions folder: at most once every 5 s
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+      clock[0] += 5
+      hub.scan(tick: false)
+      hub.scan(tick: false)
+      expect(count).to eq(3)
+
+      hub.scan # (c) the disabled-notice claim came due: read at the next scan
+      hub.scan(tick: false)
+      expect(count).to eq(4)
+      hub.scan # inside the claim's interval: nothing
+      hub.scan(tick: false)
+      expect(count).to eq(4)
+      clock[0] += 301
+      hub.scan
+      hub.scan(tick: false)
+      expect(count).to eq(5)
+    end
+
+    it "reads the schedules again for a changing sessions folder at most once every 5 s, the last change not lost" do
+      session = save_session
+      schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      count = 0
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        count += 1
+        original.call(**kw)
+      end)
+      hub.scan(tick: false)
+      expect(count).to eq(1)
+
+      4.times do
+        clock[0] += 1
+        save_session # a worker saving every second, as during a turn
+        hub.scan(tick: false)
+      end
+      expect(count).to eq(1)
+      clock[0] += 1
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+      clock[0] += 10 # nothing changed since: no read
+      hub.scan(tick: false)
+      expect(count).to eq(2)
+    end
+
+    it "reads the schedules outside the projection's lock, and swaps them in under it" do
+      session = save_session
+      schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      monitor = hub.instance_variable_get(:@monitor)
+      held = []
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        held << monitor.mon_owned?
+        original.call(**kw)
+      end)
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+
+      hub.scan(tick: false)
+
+      expect(held).to eq([false])
+      expect(marks_of(session.id).map { |mark| mark[:kind] }).to eq(["stopped"])
+    end
+
+    it "is no marks, and no error, for a payload of a schedules.json that isn't JSON" do
+      session = save_session
+      FileUtils.mkdir_p(root)
+      File.write(schedules.path, "{ not json")
+
+      hub.scan(tick: false)
+
+      expect(marks_of(session.id)).to eq([])
+    end
+  end
 end

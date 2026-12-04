@@ -308,3 +308,46 @@ test("renderInfoBar: a switchable model is a button with the same class and plac
   assert.equal(el.querySelector(".model-name").title, "qwen (a turn is running)");
   assert.ok(el.querySelector("[data-model-switch]") === null);
 });
+
+// The schedules waiting on the open session (its card's schedule_marks,
+// Schedules.shown_marks): the notice strip under the bar, one line each.
+const mark = (over = {}) => ({ id: "5c4d3b2a1f0e9d8c", title: "nightly reflect", skips: 0, max_skips: 12, kind: "stopped", reason: null, ...over });
+const noticeOf = (marks, over = {}) => sessionBar(args({ sessions: [{ id: ID, schedule_marks: marks }], ...over })).bar.notice;
+
+test("the schedule notice: stopped with nothing skipped yet, Start", () => {
+  assert.deepEqual(noticeOf([mark()]), {
+    busy: false,
+    lines: [{ id: "5c4d3b2a1f0e9d8c", text: 'Schedule "nightly reflect" waits: it skips while this session is stopped.', after: "", start: true }],
+  });
+});
+
+test("the schedule notice: stopped and skipped, N of M; Start busy while a start runs", () => {
+  const notice = noticeOf([mark({ skips: 3 })], { restarting: new Set([ID]) });
+  assert.equal(notice.lines[0].text, 'Schedule "nightly reflect" skipped 3 of 12: this session is stopped.');
+  assert.equal(notice.lines[0].start, true);
+  assert.equal(notice.busy, true);
+});
+
+test("the schedule notice: an open tab says it runs once you leave, no Start", () => {
+  const [line] = noticeOf([mark({ skips: 1, kind: "open_tab" })]).lines;
+  assert.equal(line.text, 'Schedule "nightly reflect" skipped 1 of 12: a terminal or a web tab is open on it.');
+  assert.equal(line.after, "It runs once you leave.");
+  assert.equal(line.start, false);
+});
+
+test("the schedule notice: another skip's words as recorded; an untitled schedule by its short id; Start on the first line only", () => {
+  const lines = noticeOf([mark({ skips: 2, kind: "other", reason: "a turn is running in it", title: null })]).lines;
+  assert.equal(lines[0].text, "Schedule 5c4d3b2a skipped 2 of 12: a turn is running in it.");
+  assert.equal(lines[0].start, false);
+  const two = noticeOf([mark(), mark({ id: "other000", title: "weekly", skips: 1 })]).lines;
+  assert.deepEqual(two.map((l) => [l.text, l.start]), [
+    ['Schedule "nightly reflect" waits: it skips while this session is stopped.', true],
+    ['Schedule "weekly" skipped 1 of 12: this session is stopped.', false],
+  ]);
+});
+
+test("the schedule notice: none without marks, or from an older chi web's card (no field)", () => {
+  assert.deepEqual(noticeOf([]).lines, []);
+  assert.deepEqual(sessionBar(args({ sessions: [{ id: ID }] })).bar.notice.lines, []);
+  assert.deepEqual(sessionBar(args({ sessions: [] })).bar.notice.lines, []);
+});

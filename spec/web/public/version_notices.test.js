@@ -9,7 +9,7 @@ import { AVAILABLE_SHOWN_KEY, createVersionNotices } from "../../../lib/samagotc
 import { createSessionStore } from "../../../lib/samagotchi/web/public/session_store.js";
 
 function harness({ stored = {}, confirms = true, clipboard = null, restartSession = async () => ({ version: "0.20.0" }),
-                  current = {} } = {}) {
+                  current = {}, noticeEl = null } = {}) {
   const store = createSessionStore({ initial: { owner: "worker", workerVersion: "0.18.0", workerCompat: "restart_suggested",
                                                workerFeatures: ["restart"], ...current } });
   store.update({ selected: "s1aaaaaaaa" });
@@ -30,6 +30,7 @@ function harness({ stored = {}, confirms = true, clipboard = null, restartSessio
     toasts,
     dialog: document.createElement("dialog"),
     loadedVersion: "0.18.0",
+    noticeEl,
     api: {
       updateChi: async () => ({}), restartWorkers: async () => ({}), restartWeb: async () => ({}),
       restartSession: async (id) => { restarts.push(id); return restartSession(id); },
@@ -145,4 +146,25 @@ test("a failed Restart is a sticky toast", async () => {
   assert.deepEqual(h.shown.at(-1).options, { sticky: true });
   assert.match(h.shown.at(-1).text, /worker busy/);
   assert.equal(h.notices.restarting.size, 0);
+});
+
+// The schedule notice's Start (#scheduleNotice, info_bar.js): the restart
+// route starts the stopped session, no confirm; the restarting set while it
+// runs; the reply in restartedText's words.
+test("the schedule notice's Start starts the open session through the restart route", async () => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const noticeEl = document.createElement("div");
+  noticeEl.innerHTML = '<div class="sched-line"><button type="button" class="sched-start">Start</button></div>';
+  const h = harness({ restartSession: () => held, noticeEl });
+  noticeEl.querySelector(".sched-start").click();
+  assert.ok(h.notices.restarting.has("s1aaaaaaaa"));
+  noticeEl.querySelector(".sched-start").click(); // one start at a time
+  release({ was_stopped: true, version: "0.20.0" });
+  await held;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(h.restarts, ["s1aaaaaaaa"]);
+  assert.deepEqual(h.confirms, []);
+  assert.equal(h.shown.at(-1).text, "Started again on chi 0.20.0");
+  assert.equal(h.notices.restarting.has("s1aaaaaaaa"), false);
 });

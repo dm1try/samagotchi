@@ -186,3 +186,37 @@ test("infoBarHtml: the ⚙ chip reads ⚙ alone while the session follows the mo
   render(infoBarHtml({ ...bare, settings: { thinking: null, reasoningHistory: null, llmContext: null } }), div);
   assert.ok(div.querySelector(".settings-chip") === null);
 });
+
+// The schedule notice strip (#scheduleNotice, under #infoBar): drawn with
+// the bar, hidden with no line and with no session.
+test("renderInfoBar: the schedule notice strip, its lines and Start, hidden when there are none", () => {
+  const el = document.createElement("div");
+  const strip = document.createElement("div");
+  const lines = [
+    { id: "a", text: 'Schedule "nightly reflect" waits: it skips while this session is stopped.', after: "", start: true },
+    { id: "b", text: 'Schedule "weekly" skipped 1 of 12: a terminal or a web tab is open on it.', after: "It runs once you leave.", start: false },
+  ];
+  renderInfoBar(el, { ...bare, notice: { lines, busy: false } }, strip);
+  assert.equal(strip.hidden, false);
+  const rows = [...strip.querySelectorAll(".sched-line")];
+  assert.deepEqual(rows.map((row) => row.querySelector(".sched-text").textContent), [
+    'Schedule "nightly reflect" waits: it skips while this session is stopped.',
+    'Schedule "weekly" skipped 1 of 12: a terminal or a web tab is open on it.It runs once you leave.',
+  ]);
+  assert.equal(rows[0].querySelector(".sched-icon").textContent, "⏸");
+  assert.equal(strip.querySelectorAll(".sched-start").length, 1);
+  assert.equal(rows[0].querySelector(".sched-start").textContent, "Start");
+  assert.equal(rows[1].querySelector(".sched-after").textContent, "It runs once you leave.");
+
+  renderInfoBar(el, { ...bare, notice: { lines: lines.slice(0, 1), busy: true } }, strip);
+  const start = strip.querySelector(".sched-start");
+  assert.equal(start.disabled, true);
+  assert.equal(start.textContent, "starting…");
+
+  renderInfoBar(el, { ...bare, notice: { lines: [], busy: false } }, strip);
+  assert.equal(strip.hidden, true);
+  renderInfoBar(el, { ...bare, notice: { lines, busy: false } }, strip);
+  renderInfoBar(el, null, strip);
+  assert.equal(strip.hidden, true);
+  assert.equal(strip.querySelectorAll(".sched-line").length, 0);
+});

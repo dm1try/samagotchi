@@ -16,6 +16,7 @@ require_relative "../session_row"
 require_relative "../bridge/pending_card"
 require_relative "../session_lifecycle"
 require_relative "../worker_presence"
+require_relative "../schedules"
 
 module Samagotchi
   module Web
@@ -30,7 +31,7 @@ module Samagotchi
                     used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate
                     continues first_preview title owner recap auto_title ctx_pct tokens memory_index side
                     archived project_root bridge_up worker_version worker_features worker_compat pending_question pending_card
-                    last_turn verdicts verify_fresh last_verdict].freeze
+                    last_turn verdicts verify_fresh last_verdict schedule_marks].freeze
 
       # The hub's answer for a session: its lifecycle state and whether its
       # Bridge is up for it (the state, not the link alone).
@@ -68,12 +69,16 @@ module Samagotchi
       #   does). nil: one is built here; a caller that builds many summaries
       #   (the session hub) keeps one and passes it.
       # @param compat_version [String] the newest chi the worker badge compares with
+      # @param schedule_marks [Array<Hash>, nil] the session hub's cached
+      #   marks for the session (Schedules.session_marks); nil: none (the
+      #   hub's events are the page's one source of them)
       # @return [Hash] symbol keys
       def build(session, owner:, session_dir:, status: displayed_status(session, owner: owner), root_cache: nil,
-                registry: nil, compat_version: VERSION)
+                registry: nil, compat_version: VERSION, schedule_marks: nil)
         link = WorkerLink.resolve(session_dir, unlink: false, owner: owner)
         shown = shown(session, owner: owner, session_dir: session_dir, link: link)
         up = shown.up
+        status = unstopped(status, session, shown.state, owner)
         sidecar = up ? link.sidecar : nil
         saved = SessionMetrics.saved_summary(session_dir, budget_tokens: budget_resolver(session, registry))
         # The facts every list shares (SessionRow), from this one link,
@@ -82,7 +87,7 @@ module Samagotchi
                                         saved: saved, card: RecapStore.card(session_dir))
         values = {
           id: row.id,
-          status: unstopped(status, session, shown.state, owner),
+          status: status,
           mode: session.mode,
           model_name: session.model_name,
           working_directory: row.cwd,
@@ -151,9 +156,19 @@ module Samagotchi
           verdicts: VerifyFresh.verdicts_of(session, session_dir),
           verify_fresh: VerifyFresh.running(session.id, state_dir: File.dirname(session_dir))
                                    .map { |entry| { of: entry[:of], child_id: entry[:child_id] } },
-          last_verdict: last_verdict(session, session_dir)
+          last_verdict: last_verdict(session, session_dir),
+          # The schedules waiting on it the page says (the notice strip under
+          # the session bar, the card's ⏸ schedule badge): every one while it
+          # is stopped, else those that skipped (Schedules.shown_marks).
+          schedule_marks: schedule_marks_shown(schedule_marks, status)
         }
         WEB_KEYS.to_h { |key| [key, values.fetch(key)] }
+      end
+
+      # The page's marks of a session from the hub's cached ones and its
+      # status: what #build puts in and the hub's re-emit merges in alike.
+      def schedule_marks_shown(marks, status)
+        Schedules.shown_marks(marks, stopped: status == Session::STATUS_STOPPED)
       end
 
       def last_verdict(session, session_dir)
