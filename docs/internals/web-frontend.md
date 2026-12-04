@@ -967,7 +967,8 @@ mailbox message, and `inline` when the note's content holds the peer's text). Th
   session left, is dropped); `exchange(id)` (the newest of an id: each send has its own, but an older chi's resend shared one), `answer(name, serial, re)`, `peers()`. It
   is the peer chip's only feed, so the page reads it for every session it opens (`hasPeer: () => true`).
   Read again on: the session drawn (`session_view.js renderSessionView`, through `peerLinks.drawn()`), a
-  `context_added` with `peer`, a `tool_call_completed` with a peer ref, `command_ran` (a `/claude validate`), window
+  `context_added` with `peer`, a `chips_updated` with `peers` (the batch's receipts written, after its notes' `context_added`;
+  an older worker sends none), a `tool_call_completed` with a peer ref, `command_ran` (a `/claude validate`), window
   focus, a peer bundle's `card` (`source` claude-peer or codex-peer) or `hook_notice` (its hook `… (bundle
   claude-peer)`: a wait that ran out), and a 60 s tick while an exchange waits or the session waits for a peer
   (`waiting` on its row: the chip turns paired, or goes, on a phone with no focus event); a `turn_completed` redraws without a fetch (`touch()`) (one interval, cleared with the session: `forgetSession` →

@@ -210,7 +210,9 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
   its wake line, its origin (`peer:<name>`, `ClientId::PEER_PREFIX`) and the count come from the newest message
   that asked; an agreeing one (`VERDICT OK`) counts toward `session.max_wakes` only. In the start grace nothing
   is taken and `mail_wake_waiting?` joins `idle_wait`'s check.
-- **Order of writes:** the notes, the session save, then the receipts (`PeerReceipts#absorbed`). A crash between
+- **Order of writes:** the notes, the session save, then the receipts (`PeerReceipts#absorbed`), then a
+  `:chips_updated` with `peers: true`: the notes' `:context_added` went out before the receipts, so an open page reads
+  `GET …/peers` again on it (its chip's list says held, noted, woke). A crash between
   the save and the receipts: the next pass finds the notes already there (ids dedupe); a turn-start note with no
   receipt is put back plain, wakes pause and its receipt is `held: paused`; no second wake turn. A batch with a
   note already in the conversation doesn't wake.
