@@ -286,3 +286,18 @@ test("cardTemplate: a chain's card carries its #N chip and its links as members"
   assert.match(html, /data-members="d1"/);
   assert.match(html, /<button type="button" class="chain-chip" aria-expanded="true"[^>]*><span class="cc-arrow" aria-hidden="true">↩<\/span>#2<\/button>/);
 });
+
+// A session a schedule waits on (its schedule_marks): the ⏸ schedule badge
+// in the card's meta, its tooltip the notice strip's sentence.
+test("cardTemplate: a ⏸ schedule badge on a card a schedule waits on, none without marks", () => {
+  const marks = [{ id: "5c4d3b2a1f0e9d8c", title: "nightly reflect", skips: 3, max_skips: 12, kind: "stopped", reason: null }];
+  const div = document.createElement("div");
+  render(cardTemplate(sess("s1", { schedule_marks: marks })), div);
+  const badge = div.querySelector(".meta .sched-badge");
+  assert.equal(badge.textContent, "⏸ schedule");
+  assert.equal(badge.title, 'Schedule "nightly reflect" skipped 3 of 12: this session is stopped.');
+  render(cardTemplate(sess("s2", { schedule_marks: [] })), div);
+  assert.ok(div.querySelector(".sched-badge") === null);
+  render(cardTemplate(sess("s3")), div);
+  assert.ok(div.querySelector(".sched-badge") === null);
+});

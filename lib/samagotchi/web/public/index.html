@@ -1515,6 +1515,15 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 #infoBar button{padding:4px 12px;border-radius:8px;font-size:12px;font-weight:600}
 #infoBar #infoStopBtn{background:var(--bg-raised);color:var(--warn-text);border:1px solid var(--border-strong)}
 @media(hover:hover){#infoBar #infoStopBtn:hover{background:var(--warn-bg);border-color:var(--warn-border)}}
+/* The schedule notice under the session bar (info_bar.js scheduleNoticeTemplate): one line per schedule waiting on the session, Start on a stopped one. The same at every width. */
+#scheduleNotice{display:flex;flex-direction:column;gap:6px;margin:2px 0 0;padding:7px 10px;border:1px solid var(--warn-border);border-radius:10px;background:var(--warn-bg);color:var(--text-2);font-size:12px;line-height:1.4}
+#scheduleNotice[hidden]{display:none}
+#scheduleNotice .sched-line{display:flex;align-items:center;gap:8px}
+#scheduleNotice .sched-icon{flex:none;align-self:flex-start;color:var(--warn-text)}
+#scheduleNotice .sched-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#scheduleNotice .sched-after{display:block;color:var(--text-muted)}
+#scheduleNotice .sched-start{flex:none;padding:4px 12px;border-radius:8px;font-size:12px;font-weight:600;background:var(--bg-raised);color:var(--text);border:1px solid var(--border-strong)}
+#scheduleNotice .sched-start:disabled{opacity:.7;cursor:default}
 #infoBar #infoArchiveBtn{background:transparent;color:var(--text-muted);border:1px solid var(--border-strong)}
 @media(hover:hover){#infoBar #infoArchiveBtn:hover{color:var(--text);background:var(--bg-hover)}}
 #infoBar #infoDeleteBtn{background:transparent;color:var(--text-muted);border:1px solid transparent}
@@ -2202,6 +2211,7 @@ body.all-view #allHead{display:flex}
 @media(max-width:600px){#allHead{flex-basis:100%;order:20;margin-left:0;justify-content:flex-start;flex-wrap:wrap;row-gap:6px}#allHead input#filter{flex:1 1 100%;width:auto;min-width:0;height:30px;font-size:16px}#allHead.selecting .count{display:none}#selectBar{flex-basis:100%;order:5}#selectCount{flex-basis:100%}#allList .card-pick{width:20px;height:20px;top:12px;left:11px}}
 .card.archived{opacity:.6}
 .card.archived:hover{opacity:.85}
+.card .sched-badge{font-size:10px;padding:1px 6px;border-radius:6px;border:1px solid var(--warn-border);color:var(--warn-text);white-space:nowrap;flex-shrink:0}
 .card .archived-badge,.family-row .archived-badge{font-size:10px;padding:1px 6px;border-radius:6px;border:1px solid var(--border-strong);color:var(--text-muted)}
 /* bottom: above the session's composer card when one shows (--toast-bottom, dock_reserve.js placeToast); else 24px, or
    12px over the home indicator. */
@@ -2446,6 +2456,7 @@ body.participant-view .bubble.user:not(.by-participant)>.origin-label{color:var(
         </div>
         <button type="button" class="ghost" id="infoMoreBtn" data-anchor-stand-in aria-label="More" title="More" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">⋯</span><span class="more-count"></span></button>
       </div>
+      <div id="scheduleNotice" class="schedule-notice" role="status" hidden></div>
     </div>
   </section>
   <section id="pageView" aria-label="Page"></section>
