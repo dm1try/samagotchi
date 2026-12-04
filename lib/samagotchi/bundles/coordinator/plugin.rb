@@ -138,7 +138,8 @@ class Plugin
     # Before the stop, as chi sessions stop reads it: a stopped session is
     # skipped by every tick, so the schedule is named rather than left
     # unsaid.
-    waiting = ctx.sessions.waiting_schedules(id)
+    # An older chi has no waiting_schedules: the note just names no schedule.
+    waiting = ctx.sessions.respond_to?(:waiting_schedules) ? ctx.sessions.waiting_schedules(id) : []
     stopped = ctx.sessions.stop(id)
     note = "stopped #{stopped[0, 8]}"
     if waiting.any?

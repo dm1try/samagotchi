@@ -10,7 +10,7 @@ files:
     description: "Coordinate parallel work: split it, delegate each task wait:false in its own worktree (cwd:), check each report, merge under the git-merge approval or ask the user; resume from a handoff_* memory"
 plugin:
   file: plugin.rb
-  sha256: sha256:e6d6611b105bcfb9a10b1a86138c18743d03fdfe29a1a76df34c371c9db2e090
+  sha256: sha256:812764f656216fdc6a858b14ee1750ad06c899b7ab0258a074633db50aea2405
 # the coordinator toolkit needs chi.toolkit and ctx.use_toolkit (0.66.0); the
 # coding toolkit (chi.toolkit prompt:) and the skill's delegate toolkit: need
 # the next chi.
@@ -22,7 +22,6 @@ requires_chi: ">= 0.107.0"
 # Nor for ctx.project (/coordinate resume reads the project's handoffs through it): on an older chi /coordinate resume
 # says to run chi update. Nor for the knowledge tools in the kit: without the knowledge bundle (or on an older chi) the
 # kit's add names nothing registered.
-# Nor for ctx.sessions.waiting_schedules (/children stop reads it before the
-# stop): it needs the next chi; requires_chi_next raises the manifest's
-# requires_chi at the release that ships it, so an older chi cannot load it.
-requires_chi_next: ctx.sessions.waiting_schedules
+# Nor for ctx.sessions.waiting_schedules (/children stop's schedule note): on
+# an older chi the call does not exist, and the note just names no schedule;
+# the bundle guards with ctx.respond_to?.

@@ -147,6 +147,17 @@ RSpec.describe "The coordinator plugin", :bundle do
       expect(cards.last[:body]).to start_with("stopped ab12cd34\n\n- `ab12cd34` · stopped")
     end
 
+    it "names no schedule on a chi without the call, and still stops the child" do
+      children.replace([child("ab12cd34", "stopped")])
+      allow(bundle.sessions).to receive(:respond_to?).and_call_original
+      allow(bundle.sessions).to receive(:respond_to?).with(:waiting_schedules).and_return(false)
+
+      expect(run("/children", "stop ab12cd34")).to be_nil
+
+      expect(bundle.sessions.calls_to(:stop).map(&:args)).to eq([["ab12cd34"]])
+      expect(cards.last[:body]).to start_with("stopped ab12cd34\n\n- `ab12cd34` · stopped")
+    end
+
     it "stop says why it couldn't, and shows no card" do
       @stop_error = "session 12345678 is not a child of this session"
 
