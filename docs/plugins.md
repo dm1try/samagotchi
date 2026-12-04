@@ -1665,7 +1665,7 @@ ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
   ones a stop of +id+ leaves waiting (every tick skips them while it is
   stopped). Own children only; an id that is not a child, a corrupt file or
   an unreadable store is no schedules, never a raise. An older chi has no
-  `waiting_schedules`: guard with `ctx.respond_to?(:waiting_schedules)` and
+  `waiting_schedules`: guard with `ctx.sessions.respond_to?(:waiting_schedules)` and
   degrade (the note just names no schedule).
 - `list(changed_since: nil)` lists this project's saved sessions
   (`ctx.project.root`'s; a session in no project lists the ones in none),

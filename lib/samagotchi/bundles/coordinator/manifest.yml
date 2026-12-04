@@ -24,4 +24,4 @@ requires_chi: ">= 0.107.0"
 # kit's add names nothing registered.
 # Nor for ctx.sessions.waiting_schedules (/children stop's schedule note): on
 # an older chi the call does not exist, and the note just names no schedule;
-# the bundle guards with ctx.respond_to?.
+# the bundle guards with ctx.sessions.respond_to?.
