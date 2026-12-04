@@ -29,7 +29,9 @@ module Samagotchi
         # @return [Hash{String => Array<Hash>}] session id → its marks, the
         #   earliest due first: {id:, title:, skips:, max_skips:, reason:
         #   (the newest skipped row's words while skips > 0, else nil),
-        #   open_tab:}
+        #   open_tab:, stopped_skip: (that skip was for a stop)}. A schedule
+        #   whose firing is in flight (ScheduleDisplay's "firing") is running,
+        #   not waiting: none, though its skips reset only when it settles.
         def session_marks(state_dir: nil)
           new(state_dir: state_dir).session_marks
         rescue StandardError => e
@@ -38,15 +40,16 @@ module Samagotchi
         end
 
         # The marks one session's page shows: every one while the session
-        # is stopped (each firing skips), else the ones that skipped. Without
-        # the volatile fields, so a summary built twice compares equal.
+        # is stopped (each firing skips), else the ones that skipped, but not
+        # for a stop that is over (the next tick runs it). Without the
+        # volatile fields, so a summary built twice compares equal.
         # @param marks [Array<Hash>, nil] .session_marks' for the session
         # @param stopped [Boolean] the session's status is stopped
         # @return [Array<Hash>] {id:, title:, skips:, max_skips:, kind:
         #   (KINDS), reason: (kind "other" only, else nil)}
         def shown_marks(marks, stopped:)
           Array(marks).filter_map do |mark|
-            next unless stopped || mark[:skips].to_i.positive?
+            next unless stopped || (mark[:skips].to_i.positive? && !mark[:stopped_skip])
 
             kind = if stopped then "stopped"
                    elsif mark[:open_tab] then "open_tab"
@@ -60,7 +63,7 @@ module Samagotchi
 
       # @return [Hash{String => Array<Hash>}] .session_marks' answer
       def session_marks
-        list = entries(quiet: true)
+        list = entries(quiet: true).reject { |entry| entry.firing_since || entry.pending_session_id }
         return {} if list.empty?
 
         links = links_now
@@ -75,7 +78,7 @@ module Samagotchi
       def mark_of(entry)
         reason = entry.skips.to_i.positive? ? newest_skip_words(entry) : nil
         { id: entry.id, title: entry.title, skips: entry.skips.to_i, max_skips: entry.max_skips, reason: reason,
-          open_tab: reason == BusyPart::OPEN_TAB_WORDS }
+          open_tab: reason == BusyPart::OPEN_TAB_WORDS, stopped_skip: reason == BusyPart::BUSY_WORDS[:stopped] }
       end
 
       # The newest skipped row's words (the newest row may be an edit or a

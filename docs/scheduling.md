@@ -174,14 +174,14 @@ of the session a schedule acts on (its resolved target), and a `⏸ schedule` ba
 card, while the session is stopped (`Schedule "nightly reflect" waits: it skips while this
 session is stopped.`, with **Start**, which starts it through the restart route) or once
 the schedule has skipped (`skipped 3 of 12: …`, the newest skip's words; for a chain's open
-terminal or tab, "It runs once you leave."). The line goes once a firing settles (the skips
-reset: a chain firing's new link keeps the line until the tick that sees its turn end), the
-schedule is disabled or removed, or the stopped session starts with no skip.
+terminal or tab, "It runs once you leave."). The line goes once a firing starts (a firing
+in flight is running, not waiting), when the schedule is disabled or removed, and when the
+stopped session starts (a skip for the stop is over: the next tick runs it).
 No push: the turn-off at `max_skips` is the one push. The session hub reads the marks
-(`Schedules.session_marks`: one read of the store and one session listing) only when
-`schedules.json` or the sessions folder changed, or at the disabled-notice claim's
-interval, and puts them in each session's summary (`schedule_marks`,
-`Schedules.shown_marks`).
+(`Schedules.session_marks`: one read of the store and one session listing) outside its
+lock, when `schedules.json` changed or the disabled-notice claim came due, and when the
+sessions folder changed at most once every 5 seconds; it puts them in each session's
+summary (`schedule_marks`, `Schedules.shown_marks`).
 
 ## Skip, not failure
 

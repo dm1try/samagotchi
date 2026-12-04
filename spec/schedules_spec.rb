@@ -3111,7 +3111,8 @@ RSpec.describe Samagotchi::Schedules do
         entry = store(dir).add(target: id, prompt: "Reflect", recurrence: every("1d"), title: "nightly reflect")
 
         marks = described_class.session_marks(state_dir: dir)
-        expect(marks).to eq(id => [{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12, reason: nil, open_tab: false }])
+        expect(marks).to eq(id => [{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12, reason: nil, open_tab: false,
+                                     stopped_skip: false }])
         expect(described_class.shown_marks(marks[id], stopped: true))
           .to eq([{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12, kind: "stopped", reason: nil }])
         expect(described_class.shown_marks(marks[id], stopped: false)).to eq([])
@@ -3129,12 +3130,12 @@ RSpec.describe Samagotchi::Schedules do
 
         mark = described_class.session_marks(state_dir: dir).fetch(id)
         expect(mark).to eq([{ id: entry.id, title: nil, skips: 1, max_skips: 12,
-                              reason: Samagotchi::Schedules::BusyPart::BUSY_WORDS[:stopped], open_tab: false }])
+                              reason: Samagotchi::Schedules::BusyPart::BUSY_WORDS[:stopped], open_tab: false, stopped_skip: true }])
         expect(described_class.shown_marks(mark, stopped: true))
           .to eq([{ id: entry.id, title: nil, skips: 1, max_skips: 12, kind: "stopped", reason: nil }])
-        # Started again before the next firing: the recorded words, as they are.
-        expect(described_class.shown_marks(mark, stopped: false).first)
-          .to include(kind: "other", reason: Samagotchi::Schedules::BusyPart::BUSY_WORDS[:stopped])
+        # Started again before the next firing: no line, the next tick runs it.
+        expect(mark.first).to include(stopped_skip: true)
+        expect(described_class.shown_marks(mark, stopped: false)).to eq([])
       end
     end
 
@@ -3162,13 +3163,35 @@ RSpec.describe Samagotchi::Schedules do
     end
 
     it "shows another skip's words as recorded, and several schedules in due order" do
-      later = { id: "b", title: nil, skips: 2, max_skips: 12, reason: "a turn is running in it", open_tab: false }
-      sooner = { id: "a", title: "t", skips: 0, max_skips: 12, reason: nil, open_tab: false }
+      later = { id: "b", title: nil, skips: 2, max_skips: 12, reason: "a turn is running in it", open_tab: false, stopped_skip: false }
+      sooner = { id: "a", title: "t", skips: 0, max_skips: 12, reason: nil, open_tab: false, stopped_skip: false }
 
       expect(described_class.shown_marks([sooner, later], stopped: false))
         .to eq([{ id: "b", title: nil, skips: 2, max_skips: 12, kind: "other", reason: "a turn is running in it" }])
       expect(described_class.shown_marks([sooner, later], stopped: true).map { |m| m[:id] }).to eq(%w[a b])
       expect(described_class.shown_marks(nil, stopped: true)).to eq([])
+    end
+
+    # A firing in flight (a tick holds it, or its turn runs: pending) is
+    # running, not waiting: no mark, though its skips reset only when it settles.
+    it "marks nothing for a schedule whose firing is in flight" do
+      Dir.mktmpdir("schedules-marks-firing") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1d"))
+        data = JSON.parse(File.read(schedules.path))
+        data["schedules"].first.merge!("skips" => 2, "pending_session_id" => id, "pending_turn_id" => "t1",
+                                       "firing_since" => Time.now.utc.iso8601)
+        File.write(schedules.path, JSON.generate(data))
+        expect(schedules.lookup(entry.id).pending_session_id).to eq(id)
+
+        expect(described_class.session_marks(state_dir: dir)).to eq({})
+
+        data["schedules"].first.merge!("firing_since" => nil, "pending_session_id" => nil, "pending_turn_id" => nil)
+        File.write(schedules.path, JSON.generate(data))
+        expect(described_class.session_marks(state_dir: dir).fetch(id).first).to include(skips: 2)
+      end
     end
 
     it "marks nothing for a disabled schedule, and reads no session list when none is enabled" do
