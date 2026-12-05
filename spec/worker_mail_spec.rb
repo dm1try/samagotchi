@@ -549,6 +549,32 @@ RSpec.describe "the worker's peer mail" do
       end
     end
 
+    # An announcer error after the write must not roll the book back behind
+    # the file: the next write would then drop the receipts the file has.
+    it "absorbed: an announcer error after the write leaves the book as written" do
+      seed([1, "held", { reason: "paused" }])
+      loud = Samagotchi::PeerReceipts.new(session_id: session.id, state_dir: state_dir,
+                                          on_change: -> { raise IOError, "announce failed" })
+      batch = [Samagotchi::PeerReceipts::Absorbed.new(peer: "claude", serial: 3, asked: false, refused: nil)]
+      expect { loud.absorbed(batch, waking: nil, hold: nil) }.to raise_error(IOError, "announce failed")
+      # The write landed: the memory book still holds the receipts …
+      expect(loud.peer("claude").receipts.map(&:serial)).to include(1, 3)
+      # … and a later writer's change keeps them (the file was not rolled back).
+      fresh = Samagotchi::PeerReceipts.new(session_id: session.id, state_dir: state_dir)
+      fresh.turn_started("t1")
+      expect(states[3]).to eq(["read"])
+    end
+
+    it "absorbed: a write failure still rolls the book back and raises, saying nothing" do
+      seed([1, "held", { reason: "paused" }])
+      loud = Samagotchi::PeerReceipts.new(session_id: session.id, state_dir: state_dir,
+                                          on_change: -> { raise "never reached" })
+      allow(Samagotchi::PeerReceipts).to receive(:write).and_raise(Errno::ENOENT)
+      batch = [Samagotchi::PeerReceipts::Absorbed.new(peer: "claude", serial: 3, asked: false, refused: nil)]
+      expect { loud.absorbed(batch, waking: nil, hold: nil) }.to raise_error(Errno::ENOENT)
+      expect(loud.peer("claude").receipts.map(&:serial)).to eq([1])
+    end
+
     it "keeps the last 20 receipts per peer, never trimming a held or noted one" do
       seed([1, "held", { reason: "paused" }], *(2..30).map { |n| [n, "ended", { outcome: "completed" }] })
       receipts.turn_started("t9")

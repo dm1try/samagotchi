@@ -166,10 +166,17 @@ module Samagotchi
         receipts = current.receipts.reject { |row| items.any? { |item| item.serial == row.serial } } + rows
         update_peer(name, current.with(taken: [current.taken, taken.to_i].max, receipts: receipts))
       end
-      write_changed
-    rescue SystemCallError, IOError
-      @book = previous
-      raise
+      # The write is the rollback point, and the announcer (on_change) runs
+      # after the rescue: an error from it must not roll the book back behind
+      # the file (the next write would then drop these receipts). A write
+      # failure still rolls back and raises.
+      begin
+        write
+      rescue SystemCallError, IOError
+        @book = previous
+        raise
+      end
+      @on_change&.call
     end
 
     # A turn starts (+turn_id+): every held or noted receipt is read by it.
