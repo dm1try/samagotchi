@@ -215,9 +215,11 @@ module Samagotchi
     def sync!(io)
       return io.fsync unless RUBY_PLATFORM.include?("darwin")
 
-      io.fcntl(FULLFSYNC)
-    rescue SystemCallError
-      io.fsync
+      begin
+        io.fcntl(FULLFSYNC)
+      rescue Errno::ENOTSUP, Errno::EOPNOTSUPP, Errno::EINVAL, Errno::ENOTTY
+        io.fsync
+      end
     end
 
     # compat shim messages_inline_beside_log: chi 0.201.0 and older read a

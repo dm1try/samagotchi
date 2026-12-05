@@ -103,13 +103,36 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(order).to eq([[:sync, metadata(session.id)["messages_log"]["file"]], [:write, "#{session.id}.json"]])
   end
 
-  it "syncs with fsync where the platform's full sync (F_FULLFSYNC) is refused or missing" do
+  it "falls back to fsync when macOS refuses the platform's full sync (F_FULLFSYNC)" do
     File.open(File.join(tmp, "synced"), "w") do |io|
       io.write("x")
-      allow(io).to receive(:fcntl).and_raise(Errno::ENOTSUP)
+      stub_const("RUBY_PLATFORM", "x86_64-darwin")
+      allow(io).to receive(:fcntl).and_raise(Errno::EINVAL)
       allow(io).to receive(:fsync).and_call_original
       Samagotchi::SessionMessages.sync!(io)
+      expect(io).to have_received(:fcntl).with(Samagotchi::SessionMessages::FULLFSYNC)
       expect(io).to have_received(:fsync)
+    end
+  end
+
+  it "does not fall back when macOS full sync fails with an I/O error" do
+    File.open(File.join(tmp, "synced"), "w") do |io|
+      stub_const("RUBY_PLATFORM", "x86_64-darwin")
+      allow(io).to receive(:fcntl).and_raise(Errno::EIO)
+      allow(io).to receive(:fsync)
+
+      expect { Samagotchi::SessionMessages.sync!(io) }.to raise_error(Errno::EIO)
+      expect(io).not_to have_received(:fsync)
+    end
+  end
+
+  it "propagates an I/O error from fsync after macOS full sync is refused" do
+    File.open(File.join(tmp, "synced"), "w") do |io|
+      stub_const("RUBY_PLATFORM", "x86_64-darwin")
+      allow(io).to receive(:fcntl).and_raise(Errno::EINVAL)
+      allow(io).to receive(:fsync).and_raise(Errno::EIO)
+
+      expect { Samagotchi::SessionMessages.sync!(io) }.to raise_error(Errno::EIO)
     end
   end
 
