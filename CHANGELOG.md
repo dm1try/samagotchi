@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.202.0] - 2026-12-05
+
 ### Added
 
 - The debug log (and `chi -v`) has one `save_shape` line per session save, saying how the conversation changed since
@@ -58,6 +60,8 @@ and commands may change between minor versions. How releases are made:
   delegate (a continue of a session with 10 sessions under it read every session file 34 times in its first check).
 - chi web: archiving or unarchiving a session now moves a schedule's line under the session bar (and its badge) to the
   chain's new end within seconds; before, it waited for another session to save or for `schedules.json` to change.
+
+Update with `chi update` (knowledge 0.3.2, schedules 0.1.2).
 
 ## [0.201.0] - 2026-12-05
 
@@ -7409,7 +7413,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.201.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.202.0...HEAD
+[0.202.0]: https://github.com/dm1try/samagotchi/compare/v0.201.0...v0.202.0
 [0.201.0]: https://github.com/dm1try/samagotchi/compare/v0.200.0...v0.201.0
 [0.200.0]: https://github.com/dm1try/samagotchi/compare/v0.199.0...v0.200.0
 [0.199.0]: https://github.com/dm1try/samagotchi/compare/v0.198.0...v0.199.0

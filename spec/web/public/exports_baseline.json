@@ -1229,6 +1229,9 @@
     "scheduleLine",
     "scheduleLines"
   ],
+  "schedule_name.js": [
+    "scheduleName"
+  ],
   "scope.js": [
     "allScopeHref",
     "cardFolder",
