@@ -108,6 +108,26 @@ RSpec.describe Samagotchi::SessionManager do
       expect(described_class.children_of(older.id, state_dir: tmpdir)).to eq([])
     end
 
+    it ".children_of builds rows only for the children, the same rows .fleet_rows holds" do
+      parent = make(prompt: "plan", updated: "2026-09-24T09:00:00Z")
+      other = make(prompt: "other parent")
+      make(prompt: "not mine", parent_id: other.id)
+      kids = [make(prompt: "a", updated: "2026-09-24T10:00:00Z", parent_id: parent.id),
+              make(prompt: "b", updated: "2026-09-24T12:00:00Z", parent_id: parent.id, test_run: true),
+              make(prompt: "c", updated: "2026-09-24T11:00:00Z", parent_id: parent.id)]
+      make(prompt: "grandchild", parent_id: kids.first.id)
+      Samagotchi::ArchiveStore.archive(kids.last.id, state_dir: tmpdir)
+      own(kids[1])
+      expected = described_class.fleet_rows(state_dir: tmpdir).select { |r| r.parent_id == parent.id }
+
+      allow(Samagotchi::SessionRow).to receive(:build).and_call_original
+      children = described_class.children_of(parent.id, state_dir: tmpdir)
+
+      expect(Samagotchi::SessionRow).to have_received(:build).exactly(3).times
+      expect(children.map(&:id)).to eq([kids[1].id, kids[2].id, kids[0].id])
+      expect(children).to eq(expected)
+    end
+
     it "carries the link to the session it continues" do
       previous = make(prompt: "monday")
       today = make(prompt: "tuesday").tap do |s|
