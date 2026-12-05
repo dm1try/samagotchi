@@ -408,8 +408,9 @@ module Samagotchi
           outcome = if start
                       start.call(id)
                     else
-                      SessionManager.start_for_inbox(id, state_dir: state_dir,
-                                                                                                    event: START_EVENTS.fetch(policy.kind))
+                      SessionManager.start_for_inbox(
+                        id, state_dir: state_dir, event: START_EVENTS.fetch(policy.kind)
+                      )
                     end
         end
         status = %i[live woken starting].include?(outcome) ? :queued : :waits

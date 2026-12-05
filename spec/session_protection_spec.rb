@@ -177,34 +177,37 @@ RSpec.describe Samagotchi::SessionProtection do
   describe "a protector that raises" do
     let(:failing) do
       Class.new do
-        def protected_ids = raise(IOError, "unreadable")
-        def hold(_id) = raise(IOError, "unreadable")
-        def chain_hold(_id) = raise(IOError, "unreadable")
+        def protected_ids = raise("failed")
+        def hold(_id) = raise("failed")
+        def chain_hold(_id) = raise("failed")
+        def holds(_ids) = raise("failed")
       end.new
     end
 
     before { allow(Samagotchi::Log).to receive(:warn) }
 
-    it "raises from every question when its method raises, and logs protector_failed" do
+    it "raises from every question when its method raises a non-Unreadable error" do
       stub_const("#{described_class}::PROTECTORS", { schedule: ->(_dir) { failing } })
 
-      expect { described_class.protected_ids(state_dir: sessions_dir) }.to raise_error(IOError, "unreadable")
-      expect { described_class.hold("abc", state_dir: sessions_dir) }.to raise_error(IOError)
-      expect { described_class.chain_hold("abc", state_dir: sessions_dir) }.to raise_error(IOError)
+      expect { described_class.protected_ids(state_dir: sessions_dir) }.to raise_error(RuntimeError, "failed")
+      expect { described_class.holds(["abc"], state_dir: sessions_dir) }.to raise_error(RuntimeError, "failed")
+      expect { described_class.hold("abc", state_dir: sessions_dir) }.to raise_error(RuntimeError, "failed")
+      expect { described_class.chain_hold("abc", state_dir: sessions_dir) }.to raise_error(RuntimeError, "failed")
       expect(Samagotchi::Log).to have_received(:warn)
-        .with(:worker, "protector_failed", hash_including(protector: :schedule, sid: "abc", error: "IOError")).twice
+        .with(:worker, "protector_failed", hash_including(protector: :schedule, sid: "abc", error: "RuntimeError")).twice
       expect(Samagotchi::Log).to have_received(:warn)
-        .with(:worker, "protector_failed", hash_including(protector: :schedule, sid: nil)).once
+        .with(:worker, "protector_failed", hash_including(protector: :schedule, sid: nil, error: "RuntimeError")).twice
     end
 
     it "raises from every question when building it raises" do
       stub_const("#{described_class}::PROTECTORS", { schedule: ->(_dir) { raise ArgumentError, "no dir" } })
 
       expect { described_class.protected_ids(state_dir: sessions_dir) }.to raise_error(ArgumentError, "no dir")
+      expect { described_class.holds(["abc"], state_dir: sessions_dir) }.to raise_error(ArgumentError)
       expect { described_class.hold("abc", state_dir: sessions_dir) }.to raise_error(ArgumentError)
       expect { described_class.chain_hold("abc", state_dir: sessions_dir) }.to raise_error(ArgumentError)
       expect(Samagotchi::Log).to have_received(:warn)
-        .with(:worker, "protector_failed", hash_including(protector: :schedule, error: "ArgumentError")).exactly(3).times
+        .with(:worker, "protector_failed", hash_including(protector: :schedule, error: "ArgumentError")).exactly(4).times
     end
   end
 
