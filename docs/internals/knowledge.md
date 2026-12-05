@@ -57,7 +57,7 @@ An older schema version than `Store::SCHEMA_VERSION` drops the file and builds i
 version is read first with `pragma query_only=1` (`Store#schema_version`, `#newer?`: a number above this chi's), so
 nothing is written, made or `rm_f`ed; `Store#ensure_schema!` raises `Store::NewerSchema` with one `Log.warn`
 (`knowledge_newer_index`), so the refresh fails on its source (`last_error`, the age line: "a newer chi's index … restart
-this session on the newer chi") and the meaning pass stops; the search still reads the index as it is. `Plugin#sweep`,
+this session on the newer chi") and the meaning pass stops; the search still reads the index as it is. `Refresh#sweep`,
 `knowledge_remove` and a moved source's `clear_rows` delete no row in it (a removed source's rows stay, filtered at
 search). Writes
 are `begin immediate` transactions of at most 1.5 MB of JSON each (the 2 s busy timeout), under the catalog's
@@ -177,8 +177,8 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   prompt, the model's answers and any line merged into it (a live snapshot's merged input has no kind and no
   `turn_id`, so it never ends one: the rule drops more, never less); a participant's line merged into the owner's
   turn goes alone. An item's sig is `"<RULE>:<updated_at>"` (`SessionsAdapter::RULE`, now `"2"`). **The old-rule
-  sweep:** every search that selects a sessions source (`Plugin#sweep`, whatever the source's age, project or the
-  search's budget) deletes its rows whose sig lacks the prefix (indexed before the rule, a participant's text with
+  sweep:** every search or add of the catalog (`Refresh#sweep`, the end of each `Refresh#run`, over every sessions
+  source of the catalog, whatever the call selected, the source's age, project or the call's budget) deletes its rows whose sig lacks the prefix (indexed before the rule, a participant's text with
   them; `#sweep_old_rule`, under the catalog lock) and clears its `listed_at`; `Plugin#adapter_for` lists in full
   while any such row is left, so only those sessions are re-chunked, and a listing cut short stays full until one
   completes. A stale worker on the older bundle writes unprefixed sigs again, swept at the next search. Every message's text and the
@@ -190,8 +190,12 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   (`ctx.sessions.read` raising) keeps the source's `listed_at` at its `updated_at` (`Refresh`: the min of the
   listing's start and each unread item's), so the next listing reads it again. A named catalog's source added again
   from another project (its `project_root` changes) drops its rows first: they are the old project's, which no id
-  sweep removes (`present_ids` is every saved session, not one project's). **The id sweep:** every search that
-  selects a sessions source deletes the rows of ids no longer in `present_ids` (~2 ms) before the query, and the
+  sweep removes (`present_ids` is every saved session, not one project's). **The id sweep:** the same `Refresh#sweep`
+  deletes the rows of ids no longer in `present_ids` (~2 ms, plus one `sqlite3` run for the schema check per call of
+  a catalog with a sessions source) before the query: a search of the docs alone, or a `knowledge_add`, purges a
+  deleted session's text too (H4 (a), audit r24; before, only a search selecting the sessions source did). Not on a
+  participant's turn (their search reads no chi source). A catalog no one searches or adds to keeps the rows until
+  then: there is no purge at delete time. The
   searching session's own rows are excluded in the query (`Store#search(skip:)`: a project catalog is shared, so
   another session indexes yours). Measured here: listing 407 session files 0.2 s; `Session.load` of this project's 171
   sessions 0.3 s (15,556 user/model messages, 1.4 M chars; `ctx.sessions.read` also asks a running worker for its

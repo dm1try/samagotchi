@@ -116,6 +116,25 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
       expect(open_at("s:#{other_id}#0")).to start_with("Error: nothing is indexed")
     end
 
+    it "drops a deleted session's rows at a search or an add that doesn't select the sessions source (H4)" do
+      store = bundle.plugin.store_for(catalog)
+      saved.delete(other_id)
+      search("Acme", sources: ["project-docs"])
+      expect(store.sigs("chi-sessions").keys).to contain_exactly(own_id, third_id)
+
+      saved.delete(third_id)
+      add("memories")
+      expect(store.sigs("chi-sessions").keys).to eq([own_id])
+    end
+
+    it "sweeps nothing on a participant's turn" do
+      store = bundle.plugin.store_for(catalog)
+      saved.delete(other_id)
+      bundle.set(turn_author: "p:p_0123abcd")
+      search("Acme", sources: ["project-docs"])
+      expect(store.sigs("chi-sessions")).to include(other_id)
+    end
+
     it "lists in full again when the index lost the source's rows, or when it is added again" do
       FileUtils.rm_f(Dir[File.join(catalog.dir, "index.db*")])
       stale!("chi-sessions")

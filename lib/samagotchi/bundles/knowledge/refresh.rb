@@ -39,11 +39,44 @@ class Plugin
     # Refresh the +sources+ (records) that are stale, or every one of
     # +force+ (names), waiting at most +budget_ms+ (never for a background
     # one, unless forced). +cancel+ (#cancelled?: ctx.cancel_controller)
-    # ends one between groups; +ctx+ goes to the adapters.
+    # ends one between groups; +ctx+ goes to the adapters. Then #sweep,
+    # whichever sources were due.
     # @return [Hash{String => Symbol}] name => :refreshed, :failed,
     #   :elsewhere (another refresh holds it, or the source changed under
     #   it: removed or added again) or :refreshing (still running)
     def run(sources, budget_ms:, force: [], cancel: nil, ctx: nil)
+      refresh_due(sources, budget_ms, force, cancel, ctx).tap { sweep(ctx) }
+    end
+
+    # The share of +name+'s changed items written so far (0..1), nil when
+    # it isn't running here.
+    def progress(name) = @progress[name]
+
+    # Every sessions source of the catalog, whichever a call selected,
+    # loses the rows of a deleted, pruned or never-indexable session
+    # (ctx.sessions.present_ids: file names only) before they can be hits,
+    # and those an older SessionsAdapter rule indexed (#sweep_old_rule),
+    # whatever the source's age, project or the call's budget. Not on a
+    # participant's turn (its search never reads chi sources), nor in a
+    # newer chi's index.
+    def sweep(ctx)
+      return if ctx.nil? || !ctx.turn_author.nil? || !@store.exists?
+
+      names = @catalog.sources.select { |source| source["kind"] == CHI_KIND && source["location"] == "sessions" }
+                      .map { |source| source["name"] }
+      return if names.empty? || @store.newer?
+
+      present = ctx.sessions.present_ids.to_h { |id| [id, true] }
+      names.each do |name|
+        sweep_old_rule(name)
+        gone = @store.sigs(name).keys.reject { |id| present.key?(id) }
+        @catalog.lock { @store.delete(gone.map { |id| [name, id] }) } unless gone.empty?
+      end
+    end
+
+    private
+
+    def refresh_due(sources, budget_ms, force, cancel, ctx)
       now = @clock.call
       due = sources.select { |source| force.include?(source["name"]) || Catalog.stale?(source, now) }
       return {} if due.empty?
@@ -61,11 +94,21 @@ class Plugin
       due.to_h { |source| [source["name"], states.fetch(source["name"], :refreshing)] }
     end
 
-    # The share of +name+'s changed items written so far (0..1), nil when
-    # it isn't running here.
-    def progress(name) = @progress[name]
+    # The sessions source +name+'s rows of an older rule (a sig without
+    # RULE's prefix: indexed before a participant's turns were dropped) go,
+    # read and deleted under the catalog lock (a refresh's put is too), and
+    # its listed_at is cleared: the next listing is a full one, and stays
+    # full until one completes.
+    def sweep_old_rule(name)
+      old = @catalog.lock do
+        @store.sigs(name).reject { |_key, sig| SessionsAdapter.current?(sig) }.keys.tap do |keys|
+          @store.delete(keys.map { |key| [name, key] }) unless keys.empty?
+        end
+      end
+      return if old.empty?
 
-    private
+      @catalog.update { |data| data["sources"].find { |entry| entry["name"] == name }&.delete("listed_at") }
+    end
 
     def one(source, cancel, ctx)
       name = source["name"]
