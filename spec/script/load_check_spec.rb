@@ -15,6 +15,20 @@ RSpec.describe LoadCheck::Check do
     described_class.new(root: File.join(FIXTURES, tree), allow: allow).run
   end
 
+  def run_script(*args, root: nil)
+    script = File.expand_path("../../script/load-check", __dir__)
+    return Open3.capture2(RbConfig.ruby, script, *args, stdin_data: "") unless root
+
+    check_script = File.expand_path("../../script/load_check/check", __dir__)
+    bootstrap = <<~RUBY
+      require #{check_script.inspect}
+      LoadCheck.send(:remove_const, :ROOT)
+      LoadCheck.const_set(:ROOT, #{root.inspect})
+      load #{script.inspect}
+    RUBY
+    Open3.capture2(RbConfig.ruby, "-e", bootstrap, "--", *args, stdin_data: "")
+  end
+
   it "finds a constant a method names that no require reaches (rule 1), and passes one that does" do
     result = check("call_time")
 
@@ -119,24 +133,29 @@ RSpec.describe LoadCheck::Check do
   end
 
   it "prints one line per finding and the counts, and exits 0 in report mode" do
-    script = File.expand_path("../../script/load-check", __dir__)
-    out, status = Open3.capture2(RbConfig.ruby, script, "--limit", "3", "--allow", NO_ALLOW, stdin_data: "")
+    out, status = run_script("--limit", "3", "--allow", NO_ALLOW, root: File.join(FIXTURES, "call_time"))
 
     expect(status.exitstatus).to eq(0)
     expect(out).to match(/\A[123] \S+:\d+ \S+ — .+\n/)
-    expect(out).to match(/findings: \d+ \(rule 1 \d+, rule 2 \d+, rule 3 \d+\) across \d+ references\nby area: .+\nfiles scanned: \d+ .*\nallow-list: \d+ entries matched, \d+ matched nothing\n\z/)
+    expect(out).to match(/findings: 1 \(rule 1 1, rule 2 0, rule 3 0\) across 2 references\nby area: .+\nfiles scanned: \d+ .*\nallow-list: \d+ entries matched, \d+ matched nothing\n\z/)
+  end
+
+  it "prints only findings: 0 when there are no findings" do
+    out, status = run_script("--allow", NO_ALLOW, root: File.join(FIXTURES, "dynamic_autoload"))
+
+    expect(status.exitstatus).to eq(0)
+    expect(out).to include("findings: 0\n")
+    expect(out).not_to include("by area:")
   end
 
   it "reads script/load_check/allow.yml unless --allow names another" do
-    script = File.expand_path("../../script/load-check", __dir__)
-    out, _status = Open3.capture2(RbConfig.ruby, script, stdin_data: "")
+    out, _status = run_script
 
     expect(out).to match(/^allow-list: [1-9]\d* entries matched/)
   end
 
   it "exits 1 with --strict when findings remain" do
-    script = File.expand_path("../../script/load-check", __dir__)
-    _out, status = Open3.capture2(RbConfig.ruby, script, "--strict", "--allow", NO_ALLOW, stdin_data: "")
+    _out, status = run_script("--strict", "--allow", NO_ALLOW)
 
     expect(status.exitstatus).to eq(1)
   end
