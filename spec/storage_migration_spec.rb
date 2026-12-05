@@ -184,6 +184,65 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(generations(session.id)).to eq([])
   end
 
+  it "puts the file back when another key changed under it (a writer it didn't hold off)" do
+    session = inline_session
+    bytes = File.binread(path(session.id))
+    allow(Samagotchi::SessionMessages).to receive(:split_file!).and_wrap_original do |original, file, **opts|
+      original.call(file, **opts).tap { File.write(file, JSON.generate(JSON.parse(File.read(file)).merge("title" => "x"))) }
+    end
+
+    report = run
+
+    expect(step(report).failed).to eq(session.id => "the session file's other keys changed")
+    expect(File.binread(path(session.id))).to eq(bytes)
+    expect(generations(session.id)).to eq([])
+  end
+
+  it "keeps the original beside the file, named in the failure, when putting it back fails too" do
+    session = inline_session
+    bytes = File.binread(path(session.id))
+    allow(Samagotchi::SessionMessages).to receive(:read).and_return([])
+    writes = 0
+    allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, file, content, **opts, &block|
+      raise Errno::ENOSPC if file == path(session.id) && (writes += 1) == 2
+
+      original.call(file, content, **opts, &block)
+    end
+
+    report = run
+
+    kept = "#{path(session.id)}.premigrate"
+    expect(step(report).failed).to eq(session.id => "the messages read back differ; putting the file back failed " \
+                                                    "(Errno::ENOSPC: No space left on device), its original is in #{kept}")
+    expect(File.binread(kept)).to eq(bytes)
+    expect(step(run).skipped).to eq({})
+  end
+
+  it "skips a session whose file is not a list of messages, converting nothing" do
+    session = inline_session
+    data = metadata(session.id).merge("messages" => "not a list")
+    File.write(path(session.id), JSON.generate(data))
+    before = tree
+
+    report = run
+
+    expect([step(report).skipped, step(report).converted]).to eq([{ "messages not a list" => [session.id] }, []])
+    expect(tree).to eq(before)
+  end
+
+  it "leaves no folder for a session deleted between its first look and its locks" do
+    session = inline_session
+    allow(described_class).to receive(:held_by).and_wrap_original do |original, id, state_dir|
+      FileUtils.rm_rf([path(id), dir(id)])
+      original.call(id, state_dir)
+    end
+
+    report = run
+
+    expect(step(report).skipped).to eq("missing" => [session.id])
+    expect([File.exist?(path(session.id)), Dir.exist?(dir(session.id))]).to eq([false, false])
+  end
+
   it "converts archived sessions too" do
     session = inline_session
     Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
@@ -351,6 +410,13 @@ RSpec.describe Samagotchi::StorageMigration do
       report = JSON.parse(out)
       expect(report["steps"].first).to include("id" => "session-split-messages", "converted" => [one.id])
       expect(metadata(other.id)).to have_key("messages")
+    end
+
+    it "converts a session named twice (by its id and a prefix) once" do
+      session = inline_session
+      out, _err, code = migrate("--id", session.id, "--id", session.id[0, 13], "--json")
+      expect(code).to eq(0)
+      expect(JSON.parse(out)["steps"].first).to include("converted" => [session.id], "done" => 0)
     end
 
     it "refuses an --id that names no session (or is no id), converting nothing" do

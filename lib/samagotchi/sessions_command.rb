@@ -395,7 +395,7 @@ module Samagotchi
         return 2
       end
 
-      ids = @opts[:ids]&.map { |id| Session.resolve_id(id) }
+      ids = @opts[:ids]&.map { |id| Session.resolve_id(id) }&.uniq
       unknown = ids&.reject { |id| Session.exist?(id) }
       if unknown&.any?
         @stderr.puts "chi sessions migrate: no session #{unknown.join(", ")}"

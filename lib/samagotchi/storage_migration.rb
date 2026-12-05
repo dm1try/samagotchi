@@ -59,12 +59,14 @@ module Samagotchi
       # :done for a split file; :pending for one with inline messages (an
       # older chi's beside a log too); [:skip, "unreadable"] for one that
       # doesn't parse or whose messages can't be read, [:skip, "not a
-      # session"] for other JSON (its id isn't its name: schedules.json).
+      # session"] for other JSON (its id isn't its name: schedules.json),
+      # [:skip, "messages not a list"] for a "messages" that isn't one.
       def detect(path)
         data = JSON.parse(File.read(path))
         return [:skip, "unreadable"] unless data.is_a?(Hash)
         return [:skip, "not a session"] unless data["id"] == File.basename(path, SessionPaths::FILE_EXT)
         return :done if data.key?(SessionMessages::LOG_KEY) && !data.key?(SessionMessages::KEY)
+        return [:skip, "messages not a list"] if data.key?(SessionMessages::KEY) && !data[SessionMessages::KEY].is_a?(Array)
 
         SessionMessages.of_file(data, path: path)
         :pending
@@ -100,6 +102,9 @@ module Samagotchi
     end
 
     STEPS = [SplitMessages].freeze
+    # Beside <id>.json: its bytes from before a conversion whose check
+    # failed and whose undo failed too (#undone).
+    PREMIGRATE_EXT = ".premigrate"
     # The transition hold a conversion takes ("being migrated"; not one a
     # stop refuses at once: Busy::TRANSITIONS, it is short).
     HOLD_KIND = :migrate
@@ -159,8 +164,12 @@ module Samagotchi
     end
 
     # The conversion under the session's locks, its state read again there.
+    # A session deleted since the first look is skipped, the transition
+    # lock's folder taken back (SessionTransition.forget): no skeleton.
     def convert(step, path, id, state_dir)
       SessionTransition.exclusive([id], kind: HOLD_KIND, state_dir: state_dir, deadline: 0) do
+        next [:skip, "missing"] unless File.exist?(path)
+
         lock = OwnerLock.acquire(Session.session_dir(id, state_dir: state_dir), kind: OwnerLock::MIGRATING, wait: 0)
         next [:skip, "owned"] unless lock
 
@@ -173,8 +182,7 @@ module Samagotchi
           before = File.size(path)
           converted = step.convert(path)
           error = step.verify(path, converted)
-          step.undo(path, converted) if error
-          error ? [:failed, error] : [:converted, before]
+          error ? [:failed, undone(step, path, converted, error)] : [:converted, before]
         ensure
           lock.release
         end
@@ -183,6 +191,21 @@ module Samagotchi
       [:skip, "held"]
     rescue StandardError => e
       [:failed, "#{e.class}: #{e.message}"[0, 300]]
+    ensure
+      SessionTransition.forget(id, state_dir: state_dir)
+    end
+
+    # The file put back after a failed check (+error+, the failure); when
+    # that fails too, its bytes from before go beside it
+    # (<id>.json.premigrate), named in the failure.
+    # @return [String] the failure
+    def undone(step, path, converted, error)
+      step.undo(path, converted)
+      error
+    rescue StandardError => e
+      kept = "#{path}#{PREMIGRATE_EXT}"
+      File.binwrite(kept, converted.bytes)
+      "#{error}; putting the file back failed (#{e.class}: #{e.message}), its original is in #{kept}"
     end
 
     def record(tally, id, path, outcome)
