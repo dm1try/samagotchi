@@ -435,6 +435,19 @@ RSpec.describe Samagotchi::Pages::Launch do
     expect(store.read("periods").params.first["value"]).to eq("7")
   end
 
+  it "records a failed run, never a crash without a record, when the runner's options entry is malformed" do
+    periods
+    ["{nope", JSON.generate("params" => []), JSON.generate("params" => {}, "strict" => "yes"), "[]"].each do |entry|
+      pid = runner_by_hand("periods", "20", "30", entry)
+      tracked << pid
+      _, status = Process.wait2(pid)
+      expect(status.exitstatus).to eq(1), entry
+      page = store.read("periods")
+      expect(page.state).to eq(:failed), entry
+      expect(page.error.message).to eq("the run was started with malformed options"), entry
+    end
+  end
+
   it "runs the script in the pages folder, with PWD and the XDG dirs absolute" do
     script("where", <<~RUBY)
       File.write(File.join(#{tmp.inspect}, "where.json"),
