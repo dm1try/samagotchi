@@ -324,13 +324,11 @@
     "routeSessionLine"
   ],
   "composer_fold.js": [
-    "COMPOSER_FOLD_KEY",
     "composerFolded",
     "foldHandle",
     "opensOnKey"
   ],
   "composer_grip.js": [
-    "GRIP_KEY",
     "createComposerGrip"
   ],
   "composer_mode.js": [
@@ -1841,7 +1839,6 @@
     "urlOfParams"
   ],
   "working_set_rail.js": [
-    "COLLAPSE_KEY",
     "RAIL_MIN",
     "addLabels",
     "createRing",

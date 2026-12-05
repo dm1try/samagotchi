@@ -23,7 +23,7 @@ test("the minutes left, rounded up, at least 1; none past the end", () => {
 });
 
 test("the waiting chip: 'Claude · waiting 8 min', its own state (not an exchange's waiting)", () => {
-  const [group] = peerGroups([row()]);
+  const [group] = peerGroups([row({ app: "Claude Code" })]);
   assert.deepEqual(waitingChipModel(group, NOW), {
     key: "peer:claude", name: "peer:claude", state: "awaiting", label: "Claude · waiting 8 min",
     title: "waiting for a Claude Code session: one that starts in this project pairs on its own", dot: false, peer: true,
@@ -40,12 +40,14 @@ test("its popover: the wait, the minutes left and Cancel (scene 4)", () => {
     '<button type="button" class="ghost" data-act="cancel">Cancel</button></div>');
 });
 
-test("the app named: the waiting row's own (the wait mark's), else Claude Code for claude (an older worker's wait), else the label", () => {
+test("the app named: the waiting row's own (the wait mark's), else the label", () => {
   const [named] = peerGroups([row({ name: "codex", label: "Codex", app: "Codex CLI" })]);
   assert.match(waitingChipModel(named, NOW).title, /^waiting for a Codex CLI session/);
   assert.match(markupOf(waitingPopoverTemplate(named, NOW)), /Waiting for a Codex CLI session/);
+  // A row whose mark names no app: the label (an older worker's wait said the
+  // label too; the APPS fallback for claude is gone).
   const [claude] = peerGroups([row()]);
-  assert.match(waitingChipModel(claude, NOW).title, /^waiting for a Claude Code session/);
+  assert.match(waitingChipModel(claude, NOW).title, /^waiting for a Claude session/);
   const [codex] = peerGroups([row({ name: "codex", label: "Codex" })]);
   assert.match(waitingChipModel(codex, NOW).title, /^waiting for a Codex session/);
 });
