@@ -16,7 +16,8 @@ question at hand: that stays in your answer.
    labels, its first 3 rows and its total, a walk's step count.
 4. Check it: `chi page run NAME --format json` prints every stored row and the total. Compare them with the
    source they came from (the command's own output, the file): the counts, the sums, the newest date. A `$0`
-   or a `0` that should mean "unknown" is passed as nil, not 0: it shows blank.
+   or a `0` that should mean "unknown" is passed as nil, not 0: it shows blank. A page with a `param`: run
+   it once per choice, `chi page run NAME name=value`, and check each.
 5. On `error: line N: …` fix that line with edit and run again. The last good result stays meanwhile, so a
    bad edit never blanks the page.
 6. Answer in one or two lines: what the page shows, the link [Title](#/p/NAME) as a plain Markdown link, and
@@ -69,6 +70,13 @@ What trips a script:
 - Pass numbers as numbers, not text: the page sorts them and formats them.
 - `key:` names the columns a phone shows before a row is opened (the first column always shows).
 - The limits: 500 rows (the rest are dropped and counted, so group or cut), 12 columns, 20 blocks, 30 s.
+
+Choices on the page: when the user wants to switch a period, a grouping or a scope on the page, declare a
+param at the top of the script, `days = param "days", { "7" => "7 days", "14" => "14 days", "30" => "30 days" }, label: "Period"`,
+and use the value inside `page`. The page shows the choices as buttons and a tap runs the script with that one.
+- `param` returns the value as text (`days.to_i` for a number). The first choice is the default: order the list.
+- Choices are a Hash value => label or a list of values: 1 to 6 choices, each value and label at most 24
+  characters; at most 3 params a page. `param` is a word of its own, like `page`, not a `ui` call.
 
 ## Getting the data
 - The script runs in the pages folder, not the project: name files by absolute path.
