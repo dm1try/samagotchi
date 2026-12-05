@@ -23,11 +23,13 @@ module Samagotchi
     def self.usage(pages_dir: Paths.tilde(Pages.scripts_dir))
       <<~TEXT
         Usage: chi page <run|list|rm> [options]
-          run NAME [--format text|json|lines]   run #{pages_dir}/NAME.rb (else an installed bundle's page NAME) in a process of its own (in the
+          run NAME [name=value …] [--format text|json|lines]   run #{pages_dir}/NAME.rb (else an installed bundle's page NAME) in a process of its own (in the
                pages folder, cut at #{Pages::TIMEOUT_SECONDS} s with what it started), store what it built and print a summary of
                each block (json: the stored page; lines: the stored page in full, a line per text line and table
                row, `|` between cells (`\\|` and `\\\\` for a `|` and a `\\` in one), `== block N` before each block (a
-               block's own line starting `== block ` gets a `\\` before it)). A failed run keeps the last good result.
+               block's own line starting `== block ` gets a `\\` before it)). A name=value sets a param the script
+               declares (`param`); the run is strict, so a value the page doesn't offer fails it, and a param-less
+               page runs as before. A failed run keeps the last good result.
                Exit 1 when the script raised, was stopped or broke a limit, when there is no such page or it is
                already running.
         list [--format text|json]   every page: its title, when it last ran or failed (and on which line),
@@ -104,19 +106,21 @@ module Samagotchi
 
     # The stored page as lines, uncut (`--format lines`): what a model reads
     # in parts (a tool's saved output, by start_line) where the one-line
-    # JSON can't be. The name and title, when it ran (and the failure since,
-    # if any, with the last lines of the failed run's stderr), then
-    # `== block N: type` before each block: a text's lines as they are; a
-    # table's labels, one row a line (cells as the summary formats them, `|`
-    # between, a newline in a cell as a space, `\` and `|` in a cell as `\\`
-    # and `\|`) and the total; a walk's title and one step a line. A block's
-    # line that starts with `== block ` gets a `\` before it, so no block
-    # forges a header.
+    # JSON can't be. The name and title, when it ran (and the params of that
+    # run, if any, then the failure since, if any, with the last lines of the
+    # failed run's stderr), then `== block N: type` before each block: a
+    # text's lines as they are; a table's labels, one row a line (cells as
+    # the summary formats them, `|` between, a newline in a cell as a space,
+    # `\` and `|` in a cell as `\\` and `\|`) and the total; a walk's title
+    # and one step a line. A block's line that starts with `== block ` gets a
+    # `\` before it, so no block forges a header.
     # @param page [Pages::Stored]
     # @param stderr [String, nil] a failed run's stderr (its tail follows the error)
     # @return [Array<String>]
     def self.lines(page, stderr: nil)
       head = [%(page #{page.name}: #{page.title.to_s.inspect}), "ran_at: #{page.ran_at || "never"}"]
+      pline = params_line(page)
+      head << pline if pline
       error = page.error
       if error
         head << "error: #{"line #{error.line}: " if error.line}#{error.message.to_s.gsub(/[\r\n]+/, " ")}"
@@ -126,6 +130,23 @@ module Samagotchi
         ["#{HEADER}#{i + 1}: #{block["type"]}", *block_lines(block).map { |line| line.start_with?(HEADER) ? "\\#{line}" : line }]
       end
       head + blocks
+    end
+
+    # The summary's params line, the same in `--format text` (after the head
+    # line) and `--format lines` (after `ran_at:`): one `name=value` per
+    # param with its choice values in brackets, joined ", ". nil when the
+    # stored page has no params.
+    # @param page [Pages::Stored]
+    # @return [String, nil]
+    def self.params_line(page)
+      params = page.params
+      return nil if params.nil? || params.empty?
+
+      parts = params.map do |param|
+        values = Array(param["choices"]).map { |choice| choice["value"] }.join(", ")
+        "#{param["name"]}=#{param["value"]} (#{values})"
+      end
+      "params: #{parts.join(", ")}"
     end
 
     # The last non-empty lines of a run's stderr, as a failure prints them.
@@ -193,10 +214,12 @@ module Samagotchi
       refused = format_refusal(format, RUN_FORMATS)
       return refused if refused
 
-      name = one_name(args)
-      return name if name.is_a?(Integer)
+      parsed = run_args(args)
+      return parsed if parsed.is_a?(Integer)
 
-      result = Pages::Launch.run(name, launch_dir: launch_dir)
+      name, params = parsed
+
+      result = Pages::Launch.run(name, launch_dir: launch_dir, params: params)
       if format == "json"
         @stdout.puts(JSON.generate(result.page.to_json_hash))
       elsif format == "lines"
@@ -207,6 +230,29 @@ module Samagotchi
         print_failure(result)
       end
       result.ok? ? CLI::Exit::OK : CLI::Exit::FAILED
+    end
+
+    # `chi page run`'s arguments: the page's NAME, then any number of
+    # name=value params, each split at the first "=" (the name matching
+    # Pages::PARAM_NAME, the value not empty, no name twice). Anything else
+    # is a usage error, like a bad page name. The run is strict (Launch's
+    # default), so a value the page doesn't offer fails it.
+    # @return [Array(String, Hash), Integer] [name, params] or an exit code
+    def run_args(args)
+      return usage_error("give the page's NAME") if args.empty?
+
+      name = Pages.check_name!(args.first)
+      params = {}
+      args[1..].each do |arg|
+        key, value = arg.split("=", 2)
+        unless key && !key.empty? && Pages::PARAM_NAME.match?(key) && value && !value.empty?
+          return usage_error("#{arg.inspect} isn't name=value (the name a param's, the value not empty)")
+        end
+        return usage_error("param #{key} is given twice") if params.key?(key)
+
+        params[key] = value
+      end
+      [name, params]
     end
 
     # The folder it was typed in: the script's runtime.launch_dir; nil
@@ -220,6 +266,8 @@ module Samagotchi
     def print_summary(result)
       page = result.page
       @stdout.puts(%(page #{page.name}: #{page.title.inspect} (#{Kernel.format("%.1f", result.seconds)} s)))
+      pline = self.class.params_line(page)
+      @stdout.puts(pline) if pline
       page.blocks.each { |block| summary(block).each { |line| @stdout.puts(line) } }
     end
 

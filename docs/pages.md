@@ -77,6 +77,47 @@ the script adds them, at most 20.
 A rule broken fails the run with a message naming the block and the limit: `table 2: column "cost" has format
 :percent (use :money or :count)`, `table 1 has 13 columns (at most 12)`.
 
+## Parameters: choices on the page
+
+From the chi after 0.200.0 a script may declare **parameters**: a fixed list of choices the page shows as buttons
+under its title. A tap runs the script with that choice.
+
+```ruby
+days = param "days", { "7" => "7 days", "14" => "14 days", "30" => "30 days" }, label: "Period"
+
+page "Usage" do |ui|
+  data = JSON.parse(`chi-usage --days #{days} --format json`)
+  ...
+end
+```
+
+- **`param(name, choices, label: nil)`** returns this run's value, always text (`days.to_i` for a number). It is a
+  word of its own, like `page` and `runtime`, not a `ui` call, and may be called anywhere in the script: before,
+  inside or after the `page` block (the title may use it).
+- `name`: lowercase letters, digits and underscores, a letter first, at most 24 characters.
+- `choices`: a Hash `value => label` in the order to show, or a list of values (the label is the value), as `columns:`
+  of `ui.table` reads. 1 to 6 choices, each value unique, each value and label 1 to 24 characters. One choice is
+  allowed (a list built from data may have only one).
+- **The default is the first choice.** There is no `default:`: order the list.
+- `label:` what the page shows before the choices, at most 24 characters; without it, the name.
+- At most 3 params a page; the same name twice fails the run.
+- A broken rule fails the run with a message naming the param: `param days has 7 choices (at most 6)`.
+- Choices built from data work: `param "project", projects.first(6)` is fine within the limits.
+
+**Only a value from the script's own list ever reaches the script**, from the terminal and from the page alike. They
+differ in what happens to one that isn't there:
+
+- **The terminal is strict.** `chi page run usage days=90` fails with `param days is "90" (use 7, 14 or 30)`, and a
+  name the script never declared with `the script has no param "dayz" (it has: days)` (or `the script takes no
+  params`). The last good result is kept.
+- **The page falls back.** chi web can only ask for what an earlier run stored, and the script (or the data its
+  choices come from) may have changed since: a choice that is gone takes the default, and the run goes on.
+
+There is **one stored result per page**, as without params: it records the values that made it, and the page presses
+those. A run with no value takes the default, not the last choice: `chi page run usage` puts the page back on 7 days.
+Refresh keeps the choice *this page* shows; two tabs, or a terminal run, may each run it with another, and the last
+run wins.
+
 ## Reading chi's data: `runtime`
 
 From chi 0.189.0 a script has **`runtime`** next to `page`: what chi itself knows, read in the page's own process
@@ -200,6 +241,11 @@ and the **knowledge** bundle a **Knowledge** page ([bundles.md](bundles.md#the-k
   line that starts with `== block ` gets a `\` before it, so no block forges another's header. It is the form a model
   reads in parts: one JSON line is cut at a tool result's limit, while `execute` saves long output whole and names the
   file to `read` by `start_line`.
+- `chi page run NAME name=value …` sets the script's params ([Parameters](#parameters-choices-on-the-page)): each
+  argument after NAME is `name=value` (split at the first `=`), a name at most once; anything else exits 2. A param
+  left out takes its default. The summary prints `params: days=30 (7, 14, 30)` after its head line (one entry per
+  param, the choices in brackets), `--format lines` the same line after `ran_at:`, and `--format json` carries
+  `params`.
 - A run that fails (the script raised, has a syntax error, called `exit`, broke a limit, or printed more than 256 KB of
   blocks) prints `error: line 9: undefined method 'fetch' for nil`, the last lines of what the script wrote to stderr,
   and exits 1. **The result of the last good run is kept**: a bad edit never blanks the page.
@@ -234,8 +280,17 @@ that breaks the rule). See [the CLI](cli.md#commands).
   can't be pressed twice. A run already going (from a terminal, another tab) says "already running". Stopping chi web
   stops a Refresh. A Refresh holds its request until the run ends, up to about 32 s (the 30 s cut and its grace): behind
   an auth proxy ([configuration.md](configuration.md#behind-an-auth-proxy)), its timeout must allow that.
+- **Choices** (a script with [params](#parameters-choices-on-the-page)): a line per param under the title, its label
+  then its choices, the one that made the result on screen pressed. A tap on another runs the script with that
+  choice and the others as shown, exactly as Refresh does: Refresh reads "Running…", every choice is disabled and the
+  tapped one is outlined until the run ends; the result on screen, and its pressed choice, stay until then. Refresh
+  runs the script with the choices shown. A page that never ran shows none yet: the choices come from a run. On a
+  phone the line wraps and the choices are taller.
 - **A failed run** keeps the last result, dimmed, under "The script failed at line 9: … Showing the result from 21
-  Nov, 14:02." with **Copy the error** (the line, the message and the script's last words on stderr).
+  Nov, 14:02." with **Copy the error** (the line, the message and the script's last words on stderr). The pressed
+  choice is still the one that made the kept result. When the run you just started from this page asked for another
+  choice, the line names it ("The script failed at line 4 with Period: 30 days: …"), and so does Copy the error,
+  until another page opens or a reload.
 - **The script changed** since the result on screen was made: a line says so; nothing has run. "Changed" means the
   result came from an older script.
 - **A table**: a column header sorts by it (numbers as numbers, blanks last, the total stays at the bottom); a wide
@@ -277,5 +332,6 @@ that breaks the rule). See [the CLI](cli.md#commands).
 - The script: `~/.config/samagotchi/pages/NAME.rb`; a bundle's in the bundle's own `scripts/` folder under the system
   memories (`.bundles/NAME/scripts/`).
 - The result: `~/.local/state/samagotchi/pages/NAME/output.json` (`$XDG_STATE_HOME`): the title, the blocks of the last
-  good run, when it ran, how long it took, the sha256 of the script that made it, and the last failure since, if any.
+  good run, when it ran, how long it took, the sha256 of the script that made it, its params (each with the value that
+  made the blocks and its choices), and the last failure since, if any. A failure keeps the last good run's params.
   Its shape is in [internals/pages.md](internals/pages.md).

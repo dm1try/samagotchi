@@ -1927,7 +1927,9 @@ pages: [schedules.rb]             # scripts: keys named NAME.rb: the page NAME
   name has it; a bundle whose `requires_chi` this chi doesn't meet has none.
 - The owner's own `NAME.rb` in the pages folder replaces a bundle's page, and a bundle's page can't be removed but
   by uninstalling the bundle ([Pages from a bundle](pages.md#pages-from-a-bundle)).
-- The script is a page script like any other: `page`, `ui` and `runtime` ([pages.md](pages.md)). The shipped
+- The script is a page script like any other: `page`, `ui`, `runtime` and `param` ([pages.md](pages.md)). A page that
+  uses `param` sets `requires_chi` to the release that has it: on an older chi `param` is a `NameError` and the run
+  fails with it. The shipped
   schedules bundle is the example (`lib/samagotchi/bundles/schedules/`); the reflect bundle
   (`lib/samagotchi/bundles/reflect/`) is a second, with `settings:` its page reads through `runtime.settings`.
 
@@ -1996,7 +1998,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
    - `block_renderers:`, the frame's `chi.defineRenderer` and `chi.features` (`regions`: `render` may return
      `{ svg, regions }`) ([Block renderers](#block-renderers)) are part of it. Neither is Ruby, so the scan below doesn't see them.
    - `pages:` and the page script DSL a bundle's page (or anyone's) is written in: `page`, `ui.text` / `ui.table` /
-     `ui.walk`, and `runtime` with what it returns (`runtime.schedules`: its members, `rows`, `warning`,
+     `ui.walk`, `param` ([Parameters](pages.md#parameters-choices-on-the-page): from the chi after 0.200.0), and `runtime` with what it returns (`runtime.schedules`: its members, `rows`, `warning`,
      `unreadable_ids`, `Pages::Runtime::Unreadable`) ([pages.md](pages.md)). A page runs in the page runner, not as a
      plugin, so the scan below doesn't see it either. `runtime.sessions(project:)`, `runtime.turn_excerpts`,
      `runtime.launch_dir`, `runtime.settings` and `runtime.data_dir` are **experimental**: their members may still change

@@ -16,6 +16,13 @@ and commands may change between minor versions. How releases are made:
 - chi web shows the schedule waiting on a session: a line under the session bar (desktop and phone) says when a
   schedule skips because the session is stopped (with Start) or because a terminal or a web tab is open on a chain's
   link, and how many of its skips it has used ("skipped 3 of 12"); the session's card wears a `⏸ schedule` badge.
+- Page parameters: a page script may declare `param "days", { "7" => "7 days", "30" => "30 days" }, label: "Period"`
+  (a fixed list of up to 6 choices, the first the default, at most 3 params a page) and gets the run's value as text.
+  `chi page run NAME days=30` runs it with that value (strict: a value the script doesn't offer fails the run, the
+  last result kept) and prints `params: days=30 (7, 30)`; chi web shows the choices as buttons under the page's
+  title, the one that made the result pressed, and a tap runs the script with that choice as Refresh does (a choice
+  the script no longer has takes the default there). One stored result per page, as before. See
+  [Parameters](docs/pages.md#parameters-choices-on-the-page).
 
 ### Changed
 

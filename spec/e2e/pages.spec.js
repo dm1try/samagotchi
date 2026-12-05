@@ -64,3 +64,37 @@ test("a page: the pill appears live, opens the Pages list, a card opens the page
     remove();
   }
 });
+
+// A page whose script declares a param: its choices under the title, a tap
+// runs the script with that value (the rows change, the choice is pressed),
+// and a reload shows the same stored result and choice.
+const PERIODS_RB = `days = param "days", { "7" => "7 days", "30" => "30 days" }, label: "Period"
+page "Periods" do |ui|
+  ui.table [{ "day" => "last #{days} days", "n" => days.to_i * 2 }], columns: { "day" => "Days", "n" => "Sessions" }
+end
+`;
+
+test("a page's param: a tap runs the script with that choice, it is pressed, and a reload shows the same", async ({ page, chi }) => {
+  let remove = () => {};
+  try {
+    remove = usePage(chi, "periods", PERIODS_RB);
+    await page.goto(`${chi.baseURL}/#/p/periods`);
+    const view = page.locator("#pageView");
+    await view.locator(".pg-refresh").click();
+    const group = view.getByRole("group", { name: "Period" });
+    const pressed = group.locator('.pg-choice[aria-pressed="true"]');
+    await expect(pressed).toHaveText("7 days");
+    await expect(view.locator("tbody td").first()).toHaveText("last 7 days");
+
+    await group.getByRole("button", { name: "30 days" }).click();
+    await expect(view.locator("tbody td").first()).toHaveText("last 30 days");
+    await expect(pressed).toHaveText("30 days");
+    await expect(view.locator(".pg-refresh")).toHaveText("Refresh");
+
+    await page.reload();
+    await expect(view.locator("tbody td").first()).toHaveText("last 30 days");
+    await expect(view.getByRole("group", { name: "Period" }).locator('.pg-choice[aria-pressed="true"]')).toHaveText("30 days");
+  } finally {
+    remove();
+  }
+});

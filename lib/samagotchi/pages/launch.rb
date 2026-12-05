@@ -56,9 +56,14 @@ module Samagotchi
       #   stopping during a Refresh)
       # @param launch_dir [String, nil] the folder the run was asked from
       #   (`chi page run`'s), as Pages::LAUNCH_DIR_KEY; nil sets none
+      # @param params [Hash] the values the run was asked for (String =>
+      #   String); no shape check here — the callers check (the CLI's parse,
+      #   the route) and the runner checks them against the script
+      # @param strict [Boolean] a value or name that doesn't fit fails the run
+      #   (`chi page run`); chi web's Refresh runs lenient
       # @raise [BadName] [Missing] [Busy]
       # @return [Result]
-      def run(name, timeout: TIMEOUT_SECONDS, cancelled: nil, launch_dir: nil)
+      def run(name, timeout: TIMEOUT_SECONDS, cancelled: nil, launch_dir: nil, params: {}, strict: true)
         Pages.check_name!(name)
         raise Missing, name unless Pages.exists?(name)
 
@@ -73,7 +78,7 @@ module Samagotchi
           refusal = Pages.bundled(name)&.refusal
           next refused(name, refusal) if refusal
 
-          launch(name, timeout, lock, cancelled, launch_dir)
+          launch(name, timeout, lock, cancelled, launch_dir, params, strict)
         end
       end
 
@@ -85,11 +90,13 @@ module Samagotchi
         Result.new(ok: false, page: Store.read(name), stdout: "", stderr: "", seconds: 0.0)
       end
 
-      # The runner's argv: the name, the timeout (for its cut's words) and
-      # its own deadline in seconds.
-      def command(name, timeout)
+      # The runner's argv: the name, the timeout (for its cut's words), its
+      # own deadline in seconds, and the run's options (the values asked for
+      # and whether one that doesn't fit fails the run) as one JSON object.
+      def command(name, timeout, params, strict)
         [RbConfig.ruby, "-I", LIB_DIR, "-e", BOOT, name, seconds(timeout),
-         seconds(timeout + GRACE_SECONDS + DEADLINE_MARGIN)]
+         seconds(timeout + GRACE_SECONDS + DEADLINE_MARGIN),
+         JSON.generate("params" => params, "strict" => strict)]
       end
 
       # The changes to this process's env a run gets, as a worker's
@@ -117,14 +124,14 @@ module Samagotchi
           env.each_key.select { |key| key.start_with?(ChildEnv::WORKER_PREFIX) }
       end
 
-      def launch(name, timeout, lock, cancelled, launch_dir)
+      def launch(name, timeout, lock, cancelled, launch_dir, params, strict)
         before = Store.file_id(name)
         # A bundle's page runs there too: the folder may not exist yet.
         FileUtils.mkdir_p(Pages.scripts_dir)
         started = monotonic
         out_r, out_w = IO.pipe
         err_r, err_w = IO.pipe
-        pid = ProcessGroup.spawn(env(launch_dir), *command(name, timeout), chdir: Pages.scripts_dir, in: File::NULL, out: out_w,
+        pid = ProcessGroup.spawn(env(launch_dir), *command(name, timeout, params, strict), chdir: Pages.scripts_dir, in: File::NULL, out: out_w,
                                                                 err: err_w, LOCK_FD => lock)
         out_w.close
         err_w.close

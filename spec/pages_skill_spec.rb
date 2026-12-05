@@ -182,6 +182,33 @@ RSpec.describe "The pages skill" do
     expect(text).not_to include("`[Title](#/p/NAME)`")
   end
 
+  it "shows a param line that runs through the page DSL, with param's keyword, and the name=value run" do
+    line = text[/`(days = param [^`]+)`/, 1]
+    expect(line).not_to be_nil
+    keywords = line.scan(/(\w+): /).flatten
+    collector_keywords = Samagotchi::Pages::Runner::Collector.instance_method(:param).parameters
+                                                                .select { |kind, _| kind == :key }.map { |_, name| name.to_s }
+    expect(keywords).to eq(["label"])
+    expect(collector_keywords).to include(*keywords)
+
+    collector = Samagotchi::Pages::Runner::Collector.new(params: { "days" => "30" })
+    Dir.mktmpdir("pages-skill") do |dir|
+      path = File.join(dir, "param.rb")
+      File.write(path, "#{line}\npage('T') { |ui| ui.text days }\n")
+      load(path, collector.dsl)
+    end
+    expect(collector.builder.data["blocks"]).to eq([{ "type" => "text", "text" => "30" }])
+    expect(collector.params.data.first).to include("name" => "days", "label" => "Period", "value" => "30")
+    expect(text).to include("`chi page run NAME name=value`")
+    expect(Samagotchi::PageCommand::USAGE).to include("run NAME [name=value …]")
+  end
+
+  it "states each param limit as its constant in Pages" do
+    expect(text[/1 to (\d+) choices/, 1].to_i).to eq(Samagotchi::Pages::MAX_CHOICES)
+    expect(text[/value and label at most (\d+)\s+characters/, 1].to_i).to eq(Samagotchi::Pages::MAX_CHOICE)
+    expect(text[/at most (\d+) params a page/, 1].to_i).to eq(Samagotchi::Pages::MAX_PARAMS)
+  end
+
   it "states each limit as its constant in Pages" do
     expect(text[/(\d+) rows \(the rest are dropped/, 1].to_i).to eq(Samagotchi::Pages::MAX_ROWS)
     expect(text[/(\d+) columns, /, 1].to_i).to eq(Samagotchi::Pages::MAX_COLUMNS)

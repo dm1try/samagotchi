@@ -41,7 +41,8 @@ module Samagotchi
         Stored.new(name: name, title: string(raw["title"]), blocks: ran_at && raw["blocks"].is_a?(Array) ? raw["blocks"] : [],
                    ran_at: ran_at, duration_ms: raw["duration_ms"].is_a?(Numeric) ? raw["duration_ms"] : nil,
                    script_sha: string(raw["script_sha"]), error: error, current_sha: script_sha(name),
-                   bundle: bundled&.bundle, script: bundled ? bundled.path : Pages.user_script_path(name))
+                   bundle: bundled&.bundle, script: bundled ? bundled.path : Pages.user_script_path(name),
+                   params: ran_at ? params_list(raw["params"]) : [])
       end
 
       # Every page by name: each script with a valid name in the pages
@@ -62,11 +63,13 @@ module Samagotchi
       end
 
       # A good run: its blocks replace the last ones and the error is cleared.
+      # +params+ is the run's declarations as stored (Pages::Params#data; []
+      # for a script with none).
       # @raise [Refused] the output is over MAX_OUTPUT_BYTES
       # @return [Stored]
-      def record_run(name, title:, blocks:, duration_ms:, script_sha:)
+      def record_run(name, title:, blocks:, duration_ms:, script_sha:, params: [])
         stored = Stored.new(name: name, title: title, blocks: blocks, ran_at: now, duration_ms: duration_ms,
-                            script_sha: script_sha, error: nil, current_sha: script_sha)
+                            script_sha: script_sha, error: nil, current_sha: script_sha, params: params)
         json = JSON.generate(stored.to_json_hash)
         if json.bytesize > MAX_OUTPUT_BYTES
           raise Refused, format("the output is %<kb>.1f KB (at most %<max>d KB)", kb: json.bytesize / 1024.0,
@@ -159,6 +162,26 @@ module Samagotchi
         raw.is_a?(Hash) ? raw : {}
       rescue JSON::ParserError, SystemCallError, EncodingError
         {}
+      end
+
+      # The stored params: only the well-formed entries of a list (a missing,
+      # non-list or empty one is []), so a corrupt or older file reads as no
+      # params rather than breaking the page.
+      def params_list(raw)
+        return [] unless raw.is_a?(Array)
+
+        raw.select { |entry| well_formed_param?(entry) }
+      end
+
+      def well_formed_param?(entry)
+        return false unless entry.is_a?(Hash)
+        return false unless entry["name"].is_a?(String) && entry["value"].is_a?(String)
+        return false unless entry["choices"].is_a?(Array)
+        return false unless entry["choices"].all? do |choice|
+          choice.is_a?(Hash) && choice["value"].is_a?(String) && choice["label"].is_a?(String)
+        end
+
+        entry["label"].nil? || entry["label"].is_a?(String)
       end
 
       def string(value) = value.is_a?(String) ? value : nil

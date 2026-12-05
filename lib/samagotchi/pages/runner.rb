@@ -5,8 +5,11 @@ require_relative "../pages"
 module Samagotchi
   module Pages
     # The page runner: the process Launch starts for one run of one page,
-    #   ruby -I <lib> -e 'require "samagotchi/pages/runner"; exit Samagotchi::Pages::Runner.run(ARGV)' NAME [TIMEOUT DEADLINE]
-    # with the page's lock on fd 3. It holds that lock while it lives and,
+    #   ruby -I <lib> -e 'require "samagotchi/pages/runner"; exit Samagotchi::Pages::Runner.run(ARGV)' NAME [TIMEOUT DEADLINE [OPTIONS]]
+    # with the page's lock on fd 3. OPTIONS is one JSON object
+    # {"params" => {…}, "strict" => true|false} — the values this run was
+    # asked for and whether one that doesn't fit fails it; a missing OPTIONS
+    # means no values, strict. It holds that lock while it lives and,
     # given a DEADLINE (seconds from its start), stops itself and its group
     # there, recording the cut: a launcher killed mid-run (chi web) leaves at
     # most one bounded run, and the page "already running" until it ends.
@@ -16,20 +19,23 @@ module Samagotchi
     # and from chi web.
     #
     # The script is loaded with a fresh module as its wrap (Kernel#load), which
-    # gives it `page` and `runtime` and keeps its own methods off Object. What the run built,
+    # gives it `page`, `runtime` and `param` and keeps its own methods off Object. What the run built,
     # or what it raised, goes to the output file (Store), never to stdout: a
     # `puts` in a script is the script's own. A TERM (Launch's cut) is not
     # rescued: the launcher records the cut itself.
     module Runner
-      # The script's `page "Title" do |ui| … end`, once per run, and its
+      # The script's `page "Title" do |ui| … end`, once per run, its
       # `runtime` (Pages::Runtime, made on first use: a page that never asks
-      # loads none of it).
+      # loads none of it) and its `param` declarations (Pages::Params).
       class Collector
-        attr_reader :builder
+        attr_reader :builder, :params
 
         # @param name [String, nil] the page this run is of (Runtime#settings)
-        def initialize(name = nil)
+        # @param params [Hash] the values this run was asked for (String => String)
+        # @param strict [Boolean] a value or name that doesn't fit fails the run
+        def initialize(name = nil, params: {}, strict: true)
           @name = name
+          @params = Params.new(params, strict)
         end
 
         def dsl
@@ -39,10 +45,19 @@ module Samagotchi
               collector.page(title, &block)
             end
             define_method(:runtime) { collector.runtime }
+            define_method(:param) do |name, choices, **opts|
+              collector.param(name, choices, **opts)
+            end
           end
         end
 
         def runtime = @runtime ||= Runtime.new(page: @name)
+
+        # The script's `param name, choices, label:`: the run's value for
+        # +name+ (Pages::Params#declare).
+        def param(name, choices, label: nil)
+          @params.declare(name, choices, label)
+        end
 
         def page(title)
           raise Refused, "a page script calls page once" if @builder
@@ -58,7 +73,8 @@ module Samagotchi
 
       module_function
 
-      # @param argv [Array<String>] [NAME] or [NAME, TIMEOUT, DEADLINE]
+      # @param argv [Array<String>] [NAME] or [NAME, TIMEOUT, DEADLINE] or
+      #   [NAME, TIMEOUT, DEADLINE, OPTIONS]
       # @return [Integer] 0 the page ran, 1 the script failed (recorded), 2
       #   no such page (nothing recorded: Launch checks this first)
       def run(argv)
@@ -75,16 +91,19 @@ module Samagotchi
         arm_deadline(name, timeout, Float(deadline), recording, done) if deadline
         path = Pages.script_path(name)
         sha = Digest::SHA256.file(path).hexdigest
-        collector = Collector.new(name)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         begin
+          options = run_options(argv[3])
+          collector = Collector.new(name, params: options[:params], strict: options[:strict])
           load(path, collector.dsl)
           raise Refused, "the script never called page" unless collector.builder
 
+          collector.params.check!
           data = collector.builder.data
           ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
           recording.synchronize do
-            Store.record_run(name, title: data["title"], blocks: data["blocks"], duration_ms: ms, script_sha: sha)
+            Store.record_run(name, title: data["title"], blocks: data["blocks"], duration_ms: ms, script_sha: sha,
+                             params: collector.params.data)
             done[0] = true
           end
           0
@@ -97,6 +116,29 @@ module Samagotchi
           end
           1
         end
+      end
+
+      # The runner's fourth argv entry: one JSON object
+      # {"params" => {…}, "strict" => true|false}. A missing entry means no
+      # values, strict (a runner started with NAME alone, and a chi web
+      # started before an in-place upgrade, pass three). One that is there but
+      # doesn't parse to that shape is a failed run with a plain message —
+      # raised here so run's rescue records it, never a crash without one.
+      def run_options(entry)
+        return { params: {}, strict: true } if entry.nil?
+
+        data = begin
+          JSON.parse(entry)
+        rescue JSON::ParserError
+          raise Refused, "the run was started with malformed options"
+        end
+        params = data.is_a?(Hash) ? data["params"] : nil
+        strict = data.is_a?(Hash) && data.key?("strict") ? data["strict"] : true
+        unless params.is_a?(Hash) && [true, false].include?(strict)
+          raise Refused, "the run was started with malformed options"
+        end
+
+        { params: params, strict: strict }
       end
 
       # The first act: the inherited lock fd is close-on-exec here, so the
