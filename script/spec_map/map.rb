@@ -142,6 +142,20 @@ class SpecMap
     specs_with(ids)
   end
 
+  # { name => the spec files that executed it, sorted } for +names+ of
+  # +file+, in one pass over the rows.
+  def specs_for_each(file, names)
+    ids = names.to_h { |name| [key_ids["#{file}##{name}"], name] }
+    ids.delete(nil)
+    found = names.to_h { |name| [name, []] }
+    return found if ids.empty?
+
+    rows.keys.sort.each do |spec|
+      rows[spec]["m"].each { |id| (name = ids[id]) && (found[name] << spec) }
+    end
+    found.transform_values(&:uniq)
+  end
+
   # The spec files that executed any method of +file+, sorted.
   def specs_for_file(file) = specs_with(file_ids.fetch(file, []))
 

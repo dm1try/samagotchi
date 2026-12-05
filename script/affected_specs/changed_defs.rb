@@ -58,11 +58,16 @@ module AffectedSpecs
     def self.code_lines(source)
       return (1..source.lines.size).to_set unless available?
 
-      Prism.lex(source).value.each_with_object(Set.new) do |(token, _), lines|
+      lines = Set.new
+      Prism.lex(source).value.each do |token, _|
         next if NOT_CODE.include?(token.type)
 
-        lines.merge(token.location.start_line..token.location.end_line)
+        location = token.location
+        first = location.start_line
+        last = location.end_line
+        first == last ? lines << first : lines.merge(first..last)
       end
+      lines
     end
 
     # [[start_line..end_line, name, owner], …] for every def in a source;

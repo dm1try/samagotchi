@@ -184,6 +184,15 @@ module AffectedSpecs
     # The kind of name match a spec in the changed file's mirrored folder is.
     FOLDER = 2
 
+    # A Ruby code file: bin/chi, lib/ and script/ .rb files, and script/
+    # files without an extension (a non-Ruby one has no methods in the spec map).
+    def self.ruby_code?(path)
+      return true if path == "bin/chi"
+      return false unless path.start_with?("lib/", "script/")
+
+      path.end_with?(".rb") || (path.start_with?("script/") && File.extname(path).empty?)
+    end
+
     def initialize(changed:, tree:)
       @changed = changed.uniq
       @tree = tree
@@ -230,12 +239,7 @@ module AffectedSpecs
       end
     end
 
-    def ruby_code?(path)
-      return true if path == "bin/chi"
-      return false unless path.start_with?("lib/", "script/")
-
-      path.end_with?(".rb") || (path.start_with?("script/") && File.extname(path).empty?)
-    end
+    def ruby_code?(path) = self.class.ruby_code?(path)
 
     def web_js?(path) = path.start_with?("lib/samagotchi/web/public/") && path.end_with?(".js") && !path.include?("/vendor/")
     def web?(path) = path.start_with?("lib/samagotchi/web/", "lib/samagotchi/web.rb", "spec/web/public/", "spec/e2e/")

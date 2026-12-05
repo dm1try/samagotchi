@@ -21,10 +21,14 @@ module AffectedSpecs
 
     def node_tests = files("spec/web/public").select { |path| path.match?(%r{\Aspec/web/public/[^/]+\.test\.js\z}) }
 
+    # A file of the tree; nil when it lacks it. At a commit each file is
+    # read once (Picker and the map's verdicts both read it).
     def read(path)
       if @rev
-        out, status = Open3.capture2("git", "show", "#{@rev}:#{path}", chdir: @root, err: File::NULL)
-        status.success? ? out : nil
+        (@shown ||= {}).fetch(path) do
+          out, status = Open3.capture2("git", "show", "#{@rev}:#{path}", chdir: @root, err: File::NULL)
+          @shown[path] = status.success? ? out : nil
+        end
       else
         full = File.join(@root, path)
         File.file?(full) ? File.read(full) : nil
