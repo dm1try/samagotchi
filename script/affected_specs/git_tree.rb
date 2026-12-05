@@ -54,6 +54,26 @@ module AffectedSpecs
       changed.fetch(path, [])
     end
 
+    # Both sides of a change to the code file +path+ since the base:
+    # { old: [base line numbers], new: [line numbers here] }, from the hunk
+    # headers of the same `git diff -U0` as #changed_lines. A deleted file
+    # has old lines only, a new or untracked file new lines only; with no
+    # base, none.
+    def changed_sides(path)
+      return { old: [], new: [] } unless @base
+      return { old: [], new: (1..read(path).to_s.lines.size).to_a } if untracked_code.include?(path)
+
+      sides.fetch(path, { old: [], new: [] })
+    end
+
+    # +path+ as it is at the base; nil with no base or when the base lacks it.
+    def read_base(path)
+      return unless @base
+
+      out, status = Open3.capture2("git", "show", "#{@base}:#{path}", chdir: @root, err: File::NULL)
+      status.success? ? out : nil
+    end
+
     # { word => { path => count } } of +paths+ whose text has each of
     # +words+ as a whole word: one `git grep -o` for them all. A Perl regex
     # (an alternation, ~3x faster than as many -F -w patterns); a git built
@@ -121,11 +141,39 @@ module AffectedSpecs
     end
 
     # { path => [line number, …] } from one diff of the code folders.
-    def changed
-      @changed ||= begin
-        diff = git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", @base, *@rev, "--", *CODE_DIRS)
-        parse_changed(diff)
+    def changed = @changed ||= parse_changed(code_diff)
+
+    # { path => { old:, new: } } from the same diff.
+    def sides = @sides ||= parse_sides(code_diff)
+
+    def code_diff
+      @code_diff ||= git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", @base, *@rev, "--", *CODE_DIRS)
+    end
+
+    # A hunk header is -start[,count] +start[,count] (no count: 1; 0: that
+    # side has no lines). A file's path is its +++ line's, or its --- line's
+    # when it is deleted (+++ /dev/null).
+    def parse_sides(diff)
+      path = nil
+      old_path = nil
+      diff.lines(chomp: true).each_with_object({}) do |line, sides|
+        if line.start_with?("diff --git ")
+          path = old_path = nil
+        elsif path.nil? && line.start_with?("--- ")
+          old_path = line.delete_prefix("--- ").delete_prefix("a/")
+        elsif path.nil? && line.start_with?("+++ ")
+          path = line == "+++ /dev/null" ? old_path : line.delete_prefix("+++ ").delete_prefix("b/")
+        elsif path && (hunk = line.match(/\A@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/))
+          side = (sides[path] ||= { old: [], new: [] })
+          side[:old].concat(hunk_lines(hunk[1], hunk[2]))
+          side[:new].concat(hunk_lines(hunk[3], hunk[4]))
+        end
       end
+    end
+
+    def hunk_lines(start, count)
+      count = count ? count.to_i : 1
+      (start.to_i...(start.to_i + count)).to_a
     end
 
     # A hunk header's new side is +start[,count]+ (no count: 1); a count of

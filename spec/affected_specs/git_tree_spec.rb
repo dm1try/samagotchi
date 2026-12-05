@@ -68,6 +68,32 @@ RSpec.describe AffectedSpecs::GitTree do
     end
   end
 
+  describe "#changed_sides and #read_base" do
+    it "gives each hunk's base and new lines, a deleted file's old lines from its --- line, a new file's new lines" do
+      lines = File.read(File.join(repo, "lib/a.rb")).lines
+      lines[2] = "changed 3\n"
+      lines.delete_at(8) # line 9 deleted
+      File.write(File.join(repo, "lib/a.rb"), lines.join)
+      write("lib/b.rb", "one\ntwo\n")
+      FileUtils.rm(File.join(repo, "script/tool"))
+      write("lib/untracked.rb", "u\n")
+      tree = described_class.new(repo, base: @base)
+
+      expect(tree.changed_sides("lib/a.rb")).to eq(old: [3, 9], new: [3])
+      expect(tree.changed_sides("script/tool")).to eq(old: [1, 2, 3], new: [])
+      expect(tree.changed_sides("lib/untracked.rb")).to eq(old: [], new: [1])
+      expect(tree.read_base("script/tool")).to eq("one\ntwo\nthree\n")
+      expect(tree.read_base("lib/untracked.rb")).to be_nil
+
+      git("add", "-A")
+      head = commit
+      ranged = described_class.new(repo, head, base: @base)
+      expect([ranged.changed_sides("lib/b.rb"), ranged.changed_sides("script/tool")]).to eq([{ old: [], new: [1, 2] }, { old: [1, 2, 3], new: [] }])
+      expect(described_class.new(repo).changed_sides("lib/a.rb")).to eq(old: [], new: [])
+      expect(described_class.new(repo).read_base("lib/a.rb")).to be_nil
+    end
+  end
+
   describe "#mentions_each" do
     it "counts each word's whole-word mentions per file in one grep, in the working tree and at a commit" do
       want = { "alpha" => { "spec/a_spec.rb" => 2 }, "beta" => { "spec/a_spec.rb" => 1, "spec/b_spec.rb" => 1 } }
