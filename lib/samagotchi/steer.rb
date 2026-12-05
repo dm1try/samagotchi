@@ -25,14 +25,10 @@ module Samagotchi
   # as they always were.
   #
   # Who wrote a message (an owner's, a participant's, chi's own line) and
-  # what kind of line it is are Speaker's reads; the predicates and
-  # constants here are Speaker's, kept under these names. Steer keeps the
-  # wire: headers, wire text, the forged-frame quoting, Merge and #inject!.
+  # what kind of line it is are Speaker's reads (Speaker.turn_prompt?,
+  # Speaker::KIND and the rest): call them there. Steer keeps the wire:
+  # headers, wire text, the forged-frame quoting, Merge and #inject!.
   module Steer
-    KIND = Speaker::KIND
-    INPUT_KIND = Speaker::INPUT_KIND
-    RECOVERY_KIND = Speaker::RECOVERY_KIND
-
     # A drain item for an input line with its sender (source nil = the user).
     # A plain String is still a valid item: the user's line. +mark+: fields
     # its input message carries ({turn_start: true, turn_id:} for the
@@ -42,9 +38,6 @@ module Samagotchi
     Line = Data.define(:text, :source, :mark, :author, :author_name) do
       def initialize(text:, source:, mark: nil, author: nil, author_name: nil) = super
     end
-
-    DELEGATE_REPORT = Speaker::DELEGATE_REPORT
-    AUTOMATIC_SOURCE_PREFIX = Speaker::AUTOMATIC_SOURCE_PREFIX
 
     # What one drain brought: the merged user text (nil when none) and how
     # many lines made it, the input messages' text grouped by sender
@@ -155,10 +148,6 @@ module Samagotchi
     # By the message's participant_mode stamp; a missing or unknown one is
     # a review (every message saved before the stamp).
     PARTICIPANT_HEADERS = { "review" => REVIEW_HEADER, "pair" => PAIR_HEADER }.freeze
-    PARTICIPANT_SOURCE = Speaker::PARTICIPANT_SOURCE
-    OWNER_AUTHOR = Speaker::OWNER_AUTHOR
-    PARTICIPANT_PREFIX = Speaker::PARTICIPANT_PREFIX
-    AUTHOR_KEYS = Speaker::AUTHOR_KEYS
     # An opener's baked reply line (ReplyFor#line, ReplyFor::LINE_KEY):
     # the model reads it after the opener's header, before the user's text
     # (#wire_text). Where every such line opens (ReplyFor::LEAD), so a copy
@@ -221,10 +210,6 @@ module Samagotchi
       format(AUTOMATIC_HEADER, client_id.empty? ? "an unnamed client" : client_id)
     end
 
-    # Speaker's author reads (Speaker.participant_author? and the rest).
-    def participant_author?(author) = Speaker.participant_author?(author)
-    def participant_message?(message) = Speaker.participant_message?(message)
-
     # The header above a participant's message: its saved name, cleaned
     # again (ParticipantName), or the participant's id when it has none.
     def review_header(message)
@@ -242,11 +227,6 @@ module Samagotchi
       clean = ParticipantName.clean(name)
       clean.empty? ? { author: author.to_s } : { author: author.to_s, author_name: clean }
     end
-
-    def author_at(messages, index) = Speaker.author_at(messages, index)
-    def sender_author(author) = Speaker.sender_author(author)
-    def author_for(participant_id) = Speaker.author_for(participant_id)
-    def participant_id(author) = Speaker.participant_id(author)
 
     # The text a steer or merged input goes out as: its header, a newline,
     # then +text+ (the message's content by default); an opener's reply
@@ -345,10 +325,6 @@ module Samagotchi
       { role: "user", kind: Speaker::KIND, source: source.to_s, content: text.to_s, **author_fields(author, author_name) }
     end
 
-    def steer?(message) = Speaker.steer?(message)
-
-    PERSON_SOURCES = Speaker::PERSON_SOURCES
-
     # The senders whose message may cut a generation that has only been
     # thinking (Engine#cut_for_steer): the user (no source), chi send, a
     # parent agent, and an agent (its source agent:<name>). A plugin's never
@@ -358,16 +334,6 @@ module Samagotchi
     def cuts?(source)
       CUT_SOURCES.include?(source.to_s) || ClientId.agent?(source)
     end
-
-    # Speaker's message reads, kept under Steer's names.
-    def person?(message) = Speaker.person?(message)
-    def prompt?(message) = Speaker.prompt?(message)
-    def recovery?(message) = Speaker.recovery?(message)
-    def input?(message) = Speaker.input?(message)
-    def turn_prompt?(message) = Speaker.turn_prompt?(message)
-    def shell_line?(message) = Speaker.shell_line?(message)
-    def turn_opening?(message) = Speaker.turn_opening?(message)
-    def opening_stamp(message) = Speaker.opening_stamp(message)
 
     # Call a loop's drain: +at_answer+ goes only to a drain that takes it
     # (the Engine's); a caller's own drain (a queue's #drain) is called bare.
