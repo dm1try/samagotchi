@@ -94,7 +94,7 @@ RSpec.describe "script/spec-map record" do
 
   it "runs the suite green, prints the map's line and leaves no parts" do
     expect([@status.exitstatus, @err]).to eq([0, ""])
-    expect(@out.lines.last).to match(/\Aspec-map: #{@sha[0, 9]}: 7 spec files, \d+ methods, 1 at load; 2 runner parts, \d+ child parts merged, 0 dropped; 0 volatile \(carried over\); 7 examples, 0 failures -> /)
+    expect(@out.lines.last).to match(/\Aspec-map: #{@sha[0, 9]}: 7 spec files, \d+ methods, 1 at load, 0 floor; 2 runner parts, \d+ child parts merged, 0 dropped; 0 volatile \(carried over\); 7 examples, 0 failures -> /)
     expect(@map.data.slice("sha", "dirty", "examples", "failures")).to eq("sha" => @sha, "dirty" => false, "examples" => 7, "failures" => 0)
     expect(Dir.glob(File.join(@repo, "tmp/spec_map_parts-*"))).to eq([])
   end

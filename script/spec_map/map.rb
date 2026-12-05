@@ -107,8 +107,22 @@ class SpecMap
     id = ->(key) { index[key] ||= index.size }
     specs = rows.keys.sort.to_h { |spec| [spec, { "t" => rows[spec][:t].round(2), "m" => rows[spec][:m].map(&id).sort }] }
     load_ids = load.map(&id).sort
-    { "methods" => index.keys, "specs" => specs, "load" => load_ids, "examples" => examples,
+    { "methods" => index.keys, "specs" => specs, "load" => load_ids, "floor" => floor_of(specs), "examples" => examples,
       "failures" => failures, "runners" => runners.size, "children" => children, "dropped" => dropped }
+  end
+
+  # Share of the spec files above which a method is the floor.
+  FLOOR = 0.98
+
+  # The floor: the method ids at least FLOOR of the rows have (spec_helper's
+  # hooks run them in every example), sorted. Small suites (under 50 rows)
+  # have none.
+  def self.floor_of(specs)
+    return [] if specs.size < 50
+
+    counts = Hash.new(0)
+    specs.each_value { |row| row["m"].each { |id| counts[id] += 1 } }
+    counts.select { |_, count| count >= specs.size * FLOOR }.keys.sort
   end
 
   # The methods whose executing spec files differ between two maps (a
@@ -157,7 +171,8 @@ class SpecMap
   end
 
   # The spec files that executed any method of +file+, sorted.
-  def specs_for_file(file) = specs_with(file_ids.fetch(file, []))
+  # The floor's methods (#floor?) leave a file's other callers out of it.
+  def specs_for_file(file) = specs_with(file_ids.fetch(file, []).reject { |id| floor_ids.include?(id) })
 
   # { method key => its executing spec files, sorted } for every method a
   # row has (one pass over the rows).
@@ -175,6 +190,10 @@ class SpecMap
 
   # Whether +name+ of +file+ ran while the spec files loaded.
   def load_time?(file, name) = id_in?(file, name, "load")
+
+  # Whether +name+ of +file+ is the floor: a method nearly every spec file
+  # runs (spec_helper's hooks), which says nothing about who depends on it.
+  def floor?(file, name) = id_in?(file, name, "floor")
 
   # Whether +name+ of +file+ had different executing spec files in two recordings.
   def volatile?(file, name) = id_in?(file, name, "volatile")
@@ -221,6 +240,8 @@ class SpecMap
       (files[key.split("#", 2).first] ||= []) << id
     end
   end
+
+  def floor_ids = (@lists ||= {})["floor"] ||= @data.fetch("floor", []).to_set
 
   def id_in?(file, name, list)
     id = key_ids["#{file}##{name}"] or return false

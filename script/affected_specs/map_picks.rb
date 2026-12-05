@@ -83,12 +83,23 @@ module AffectedSpecs
     # The whole suite's recorded seconds.
     def suite_seconds = @map.spec_paths.sum { |spec| @map.seconds(spec).to_f }
 
+    # Notes for --why: a changed method of the floor, whose callers are not picked.
+    def notes
+      verdicts.flat_map do |verdict|
+        verdict.names.select { |name| @map.floor?(verdict.path, name) }.map do |name|
+          "floor: #{verdict.labels[name]} (#{verdict.path}) runs in nearly every spec file " \
+            "(spec_helper's hooks): its callers are not picked, the full run covers it"
+        end
+      end
+    end
+
     private
 
     def each_pick(verdict)
       case verdict.kind
       when :answered
-        @map.specs_for_each(verdict.path, verdict.names).each do |name, specs|
+        names = verdict.names.reject { |name| @map.floor?(verdict.path, name) }
+        @map.specs_for_each(verdict.path, names).each do |name, specs|
           specs.each { |spec| yield spec, "executes #{verdict.labels[name]} (#{verdict.path})" }
         end
       when :whole_file

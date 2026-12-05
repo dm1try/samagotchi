@@ -143,6 +143,21 @@ RSpec.describe AffectedSpecs::MapPicks do
     end
   end
 
+  describe "the floor" do
+    it "picks no caller of a changed floor method, says so in a note, and leaves it out of a whole file" do
+      spec_map.data["floor"] = [spec_map.method_keys.index("lib/samagotchi/widget.rb#spin")]
+      changes(old: [7], new: [7])
+      picks = picks_for("lib/samagotchi/widget.rb")
+
+      expect([picks.verdicts.first.kind, picks.picks]).to eq([:answered, []])
+      expect(picks.notes).to eq(["floor: Widget#spin (lib/samagotchi/widget.rb) runs in nearly every spec file " \
+                                 "(spec_helper's hooks): its callers are not picked, the full run covers it"])
+
+      changes(old: [4], new: [4])
+      expect(picks_for("lib/samagotchi/widget.rb").picks.map(&:path)).to eq(%w[spec/slow_spec.rb spec/widget_spec.rb])
+    end
+  end
+
   describe "#picks" do
     it "names each pick by the first changed method that ran it, required, and skips spec files the tree lacks" do
       files.delete("spec/spinner_spec.rb")

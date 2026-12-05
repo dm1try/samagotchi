@@ -101,7 +101,7 @@ RSpec.describe SpecMap::Command do
       status, out, = run_command("record", command: red)
 
       expect(status).to eq(1)
-      expect(out).to include("1 spec files, 1 methods, 0 at load; 1 runner parts, 0 child parts merged, 0 dropped; " \
+      expect(out).to include("1 spec files, 1 methods, 0 at load, 0 floor; 1 runner parts, 0 child parts merged, 0 dropped; " \
                              "0 volatile (carried over); 3 examples, 1 failures")
       expect(SpecMap.read(map_file).data.slice("failures", "exit", "dirty")).to eq("failures" => 1, "exit" => 1, "dirty" => false)
     end

@@ -130,12 +130,12 @@ class SpecMap
       fields = { "version" => VERSION, "sha" => sha, "dirty" => dirty, "recorded_at" => Time.now.utc.iso8601,
                  "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM, "examples" => data["examples"],
                  "failures" => data["failures"], "exit" => exit }
-      SpecMap.new(fields.merge(data.slice("methods", "specs", "load")).merge("volatile" => []))
+      SpecMap.new(fields.merge(data.slice("methods", "specs", "load", "floor")).merge("volatile" => []))
     end
 
     def summary(map, data, (volatile, how))
       "spec-map: #{map.sha.to_s[0, 9]}#{" (dirty)" if map.dirty?}: #{map.spec_paths.size} spec files, " \
-        "#{map.method_keys.size} methods, #{data["load"].size} at load; #{data["runners"]} runner parts, " \
+        "#{map.method_keys.size} methods, #{data["load"].size} at load, #{data["floor"].size} floor; #{data["runners"]} runner parts, " \
         "#{data["children"]} child parts merged, #{data["dropped"]} dropped; #{volatile} volatile (#{how}); " \
         "#{map.examples} examples, #{map.failures} failures -> #{SpecMap.path(root)}"
     end

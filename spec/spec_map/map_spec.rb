@@ -78,6 +78,20 @@ RSpec.describe SpecMap do
     end
   end
 
+  describe "the floor" do
+    it "is the methods nearly every row has (spec_helper's hooks), and leaves a file's other callers out" do
+      specs = (1..60).to_h { |i| ["spec/s#{i}_spec.rb", { "t" => 1.0, "m" => i == 1 ? [0, 1] : [0] }] }
+      data = { "version" => 1, "methods" => %w[lib/log.rb#reset! lib/log.rb#tag], "specs" => specs }
+      data["floor"] = described_class.floor_of(specs)
+      spec_map = described_class.new(data)
+
+      expect(data["floor"]).to eq([0])
+      expect([spec_map.floor?("lib/log.rb", "reset!"), spec_map.floor?("lib/log.rb", "tag")]).to eq([true, false])
+      expect(spec_map.specs_for_file("lib/log.rb")).to eq(%w[spec/s1_spec.rb])
+      expect(described_class.floor_of(specs.first(49).to_h)).to eq([])
+    end
+  end
+
   describe "#fill_volatile" do
     let(:old) { map({ "spec/a_spec.rb" => %w[lib/a.rb#x lib/a.rb#y], "spec/b_spec.rb" => %w[lib/a.rb#x] }, volatile: %w[lib/a.rb#x]) }
 

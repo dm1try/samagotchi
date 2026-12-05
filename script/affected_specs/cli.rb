@@ -168,6 +168,7 @@ module AffectedSpecs
       if options[:why]
         result.unmatched.each { |path| @err.puts "affected-specs: no spec found for #{path}" }
         result.notes.each { |note| @err.puts "affected-specs: #{note}" }
+        map_picks&.notes&.each { |note| @err.puts "affected-specs: #{note}" }
       end
       if map_picks
         @err.puts summary(map_picks, ruby, executing)
