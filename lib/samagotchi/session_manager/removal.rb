@@ -455,6 +455,22 @@ module Samagotchi
         raise DeleteRefused.new(id, :protection_unreadable, message: e.message)
       end
 
+      # #refuse_protected! (a link's hold) of each of +ids+ over one
+      # SessionProtection.holds: the check to call per id in the caller's
+      # order, its own checks between, raising what #refuse_protected! raises
+      # for that id. A store that doesn't read refuses whichever id is checked
+      # first, as there; any other raise raises here, before any id.
+      # @return [Proc] id → nil, or raises DeleteRefused
+      def protection_check(ids, state_dir)
+        holds = SessionProtection.holds(ids, state_dir: state_dir)
+        lambda do |id|
+          hold = holds[id]
+          raise DeleteRefused.new(id, hold.reason, schedule_id: hold.ref) if hold
+        end
+      rescue SessionProtection::Unreadable => e
+        ->(id) { raise DeleteRefused.new(id, :protection_unreadable, message: e.message) }
+      end
+
       # Remove every store with state scoped to +id+. The file and sidecar
       # directory keep the deleting owner lock; the other stores have their
       # own locking where they need it. +still+, when given, is the caller's

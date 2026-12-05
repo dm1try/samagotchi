@@ -143,8 +143,9 @@ module Samagotchi
         return "it is not archived" unless ArchiveStore.archived?(Session.session_dir(link, state_dir: @state_dir))
 
         tree = SessionManager.delete_tree_ids(link, @state_dir)
+        protection = SessionManager.protection_check(tree, @state_dir)
         tree.reverse_each do |sid|
-          SessionManager.refuse_protected!(sid, @state_dir)
+          protection.call(sid)
         rescue SessionManager::DeleteRefused => e
           return sid == link ? e.message : "its delegate #{sid[0, 8]}: #{e.message}"
         end

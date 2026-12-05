@@ -11,8 +11,9 @@ module Samagotchi
   # hold the words).
   #
   # A protector is what a PROTECTORS entry builds for a state dir, answering
-  # three questions: #protected_ids (Array<String>), #hold(session_id) and
-  # #chain_hold(session_id) (a Hold or nil). Schedules is the one protector
+  # four questions: #protected_ids (Array<String>), #hold(session_id) and
+  # #chain_hold(session_id) (a Hold or nil), and #holds(ids) (#hold of each,
+  # read once for the batch: id => Hold, the held ones only). Schedules is the one protector
   # (Schedules::ProtectionPart: an enabled schedule's anchor, head and
   # resolved target).
   #
@@ -67,6 +68,19 @@ module Samagotchi
     # @return [Hold, nil] the first protector's hold on a delete of +session_id+
     def hold(session_id, state_dir:)
       first_hold(session_id, state_dir) { |protector| protector.hold(session_id) }
+    end
+
+    # #hold of each of +ids+, each protector asked once for the whole batch
+    # (a batch delete's check: one read of its store, one session listing);
+    # the first protector's hold wins per id. Fail-closed as #hold: one that
+    # raises raises for the batch. No ids asks no protector.
+    # @return [Hash{String => Hold}] the held ids only
+    def holds(ids, state_dir:)
+      return {} if ids.empty?
+
+      PROTECTORS.each_with_object({}) do |(name, build), held|
+        ask(name, build, state_dir) { |protector| protector.holds(ids) }.each { |sid, found| held[sid] ||= found }
+      end
     end
 
     # @return [Hold, nil] the first protector's hold on a delete of the chain

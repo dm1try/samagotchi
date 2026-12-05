@@ -1166,6 +1166,51 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         .to have_attributes(running: 1, unreported: 1)
     end
 
+    # How many times the block lists the sessions (Session.list: the chain's
+    # walk and every SessionManager.fleet_rows).
+    def listings
+      count = 0
+      allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **options|
+        count += 1
+        original.call(**options)
+      end
+      yield
+      count
+    end
+
+    it "plans from one session listing whatever the tree (check! lists twice: the chain's walk and the plan's)" do
+      previous = make
+      kids = Array.new(3) { |i| make(prompt: "k#{i}", parent_id: previous.id, delegate: true) }
+      kids.each { |kid| make(prompt: "g", parent_id: kid.id, delegate: true) }
+      Samagotchi::SessionInbox.write_output(dir_of(kids.first.id), "done")
+      checked = nil
+
+      count = listings { checked = described_class.send(:check!, load(previous.id), tmpdir) }
+
+      expect(checked.plan.move).to eq([kids.first.id])
+      expect(count).to eq(2)
+    end
+
+    it "lists the sessions again for its check under the lock, never reusing the first check's listing" do
+      previous = make
+      kids = Array.new(3) { |i| make(prompt: "k#{i}", parent_id: previous.id, delegate: true) }
+      kids.each { |kid| make(prompt: "g", parent_id: kid.id, delegate: true) }
+      checks = []
+      allow(described_class).to receive(:check!).and_wrap_original do |original, *args, **opts|
+        original.call(*args, **opts).tap { |checked| checks << checked.rows }
+      end
+
+      count = listings { continue(previous.id) }
+
+      expect(checks.size).to eq(2)
+      expect(checks.first).not_to equal(checks.last)
+      # Each check 2 (the chain's walk, one plan listing), the archive's
+      # check before the wait 1, the archive under the lock 2 (its tree, and
+      # the listing's own repair pass, which finds this continue's intent):
+      # not one listing per delegate.
+      expect(count).to be <= 7
+    end
+
     it "lists a moved child under the new link even after its live worker saves its stale copy" do
       previous = make
       child = make(prompt: "a", parent_id: previous.id, delegate: true)

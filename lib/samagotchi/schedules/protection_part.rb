@@ -98,6 +98,24 @@ module Samagotchi
         entry && SessionProtection::Hold.new(session_id: session_id, reason: :scheduled, ref: entry.id)
       end
 
+      # #hold of each of +ids+, over one strict read of the file and, only
+      # when some id is no schedule's anchor or head, one session listing (a
+      # Links given this file's own anchor heads): a batch delete's check.
+      # Fail-closed as #hold: a store that doesn't read raises for the whole
+      # batch. No ids, no read.
+      # @return [Hash{String => SessionProtection::Hold}] the held ids only
+      def holds(ids)
+        return {} if ids.empty?
+
+        list = protection_entries
+        by_target = nil
+        ids.each_with_object({}) do |sid, held|
+          entry = list.find { |candidate| candidate.anchor == sid || candidate.head == sid }
+          entry ||= (by_target ||= waiting_by_target(list, links: batch_links(list)))[sid]&.first
+          held[sid] = SessionProtection::Hold.new(session_id: sid, reason: :scheduled, ref: entry.id) if entry
+        end
+      end
+
       # The first enabled schedule on the chain +session_id+ belongs to (as
       # #for_chain: its anchor or head a link of it), which a chain's delete
       # would take.
@@ -125,16 +143,25 @@ module Samagotchi
       # Each target of +list+ → its entries (in +list+'s order), over one
       # session listing (none when +list+ is empty); an entry that doesn't
       # resolve is in none. #targeting's predicate, for every session at
-      # once (MarksPart.session_marks).
+      # once (MarksPart.session_marks, #holds).
       # @return [Hash{String => Array<Entry>}]
-      def waiting_by_target(list)
+      def waiting_by_target(list, links: nil)
         return {} if list.empty?
 
-        links = links_now
+        links ||= links_now
         list.each_with_object({}) do |entry, by_target|
           target = target_of(entry, links).first
           (by_target[target] ||= []) << entry if target
         end
+      end
+
+      # #holds' one walker: none built for an empty +list+, and given the
+      # file's anchor heads (#anchor_heads, a lenient read, disabled entries
+      # too, as Links would read them) so it builds no second Schedules.
+      def batch_links(list)
+        return nil if list.empty?
+
+        SessionChain::Links.new(state_dir: @state_dir, anchor_heads: anchor_heads)
       end
 
       # The entries of +list+ whose resolved target is +session_id+, over one

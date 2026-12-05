@@ -210,6 +210,28 @@ RSpec.describe Samagotchi::SessionChain::Delete::Preview do
     expect(listings).to eq(1)
   end
 
+  it "lists the sessions at most three times for a tree with an enabled schedule elsewhere (not once per delegate)" do
+    root = make
+    child = make(parent: root)
+    make(parent: child)
+    make(parent: child)
+    elsewhere = make
+    Samagotchi::Schedules.new(state_dir: tmpdir)
+                         .add(target: elsewhere.id, prompt: "Audit", recurrence: Samagotchi::Schedules.recurrence(every: "1h"))
+    listings = 0
+    allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **options|
+      listings += 1
+      original.call(**options)
+    end
+
+    shown = preview(root.id)
+
+    expect(shown.dig(:link, :deletes)).to eq(3)
+    expect(shown.dig(:link, :refusal)).to be_nil
+    # The chain's walk, the delegates' listing, the schedules' one target walk.
+    expect(listings).to eq(3)
+  end
+
   it "counts each moved delegate with its subtree: the sessions that actually come back" do
     a = make
     moved = unreported(a)

@@ -33,7 +33,7 @@ module Samagotchi
         def call(id, state_dir:)
           state_dir ||= Session.default_state_dir
           links = Links.new(state_dir: state_dir)
-          rows = SessionManager.session_rows(state_dir: state_dir, include_tests: true, include_archived: true)
+          rows = SessionManager.fleet_rows(state_dir: state_dir)
           this = Delete.link_plan(id, state_dir: state_dir, links: links, rows: rows)
           return { chained: false, session_id: id, link: link_json(this, links, nil, 0, state_dir, rows: rows) } unless Delete.chained?(id, links)
 

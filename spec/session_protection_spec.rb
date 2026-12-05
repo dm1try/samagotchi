@@ -81,6 +81,96 @@ RSpec.describe Samagotchi::SessionProtection do
       expect(schedules.entries.first.id).to eq(entry.id)
 
       expect(described_class.hold(target.id, state_dir: sessions_dir).ref).to eq(own.id)
+      expect(described_class.holds([target.id], state_dir: sessions_dir)[target.id].ref).to eq(own.id)
+    end
+
+    describe ".holds, a batch's #hold" do
+      def listings
+        count = 0
+        allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **options|
+          count += 1
+          original.call(**options)
+        end
+        yield
+        count
+      end
+
+      it "answers each id as #hold does, over one read of the schedules and one session listing" do
+        # A schedule on an archived link nobody continues: resolving it
+        # reaches the walker's anchor heads.
+        lone = saved_session
+        schedules.add(target: lone.id, prompt: "Lone", recurrence: every_hour)
+        Samagotchi::ArchiveStore.archive(lone.id, state_dir: sessions_dir)
+        ids = [other, target, head, anchor].map(&:id)
+        each = ids.to_h { |id| [id, described_class.hold(id, state_dir: sessions_dir)] }.compact
+        allow(Samagotchi::Schedules).to receive(:new).and_call_original
+        held = nil
+
+        count = listings { held = described_class.holds(ids, state_dir: sessions_dir) }
+
+        expect(held).to eq(each)
+        expect(held.keys).to contain_exactly(anchor.id, head.id, target.id)
+        expect(count).to eq(1)
+        # The protector's own Schedules: its Links is given the anchor heads
+        # (a second Schedules would read the file again).
+        expect(Samagotchi::Schedules).to have_received(:new).once
+      end
+
+      it "words a prune's hold for the link or for a delegate under it, as before" do
+        link = saved_session
+        delegate = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
+        delegate.parent_id = link.id
+        delegate.save(state_dir: sessions_dir)
+        on_delegate = schedules.add(target: delegate.id, prompt: "Delegate", recurrence: every_hour)
+        [link, delegate].each { |session| Samagotchi::ArchiveStore.archive(session.id, state_dir: sessions_dir) }
+
+        expect(schedules.send(:prune_hold, link.id))
+          .to eq("its delegate #{delegate.id[0, 8]}: this session is the target of an enabled schedule; " \
+                 "cancel it with chi schedule cancel #{on_delegate.id}")
+        on_link = schedules.add(target: target.id, prompt: "Link", recurrence: every_hour)
+        edit_file { |list| list.find { |row| row["id"] == on_link.id }["anchor"] = link.id }
+        expect(schedules.send(:prune_hold, link.id))
+          .to eq("this session is the target of an enabled schedule; cancel it with chi schedule cancel #{on_link.id}")
+      end
+
+      it "keeps a link's hold apart from a chain's: a link between head and target is held only as the chain" do
+        middle = saved_session(continues: head.id)
+        edit_file { |list| list.first["head"] = middle.id }
+        File.write(Samagotchi::Session.session_file(target.id, state_dir: sessions_dir),
+                   JSON.generate(JSON.parse(File.read(Samagotchi::Session.session_file(target.id, state_dir: sessions_dir)))
+                                     .merge("continues" => middle.id)))
+        between = head
+
+        expect(described_class.holds([between.id], state_dir: sessions_dir)).to eq({})
+        expect(described_class.hold(between.id, state_dir: sessions_dir)).to be_nil
+        expect(described_class.chain_hold(between.id, state_dir: sessions_dir)).to have_attributes(reason: :chain_scheduled)
+      end
+
+      it "lists no session for a batch of anchors and heads" do
+        expect(listings { described_class.holds([anchor.id, head.id], state_dir: sessions_dir) }).to eq(0)
+      end
+
+      it "asks no protector for no ids" do
+        allow(Samagotchi::Schedules).to receive(:new).and_call_original
+
+        expect(described_class.holds([], state_dir: sessions_dir)).to eq({})
+        expect(Samagotchi::SessionChain::Delete.precheck!([], sessions_dir)).to be_nil
+        expect(Samagotchi::Schedules).not_to have_received(:new)
+      end
+
+      it "keeps a batch delete's per-id order: the first id's refusal, a schedule's or a one-turn run's" do
+        tui = Samagotchi::OwnerLock.acquire(Samagotchi::Session.session_dir(other.id, state_dir: sessions_dir), kind: "tui")
+        precheck = ->(ids) { Samagotchi::SessionChain::Delete.precheck!(ids, sessions_dir) }
+
+        expect { precheck.call([other.id, target.id]) }
+          .to raise_error(Samagotchi::SessionManager::OwnedByTUI) { |e| expect(e.session_id).to eq(other.id) }
+        expect { precheck.call([target.id, other.id]) }.to raise_error(Samagotchi::SessionManager::DeleteRefused) do |e|
+          expect(e).to have_attributes(session_id: target.id, reason: :scheduled, schedule_id: entry.id)
+          expect(e.message).to start_with("its delegate #{target.id[0, 8]} is the target of an enabled schedule")
+        end
+      ensure
+        tui&.release
+      end
     end
   end
 
@@ -139,6 +229,8 @@ RSpec.describe Samagotchi::SessionProtection do
         expect { described_class.hold(plain.id, state_dir: sessions_dir) }.to raise_error(described_class::Unreadable, words)
         expect { described_class.chain_hold(plain.id, state_dir: sessions_dir) }
           .to raise_error(described_class::Unreadable, words)
+        expect { described_class.holds([plain.id, delegate.id], state_dir: sessions_dir) }
+          .to raise_error(described_class::Unreadable, words)
         expect(Samagotchi::Log).not_to have_received(:warn)
       end
 
@@ -172,10 +264,21 @@ RSpec.describe Samagotchi::SessionProtection do
         # The delegate that would go with its parent is refused in the same words.
         expect { Samagotchi::SessionChain::Delete.precheck!([delegate.id], sessions_dir) }
           .to raise_error(manager::DeleteRefused, &refused)
+        # A batch: refused against its first id, every id refused (fail-closed).
+        [[delegate.id, plain.id], [plain.id, delegate.id]].each do |ids|
+          expect { Samagotchi::SessionChain::Delete.precheck!(ids, sessions_dir) }
+            .to raise_error(manager::DeleteRefused) { |e| expect(e.session_id).to eq(ids.first) }
+          check = manager.protection_check(ids, sessions_dir)
+          ids.each { |id| expect { check.call(id) }.to raise_error(manager::DeleteRefused, &refused) }
+        end
         # The delete sheet (a session in no chain: its link choice).
         shown = Samagotchi::SessionChain::Delete::Preview.call(plain.id, state_dir: sessions_dir)
         expect(shown.dig(:link, :refusal)).to include(reason: "protection_unreadable", message: match(words))
         expect([plain, delegate].map { |session| on_disk?(session) }).to eq([true, true])
+        # A prune's hold names the link it would delete, not a delegate.
+        Samagotchi::ArchiveStore.archive(plain.id, state_dir: sessions_dir)
+        Samagotchi::ArchiveStore.archive(delegate.id, state_dir: sessions_dir)
+        expect(schedules.send(:prune_hold, plain.id)).to match(words)
       end
     end
 

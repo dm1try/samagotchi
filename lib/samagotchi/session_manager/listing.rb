@@ -69,20 +69,32 @@ module Samagotchi
       # @return [Array<Hash>]
       def session_summaries(**filters) = session_rows(**filters).map(&:to_summary_h)
 
+      # Every session's row, archived ones and test runs too, unfiltered: the
+      # one listing the tree walks (.children_of, .descendant_ids) share. A
+      # caller holds one only within a stretch with no write and no wait
+      # (rows carry owner, link and busy as read at listing time), and never
+      # passes a filtered listing in its place (an unarchive walks archived
+      # delegates).
+      # @return [Array<SessionRow>]
+      def fleet_rows(state_dir: nil) = session_rows(state_dir: state_dir, include_tests: true, include_archived: true)
+
       # The sessions delegated by +parent_id+ (the `delegate` tool), newest
       # first, as .session_rows. A running one (busy) counts against
       # session.max_children. Archived ones too.
+      # @param rows [Array<SessionRow>, nil] a .fleet_rows to reuse (nil lists)
       # @return [Array<SessionRow>]
       def children_of(parent_id, state_dir: nil, rows: nil)
         return [] if parent_id.to_s.empty?
 
-        (rows || session_rows(state_dir: state_dir, include_tests: true, include_archived: true))
-          .select { |s| s.parent_id == parent_id.to_s }
+        (rows || fleet_rows(state_dir: state_dir)).select { |s| s.parent_id == parent_id.to_s }
       end
 
       # Children, their children, …: a delegated session doesn't delegate
       # further today, a plugin's fork may. The walk doesn't enter +except+.
+      # One listing (.fleet_rows) for the whole walk unless +rows+ is given:
+      # a session made while it walks is not seen.
       def descendant_ids(id, state_dir, except: [], rows: nil)
+        rows ||= fleet_rows(state_dir: state_dir)
         seen = [id]
         queue = [id]
         until queue.empty?

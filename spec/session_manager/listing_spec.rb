@@ -225,4 +225,40 @@ RSpec.describe Samagotchi::SessionManager do
       expect(rows[plain.id]).to eq(12.3)
     end
   end
+
+  describe ".descendant_ids" do
+    def child_of(parent = nil, archived: false)
+      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp").tap do |s|
+        s.parent_id = parent&.id
+        s.save(state_dir: tmpdir)
+        Samagotchi::ArchiveStore.archive(s.id, state_dir: tmpdir) if archived
+      end
+    end
+
+    it "lists the sessions once for a whole three-level tree, archived delegates too" do
+      root = child_of
+      kids = Array.new(2) { child_of(root) }
+      grandkids = kids.map { |kid| child_of(kid, archived: true) }
+      great = child_of(grandkids.first)
+      child_of
+      allow(Samagotchi::Session).to receive(:list).and_call_original
+
+      ids = described_class.descendant_ids(root.id, tmpdir)
+
+      expect(ids).to match_array([*kids, *grandkids, great].map(&:id))
+      expect(Samagotchi::Session).to have_received(:list).once
+    end
+
+    it "lists nothing with +rows+ given, and walks around +except+" do
+      root = child_of
+      kept = child_of(root)
+      left = child_of(root)
+      child_of(left)
+      rows = described_class.fleet_rows(state_dir: tmpdir)
+      allow(Samagotchi::Session).to receive(:list).and_call_original
+
+      expect(described_class.descendant_ids(root.id, tmpdir, except: [left.id], rows: rows)).to eq([kept.id])
+      expect(Samagotchi::Session).not_to have_received(:list)
+    end
+  end
 end

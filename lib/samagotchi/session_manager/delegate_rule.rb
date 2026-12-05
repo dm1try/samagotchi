@@ -58,7 +58,7 @@ module Samagotchi
       # from one .session_rows.
       # @return [Hash{String => Array<String>}]
       def children_by_parent(state_dir, rows)
-        (rows || SessionManager.session_rows(state_dir: state_dir, include_tests: true, include_archived: true))
+        (rows || SessionManager.fleet_rows(state_dir: state_dir))
           .each_with_object({}) do |row, by_parent|
           (by_parent[row.parent_id] ||= []) << row.id unless row.parent_id.to_s.empty?
         end
