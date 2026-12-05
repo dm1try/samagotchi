@@ -190,9 +190,11 @@ module Samagotchi
       # task the link or such a delegate started that still runs.
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
       def check_link!(plan, state_dir, running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
-        SessionManager.refuse_protected!(plan.id, state_dir)
+        # One protection read for the link and its delegates, checked in order.
+        protection = SessionManager.protection_check([plan.id, *plan.delegates.delete], state_dir)
+        protection.call(plan.id)
         refuse_unmovable!(plan.id, plan.moved, state_dir)
-        precheck!(plan.delegates.delete, state_dir)
+        precheck!(plan.delegates.delete, state_dir, protection: protection)
         SessionManager::RunningTasks.check!([*plan.delegates.delete, plan.id], state_dir: state_dir,
                                                                               policy: running_tasks) do |listing|
           SessionManager::DeleteRefused.new(plan.id, :tasks_running, tasks: listing)
@@ -258,12 +260,17 @@ module Samagotchi
 
       # The refusals of every id a batch would delete, before the first
       # goes: a schedule's target, anchor or head (the refusal names that
-      # delegate), a one-turn run.
+      # delegate), a one-turn run, id by id. The schedules are read once for
+      # the batch (+protection+, a SessionManager.protection_check covering
+      # +ids+, else made here).
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
-      def precheck!(ids, state_dir)
+      def precheck!(ids, state_dir, protection: nil)
+        return if ids.empty?
+
+        protection ||= SessionManager.protection_check(ids, state_dir)
         ids.each do |sid|
           begin
-            SessionManager.refuse_protected!(sid, state_dir)
+            protection.call(sid)
           rescue SessionManager::DeleteRefused => e
             # Only a schedule names the delegate; any other refusal keeps its words.
             raise unless e.reason == :scheduled
