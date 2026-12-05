@@ -8,14 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.201.0] - 2026-12-05
+
 ### Added
 
-- Stopping a session a schedule runs on says the schedule will be skipped (web and `chi sessions stop`): chi web's Stop
-  confirm (or its sheet) and `chi sessions stop` (`--remote` too) name the schedule, say that it turns itself off after
-  enough skips, and how to start the session again. A warning, never a refusal.
-- chi web shows the schedule waiting on a session: a line under the session bar (desktop and phone) says when a
-  schedule skips because the session is stopped (with Start) or because a terminal or a web tab is open on a chain's
-  link, and how many of its skips it has used ("skipped 3 of 12"); the session's card wears a `⏸ schedule` badge.
 - Page parameters: a page script may declare `param "days", { "7" => "7 days", "30" => "30 days" }, label: "Period"`
   (a fixed list of up to 6 choices, the first the default, at most 3 params a page) and gets the run's value as text.
   `chi page run NAME days=30` runs it with that value (strict: a value the script doesn't offer fails the run, the
@@ -23,7 +19,12 @@ and commands may change between minor versions. How releases are made:
   title, the one that made the result pressed, and a tap runs the script with that choice as Refresh does (a choice
   the script no longer has takes the default there). One stored result per page, as before. See
   [Parameters](docs/pages.md#parameters-choices-on-the-page).
-
+- Stopping a session a schedule runs on says the schedule will be skipped (web and `chi sessions stop`): chi web's Stop
+  confirm (or its sheet) and `chi sessions stop` (`--remote` too) name the schedule, say that it turns itself off after
+  enough skips, and how to start the session again. A warning, never a refusal.
+- chi web shows the schedule waiting on a session: a line under the session bar (desktop and phone) says when a
+  schedule skips because the session is stopped (with Start) or because a terminal or a web tab is open on a chain's
+  link, and how many of its skips it has used ("skipped 3 of 12"); the session's card wears a `⏸ schedule` badge.
 ### Changed
 
 - `chi schedule add` / `chi schedule enable` and the `schedule_task` tool say when the session the schedule runs against is
@@ -40,6 +41,8 @@ and commands may change between minor versions. How releases are made:
   sheet, so a session holding a reminder, a background task or a delegate could only be stopped with "Stop all".
 - chi web: a paired peer's chip list says what chi did with a peer's message (held, noted, read, completed) as soon
   as it did. It could stay at "unread" or "woke" until the next refresh (a window focus, a send).
+
+Update with `chi update` (coordinator 0.11.1).
 
 ## [0.200.0] - 2026-12-03
 
@@ -7355,7 +7358,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.200.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.201.0...HEAD
+[0.201.0]: https://github.com/dm1try/samagotchi/compare/v0.200.0...v0.201.0
 [0.200.0]: https://github.com/dm1try/samagotchi/compare/v0.199.0...v0.200.0
 [0.199.0]: https://github.com/dm1try/samagotchi/compare/v0.198.0...v0.199.0
 [0.198.0]: https://github.com/dm1try/samagotchi/compare/v0.197.0...v0.198.0

@@ -836,6 +836,11 @@
     "metaText",
     "resultDate"
   ],
+  "page_params.js": [
+    "askedText",
+    "pageParams",
+    "shownValues"
+  ],
   "page_route.js": [
     "openPageName",
     "pageHash",
@@ -1218,6 +1223,13 @@
     "tasksCount",
     "tasksLine",
     "tasksStoppedSuffix"
+  ],
+  "schedule_marks.js": [
+    "SCHEDULE_BADGE_TEXT",
+    "SCHEDULE_ICON",
+    "scheduleBadge",
+    "scheduleLine",
+    "scheduleLines"
   ],
   "scope.js": [
     "allScopeHref",

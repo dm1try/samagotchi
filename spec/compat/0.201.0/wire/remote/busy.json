@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/sessions/compat-busy/wait/prepare",
+  "query": {},
+  "reply": {
+    "detail": "busy: a turn is running; --queue runs the message after it, chi send --wait compat-busy waits for it, chi --attach compat-busy shows it",
+    "error": "busy",
+    "message": "busy: a turn is running; --queue runs the message after it, chi send --wait compat-busy waits for it, chi --attach compat-busy shows it",
+    "session_id": "compat-busy"
+  },
+  "request": {
+    "busy": true,
+    "queue": false
+  },
+  "status": 409
+}

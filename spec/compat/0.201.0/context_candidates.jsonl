@@ -1,0 +1,4 @@
+{"session_id":"compat-session","name":"claude-inbox","title":"Claude inbox","by":"compat","kind":"proposed","at":"2026-01-01T00:00:00Z"}
+{"session_id":"compat-session","name":"claude-inbox","run_id":"context.candidate/compat-run","title":"Claude inbox","phase":"turn","owner_prompts":1,"p":0.6,"task_p":0.9,"stated":true,"would":"offer","mode":"on","threshold":0.8,"offer_threshold":0.5,"host":"compat","model":"compat:model","conversation":["compatibility corpus"],"kind":"judged","at":"2026-01-01T00:00:00Z"}
+{"session_id":"compat-session","name":"claude-inbox","p":0.6,"kind":"carded","at":"2026-01-01T00:00:00Z"}
+{"session_id":"compat-session","name":"claude-inbox","run_id":"context.candidate/compat-run-2","title":"Claude inbox","phase":"turn","owner_prompts":4,"p":0.3,"task_p":0.2,"stated":false,"mode":"on","threshold":0.8,"offer_threshold":0.5,"host":"compat","model":"compat:model","conversation":["compatibility corpus"],"kind":"judged","at":"2026-01-01T00:00:00Z"}
