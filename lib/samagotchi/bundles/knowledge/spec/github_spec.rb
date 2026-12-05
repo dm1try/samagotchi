@@ -61,7 +61,7 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
 
   def add(location, **) = bundle.tool("knowledge_add", kind: "github", location: location, max_age: "1d", **)
   def search(query) = bundle.tool("knowledge_search", query: query)
-  def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
+  def catalog = bundle.plugin.catalog_for(bundle.ctx, nil)
   def spawns = File.exist?(log) ? File.readlines(log, chomp: true) : []
 
   def safe(flag) = "#{flag} core.hooksPath=/dev/null #{flag} core.fsmonitor=false #{flag} protocol.allow=never " \

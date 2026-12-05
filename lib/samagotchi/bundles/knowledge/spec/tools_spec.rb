@@ -37,7 +37,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
 
   def search(query, **) = bundle.tool("knowledge_search", query: query, **)
 
-  def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
+  def catalog = bundle.plugin.catalog_for(bundle.ctx, nil)
 
   def log_lines(dir = catalog.dir)
     File.readlines(File.join(dir, "queries.jsonl")).map { |line| JSON.parse(line) }
@@ -305,7 +305,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       search("callback again", catalog: "kb")
       search("state cookie")
       first, second = log_lines.select { |line| line.key?("query") }
-      in_kb = log_lines(bundle.plugin.send(:catalog_for, bundle.ctx, "kb").dir).last
+      in_kb = log_lines(bundle.plugin.catalog_for(bundle.ctx, "kb").dir).last
       expect(first).to include("prev" => nil)
       expect(in_kb).to include("query" => "callback again", "prev" => first["at"])
       expect(second).to include("prev" => in_kb["at"])
@@ -401,7 +401,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
 
     def kb(query, **) = search(query, catalog: "kb", **)
 
-    def kb_dir = bundle.plugin.send(:catalog_for, bundle.ctx, "kb").dir
+    def kb_dir = bundle.plugin.catalog_for(bundle.ctx, "kb").dir
 
     def hit_lines(out) = out.lines.grep(/^\d+\. /)
 

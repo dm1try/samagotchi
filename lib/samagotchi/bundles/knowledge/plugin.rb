@@ -138,6 +138,14 @@ class Plugin
   # (Thread.new by default; a spec runs it inline, or not at all).
   attr_writer :spawn
 
+  # The catalog a call with +ctx+ reads: the named one (+name+), else the
+  # project's, else the system one (Catalog.locate).
+  # @raise [Catalog::Error] a name that can't be a catalog's
+  def catalog_for(ctx, name) = Catalog.locate(data_dir(ctx), project: ctx.project, name: name)
+
+  # The +catalog+'s index (made on its first write: Store#ensure_schema!).
+  def store_for(catalog) = Store.new(catalog.dir, sqlite: @sqlite)
+
   def register(chi)
     chi.command "/knowledge", "this project's knowledge catalog (or a named one): its sources, their age and size",
                 anytime: true do |args, ctx|
@@ -782,13 +790,9 @@ class Plugin
 
   # ── catalogs, defaults, refresh ──────────────────────────────────────
 
-  def catalog_for(ctx, name) = Catalog.locate(data_dir(ctx), project: ctx.project, name: name)
-
   # ctx.data_dir realpath'd once (the index's -nofollow refuses a path
   # through a symlink).
   def data_dir(ctx) = @data_dir ||= File.realpath(ctx.data_dir).tap { |dir| File.chmod(0o700, dir) }
-
-  def store_for(catalog) = Store.new(catalog.dir, sqlite: @sqlite)
 
   def refresh_for(catalog, store)
     @mutex.synchronize do
