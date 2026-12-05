@@ -26,6 +26,7 @@ module Samagotchi
     autoload :Store, File.expand_path("pages/store", __dir__)
     autoload :Runtime, File.expand_path("pages/runtime", __dir__)
     autoload :Bundled, File.expand_path("pages/bundled", __dir__)
+    autoload :Params, File.expand_path("pages/params", __dir__)
 
     # A page's name: lowercase letters, digits and hyphens, a letter or a
     # digit first, at most 40.
@@ -38,6 +39,14 @@ module Samagotchi
     MAX_OUTPUT_BYTES = 256 * 1024
     TIMEOUT_SECONDS = 30
     FORMATS = %i[money count].freeze
+    # A param's name: lowercase letters, digits and underscores, a letter
+    # first, at most 24 (Pages::Params).
+    PARAM_NAME = /\A[a-z][a-z0-9_]{0,23}\z/
+    # A param declares 1 to MAX_CHOICES choices, each value and label 1 to
+    # MAX_CHOICE characters; a script declares at most MAX_PARAMS of them.
+    MAX_CHOICES = 6
+    MAX_CHOICE = 24
+    MAX_PARAMS = 3
     # The env key a run gets the folder `chi page run` was typed in by
     # (Launch sets it, Runtime#launch_dir reads it; unset for chi web's
     # Refresh). Here, not in Launch: the runner never loads launch.rb.
@@ -89,13 +98,16 @@ module Samagotchi
     end
 
     # A page as stored (Store.read): the blocks of its last good run (none
-    # before one, ran_at nil) and the last failure since, if any.
+    # before one, ran_at nil), the last failure since, if any, and +params+:
+    # the parameters of that last good run ([] for a script with none), each
+    # {"name", "label", "value", "choices" => [{"value", "label"}, …]} (the
+    # value that made the blocks).
     # +current_sha+ is the script's sha256 now (nil when the script is gone).
     # +bundle+ the bundle whose script it runs (Bundled), nil for the
     # user's own; +script+ the script's path (Pages.script_path).
     Stored = Data.define(:name, :title, :blocks, :ran_at, :duration_ms, :script_sha, :error, :current_sha, :bundle,
-                         :script) do
-      def initialize(bundle: nil, script: nil, **fields) = super
+                         :script, :params) do
+      def initialize(bundle: nil, script: nil, params: [], **fields) = super
 
       # :never_ran, :ok or :failed (the last run failed; the good blocks, if
       # any, are still there).
@@ -112,7 +124,7 @@ module Samagotchi
       # The output file's JSON.
       def to_json_hash
         { "name" => name, "title" => title, "blocks" => blocks, "ran_at" => ran_at, "duration_ms" => duration_ms,
-          "script_sha" => script_sha, "error" => error&.to_json_hash }
+          "script_sha" => script_sha, "error" => error&.to_json_hash, "params" => params }
       end
     end
 

@@ -356,6 +356,85 @@ RSpec.describe Samagotchi::Pages::Launch do
     expect(File.exist?(store.lock_path("ghost"))).to be(false)
   end
 
+  # A page that declares one param (days) and shows the value it took.
+  def periods(name = "periods")
+    script(name, <<~'RUBY')
+      days = param "days", { "7" => "7 days", "14" => "14 days", "30" => "30 days" }, label: "Period"
+      page "Periods" do |ui|
+        ui.text "days=#{days}"
+      end
+    RUBY
+  end
+
+  it "runs a param page with the value it was asked for and stores it" do
+    periods
+    result = described_class.run("periods", params: { "days" => "30" })
+    expect(result).to be_ok
+    expect(result.page.blocks).to eq([{ "type" => "text", "text" => "days=30" }])
+    expect(result.page.params).to eq([{ "name" => "days", "label" => "Period", "value" => "30",
+                                        "choices" => [{ "value" => "7", "label" => "7 days" },
+                                                      { "value" => "14", "label" => "14 days" },
+                                                      { "value" => "30", "label" => "30 days" }] }])
+  end
+
+  it "runs a param page with no values, which takes the first choice" do
+    periods
+    result = described_class.run("periods")
+    expect(result).to be_ok
+    expect(result.page.blocks).to eq([{ "type" => "text", "text" => "days=7" }])
+    expect(result.page.params.first["value"]).to eq("7")
+  end
+
+  it "fails a strict run on a value the page doesn't offer" do
+    periods
+    result = described_class.run("periods", params: { "days" => "90" })
+    expect(result).not_to be_ok
+    expect(result.page.error.message).to eq('param days is "90" (use 7, 14 or 30)')
+  end
+
+  it "fails a strict run on a name the script never declared" do
+    periods
+    expect(described_class.run("periods", params: { "dayz" => "x" }).page.error.message)
+      .to eq('the script has no param "dayz" (it has: days)')
+
+    script("plain", "page('Plain') { |ui| ui.text 'x' }\n")
+    expect(described_class.run("plain", params: { "days" => "7" }).page.error.message).to eq("the script takes no params")
+  end
+
+  it "drops a value and a name that don't fit in a lenient run and takes the default" do
+    periods
+    result = described_class.run("periods", params: { "days" => "90", "dayz" => "x" }, strict: false)
+    expect(result).to be_ok
+    expect(result.page.blocks).to eq([{ "type" => "text", "text" => "days=7" }])
+    expect(result.page.params.first["value"]).to eq("7")
+  end
+
+  it "keeps the last good result and its params when a later run fails" do
+    periods
+    expect(described_class.run("periods", params: { "days" => "30" })).to be_ok
+    script("periods", <<~'RUBY')
+      days = param "days", { "7" => "7 days" }, label: "Period"
+      page "Periods" do |ui|
+        ui.text "days=#{days}"
+        raise "boom"
+      end
+    RUBY
+    result = described_class.run("periods", params: { "days" => "7" })
+    expect(result).not_to be_ok
+    expect(result.page.error.message).to eq("boom")
+    expect(result.page.blocks).to eq([{ "type" => "text", "text" => "days=30" }])
+    expect(result.page.params.first["value"]).to eq("30")
+  end
+
+  it "runs a param page from a runner started by hand with NAME alone, taking the default" do
+    periods
+    pid = runner_by_hand("periods")
+    tracked << pid
+    _, status = Process.wait2(pid)
+    expect(status.exitstatus).to eq(0)
+    expect(store.read("periods").params.first["value"]).to eq("7")
+  end
+
   it "runs the script in the pages folder, with PWD and the XDG dirs absolute" do
     script("where", <<~RUBY)
       File.write(File.join(#{tmp.inspect}, "where.json"),

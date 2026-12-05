@@ -95,10 +95,45 @@ RSpec.describe Samagotchi::Pages::Store do
       FileUtils.mkdir_p(described_class.output_dir("usage"))
       File.write(described_class.output_path("usage"),
                  JSON.generate("name" => "usage", "title" => "T", "blocks" => [], "ran_at" => "2026-11-23T10:00:00Z",
-                               "duration_ms" => 3, "script_sha" => "abc", "error" => nil, "params" => { "days" => 7 }))
+                               "duration_ms" => 3, "script_sha" => "abc", "error" => nil, "future_key" => { "days" => 7 }))
       page = described_class.read("usage")
       expect(page.state).to eq(:ok)
-      expect(page.to_json_hash).not_to have_key("params")
+      expect(page.to_json_hash).not_to have_key("future_key")
+    end
+
+    it "stores and reads the run's params, and carries them in to_json_hash" do
+      script("usage")
+      params = [{ "name" => "days", "label" => "Period", "value" => "30",
+                  "choices" => [{ "value" => "7", "label" => "7 days" }, { "value" => "30", "label" => "30 days" }] }]
+      described_class.record_run("usage", title: "Usage", blocks: [], duration_ms: 1, script_sha: sha("usage"), params: params)
+      page = described_class.read("usage")
+      expect(page.params).to eq(params)
+      expect(page.to_json_hash["params"]).to eq(params)
+    end
+
+    it "reads an older file with no params as none" do
+      script("usage")
+      FileUtils.mkdir_p(described_class.output_dir("usage"))
+      File.write(described_class.output_path("usage"),
+                 JSON.generate("name" => "usage", "title" => "T", "blocks" => [], "ran_at" => "2026-11-23T10:00:00Z",
+                               "duration_ms" => 3, "script_sha" => "abc", "error" => nil))
+      expect(described_class.read("usage").params).to eq([])
+    end
+
+    it "keeps only the well-formed params entries; a non-list reads as none" do
+      script("usage")
+      good = { "name" => "days", "label" => "Period", "value" => "7",
+               "choices" => [{ "value" => "7", "label" => "7 days" }] }
+      described_class.record_run("usage", title: "Usage", blocks: [], duration_ms: 1, script_sha: sha("usage"), params: [good])
+      raw = JSON.parse(File.read(described_class.output_path("usage")))
+      raw["params"] = [good, { "name" => 5 }, "nope", { "name" => "g", "value" => "x", "choices" => "no" },
+                       { "name" => "g", "value" => "x", "choices" => [{ "value" => 5, "label" => "x" }] }]
+      File.write(described_class.output_path("usage"), JSON.generate(raw))
+      expect(described_class.read("usage").params).to eq([good])
+
+      raw["params"] = { "days" => 7 }
+      File.write(described_class.output_path("usage"), JSON.generate(raw))
+      expect(described_class.read("usage").params).to eq([])
     end
   end
 
@@ -114,6 +149,17 @@ RSpec.describe Samagotchi::Pages::Store do
       expect(page.error.line).to eq(9)
       expect(page.error.script_sha).to eq("other")
       expect(page.script_sha).to eq(sha("usage"))
+    end
+
+    it "keeps the last good run's params, so the pressed choice matches the blocks" do
+      script("usage")
+      params = [{ "name" => "days", "label" => "Period", "value" => "30",
+                  "choices" => [{ "value" => "30", "label" => "30 days" }] }]
+      described_class.record_run("usage", title: "Usage", blocks: [{ "type" => "text", "text" => "one" }], duration_ms: 1,
+                                 script_sha: sha("usage"), params: params)
+      described_class.record_failure("usage", message: "boom", line: nil, script_sha: "other")
+      expect(described_class.read("usage").params).to eq(params)
+      expect(JSON.parse(File.read(described_class.output_path("usage")))).to include("params" => params)
     end
 
     it "preserves keys from a newer chi when recording a failure" do
