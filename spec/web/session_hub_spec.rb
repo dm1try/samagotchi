@@ -1279,6 +1279,30 @@ RSpec.describe Samagotchi::Web::SessionHub do
       expect(count).to eq(2)
     end
 
+    # N2: two scans at once (the tick thread's, AutoUpdate#finish's): the
+    # read decided first may finish last; it is dropped, never swapped in
+    # over the newer one.
+    it "never swaps an older read of the marks in after a newer one" do
+      session = save_session
+      entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      reads = 0
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        reads += 1
+        older = original.call(**kw)
+        if reads == 1
+          record_skip(entry.id, "a turn is running in it")
+          hub.scan(tick: false) # decided after this read, finished before it
+        end
+        older
+      end)
+
+      hub.scan(tick: false)
+
+      expect(reads).to eq(2)
+      expect(marks_of(session.id)).to eq([{ id: entry.id, title: nil, skips: 1, max_skips: 12, kind: "other",
+                                            reason: "a turn is running in it" }])
+    end
+
     it "reads the schedules outside the projection's lock, and swaps them in under it" do
       session = save_session
       schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))

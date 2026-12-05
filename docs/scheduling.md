@@ -191,7 +191,10 @@ No push: the turn-off at `max_skips` is the one push. The session hub reads the 
 (`Schedules.session_marks`: one read of the store and one session listing) outside its
 lock, when `schedules.json` changed or the disabled-notice claim came due, and when the
 sessions folder changed at most once every 5 seconds; it puts them in each session's
-summary (`schedule_marks`, `Schedules.shown_marks`).
+summary (`schedule_marks`, `Schedules.shown_marks`). Each read is numbered when it is
+decided (under the lock) and swaps in only when newer than the last one swapped: two
+scans at once (the tick thread's, an auto-update's) never put an older read over a
+newer one.
 
 ## Skip, not failure
 
