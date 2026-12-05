@@ -220,6 +220,19 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
       expect(generations(session.id)).to eq([])
     end
 
+    it "has the appended lines in the file before <id>.json names them" do
+      session = new_session
+      save(session)
+      seen = nil
+      allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, file, content, **opts, &block|
+        seen = File.size(generation_path(session.id)) if file == path(session.id)
+        original.call(file, content, **opts, &block)
+      end
+      session.messages << user("more")
+      save(session)
+      expect(seen).to eq(metadata(session.id)["messages_log"]["bytes"])
+    end
+
     it "renames <id>.json on every save, so the hub's [mtime, size] key and changed_since see an append" do
       session = new_session
       save(session)

@@ -195,6 +195,7 @@ module Samagotchi
       target = File.join(dir, name)
       File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
         io.write(content)
+        io.flush # in the file before <id>.json names it
         generation = Generation.new(file: name, count: messages.size, bytes: content.bytesize)
         AtomicFile.write(path, file_text(data.key?(KEY) ? data : data.merge(KEY => []), generation))
       rescue StandardError
@@ -423,6 +424,7 @@ module Samagotchi
           io.truncate(@generation.bytes)
           io.seek(@generation.bytes)
           io.write(tail)
+          io.flush # in the file before <id>.json names it
           generation = @generation.with(count: lines.size, bytes: @generation.bytes + tail.bytesize)
           meta = commit(path, file, generation) { raise Superseded if io.stat.nlink.zero? }
           @generation = generation

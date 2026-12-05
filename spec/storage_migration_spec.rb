@@ -81,6 +81,17 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(step(report).bytes_before).to eq(JSON.pretty_generate(before).bytesize + 1)
   end
 
+  it "has the messages in their file before <id>.json names it" do
+    session = inline_session
+    seen = nil
+    allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, file, content, **opts, &block|
+      seen = Dir.glob(File.join(dir(session.id), "messages-*.jsonl")).sum { |gen| File.size(gen) } if file == path(session.id)
+      original.call(file, content, **opts, &block)
+    end
+    run
+    expect(seen).to eq(metadata(session.id)["messages_log"]["bytes"])
+  end
+
   it "leaves a converted session to append on its next save (its lines are the ones a save writes)" do
     session = inline_session([head, user("hi"), { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "a" } }] },
                               { role: "tool_response", content: "ok", tool_call_id: "c1" }])
@@ -182,10 +193,11 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(JSON.parse(File.read(File.join(state_dir, "schedules.json")))).to have_key("messages")
   end
 
-  it "refuses a send while it converts (the transition hold: being migrated), and is never signalled" do
+  it "refuses a send and a stop while it converts (the transition hold: being migrated); nothing signals it" do
     session = inline_session
     allow(Process).to receive(:kill).and_call_original
     result = nil
+    stopped = nil
     allow(Samagotchi::SessionMessages).to receive(:split_file!).and_wrap_original do |original, *args, **opts|
       expect(Samagotchi::OwnerLock.for_session(session.id, state_dir: state_dir)).to have_attributes(kind: "deleting")
       sender = Thread.new do
@@ -194,13 +206,23 @@ RSpec.describe Samagotchi::StorageMigration do
       end
       join!(sender, "the send")
       result = sender.value
+      stopper = Thread.new do
+        Samagotchi::SessionManager.stop_session(session.id, state_dir: state_dir, lock_wait: 0.3)
+      rescue Samagotchi::SessionTransition::Busy => e
+        e
+      end
+      join!(stopper, "the stop")
+      stopped = stopper.value
       original.call(*args, **opts)
     end
 
     expect(step(run).converted).to eq([session.id])
     expect(result).to have_attributes(status: :refused)
     expect(result.refusal_text).to include("being migrated")
+    expect(stopped).to be_a(Samagotchi::SessionTransition::Busy)
+    expect(stopped.message).to include("being migrated")
     expect(Process).not_to have_received(:kill)
+    expect(File.exist?(File.join(dir(session.id), "stopped"))).to be(false)
     expect(Dir.glob(File.join(dir(session.id), "input", "*"))).to eq([])
   end
 
@@ -236,6 +258,13 @@ RSpec.describe Samagotchi::StorageMigration do
       report = JSON.parse(out)
       expect(report["steps"].first).to include("id" => "session-split-messages", "converted" => [one.id])
       expect(metadata(other.id)).to have_key("messages")
+    end
+
+    it "refuses an --id that names no session (or is no id), converting nothing" do
+      session = inline_session
+      _out, err, code = migrate("--id", "../x", "--id", "nosuch")
+      expect([err, code]).to eq(["chi sessions migrate: no session ../x, nosuch\n", 1])
+      expect(metadata(session.id)).to have_key("messages")
     end
 
     it "says what it converted, and exits 1 when one failed" do

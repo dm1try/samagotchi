@@ -396,6 +396,12 @@ module Samagotchi
       end
 
       ids = @opts[:ids]&.map { |id| Session.resolve_id(id) }
+      unknown = ids&.reject { |id| Session.exist?(id) }
+      if unknown&.any?
+        @stderr.puts "chi sessions migrate: no session #{unknown.join(", ")}"
+        return 1
+      end
+
       report = StorageMigration.run(dry_run: dry_run, ids: ids)
       @stdout.puts(@opts[:json] ? JSON.generate(report.to_h) : migrate_lines(report))
       report.steps.any? { |step| step.failed.any? } ? 1 : 0

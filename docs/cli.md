@@ -922,7 +922,8 @@ writing nothing; `--dry-run` reads only and reports either way. The line says
 how many were converted (or would be), the session files' size before and
 after, how many were done already, skipped (by reason) and failed (each named);
 `--json` prints the report. Exit 1 when one failed (its file put back as it
-was). Local only: `--remote` refuses it.
+was), or when an `--id` names no session (nothing converted). Local only:
+`--remote` refuses it.
 
 **One-turn runs.** `chi -p TEXT --non-interactive` (also with `--resume ID`)
 runs its turn in this process, with no worker, and holds the session until it
