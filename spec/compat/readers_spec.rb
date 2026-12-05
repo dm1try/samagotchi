@@ -87,6 +87,9 @@ RSpec.describe "the recorded compatibility corpus" do
   # The last release whose corpus has no chips.json (SessionChips, the
   # bundles' own chips): a later one must hold it.
   let(:session_chips_after) { Gem::Version.new("0.195.0") }
+  # The last release whose corpus has no compat-split session (its messages
+  # in their own file, session.split_messages): a later one must hold it.
+  let(:split_messages_after) { Gem::Version.new("0.201.0") }
 
   # chi web's show of +id+ draws every turn of its from a line
   # (Bridge::TurnDrawings.cover, then MessageDisplay's stamps).
@@ -159,6 +162,14 @@ RSpec.describe "the recorded compatibility corpus" do
                                                  older_worker: false, running: false, root: "/compat-fixture/memories", cwd: prompt.working_directory)
       expect(answer[:sent]).to eq(text: "I am chi.", lead: "System identity (auto-loaded, scope=system):\n")
       expect(prompt.prompt_parts.last.params).to include("system_dir" => "/compat-fixture/memories")
+    end
+
+    # Recorded since session.split_messages (0.202.0): a session whose
+    # messages are beside its file (how R+1 reads what R wrote split).
+    if recorded?(File.join(sessions_dir, "#{ReleaseTools::COMPAT_SPLIT_ID}.json"), version, split_messages_after)
+      split = Samagotchi::Session.load(ReleaseTools::COMPAT_SPLIT_ID, state_dir: sessions_dir)
+      expect(split.messages.map { |message| message[:content] }).to eq(["compatibility corpus", "compatibility answer"])
+      expect(split.written_by).to eq(version)
     end
 
     manifest_path = File.join(root, ".bundles", "compat", "manifest.json")
@@ -489,8 +500,14 @@ RSpec.describe "the recorded compatibility corpus" do
 
   it "reads every file the corpus writer records now (the next release's corpus)" do
     Dir.mktmpdir("chi-compat-now-") do |tmp|
-      # Private: only release:bump records a corpus in the repository.
-      root = ReleaseTools.send(:write_compat_corpus!, tmp, Samagotchi::VERSION)
+      # Private: only release:bump records a corpus in the repository. The
+      # recording machine's session.split_messages doesn't reach it: the
+      # inline samples stay inline, compat-split is split.
+      root = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
+        ReleaseTools.send(:write_compat_corpus!, tmp, Samagotchi::VERSION)
+      end
+      expect(JSON.parse(File.read(File.join(root, "sessions", "compat-session.json")))).to have_key("messages")
+      expect(JSON.parse(File.read(File.join(root, "sessions", "#{ReleaseTools::COMPAT_SPLIT_ID}.json")))).to have_key("messages_log")
       expect_corpus_read(root, Samagotchi::VERSION, since: Gem::Version.new("0"))
     end
   end

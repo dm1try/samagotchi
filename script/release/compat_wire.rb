@@ -65,7 +65,7 @@ module CompatWire
   # How long the recording waits for the held turn to reach its step and to end (it raises then).
   WAIT_SECONDS = 15
   ENV_KEYS = %w[XDG_CONFIG_HOME XDG_STATE_HOME SAMAGOTCHI_RECAP_ENABLED SAMAGOTCHI_CACHE_WARMUP
-                SAMAGOTCHI_UPDATE_NOTIFY SAMAGOTCHI_KEYCHAIN TZ].freeze
+                SAMAGOTCHI_UPDATE_NOTIFY SAMAGOTCHI_KEYCHAIN SAMAGOTCHI_SESSION_SPLIT_MESSAGES TZ].freeze
 
   class Error < StandardError; end
 
@@ -208,9 +208,10 @@ module CompatWire
   end
 
   # A recording reads no user state: its own config and state homes, no
-  # recap, no cache warm-up, no update notice, no keychain; and UTC, so a
-  # local time is the same on any machine (two recordings on one Mac
-  # can't tell).
+  # recap, no cache warm-up, no update notice, no keychain, the session
+  # file inline whatever session.split_messages says (wire/sessions/ keeps
+  # its messages); and UTC, so a local time is the same on any machine (two
+  # recordings on one Mac can't tell).
   def with_isolated_env(tmp)
     saved = ENV_KEYS.to_h { |name| [name, ENV.fetch(name, nil)] }
     ENV["XDG_CONFIG_HOME"] = File.join(tmp, "config")
@@ -219,6 +220,7 @@ module CompatWire
     ENV["SAMAGOTCHI_CACHE_WARMUP"] = "off"
     ENV["SAMAGOTCHI_UPDATE_NOTIFY"] = "off"
     ENV["SAMAGOTCHI_KEYCHAIN"] = "off"
+    ENV.delete("SAMAGOTCHI_SESSION_SPLIT_MESSAGES")
     ENV["TZ"] = "UTC"
     FileUtils.mkdir_p(File.join(tmp, "config", "samagotchi"))
     File.write(File.join(tmp, "config", "samagotchi", "config.yml"), "default:\n  model: compat:model\n")
