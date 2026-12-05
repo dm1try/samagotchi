@@ -510,6 +510,60 @@ RSpec.describe Samagotchi::SessionRetention do
       expect(Dir.exist?(corrupt)).to be(true)
     end
 
+    describe "an orphan dir holding an analytics.json with turns (its session file gone)" do
+      let(:old) { Time.now - (15 * 86_400) }
+
+      def analytics_orphan(name, age:, files: %w[owner.lock])
+        orphan(name, files: files, age: age).tap do |dir|
+          analytics = File.join(dir, "analytics.json")
+          File.write(analytics, JSON.generate("turn_records" => [{ "id" => "t1", "status" => "completed" }]))
+          File.utime(age, age, analytics)
+          File.utime(age, age, dir)
+        end
+      end
+
+      it "is removed once older than the retention window; a younger one, or one with any other file, stays" do
+        gone = analytics_orphan("0000-analytics-old", age: old)
+        young = analytics_orphan("0000-analytics-young", age: Time.now - (13 * 86_400))
+        with_input = analytics_orphan("0000-analytics-input", age: old, files: %w[owner.lock input/1.json])
+        with_other = analytics_orphan("0000-analytics-extra", age: old, files: %w[owner.lock session.md])
+
+        result = described_class.prune(state_dir: tmpdir, days: 14, dry_run: true)
+        expect(result[:deleted]).to eq(["0000-analytics-old"])
+        expect(Dir.exist?(gone)).to be(true)
+
+        expect(described_class.prune(state_dir: tmpdir, days: 14)[:deleted]).to eq(["0000-analytics-old"])
+        expect(Dir.exist?(gone)).to be(false)
+        expect([young, with_input, with_other].map { |dir| Dir.exist?(dir) }).to all(be(true))
+      end
+
+      it "stays with retention off (days 0), while its owner holds it, and with an analytics.json that doesn't read" do
+        kept = analytics_orphan("0000-analytics-forever", age: old)
+        expect(described_class.prune(state_dir: tmpdir, days: 0)[:deleted]).to be_empty
+
+        owned = analytics_orphan("0000-analytics-owned", age: old)
+        lock = Samagotchi::OwnerLock.acquire(owned, kind: "worker")
+        File.utime(old, old, owned)
+        broken = orphan("0000-analytics-broken", age: old)
+        File.write(File.join(broken, "analytics.json"), "[1]")
+        File.utime(old, old, File.join(broken, "analytics.json"))
+        File.utime(old, old, broken)
+
+        expect(described_class.prune(state_dir: tmpdir, days: 14)[:deleted]).to eq(["0000-analytics-forever"])
+        expect(Dir.exist?(kept)).to be(false)
+        expect([owned, broken].map { |dir| Dir.exist?(dir) }).to all(be(true))
+      ensure
+        lock&.release
+      end
+
+      it "is not what SessionManager.empty_session_dir? calls empty (that stays: never had a turn)" do
+        dir = analytics_orphan("0000-analytics-pred", age: old)
+
+        expect(Samagotchi::SessionManager.empty_session_dir?(dir)).to be(false)
+        expect(Samagotchi::SessionManager.analytics_only_dir?(dir)).to be(true)
+      end
+    end
+
     it "deletes a leftover scratch session whatever its age, keeping one a terminal's one-shot still owns" do
       scratch = lambda do |s|
         s.messages << { role: "user", content: "hi" }

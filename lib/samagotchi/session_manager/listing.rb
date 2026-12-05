@@ -53,15 +53,19 @@ module Samagotchi
                       .reject { |s| (!include_tests && s.test_run) || s.id == exclude }
                       .reject { |s| exclude_delegates && (s.delegate? || s.scratch) }
                       .select { |s| root.nil? || in_folder?(s.working_directory, root) }
-                      .filter_map do |s|
-          dir = Session.session_dir(s.id, state_dir: sd)
-          owner = session_owner(s.id, state_dir: sd)
-          link = WorkerLink.resolve(dir, unlink: false, owner: owner)
-          next if live && !link.worker_owned?
-
-          SessionRow.build(s, session_dir: dir, owner: owner, link: link, roots: roots, budgets: budgets)
-        end
+                      .filter_map { |s| session_row(s, sd, roots: roots, budgets: budgets, live: live) }
         (limit ? rows.first(limit) : rows.to_a)
+      end
+
+      # One session's row as .session_rows builds it (owner lock, worker
+      # link, SessionRow.build); nil when +live+ and no worker owns it.
+      private def session_row(session, state_dir, roots:, budgets:, live: false)
+        dir = Session.session_dir(session.id, state_dir: state_dir)
+        owner = session_owner(session.id, state_dir: state_dir)
+        link = WorkerLink.resolve(dir, unlink: false, owner: owner)
+        return if live && !link.worker_owned?
+
+        SessionRow.build(session, session_dir: dir, owner: owner, link: link, roots: roots, budgets: budgets)
       end
 
       # .session_rows as the summaries route's hashes (SessionRow#to_summary_h,
@@ -81,12 +85,21 @@ module Samagotchi
       # The sessions delegated by +parent_id+ (the `delegate` tool), newest
       # first, as .session_rows. A running one (busy) counts against
       # session.max_children. Archived ones too.
-      # @param rows [Array<SessionRow>, nil] a .fleet_rows to reuse (nil lists)
+      # @param rows [Array<SessionRow>, nil] a .fleet_rows to reuse (nil:
+      #   lists the summaries and builds rows only for the children, the same
+      #   rows .fleet_rows would hold; DelegateRelay polls this every 2 s)
       # @return [Array<SessionRow>]
       def children_of(parent_id, state_dir: nil, rows: nil)
         return [] if parent_id.to_s.empty?
+        return rows.select { |s| s.parent_id == parent_id.to_s } if rows
 
-        (rows || fleet_rows(state_dir: state_dir)).select { |s| s.parent_id == parent_id.to_s }
+        sd = state_dir || Session.default_state_dir
+        SessionContinue.repair_interrupted(state_dir: sd)
+        roots = {}
+        budgets = SessionRow.budgets
+        Session.list(state_dir: sd, sort: "updated_at", order: "desc", include_archived: true)
+               .select { |s| s.parent_id == parent_id.to_s }
+               .map { |s| session_row(s, sd, roots: roots, budgets: budgets) }
       end
 
       # Children, their children, …: a delegated session doesn't delegate

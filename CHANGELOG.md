@@ -15,6 +15,10 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A session waiting on its delegates (and the delegate tools) no longer builds a summary row for every session each
+  poll, only for its own children: about a third less time per check on a fleet of ~400 sessions.
+- The retention sweep (and `chi sessions prune`) now removes a session folder left with only an `analytics.json` after
+  its session file went, once it is older than `session.retention_days`; before, such folders stayed forever.
 - chi web no longer lists every session each second while a continue runs.
 - Listing sessions (`chi sessions list` and the other readers of the session list) no longer reads the archived
   sessions it leaves out: on a fleet with many archived sessions, it takes about half the time.

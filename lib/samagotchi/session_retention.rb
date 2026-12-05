@@ -3,6 +3,7 @@
 require "fileutils"
 require "time"
 require_relative "session"
+require_relative "analytics_file"
 require_relative "archive_store"
 require_relative "worker_presence"
 require_relative "starting_marker"
@@ -58,7 +59,7 @@ module Samagotchi
         alive_check: ->(sid) { owned?(sid, sd) },
         empty_check: discard ? ->(sid) { left_empty?(sid, state_dir: sd, default_model: default_model) } : nil
       )
-      result[:deleted].concat(prune_orphan_dirs(sd, dry_run: dry_run)) if discard && !test_only
+      result[:deleted].concat(prune_orphan_dirs(sd, dry_run: dry_run, days: days)) if discard && !test_only
       result
     end
 
@@ -78,27 +79,32 @@ module Samagotchi
 
     # Directories with no session file and nothing but the skeleton, nobody
     # owning them: a one-shot killed before its first save, or a worker woken
-    # just as its session was discarded. Removed as a delete removes
+    # just as its session was discarded. Also, once older than +days+
+    # (session.retention_days: the age a saved session goes at; 0 keeps
+    # them), one holding the skeleton and an analytics.json with turns
+    # (SessionManager.analytics_only_dir?): what a session whose file went
+    # left behind; nothing reads it without the file. Removed as a delete removes
     # (SessionManager.remove_files: every SESSION_STATE_STORES store), which
     # reads the owner lock, the starting marker and #orphan_dir? again under
     # that lock: a worker or a start that took the session since the check,
     # or a session file or content written meanwhile, keeps it.
     # @return [Array<String>] their ids
-    private_class_method def self.prune_orphan_dirs(state_dir, dry_run:)
+    private_class_method def self.prune_orphan_dirs(state_dir, dry_run:, days:)
       return [] unless Dir.exist?(state_dir)
 
+      window = days.to_i.positive? ? days.to_i * 86_400 : nil
       removed = Dir.children(state_dir).filter_map do |name|
         dir = File.join(state_dir, name)
         path = File.join(state_dir, "#{name}#{SessionPaths::FILE_EXT}")
         next unless Session.valid_id?(name) && File.directory?(dir)
-        next unless Time.now - File.mtime(dir) > EMPTY_GRACE_SECONDS && orphan_dir?(path, dir)
+        next unless Time.now - File.mtime(dir) > EMPTY_GRACE_SECONDS && orphan_dir?(path, dir, window)
         next if owned?(name, state_dir) || starting?(name, state_dir)
 
         unless dry_run
           policy = SessionManager::RunningTasks::Policy.stop(by: "retention")
           gone = unheld(name, state_dir) do
             SessionManager.remove_files(name, path, dir, state_dir: state_dir, purge_runs: false,
-                                                         still: -> { orphan_dir?(path, dir) }, running_tasks: policy)
+                                                         still: -> { orphan_dir?(path, dir, window) }, running_tasks: policy)
           end
           SessionManager::RunningTasks.log_automatic!(policy)
           next unless gone
@@ -111,11 +117,19 @@ module Samagotchi
       removed
     end
 
-    # No session file, and a folder holding only the skeleton. Not its age:
-    # read again under the owner lock, whose file the lock may have just
-    # made.
-    private_class_method def self.orphan_dir?(path, dir)
-      !File.exist?(path) && SessionManager.empty_session_dir?(dir)
+    # No session file, and a folder holding only the skeleton, or (+window+
+    # seconds given) the skeleton and an analytics.json with turns not
+    # written for +window+ (the file's own age: the sweep's transition hold makes
+    # continue.lock in the folder). Not the skeleton's age: read again under the
+    # owner lock, whose file the lock may have just made.
+    private_class_method def self.orphan_dir?(path, dir, window)
+      return false if File.exist?(path)
+      return true if SessionManager.empty_session_dir?(dir)
+
+      !window.nil? && SessionManager.analytics_only_dir?(dir) &&
+        Time.now - File.mtime(AnalyticsFile.path(dir)) > window
+    rescue SystemCallError
+      false
     end
 
     # A worker is being started for it (every spawn marks it, a new
@@ -188,7 +202,7 @@ module Samagotchi
     # (the skeleton-only dirs here, the saved runs after).
     private_class_method def self.skipped_round(state_dir, error)
       Log.warn(:worker, "retention_skipped", msg: error.message)
-      prune_orphan_dirs(state_dir, dry_run: false) if SessionManager.discard_empty?
+      prune_orphan_dirs(state_dir, dry_run: false, days: resolve_days(nil)) if SessionManager.discard_empty?
       nil
     end
 
