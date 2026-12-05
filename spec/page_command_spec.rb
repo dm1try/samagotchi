@@ -229,6 +229,17 @@ RSpec.describe Samagotchi::PageCommand do
       expect(out.string.lines.map(&:chomp)[1]).to eq("params: days=7 (7, 14, 30)")
     end
 
+    it "fails a bad param value with no script line: the mistake is in the run's values" do
+      script("periods", <<~'RUBY')
+        days = param "days", %w[7 14 30], label: "Period"
+        page "Periods" do |ui|
+          ui.text "days=#{days}"
+        end
+      RUBY
+      expect(run("run", "periods", "days=90")).to eq(1)
+      expect(err.string.lines.map(&:chomp)).to eq(['error: param days is "90" (use 7, 14 or 30)'])
+    end
+
     it "joins two params on the params line" do
       script("two", <<~'RUBY')
         days = param "days", %w[7 14 30]

@@ -24,6 +24,11 @@ module Samagotchi
     # has can't fail every run. Either way only a listed value reaches the
     # script.
     class Params
+      # The asked value is wrong (not a choice, or a name the script never
+      # declared): its failure carries no script line, the mistake is in the
+      # run's values, not in the script.
+      class AskedRefused < Refused; end
+
       # +asked+ the values this run was asked for (String => String), +strict+
       # whether a value or name that doesn't fit fails the run.
       def initialize(asked, strict)
@@ -55,9 +60,9 @@ module Samagotchi
       def check!
         undeclared = @asked.keys - @declared.keys
         return if undeclared.empty? || !@strict
-        return raise(Refused, "the script takes no params") if @declared.empty?
+        return raise(AskedRefused, "the script takes no params") if @declared.empty?
 
-        raise Refused, "the script has no param #{undeclared.first.inspect} (it has: #{@declared.keys.join(", ")})"
+        raise AskedRefused, "the script has no param #{undeclared.first.inspect} (it has: #{@declared.keys.join(", ")})"
       end
 
       # The list as stored (Stored#params): one entry per declared param, in
@@ -140,7 +145,7 @@ module Samagotchi
         return asked if pairs.any? { |value, _label| value == asked }
         return default unless @strict
 
-        raise Refused, "param #{name} is #{asked.inspect} (use #{sentence(pairs.map(&:first))})"
+        raise AskedRefused, "param #{name} is #{asked.inspect} (use #{sentence(pairs.map(&:first))})"
       end
 
       # "7", "7 or 14", "7, 14 or 30".

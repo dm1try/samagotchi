@@ -129,7 +129,9 @@ is "the run was started with malformed options", recorded as the run's failure, 
 (`chi page run`) fails the run instead: `param days is "90" (use 7, 14 or 30)`, `the script has no param "dayz" (it
 has: days)`, `the script takes no params`. **Lenient** (chi web's run) drops such a value or name: the page can only
 ask for what an earlier run stored, and the script or its data may have changed since. Either way only a listed
-value reaches the script. Every message is written once, in `Params`, where it is raised.
+value reaches the script. Every message is written once, in `Params`, where it is raised. The three asked-value
+failures raise `Params::AskedRefused`, a `Refused` whose recorded failure carries no line: the mistake is in the run's
+values, not in a script line.
 
 It rescues `StandardError`, `ScriptError`, `SystemExit`, `SystemStackError` (endless recursion) and `NoMemoryError` (never a `SignalException`: a TERM is the launcher's cut,
 recorded by the launcher). The line is the first backtrace entry inside the script file (the exact path given to

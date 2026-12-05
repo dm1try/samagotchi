@@ -193,6 +193,9 @@ module Samagotchi
       # (the rest differs between Rubies), anything else's from the first
       # backtrace entry inside the script file. nil when neither has one.
       def line(error, path)
+        # An asked value's mistake is in the run's values, not a script line.
+        return nil if error.is_a?(Params::AskedRefused)
+
         prefix = "#{path}:"
         if error.is_a?(ScriptError)
           found = error.message.lines.first.to_s[/\A#{Regexp.escape(prefix)}(\d+)/, 1]
