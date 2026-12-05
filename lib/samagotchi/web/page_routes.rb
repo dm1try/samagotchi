@@ -22,7 +22,8 @@ module Samagotchi
 
       # How much of a failed run's stderr the answer carries (its tail).
       STDERR_BYTES = 2048
-      BAD_PARAMS = 'the body must be {"params": {name: value}}, every name and value text'
+      BAD_PARAMS = 'the body must be {"params": {name: value}}, every name and value text; a run takes at most ' \
+                   "#{Pages::MAX_PARAMS} params, each value at most #{Pages::MAX_CHOICE} characters"
 
       private
 
@@ -90,8 +91,11 @@ module Samagotchi
 
       # A run's values from its raw body: {} for an empty one; nil (400) for
       # one that isn't a JSON object, or whose +params+ (when there) isn't a
-      # Hash of String => String. The raw body, not parse_json: that answers
-      # nil for an empty body and malformed JSON alike.
+      # Hash of String => String within the caps a script could declare
+      # anyway (Pages::MAX_PARAMS, MAX_CHOICE): the values go into one argv
+      # JSON (Pages::Launch#command), and a huge body would fail the spawn
+      # (E2BIG) with a 500. The raw body, not parse_json: that answers nil
+      # for an empty body and malformed JSON alike.
       def run_params(raw)
         return {} if raw.strip.empty?
 
@@ -100,6 +104,8 @@ module Samagotchi
 
         params = body.fetch("params", {})
         return nil unless params.is_a?(Hash) && params.all? { |key, value| value.is_a?(String) && key.is_a?(String) }
+        return nil if params.size > Pages::MAX_PARAMS
+        return nil if params.any? { |_name, value| value.size > Pages::MAX_CHOICE }
 
         params
       end

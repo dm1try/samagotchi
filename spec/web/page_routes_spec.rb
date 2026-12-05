@@ -216,6 +216,31 @@ RSpec.describe Samagotchi::Web::App, "pages" do
       expect(store.read("periods").state).to eq(:never_ran)
     end
 
+    # The values go into one argv JSON: a huge body would fail the spawn
+    # (E2BIG) with a 500, so the route refuses what a script could declare
+    # anyway (Pages::MAX_PARAMS, MAX_CHOICE) with a plain 400.
+    it "answers 400 bad_params for more params than a page declares or a value over its length, and runs nothing" do
+      periods
+      many = JSON.generate("params" => { "days" => "7", "a" => "1", "b" => "2", "c" => "3" })
+      long = JSON.generate("params" => { "days" => "x" * (Samagotchi::Pages::MAX_CHOICE + 1) })
+      [many, long].each do |input|
+        status, body = run_with(input)
+        expect([status, body["error"]]).to eq([400, "bad_params"]), input
+      end
+      expect(store.read("periods").state).to eq(:never_ran)
+    end
+
+    it "runs with exactly the caps a page allows: MAX_PARAMS params, a MAX_CHOICE-long value" do
+      periods
+      at_cap = JSON.generate("params" => { "days" => "7", "a" => "1", "b" => "2" })
+      status, body = run_with(at_cap)
+      expect(status).to eq(200)
+      expect(body["blocks"].first["text"]).to eq("days=7")
+      status, body = run_with(JSON.generate("params" => { "days" => "x" * Samagotchi::Pages::MAX_CHOICE }))
+      expect(status).to eq(200)
+      expect(body["blocks"].first["text"]).to eq("days=7") # lenient: not a choice, the default
+    end
+
     it "answers params [] for a page with none" do
       script("plain", "page('Plain') { |ui| ui.text 'x' }\n")
       expect(call("/api/pages/plain/run", method: "POST").last["params"]).to eq([])
