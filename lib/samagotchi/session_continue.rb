@@ -17,6 +17,7 @@ require_relative "note_move"
 require_relative "peer_continue"
 require_relative "archive_store"
 require_relative "continue_intent"
+require_relative "continue_repair_backoff"
 require_relative "session_transition"
 require_relative "continued_from"
 require_relative "recap_store"
@@ -172,23 +173,35 @@ module Samagotchi
     # tried before anything else is read, and the fleet is listed only for a
     # repair that needs the descendants (an older intent without
     # archived_ids), once per call. After a crash, an unsaved successor
-    # means the previous link is unarchived.
+    # means the previous link is unarchived. A system error in one intent's
+    # repair (a full disk, a permission) is logged and backed off
+    # (ContinueRepairBackoff), never raised: the next intents are still repaired.
     def self.repair_interrupted(state_dir:)
       return unless Dir.exist?(state_dir)
 
       paths = Dir.glob(File.join(state_dir, "*", CONTINUE_INTENT))
+      ContinueRepairBackoff.keep_only(paths, state_dir)
       return if paths.empty?
 
       fleet = nil
       sessions = -> { fleet ||= Session.list(state_dir: state_dir, include_archived: true) }
       paths.each do |path|
-        id = File.basename(File.dirname(path))
-        if Session.exist?(id, state_dir: state_dir)
-          repair_intent(id, state_dir, path, sessions)
-        else
-          quarantine_intent(path, id, message: "session file could not be loaded")
-        end
+        next if ContinueRepairBackoff.waiting?(path)
+
+        repair_one(path, state_dir, sessions)
       end
+    end
+
+    private_class_method def self.repair_one(path, state_dir, sessions)
+      id = File.basename(File.dirname(path))
+      if Session.exist?(id, state_dir: state_dir)
+        repair_intent(id, state_dir, path, sessions)
+      else
+        quarantine_intent(path, id, message: "session file could not be loaded")
+      end
+      ContinueRepairBackoff.succeeded(path)
+    rescue SystemCallError => e
+      ContinueRepairBackoff.failed(path, id, e)
     end
 
     # Start the next link of a chain: a new session that continues
@@ -394,7 +407,8 @@ module Samagotchi
     # +sessions+ lists the fleet (memoized by the caller), called only for
     # an older intent's descendants. A non-system error (bad data) sets the
     # intent aside like a corrupt one, so it isn't retried every pass; a
-    # SystemCallError (a full disk, a permission) is raised, as before.
+    # SystemCallError (a full disk, a permission) is raised to #repair_one,
+    # which backs it off.
     private_class_method def self.repair_intent(id, state_dir, path, sessions)
       # Not taken (a continue runs, on this thread too): its intent is left.
       SessionTransition.try_exclusive(id, kind: :repair, state_dir: state_dir) do |token|
@@ -424,6 +438,8 @@ module Samagotchi
       quarantine_intent(path, id, error: e)
     end
 
+    # A rename that fails on a system error (an unwritable folder) raises
+    # to #repair_one: the intent stays, backed off.
     private_class_method def self.quarantine_intent(path, session_id, error: nil, message: nil)
       File.rename(path, "#{path}.bad")
       Log.warn(:worker, "continue_repair_failed", sid: session_id, path: path,

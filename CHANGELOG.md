@@ -18,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 - chi web no longer lists every session each second while a continue runs.
 - Listing sessions (`chi sessions list` and the other readers of the session list) no longer reads the archived
   sessions it leaves out: on a fleet with many archived sessions, it takes about half the time.
+- A crashed continue whose repair keeps failing on the disk (full, or not writable) no longer stops the session lists
+  updating: it is logged once and tried again after a minute, then less often.
 - chi web: a page run whose tapped choice the script no longer has no longer takes the default silently: a toast
   says what ran instead (`Ran Period: 7 days: 90 days is no longer a choice`).
 - chi web: the Stop sheet (or the Stop confirm) no longer opens over another session when the open one changes while

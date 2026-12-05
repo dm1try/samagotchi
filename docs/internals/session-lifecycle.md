@@ -182,8 +182,14 @@ dead turn. Interrupted continue intents are repaired separately by session listi
 continue (`SessionContinue.repair_interrupted`), not by worker startup. A pass tries each intent's lock before it
 reads anything: held (a continue runs), the intent is left unread; taken, it loads that one session and lists the
 fleet only for an older intent's descendants (no `archived_ids`), once per pass. A non-system error in the undo (bad
-data) sets the intent aside as `continue.json.bad` with `continue_repair_failed`, as a corrupt intent; a
-`SystemCallError` is raised and the next pass tries again.
+data) sets the intent aside as `continue.json.bad` with `continue_repair_failed`, as a corrupt intent.
+
+A `SystemCallError` in one intent's repair (the undo's marker write on a full disk or an unwritable folder, a read
+refused, the lock file's open, the set-aside's rename) is never raised from `repair_interrupted`: the intent stays,
+the pass goes on with the next one, and `ContinueRepairBackoff` (`continue_repair_backoff.rb`) leaves that intent alone, unread, for 60 s
+after the first failure, doubling to 600 s. It lives in the process's memory, keyed by the intent's path (a CLI run
+starts fresh; chi web's hub stops retrying each second); `continue_repair_deferred` (sid, error, msg, retry_in) is a
+WARN once per intent and error class, DEBUG while it repeats, and a success or the intent gone forgets it.
 
 ### The transition lock (`SessionTransition`)
 
