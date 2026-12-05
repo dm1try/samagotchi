@@ -29,6 +29,8 @@ and commands may change between minor versions. How releases are made:
   main:served or edit the session's model`, in the phone notification, `chi schedule show` and the Schedules page
   ("off: needs a fix"). A flaky failure (a connection, a server error, a timeout) still gets 3 tries. Update the
   schedules bundle with `chi update` (0.1.2) for its new line.
+- Continuing, archiving, deleting or moving a session with delegates lists the sessions once instead of once per
+  delegate (a continue of a session with 10 delegates read every session file 34 times in its first check).
 
 ## [0.201.0] - 2026-12-05
 
