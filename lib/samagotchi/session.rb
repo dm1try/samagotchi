@@ -21,8 +21,6 @@ require_relative "prompt_part"
 require_relative "working_set_pin"
 require_relative "session_review"
 require_relative "session_field"
-require_relative "session_messages"
-require_relative "session_messages/save_shape"
 require_relative "session_paths"
 require_relative "version"
 
@@ -30,6 +28,11 @@ require_relative "project_scope"
 require_relative "guardrails/parent_levels"
 
 module Samagotchi
+  # Loaded on first use (the first session built or read), not with this
+  # file: keeps the bundle test kit's load budget
+  # (spec/samagotchi/testing/sandbox_spec.rb).
+  autoload :SessionMessages, File.expand_path("session_messages", __dir__)
+
   # Loaded on first use (a Verify fresh child): keeps the bundle test kit's
   # load budget (spec/samagotchi/testing/sandbox_spec.rb).
   autoload :VerifyFreshOrigin, File.expand_path("verify_fresh_origin", __dir__)
@@ -149,7 +152,7 @@ module Samagotchi
       # The conversation (symbol keys in memory; how the file holds it is
       # SessionMessages'); a running turn's checkpoint is saved in its place
       # (#to_h).
-      SessionField.plain(SessionMessages::KEY, [], fresh: REQUIRED, write: SessionMessages.method(:dump)),
+      SessionField.plain("messages", [], fresh: REQUIRED, write: ->(messages) { SessionMessages.dump(messages) }),
       SessionField.plain("created_at", REQUIRED),
       SessionField.plain("updated_at", REQUIRED),
       SessionField.plain("status", STATUS_IDLE),
