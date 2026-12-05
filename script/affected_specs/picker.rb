@@ -4,9 +4,12 @@ require_relative "changed_defs"
 require_relative "timing_hints"
 
 module AffectedSpecs
-  # One spec file picked for a change: its path and why (the changed file
-  # and the kind of match).
-  Pick = Data.define(:path, :reason)
+  # One spec file picked for a change: its path, why (the changed file and
+  # the kind of match), and whether --cap never cuts it (a changed spec, an
+  # `always` rule's pick, the spec map's picks).
+  Pick = Data.define(:path, :reason, :required) do
+    def initialize(path:, reason:, required: false) = super
+  end
 
   # What Picker#pick returns: the Ruby specs and the node tests, best first
   # and uncapped, the hints to print, the changed code files nothing
@@ -19,11 +22,18 @@ module AffectedSpecs
   # matching one of +match+ (File.fnmatch, ** spans folders) picks +specs+
   # (globs too, matched against the spec files).
   # Keep it short; a rule earns its place when a full run caught what the
-  # names missed.
+  # names missed. `always: true`: its picks are required (--cap never cuts
+  # them, and one an earlier tier picked becomes required): the cheap specs
+  # that read every lib file as text, which no recorded run can tie to a
+  # change.
   RULES = [
     { match: %w[lib/samagotchi/**/*.rb script/load_check/scan.rb script/partial_use/units.rb],
-      specs: %w[spec/architecture/class_cycle_spec.rb],
+      specs: %w[spec/architecture/class_cycle_spec.rb], always: true,
       why: "the class cycle ratchet scans every lib file's references (docs/architecture.md, Facts and operations)" },
+    { match: %w[lib/**/*.rb bin/chi script/**/*],
+      specs: %w[spec/session_stores_spec.rb spec/compat_spec.rb spec/session_transition_lock_spec.rb
+                spec/session_lifecycle_writers_spec.rb spec/log_spec.rb], always: true,
+      why: "reads every lib file as text (stores, compat shims, transition locks, lifecycle writers, Log tags)" },
     { match: %w[docs/configuration.md lib/samagotchi/config.rb],
       specs: %w[spec/docs_configuration_spec.rb], why: "reads docs/configuration.md against Config::ENTRIES" },
     { match: %w[docs/hooks.md lib/samagotchi/tools/builtin_calls.rb],
@@ -153,6 +163,9 @@ module AffectedSpecs
   # At most this many changed method names go to the callers grep.
   MAX_CALLER_NAMES = 12
 
+  # Files every spec depends on: no pick says enough, a recording does.
+  EVERYTHING = %w[Gemfile Gemfile.lock samagotchi.gemspec spec/spec_helper.rb .rspec .rspec_parallel].freeze
+
   WEB_HINT = "web changed: also run npm run e2e before handing over"
   # A frontend module changed: the lint catches a dropped import before e2e does.
   WEB_JS_HINT = "web frontend changed: also run npm run lint and npm run e2e before handing over"
@@ -197,6 +210,7 @@ module AffectedSpecs
       add_callers(callers, of_constant: false)
       @unmatched = code_files.reject { |path| matched?(path) }
       @hints << web_hint if @changed.any? { |path| web?(path) }
+      @changed.each { |path| @hints << "everything depends on #{path}: run `script/spec-map record`" if EVERYTHING.include?(path) }
       @hints.concat(TimingHints.new(changed: @changed, tree: @tree).hints)
       Result.new(ruby: @ruby.values, node: @node.values, hints: @hints.uniq, unmatched: @unmatched, notes: @notes)
     end
@@ -227,14 +241,18 @@ module AffectedSpecs
     def web?(path) = path.start_with?("lib/samagotchi/web/", "lib/samagotchi/web.rb", "spec/web/public/", "spec/e2e/")
     def web_hint = @changed.any? { |path| web_js?(path) } ? WEB_JS_HINT : WEB_HINT
 
-    def add(path, reason, from)
+    # The first reason stays; +required+ makes a pick required, an earlier
+    # one too.
+    def add(path, reason, from, required: false)
       return unless path
 
       (@matched ||= {})[from] = true
       if path.end_with?(".test.js")
         @node[path] ||= Pick.new(path: path, reason: reason)
+      elsif @ruby.key?(path)
+        @ruby[path] = @ruby[path].with(required: true) if required
       else
-        @ruby[path] ||= Pick.new(path: path, reason: reason)
+        @ruby[path] = Pick.new(path: path, reason: reason, required: required)
       end
     end
 
@@ -242,7 +260,7 @@ module AffectedSpecs
 
     # 1: a changed spec runs first.
     def add_changed(path)
-      add(path, "changed", path) if spec_set.key?(path) || node_tests.include?(path)
+      add(path, "changed", path, required: true) if spec_set.key?(path) || node_tests.include?(path)
     end
 
     # 2: the spec at the mirrored path, or at the top named after the
@@ -282,7 +300,9 @@ module AffectedSpecs
 
         Array(rule[:specs]).each do |pattern|
           spec_files.each do |spec|
-            add(spec, "rule: #{rule[:why]} (#{path})", path) if File.fnmatch?(pattern, spec, File::FNM_PATHNAME)
+            next unless File.fnmatch?(pattern, spec, File::FNM_PATHNAME)
+
+            add(spec, "rule: #{rule[:why]} (#{path})", path, required: rule[:always] == true)
           end
         end
         Array(rule[:node_tests]).each do |pattern|
