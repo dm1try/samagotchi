@@ -41,8 +41,10 @@ RSpec.describe Samagotchi::Web::App, "pages" do
     FileUtils.cp(File.join(fixtures, "usage.json"), pages.scripts_dir)
   end
 
-  def call(path, method: "GET")
-    env = Rack::MockRequest.env_for(path, "HTTP_HOST" => "127.0.0.1", method: method)
+  def call(path, method: "GET", input: nil)
+    opts = { "HTTP_HOST" => "127.0.0.1", method: method }
+    opts[:input] = input if input
+    env = Rack::MockRequest.env_for(path, opts)
     status, _headers, chunks = app.call(env)
     [status, JSON.parse(chunks.to_a.join)]
   end
@@ -162,6 +164,62 @@ RSpec.describe Samagotchi::Web::App, "pages" do
       expect(body["error"]).to include("message" => "boom", "line" => 4)
       expect(body["stderr"]).to end_with("last words\n")
       expect(body["stderr"].bytesize).to be <= 2048
+    end
+
+    # A page that declares one param (days) and shows the value it took.
+    def periods
+      script("periods", <<~'RUBY')
+        days = param "days", { "7" => "7 days", "14" => "14 days", "30" => "30 days" }, label: "Period"
+        page "Periods" do |ui|
+          ui.text "days=#{days}"
+        end
+      RUBY
+    end
+
+    def run_with(input) = call("/api/pages/periods/run", method: "POST", input: input)
+
+    it "runs with the values its body asks for and answers the params that made the result" do
+      periods
+      status, body = run_with(JSON.generate("params" => { "days" => "30" }))
+      expect(status).to eq(200)
+      expect(body["blocks"]).to eq([{ "type" => "text", "text" => "days=30" }])
+      expect(body["params"]).to eq([{ "name" => "days", "label" => "Period", "value" => "30",
+                                      "choices" => [{ "value" => "7", "label" => "7 days" },
+                                                    { "value" => "14", "label" => "14 days" },
+                                                    { "value" => "30", "label" => "30 days" }] }])
+      expect(call("/api/pages/periods").last["params"].first["value"]).to eq("30")
+    end
+
+    it "runs with no values for no body, or a body without params: each param takes its default" do
+      periods
+      expect(call("/api/pages/periods/run", method: "POST").last["blocks"].first["text"]).to eq("days=7")
+      run_with(JSON.generate("params" => { "days" => "14" }))
+      expect(run_with("{}").last["blocks"].first["text"]).to eq("days=7")
+    end
+
+    it "is lenient: a value or a name the script doesn't have takes the default, and the run goes on" do
+      periods
+      status, body = run_with(JSON.generate("params" => { "days" => "90", "dayz" => "30" }))
+      expect(status).to eq(200)
+      expect(body).to include("state" => "ok", "error" => nil)
+      expect(body["blocks"].first["text"]).to eq("days=7")
+      expect(body["params"].first["value"]).to eq("7")
+    end
+
+    it "answers 400 bad_params for a malformed body or one of the wrong shape, and runs nothing" do
+      periods
+      ["{nope", "[]", '"x"', JSON.generate("params" => []), JSON.generate("params" => { "days" => 30 }),
+       JSON.generate("params" => "days=30")].each do |input|
+        status, body = run_with(input)
+        expect([status, body["error"]]).to eq([400, "bad_params"]), input
+      end
+      expect(store.read("periods").state).to eq(:never_ran)
+    end
+
+    it "answers params [] for a page with none" do
+      script("plain", "page('Plain') { |ui| ui.text 'x' }\n")
+      expect(call("/api/pages/plain/run", method: "POST").last["params"]).to eq([])
+      expect(call("/api/pages/plain").last["params"]).to eq([])
     end
 
     it "answers 409 page_busy while a run holds the lock" do

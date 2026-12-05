@@ -22,6 +22,7 @@ module Samagotchi
 
       # How much of a failed run's stderr the answer carries (its tail).
       STDERR_BYTES = 2048
+      BAD_PARAMS = 'the body must be {"params": {name: value}}, every name and value text'
 
       private
 
@@ -44,14 +45,22 @@ module Samagotchi
       end
 
       # POST /api/pages/NAME/run: the page as after the run, with +stderr+
-      # (its last STDERR_BYTES) when it failed. 409 page_busy, 404
-      # page_missing, 503 server_stopping (chi web's stop ends the run:
-      # Launch's cancelled:, "the run was stopped").
-      def handle_page_run(_req, name)
+      # (its last STDERR_BYTES) when it failed. An optional body
+      # {"params": {"days": "30"}} asks for values; no body asks for none
+      # (an older cached app.js posts none). The run is lenient: a value or
+      # name the script no longer has takes the default (Pages::Params).
+      # 400 bad_params, 409 page_busy, 404 page_missing, 503 server_stopping
+      # (chi web's stop ends the run: Launch's cancelled:, "the run was
+      # stopped").
+      def handle_page_run(req, name)
         return page_missing(name) unless Pages.valid_name?(name)
 
+        params = run_params(request_body(req))
+        return error_response(400, "bad_params", BAD_PARAMS) unless params
+
         running = @server_running
-        result = Pages::Launch.run(name, timeout: Pages::TIMEOUT_SECONDS, cancelled: -> { !running.call })
+        result = Pages::Launch.run(name, timeout: Pages::TIMEOUT_SECONDS, cancelled: -> { !running.call },
+                                         params: params, strict: false)
         return error_response(503, "server_stopping", "chi web is stopping; Refresh again") unless running.call
 
         json = page_json(result.page)
@@ -79,13 +88,31 @@ module Samagotchi
         error_response(409, "page_bundled", e.message)
       end
 
+      # A run's values from its raw body: {} for an empty one; nil (400) for
+      # one that isn't a JSON object, or whose +params+ (when there) isn't a
+      # Hash of String => String. The raw body, not parse_json: that answers
+      # nil for an empty body and malformed JSON alike.
+      def run_params(raw)
+        return {} if raw.strip.empty?
+
+        body = parse_json(raw)
+        return nil unless body.is_a?(Hash)
+
+        params = body.fetch("params", {})
+        return nil unless params.is_a?(Hash) && params.all? { |key, value| value.is_a?(String) && key.is_a?(String) }
+
+        params
+      end
+
       def page_missing(name) = error_response(404, "page_missing", Pages::Missing.new(name).message)
 
       # A page for the view. +changed+: the result came from an older script
       # (Stored#changed?); +changed_after_failure+: the script differs from
       # the one that failed, so the view needs no sha. +script_changed_at+:
       # the script file's mtime. +bundle+: the bundle whose page it is (the
-      # view offers no Delete), nil for the owner's own. A text block carries
+      # view offers no Delete), nil for the owner's own. +params+: the last
+      # good run's parameters (Stored#params, [] for none; read through to_h:
+      # no_body_params_spec takes any ".params" for Rack's body parse). A text block carries
       # +html+ (sanitised) when Markdown rendering is available.
       def page_json(page)
         error = page.error
@@ -94,7 +121,7 @@ module Samagotchi
           changed_after_failure: !error.nil? && !error.script_sha.nil? && !page.current_sha.nil? &&
             error.script_sha != page.current_sha,
           script_changed_at: script_mtime(page.name),
-          error: error && { message: error.message, line: error.line, at: error.at },
+          error: error && { message: error.message, line: error.line, at: error.at }, params: page.to_h.fetch(:params),
           blocks: page.blocks.map { |block| with_html(block) } }
       end
 
