@@ -170,6 +170,43 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(bundle.tool("knowledge_remove", name: "nope")).to start_with("Error: no source nope")
     end
 
+    context "while a refresh of the source runs (H2)" do
+      before do
+        bundle.tool("knowledge_add", kind: "folder", location: notes, max_age: "1d")
+        File.write(File.join(notes, "outage.md"), "# The 2025 outage\n\nThe gateway runbook, rewritten.\n")
+        catalog.update { |data| data["sources"].find { |s| s["name"] == "legacy-notes-folder" }["refreshed_at"] = 0 }
+      end
+
+      # The source's listing runs +change+ once (another session's add or
+      # remove, landing between the listing and the index writes).
+      def during_listing(&)
+        changed = false
+        allow_any_instance_of(ns::FolderAdapter).to receive(:items).and_wrap_original do |original|
+          (changed = true) && yield unless changed
+          original.call
+        end
+      end
+
+      it "a remove wins: the refresh puts no row back and records nothing" do
+        during_listing { bundle.tool("knowledge_remove", name: "legacy-notes-folder") }
+        search("gateway", sources: ["legacy-notes-folder"])
+
+        expect(catalog.source("legacy-notes-folder")).to be_nil
+        expect(bundle.plugin.store_for(catalog).sigs("legacy-notes-folder")).to eq({})
+      end
+
+      it "an add again wins: the old refresh stops, its outcome isn't recorded on the new one, the next search refreshes it" do
+        during_listing { bundle.tool("knowledge_add", kind: "folder", location: notes, max_age: "never") }
+        search("gateway", sources: ["legacy-notes-folder"])
+
+        source = catalog.source("legacy-notes-folder")
+        expect(source["max_age"]).to eq("never")
+        expect(source["refreshed_at"]).to be_nil
+        expect(search("runbook")).to include("outage.md")
+        expect(catalog.source("legacy-notes-folder")["refreshed_at"]).not_to be_nil
+      end
+    end
+
     it "takes a guardrail's targets: a folder's path (a read), a chi add's args" do
       targets = bundle.tools["knowledge_add"].targets
       expect(targets.call({ name: "knowledge_add", args: { "kind" => "folder", "location" => "docs" } })).to eq(paths: ["docs"])

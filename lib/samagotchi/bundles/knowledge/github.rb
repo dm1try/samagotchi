@@ -33,6 +33,9 @@ class Plugin
     SHORT = %r{\A([^/@:\s]+)/([^/@:\s]+)(?:@([^:\s]+))?(?::(\S+))?\z}
     URL = %r{\Ahttps://github\.com/([^/\s]+)/([^/\s]+?)(?:\.git)?(?:/tree/([^/\s]+)(?:/(\S+?))?)?/?\z}
     TIMEOUT = 120
+    # A catalog's clones: <catalog>/clones/<name>.
+    CLONES = "clones"
+    CLONE_NAME = /\A[A-Za-z0-9._-]+\z/
     ENV_SET = { "GIT_TERMINAL_PROMPT" => "0", "GIT_LFS_SKIP_SMUDGE" => "1" }.freeze
     # No hooks, no fsmonitor, no submodules, and only the https and ssh
     # transports (no file://, ext:: or other remote helper a repo's
@@ -92,6 +95,22 @@ class Plugin
     end
 
     attr_reader :skipped
+
+    # A github source's clone: <catalog_dir>/clones/<name>, nil for a name
+    # that isn't the bundle's own.
+    def self.clone_dir(catalog_dir, source)
+      name = source["clone"].to_s
+      name.match?(CLONE_NAME) && !name.start_with?(".") ? File.join(catalog_dir, CLONES, name) : nil
+    end
+
+    # A removed github source's clone goes, unless a source of the +catalog+
+    # still names it (the location added again). Also when a refresh finds
+    # its source removed: its fetch may have renamed a clone into place
+    # after knowledge_remove deleted it.
+    def self.drop_clone(catalog, source)
+      dir = clone_dir(catalog.dir, source) or return
+      FileUtils.rm_rf(dir) if catalog.sources.none? { |entry| entry["clone"] == source["clone"] }
+    end
 
     # @param source [Hash] the catalog's record (location, include, exclude)
     # @param dir [String] the clone's folder (the bundle's own)

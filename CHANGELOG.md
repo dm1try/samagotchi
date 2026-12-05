@@ -16,6 +16,9 @@ and commands may change between minor versions. How releases are made:
   the worker's holds are being read; the next Stop asks again.
 - knowledge: a worker on an older chi no longer drops and rebuilds the index a newer chi made (the two sharing a
   catalog, as after an upgrade with sessions still running): it leaves it as it is and its source's age line says why.
+- knowledge: removing a source, or adding it again (a named catalog's sessions source from another project, other
+  globs), while a refresh of it runs no longer lets that refresh put its rows back, record its time on the new source,
+  or leave a removed GitHub source's clone on disk.
 
 ## [0.201.0] - 2026-12-05
 

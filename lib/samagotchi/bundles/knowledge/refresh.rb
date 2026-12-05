@@ -7,20 +7,31 @@
 # from the index as it is and the thread finishes in the background (it is
 # not joined at worker exit: a killed sqlite3 child is safe under WAL, and
 # the next refresh redoes that batch). Each source refreshes under its own
-# lock, taken without waiting: one held elsewhere is skipped.
+# lock, taken without waiting: one held elsewhere is skipped. A source
+# removed or added again (knowledge_add stamps a new gen) while it refreshes
+# stops it: every index write and the record check, under the index lock,
+# that the catalog still has the source at the gen it started with.
 class Plugin
   class Refresh
     # Items per index write (each one transaction under the index lock).
     GROUP = 200
 
+    # The source was removed or added again since the refresh began.
+    class Dropped < StandardError; end
+
     # @param build [#call] (source Hash, ctx) → its adapter
     # @param background [#call] (source Hash) → whether a search never
     #   waits for it (a github fetch): it refreshes on a thread of its own
-    def initialize(catalog, store, build:, background: ->(_source) { false }, clock: -> { Time.now.to_i })
+    # @param dropped [#call] (source Hash) once a refresh finds its source
+    #   removed or added again, after its listing (a github clone renamed
+    #   into place under a removed source)
+    def initialize(catalog, store, build:, background: ->(_source) { false }, dropped: ->(_source) {},
+                   clock: -> { Time.now.to_i })
       @catalog = catalog
       @store = store
       @build = build
       @background = background
+      @dropped = dropped
       @clock = clock
       @progress = {}
     end
@@ -30,7 +41,8 @@ class Plugin
     # one, unless forced). +cancel+ (#cancelled?: ctx.cancel_controller)
     # ends one between groups; +ctx+ goes to the adapters.
     # @return [Hash{String => Symbol}] name => :refreshed, :failed,
-    #   :elsewhere (another refresh holds it) or :refreshing (still running)
+    #   :elsewhere (another refresh holds it, or the source changed under
+    #   it: removed or added again) or :refreshing (still running)
     def run(sources, budget_ms:, force: [], cancel: nil, ctx: nil)
       now = @clock.call
       due = sources.select { |source| force.include?(source["name"]) || Catalog.stale?(source, now) }
@@ -79,23 +91,27 @@ class Plugin
       @catalog.lock { @store.ensure_schema! }
       adapter = @build.call(source, ctx)
       items = adapter.items
+      @catalog.lock { current!(source) }
       old = @store.sigs(name)
       changed = items.reject { |item| old[item.key] == item.sig }
       gone = adapter.respond_to?(:gone) ? adapter.gone(old.keys) : old.keys - items.map(&:key)
       changed.each_slice(GROUP).with_index do |group, index|
-        return record(name, error: "cancelled") if cancel&.cancelled?
+        return record(source, error: "cancelled") if cancel&.cancelled?
 
         rows = group.filter_map do |item|
           row(name, item, adapter).tap { |made| listed_at = [listed_at, item.updated_at.to_i].min if made.nil? && item.updated_at }
         end
-        @catalog.lock { @store.put(rows) }
+        @catalog.lock { current!(source) && @store.put(rows) }
         @progress[name] = ((index + 1) * GROUP.to_f / changed.size).clamp(0.0, 1.0)
       end
-      @catalog.lock { @store.delete(gone.map { |key| [name, key] }) } unless gone.empty?
-      record(name, skipped: adapter.skipped, listed_at: listed_at)
+      @catalog.lock { current!(source) && @store.delete(gone.map { |key| [name, key] }) } unless gone.empty?
+      record(source, skipped: adapter.skipped, listed_at: listed_at)
       :refreshed
+    rescue Dropped
+      @dropped.call(source)
+      :elsewhere
     rescue StandardError => e
-      record(name, error: "#{e.class.name.split("::").last}: #{e.message}"[0, 300])
+      record(source, error: "#{e.class.name.split("::").last}: #{e.message}"[0, 300])
       :failed
     end
 
@@ -113,10 +129,26 @@ class Plugin
         updated_at: item.updated_at, sig: item.sig, chunks: chunks }
     end
 
-    def record(name, error: nil, skipped: nil, listed_at: nil)
+    # Whether +source+ is still the catalog's at the gen it had when the
+    # refresh began (a source from before gens has none: nil == nil). Call
+    # under the index lock, which knowledge_add and knowledge_remove take.
+    # @raise [Dropped] removed, or added again
+    def current!(source)
+      now = @catalog.source(source["name"])
+      raise Dropped unless now && now["gen"] == source["gen"]
+
+      true
+    end
+
+    # Writes the refresh's outcome on the source, only when it is still the
+    # one refreshed (#current!): never on a source added again since.
+    def record(refreshed, error: nil, skipped: nil, listed_at: nil)
+      name = refreshed["name"]
       counts = @store.exists? ? @store.counts.fetch(name, { items: 0, chunks: 0 }) : { items: 0, chunks: 0 }
       @catalog.update do |data|
         source = data["sources"].find { |entry| entry["name"] == name } or next
+        next unless source["gen"] == refreshed["gen"]
+
         if error
           source.merge!("last_error" => error, "last_error_at" => @clock.call)
         else

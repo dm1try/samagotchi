@@ -43,6 +43,7 @@
 # FTS5 table, a hex-literal json_each insert, a snippet()/bm25() select
 # with a hex MATCH); a CLI that fails it gets no tools (no dead tool in
 # every session) and one warning.
+require "securerandom"
 require "time"
 
 class Plugin
@@ -71,8 +72,6 @@ class Plugin
   FOLDER_KIND = "folder"
   GITHUB_KIND = "github"
   KINDS = [FOLDER_KIND, GITHUB_KIND, CHI_KIND].freeze
-  CLONES = "clones"
-  CLONE_NAME = /\A[A-Za-z0-9._-]+\z/
   CHI_LOCATIONS = %w[memories sessions context].freeze
   # The chi locations read through the session's own project
   # (ctx.sessions, ctx.context): a named catalog's refreshes only from
@@ -670,13 +669,18 @@ class Plugin
   def globs(list) = Array(list).map { |glob| glob.to_s.strip }.reject(&:empty?).first(32)
 
   # Puts +record+ in the catalog's data (the same kind and location: that
-  # one is updated, never a second), named +wanted+ or from its location.
+  # one is updated, never a second), named +wanted+ or from its location,
+  # with a new gen: a refresh that began before stops (Refresh#current!).
   # @return [String] the source's name, or an error line
   def put_source(data, record, wanted)
+    record = record.merge("gen" => SecureRandom.hex(6))
     existing = data["sources"].find { |source| source["kind"] == record["kind"] && source["location"] == record["location"] }
     if existing
       existing.merge!(record.except("kind", "location"))
       existing.delete("listed_at") # added again (its project may differ): the next listing is a full one
+      # Due again: the add's own refresh records it, else (a refresh of the
+      # old gen holds it, and stops) the next search refreshes it.
+      existing.delete("refreshed_at")
       return existing["name"]
     end
 
@@ -777,12 +781,14 @@ class Plugin
       return "Error: no source #{name} (sources: #{catalog.sources.map { |s| s["name"] }.join(", ")})"
 
     store = store_for(catalog)
-    catalog.lock { store.delete_source(name) } if store.exists? && !store.newer?
-    FileUtils.rm_rf(clone_dir(catalog, source)) if source["kind"] == GITHUB_KIND && clone_dir(catalog, source)
+    # Its rows and its record go under one hold of the index lock: a
+    # refresh running meanwhile puts nothing after (Refresh#current!).
     catalog.update do |data|
+      store.delete_source(name) if store.exists? && !store.newer?
       data["sources"].reject! { |entry| entry["name"] == name }
       data["removed_defaults"] |= [name] if source["default"]
     end
+    GithubAdapter.drop_clone(catalog, source) if source["kind"] == GITHUB_KIND
     "removed #{name}: #{source["items"].to_i} items, #{source["chunks"].to_i} chunks"
   rescue Catalog::Error, Store::Error => e
     "Error: #{e.message}"
@@ -797,15 +803,11 @@ class Plugin
   def refresh_for(catalog, store)
     @mutex.synchronize do
       @refreshes[catalog.dir] ||= Refresh.new(catalog, store, build: ->(source, ctx) { adapter_for(source, ctx, catalog) },
-                                                              background: ->(source) { source["kind"] == GITHUB_KIND })
+                                                              background: ->(source) { source["kind"] == GITHUB_KIND },
+                                                              dropped: lambda { |source|
+                                                                GithubAdapter.drop_clone(catalog, source) if source["kind"] == GITHUB_KIND
+                                                              })
     end
-  end
-
-  # A github source's clone: <catalog>/clones/<name>, nil for a name that
-  # isn't the bundle's own.
-  def clone_dir(catalog, source)
-    name = source["clone"].to_s
-    name.match?(CLONE_NAME) && !name.start_with?(".") ? File.join(catalog.dir, CLONES, name) : nil
   end
 
   def budget_ms = (@settings["refresh_budget_ms"] || DEFAULT_BUDGET_MS).to_i.clamp(0, 60_000)
@@ -815,7 +817,7 @@ class Plugin
   def adapter_for(source, ctx, catalog)
     case source["kind"]
     when GITHUB_KIND
-      dir = clone_dir(catalog, source) or raise GithubAdapter::Error, "the source has no clone folder"
+      dir = GithubAdapter.clone_dir(catalog.dir, source) or raise GithubAdapter::Error, "the source has no clone folder"
       GithubAdapter.new(source, dir: dir, project: ctx.project, max_files: max_files)
     when CHI_KIND
       case source["location"]

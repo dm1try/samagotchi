@@ -137,6 +137,22 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     expect(File.exist?(dir)).to be(false)
   end
 
+  it "leaves no clone when the source is removed during a background fetch (H2)" do
+    add("acme/vendor")
+    dir = File.join(catalog.dir, "clones", catalog.source("vendor-repo")["clone"])
+    catalog.update { |data| data["sources"].find { |s| s["name"] == "vendor-repo" }["refreshed_at"] = 0 }
+    listed = false
+    allow_any_instance_of(bundle.namespace::Plugin::GithubAdapter).to receive(:items).and_wrap_original do |original|
+      bundle.tool("knowledge_remove", name: "vendor-repo") # the fetch's rename lands after the remove
+      original.call.tap { listed = true }
+    end
+
+    search("token refresh")
+    wait_for("the clone gone after the fetch") { listed && !File.exist?(dir) }
+    expect(catalog.source("vendor-repo")).to be_nil
+    expect(bundle.plugin.store_for(catalog).sigs("vendor-repo")).to eq({})
+  end
+
   it "takes the URL form" do
     expect(add("https://github.com/acme/vendor/tree/main/docs")).to start_with("added vendor-repo (github acme/vendor@main:docs,")
   end

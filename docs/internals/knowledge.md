@@ -108,6 +108,15 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - **Locks:** `sources/<name>.lock`, `flock` without waiting, per refresh: one held elsewhere (another worker) is
   skipped (`refreshing elsewhere`). `index.lock` exclusive around each write transaction and `catalog.json` write.
   Readers take none.
+- **A source changed under a refresh** (H2, audit r24): `knowledge_add` stamps the source a new `gen` (a random hex;
+  added again, it also drops `refreshed_at`, so it is due), and `knowledge_remove` deletes its rows and its record under
+  one hold of `index.lock`. A refresh keeps the `gen` it started with and checks it, under `index.lock`, after its
+  listing, before each index write (`Refresh#current!`) and in its record: a source removed or added again since (an add
+  from another project, other globs) stops the refresh (`Refresh::Dropped`, state `:elsewhere`) with nothing put, deleted
+  or recorded, so no row of the removed source comes back and no `listed_at` lands on the new record; the next search
+  refreshes the new one. A github clone the stopped fetch renamed into place goes (`GithubAdapter.drop_clone`, the `dropped:`
+  callable) unless a source still names it. A source from before `gen` has none (nil matches nil); an older bundle's
+  worker neither stamps nor checks it. No add or remove waits on a source lock.
 - **Diff:** an adapter lists items with a `sig` (a file's `mtime:size`, a blob sha, a session's `updated_at`, a
   snapshot's revision); only items whose sig changed are read and re-chunked, the gone ones deleted by `chunk_map`.
   An adapter with `#gone(old_keys)` lists only what changed (the sessions one, since the source's `listed_at`, the
