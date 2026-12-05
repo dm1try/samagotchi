@@ -3420,6 +3420,41 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
+    # chi web's hub hands its projection's rows in: the same marks, no listing.
+    def chain_rows(dir)
+      Dir.glob(File.join(dir, "*.json")).filter_map do |path|
+        saved = Samagotchi::Session.summary_from_file(path)
+        saved && Samagotchi::SessionChain::Links::Row.new(id: saved.id, continues: saved.continues,
+                                                          archived: archived?(dir, saved.id), created_at: saved.created_at)
+      end
+    end
+
+    it "marks the same over given rows as over the listing: an archived chain end, a gone head, a live chain" do
+      Dir.mktmpdir("schedules-marks-rows") do |root|
+        dir = File.join(root, "sessions")
+        first = session(dir).id
+        live_end = session(dir, continues: first).id
+        ended = session(dir).id
+        archived_end = session(dir, continues: ended).id
+        headless = session(dir).id
+        schedules = store(dir)
+        schedules.add(target: first, prompt: "Live", recurrence: every("1h"))
+        schedules.add(target: ended, prompt: "Archived end", recurrence: every("2h"))
+        gone_head = schedules.add(target: headless, prompt: "Gone head", recurrence: every("3h"))
+        schedules.send(:write_under_lock) do |file|
+          position = file.entries.index { |candidate| candidate.is_a?(described_class::Entry) && candidate.id == gone_head.id }
+          file.entries[position] = file.entries[position].with(head: SecureRandom.uuid)
+        end
+        [ended, archived_end].each { |id| Samagotchi::ArchiveStore.archive(id, state_dir: dir) }
+
+        listed = described_class.session_marks(state_dir: dir)
+        expect(listed.keys).to contain_exactly(live_end, headless)
+        rows = chain_rows(dir)
+        expect(Samagotchi::Session).not_to receive(:list)
+        expect(described_class.session_marks(state_dir: dir, sessions: rows)).to eq(listed)
+      end
+    end
+
     it "is empty when the chain walk fails, one warn line and no raise" do
       Dir.mktmpdir("schedules-marks-walk") do |root|
         dir = File.join(root, "sessions")

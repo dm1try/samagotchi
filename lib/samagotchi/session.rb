@@ -759,6 +759,13 @@ module Samagotchi
       raise AmbiguousId.new("session id #{id} matches #{matches.size} sessions:\n#{lines.join("\n")}", ids: matches)
     end
 
+    # A created_at/updated_at as .list, the hub's snapshot and Links' rows sort it (unparsed: the epoch).
+    def self.sort_time(value)
+      Time.iso8601(value.to_s)
+    rescue ArgumentError
+      Time.at(0)
+    end
+
     # Return all saved sessions sorted by updated_at desc by default (newest first).
     # Supports sort: created_at|updated_at and order: asc|desc.
     # +project_root+ keeps only that project's sessions (Session#project_root),
@@ -789,14 +796,7 @@ module Samagotchi
         sessions.select! { |s| s.project_root(cache: roots) == project_root }
       end
 
-      sorted = sessions.sort_by do |s|
-        val = sort_key == "created_at" ? s.created_at : s.updated_at
-        begin
-          Time.iso8601(val.to_s)
-        rescue ArgumentError
-          Time.at(0)
-        end
-      end
+      sorted = sessions.sort_by { |s| sort_time(sort_key == "created_at" ? s.created_at : s.updated_at) }
       sorted.reverse! if sort_order == "desc"
       # Apply offset/limit if given
       off = offset.to_i

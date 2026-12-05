@@ -13,6 +13,12 @@ and commands may change between minor versions. How releases are made:
 - The debug log (and `chi -v`) has one `save_shape` line per session save, saying how the conversation changed since
   the last save (`append`, `head`, `rewrite at=k`…): it measures how sessions are saved, ahead of a lighter session file.
 
+### Changed
+
+- chi web works out which session each schedule waits on (the line under the session bar, the card's schedule badge)
+  from the sessions it already holds instead of reading every session file again: on a fleet of ~400 sessions, about
+  200 ms and ~900k allocations every 5 s while a session saves become about 2 ms.
+
 ### Fixed
 
 - A session waiting on its delegates (and the delegate tools) no longer builds a summary row for every session each
@@ -45,6 +51,8 @@ and commands may change between minor versions. How releases are made:
   schedules bundle with `chi update` (0.1.2) for its new line.
 - Continuing, archiving, deleting or moving a session with delegates lists the sessions once instead of once per
   delegate (a continue of a session with 10 sessions under it read every session file 34 times in its first check).
+- chi web: archiving or unarchiving a session now moves a schedule's line under the session bar (and its badge) to the
+  chain's new end within seconds; before, it waited for another session to save or for `schedules.json` to change.
 
 ## [0.201.0] - 2026-12-05
 

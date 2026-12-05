@@ -29,10 +29,13 @@ module Samagotchi
 
       module ClassMethods
         # The session hub's read: one lenient, quiet read of the store and one
-        # session listing (none when no schedule is enabled). It never
+        # session listing (none when no schedule is enabled), or the hub's
+        # own rows given (+sessions+: no listing, no archive read). It never
         # raises: a store that doesn't read is no marks and no log line (as
         # .waiting_on), a chain walk that fails one warn line and no marks.
         # @param state_dir [String, nil] the sessions' directory
+        # @param sessions [Array<SessionChain::Links::Row>, nil] every session
+        #   (archived ones too) as the caller holds them; nil lists the dir
         # @return [Hash{String => Array<Hash>}] session id → its marks, the
         #   earliest due first: {id:, title:, skips:, max_skips:, reason:
         #   (the newest skipped row's words while skips > 0, else nil),
@@ -44,8 +47,8 @@ module Samagotchi
         #   flight (ScheduleDisplay's "firing") is marked as the Stop sheet
         #   names it (#waiting_on), with skips 0: it is running, so the page
         #   shows it only while its session is stopped.
-        def session_marks(state_dir: nil)
-          new(state_dir: state_dir).session_marks
+        def session_marks(state_dir: nil, sessions: nil)
+          new(state_dir: state_dir).session_marks(sessions: sessions)
         rescue StandardError => e
           Log.warn(:worker, "schedule_marks_unreadable", error: e.class.name, msg: e.message)
           {}
@@ -75,9 +78,12 @@ module Samagotchi
         end
       end
 
+      # @param sessions [Array<SessionChain::Links::Row>, nil] .session_marks'
       # @return [Hash{String => Array<Hash>}] .session_marks' answer
-      def session_marks
-        waiting_by_target(entries(quiet: true)).transform_values { |list| list.map { |entry| mark_of(entry) } }
+      def session_marks(sessions: nil)
+        list = entries(quiet: true)
+        links = sessions && !list.empty? ? links_now(sessions: sessions) : nil
+        waiting_by_target(list, links: links).transform_values { |waiting| waiting.map { |entry| mark_of(entry) } }
       end
 
       private

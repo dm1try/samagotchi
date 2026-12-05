@@ -188,9 +188,12 @@ outcome newer than the skip
 arrives — a failed firing, a fire or a missed occurrence (the `skips` counter goes on
 counting for `max_skips`; the line returns at the next skip).
 No push: the turn-off at `max_skips` is the one push. The session hub reads the marks
-(`Schedules.session_marks`: one read of the store and one session listing) outside its
-lock, when `schedules.json` changed or the disabled-notice claim came due, and when the
-sessions folder changed at most once every 5 seconds; it puts them in each session's
+(`Schedules.session_marks(sessions:)`: one read of the store, the chains walked over the
+hub's own rows, `SessionHub.chain_row`, taken under its lock with the decision to read:
+no session listing) outside its lock, when `schedules.json` changed or the
+disabled-notice claim came due, and when the sessions folder changed or a session's
+archived or `continues` flag did (an archive writes only in the session's own folder) at
+most once every 5 seconds; it puts them in each session's
 summary (`schedule_marks`, `Schedules.shown_marks`). Each read is numbered when it is
 decided (under the lock) and swaps in only when newer than the last one swapped: two
 scans at once (the tick thread's, an auto-update's) never put an older read over a

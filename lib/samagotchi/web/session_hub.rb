@@ -69,7 +69,27 @@ module Samagotchi
       # whether anything changed: the file's [mtime, size], the session
       # dir's mtime, and the live stamp {pid, kind, bridge_started_at} so
       # a change of worker is a change even when `owner` reads the same.
-      Entry = Struct.new(:session, :summary, :stamp, :dir_stamp, :owner, :live, keyword_init: true)
+      # summary_of is the Session the summary was last built from: another
+      # than `session` when that build raised (.chain_row).
+      Entry = Struct.new(:session, :summary, :stamp, :dir_stamp, :owner, :live, :summary_of, keyword_init: true)
+
+      # One entry's row for the schedule marks' chain walk
+      # (Schedules.session_marks(sessions:)): the id inside its file, as a
+      # session listing keys it, and the archive flag its summary read; a
+      # summary older than the session (its last build raised) has the
+      # marker read again. nil for an entry with no summary (never shown,
+      # gone for the marks too).
+      # @return [SessionChain::Links::Row, nil]
+      def self.chain_row(entry, state_dir:)
+        session = entry.summary && entry.session
+        return nil unless session
+
+        archived = if entry.summary_of.equal?(session) then entry.summary[:archived]
+                   else ArchiveStore.archived?(Session.session_dir(session.id, state_dir: state_dir))
+                   end
+        SessionChain::Links::Row.new(id: session.id, continues: session.continues, archived: archived,
+                                     created_at: session.created_at)
+      end
 
       # Returned by #subscribe.
       class Subscription
@@ -132,7 +152,8 @@ module Samagotchi
         # #recompute_schedule_marks): session id → its marks. Read again when
         # schedules.json's stamp changed or the disabled-notice claim came due
         # (#claim_disabled_if_due: stale), and when the sessions folder did
-        # (#scan_files) at most once every MARKS_FOLDER_INTERVAL.
+        # (#scan_files) or a session's archived or continues flag (#refresh)
+        # at most once every MARKS_FOLDER_INTERVAL.
         @schedule_marks = {}
         @schedules_stamp = UNSEEN
         @schedule_marks_stale = true
@@ -182,7 +203,7 @@ module Samagotchi
       # gives the retention sweep its chance (it used to run on
       # GET /api/sessions, which the page no longer calls).
       def scan(tick: true)
-        full, marks_read = @monitor.synchronize do
+        full, marks_read, rows = @monitor.synchronize do
           full = full_probe_due?
           SessionContinue.repair_interrupted(state_dir: @state_dir)
           scan_files
@@ -191,10 +212,12 @@ module Samagotchi
           if full
             check_installed
           end
-          [full, schedule_marks_due? ? (@schedule_marks_reads += 1) : nil]
+          marks_read = schedule_marks_due? ? (@schedule_marks_reads += 1) : nil
+          # The chain rows as of this scan's refreshes, taken with the decision.
+          [full, marks_read, marks_read && chain_rows]
         end
-        # Outside the projection's lock: a session listing (tens of ms).
-        recompute_schedule_marks(marks_read) if marks_read
+        # Outside the projection's lock: schedules.json and the chain walks.
+        recompute_schedule_marks(marks_read, rows) if marks_read
         sweep_if_due if full
         # Outside the projection's lock: a firing can wait for a recap.
         schedule_tick if tick
@@ -332,7 +355,7 @@ module Samagotchi
           entries = @sessions.values.reject { |e| e.summary.nil? }
           entries = entries.select { |e| e.summary[:project_root] == project_root } if project_root
           key = sort.to_s == "created_at" ? :created_at : :updated_at
-          sorted = entries.sort_by { |e| sort_time(e.summary[key]) }
+          sorted = entries.sort_by { |e| Session.sort_time(e.summary[key]) }
           sorted.reverse! unless order.to_s == "asc"
           sorted.map(&:summary)
         end
@@ -530,7 +553,7 @@ module Samagotchi
       # Whether the schedule marks are to be read again (under the lock; the
       # read itself is #recompute_schedule_marks', outside it): schedules.json's
       # stamp changed or the cache is stale, read now; the sessions folder
-      # changed, read once MARKS_FOLDER_INTERVAL has passed since the last
+      # (or a session's chain flags) changed, read once MARKS_FOLDER_INTERVAL has passed since the last
       # read (the change stays noted until then). A scan where nothing
       # changed costs one stat.
       def schedule_marks_due?
@@ -548,13 +571,14 @@ module Samagotchi
       end
 
       # The schedules waiting on each session (Schedules.session_marks: one
-      # read of schedules.json and one session listing), read outside the
+      # read of schedules.json, the chains walked over +rows+, the
+      # projection's, #chain_rows: no session listing), read outside the
       # lock; the lock is taken only to swap the cache in and re-emit the
       # sessions whose marks changed. +read+ is the read's number (#scan):
       # one older than the newest swapped in is dropped (what changed since
       # its decision is noted for a later read).
-      def recompute_schedule_marks(read)
-        marks = Samagotchi::Schedules.session_marks(state_dir: @state_dir)
+      def recompute_schedule_marks(read, rows)
+        marks = Samagotchi::Schedules.session_marks(state_dir: @state_dir, sessions: rows)
         @monitor.synchronize do
           next if read <= @schedule_marks_swapped
 
@@ -564,6 +588,12 @@ module Samagotchi
           @schedule_marks = marks
           refresh_schedule_marks
         end
+      end
+
+      # Every shown session's chain row (.chain_row), under the lock: frozen
+      # values, nothing shared with a later refresh.
+      def chain_rows
+        @sessions.each_value.filter_map { |entry| self.class.chain_row(entry, state_dir: @state_dir) }
       end
 
       def schedules_stamp
@@ -679,11 +709,16 @@ module Samagotchi
         entry.live = live
         summary = SessionSummary.build(entry.session, owner: owner, session_dir: dir, registry: hub_registry,
                                        compat_version: @installed || VERSION, schedule_marks: @schedule_marks[id])
+        entry.summary_of = entry.session
         # A new worker (pid) or a new Bridge for the same session is an
         # event for the page even when the summary reads the same: it
         # reconnects its stream on it.
         return if summary == entry.summary && !live_changed
 
+        # Archived, unarchived or continuing another link: only the session's
+        # own folder or file changed (#scan_files may see nothing), and a
+        # schedule's target may be another link now. #touch too.
+        @schedule_marks_folder_changed = true if chain_moved?(entry.summary, summary)
         entry.summary = summary
         emit("session", session: summary)
       end
@@ -695,6 +730,10 @@ module Samagotchi
       # or a window changed while chi web runs is picked up on the next
       # refresh of a card.
       def hub_registry = HostRegistry.current
+
+      def chain_moved?(before, after)
+        before && (before[:archived] != after[:archived] || before[:continues] != after[:continues])
+      end
 
       def drop(id)
         entry = @sessions.delete(id)
@@ -735,12 +774,6 @@ module Samagotchi
         rescue StandardError => e
           Log.warn(:web, "hub_subscriber_failed", error: e.class.name, msg: e.message)
         end
-      end
-
-      def sort_time(value)
-        Time.iso8601(value.to_s)
-      rescue ArgumentError
-        Time.at(0)
       end
     end
   end
