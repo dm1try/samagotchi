@@ -103,6 +103,9 @@ continue, a delegate child, a plain spawn, a Verify fresh child, a respawn; a re
 `carry_matrix.json`, what each keeps of its source. They are pinned before Session's fields became one table and are kept
 as the file format's pins, not retired: a diff is a change to every session file on disk, so only a commit that means to
 change the format regenerates them (`UPDATE_GOLDENS=1 bundle exec rspec spec/session_file_goldens_spec.rb`).
+They are written with `session.split_messages` off (its default), as is `spec/session_messages_spec.rb`'s pin: a split
+change keeps those bytes identical. The split file's own shape (`messages_log` v1's keys and a generation's line form)
+is pinned by `spec/session_messages_split_spec.rb` against `spec/fixtures/session_messages_log/`.
 
 `UPDATE_GOLDENS=1` is the characterization specs' variable (the prompt and turn goldens above use `UPDATE_PROMPTS`):
 the model-setting ones above, the session file goldens, claude-peer's goldens and the bundle-state corpus below. Regenerate only for an intended
@@ -176,6 +179,12 @@ A corpus after 0.168.0 also records every registered cross-version session store
 (`SessionStores`): objective checks, tracks and proposal cards, delegates,
 pending cards, reminders and parent overrides. The starting marker is the
 documented stale-file exception.
+A corpus after 0.201.0 also holds `compat-split` (`CompatSplit`): a session whose messages are in their own file
+(`messages-c0ffee00.jsonl` beside `compat-split.json`, which names it in `messages_log`), converted with
+`SessionMessages.split_file!` whatever the recording machine's `session.split_messages`; readers_spec loads its
+messages, so the release after the one that ships the split reads what that one wrote (N reads N-1). The recorders
+(`write_compat_corpus!`, `CompatWire.with_isolated_env`) clear `SAMAGOTCHI_SESSION_SPLIT_MESSAGES`, so the other
+samples, `wire/sessions/` included, stay inline.
 A corpus after 0.192.0 also holds System 1's record (`guardrails/judgments.jsonl`: a rule whose one deny keeps it from
 auto-allowing), its saved runs (`system_one/runs/`) and the context candidates' record (`context_candidates.jsonl`),
 written by `CompatMachineStores` with fixture values only: a machine path in them stops the bump.
