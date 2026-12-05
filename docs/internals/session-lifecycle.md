@@ -233,7 +233,7 @@ continue, followed send and delete honour it.
   again in a moment" for a new link in flight, ": change it there" for a saved one) name nobody under a delete, a
   stop or an archive, on purpose, the peer say/pair, the context push and an invite (`Participants.invite`: ": invite
   there", "in a moment" in flight) name the saved successor. Every site that takes the lock shared across a check and a write uses it.
-- `held?(id, state_dir:)` is a kernel probe (`in_flight`, `DeletePreview`, `holder`): it creates nothing and ignores the
+- `held?(id, state_dir:)` is a kernel probe (`in_flight`, `SessionChain::Delete::Preview`, `holder`): it creates nothing and ignores the
   registry, so it answers the same inside this thread's own hold.
 - `forget(id, state_dir:)` takes back the lock file `exclusive` left for a session with no session file (one try
   EX|NB; held, or this thread's, it stays) and its folder when that empties it.

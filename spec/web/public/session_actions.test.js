@@ -357,6 +357,22 @@ test("a second Stop while the holds read is under way asks nothing more: one con
   assert.equal(h.calls.filter(([name]) => name === "sessionHolds").length, 2, "a later Stop asks again");
 });
 
+test("the open session changes while the holds read is under way: no sheet, no confirm, nothing stopped", async () => {
+  let answer;
+  const pending = new Promise((resolve) => { answer = resolve; });
+  const held = [{ kind: "background_tasks", items: [{ id: "t1", label: "npm test", detail: "3m" }] }];
+  const h = harness({ api: { sessionHolds: () => pending } });
+  const stopping = h.actions.stopSelected();
+  await new Promise((resolve) => setImmediate(resolve)); // the holds read is out
+  h.world.selected = "s2bbbbbbbb"; // the page moved on while it was out
+  answer({ holds: held });
+  await stopping;
+
+  assert.deepEqual(h.calls, [["sessionHolds", "s1aaaaaaaa"]], "no sheet, no confirm, no stop for the stale one");
+  assert.deepEqual(h.opened, []);
+  assert.deepEqual(h.asked, []);
+});
+
 test("with something stoppable the sheet decides: no confirm, nothing stopped yet", async () => {
   const held = [{ kind: "background_tasks", items: [{ id: "t1", label: "npm test", detail: "3m" }] }];
   const h = harness({ holds: held });

@@ -192,7 +192,7 @@ all `:owner`: a participant's token gets 403 `not_permitted` (`participant_gate_
 |---|---|
 | `GET /api/pages` | `{pages: [{name, title, state, ran_at, failed_at, changed, error_line, bundle}]}`, by name (`Store.list`) |
 | `GET /api/pages/NAME` | the page (below); 404 `page_missing` with no script. Runs nothing |
-| `POST /api/pages/NAME/run` | `Launch.run(name, timeout: 30, cancelled: -> { !@server_running.call }, params:, strict: false)` inside the request; the page as after the run, with `stderr` (its last 2 KB) when it failed. An optional body `{"params": {"days": "30"}}` (no body: no values, as an older cached app.js posts); the raw body is read, since `parse_json` answers nil for an empty body and bad JSON alike: one that isn't an object, or whose `params` isn't a Hash of String => String, is 400 `bad_params`. 409 `page_busy`, 404 `page_missing`, 503 `server_stopping` (chi web's stop ended it: "the run was stopped") |
+| `POST /api/pages/NAME/run` | `Launch.run(name, timeout: 30, cancelled: -> { !@server_running.call }, params:, strict: false)` inside the request; the page as after the run, with `stderr` (its last 2 KB) when it failed. An optional body `{"params": {"days": "30"}}` (no body: no values, as an older cached app.js posts); the raw body is read, since `parse_json` answers nil for an empty body and bad JSON alike: one that isn't an object, or whose `params` isn't a Hash of String => String, is 400 `bad_params`, as are more than `Pages::MAX_PARAMS` params or a value over `Pages::MAX_CHOICE` characters (the values go into one argv JSON, `Launch#command`: a huge body would fail the spawn, E2BIG, a 500; the caps are what a script could declare anyway). 409 `page_busy`, 404 `page_missing`, 503 `server_stopping` (chi web's stop ended it: "the run was stopped") |
 | `DELETE /api/pages/NAME` | `Store.remove`: `{removed: NAME}`; 409 `page_busy`, 409 `page_bundled` (a bundle's page, `FromBundle`), 404 `page_missing` |
 
 The page: `{name, title, state, ran_at, duration_ms, changed, bundle, changed_after_failure, script_changed_at, error:
@@ -231,7 +231,9 @@ a tap, posted as the body; a page with no params posts exactly `{method: "POST"}
 choice is disabled; the view's `asked` marks the tapped one pending. `asked` is the view's own memory: kept after a
 failed answer (the failure line and Copy the error name the asked choices that differ from the kept result's:
 `failureParts(page, asked)`, `errorCopy(page, stderr, asked)`), cleared by a good answer, a refused run and another
-page; nothing stored, so a reload reads the line as stored. A page reopened while its run goes has `running` from
+page; nothing stored, so a reload reads the line as stored. A good answer whose params differ from what was asked
+(the script no longer has a choice: the lenient run took the default) toasts what ran instead
+(`ranInstead`: "Ran Period: 7 days: 90 days is no longer a choice"; `askedText` finds the differing ones). A page reopened while its run goes has `running` from
 the `runs` map and no `asked`: disabled, no pending mark.
 
 **The list is live, a page isn't.** chi web's session hub stats the scripts folder (`Pages.scripts_dir`) once a tick

@@ -438,7 +438,7 @@ test("a waited-for peer draws the waiting chip; its Cancel ends the wait with no
   const unpaired = [];
   const asks = [];
   const until = new Date(NOW_MS + 8 * 60_000 - 1000).toISOString();
-  const p = stubPeers([], [], { paired_at: null, can_send: false, address: null, waiting: { until } });
+  const p = stubPeers([], [], { paired_at: null, can_send: false, address: null, waiting: { until }, app: "Claude Code" });
   const c = chipsControl({ list: async () => ({ sources: [] }), peers: () => p.model, confirm: (q) => { asks.push(q); return true; },
                            unpair: async (id, name) => { unpaired.push([id, name]); p.state.rows = []; } });
   await c.ctl.load("s1");

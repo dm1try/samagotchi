@@ -111,7 +111,8 @@ differ in what happens to one that isn't there:
   name the script never declared with `the script has no param "dayz" (it has: days)` (or `the script takes no
   params`). The last good result is kept.
 - **The page falls back.** chi web can only ask for what an earlier run stored, and the script (or the data its
-  choices come from) may have changed since: a choice that is gone takes the default, and the run goes on.
+  choices come from) may have changed since: a choice that is gone takes the default, and the run goes on. A toast
+  says what ran instead: `Ran Period: 7 days: 90 days is no longer a choice`.
 
 There is **one stored result per page**, as without params: it records the values that made it, and the page presses
 those. A run with no value takes the default, not the last choice: `chi page run usage` puts the page back on 7 days.

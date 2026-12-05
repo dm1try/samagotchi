@@ -251,11 +251,13 @@ why a wake can't run: `:queued`, `:exit`, `:leaving`, `:before_turn` (nil: it ma
 - `settle_open`, at every worker start: a receipt left `woke` or `read` (a crash cut its turn) ends
   `failed`.
 
-Each of the four that changed a receipt writes the file, then calls its `on_change` (one place:
-`PeerReceipts#write_changed`); the worker's (`Worker#peer_receipts_changed`) announces `:chips_updated` with
-`peers: true`, and an open page reads `GET …/peers` again (the chip's list: held, read, ended). A call that changed
-none writes and announces nothing. A turn's end is written after its `turn_completed`, so the page's `touch()` on
-that event can't show it: this event does.
+Each of the four that changed a receipt writes the file, then calls its `on_change`; the worker's
+(`Worker#peer_receipts_changed`) announces `:chips_updated` with `peers: true`, and an open page reads `GET …/peers`
+again (the chip's list: held, read, ended). Three go through one place (`PeerReceipts#write_changed`); `#absorbed`
+writes inside its own rescue (a write failure rolls the book back and raises) and calls `on_change` after it, so an
+error from the announcer can't roll the in-memory book back behind the file — the next write would then drop the
+receipts the file has. A call that changed none writes and announces nothing. A turn's end is written after its
+`turn_completed`, so the page's `touch()` on that event can't show it: this event does.
 
 The last 20 receipts per peer are kept; a `held` or `noted` one is never trimmed.
 
