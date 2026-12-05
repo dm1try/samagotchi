@@ -17,6 +17,7 @@ require_relative "note_move"
 require_relative "peer_continue"
 require_relative "archive_store"
 require_relative "continue_intent"
+require_relative "continue_repair_backoff"
 require_relative "session_transition"
 require_relative "continued_from"
 require_relative "recap_store"
@@ -39,7 +40,10 @@ module Samagotchi
     # worker or open in a one-turn chi run; +ids+ names them), :folder_gone (its
     # folder isn't there) or :transition_busy (its transition lock not
     # free within LOCK_WAIT: another continue or change of it runs; its
-    # words are SessionTransition::Busy's, naming the holder: +detail+).
+    # words are SessionTransition::Busy's, naming the holder: +detail+) or
+    # :undo_pending (a crashed continue's intent is still in its folder, its
+    # repair failing on a system error and backed off: ContinueRepairBackoff;
+    # +detail+ is the whole sentence, naming the error).
     class Refused < StandardError
       attr_reader :session_id, :reason, :ids
 
@@ -48,6 +52,12 @@ module Samagotchi
         @reason = reason
         @ids = ids
         super(continue_refused_message(detail))
+      end
+
+      # @param error [String, nil] the error class the repair last failed on
+      def self.undo_pending_message(session_id, error)
+        cause = error ? " (#{error})" : ""
+        "an earlier continue of #{session_id[0, 8]} hasn't been undone yet#{cause}; try again in a minute"
       end
 
       private
@@ -61,6 +71,7 @@ module Samagotchi
           "#{short} has delegates still open that can't move to the next link: #{detail}; " \
           "then continue (or wait for them, stop them or archive them)"
         when :transition_busy then detail || SessionTransition::Busy.new(@session_id).message
+        when :undo_pending then detail || self.class.undo_pending_message(@session_id, nil)
         else "#{short}'s folder #{detail} is gone"
         end
       end
@@ -172,23 +183,35 @@ module Samagotchi
     # tried before anything else is read, and the fleet is listed only for a
     # repair that needs the descendants (an older intent without
     # archived_ids), once per call. After a crash, an unsaved successor
-    # means the previous link is unarchived.
+    # means the previous link is unarchived. A system error in one intent's
+    # repair (a full disk, a permission) is logged and backed off
+    # (ContinueRepairBackoff), never raised: the next intents are still repaired.
     def self.repair_interrupted(state_dir:)
       return unless Dir.exist?(state_dir)
 
       paths = Dir.glob(File.join(state_dir, "*", CONTINUE_INTENT))
+      ContinueRepairBackoff.keep_only(paths, state_dir)
       return if paths.empty?
 
       fleet = nil
       sessions = -> { fleet ||= Session.list(state_dir: state_dir, include_archived: true) }
       paths.each do |path|
-        id = File.basename(File.dirname(path))
-        if Session.exist?(id, state_dir: state_dir)
-          repair_intent(id, state_dir, path, sessions)
-        else
-          quarantine_intent(path, id, message: "session file could not be loaded")
-        end
+        next if ContinueRepairBackoff.waiting?(path)
+
+        repair_one(path, state_dir, sessions)
       end
+    end
+
+    private_class_method def self.repair_one(path, state_dir, sessions)
+      id = File.basename(File.dirname(path))
+      if Session.exist?(id, state_dir: state_dir)
+        repair_intent(id, state_dir, path, sessions)
+      else
+        quarantine_intent(path, id, message: "session file could not be loaded")
+      end
+      ContinueRepairBackoff.succeeded(path)
+    rescue SystemCallError => e
+      ContinueRepairBackoff.failed(path, id, e)
     end
 
     # Start the next link of a chain: a new session that continues
@@ -361,6 +384,12 @@ module Samagotchi
         ArchiveStore.archived?(Session.session_dir(sid, state_dir: state_dir))
       end
       intent_path = continue_intent_path(id, state_dir)
+      # Under the lock an intent on disk is a crashed continue's whose repair
+      # failed (#repair_one): writing ours would lose its archived_ids.
+      if File.exist?(intent_path)
+        raise Refused.new(id, :undo_pending,
+                          detail: Refused.undo_pending_message(id, ContinueRepairBackoff.error_of(intent_path)))
+      end
       ContinueIntent.write(intent_path, successor_id: successor_id, previously_archived: already)
       archive = SessionManager.archive_session(id, state_dir: state_dir, wait: archive_wait, except: plan.move)
       archived = archive.archived - already
@@ -394,7 +423,8 @@ module Samagotchi
     # +sessions+ lists the fleet (memoized by the caller), called only for
     # an older intent's descendants. A non-system error (bad data) sets the
     # intent aside like a corrupt one, so it isn't retried every pass; a
-    # SystemCallError (a full disk, a permission) is raised, as before.
+    # SystemCallError (a full disk, a permission) is raised to #repair_one,
+    # which backs it off.
     private_class_method def self.repair_intent(id, state_dir, path, sessions)
       # Not taken (a continue runs, on this thread too): its intent is left.
       SessionTransition.try_exclusive(id, kind: :repair, state_dir: state_dir) do |token|
@@ -424,6 +454,8 @@ module Samagotchi
       quarantine_intent(path, id, error: e)
     end
 
+    # A rename that fails on a system error (an unwritable folder) raises
+    # to #repair_one: the intent stays, backed off.
     private_class_method def self.quarantine_intent(path, session_id, error: nil, message: nil)
       File.rename(path, "#{path}.bad")
       Log.warn(:worker, "continue_repair_failed", sid: session_id, path: path,

@@ -99,9 +99,9 @@ module Samagotchi
     # firing just continued the chain.)
     # (transition_busy: a continue of the chain's end held its transition
     # lock past SessionContinue::LOCK_WAIT, or a same-mode turn met a
-    # transition holding its target's lock: DeliverResult::BUSY.)
+    # transition holding its target's lock: DeliverResult::BUSY; undo_pending: a crashed continue's undo failed.)
     SKIP_REASONS = %w[busy queued offer busy_child queued_child offer_child starting starting_child continued
-                      open_children transition_busy].freeze
+                      open_children transition_busy undo_pending].freeze
 
     # The add itself is wrong (no prompt, two recurrence kinds, a scratch
     # target): a usage error, exit 2.

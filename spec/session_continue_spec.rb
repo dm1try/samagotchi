@@ -720,13 +720,149 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
 
         expect(File.exist?("#{path}.bad")).to be(true)
       end
+    end
 
-      it "raises a system error from the undo and keeps the intent for the next pass" do
+    # A system error in one intent's repair (a full disk, a permission) is
+    # never raised to a listing: logged once, the intent kept and backed off
+    # (ContinueRepairBackoff: 60 s, doubling to 600 s), the next intents repaired.
+    describe "a repair that fails on a system error" do
+      let(:now) { [1000.0] }
+
+      before { Samagotchi::ContinueRepairBackoff.clock = -> { now.first } }
+
+      def intent_of(id, **fields)
+        path = File.join(dir_of(id), described_class::CONTINUE_INTENT)
+        FileUtils.mkdir_p(dir_of(id))
+        File.write(path, JSON.generate({ successor_id: SecureRandom.uuid, previously_archived: [] }.merge(fields)))
+        path
+      end
+
+      def deferred_warns
+        warns = []
+        allow(Samagotchi::Log).to receive(:warn).and_wrap_original do |original, *args, **fields|
+          warns << fields if args[1] == "continue_repair_deferred"
+          original.call(*args, **fields)
+        end
+        warns
+      end
+
+      it "keeps the intent, warns once over three passes and reads nothing inside the backoff" do
+        previous = make
+        path = intent_of(previous.id, archived_ids: [previous.id])
+        Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_raise(Errno::ENOSPC)
+        allow(Samagotchi::ContinueIntent).to receive(:read).and_call_original
+        warns = deferred_warns
+
+        expect { manager.session_rows(state_dir: tmpdir, include_archived: true) }.not_to raise_error
+        now[0] += 30
+        allow(Samagotchi::SessionTransition).to receive(:try_exclusive).and_call_original
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(Samagotchi::SessionTransition).not_to have_received(:try_exclusive)
+        expect(Samagotchi::ContinueIntent).to have_received(:read).once
+        now[0] += 31
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(Samagotchi::ContinueIntent).to have_received(:read).twice
+        expect(warns).to eq([{ sid: previous.id, error: "Errno::ENOSPC", msg: Errno::ENOSPC.new.message, retry_in: 60 }])
+        expect(File.exist?(path)).to be(true)
+        expect(archived?(previous.id)).to be(true)
+      end
+
+      it "doubles the wait to its cap, and a success after it repairs and forgets the intent" do
+        previous = make
+        path = intent_of(previous.id, archived_ids: [previous.id])
+        Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+        failing = true
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_wrap_original do |original, *args, **opts|
+          raise Errno::ENOSPC if failing
+
+          original.call(*args, **opts)
+        end
+        delays = []
+        allow(Samagotchi::Log).to receive(:debug).and_wrap_original do |original, *args, **fields|
+          delays << fields[:retry_in] if args[1] == "continue_repair_deferred"
+          original.call(*args, **fields)
+        end
+
+        described_class.repair_interrupted(state_dir: tmpdir)
+        [60, 120, 240, 480, 600].each do |wait|
+          now[0] += wait
+          described_class.repair_interrupted(state_dir: tmpdir)
+        end
+        expect(delays).to eq([120, 240, 480, 600, 600])
+
+        failing = false
+        now[0] += 600
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(File.exist?(path)).to be(false)
+        expect(archived?(previous.id)).to be(false)
+        expect(Samagotchi::ContinueRepairBackoff.waiting?(path)).to be(false)
+      end
+
+      it "forgets an intent that is gone from the pass" do
         previous = make
         path = intent_of(previous.id, archived_ids: [previous.id])
         allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_raise(Errno::ENOSPC)
+        described_class.repair_interrupted(state_dir: tmpdir)
+        expect(Samagotchi::ContinueRepairBackoff.waiting?(path)).to be(true)
 
-        expect { described_class.repair_interrupted(state_dir: tmpdir) }.to raise_error(Errno::ENOSPC)
+        File.delete(path)
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(Samagotchi::ContinueRepairBackoff.waiting?(path)).to be(false)
+      end
+
+      it "refuses to continue a session whose own intent the backoff keeps, leaving the intent as it was" do
+        previous = make
+        path = intent_of(previous.id, archived_ids: [previous.id])
+        Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_raise(Errno::ENOSPC)
+        described_class.repair_interrupted(state_dir: tmpdir)
+        before = File.read(path)
+        expect(manager).not_to receive(:archive_session)
+
+        expect { continue(previous.id) }.to raise_error(described_class::Refused) { |error|
+          expect(error.reason).to eq(:undo_pending)
+          expect(error.message).to eq("an earlier continue of #{previous.id[0, 8]} hasn't been undone yet " \
+                                      "(Errno::ENOSPC); try again in a minute")
+        }
+        expect(File.read(path)).to eq(before)
+        expect(Dir.glob(File.join(tmpdir, "*.json")).size).to eq(1)
+      end
+
+      it "still repairs the next intent when the first one fails" do
+        first = make
+        second = make
+        paths = [first, second].map do |session|
+          Samagotchi::ArchiveStore.archive(session.id, state_dir: tmpdir)
+          intent_of(session.id, archived_ids: [session.id])
+        end
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_wrap_original do |original, id, **opts|
+          raise Errno::EACCES if id == first.id
+
+          original.call(id, **opts)
+        end
+
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(paths.map { |path| File.exist?(path) }).to eq([true, false])
+        expect([first, second].map { |session| archived?(session.id) }).to eq([true, false])
+      end
+
+      it "logs a quarantine whose rename is refused, keeps the intent and does not raise" do
+        previous = make
+        path = intent_of(previous.id)
+        File.write(path, "{broken")
+        allow(File).to receive(:rename).and_call_original
+        allow(File).to receive(:rename).with(path, "#{path}.bad").and_raise(Errno::EACCES)
+        warns = deferred_warns
+
+        expect { described_class.repair_interrupted(state_dir: tmpdir) }.not_to raise_error
+
+        expect(warns).to contain_exactly(hash_including(sid: previous.id, error: "Errno::EACCES", retry_in: 60))
         expect(File.exist?(path)).to be(true)
       end
     end

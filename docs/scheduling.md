@@ -210,7 +210,8 @@ or `offer`, or `busy_child`/`queued_child`/`offer_child` (a chain's own running
 delegate refuses the archive, since `archivable!` walks the whole descendant tree),
 `SessionContinue::Refused(:continued)` (a human continued it while we were
 resolving), `:open_children` and `:transition_busy` (another continue of the
-chain's end held its transition lock past the continue's 10 s on each of its tries), and a
+chain's end held its transition lock past the continue's 10 s on each of its tries), `:undo_pending` (a crashed
+continue of the chain's end is still to be undone, its repair backed off), and a
 same-mode turn its target's transition lock refused (`transition_busy`, or `link_continued` naming a
 continue's new link: the turn's own hold, nothing written).
 So is an archived target that a continue is still

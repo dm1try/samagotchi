@@ -267,6 +267,8 @@ RSpec.configure do |config|
     Samagotchi::InstalledBundles::Standing.reset_warnings! if defined?(Samagotchi::InstalledBundles::Standing)
     # EffectiveModel::Unresolved warns once per process for each failure.
     Samagotchi::EffectiveModel::Unresolved.reset! if defined?(Samagotchi::EffectiveModel::Unresolved)
+    # A continue repair's backoff (ContinueRepairBackoff) and its clock.
+    Samagotchi::ContinueRepairBackoff.reset! if defined?(Samagotchi::ContinueRepairBackoff)
     # The process's shared HostRegistry (HostRegistry.current): one per example.
     Samagotchi::HostRegistry.reset_current! if defined?(Samagotchi::HostRegistry)
     # The saved host model lists (ModelListStore) are a file in the state dir
