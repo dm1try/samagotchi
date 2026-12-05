@@ -412,6 +412,21 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(join!(other, "a second worker's lock").value).to be_nil
   end
 
+  it "retries the worker lock when its first owner check finds the migrating holder gone" do
+    session_dir = dir("session")
+    acquired = Object.new
+    allow(Samagotchi::OwnerLock).to receive(:acquire).and_return(nil, acquired)
+    allow(Samagotchi::OwnerLock).to receive(:owner).and_return(nil)
+
+    lock = Samagotchi::WorkerBoot.send(:owner_lock_for, session_dir, 0.05)
+
+    expect(lock).to be(acquired)
+    expect(Samagotchi::OwnerLock).to have_received(:owner).with(session_dir).once
+    expect(Samagotchi::OwnerLock).to have_received(:acquire).with(session_dir, kind: "worker", wait: 0.05)
+    expect(Samagotchi::OwnerLock).to have_received(:acquire).with(session_dir, kind: "worker",
+                                                                   wait: Samagotchi::OwnerLock::MIGRATING_WAIT)
+  end
+
   # A resume (chi --resume, --attach, a person's restart of a stopped
   # session) meeting the hold starts the worker, which waits for the lock
   # (WorkerBoot#owner_lock_for), rather than taking it for a live one.

@@ -137,7 +137,10 @@ module Samagotchi
       # @return [OwnerLock, nil] nil when another owner holds it
       private def owner_lock_for(session_dir, wait)
         lock = OwnerLock.acquire(session_dir, kind: "worker", wait: wait)
-        return lock if lock || !OwnerLock.owner(session_dir)&.migrating?
+        return lock if lock
+
+        owner = OwnerLock.owner(session_dir)
+        return nil if owner && !owner.migrating?
 
         OwnerLock.acquire(session_dir, kind: "worker", wait: OwnerLock::MIGRATING_WAIT)
       end
