@@ -169,7 +169,9 @@ module Samagotchi
 
         presence = WorkerPresence.read(session.id, state_dir: sd, owner: session_owner(session.id, state_dir: sd))
         raise OwnedByTUI, session.id if presence.tui_owned?
-        return [session, :live] if presence.owned?
+        # A storage migration's hold is no worker: the one spawned waits for
+        # it (WorkerBoot#owner_lock_for).
+        return [session, :live] if presence.owned? && !presence.migrating?
 
         # A worker being started for it, by this process or another (chi web,
         # a `chi send`, a child's ring; a continue moving delegates to its new
@@ -249,12 +251,13 @@ module Samagotchi
       # earlier start's marker, and keeps the session. After a stop, a start
       # marked before it is taken over (a stop cancels the hold-off), one a
       # resume made after it holds (two sends after a stop start one worker).
+      # A storage migration holding the lock is no worker: the claim spawns.
       # @return [Symbol] :claimed (this resume spawns), :starting (another
       #   start holds the claim) or :live (a worker took the lock since)
       private def claim_start(session_id, state_dir:, stopped:)
         over_before = stopped ? stopped_at(session_id, state_dir) : nil
         return :starting unless StartingMarker.claim(session_id, state_dir: state_dir, over_before: over_before)
-        return :claimed unless session_owner(session_id, state_dir: state_dir)
+        return :claimed unless session_owner(session_id, state_dir: state_dir)&.then { |owner| !owner.migrating? }
 
         StartingMarker.clear(session_id, state_dir: state_dir)
         :live

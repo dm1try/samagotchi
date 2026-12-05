@@ -218,6 +218,25 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(step(run).skipped).to eq({})
   end
 
+  it "says the file is left converted when keeping its original fails as well" do
+    session = inline_session
+    allow(Samagotchi::SessionMessages).to receive(:read).and_return([])
+    writes = 0
+    allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, file, content, **opts, &block|
+      raise Errno::ENOSPC if file == path(session.id) && (writes += 1) == 2
+
+      original.call(file, content, **opts, &block)
+    end
+    allow(File).to receive(:binwrite).and_call_original
+    allow(File).to receive(:binwrite).with(end_with(".premigrate"), anything).and_raise(Errno::ENOSPC)
+
+    failure = step(run).failed.fetch(session.id)
+
+    expect(failure).to start_with("the messages read back differ; putting the file back failed (Errno::ENOSPC")
+    expect(failure).to end_with("keeping its original in #{path(session.id)}.premigrate failed " \
+                                "(Errno::ENOSPC: No space left on device): the file is left converted")
+  end
+
   it "skips a session whose file is not a list of messages, converting nothing" do
     session = inline_session
     data = metadata(session.id).merge("messages" => "not a list")
@@ -368,6 +387,19 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(lock).to have_attributes(kind: "worker")
     other = Thread.new { Samagotchi::WorkerBoot.send(:owner_lock_for, dir(session.id), 0.05) }
     expect(join!(other, "a second worker's lock").value).to be_nil
+  end
+
+  # A resume (chi --resume, --attach, a person's restart of a stopped
+  # session) meeting the hold starts the worker, which waits for the lock
+  # (WorkerBoot#owner_lock_for), rather than taking it for a live one.
+  it "has a resume during its hold spawn the worker, not read it as live" do
+    session = inline_session
+    allow(Samagotchi::SessionManager).to receive(:spawn_worker_for_session)
+    locks << Samagotchi::OwnerLock.acquire(dir(session.id), kind: Samagotchi::OwnerLock::MIGRATING)
+    outcome = nil
+    Samagotchi::SessionManager.resume_session(session.id, state_dir: state_dir) { |done| outcome = done }
+    expect(outcome).to eq(:woken)
+    expect(Samagotchi::SessionManager).to have_received(:spawn_worker_for_session).once
   end
 
   it "is no worker a stop signals, even met without its transition hold" do
