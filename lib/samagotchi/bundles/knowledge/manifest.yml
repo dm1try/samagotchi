@@ -9,7 +9,7 @@ plugin:
   sha256: sha256:928fd623e4ec93f379d6a0abd8ada40e043780da7bc2b599900564d4226c7d75
   # Loaded in this order, before plugin.rb.
   parts:
-    store.rb: sha256:580b9f3b0f4a9cd8820545025bedb601af523a09b90ee23425a89a584b6decfb
+    store.rb: sha256:2b06f74bfb16e823885a2c8b194726c6cbef51d22e2ccfea7cc2a86625996d2c
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
@@ -19,7 +19,7 @@ plugin:
     refresh.rb: sha256:3a1d85d182c081b4465c8f7a93fb620258de39e4d6e3a4b7040b92e7c01c2014
     query_log.rb: sha256:57841260a62451862ba75e3a5d8f5326cafaf89189ca1032ef7493f964d24f37
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
-    embedder.rb: sha256:22af7c9401aa9da0e122c0815066e3ebf8c65732b14eb17f14ec97667602b50b
+    embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.199.0"
 # 0.199.0 brings what the bundle needs: runtime.data_dir (the page's data folder),

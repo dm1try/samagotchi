@@ -581,6 +581,18 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(kb("gateway").lines.last).to eq("Ranked by words and meaning (embeddinggemma-2). 1 chunk not yet indexed for meaning.")
     end
 
+    it "writes nothing in a newer chi's index, not even the pass's error" do
+      serve
+      add
+      store = bundle.plugin.store_for(bundle.plugin.catalog_for(bundle.ctx, "kb"))
+      store.select("update meta set v = '#{ns::Store::SCHEMA_VERSION.to_i + 1}' where k = 'schema';")
+      before = store.select("select k, v from meta order by k;")
+      bundle.http.stub(:post, "#{url}/v1/embeddings", error: :refused)
+      File.write(File.join(notes, "new.md"), "# New\n\nA crumbly biscuit.\n")
+      kb("gateway")
+      expect(store.select("select k, v from meta order by k;")).to eq(before)
+    end
+
     it "shows the last pass's error in another worker's answer and /knowledge" do
       bundle.http.stub(:post, "#{url}/v1/embeddings", error: :refused)
       add

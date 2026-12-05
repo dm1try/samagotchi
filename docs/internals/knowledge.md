@@ -84,7 +84,7 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - `Catalog.locate`: `catalog: NAME` (`[a-z0-9][a-z0-9-]{0,31}`, not `system` or `projects`) → `catalogs/NAME`; else
   `ctx.project.key` → `projects/<key>` (a key that isn't a safe path segment becomes `p_<sha256 prefix>`); else
   `system/`.
-- `catalog.json` holds the sources (name, kind, location, max_age, why, globs, refreshed_at, last_error, items,
+- `catalog.json` holds the sources (name, kind, location, max_age, why, globs, `gen` (stamped by each add, checked by `Refresh#current!`), refreshed_at, last_error, items,
   chunks, skipped counts; a github source's `clone`, a sessions or context source's `project_root`, `listed_at`),
   `removed_defaults`, `seeded` and notes. It is read without a lock and written
   (`AtomicFile.write`, 0600) only under `index.lock`, which every index write takes too.

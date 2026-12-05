@@ -146,7 +146,7 @@ class Plugin
 
     # Whether the index was made by a newer chi: a schema version that is a
     # number above SCHEMA_VERSION. Its rows are that chi's: this one writes
-    # none (ensure_schema!) and deletes none (Plugin#sweep, #remove).
+    # none (ensure_schema!) and deletes none (Refresh#sweep, Plugin#remove).
     def newer?
       version = schema_version
       version.to_s.match?(/\A\d+\z/) && version.to_i > SCHEMA_VERSION.to_i
