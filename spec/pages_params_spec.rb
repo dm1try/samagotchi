@@ -70,12 +70,12 @@ RSpec.describe Samagotchi::Pages::Params do
   describe "a value that is not a choice" do
     it "fails a strict run, naming the param, the value and the choices" do
       expect { params({ "days" => "90" }).declare("days", %w[7 14 30], nil) }
-        .to raise_error(Samagotchi::Pages::Refused, 'param days is "90" (use 7, 14 or 30)')
+        .to raise_error(Samagotchi::Pages::Params::AskedRefused, 'param days is "90" (use 7, 14 or 30)')
     end
 
     it "names a single choice on its own" do
       expect { params({ "days" => "9" }).declare("days", %w[7], nil) }
-        .to raise_error(Samagotchi::Pages::Refused, 'param days is "9" (use 7)')
+        .to raise_error(Samagotchi::Pages::Params::AskedRefused, 'param days is "9" (use 7)')
     end
 
     it "is dropped in a lenient run, which takes the default" do
@@ -87,11 +87,11 @@ RSpec.describe Samagotchi::Pages::Params do
     it "fails a strict run that has params, naming the choice and what it has" do
       param = params({ "dayz" => "x" })
       param.declare("days", %w[7 14], nil)
-      expect { param.check! }.to raise_error(Samagotchi::Pages::Refused, 'the script has no param "dayz" (it has: days)')
+      expect { param.check! }.to raise_error(Samagotchi::Pages::Params::AskedRefused, 'the script has no param "dayz" (it has: days)')
     end
 
     it "fails a strict run with no params at all" do
-      expect { params({ "dayz" => "x" }).check! }.to raise_error(Samagotchi::Pages::Refused, "the script takes no params")
+      expect { params({ "dayz" => "x" }).check! }.to raise_error(Samagotchi::Pages::Params::AskedRefused, "the script takes no params")
     end
 
     it "is a no-op in a lenient run" do

@@ -43,6 +43,10 @@ RSpec.describe Samagotchi::Pages::Launch do
 
   def run(name, timeout: 20) = described_class.run(name, timeout: timeout)
 
+  def run_params(name, params, strict: true, timeout: 20)
+    described_class.run(name, timeout: timeout, params: params, strict: strict)
+  end
+
   def alive?(pid)
     Process.kill(0, pid)
     true
@@ -109,6 +113,32 @@ RSpec.describe Samagotchi::Pages::Launch do
     script("bad", "page('Bad') do |ui|\n  ui.table [], columns: ['a'], format: { 'a' => :percent }\nend\n")
     page = run("bad").page
     expect(page.error.message).to eq('table 1: column "a" has format :percent (use :money or :count)')
+    expect(page.error.line).to eq(2)
+  end
+
+  it "records a strict run's bad param value with no line: the mistake is in the run's values" do
+    script("periods", "param 'days', %w[7 14 30]\npage('Periods') { }\n")
+    page = run_params("periods", { "days" => "90" }).page
+    expect(page.error.message).to eq('param days is "90" (use 7, 14 or 30)')
+    expect(page.error.line).to be_nil
+  end
+
+  it "records a strict run's undeclared param name with no line" do
+    script("periods", "param 'days', %w[7 14 30]\npage('Periods') { }\n")
+    page = run_params("periods", { "dayz" => "x" }).page
+    expect(page.error.message).to eq('the script has no param "dayz" (it has: days)')
+    expect(page.error.line).to be_nil
+
+    script("bare", "page('Bare') { }\n")
+    page = run_params("bare", { "dayz" => "x" }).page
+    expect(page.error.message).to eq("the script takes no params")
+    expect(page.error.line).to be_nil
+  end
+
+  it "records a param declaration error at the script's line" do
+    script("twice", "param 'days', %w[7]\nparam 'days', %w[14]\npage('T') { }\n")
+    page = run("twice").page
+    expect(page.error.message).to eq("param days is declared twice")
     expect(page.error.line).to eq(2)
   end
 
