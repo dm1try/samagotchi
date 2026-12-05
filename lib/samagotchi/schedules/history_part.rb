@@ -4,7 +4,11 @@ module Samagotchi
   class Schedules
     # The run history (docs/scheduling.md, `chi schedule show`): each entry
     # keeps its last HISTORY_MAX outcomes in `history`, newest last, rows
-    # {at:, status:, detail:, session_id:}. One writer per status, each
+    # {at:, status:, detail:, session_id:, code:}: detail the words (shown),
+    # code the reason as a code (Outcome#code), present only where one is
+    # known; a reader classifies by the code, by the words only for a row
+    # an older chi wrote without it (docs/architecture.md, "Codes beside
+    # words"). One writer per status, each
     # appending once per event:
     #   skipped, failed — #skipped / #failed (the helpers, never their
     #     callers), and #run_now's refusal of a disabled entry (no counters);
@@ -30,20 +34,48 @@ module Samagotchi
 
       private
 
+      # #skipped for a check's :skip, else #failed.
+      def skipped_or_failed(entry, kind, reason, now, code)
+        kind == :skip ? skipped(entry, reason, now: now, code: code) : failed(entry, reason, now: now, code: code)
+      end
+
+      # +code+: the skip's reason as a code (Outcome#code), kept on its row.
+      def skipped(entry, reason, now: @clock.call, code: nil)
+        skips = entry.skips + 1
+        within_budget = skips < entry.max_skips
+        updated = entry.with(skips: skips, firing_since: nil, firing_token: nil, pending_session_id: nil, pending_turn_id: nil,
+                             last_result: within_budget ? "skipped" : "disabled: #{reason}",
+                             enabled: within_budget && (entry.enabled || entry.recurrence[:kind] == "date"))
+        recorded(entry, updated, "skipped", reason, now, code: code)
+      end
+
+      # +code+: the failure's reason as a code (Outcome#code), kept on its row.
+      def failed(entry, reason, now: @clock.call, code: nil)
+        failures = entry.failures + 1
+        within_budget = failures < entry.max_failures
+        updated = entry.with(failures: failures, firing_since: nil, firing_token: nil, pending_session_id: nil,
+                             pending_turn_id: nil, last_result: reason,
+                             enabled: within_budget && (entry.enabled || entry.recurrence[:kind] == "date"))
+        recorded(entry, updated, "failed", reason, now, code: code)
+      end
+
       # A skip's or a failure's row (+before+ the call, +after+ it), and the
       # disabled notice when this call turned the entry off by its budget.
       # Its session: the pending firing's, else the head.
-      def recorded(before, after, status, reason, now)
+      def recorded(before, after, status, reason, now, code: nil)
         off = budget_turned_off?(before, after, status)
         noticed = with_disabled_notice(before, after, status, reason, now)
         with_history(noticed, status, off ? "disabled: #{reason}" : reason, at: now,
-                                                                            session_id: before.pending_session_id || before.head)
+                                                                            session_id: before.pending_session_id || before.head,
+                                                                            code: code)
       end
 
-      # +entry+ with one row more, the oldest dropped past HISTORY_MAX.
-      def with_history(entry, status, detail, at:, session_id: nil)
+      # +entry+ with one row more, the oldest dropped past HISTORY_MAX. A
+      # nil +code+ writes no code key (a row as an older chi wrote it).
+      def with_history(entry, status, detail, at:, session_id: nil, code: nil)
         clipped = detail.nil? ? nil : detail.to_s[0, DETAIL_MAX]
         row = { at: at.utc.iso8601, status: status, detail: clipped, session_id: session_id }
+        row[:code] = code.to_s unless code.nil?
         entry.with(history: (HistoryPart.rows(entry.history) + [row]).last(HISTORY_MAX))
       end
     end

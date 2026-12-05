@@ -361,7 +361,7 @@ module LifecycleMatrix
       verdict = schedules.send(:busy_reason, double("schedule entry", mode: mode), links, id)
       return :go if verdict.nil?
 
-      REASONS.fetch(verdict.last) { raise KeyError, "no cell word for the schedule's #{verdict.inspect}" }
+      REASONS.fetch(verdict[1]) { raise KeyError, "no cell word for the schedule's #{verdict.inspect}" }
     end
 
     def drive_attach(id, state_dir)

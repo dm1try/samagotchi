@@ -33,9 +33,11 @@ module Samagotchi
                     archived project_root bridge_up worker_version worker_features worker_compat pending_question pending_card
                     last_turn verdicts verify_fresh last_verdict schedule_marks].freeze
 
-      # The hub's answer for a session: its lifecycle state and whether its
-      # Bridge is up for it (the state, not the link alone).
-      Shown = Data.define(:state, :up)
+      # The hub's answer for a session: its lifecycle state, whether its
+      # Bridge is up for it (the state, not the link alone), and whether
+      # every schedule firing on it skips as stopped (Schedules::BusyPart.
+      # stop_holds?, the page's schedule marks).
+      Shown = Data.define(:state, :up, :schedules_stopped)
 
       module_function
 
@@ -51,7 +53,7 @@ module Samagotchi
         link ||= WorkerLink.resolve(session_dir, unlink: false, owner: owner)
         presence = WorkerPresence.read(session.id, state_dir: File.dirname(session_dir), owner: owner, link: link)
         state = SessionLifecycle::Reading.derive(presence).state
-        Shown.new(state: state, up: state == :live)
+        Shown.new(state: state, up: state == :live, schedules_stopped: Schedules::BusyPart.stop_holds?(presence))
       end
 
       # @param session [Session] a saved session (messages may be empty)
@@ -159,17 +161,19 @@ module Samagotchi
           last_verdict: last_verdict(session, session_dir),
           # The schedules waiting on it the page says (the notice strip under
           # the session bar, the card's ⏸ schedule badge): every one while it
-          # is stopped, else those whose newest outcome is a skip
-          # (Schedules.shown_marks).
-          schedule_marks: schedule_marks_shown(schedule_marks, status)
+          # is stopped as the schedules read it (Schedules::BusyPart.stop_holds?:
+          # the marker, under a one-turn run too), else those whose newest
+          # outcome is a skip (Schedules.shown_marks).
+          schedule_marks: schedule_marks_shown(schedule_marks, shown.schedules_stopped)
         }
         WEB_KEYS.to_h { |key| [key, values.fetch(key)] }
       end
 
-      # The page's marks of a session from the hub's cached ones and its
-      # status: what #build puts in and the hub's re-emit merges in alike.
-      def schedule_marks_shown(marks, status)
-        Schedules.shown_marks(marks, stopped: status == Session::STATUS_STOPPED)
+      # The page's marks of a session from the hub's cached ones and whether
+      # its schedules skip as stopped (Shown#schedules_stopped): what #build
+      # puts in and the hub's re-emit merges in alike.
+      def schedule_marks_shown(marks, stopped)
+        Schedules.shown_marks(marks, stopped: stopped)
       end
 
       def last_verdict(session, session_dir)

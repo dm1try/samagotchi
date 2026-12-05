@@ -206,10 +206,14 @@ module Samagotchi
 
     # What one entry did in a tick: "fired", "skipped", "missed", "failed",
     # "not-needed" (its condition said no: ConditionPart) or "dry" (a
-    # --dry-run's "would fire"). +detail+ is the reason. +disabled+:
-    # this skip or failure used up a recurring entry's budget (#mark_disabled).
-    Outcome = Data.define(:id, :title, :status, :detail, :entry, :disabled, :session_id) do
-      def initialize(id:, status:, title: nil, detail: nil, entry: nil, disabled: false, session_id: nil) = super
+    # --dry-run's "would fire"). +detail+ is the reason, words for display;
+    # +code+ the reason as a code where one is known (HistoryPart: a busy
+    # cell, open_tab, a wake refusal's error, a refusal's reason, a failed
+    # turn's error kind), which the history row keeps beside the words.
+    # +disabled+: this skip or failure used up a recurring entry's budget
+    # (#mark_disabled).
+    Outcome = Data.define(:id, :title, :status, :detail, :entry, :disabled, :session_id, :code) do
+      def initialize(id:, status:, title: nil, detail: nil, entry: nil, disabled: false, session_id: nil, code: nil) = super
     end
 
     # A whole tick.
@@ -464,12 +468,10 @@ module Samagotchi
           end
           verdict = check(entry, links)
           if verdict
-            kind, reason = verdict
-            unless dry_run
-              updated[position] = kind == :skip ? skipped(entry, reason, now: now) : failed(entry, reason, now: now)
-            end
+            kind, reason, code = verdict
+            updated[position] = skipped_or_failed(entry, kind, reason, now, code) unless dry_run
             outcomes << Outcome.new(id: entry.id, title: entry.title, status: kind == :skip ? "skipped" : "failed",
-                                    detail: reason, entry: entry)
+                                    detail: reason, entry: entry, code: code)
             next
           end
           if entry.mode == CHAIN && fired_chains[chain_key(links, entry)]
@@ -550,12 +552,12 @@ module Samagotchi
 
         verdict = check(current, links)
         if verdict
-          kind, reason = verdict
+          kind, reason, code = verdict
           status = kind == :skip ? "skipped" : "failed"
-          updated = status == "skipped" ? skipped(current, reason, now: now) : failed(current, reason, now: now) if current.enabled
-          updated ||= with_history(current.with(last_result: reason), status, reason, at: now, session_id: current.head)
+          updated = skipped_or_failed(current, kind, reason, now, code) if current.enabled
+          updated ||= with_history(current.with(last_result: reason), status, reason, at: now, session_id: current.head, code: code)
           file.entries[position] = updated
-          outcome = Outcome.new(id: current.id, title: current.title, status: status, detail: reason, entry: updated)
+          outcome = Outcome.new(id: current.id, title: current.title, status: status, detail: reason, entry: updated, code: code)
           next
         end
 
@@ -786,24 +788,6 @@ module Samagotchi
                  enabled: one_off ? false : entry.enabled)
     end
 
-    def skipped(entry, reason, now: @clock.call)
-      skips = entry.skips + 1
-      within_budget = skips < entry.max_skips
-      updated = entry.with(skips: skips, firing_since: nil, firing_token: nil, pending_session_id: nil, pending_turn_id: nil,
-                           last_result: within_budget ? "skipped" : "disabled: #{reason}",
-                           enabled: within_budget && (entry.enabled || entry.recurrence[:kind] == "date"))
-      recorded(entry, updated, "skipped", reason, now)
-    end
-
-    def failed(entry, reason, now: @clock.call)
-      failures = entry.failures + 1
-      within_budget = failures < entry.max_failures
-      updated = entry.with(failures: failures, firing_since: nil, firing_token: nil, pending_session_id: nil,
-                           pending_turn_id: nil, last_result: reason,
-                           enabled: within_budget && (entry.enabled || entry.recurrence[:kind] == "date"))
-      recorded(entry, updated, "failed", reason, now)
-    end
-
     def pending_detail(entry)
       session = Session.load(entry.pending_session_id, state_dir: @state_dir)
       question = session.pending_question
@@ -900,8 +884,9 @@ module Samagotchi
       end
     end
 
-    # :skip (busy now, or being continued: try the next tick) or :fail (the
-    # target is gone or archived); nil when the entry may fire. The
+    # [:skip, words, code] (busy now, or being continued: try the next
+    # tick; code: BusyPart's, nil where none) or [:fail, words] (the target
+    # is gone or archived); nil when the entry may fire. The
     # continue's skip comes before the busy check: its successor holds no
     # worker lock yet, and the old link's busy signals say nothing.
     def check(entry, links)
@@ -962,8 +947,9 @@ module Samagotchi
 
     # A firing whose target no longer resolves (#target_of: gone, archived,
     # or being continued since the tick's check): what #check would say.
-    def unresolved(entry, reason, kind)
-      Outcome.new(id: entry.id, title: entry.title, status: kind == :skip ? "skipped" : "failed", detail: reason, entry: entry)
+    def unresolved(entry, reason, kind, code = nil)
+      Outcome.new(id: entry.id, title: entry.title, status: kind == :skip ? "skipped" : "failed", detail: reason, entry: entry,
+                  code: code)
     end
 
     def fire_and_record(entry, links, now: @clock.call)
@@ -1046,8 +1032,10 @@ module Samagotchi
         Outcome.new(id: entry.id, title: entry.title, status: "pending", detail: "queued a turn",
                     entry: entry.with(head: target, pending_session_id: target, pending_turn_id: result.enqueued_id))
       elsif result.wake_refused?
-        # Stopped (or archived) since the tick's check: a skip, as the check's.
-        Outcome.new(id: entry.id, title: entry.title, status: "skipped", detail: result.detail, entry: entry)
+        # Stopped (or archived) since the tick's check: a skip, as the
+        # check's, its code the refusal's (DeliverResult::WAKE_REFUSALS).
+        Outcome.new(id: entry.id, title: entry.title, status: "skipped", detail: result.detail, entry: entry,
+                    code: result.error)
       elsif result.busy? || result.continued?
         # A transition held the target's lock (a continue naming its new
         # link, or another change): not now, the next tick tries again.
@@ -1063,14 +1051,16 @@ module Samagotchi
     def fire_same_again(entry)
       links = links_now
       verdict = check(entry, links)
-      return unresolved(entry, verdict[1], verdict[0]) if verdict
+      return unresolved(entry, verdict[1], verdict[0], verdict[2]) if verdict
 
       fire_same(entry, links, walked_again: true)
     end
 
+    # A refusal's +reason+ (an exception's, a DeliverResult's code) is the
+    # outcome's code, its +message+ the words.
     def classify(entry, reason, message)
       status = SKIP_REASONS.include?(reason.to_s) ? "skipped" : "failed"
-      Outcome.new(id: entry.id, title: entry.title, status: status, detail: message, entry: entry)
+      Outcome.new(id: entry.id, title: entry.title, status: status, detail: message, entry: entry, code: reason&.to_s)
     end
 
     # A run-now refused before anything was tried: an enabled schedule moves
@@ -1103,9 +1093,9 @@ module Samagotchi
                                         failures: 0, skips: 0, last_fired: @clock.call.utc.iso8601)
                     with_history(fired, "fired", outcome.detail, at: now, session_id: outcome.entry.head)
                   when "skipped"
-                    skipped(stored, outcome.detail, now: now).with(firing_since: nil)
+                    skipped(stored, outcome.detail, now: now, code: outcome.code).with(firing_since: nil)
                   else
-                    failed(stored, outcome.detail, now: now)
+                    failed(stored, outcome.detail, now: now, code: outcome.code)
                   end
 
         # A skip or a failure is "not now", not "late": the occurrence the tick

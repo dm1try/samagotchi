@@ -1176,6 +1176,46 @@ RSpec.describe Samagotchi::Web::SessionHub do
       expect(Samagotchi::Schedules).not_to have_received(:session_marks)
     end
 
+    # N1 (a): a one-turn run on a stopped session shows its own status, not
+    # stopped, while every firing skips as stopped: the bar names the schedule.
+    it "names a stopped skip's schedule while a one-turn run holds the stopped session" do
+      session = save_session
+      entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+      allow(manager).to receive(:session_owner).and_return(Samagotchi::OwnerLock::Owner.new(pid: Process.pid, kind: "tui"))
+      record_skip(entry.id, Samagotchi::Schedules::BusyPart::BUSY_WORDS[:stopped])
+
+      hub.scan(tick: false)
+
+      summary = hub.snapshot.find { |row| row[:id] == session.id }
+      expect(summary[:status]).not_to eq(Samagotchi::Session::STATUS_STOPPED)
+      expect(summary[:schedule_marks].map { |mark| [mark[:id], mark[:kind]] }).to eq([[entry.id, "stopped"]])
+
+      # The run saves its session: the summary is built again, the marks with it.
+      File.utime(Time.now + 5, Time.now + 5, Samagotchi::Session.session_file(session.id, state_dir: state_dir))
+      hub.scan(tick: false)
+      expect(marks_of(session.id).map { |mark| mark[:kind] }).to eq(["stopped"])
+    end
+
+    # N1 (b): Stop during a chain firing in flight: the Stop sheet
+    # (Schedules.waiting_on) and the bar both name the schedule.
+    it "names a schedule whose firing is in flight once its session stops, as the Stop sheet does" do
+      session = save_session
+      entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      data = JSON.parse(File.read(schedules.path))
+      data["schedules"].first.merge!("firing_since" => Time.now.utc.iso8601, "firing_token" => "t", "skips" => 2)
+      File.write(schedules.path, JSON.generate(data))
+      FileUtils.mkdir_p(session_dir(session))
+      hub.scan(tick: false)
+      expect(marks_of(session.id)).to eq([])
+
+      Samagotchi::Session.mark_stopped(session.id, state_dir: state_dir)
+      hub.scan(tick: false)
+
+      expect(Samagotchi::Schedules.waiting_on(session.id, state_dir: state_dir)).to eq([{ id: entry.id, title: nil }])
+      expect(marks_of(session.id)).to eq([{ id: entry.id, title: nil, skips: 0, max_skips: 12, kind: "stopped", reason: nil }])
+    end
+
     it "reads the schedules again only on its three triggers, never on a scan where nothing changed" do
       session = save_session
       entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))

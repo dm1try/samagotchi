@@ -10,6 +10,7 @@ require_relative "../session_continue"
 require_relative "../schedules"
 require_relative "../bridge_client"
 require_relative "../worker_link"
+require_relative "../worker_presence"
 require_relative "../config"
 require_relative "../log"
 require_relative "../installed_versions"
@@ -564,13 +565,16 @@ module Samagotchi
       # A change of the cached marks alone changes no session's stamps, so
       # #refresh didn't rebuild those summaries: each whose shown marks
       # differ gets them merged in and its `session` event again (as
-      # #refresh_worker_compat), built the way SessionSummary.build builds them.
+      # #refresh_worker_compat), built the way SessionSummary.build builds them
+      # (its stop read again for a session with marks: one presence read).
       def refresh_schedule_marks
         @sessions.each do |id, entry|
           summary = entry.summary
           next if summary.nil?
 
-          marks = SessionSummary.schedule_marks_shown(@schedule_marks[id], summary[:status])
+          cached = @schedule_marks[id]
+          stopped = !Array(cached).empty? && Samagotchi::Schedules::BusyPart.stop_holds?(WorkerPresence.read(id, state_dir: @state_dir))
+          marks = SessionSummary.schedule_marks_shown(cached, stopped)
           next if summary[:schedule_marks] == marks
 
           entry.summary = summary.merge(schedule_marks: marks)
