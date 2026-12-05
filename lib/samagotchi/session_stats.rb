@@ -4,6 +4,7 @@ require "json"
 require "time"
 require_relative "session"
 require_relative "session_paths"
+require_relative "session_messages"
 require_relative "analytics_file"
 require_relative "bridge/card_store"
 require_relative "client_id"
@@ -326,8 +327,7 @@ module Samagotchi
     # Only role, kind, source, author, turn_start and the time are looked at.
     # @return [Array(Integer, Hash, Integer)] lines, steers, unreadable files
     def message_counts(id, since)
-      data = JSON.parse(File.read(Session.session_file(id)))
-      messages = data.is_a?(Hash) && data["messages"].is_a?(Array) ? data["messages"] : []
+      messages = SessionMessages.read(Session.session_file(id))
       lines = 0
       steers = Hash.new(0)
       messages.each do |message|

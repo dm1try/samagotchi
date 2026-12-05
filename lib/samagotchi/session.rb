@@ -28,6 +28,11 @@ require_relative "project_scope"
 require_relative "guardrails/parent_levels"
 
 module Samagotchi
+  # Loaded on first use (the first session built or read), not with this
+  # file: keeps the bundle test kit's load budget
+  # (spec/samagotchi/testing/sandbox_spec.rb).
+  autoload :SessionMessages, File.expand_path("session_messages", __dir__)
+
   # Loaded on first use (a Verify fresh child): keeps the bundle test kit's
   # load budget (spec/samagotchi/testing/sandbox_spec.rb).
   autoload :VerifyFreshOrigin, File.expand_path("verify_fresh_origin", __dir__)
@@ -82,7 +87,6 @@ module Samagotchi
     NAMES = ->(names) { name_list(names) }
     LIST = ->(value) { Array(value) }
     ID = ->(value) { value&.to_s }
-    MESSAGES = ->(messages) { SessionField.scrub_utf8(messages.map { |msg| SessionField.stringify_keys(msg) }) }
     # A text the user typed or pasted (a prompt, a title): the file gets it
     # as valid UTF-8 (nil stays nil), the session keeps what it was given.
     SCRUBBED = ->(value) { SessionField.scrub_utf8(value) }
@@ -108,7 +112,7 @@ module Samagotchi
       else level
       end
     end
-    private_constant :BOOLEAN, :NAMES, :LIST, :ID, :MESSAGES, :SCRUBBED, :VERDICTS, :TOOLKIT_ORIGIN, :TOOLKIT_ORIGIN_UNREAD, :KEPT_FIRST,
+    private_constant :BOOLEAN, :NAMES, :LIST, :ID, :SCRUBBED, :VERDICTS, :TOOLKIT_ORIGIN, :TOOLKIT_ORIGIN_UNREAD, :KEPT_FIRST,
                      :PARENT_ANSWERS
 
     # The fields of <id>.json, in the order #save writes them: key => its
@@ -145,9 +149,10 @@ module Samagotchi
       # nil. The models: lookup takes it (HostRegistry#lookup_names).
       SessionField.plain("model_typed", nil),
       SessionField.plain("working_directory", REQUIRED),
-      # The conversation (symbol keys in memory; .from_h symbolizes a
-      # file's); a running turn's checkpoint is saved in its place (#to_h).
-      SessionField.plain("messages", [], fresh: REQUIRED, write: MESSAGES),
+      # The conversation (symbol keys in memory; how the file holds it is
+      # SessionMessages'); a running turn's checkpoint is saved in its place
+      # (#to_h).
+      SessionField.plain("messages", [], fresh: REQUIRED, write: ->(messages) { SessionMessages.dump(messages) }),
       SessionField.plain("created_at", REQUIRED),
       SessionField.plain("updated_at", REQUIRED),
       SessionField.plain("status", STATUS_IDLE),
@@ -510,6 +515,11 @@ module Samagotchi
       # file is there to rewrite, and one gone was deleted (#save doesn't
       # bring it back).
       @persisted = false
+      # .load(messages: false): #messages is not the conversation, so #save
+      # refuses (it would write [] over it).
+      @messages_left_out = false
+      # The save-shape counter (#save; .load hands it the file's messages).
+      @save_shape = SessionMessages::SaveShape.new
     end
 
     # Whether a chi newer than this one saved the loaded file: its
@@ -650,14 +660,19 @@ module Samagotchi
       valid_id?(session_id) && File.exist?(session_path(session_id, state_dir: state_dir))
     end
 
+    # +messages+ false leaves the conversation out (#messages is [], and
+    # #save raises LoadedWithoutMessages): for a caller that reads only the
+    # rest of the session.
     # @raise [NotFound] no such session (an id that isn't one too)
-    def self.load(session_id, state_dir: default_state_dir)
+    def self.load(session_id, state_dir: default_state_dir, messages: true)
       raise NotFound, session_id unless valid_id?(session_id)
 
       path = session_path(session_id, state_dir: state_dir)
       raise NotFound, session_id unless File.exist?(path)
 
-      session = from_h(JSON.parse(File.read(path)))
+      data = JSON.parse(File.read(path))
+      session = from_h(data, messages: messages)
+      messages ? session.messages_read!(SessionMessages.of_file(data, path: path)) : session.messages_left_out!
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: state_dir)
@@ -675,7 +690,7 @@ module Samagotchi
         [key.to_sym, field.required? ? data.fetch(key) : data.fetch(key, field.default)]
       end
       attrs[:settings] = SessionConfig::Settings.new(core: attrs.delete(:config_settings), bundles: attrs.delete(:bundle_settings))
-      attrs[:messages] = messages ? Array(attrs[:messages]).map { |msg| symbolize_message_keys(msg) } : []
+      attrs[:messages] = messages ? SessionMessages.restore(attrs[:messages]) : []
       attrs[:extra_fields] = data.reject { |key, _| FIELDS.key?(key) }
       new(**attrs)
     end
@@ -688,6 +703,13 @@ module Samagotchi
       def initialize(message = nil, ids: [])
         @ids = ids
         super(message)
+      end
+    end
+
+    # #save of a session .load read without its messages.
+    class LoadedWithoutMessages < StandardError
+      def initialize(id)
+        super("session #{id} was loaded without its messages (Session.load(messages: false)): saving it would drop them")
       end
     end
 
@@ -813,6 +835,13 @@ module Samagotchi
     # a deleted one).
     def persisted! = (@persisted = true)
 
+    # Read without its messages (.load(messages: false)): #save refuses.
+    def messages_left_out! = (@messages_left_out = true)
+
+    # The messages its file held when .load read it (string keys, as
+    # parsed): what the first save's save-shape record compares with.
+    def messages_read!(raw) = (@save_shape = SessionMessages::SaveShape.new(read: raw))
+
     # Persist the session atomically. Updates +updated_at+ in place.
     #
     # One save at a time per Session: a worker saves its session from the
@@ -831,7 +860,10 @@ module Samagotchi
     # session's first save creates the file.
     # @param now [Time, nil] the updated_at to stamp (a spec's clock); nil,
     #   the time the lock is taken
+    # @raise [LoadedWithoutMessages] read by .load(messages: false)
     def save(state_dir: self.class.default_state_dir, now: nil)
+      raise LoadedWithoutMessages, @id if @messages_left_out
+
       @save_lock.synchronize do
         @updated_at = (now || Time.now).iso8601(3)
         # Persist with current metadata version so new flag is written
@@ -848,8 +880,11 @@ module Samagotchi
           return self
         end
 
-        AtomicFile.write(path, JSON.pretty_generate(to_h) + "\n")
+        file = to_h
+        shape = @save_shape.measure(file[SessionMessages::KEY])
+        AtomicFile.write(path, JSON.pretty_generate(file) + "\n")
         @persisted = true
+        @save_shape.saved(shape, sid: @id)
       end
       self
     end
@@ -1028,33 +1063,6 @@ module Samagotchi
 
     class << self
       private
-
-      # A chat turn's tool_calls get symbol keys too ({id:, name:,
-      # arguments:}); the arguments keep the model's string keys. So do
-      # image refs ({file:, mime:, width:, …}).
-      def symbolize_message_keys(hash)
-        message = hash.each_with_object({}) { |(k, v), h| h[k.to_sym] = v }
-        %i[tool_calls images].each do |key|
-          next unless message[key].is_a?(Array)
-
-          message[key] = message[key].map do |entry|
-            entry.is_a?(Hash) ? entry.each_with_object({}) { |(k, v), h| h[k.to_sym] = v } : entry
-          end
-        end
-        symbolize_empty_answer(message)
-      end
-
-      # An empty-answer note's marker (TurnNote.empty), its steps and its
-      # refusal, as they were saved.
-      def symbolize_empty_answer(message)
-        marker = message[:empty_answer]
-        return message unless marker.is_a?(Hash)
-
-        marker = marker.transform_keys(&:to_sym)
-        marker[:steps] = marker[:steps].map { |step| step.is_a?(Hash) ? step.transform_keys(&:to_sym) : step } if marker[:steps].is_a?(Array)
-        marker[:refusal] = marker[:refusal].transform_keys(&:to_sym) if marker[:refusal].is_a?(Hash)
-        message.merge(empty_answer: marker)
-      end
 
       def session_path(session_id, state_dir:)
         session_file(session_id, state_dir: state_dir)

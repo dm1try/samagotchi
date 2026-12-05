@@ -112,8 +112,7 @@ RSpec.describe "chi -p --non-interactive" do
       id = err[/\ASession: (\S+)/, 1]
       expect(err).not_to include("from ")
       expect(err.lines.last).to eq("chi: canceled (Ctrl-C); the session is kept: continue it with chi --resume #{id}\n")
-      saved = JSON.parse(File.read(File.join(dir, "state", "samagotchi", "sessions", "#{id}.json")))
-      expect(saved["messages"]).to include(include("role" => "user", "content" => "count slowly"))
+      expect(saved_messages(id, state_dir: File.join(dir, "state", "samagotchi", "sessions"))).to include(include("role" => "user", "content" => "count slowly"))
     ensure
       Process.kill("KILL", pid) if pid && !status
     end

@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The debug log (and `chi -v`) has one `save_shape` line per session save, saying how the conversation changed since
+  the last save (`append`, `head`, `rewrite at=k`…): it measures how sessions are saved, ahead of a lighter session file.
+
 ### Fixed
 
 - chi web: a page run whose tapped choice the script no longer has no longer takes the default silently: a toast

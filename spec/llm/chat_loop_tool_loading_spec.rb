@@ -95,7 +95,7 @@ RSpec.describe "A find_tools hit loads its tools (ChatLoop on a Messages host)" 
     server.enqueue("/v1/messages", sse: text_reply)
     conversation = run.conversation
 
-    saved = JSON.parse(JSON.generate(conversation)).map { |m| Samagotchi::Session.send(:symbolize_message_keys, m) }
+    saved = JSON.parse(JSON.generate(conversation)).map { |m| Samagotchi::SessionMessages.symbolize(m) }
     # The saved history up to the load, as the second request had it.
     run(adapter, saved.first(4))
 
