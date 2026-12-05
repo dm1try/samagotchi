@@ -343,21 +343,6 @@ RSpec.describe Samagotchi::SessionManager do
         expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::PARTICIPANT_ID_FEATURE)
       end
 
-      # compat shim agent_client_id: a worker from before agent: senders
-      # reads an agent's line as chi send's.
-      it "sends an agent's turn as cli:send to a worker without agent_sender, agent:<name> to one with" do
-        own("worker")
-        sent = {}
-        [%w[delivery], %w[delivery agent_sender]].each do |features|
-          bridge = client_naming(features)
-          allow(bridge).to receive(:post_turn) { |**options| (sent[features.size] = options[:client_id]) && Samagotchi::BridgeClient::Response.new(status: 202, body: '{"status":"accepted"}') }
-          expect(described_class.deliver_turn(session.id, client_id: "agent:claude", prompt: "q", state_dir: tmpdir,
-                                                          bridge: -> { bridge }).status).to eq(:accepted)
-        end
-        expect(sent).to eq(1 => "cli:send", 2 => "agent:claude")
-        expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::AGENT_FEATURE)
-      end
-
       it "refuses another session's question to a worker without ask_session, posts it to one with" do
         own("worker")
         old = client_naming(%w[delivery])
@@ -393,27 +378,6 @@ RSpec.describe Samagotchi::SessionManager do
                                                           bridge: -> { bridge }).status).to eq(:accepted), answer.to_s
         end
         expect(input_files.map { |path| JSON.parse(File.read(path))["client_id"] }).to eq(%w[agent:claude] * 3)
-      end
-
-      it "writes an agent's file as cli:send to an older worker's: its Bridge's features, else its sidecar's" do
-        own("worker")
-        old = client_naming(%w[delivery])
-        allow(old).to receive(:post_turn)
-          .and_return(Samagotchi::BridgeClient::Response.new(status: 413, body: '{"error":"too_large"}'))
-        described_class.deliver_turn(session.id, client_id: "agent:claude", prompt: "a", state_dir: tmpdir, bridge: -> { old })
-        Samagotchi::WorkerSidecar.new(port: 1, pid: Process.pid, features: %w[delivery]).write(session_dir)
-        described_class.deliver_turn(session.id, client_id: "agent:claude", prompt: "b", state_dir: tmpdir, bridge: -> {})
-        Samagotchi::WorkerSidecar.new(port: 1, pid: Process.pid, features: Samagotchi::Bridge::FEATURES).write(session_dir)
-        described_class.deliver_turn(session.id, client_id: "agent:claude", prompt: "c", state_dir: tmpdir, bridge: -> {})
-        clients = input_files.to_h { |path| JSON.parse(File.read(path)).values_at("prompt", "client_id") }
-        expect(clients).to eq("a" => "cli:send", "b" => "cli:send", "c" => "agent:claude")
-      end
-
-      it "refuses an agent's file while a worker with no Bridge and no sidecar holds the session (exiting: unknown)" do
-        own("worker")
-        expect(described_class.deliver_turn(session.id, client_id: "agent:claude", prompt: "q", state_dir: tmpdir, bridge: -> {}))
-          .to have_attributes(status: :timeout, ack: include("error" => "worker_timeout"))
-        expect(input_files).to be_empty
       end
 
       it "refuses a participant's Revise to a worker without participant_revise in their words; the owner's goes" do

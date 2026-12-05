@@ -91,8 +91,7 @@ In chi web an agent's message that opens a turn (the driver's or a visitor's,
 and an `ask_session` question) shows as a closed row like a delegate report's,
 "agent codex · ‹first line› · N lines"; a tap opens it.
 
-Against an older worker or chi web (no `agent_sender` feature) an agent's message
-goes as `chi send`'s, today's behaviour.
+Agent messages retain their `agent:<name>` client id when sent to workers or chi web.
 
 ## The commands
 

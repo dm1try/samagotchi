@@ -65,10 +65,7 @@ module Samagotchi
     # The previous release's chi web checks this before sending participant:<id>.
     PARTICIPANT_ID_FEATURE = "participant_client_id"
     # A worker (Bridge::FEATURES) or a chi web (Web::App::INFO_FEATURES)
-    # that reads an agent's client id (ClientId::AGENT_PREFIX). One without
-    # it would read agent:<name> as an unknown sender (automatic), so it is
-    # sent chi send's id instead: today's owner row.
-    # compat shim agent_client_id
+    # that reads an agent's client id (ClientId::AGENT_PREFIX).
     AGENT_FEATURE = "agent_sender"
     # A worker (Bridge::FEATURES) that runs another session's question
     # (ClientId::SESSION_PREFIX, ask_session) as a visitor's turn. One

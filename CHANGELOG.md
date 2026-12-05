@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- chi no longer falls back to `cli:send` for an agent's turn sent to a worker or chi web older than 0.185.0.
 - chi web works out which session each schedule waits on (the line under the session bar, the card's schedule badge)
   from the sessions it already holds instead of reading every session file again: on a fleet of ~400 sessions, about
   200 ms and ~900k allocations every 5 s while a session saves become about 2 ms.
