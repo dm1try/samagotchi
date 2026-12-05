@@ -190,9 +190,9 @@ RSpec.describe "chi sessions archive" do
 
     it "names archive and unarchive in its usage and for an unknown subcommand" do
       help, = chi_sessions("--help")
-      expect(help).to include("<list|stop|restart|archive|unarchive|delete|prune|clean|stats>")
+      expect(help).to include("<list|stop|restart|archive|unarchive|delete|prune|clean|stats|migrate>")
       _, err, status = chi_sessions("nope")
-      expect(err).to start_with("chi sessions: unknown subcommand nope\nUsage: chi sessions <list|stop|restart|archive|unarchive|delete|prune|clean|stats>")
+      expect(err).to start_with("chi sessions: unknown subcommand nope\nUsage: chi sessions <list|stop|restart|archive|unarchive|delete|prune|clean|stats|migrate>")
       expect(status.exitstatus).to eq(2)
     end
   end

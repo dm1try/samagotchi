@@ -175,6 +175,35 @@ module Samagotchi
       "#{JSON.pretty_generate(meta)}\n"
     end
 
+    # Convert the session file at +path+ to split in place (StorageMigration,
+    # the compatibility corpus): its messages (inline, or an older chi's
+    # inline ones read after the log beside them, .reconcile) into a new
+    # generation +name+, then <id>.json naming it, every other key as it was
+    # (not a save: updated_at and written_by stay). Whatever the setting says.
+    # @return [String] the generation's file name
+    # @raise [ArgumentError] not a session file's mapping, or already split
+    # @raise [JSON::ParserError, SystemCallError] as reading or writing does
+    def split_file!(path, name: "messages-#{SecureRandom.hex(4)}.jsonl")
+      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
+      raise ArgumentError, "#{path} is not a session file" unless data.is_a?(Hash)
+      raise ArgumentError, "#{path} is split already" if data.key?(LOG_KEY) && !data.key?(KEY)
+
+      messages = of_file(data, path: path)
+      content = messages.map { |message| "#{JSON.generate(message)}\n" }.join
+      dir = dir_of(path)
+      FileUtils.mkdir_p(dir)
+      target = File.join(dir, name)
+      File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
+        io.write(content)
+        generation = Generation.new(file: name, count: messages.size, bytes: content.bytesize)
+        AtomicFile.write(path, file_text(data.key?(KEY) ? data : data.merge(KEY => []), generation))
+      rescue StandardError
+        FileUtils.rm_f(target)
+        raise
+      end
+      name
+    end
+
     # compat shim messages_inline_beside_log: chi 0.201.0 and older read a
     # split file as no messages, and save the turns they ran inline beside
     # the messages_log they keep (an unknown key). Those came after the

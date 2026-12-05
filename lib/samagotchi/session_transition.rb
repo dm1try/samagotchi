@@ -38,7 +38,8 @@ module Samagotchi
     # one. It owns its refusal text, which names the holder (.held) when it
     # can be told: a continue ("being continued", "as X" once its intent
     # names the new link), a delete ("being deleted"), a stop ("being
-    # stopped"), an archive ("being archived"), else "busy with another
+    # stopped"), an archive ("being archived"), a storage migration
+    # (StorageMigration: "being migrated"), else "busy with another
     # change" (a shared holder, an older chi's, a kind this chi doesn't
     # name). A nil +session_id+ says "this session" (a peer's line,
     # which carries no id).
@@ -50,7 +51,7 @@ module Samagotchi
     # Every other taker's #message is #retry_message.
     class Busy < StandardError
       WORDS = { continue: "being continued", delete: "being deleted", stop: "being stopped", archive: "being archived",
-                nil => "busy with another change" }.freeze
+                migrate: "being migrated", nil => "busy with another change" }.freeze
       # The holders a stop doesn't wait for (#transition?): a delete or an
       # archive, a continue once it names its new link.
       TRANSITIONS = %i[delete archive continue].freeze

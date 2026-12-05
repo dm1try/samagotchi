@@ -1,0 +1,253 @@
+# frozen_string_literal: true
+
+require "digest"
+require "json"
+require "stringio"
+require "tmpdir"
+require "spec_helper"
+require "samagotchi/session"
+require "samagotchi/session_manager"
+require "samagotchi/sessions_command"
+require "samagotchi/storage_migration"
+
+# `chi sessions migrate` (StorageMigration): saved sessions moved to the
+# current storage format, here their messages beside <id>.json
+# (session.split_messages), one session at a time under its locks, the
+# ones someone holds left for their own next save.
+RSpec.describe Samagotchi::StorageMigration do
+  let(:tmp) { Dir.mktmpdir("storage-migration") }
+  let(:state_dir) { Samagotchi::Session.default_state_dir }
+  let(:log) { File.join(tmp, "chi.log") }
+  let(:locks) { [] }
+
+  around do |example|
+    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1", "XDG_STATE_HOME" => File.join(tmp, "state")) { example.run }
+  end
+
+  before { Samagotchi::Log.configure(path: log, level: :info) }
+
+  after do
+    locks.each(&:release)
+    FileUtils.rm_rf(tmp)
+  end
+
+  def head = { role: "system", content: "You are chi." }
+  def user(text) = { role: "user", content: text }
+
+  # A session saved inline (the setting off), as chi 0.201.0 writes it.
+  def inline_session(messages = [head, user("hi")])
+    session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmp,
+                                              messages: messages, test_run: false)
+    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) { session.save(state_dir: state_dir) }
+    data = metadata(session.id)
+    data["written_by"] = "0.201.0"
+    File.write(path(session.id), "#{JSON.pretty_generate(data)}\n")
+    session
+  end
+
+  def path(id) = Samagotchi::Session.session_file(id, state_dir: state_dir)
+  def dir(id) = Samagotchi::Session.session_dir(id, state_dir: state_dir)
+  def metadata(id) = JSON.parse(File.read(path(id)))
+  def generations(id) = Dir.glob(File.join(dir(id), "messages-*.jsonl")).map { |file| File.basename(file) }
+  def contents(id) = Samagotchi::Session.load(id, state_dir: state_dir).messages.map { |message| message[:content] }
+  def run(**) = described_class.run(state_dir: state_dir, **)
+  def step(report) = report.steps.fetch(0)
+
+  def tree
+    Dir.glob(File.join(state_dir, "**", "*"), File::FNM_DOTMATCH).sort.to_h do |file|
+      [file, File.file?(file) ? Digest::SHA256.file(file).hexdigest : :dir]
+    end
+  end
+
+  def shapes
+    records = File.open(log) { |io| Samagotchi::LogLine.each_record(io).select { |r| r.event == "save_shape" } }
+    records.map(&:fields)
+  end
+
+  it "converts an inline session: its messages in a generation, every other key as it was, no save" do
+    session = inline_session
+    before = metadata(session.id)
+
+    report = run
+    after = metadata(session.id)
+
+    expect(step(report)).to have_attributes(id: "session-split-messages", version: 1, converted: [session.id], done: 0,
+                                            skipped: {}, failed: {})
+    expect(after.except("messages_log")).to eq(before.except("messages"))
+    expect(after.keys).to eq(before.keys.map { |key| key == "messages" ? "messages_log" : key })
+    expect(after["messages_log"]).to include("v" => 1, "file" => generations(session.id).first, "count" => 2)
+    expect(contents(session.id)).to eq(["You are chi.", "hi"])
+    expect(step(report).bytes_after).to eq(File.size(path(session.id)))
+    expect(step(report).bytes_before).to eq(JSON.pretty_generate(before).bytesize + 1)
+  end
+
+  it "leaves a converted session to append on its next save (its lines are the ones a save writes)" do
+    session = inline_session([head, user("hi"), { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "a" } }] },
+                              { role: "tool_response", content: "ok", tool_call_id: "c1" }])
+    run
+    loaded = Samagotchi::Session.load(session.id, state_dir: state_dir)
+    loaded.messages << user("next")
+    loaded.save(state_dir: state_dir)
+
+    expect(shapes.last).to include("shape" => "append", "by" => "append", "added" => "1")
+  end
+
+  it "writes nothing on a dry run, and makes no folder for a session that has none" do
+    session = inline_session
+    FileUtils.rm_rf(dir(session.id))
+    before = tree
+
+    report = run(dry_run: true)
+
+    expect(tree).to eq(before)
+    expect([step(report).pending, step(report).converted, step(report).bytes_after]).to eq([[session.id], [], nil])
+    expect(step(report).bytes_before).to eq(File.size(path(session.id)))
+  end
+
+  it "counts a split session done, and converts nothing on a second run" do
+    session = inline_session
+    run
+    before = tree
+
+    report = run
+    expect([step(report).converted, step(report).done]).to eq([[], 1])
+    expect(tree).to eq(before)
+    expect(contents(session.id)).to eq(["You are chi.", "hi"])
+  end
+
+  it "skips a session a worker owns, one being started, one a transition holds, and one that doesn't parse" do
+    owned, starting, held, broken = Array.new(4) { inline_session }
+    locks << Samagotchi::OwnerLock.acquire(dir(owned.id), kind: "worker")
+    Samagotchi::StartingMarker.mark(starting.id, state_dir: state_dir)
+    File.write(path(broken.id), "{not json")
+    before = tree
+
+    report = nil
+    Samagotchi::SessionTransition.exclusive([held.id], kind: :continue, state_dir: state_dir) { report = run }
+
+    expect(step(report).skipped).to eq("owned" => [owned.id], "starting" => [starting.id], "held" => [held.id],
+                                       "unreadable" => [broken.id])
+    expect(step(report).converted).to eq([])
+    # The spec's own hold made the held one's folder and lock.
+    expect(tree.reject { |file, _| file == dir(held.id) || file.start_with?("#{dir(held.id)}/") }).to eq(before)
+  end
+
+  it "skips a session taken between its check and its locks" do
+    session = inline_session
+    allow(Samagotchi::StartingMarker).to receive(:fresh?).and_return(false, true)
+    report = run
+    expect(step(report).skipped).to eq("starting" => [session.id])
+    expect(metadata(session.id)).to have_key("messages")
+  end
+
+  it "puts the file back when what it wrote doesn't read back, and reports the session failed" do
+    session = inline_session
+    bytes = File.binread(path(session.id))
+    allow(Samagotchi::SessionMessages).to receive(:read).and_return([])
+
+    report = run
+
+    expect(step(report).failed).to eq(session.id => "the messages read back differ")
+    expect(File.binread(path(session.id))).to eq(bytes)
+    expect(generations(session.id)).to eq([])
+  end
+
+  it "converts archived sessions too" do
+    session = inline_session
+    Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
+    expect(step(run).converted).to eq([session.id])
+    expect(metadata(session.id)).to have_key("messages_log")
+  end
+
+  # compat shim messages_inline_beside_log: an older chi's turns saved
+  # inline beside the log it kept.
+  it "converts an older chi's inline messages beside a log, read after the log's" do
+    session = inline_session
+    run
+    data = metadata(session.id)
+    data["messages"] = [{ "role" => "user", "content" => "from 0.201" }]
+    File.write(path(session.id), JSON.pretty_generate(data))
+
+    expect(step(run).converted).to eq([session.id])
+    expect(metadata(session.id)).not_to have_key("messages")
+    expect(contents(session.id)).to eq(["You are chi.", "hi", "from 0.201"])
+  end
+
+  it "converts only session files: other JSON in the folder is no session" do
+    inline_session
+    File.write(File.join(state_dir, "schedules.json"), JSON.generate("schedules" => [], "messages" => []))
+    File.write(File.join(state_dir, "not an id.json"), "{}")
+    report = run
+    expect([step(report).converted.size, step(report).skipped]).to eq([1, { "not a session" => ["schedules"] }])
+    expect(JSON.parse(File.read(File.join(state_dir, "schedules.json")))).to have_key("messages")
+  end
+
+  it "refuses a send while it converts (the transition hold: being migrated), and is never signalled" do
+    session = inline_session
+    allow(Process).to receive(:kill).and_call_original
+    result = nil
+    allow(Samagotchi::SessionMessages).to receive(:split_file!).and_wrap_original do |original, *args, **opts|
+      expect(Samagotchi::OwnerLock.for_session(session.id, state_dir: state_dir)).to have_attributes(kind: "deleting")
+      sender = Thread.new do
+        Samagotchi::SessionManager.deliver_turn(session.id, client_id: "cli:send", prompt: "hi", state_dir: state_dir,
+                                                            bridge: -> { raise "no Bridge while migrating" })
+      end
+      join!(sender, "the send")
+      result = sender.value
+      original.call(*args, **opts)
+    end
+
+    expect(step(run).converted).to eq([session.id])
+    expect(result).to have_attributes(status: :refused)
+    expect(result.refusal_text).to include("being migrated")
+    expect(Process).not_to have_received(:kill)
+    expect(Dir.glob(File.join(dir(session.id), "input", "*"))).to eq([])
+  end
+
+  describe "chi sessions migrate" do
+    def migrate(*args, split: "1")
+      out = StringIO.new
+      err = StringIO.new
+      code = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => split) do
+        Samagotchi::SessionsCommand.new(["migrate", *args], stdout: out, stderr: err).run
+      end
+      [out.string, err.string, code]
+    end
+
+    it "refuses to convert while session.split_messages is off, writing nothing; --dry-run still reports" do
+      session = inline_session
+      before = tree
+      out, err, code = migrate(split: nil)
+      expect([out, code]).to eq(["", 2])
+      expect(err).to include("split sessions read as empty in chi 0.201.0 and older: turn on session.split_messages first")
+      expect(tree).to eq(before)
+
+      out, _err, code = migrate("--dry-run", split: nil)
+      expect(code).to eq(0)
+      expect(out).to include("session-split-messages (v1): would convert 1", "Run without --dry-run to convert.")
+      expect(metadata(session.id)).to have_key("messages")
+    end
+
+    it "converts the sessions given by --id (a prefix too), and reports as JSON" do
+      one = inline_session
+      other = inline_session
+      out, _err, code = migrate("--id", one.id[0, 13], "--json")
+      expect(code).to eq(0)
+      report = JSON.parse(out)
+      expect(report["steps"].first).to include("id" => "session-split-messages", "converted" => [one.id])
+      expect(metadata(other.id)).to have_key("messages")
+    end
+
+    it "says what it converted, and exits 1 when one failed" do
+      inline_session
+      out, _err, code = migrate
+      expect([out, code]).to match([/converted 1 \(session files [\d.]+ MB -> [\d.]+ MB\), already done 0, skipped 0, failed 0/, 0])
+
+      broken = inline_session
+      allow(Samagotchi::SessionMessages).to receive(:split_file!).and_raise(Errno::ENOSPC)
+      out, _err, code = migrate
+      expect(code).to eq(1)
+      expect(out).to include("failed #{broken.id}: Errno::ENOSPC")
+    end
+  end
+end

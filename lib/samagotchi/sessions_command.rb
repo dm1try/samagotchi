@@ -21,14 +21,14 @@ require_relative "session_access/local"
 
 module Samagotchi
   # `chi sessions`: list, stop, restart, archive/unarchive, delete, prune,
-  # clean and stats sessions from the shell (bin/chi dispatches here before
+  # clean, stats and migrate sessions from the shell (bin/chi dispatches here before
   # OptionParser; the subcommands have their own flags). Not SessionCommands,
   # the slash commands a session's worker runs (session_commands.rb).
   class SessionsCommand
     include CLI::Command
 
     USAGE = <<~TEXT
-      Usage: chi sessions <list|stop|restart|archive|unarchive|delete|prune|clean|stats> [options]
+      Usage: chi sessions <list|stop|restart|archive|unarchive|delete|prune|clean|stats|migrate> [options]
         list [--sort updated_at|created_at] [--order desc|asc] [--limit N]
              [--live] [--cwd PATH] [--format text|json|tsv] [--archived]
              --live: sessions a worker runs now (the ones chi note reaches), 10 unless --limit
@@ -44,6 +44,9 @@ module Samagotchi
              --all: every session, not only test and scratch ones (by the age and count limits, as prune)
         stats ID [--format text|json]   # a session's cost, tokens, progress and own settings, without running a model turn:
              a live worker's GET stats, else the snapshot its saved analytics.json rebuilds (never starts a worker)
+        migrate [--dry-run] [--id ID]... [--json]   # move saved sessions to the current storage format (StorageMigration):
+             their messages beside <id>.json (needs session.split_messages on; --dry-run reports either way);
+             a session a worker holds is left to convert at its own next save
       Defaults: days=14 keep=500 keep_status=none (config: session.retention_days, session.max_count, session.keep_status)
     TEXT
 
@@ -53,7 +56,7 @@ module Samagotchi
     # How long `stats` waits for a live worker's GET stats before reading the
     # saved analytics.json instead (a stuck worker must not hold a driver).
     STATS_TIMEOUT = 3
-    SUBCOMMANDS = %w[list stop restart archive unarchive delete prune clean stats].freeze
+    SUBCOMMANDS = %w[list stop restart archive unarchive delete prune clean stats migrate].freeze
 
     # Each subcommand's flags ("--flag V" or "--flag=V" for a value): an
     # unknown flag, a value flag with nothing after it or an argument where
@@ -79,6 +82,11 @@ module Samagotchi
         f.value "--days"
         f.switch "--dry-run"
         f.switch "--all"
+      end,
+      "migrate" => CLI::Flags.new(args: false) do |f|
+        f.value "--id", key: :ids, repeat: true
+        f.switch "--dry-run"
+        f.switch "--json"
       end
     }.freeze
     INTEGER_OPTIONS = %i[days keep limit].freeze
@@ -125,6 +133,7 @@ module Samagotchi
       when "stop" then stop(parsed.args)
       when "restart" then restart(parsed.args)
       when "stats" then stats(parsed.args)
+      when "migrate" then migrate
       else prune(@sub)
       end
     end
@@ -372,6 +381,43 @@ module Samagotchi
       from = result.from_version && result.from_version != result.version ? " (was #{result.from_version})" : ""
       "Restarted session #{result.session_id} on chi #{result.version}#{from}."
     end
+
+    # Local only (SessionAccess::Contract): this machine's saved sessions
+    # through StorageMigration's steps. A conversion needs
+    # session.split_messages on: chi 0.201.0 and older read a split session
+    # as empty.
+    def migrate
+      require_relative "storage_migration"
+      dry_run = @opts[:dry_run] == true
+      unless dry_run || SessionMessages.split?
+        @stderr.puts "chi sessions migrate: split sessions read as empty in chi 0.201.0 and older: " \
+                     "turn on session.split_messages first (--dry-run reports without it)"
+        return 2
+      end
+
+      ids = @opts[:ids]&.map { |id| Session.resolve_id(id) }
+      report = StorageMigration.run(dry_run: dry_run, ids: ids)
+      @stdout.puts(@opts[:json] ? JSON.generate(report.to_h) : migrate_lines(report))
+      report.steps.any? { |step| step.failed.any? } ? 1 : 0
+    rescue Session::AmbiguousId => e
+      @stderr.puts e.message
+      1
+    end
+
+    def migrate_lines(report)
+      lines = report.steps.flat_map do |step|
+        moved = report.dry_run ? "would convert #{step.pending.size}" : "converted #{step.converted.size}"
+        skipped = step.skipped.map { |reason, ids| "#{reason} #{ids.size}" }.join(", ")
+        bytes = report.dry_run ? mb(step.bytes_before) : "#{mb(step.bytes_before)} -> #{mb(step.bytes_after)}"
+        ["#{step.id} (v#{step.version}): #{moved} (session files #{bytes}), already done #{step.done}, " \
+         "skipped #{step.skipped.values.sum(&:size)}#{" (#{skipped})" unless skipped.empty?}, failed #{step.failed.size}",
+         *step.failed.map { |id, why| "  failed #{id}: #{why}" }]
+      end
+      lines << "Run without --dry-run to convert." if report.dry_run
+      lines
+    end
+
+    def mb(bytes) = format("%.1f MB", bytes.to_i / 1_048_576.0)
 
     # Local only (SessionAccess::Contract): this machine's retention sweep.
     def prune(sub)
