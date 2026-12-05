@@ -3194,6 +3194,79 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
+    # Two skips (the worker says a turn is running), then a firing whose
+    # turn fails ("turn failed: server"): the counters end at skips 2,
+    # failures 1, the newest outcome row the failure. The worker's sidecar
+    # and its lock stay for the spec's last tick; the helper hands the lock
+    # back to release it.
+    def skip_twice_then_fail(state_dir, schedules, target, started_at)
+      session_dir = Samagotchi::Session.session_dir(target, state_dir: state_dir)
+      Samagotchi::WorkerSidecar.new(port: 9, session_id: target, pid: Process.pid,
+                                    features: [Samagotchi::WorkerLink::ACTIVITY_FEATURE]).write(session_dir)
+      lock = Samagotchi::OwnerLock.acquire(session_dir, kind: "worker")
+      allow(Samagotchi::BridgeClient).to receive(:new).and_return(double("client", get: [200, { turn_running: true }]))
+
+      expect(schedules.tick(now: started_at).outcomes.first.status).to eq("skipped")
+      expect(schedules.tick(now: started_at).outcomes.first.status).to eq("skipped")
+
+      turn_id = "scheduled-turn"
+      allow(Samagotchi::BridgeClient).to receive(:new).and_return(double("client", get: [200, {}]))
+      allow(Samagotchi::SessionManager).to receive(:deliver_turn) do
+        Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file, ack: { "enqueued_id" => turn_id })
+      end
+      expect(schedules.tick(now: started_at + 61).outcomes.first.status).to eq("pending")
+      saved = Samagotchi::Session.load(target, state_dir: state_dir)
+      saved.last_turn = Samagotchi::LastTurn.new(outcome: "failed", ended_at: (started_at + 62).iso8601,
+                                                 enqueued_id: turn_id, error_kind: "server")
+      saved.save(state_dir: state_dir)
+      expect(schedules.tick(now: started_at + 63).outcomes.first.status).to eq("failed")
+      lock
+    end
+
+    # The notice describes the newest outcome: a failure supersedes the
+    # skips before it. The counters keep counting (max_skips needs them),
+    # but the running session's page says nothing until a later skip.
+    it "marks nothing after a failed firing, and marks again when a later skip comes" do
+      Dir.mktmpdir("schedules-marks-fail") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1m"), mode: "same", title: "nightly reflect")
+        started_at = Time.iso8601(entry.next_due) + 1
+        lock = skip_twice_then_fail(dir, schedules, id, started_at)
+        expect(schedules.lookup(entry.id)).to have_attributes(skips: 2, failures: 1)
+
+        expect(described_class.shown_marks(described_class.session_marks(state_dir: dir).fetch(id), stopped: false)).to eq([])
+
+        # A later skip speaks again, with the counter the failure left: 3 of 12.
+        allow(Samagotchi::BridgeClient).to receive(:new).and_return(double("client", get: [200, { turn_running: true }]))
+        expect(schedules.tick(now: started_at + 122).outcomes.first.status).to eq("skipped")
+        expect(schedules.lookup(entry.id).skips).to eq(3)
+        expect(described_class.shown_marks(described_class.session_marks(state_dir: dir).fetch(id), stopped: false))
+          .to eq([{ id: entry.id, title: "nightly reflect", skips: 3, max_skips: 12, kind: "other", reason: "a turn is running in it" }])
+        lock.release
+      end
+    end
+
+    # The waits case stays: every mark shows while the session is stopped.
+    # The newest outcome is the failure, so no skip count rides along: the
+    # page's own sentence ("waits"), not "skipped 2 of 12".
+    it "marks a stopped session even when its newest outcome is a failure" do
+      Dir.mktmpdir("schedules-marks-fail-stopped") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1m"), mode: "same", title: "nightly reflect")
+        started_at = Time.iso8601(entry.next_due) + 1
+        lock = skip_twice_then_fail(dir, schedules, id, started_at)
+        lock.release
+        Samagotchi::Session.mark_stopped(id, state_dir: dir)
+
+        expect(described_class.shown_marks(described_class.session_marks(state_dir: dir).fetch(id), stopped: true))
+          .to eq([{ id: entry.id, title: "nightly reflect", skips: 0, max_skips: 12, kind: "stopped", reason: nil }])
+      end
+    end
+
     it "marks nothing for a disabled schedule, and reads no session list when none is enabled" do
       Dir.mktmpdir("schedules-marks-disabled") do |root|
         dir = File.join(root, "sessions")
