@@ -83,15 +83,34 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(step(report).bytes_before).to eq(JSON.pretty_generate(before).bytesize + 1)
   end
 
-  it "has the messages in their file before <id>.json names it" do
+  it "has the messages in their file, synced to the disk, before <id>.json names it" do
     session = inline_session
     seen = nil
+    order = []
+    allow(Samagotchi::SessionMessages).to receive(:sync!).and_wrap_original do |original, io|
+      order << [:sync, File.basename(io.path)]
+      original.call(io)
+    end
     allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, file, content, **opts, &block|
-      seen = Dir.glob(File.join(dir(session.id), "messages-*.jsonl")).sum { |gen| File.size(gen) } if file == path(session.id)
+      if file == path(session.id)
+        seen = Dir.glob(File.join(dir(session.id), "messages-*.jsonl")).sum { |gen| File.size(gen) }
+        order << [:write, File.basename(file)]
+      end
       original.call(file, content, **opts, &block)
     end
     run
     expect(seen).to eq(metadata(session.id)["messages_log"]["bytes"])
+    expect(order).to eq([[:sync, metadata(session.id)["messages_log"]["file"]], [:write, "#{session.id}.json"]])
+  end
+
+  it "syncs with fsync where the platform's full sync (F_FULLFSYNC) is refused or missing" do
+    File.open(File.join(tmp, "synced"), "w") do |io|
+      io.write("x")
+      allow(io).to receive(:fcntl).and_raise(Errno::ENOTSUP)
+      allow(io).to receive(:fsync).and_call_original
+      Samagotchi::SessionMessages.sync!(io)
+      expect(io).to have_received(:fsync)
+    end
   end
 
   it "leaves a converted session to append on its next save (its lines are the ones a save writes)" do

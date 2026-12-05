@@ -97,6 +97,9 @@ module Samagotchi
     @locks = {}
     @locks_guard = Mutex.new
 
+    # fcntl(2)'s F_FULLFSYNC (darwin's <sys/fcntl.h>), which Fcntl doesn't name.
+    FULLFSYNC = 51
+
     module_function
 
     # +messages+ (symbol or string keys) as the file has them: string keys
@@ -195,7 +198,8 @@ module Samagotchi
       target = File.join(dir, name)
       File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
         io.write(content)
-        io.flush # in the file before <id>.json names it
+        io.flush
+        sync!(io) # on the disk before <id>.json names it: a conversion is a one-off per session
         generation = Generation.new(file: name, count: messages.size, bytes: content.bytesize)
         AtomicFile.write(path, file_text(data.key?(KEY) ? data : data.merge(KEY => []), generation))
       rescue StandardError
@@ -203,6 +207,17 @@ module Samagotchi
         raise
       end
       name
+    end
+
+    # +io+'s bytes on the disk (#split_file!'s generation, not a save's):
+    # F_FULLFSYNC on macOS, which flushes the drive's cache too (fsync
+    # there doesn't), else, or where it is refused, fsync.
+    def sync!(io)
+      return io.fsync unless RUBY_PLATFORM.include?("darwin")
+
+      io.fcntl(FULLFSYNC)
+    rescue SystemCallError
+      io.fsync
     end
 
     # compat shim messages_inline_beside_log: chi 0.201.0 and older read a

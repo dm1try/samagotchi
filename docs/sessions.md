@@ -220,8 +220,9 @@ point: what it names is the conversation, and every save still renames it (the h
   ships the split is outside the N-1 rule.
 - **Converting.** `chi sessions migrate` moves saved sessions to the split file (`StorageMigration`, step
   `session-split-messages` v1): every session file, archived ones too, its other keys as they were (no save:
-  `updated_at` and `written_by` stay), each checked after (read back, or put back as it was). A session a worker owns,
-  one being started or one a transition holds is skipped: it converts at its own next save. A conversion holds the
+  `updated_at` and `written_by` stay), its messages file synced to the disk before `<id>.json` names it
+  (`F_FULLFSYNC` on macOS, else `fsync`; a save doesn't sync), each checked after (read back, or put back as it
+  was). A session a worker owns, one being started or one a transition holds is skipped: it converts at its own next save. A conversion holds the
   session's transition lock (kind `migrate`) and its owner lock (kind `migrating`) for the milliseconds it takes.
   Meanwhile a send, a push, a peer's say or a schedule's turn is refused, "session X is being migrated; try again in a
   moment", and a stop waits for it; a note, a delegate's ring, a fresh verdict and a leaving worker's restart go in
