@@ -4,7 +4,7 @@ require_relative "../session"
 require_relative "../session_inbox"
 require_relative "../turn_checkpoint"
 require_relative "../continue_offer"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "liveness"
 
 module Samagotchi
@@ -96,8 +96,8 @@ module Samagotchi
         # turn (its author's), so it runs a turn of its own only when it
         # would wait even there.
         @own_turn_input ||= !waiting.nil? &&
-                            SessionInbox.turn_end_data?(waiting, running_author: Steer.sender_author(waiting["author"]))
-        @participant_input ||= !waiting.nil? && Steer.participant_author?(waiting["author"])
+                            SessionInbox.turn_end_data?(waiting, running_author: Speaker.sender_author(waiting["author"]))
+        @participant_input ||= !waiting.nil? && Speaker.participant_author?(waiting["author"])
         @claimed = waiting.nil?
       end
 

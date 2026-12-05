@@ -1543,7 +1543,7 @@ RSpec.describe Samagotchi::Bridge do
           @session.messages = [
             { role: "user", content: "first", turn_id: "tA" },
             { role: "assistant", content: "answer A" },
-            { role: "user", content: "late line", kind: Samagotchi::Steer::INPUT_KIND },
+            { role: "user", content: "late line", kind: Samagotchi::Speaker::INPUT_KIND },
             { role: "user", content: "second", turn_id: "tB" },
             { role: "assistant", content: "answer B" }
           ]

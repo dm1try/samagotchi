@@ -483,7 +483,7 @@ module Samagotchi
       #
       # The rule: a saved message field the wire needs must be listed here
       # (a key below, or one of the lists it reads: ContextNote::KEYS,
-      # Steer::AUTHOR_KEYS, ToolResponse::SAVED_KEYS). This rebuilds every
+      # Speaker::AUTHOR_KEYS, ToolResponse::SAVED_KEYS). This rebuilds every
       # kept message, earlier turns' included, from these keys alone: an
       # unlisted field is gone from the saved history once its turn ends,
       # so the next request reads that message without it and the chat
@@ -516,7 +516,7 @@ module Samagotchi
           message[AnswerRefs::KEY] = entry[AnswerRefs::KEY] if entry[AnswerRefs::KEY]
           message[BlockFix::STAMP] = entry[BlockFix::STAMP] if entry[BlockFix::STAMP]
           ContextNote::KEYS.each { |key| message[key] = entry[key] if entry.key?(key) }
-          Steer::AUTHOR_KEYS.each { |key| message[key] = entry[key] if entry[key] }
+          Speaker::AUTHOR_KEYS.each { |key| message[key] = entry[key] if entry[key] }
           message[ToolResponse::LOADED] = entry[ToolResponse::LOADED] if entry[ToolResponse::LOADED].is_a?(Array)
           message[TOOL_CHANGE] = entry[TOOL_CHANGE] if entry[TOOL_CHANGE].is_a?(Hash)
           message[MessageTime::KEY] = entry[MessageTime::KEY] if entry[MessageTime::KEY]

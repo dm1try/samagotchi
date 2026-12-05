@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../session"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../participants"
 require_relative "../verify_fresh"
 require_relative "../recap_store"
@@ -178,10 +178,10 @@ module Samagotchi
 
         verdict = raw.to_h { |key, value| [key.to_sym, value] }
         author = verdict[:by]
-        return verdict unless Steer.participant_author?(author)
+        return verdict unless Speaker.participant_author?(author)
 
         participant = Participants.read(session.id, state_dir: File.dirname(session_dir))
-                                  .find { |entry| entry.id == Steer.participant_id(author) }
+                                  .find { |entry| entry.id == Speaker.participant_id(author) }
         participant ? verdict.merge(by_name: participant.name) : verdict
       end
       private_class_method :last_verdict

@@ -656,7 +656,7 @@ RSpec.describe Samagotchi::IdleRecap do
       messages = JSON.generate([
         { "role" => "user", "content" => "Hi" },
         { "role" => "model", "content" => "Calling" },
-        { "role" => "user", "kind" => Samagotchi::Steer::RECOVERY_KIND, "content" => "Continue the previous assistant message" },
+        { "role" => "user", "kind" => Samagotchi::Speaker::RECOVERY_KIND, "content" => "Continue the previous assistant message" },
         { "role" => "user", "kind" => "input", "content" => "also this" },
         { "role" => "model", "content" => "Done" }
       ])

@@ -134,7 +134,7 @@ module Samagotchi
   # again. So the model gets each report once (a later !rollback that
   # erases a kept turn drops what it read, as before).
   class ChildReports
-    SOURCE = Steer::DELEGATE_REPORT
+    SOURCE = Speaker::DELEGATE_REPORT
 
     # A report for the model: the text delegate_result would return
     # (DelegateWait.finish, its report variant), the cursor it moves the child to,

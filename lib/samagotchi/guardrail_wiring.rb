@@ -382,7 +382,7 @@ module Samagotchi
     # +author+ is the turn's (TurnContext#author).
     # @return [Hash, nil] {id:, p:, auto:}, nil when nothing was written
     def system_one_judge(payload, author: nil, targets: nil, ask_user: false, other_rules: nil)
-      return nil if Steer.participant_author?(author)
+      return nil if Speaker.participant_author?(author)
 
       client = @system_one.call
       log = system_one_log

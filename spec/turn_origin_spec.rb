@@ -61,7 +61,7 @@ RSpec.describe Samagotchi::TurnOrigin do
   end
 
   describe "the author" do
-    it "is a participant's for any author but none or the owner's (Steer.participant_author?)" do
+    it "is a participant's for any author but none or the owner's (Speaker.participant_author?)" do
       participant = described_class.new(client_id: "participant:p_1", author: "p:p_1")
 
       expect(participant).to be_participant

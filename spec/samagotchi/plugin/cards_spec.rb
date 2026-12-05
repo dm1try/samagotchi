@@ -45,7 +45,7 @@ RSpec.describe "Cards" do
   # Every listing's stamp names the opening its count reaches (CardPlaces#opening_of
   # against #turns_since): a page placing by either puts an entry in one place.
   def expect_stamps_agree(list)
-    stamps = conversation.select { |m| Samagotchi::Steer.turn_opening?(m) }.map { |m| m[:turn_id] || m[:opening_id] }
+    stamps = conversation.select { |m| Samagotchi::Speaker.turn_opening?(m) }.map { |m| m[:turn_id] || m[:opening_id] }
     list.each do |entry|
       next unless entry[:opening_id]
 
@@ -1438,7 +1438,7 @@ RSpec.describe "Cards" do
     def stopped_controller = Samagotchi::CancellationController.new.tap { |c| c.cancel!(:user) }
 
     # The count the page's turnPromptBubbles makes of the same messages:
-    # bubbles.test.js pins that it takes what Steer.turn_opening? does.
+    # bubbles.test.js pins that it takes what Speaker.turn_opening? does.
     it "agrees with the openings in the messages through continue, prompt, wake, !cmd, stop and !rollback" do
       real_turn("one")
       engine.show_card(source: "b", id: "c", title: "c")
@@ -1464,7 +1464,7 @@ RSpec.describe "Cards" do
       real_turn("three")
       expect(since).to eq(2)
       expect(since("after-two")).to eq(2)
-      openings = session.messages.count { |m| Samagotchi::Steer.turn_opening?(m) }
+      openings = session.messages.count { |m| Samagotchi::Speaker.turn_opening?(m) }
       expect(openings).to eq(3) # one, the wake's note, three
     end
 
@@ -1484,7 +1484,7 @@ RSpec.describe "Cards" do
       real_turn("two")
       flow.abort_continue!(reason: "too slow")
       real_turn("three")
-      expect(since).to eq(session.messages.count { |m| Samagotchi::Steer.turn_opening?(m) } - 1)
+      expect(since).to eq(session.messages.count { |m| Samagotchi::Speaker.turn_opening?(m) } - 1)
       expect(since).to eq(3)
     end
 
@@ -1555,7 +1555,7 @@ RSpec.describe "Cards" do
       session.messages << { role: "system", kind: "note", content: "done", turn_start: true, turn_id: "wake" }
       store.call({ type: :turn_started, turn_id: "wake", continue: true })
       snapshot = bridge.snapshot
-      expect(snapshot[:messages].count { |m| Samagotchi::Steer.turn_opening?(m) }).to eq(1)
+      expect(snapshot[:messages].count { |m| Samagotchi::Speaker.turn_opening?(m) }).to eq(1)
       expect(snapshot[:cards].first[:turns_since]).to eq(1)
       expect(bridge.tail_frame[:cards].first[:turns_since]).to eq(1)
     end

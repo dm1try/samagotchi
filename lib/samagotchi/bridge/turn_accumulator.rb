@@ -90,7 +90,7 @@ module Samagotchi
       # The turn in progress's participant author ("p:<id>"), nil for the
       # owner's or none.
       def participant_author
-        @mutex.synchronize { @turn && Steer.sender_author(@turn[:author] || TurnOrigin.from(@turn[:origin])&.author) }
+        @mutex.synchronize { @turn && Speaker.sender_author(@turn[:author] || TurnOrigin.from(@turn[:origin])&.author) }
       end
 
       # The turn in progress as conversation messages, for a plugin's
@@ -233,8 +233,8 @@ module Samagotchi
         if (started = events.first)
           started[:at] = current_turn[:at] if current_turn[:at].is_a?(String)
           started[:cut_after] = current_turn[:cut_after] unless current_turn[:cut_after].nil?
-          Steer::AUTHOR_KEYS.each { |key| started.delete(key) }
-          Steer::AUTHOR_KEYS.each { |key| started[key] = current_turn[key] if current_turn[key] } if current_turn[:author]
+          Speaker::AUTHOR_KEYS.each { |key| started.delete(key) }
+          Speaker::AUTHOR_KEYS.each { |key| started[key] = current_turn[key] if current_turn[key] } if current_turn[:author]
         end
         Array(queued).each do |entry|
           enqueued = { type: :turn_enqueued, enqueued_id: entry[:enqueued_id], client_id: entry[:client_id], prompt: entry[:prompt] }
@@ -371,7 +371,7 @@ module Samagotchi
           @working_set = nil
           @turn[:images] = event[:images] if event[:images]
           @turn[:cut_after] = event[:cut_after] if event[:cut_after]
-          Steer::AUTHOR_KEYS.each { |key| @turn[key] = event[key] if event[key] }
+          Speaker::AUTHOR_KEYS.each { |key| @turn[key] = event[key] if event[key] }
         when :input_merged
           @merged_origins = Array(event[:origins])
           dequeue(@merged_origins)
@@ -454,7 +454,7 @@ module Samagotchi
           # for the user lines' own merge.
           unless event[:content].nil?
             input = { kind: "input", iteration: event[:iteration], text: event[:content].to_s.dup, origins: @merged_origins }
-            Steer::AUTHOR_KEYS.each { |key| input[key] = event[key] if event[key] }
+            Speaker::AUTHOR_KEYS.each { |key| input[key] = event[key] if event[key] }
             parts << input
             @merged_origins = []
           end

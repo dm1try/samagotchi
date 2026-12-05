@@ -69,8 +69,8 @@ module ModelNotesReport
   module SessionReader
     EDIT_TOOLS = %w[edit write].freeze
     EXECUTE = "execute"
-    PERSON_STEER_SOURCES = Samagotchi::Steer::PERSON_SOURCES
-    DELEGATE_REPORT = Samagotchi::Steer::DELEGATE_REPORT
+    PERSON_STEER_SOURCES = Samagotchi::Speaker::PERSON_SOURCES
+    DELEGATE_REPORT = Samagotchi::Speaker::DELEGATE_REPORT
     LEX = Samagotchi::Guardrails::ShellLex
     # git's options that take the next word as their value.
     GIT_VALUE_OPTIONS = %w[-C -c --git-dir --work-tree --namespace --exec-path --config-env].freeze
@@ -200,7 +200,7 @@ module ModelNotesReport
         return records.count { |record| record.fetch("resumed") { record["continue"] } == true }
       end
 
-      prompts = messages.select { |message| Samagotchi::Steer.turn_prompt?(message) }
+      prompts = messages.select { |message| Samagotchi::Speaker.turn_prompt?(message) }
       ids = prompts.map { |message| message[:turn_id] }
       return [records.size - prompts.size, 0].max if ids.any? { |id| id.to_s.empty? }
 
@@ -210,11 +210,11 @@ module ModelNotesReport
 
     def steering(messages)
       users = messages.select { |message| message[:role].to_s == "user" }
-      steers, others = users.select { |message| Samagotchi::Steer.steer?(message) }
+      steers, others = users.select { |message| Samagotchi::Speaker.steer?(message) }
                             .partition { |message| PERSON_STEER_SOURCES.include?(message[:source].to_s) }
-      inputs = users.count { |message| Samagotchi::Steer.input?(message) && message[:turn_start] != true }
+      inputs = users.count { |message| Samagotchi::Speaker.input?(message) && message[:turn_start] != true }
       prompts = users.count do |message|
-        Samagotchi::Steer.turn_prompt?(message) && message[:source].to_s != DELEGATE_REPORT
+        Samagotchi::Speaker.turn_prompt?(message) && message[:source].to_s != DELEGATE_REPORT
       end
       { steers: inputs + steers.size, nudges: others.size, follow_ups: [prompts - 1, 0].max }
     end

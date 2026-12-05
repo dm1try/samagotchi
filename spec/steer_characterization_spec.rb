@@ -120,9 +120,16 @@ RSpec.describe "Steer's message reads (characterization)" do
   STEER_SENDER_AUTHOR = [nil, nil, nil, "p:x", nil, "x"].freeze
   STEER_TURNS_AUTHOR_AT = [nil, nil, "p:p_1", "p:p_1", "p:p_1", "p:p_1", nil, "p:p_1", nil, nil, nil].freeze
 
+  # The golden's names that stay Steer's (the wire); the rest are who wrote
+  # a message, Speaker's since Steer stopped forwarding them.
+  STEER_WIRE = %i[header wire_text opener_header reply_line outside_text?].freeze
+
   SpeakerFixtures::MESSAGES.each do |label, message|
     it "reads #{label} as before" do
-      got = STEER_GOLDEN.fetch(label).keys.to_h { |name| [name, outcome { Samagotchi::Steer.public_send(name, message) }] }
+      got = STEER_GOLDEN.fetch(label).keys.to_h do |name|
+        owner = STEER_WIRE.include?(name) ? Samagotchi::Steer : Samagotchi::Speaker
+        [name, outcome { owner.public_send(name, message) }]
+      end
       expect(got).to eq(STEER_GOLDEN.fetch(label))
     end
   end
@@ -133,16 +140,16 @@ RSpec.describe "Steer's message reads (characterization)" do
 
   it "finds each message's author as before, over one list and over turns" do
     list = SpeakerFixtures::MESSAGES.values
-    expect(list.each_index.map { |index| Samagotchi::Steer.author_at(list, index) }).to eq(STEER_AUTHOR_AT)
+    expect(list.each_index.map { |index| Samagotchi::Speaker.author_at(list, index) }).to eq(STEER_AUTHOR_AT)
     turns = SpeakerFixtures::MESSAGES.values_at(*SpeakerFixtures::TURNS)
-    expect(turns.each_index.map { |index| Samagotchi::Steer.author_at(turns, index) }).to eq(STEER_TURNS_AUTHOR_AT)
+    expect(turns.each_index.map { |index| Samagotchi::Speaker.author_at(turns, index) }).to eq(STEER_TURNS_AUTHOR_AT)
   end
 
   it "reads authors as before" do
     authors = SpeakerFixtures::AUTHORS
-    expect(authors.map { |author| Samagotchi::Steer.participant_author?(author) }).to eq(STEER_PARTICIPANT_AUTHOR)
-    expect(authors.map { |author| Samagotchi::Steer.sender_author(author) }).to eq(STEER_SENDER_AUTHOR)
-    expect(Samagotchi::Steer.author_for("p_1")).to eq("p:p_1")
-    expect(["p:p_1", "x", nil].map { |author| Samagotchi::Steer.participant_id(author) }).to eq(["p_1", "x", ""])
+    expect(authors.map { |author| Samagotchi::Speaker.participant_author?(author) }).to eq(STEER_PARTICIPANT_AUTHOR)
+    expect(authors.map { |author| Samagotchi::Speaker.sender_author(author) }).to eq(STEER_SENDER_AUTHOR)
+    expect(Samagotchi::Speaker.author_for("p_1")).to eq("p:p_1")
+    expect(["p:p_1", "x", nil].map { |author| Samagotchi::Speaker.participant_id(author) }).to eq(["p_1", "x", ""])
   end
 end

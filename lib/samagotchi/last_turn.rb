@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "steer"
+require_relative "speaker"
 
 module Samagotchi
   # How a session's last turn ended (Session#last_turn), saved as
@@ -47,10 +47,10 @@ module Samagotchi
     # @return [Hash{Symbol => Object}]
     def stop_facts = to_h.slice(*self.class::STOP_FACTS).compact
 
-    # The turn's author when a participant's (Steer.sender_author, as
+    # The turn's author when a participant's (Speaker.sender_author, as
     # TurnOrigin#participant_author reads a running turn's), else nil.
     # @return [String, nil]
-    def participant_author = Steer.sender_author(author)
+    def participant_author = Speaker.sender_author(author)
   end
 
   # Why a turn stopped, for a parent agent's wait (ReplyWait::Result takes

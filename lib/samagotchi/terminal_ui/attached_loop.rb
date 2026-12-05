@@ -31,7 +31,7 @@ require_relative "../bridge_client"
 require_relative "../delivery"
 require_relative "../log"
 require_relative "../context_note"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../turn_origin"
 require_relative "../model_profile"
 require_relative "../output_formatter"
@@ -705,14 +705,14 @@ module Samagotchi
       end
 
       def learn_participants(rows)
-        Array(rows).each { |row| @participant_names[Steer.author_for(row[:id])] = row[:name] if row.is_a?(Hash) && row[:id] }
+        Array(rows).each { |row| @participant_names[Speaker.author_for(row[:id])] = row[:name] if row.is_a?(Hash) && row[:id] }
       end
 
       # The prompt line's author keywords for the +author+ of an event, an
       # origin or a queued row ("p:<id>"): their name as the worker named
       # them; {} for the owner's.
       def author_of(author)
-        author = Steer.sender_author(author) or return {}
+        author = Speaker.sender_author(author) or return {}
 
         { author: author, author_name: @participant_names[author] }
       end

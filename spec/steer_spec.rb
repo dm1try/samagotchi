@@ -326,7 +326,7 @@ RSpec.describe Samagotchi::Steer do
   end
 
   it ".recovery? is KernelLoop's mid-turn line: a user line that opens no turn" do
-    line = { role: "user", kind: Samagotchi::Steer::RECOVERY_KIND, content: "Continue the previous assistant message" }
+    line = { role: "user", kind: Samagotchi::Speaker::RECOVERY_KIND, content: "Continue the previous assistant message" }
     expect(described_class.recovery?(line)).to be(true)
     expect(described_class.recovery?(line.transform_keys(&:to_s))).to be(true)
     expect(described_class.recovery?({ role: "user", content: "hi" })).to be(false)

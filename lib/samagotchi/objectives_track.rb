@@ -13,7 +13,7 @@ require_relative "message_time"
 require_relative "objectives_record"
 require_relative "owner_prompt"
 require_relative "session"
-require_relative "steer"
+require_relative "speaker"
 require_relative "tools/objectives_tool"
 require_relative "visitor"
 
@@ -130,7 +130,7 @@ module Samagotchi
     # execute that ran ok.
     def worked_without_move?(conversation)
       conversation = Array(conversation)
-      start = conversation.rindex { |entry| Steer.turn_prompt?(entry) } || -1
+      start = conversation.rindex { |entry| Speaker.turn_prompt?(entry) } || -1
       runs = LLMContextStale.paired_runs(conversation).select { |run| run.index > start }
       moved = runs.any? do |run|
         run.call[:name] == Tools::ObjectivesTool::NAME && Tools::ObjectivesTool.recorded?(run.text, Objectives.move_id(run.call))

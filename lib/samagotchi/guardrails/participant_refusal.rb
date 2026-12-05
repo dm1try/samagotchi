@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "../steer"
+require_relative "../speaker"
 
 module Samagotchi
   module Guardrails
@@ -24,7 +24,7 @@ module Samagotchi
 
       # Vote on +verdict+.
       def check(verdict)
-        return verdict unless Steer.participant_author?(@author.call)
+        return verdict unless Speaker.participant_author?(@author.call)
 
         verdict.deny!(REASON, rule: RULE, source: SOURCE, decided_by: "core", advice: ADVICE)
       end

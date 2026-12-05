@@ -38,7 +38,7 @@ module Samagotchi
 
     # Takes SessionInbox.read_note's keys. +turn_start+ / +turn_id+: the
     # note starts a turn chi runs for it (a context wake), as a wake turn's
-    # delegate report does (Steer.turn_prompt?). +header+: the frame's
+    # delegate report does (Speaker.turn_prompt?). +header+: the frame's
     # (HEADERS), not kept as a key: the content carries it. Its wall time
     # (MessageTime::KEY) is +created_at+'s, else now. +objectives+: an
     # objectives note's payload (Objectives::List#to_payload); +peer+: a

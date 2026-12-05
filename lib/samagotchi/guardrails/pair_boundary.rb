@@ -6,7 +6,7 @@ require_relative "shell_paths"
 require_relative "shell_lex"
 require_relative "pair_command"
 require_relative "parent_approvals"
-require_relative "../steer"
+require_relative "../speaker"
 
 module Samagotchi
   module Guardrails
@@ -188,7 +188,7 @@ module Samagotchi
       # @param author [#call] → String, nil: the running turn's author
       #   (the call's TurnContext#author, GuardrailWiring#pair_boundary);
       #   the check is off unless it is a
-      #   participant's (Steer.participant_author?)
+      #   participant's (Speaker.participant_author?)
       # @param denied_dirs [#call] → Array<String>: chi's own dirs
       # @param home [#call] → String, nil
       # @param root [#call] → String, nil: the session's project root (the
@@ -207,7 +207,7 @@ module Samagotchi
 
       # Vote on +verdict+ (its call and targets).
       def check(verdict)
-        return verdict unless Steer.participant_author?(@author.call)
+        return verdict unless Speaker.participant_author?(@author.call)
 
         if (reason = refusal(verdict))
           return verdict.deny!(reason, rule: RULE, source: SOURCE, decided_by: "core", advice: ADVICE)

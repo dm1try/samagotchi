@@ -8,7 +8,7 @@ require_relative "../context_note"
 require_relative "../image_store"
 require_relative "../log"
 require_relative "../output_formatter"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../turn_note"
 require_relative "event_renderer"
 require_relative "formatting"
@@ -113,9 +113,9 @@ module Samagotchi
         Log.session_id = @link.client.session_id
         Log.info(:attached, "joined", session: @link.client.session_id, messages: exchange.size,
                                       notes: messages.count { |m| ContextNote.note?(m) })
-        # The last turn's own prompt (Steer.turn_prompt?, as the page's
+        # The last turn's own prompt (Speaker.turn_prompt?, as the page's
         # turns): not Qwen's recovery line, nor input merged into the turn.
-        last_user = exchange.rindex { |m| Steer.turn_prompt?(m) }
+        last_user = exchange.rindex { |m| Speaker.turn_prompt?(m) }
         from = last_user && messages.index { |m| m.equal?(exchange[last_user]) }
         render_join_notes(messages, from)
         return unless last_user

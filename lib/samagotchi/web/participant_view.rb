@@ -2,7 +2,7 @@
 
 require_relative "../output_formatter"
 require_relative "../model_markup"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../turn_origin"
 require_relative "../turn_anchors"
 require_relative "../redact"
@@ -95,7 +95,7 @@ module Samagotchi
       # A merged input line's saved sources a participant sees: a person's
       # (the owner, chi send, a participant). A delegate's report, a
       # plugin's or an automatic client's input is not.
-      PERSON_SOURCES = ["", "chi_send", Steer::PARTICIPANT_SOURCE].freeze
+      PERSON_SOURCES = ["", "chi_send", Speaker::PARTICIPANT_SOURCE].freeze
 
       # A tool call's status words a row may carry.
       STATUSES = %w[ok error blocked stopped denied].freeze
@@ -144,7 +144,7 @@ module Samagotchi
         return nil unless origin.is_a?(Hash)
 
         author = field(origin, :author)
-        return nil unless viewer.own?(author) && Steer.participant_author?(author)
+        return nil unless viewer.own?(author) && Speaker.participant_author?(author)
 
         out = { "type" => "prompt_restored", **seq(event), "prompt" => field(event, :prompt).to_s }
         images = image_refs(field(event, :images), author, viewer)
@@ -671,7 +671,7 @@ module Samagotchi
       # turn's +mode+ (its participant_mode stamp: review or pair) when
       # it has one.
       def author_fields(author, name, viewer, mode = nil)
-        return {} unless Steer.participant_author?(author)
+        return {} unless Speaker.participant_author?(author)
 
         out = { "author" => author.to_s }
         out["author_name"] = name.to_s if name.is_a?(String) && !name.empty?

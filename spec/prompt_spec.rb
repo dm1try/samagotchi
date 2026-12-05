@@ -12,7 +12,7 @@ RSpec.describe Samagotchi::Prompt do
       messages = [{ role: "user", content: "run" }, { role: "model", content: "<tool_call><function=execute>" }]
       %i[qwen36 gemma4].each do |profile|
         profile = Samagotchi::ModelProfile.public_send(profile)
-        expect(described_class.format([*messages, line.merge(kind: Samagotchi::Steer::RECOVERY_KIND)], profile: profile))
+        expect(described_class.format([*messages, line.merge(kind: Samagotchi::Speaker::RECOVERY_KIND)], profile: profile))
           .to eq(described_class.format([*messages, line], profile: profile))
       end
     end

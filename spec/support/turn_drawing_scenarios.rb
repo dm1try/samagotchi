@@ -163,8 +163,8 @@ module TurnDrawingScenarios
            gen(2), text(2, "Both fine."), done(2), completed(id, 1, 7, "Both fine.")],
           [HEAD, user("check a", id), model("Checking a.", tool_calls: [call("c1", "read", { path: "a" })]),
            response("c1", "t1", "[read]\na"),
-           { role: "user", kind: Samagotchi::Steer::INPUT_KIND, content: "also check b", at: AT, step: 2 },
-           { role: "user", kind: Samagotchi::Steer::INPUT_KIND, source: "delegate_report", content: "[report] child done", at: AT, step: 2 },
+           { role: "user", kind: Samagotchi::Speaker::INPUT_KIND, content: "also check b", at: AT, step: 2 },
+           { role: "user", kind: Samagotchi::Speaker::INPUT_KIND, source: "delegate_report", content: "[report] child done", at: AT, step: 2 },
            model("Both fine.")])
     },
     question: lambda {

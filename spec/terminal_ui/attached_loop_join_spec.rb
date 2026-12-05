@@ -44,7 +44,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop do
 
     it "shows the last turn's own prompt, not Qwen's recovery line, and the input merged into it" do
       feed(snapshot(messages: [{ role: "user", content: "fix it", turn_id: "t1" }, { role: "model", content: "Fixing" },
-                               { role: "user", kind: Samagotchi::Steer::RECOVERY_KIND,
+                               { role: "user", kind: Samagotchi::Speaker::RECOVERY_KIND,
                                  content: "Continue the previous assistant message" },
                                { role: "user", kind: "input", content: "also the docs" },
                                { role: "model", content: "fixed both" }]))

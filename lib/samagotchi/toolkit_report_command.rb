@@ -160,7 +160,7 @@ module Samagotchi
             number += 1
             current = number
             uses[current]
-          elsif Steer.participant_author?(field(message, :author))
+          elsif Speaker.participant_author?(field(message, :author))
             current = nil
           end
         when "model"

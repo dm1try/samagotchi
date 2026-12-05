@@ -18,7 +18,7 @@ require_relative "session_metrics/cost"
 require_relative "session_metrics/usage"
 require_relative "session_metrics/side_totals"
 require_relative "side_usage"
-require_relative "steer"
+require_relative "speaker"
 require_relative "turn_origin"
 
 module Samagotchi
@@ -1345,7 +1345,7 @@ module Samagotchi
     end
 
     def count_author(record)
-      author = Steer.sender_author(record[:author]) or return
+      author = Speaker.sender_author(record[:author]) or return
 
       row = @author_turns[author] || { turns: 0, cost: 0.0 }
       @author_turns[author] = { turns: row[:turns] + 1, cost: row[:cost] + SessionMetrics.record_cost(record) }

@@ -1364,7 +1364,7 @@ RSpec.describe Samagotchi::Web::App do
     it "leaves out KernelLoop's recovery line (a row of its turn, shown live as nothing) and passes an id-less opening's opening_id" do
       messages = [{ role: "user", content: "run", turn_id: "T1" },
                   { role: "assistant", content: "<tool_call>" },
-                  { role: "user", kind: Samagotchi::Steer::RECOVERY_KIND, content: "Continue the previous assistant message" },
+                  { role: "user", kind: Samagotchi::Speaker::RECOVERY_KIND, content: "Continue the previous assistant message" },
                   { role: "assistant", content: "done" },
                   { "role" => "user", "content" => "I chose not to continue", "opening_id" => "o-1" },
                   { role: "user", content: "a merged line", kind: "input", opening_id: "o-2" }]

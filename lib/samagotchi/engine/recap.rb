@@ -109,7 +109,7 @@ module Samagotchi
 
         messages = @session&.messages || []
         covered = state[:covered].to_i
-        turns_since = Array(messages).drop(covered).count { |m| Steer.turn_opening?(m) }
+        turns_since = Array(messages).drop(covered).count { |m| Speaker.turn_opening?(m) }
         { text: state[:text], covered: covered, turns_since: turns_since, opening_id: RecapPlace.opening_id(messages, covered),
           created_at: state[:created_at] }
       end

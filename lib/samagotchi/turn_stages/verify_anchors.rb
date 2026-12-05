@@ -8,7 +8,7 @@ require_relative "../participant_revise"
 require_relative "../redact"
 require_relative "../revise_anchor"
 require_relative "../session"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../verdict"
 require_relative "../verify_anchor"
 
@@ -61,7 +61,7 @@ module Samagotchi
         return if fields.empty?
 
         opening = messages.reverse.find do |message|
-          Steer.turn_prompt?(message) && (message[:turn_id] || message["turn_id"]).to_s == turn.id
+          Speaker.turn_prompt?(message) && (message[:turn_id] || message["turn_id"]).to_s == turn.id
         end
         return unless opening
 
@@ -105,7 +105,7 @@ module Samagotchi
 
         target = turn.revises.turn_id
         author = turn.origin&.author
-        if Steer.participant_author?(author) &&
+        if Speaker.participant_author?(author) &&
            (refused = ParticipantRevise.refusal(messages, turn_id: target, author: author, before: turn.id))
           return reject_revise(turn.revises, refused)
         end
@@ -116,7 +116,7 @@ module Samagotchi
 
           seen << target
           newer = messages.reverse.find do |message|
-            Steer.turn_prompt?(message) && ReviseAnchor.from(message[:revises] || message["revises"])&.turn_id == target
+            Speaker.turn_prompt?(message) && ReviseAnchor.from(message[:revises] || message["revises"])&.turn_id == target
           end
           return ReviseAnchor.new(turn_id: target) unless newer
 

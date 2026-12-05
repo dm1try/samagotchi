@@ -54,7 +54,7 @@ module Samagotchi
       def speaker(message)
         return "Assistant" unless message["role"] == "user"
 
-        Steer.participant_message?(message) ? "Participant" : "User"
+        Speaker.participant_message?(message) ? "Participant" : "User"
       end
 
       # String keys, as TranscriptFilter reads a saved session.

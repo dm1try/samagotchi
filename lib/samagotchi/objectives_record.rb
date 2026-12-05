@@ -6,7 +6,7 @@ require_relative "answer_text"
 require_relative "context_note"
 require_relative "llm_context_stale"
 require_relative "redact"
-require_relative "steer"
+require_relative "speaker"
 
 module Samagotchi
   autoload :Objectives, File.expand_path("objectives", __dir__)
@@ -76,7 +76,7 @@ module Samagotchi
       when "model"
         words = AnswerText.visible(text)
         "#{OWN_WORDS}\n#{cut(words, OUTPUT_CHARS)}" unless words.empty?
-      when "user" then "[#{Steer.participant_message?(entry) ? "participant" : "user"}]\n#{cut(text, OUTPUT_CHARS)}"
+      when "user" then "[#{Speaker.participant_message?(entry) ? "participant" : "user"}]\n#{cut(text, OUTPUT_CHARS)}"
       when "system"
         return nil unless ContextNote.note?(entry) &&
                           Objectives.outside_note?(ContextNote.fetch(entry, :source), ContextNote.fetch(entry, :objectives))

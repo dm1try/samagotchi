@@ -30,7 +30,7 @@ RSpec.describe "a turn's author on the record" do
       session = Samagotchi::Session.load(id, state_dir: state_dir)
 
       expect(session.last_turn.author).to be_nil
-      expect(session.messages.each_index.map { |i| Samagotchi::Steer.author_at(session.messages, i) }.uniq).to eq([nil])
+      expect(session.messages.each_index.map { |i| Samagotchi::Speaker.author_at(session.messages, i) }.uniq).to eq([nil])
       expect(session.toolkit_origin).to eq("chosen")
 
       session.save(state_dir: state_dir)

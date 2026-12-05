@@ -10,7 +10,7 @@ require_relative "session_inbox"
 require_relative "session_metrics"
 require_relative "session_row"
 require_relative "worker_link"
-require_relative "steer"
+require_relative "speaker"
 require_relative "verify_anchor"
 require_relative "verify_fresh_origin"
 
@@ -79,7 +79,7 @@ module Samagotchi
       raise Refused.new(409, "not_unclear", NOT_UNCLEAR) unless field(record, :verdict).to_s == "unclear"
 
       anchor = VerifyAnchor.from(field(record, :anchor)) or raise Refused.new(404, "not_found", NOT_FOUND)
-      author = Steer.sender_author(author)
+      author = Speaker.sender_author(author)
       origin = VerifyFreshOrigin.new(author: author, mode: author && mode.to_s, of: of, anchor: anchor)
       dir = Session.session_dir(parent.id, state_dir: state_dir)
       spawn ||= SessionManager.method(:spawn_session)
@@ -136,7 +136,7 @@ module Samagotchi
     # worker counts live).
     # @return [Float]
     def children_spend(parent_id, author, state_dir: Session.default_state_dir, except: nil)
-      return 0.0 unless Steer.participant_author?(author)
+      return 0.0 unless Speaker.participant_author?(author)
 
       ledger(Session.session_dir(parent_id, state_dir: state_dir)).sum(0.0) do |row|
         next 0.0 unless row[:author] == author && row[:child_id] != except
@@ -150,7 +150,7 @@ module Samagotchi
     # fresh child, the parent's and its other fresh children's.
     # @return [Float]
     def related_spend(session, author, state_dir: Session.default_state_dir)
-      return 0.0 unless Steer.participant_author?(author) && session
+      return 0.0 unless Speaker.participant_author?(author) && session
 
       if session.verify_fresh && session.parent_id
         parent_dir = Session.session_dir(session.parent_id, state_dir: state_dir)
