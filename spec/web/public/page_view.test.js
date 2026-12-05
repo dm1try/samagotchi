@@ -351,6 +351,44 @@ test("a tap on the pressed choice runs nothing", async () => {
   assert.deepEqual(posts(h), []);
 });
 
+// The script no longer has a tapped choice: the lenient run takes the
+// default, and the toast says what ran instead of what was asked.
+test("a tapped choice the script no longer has: the run takes the default and a toast names it", async () => {
+  const wide = { ...PERIOD, choices: [...PERIOD.choices, { value: "90", label: "90 days" }] };
+  const h = harness({ "GET /api/pages/usage": withParams({ params: [wide, GROUP] }),
+                      "POST /api/pages/usage/run": "hold" });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[3].click();
+  assert.deepEqual(posts(h), [["POST /api/pages/usage/run",
+    { method: "POST", body: JSON.stringify({ params: { days: "90", group: "model" } }) }]]);
+  // The answer's script only has 7/14/30: the run took the default (7).
+  h.pending.get("POST /api/pages/usage/run").resolve(withParams());
+  await tick();
+  assert.deepEqual(pressed(h), ["7 days", "Model"]);
+  assert.deepEqual(h.toasts, ["Ran Period: 7 days: 90 days is no longer a choice"]);
+});
+
+test("a tap the run took as asked toasts nothing, and neither does a failed one (its line names the choice)", async () => {
+  const taken = harness({ "GET /api/pages/usage": withParams(),
+                          "POST /api/pages/usage/run": withParams({ params: [{ ...PERIOD, value: "30" }, GROUP] }) });
+  taken.view.open("usage");
+  await tick();
+  choices(taken, 0)[2].click();
+  await tick();
+  assert.deepEqual(taken.toasts, []);
+
+  const failed = harness({ "GET /api/pages/usage": withParams(),
+                           "POST /api/pages/usage/run": withParams({ state: "failed", ran_at: ago(9), blocks: [],
+                             error: { message: "boom", line: 1, at: ago(1) } }) });
+  failed.view.open("usage");
+  await tick();
+  choices(failed, 0)[2].click();
+  await tick();
+  assert.deepEqual(failed.toasts, []);
+  assert.match(failed.text(".pg-failed"), /The script failed at line 1 with Period: 30 days: boom/);
+});
+
 test("Refresh posts the values shown and is not handed the click event", async () => {
   const h = harness({ "GET /api/pages/usage": withParams({ params: [{ ...PERIOD, value: "14" }, GROUP] }),
                       "POST /api/pages/usage/run": withParams() });

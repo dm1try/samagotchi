@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- chi web: a page run whose tapped choice the script no longer has no longer takes the default silently: a toast
+  says what ran instead (`Ran Period: 7 days: 90 days is no longer a choice`).
+
 ## [0.201.0] - 2026-12-05
 
 ### Added

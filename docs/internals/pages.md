@@ -231,7 +231,9 @@ a tap, posted as the body; a page with no params posts exactly `{method: "POST"}
 choice is disabled; the view's `asked` marks the tapped one pending. `asked` is the view's own memory: kept after a
 failed answer (the failure line and Copy the error name the asked choices that differ from the kept result's:
 `failureParts(page, asked)`, `errorCopy(page, stderr, asked)`), cleared by a good answer, a refused run and another
-page; nothing stored, so a reload reads the line as stored. A page reopened while its run goes has `running` from
+page; nothing stored, so a reload reads the line as stored. A good answer whose params differ from what was asked
+(the script no longer has a choice: the lenient run took the default) toasts what ran instead
+(`ranInstead`: "Ran Period: 7 days: 90 days is no longer a choice"; `askedText` finds the differing ones). A page reopened while its run goes has `running` from
 the `runs` map and no `asked`: disabled, no pending mark.
 
 **The list is live, a page isn't.** chi web's session hub stats the scripts folder (`Pages.scripts_dir`) once a tick
