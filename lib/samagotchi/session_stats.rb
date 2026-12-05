@@ -47,9 +47,12 @@ module Samagotchi
     # not a plugin's, never counted as one.
     CHI_OWN_HOOKS = %w[model thinking].freeze
 
-    # A failed turn's kind, from its failure line (summary, else message,
-    # else error class) by the first rule that matches; "none" when it has
-    # no line at all. Only the word is kept, never the line.
+    # A failed turn's kind: by its error_kind (the code SessionMetrics keeps
+    # beside the line, KIND_FAILURES) when that names one kind for sure,
+    # else from its failure line (summary, else message, else error class)
+    # by the first rule that matches (a record from before the code, and
+    # the coarse codes: bad_request, provider, connection, chi_error…);
+    # "none" when it has no line at all. Only the word is kept, never the line.
     FAILURE_KINDS = %w[host_model_not_found host_rejected host_error timeout host_unreachable context_overflow
                        empty_answer other none].freeze
     FAILURE_RULES = [
@@ -61,6 +64,10 @@ module Samagotchi
       ["context_overflow", /context|too long|exceed/i],
       ["empty_answer", /empty/i]
     ].freeze
+    # The error kinds (LLM::ProviderError#kind) that are one FAILURE_KINDS
+    # word whatever the line says.
+    KIND_FAILURES = { "first_token_timeout" => "timeout", "stream_stalled" => "timeout",
+                      "server" => "host_error" }.freeze
 
     # Who stopped a canceled turn: you (the user's Stop or Ctrl-C, a
     # participant's cancel included), a hook, the worker going mid-turn
@@ -304,6 +311,9 @@ module Samagotchi
     # @return [String] a FAILURE_KINDS word
     def failure_kind(failure)
       failure = {} unless failure.is_a?(Hash)
+      by_kind = KIND_FAILURES[failure["error_kind"]]
+      return by_kind if by_kind
+
       line = %w[summary message error_class].map { |key| failure[key] }.find { |v| v.is_a?(String) && !v.strip.empty? }
       return "none" unless line
 

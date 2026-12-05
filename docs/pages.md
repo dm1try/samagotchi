@@ -174,7 +174,8 @@ uses them (the reflect bundle's) settles.
     person: a schedule, a delegate report, a reminder), `model` (for a failed turn, its model ref without the host),
     `cost` (reported plus estimated), `tool_calls`, `tool_errors`, `tool_calls_by_tool`, `tool_errors_by_tool`,
     `failure_kind` (one of `host_model_not_found`, `host_rejected`, `host_error`, `timeout`, `host_unreachable`,
-    `context_overflow`, `empty_answer`, `other`, `none`; nil unless failed) and `context_used_tokens`.
+    `context_overflow`, `empty_answer`, `other`, `none`; nil unless failed: by the turn's error kind where that names
+    one, else by its failure line) and `context_used_tokens`.
   - **The window.** Turns count by when they started; tool records, approvals and notices by their turn; your lines
     and steers by their own time; a question with no turn id by when it was asked. Anything with neither is left out.
   - **No text.** Counts, ids, times, model names, the project's name and path, and the names the Hashes are keyed by
