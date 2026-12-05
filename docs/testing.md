@@ -2,6 +2,7 @@
 
 ```sh
 bundle exec parallel_rspec -n 8 spec lib/samagotchi/bundles/*/spec   # Ruby specs, both roots, in parallel
+script/spec-map record [-n N]     # the same full suite, recording the spec map (below: When the full suite runs)
 bundle exec rspec spec lib/samagotchi/bundles/*/spec                 # the same, plain
 bundle exec rake bundles:specs    # the shipped bundles' own specs, on the bundle test kit alone
 npm test                          # web frontend specs, including the new-module exports ratchet
@@ -510,16 +511,74 @@ well formed (unique ids, known keys and labels, a rule that exists in its set).
 ## While you work: affected specs
 
 ```sh
-script/affected-specs                 # the specs for this branch's change, best first, at most 16
-script/affected-specs --run           # runs them; with no Ruby picks it says so and runs nothing
-script/affected-specs --why           # with the reason for each pick; --all: no cap; --run: runs them
+script/affected-specs                 # the specs for this branch's change, best first
+script/affected-specs --run           # runs them: the required run, while working and before committing
+script/affected-specs --why           # with the reason for each pick; --all: no cap; --cap N: at most N name picks
 script/affected-specs A..B            # another range (A...B: from their merge-base); a single REV: vs the working tree
+script/affected-specs --audit FILE    # the failing spec files FILE names: picked, beyond the cap, or missed
+script/spec-map show SPEC             # what a spec file executes, by the spec map
+script/spec-map show FILE#name        # which spec files execute a method (to read a miss)
 ```
 
-A builder runs these while working, not the full suite: the specs the change touched, the specs named after the
+`script/affected-specs` answers from two sources. The **spec map** (`tmp/spec_map.json` in the main checkout, one per
+clone, read by every worktree, never committed) is what the last `script/spec-map record` saw: which lib, bin and
+script methods each spec file ran, in the rspec runner and in every Ruby process it started (a recorder that
+`record` puts in `RUBYOPT`). The **name matches** are the specs named after the changed files and the rules below.
+
+With a map, each changed Ruby code file outside the bundles gets a verdict. Both sides of the change are judged: the
+base's changed lines against the base's source, the new lines against the new source. A code line is one Prism's
+lexer has a token on, comments and line ends aside, so every line of a heredoc is code.
+- **answered**: every changed code line is inside a method the map knows. The picks are the spec files that ran
+  those methods (`executes Schedules#late? (lib/samagotchi/schedules.rb)`); a deleted method is answered by its old
+  name.
+- **whole file**: a changed code line outside every method, a method the map lacks (a new one, the target side of a
+  move), a method that ran while the spec files loaded, a deleted file. The picks are the spec files that ran any
+  method of the file.
+- **nothing**: only comments and blank lines changed. **unknown**: the map has no method of the file (a new file,
+  constants only, a script that is not Ruby).
+
+The map's **floor** is the methods at least 98% of the spec files run (spec_helper's hooks: `Log.reset!`,
+`Paths.state_home`…). They say nothing about who depends on them: a whole file leaves them out of its callers, and a
+changed floor method picks none (`--why` says so; the full run covers it).
+
+The list: the changed specs, the specs that execute the change (those named after a changed file first, then the
+cheapest recorded first), the picks of the rules marked `always` (the class-cycle ratchet and the cheap specs that
+read every lib file as text), then the name matches as without a map, the first `--cap` (16) of them. Only the name
+matches are capped. One summary line on stderr says what the answer rests on; paste it into your report:
+
+```
+affected-specs: map 938e60df3 (2026-12-05, 12 behind this base): 3 files answered, 1 whole file
+(lib/samagotchi/config.rb: code outside a method changed), 0 unknown; 31 spec files execute the change, 9 more by
+name; about 40 s recorded
+```
+
+It says how far the map's commit is from the code (`behind`, `ahead`, or `at a commit this clone lacks`), a map
+recorded red or on a dirty tree, a changed method whose executing specs differed between two recordings of one
+commit (`volatile`: its users can be missed, the full run is the check), and picks above half of the suite's
+recorded time. Without a map the output is the name matches alone; `--why` and `--run` add `no spec map
+(script/spec-map record makes one): name matches only`. `--map FILE` reads another map, `--no-map` none (a spec that
+runs the script passes one of them). `--run` runs the list with `bundle exec rspec`, or above 15 recorded seconds
+with `bundle exec parallel_rspec -n 4` (`--jobs N`) and `--format progress`, which leaves
+`tmp/parallel_runtime_rspec.log` and `tmp/parallel_failures.log` as the last full run left them.
+
+What the map cannot see (the name matches and the rules stand beside it for these):
+- **Bundle plugin code**: `Plugin::Loader` module_evals a bundle's files, and Coverage tracks required and loaded
+  files only. A change in a bundle picks by the bundle tier.
+- **A child started without `RUBYOPT`** (or with `unsetenv_others`) does not record: `scaffold_spec.rb` (`chi bundle
+  new/check/test`), `spec/support/lock_holder.rb`, `shipped_history_spec.rb`, `note_command_spec.rb`,
+  `send_command_spec.rb`, `affected_specs/cli_spec.rb`. Their rows miss what the child ran.
+- **One recording is one run order**: a method reached through a per-process cache is credited to the spec file that
+  fills it first. `volatile` names the methods where two recordings of one commit differed.
+- **Methods only**: a file's top-level code and constants are invisible. A change outside a method gets the whole
+  file, which names the specs that called a method of it: all of a widely run file's callers (`session.rb`), few for
+  a file that is mostly top level (`bin/chi`) or constants. A spec that reads a file as text has no row for it (the
+  `always` rules).
+
+The name matches: the specs the change touched, the specs named after the
 files it changed (`lib/samagotchi/foo/bar.rb` → `spec/foo/bar_spec.rb`, `bar_*_spec.rb`…;
 `lib/samagotchi/foo/bar/baz.rb` → `spec/foo/bar_baz_spec.rb`), the specs that read
-docs or source as text (its `RULES`: add one when a full run catches what the names missed) and the golden of a changed
+docs or source as text (its `RULES`: add one when a full run catches what the names and the map missed; `always: true` keeps a cheap
+one's picks past the cap) and the golden of a changed
 file's layer (any `foo/*.rb` → `spec/foo_golden_spec.rb` when there is one; `turn_flow.rb` and `turn_note.rb`, whose
 words the attached TUI prints, pick its `event_renderer` and `attached_loop` specs by a rule; `memory_bundle/*.rb`,
 `bundle_command.rb`, `memory_paths.rb`, `model_overlay.rb` and the corpus's fixtures pick the bundle-state corpus). Changes to `tool_declarations.rb` and `system_prompt.rb` also pick the
@@ -542,9 +601,24 @@ changed spec adds (`git diff -U0` against the base; an untracked spec, all its l
 sub-second `be < 0.x` bound ([Waiting and time](#waiting-and-time), rules 3 and 5). Nothing printed means nothing
 matched.
 
-It finds a change's own specs, not the regressions it causes elsewhere. So before committing, run the full suite
-(`bundle exec parallel_rspec -n 8 spec lib/samagotchi/bundles/*/spec`), unless your task says the coordinator runs it; the coordinator runs it at merge
-either way.
+## When the full suite runs
+
+`script/spec-map record [-n N]` is the full suite (`spec` and the bundles' own specs, through `bundle exec
+parallel_rspec`) that also writes the map; on the Studio it takes as long as a plain run. A red run still writes the
+map, stamped with its failures; an interrupted run, or one that lost a runner, writes nothing. A second recording of
+the same commit, both clean and green, fills `volatile`. Builders run `script/affected-specs --run`; the full run is
+the coordinator's call:
+- an ff merge of a branch whose `--run` was green on that tree: nothing more;
+- after a rebase onto a moved main, or several merges: `script/affected-specs OLD_MAIN..HEAD --run` on the result
+  (the specs that execute either side's changes);
+- a map far behind, a summary dominated by whole files of hub classes, a volatile method, a change everything
+  depends on (`Gemfile`, `Gemfile.lock`, the gemspec, `spec/spec_helper.rb`, `.rspec`, `.rspec_parallel`: a hint
+  says so), a release: `script/spec-map record`;
+- a failure a full run or CI finds that the picks missed: `script/affected-specs RANGE --audit
+  tmp/parallel_failures.log` (or a pasted CI log), then the fix by kind: a text reader gets a rule, a recorder gap a
+  recorder fix, a stale map a recording.
+
+CI on main is the last border; it never records.
 
 ## Worktrees
 
