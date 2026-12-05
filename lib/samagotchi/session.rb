@@ -22,6 +22,7 @@ require_relative "working_set_pin"
 require_relative "session_review"
 require_relative "session_field"
 require_relative "session_messages"
+require_relative "session_messages/save_shape"
 require_relative "session_paths"
 require_relative "version"
 
@@ -514,6 +515,8 @@ module Samagotchi
       # .load(messages: false): #messages is not the conversation, so #save
       # refuses (it would write [] over it).
       @messages_left_out = false
+      # The save-shape counter (#save; .load hands it the file's messages).
+      @save_shape = SessionMessages::SaveShape.new
     end
 
     # Whether a chi newer than this one saved the loaded file: its
@@ -664,8 +667,9 @@ module Samagotchi
       path = session_path(session_id, state_dir: state_dir)
       raise NotFound, session_id unless File.exist?(path)
 
-      session = from_h(JSON.parse(File.read(path)), messages: messages)
-      session.messages_left_out! unless messages
+      data = JSON.parse(File.read(path))
+      session = from_h(data, messages: messages)
+      messages ? session.messages_read!(SessionMessages.of_file(data, path: path)) : session.messages_left_out!
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: state_dir)
@@ -831,6 +835,10 @@ module Samagotchi
     # Read without its messages (.load(messages: false)): #save refuses.
     def messages_left_out! = (@messages_left_out = true)
 
+    # The messages its file held when .load read it (string keys, as
+    # parsed): what the first save's save-shape record compares with.
+    def messages_read!(raw) = (@save_shape = SessionMessages::SaveShape.new(read: raw))
+
     # Persist the session atomically. Updates +updated_at+ in place.
     #
     # One save at a time per Session: a worker saves its session from the
@@ -869,8 +877,11 @@ module Samagotchi
           return self
         end
 
-        AtomicFile.write(path, JSON.pretty_generate(to_h) + "\n")
+        file = to_h
+        shape = @save_shape.measure(file[SessionMessages::KEY])
+        AtomicFile.write(path, JSON.pretty_generate(file) + "\n")
         @persisted = true
+        @save_shape.saved(shape, sid: @id)
       end
       self
     end
