@@ -2,6 +2,8 @@
 
 require "fileutils"
 require "time"
+require_relative "history_part"
+require_relative "marks_part"
 
 module Samagotchi
   class Schedules
@@ -11,6 +13,14 @@ module Samagotchi
     # #skipped / #failed, whatever ran them (a cron tick, a run-now, chi
     # web's own tick); claimed by SessionHub#publish_disabled.
     module NoticesPart
+      # The newest outcome row of +entry+ is a failure HistoryPart::CONFIG_FAILURES names
+      # (ScheduleDisplay.off_reason: an entry it turned off is off for its
+      # failures, whatever the count).
+      def self.config_failed?(entry)
+        row = HistoryPart.rows(entry.history).reverse.find { |run| MarksPart::OUTCOME_STATUSES.include?(run[:status]) }
+        row && row[:status] == "failed" && HistoryPart::CONFIG_FAILURES.include?(row[:code]) ? true : false
+      end
+
       # The disabled notices whatever ticker set them (#skipped / #failed: a
       # cron `chi schedule tick`, a `run-now`, chi web's own tick), each cleared
       # here and returned once, for chi web's hub to push (SessionHub
@@ -64,6 +74,20 @@ module Samagotchi
 
       private
 
+      # A failed firing's words when its turn failed for its configuration
+      # (HistoryPart::CONFIG_FAILURES): which host, which model, and the fix; nil for any
+      # other outcome (TurnOutcome#detail's words then).
+      def config_failure_words(result, session)
+        host = result.turn&.error_host.to_s
+        host = "its host" if host.empty?
+        case result.code
+        when "model_not_served"
+          "host #{host} doesn't serve #{session.model_name}: /model #{host}:served or edit the session's model"
+        when "auth"
+          "host #{host} refused the key for #{session.model_name}: fix the key, then enable"
+        end
+      end
+
       # The skips and failures that turned off a recurring entry that was on when
       # the pass began (+before+), as the file has it now: one diff covers every
       # path that records one. A `date` one-off is spent, not disabled; an entry
@@ -93,20 +117,23 @@ module Samagotchi
       # at its budget. A `date` one-off is spent, not disabled; an entry off
       # within budget is an owner's disable. #skipped / #failed set the
       # disabled notice on it, #mark_disabled the CLI's `(disabled)`.
-      def budget_turned_off?(before, after, status)
+      # A failure HistoryPart::CONFIG_FAILURES names (+code+: the failure's; by default
+      # +after+'s newest row's, #mark_disabled reading it back) turns it off
+      # whatever the count.
+      def budget_turned_off?(before, after, status, code = HistoryPart.rows(after.history).last&.dig(:code))
         return false unless before.enabled && before.recurrence[:kind] != "date" && !after.enabled
 
         case status
         when "skipped" then after.skips >= after.max_skips
-        when "failed" then after.failures >= after.max_failures
+        when "failed" then after.failures >= after.max_failures || HistoryPart::CONFIG_FAILURES.include?(code)
         else false
         end
       end
 
       # The notice a chi web pushes for a budget turn-off (#claim_disabled_notices),
       # when this +status+ call turned +before+ off; +after+ unchanged otherwise.
-      def with_disabled_notice(before, after, status, reason, now)
-        return after unless budget_turned_off?(before, after, status)
+      def with_disabled_notice(before, after, status, reason, now, code = nil)
+        return after unless budget_turned_off?(before, after, status, code)
 
         count = status == "skipped" ? after.skips : after.failures
         after.with(disabled_notice: { kind: status, count: count, reason: reason, at: now.utc.iso8601 })

@@ -42,8 +42,21 @@ end
 
 def plural(count, word) = "#{count} #{word}#{"s" unless count == 1}"
 
-# A failure that turned it off before its budget ran out: a one-off's.
+# A failure that turned it off before its budget ran out: a one-off's, or
+# one no retry fixes (#needs_fix?).
 def failed_once?(schedule) = schedule.failures < schedule.max_failures
+
+# The codes of a failed run no retry fixes (chi's Schedules::HistoryPart::CONFIG_FAILURES):
+# the host refused the key, or doesn't serve the session's model. chi turns
+# the schedule off at its first such failure; the run's words say the fix.
+NEEDS_FIX = %w[auth model_not_served].freeze
+
+# Its newest outcome is a failure NEEDS_FIX names (an older chi's runs have
+# no code: never).
+def needs_fix?(schedule)
+  run = schedule.history.reverse.find { |row| %w[fired skipped failed missed].include?(row.status) }
+  run&.status == "failed" && run.respond_to?(:code) && NEEDS_FIX.include?(run.code)
+end
 
 # The State column: on, firing, or off with why (off_reason).
 def state_words(schedule)
@@ -51,7 +64,11 @@ def state_words(schedule)
   when nil then schedule.state
   when "owner" then "off: you"
   when "skips" then "off: #{plural(schedule.skips, "skip")}"
-  when "failures" then failed_once?(schedule) ? "off: failed" : "off: #{plural(schedule.failures, "failure")}"
+  when "failures"
+    if needs_fix?(schedule) then "off: needs a fix"
+    elsif failed_once?(schedule) then "off: failed"
+    else "off: #{plural(schedule.failures, "failure")}"
+    end
   when "done" then "done"
   when "missed" then "missed"
   else "off"
@@ -63,7 +80,11 @@ def why_off(schedule)
   case schedule.off_reason
   when "owner" then "turned off by you"
   when "skips" then "skipped #{plural(schedule.skips, "time")} (#{schedule.skip_window})"
-  when "failures" then failed_once?(schedule) ? "one-off, failed" : "failed #{plural(schedule.failures, "time")}"
+  when "failures"
+    if needs_fix?(schedule) then "failed, and no retry fixes it"
+    elsif failed_once?(schedule) then "one-off, failed"
+    else "failed #{plural(schedule.failures, "time")}"
+    end
   when "done" then "one-off, done"
   when "missed" then "one-off, missed"
   else "off"

@@ -21,6 +21,14 @@ and commands may change between minor versions. How releases are made:
   or leave a removed GitHub source's clone on disk.
 - knowledge: a deleted session's text leaves the index at the next search or `knowledge_add` of its catalog, not only at
   a search that selects the sessions source.
+- chi web: the line under the session bar names a schedule a stopped session holds in two cases it missed: while a
+  one-turn run (`chi -p X --non-interactive`) holds the stopped session, and when you stop a session while a
+  schedule's firing on it is in flight (the Stop sheet named that schedule, the bar didn't).
+- A schedule whose turn fails because the host doesn't serve the session's model, or refused the key, turns itself off
+  at that first failure (it used to try 3 times) and says how to fix it: `host main doesn't serve main:m: /model
+  main:served or edit the session's model`, in the phone notification, `chi schedule show` and the Schedules page
+  ("off: needs a fix"). A flaky failure (a connection, a server error, a timeout) still gets 3 tries. Update the
+  schedules bundle with `chi update` (0.1.2) for its new line.
 
 ## [0.201.0] - 2026-12-05
 

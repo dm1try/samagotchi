@@ -19,11 +19,14 @@ module Samagotchi
   # ack's, an input file's), so a wait for a queued message (`chi send
   # --queue --wait`, ReplyWait's turn:) tells its own turn's end from
   # another's. author: who wrote the turn when it wasn't the owner ("p:<id>",
-  # a participant; origin stays the category), nil for the owner. A field
-  # may be nil (unset; left out of the file).
+  # a participant; origin stays the category), nil for the owner.
+  # error_reason / error_host: a failed turn's finer code beside its
+  # error_kind (model_not_served) and the host that failed it
+  # (TurnEndings#failure_facts). A field may be nil (unset; left out of the
+  # file; an older chi drops the newer ones).
   LastTurn = Data.define(:outcome, :ended_at, :seconds, :origin, :exhausted, :limit,
                          :error_kind, :retryable, :kept_steps, :cancel_reason, :stopped_by, :enqueued_id,
-                         :author) do
+                         :author, :error_reason, :error_host) do
     def initialize(**fields)
       super(**members.to_h { |m| [m, nil] }, **fields)
     end

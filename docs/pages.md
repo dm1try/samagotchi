@@ -130,7 +130,8 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
   of its prompt in quotes), `title`, `mode`, `prompt`, `recurrence_words`, `next_due`, `last_fired`, `last_result`,
   `enabled`, `state` (`on`, `firing` or `off`), `off_reason` (`owner`, `skips`, `failures`, `done`, `missed` or
   `off`; nil unless off), `skips`, `max_skips`, `failures`, `max_failures`, `skip_window`, `anchor`, `head`,
-  `created_at`, `history`: its runs, oldest first, each with `at`, `status`, `detail` and `session_id`, and
+  `created_at`, `history`: its runs, oldest first, each with `at`, `status`, `detail`, `session_id` and `code` (the
+  reason as a code, nil where none is known: classify by it, never by `detail`'s words), and
   `condition`: its `--if CMD` as `{"cmd", "by", "set_at"}`, nil for none ([Conditions](scheduling.md#conditions---if)).
   Times are ISO 8601 UTC strings, nil when there is none.
   - `runtime.schedules.rows`: every schedule as a table row (all but `history`): `ui.table runtime.schedules.rows,

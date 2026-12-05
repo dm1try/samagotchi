@@ -60,6 +60,27 @@ RSpec.describe "The schedules bundle's page", :bundle do
                                       "run `chi schedule tick` from cron.")
   end
 
+  # A failure no retry fixes (the host doesn't serve the session's model)
+  # turns a recurring schedule off at once: the line says so, with the fix
+  # its run's words give; a run with no code (an older chi's) reads as before.
+  it "says a schedule a configuration failure turned off needs a fix, with the run's words" do
+    fix = "host main doesn't serve main:m: /model main:served or edit the session's model"
+    entry = { "id" => "c0ffee00", "title" => "Nightly", "anchor" => "11111111-aaaa-4aaa-8aaa-000000000001", "mode" => "same",
+              "prompt" => "Reflect", "recurrence" => { "kind" => "every", "interval" => "1d" }, "next_due" => "2026-11-26T09:00:00Z",
+              "last_result" => fix, "failures" => 1, "max_failures" => 3, "enabled" => false,
+              "history" => [{ "at" => "2026-11-25T09:00:00Z", "status" => "failed", "detail" => "disabled: #{fix}",
+                              "session_id" => "11111111-aaaa-4aaa-8aaa-000000000001", "code" => "model_not_served" }] }
+    schedules_file(JSON.generate("version" => 1, "updated_at" => "2026-11-25T11:00:00Z", "last_tick_at" => nil, "schedules" => [entry]))
+
+    result, blocks = run_page
+
+    expect(result).to be_ok, result.page.error&.message
+    expect(texts(blocks)).to include("Turned off:\n\n- Nightly — failed, and no retry fixes it: #{fix} · " \
+                                     "`chi schedule enable c0ffee00`")
+    table = blocks.find { |block| block["type"] == "table" }
+    expect(table["rows"].first[1]).to eq("off: needs a fix")
+  end
+
   it "says how to make the first one when there are none, with no tick warning" do
     _result, blocks = run_page
     expect(texts(blocks)).to eq(["No schedules yet. Ask chi (\"check the CI every morning at 9\") or run " \

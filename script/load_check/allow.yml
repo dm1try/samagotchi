@@ -48,10 +48,6 @@
   reason: engine.rb requires its parts (Engine::<Concern>Part).
 - rule: 1
   file: lib/samagotchi/schedules/*.rb
-  constant: Samagotchi::Schedules::[A-Z][A-Z_]*
-  reason: schedules.rb requires its parts (Schedules::<Concern>Part, the busy, edit, history, listing, notices and protection parts; recurrence.rb).
-- rule: 1
-  file: lib/samagotchi/schedules/*.rb
   constant: Samagotchi::Schedules::Usage
   reason: schedules.rb defines Usage and requires its parts; a part raises it only from a method.
 - rule: 1

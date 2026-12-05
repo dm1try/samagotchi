@@ -2882,6 +2882,46 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
+  # Build 2: a turn failed for its configuration (the host doesn't serve the
+  # session's model, or refused the key) fails every firing the same way:
+  # the schedule turns off at its first such failure, its words naming the
+  # model, the host and the fix; a flaky failure keeps the budget.
+  it "turns a schedule off at its first model-not-served or auth failure, naming model, host and fix" do
+    { "model_not_served" => { error_kind: "bad_request", error_reason: "model_not_served" },
+      "auth" => { error_kind: "auth" },
+      "server" => { error_kind: "server", retryable: true } }.each do |code, facts|
+      Dir.mktmpdir("schedules-config-#{code}") do |root|
+        dir = File.join(root, "sessions")
+        anchor = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: anchor, prompt: "Check", recurrence: every("1d"), mode: "same", title: "check")
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn)
+          .and_return(Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file, ack: { "enqueued_id" => "t1" }))
+        started_at = Time.iso8601(entry.next_due) + 1
+        expect(schedules.tick(now: started_at).outcomes.first.status).to eq("pending")
+        saved = Samagotchi::Session.load(anchor, state_dir: dir)
+        saved.last_turn = Samagotchi::LastTurn.new(outcome: "failed", ended_at: (started_at + 1).iso8601, enqueued_id: "t1",
+                                                   error_host: "main", **facts)
+        saved.save(state_dir: dir)
+
+        resolved = schedules.tick(now: started_at + 2).outcomes.first
+        stored = schedules.lookup(entry.id)
+        row = stored.history.last
+
+        expect([resolved.status, resolved.code, row[:code], stored.failures]).to eq(["failed", code, code, 1]), code
+        if code == "server"
+          expect([stored.enabled, resolved.disabled, stored.disabled_notice, resolved.detail]).to eq([true, false, nil, "turn failed: server"])
+          next
+        end
+
+        fix = code == "auth" ? "host main refused the key for main:m: fix the key, then enable" : "host main doesn't serve main:m: /model main:served or edit the session's model"
+        expect([stored.enabled, resolved.disabled, resolved.detail, row[:detail]]).to eq([false, true, fix, "disabled: #{fix}"]), code
+        expect(stored.disabled_notice).to include(kind: "failed", count: 1, reason: fix)
+        expect(Samagotchi::ScheduleDisplay.off_reason(stored)).to eq("failures")
+      end
+    end
+  end
+
   it "does not re-enable or replay a date schedule when its accepted turn fails" do
     Dir.mktmpdir("schedules-pending-date-failure") do |root|
       dir = File.join(root, "sessions")

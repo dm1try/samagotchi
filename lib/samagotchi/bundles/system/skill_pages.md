@@ -88,7 +88,7 @@ and use the value inside `page`. The page shows the choices as buttons and a tap
   names the sessions dir. `json` is loaded; `require` anything else.
 - Schedules: `runtime.schedules` in the script reads them in chi itself (no command): each has `id`, `name`,
   `state` (on, firing, off), `off_reason`, `next_due`, `last_fired`, `last_result`, `skips`, `failures` and
-  `history` (runs: `at`, `status`, `detail`, `session_id`), the keys of `chi schedule list --all --format json`;
+  `history` (runs: `at`, `status`, `detail`, `session_id`, `code`), the keys of `chi schedule list --all --format json`;
   `ui.table runtime.schedules.rows, columns: …` takes them as rows, and `.warning` says when nothing ticks.
   For a ready page: `chi bundle install schedules`. To make it your own, copy its script (`chi page list
   --format json` names it as `script`) to `<the pages folder>/schedules.rb` and change that.

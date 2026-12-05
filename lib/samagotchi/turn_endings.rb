@@ -15,6 +15,9 @@ module Samagotchi
   class TurnEndings
     # A failed turn's error_kind when chi itself failed (FailureLine).
     CHI_ERROR = FailureLine::CHI_ERROR
+    # A failed turn's error_reason when its host doesn't serve the model
+    # asked for (LLM::BadRequest#model_not_served?).
+    MODEL_NOT_SERVED = :model_not_served
 
     def self.chi_error?(error) = FailureLine.chi_error?(error)
 
@@ -42,6 +45,17 @@ module Samagotchi
         { cancel_reason: event[:cancellation_reason]&.to_s, stopped_by: event[:cancelled_by]&.to_s }
       else {}
       end
+    end
+
+    # What else a failed turn's LastTurn keeps (not a stop fact: no parent's
+    # wait reads them): the provider error's finer code (error_reason, e.g.
+    # model_not_served) and its host (error_host), for a schedule's firing
+    # (Schedules: a configuration failure stops it at once, naming both).
+    # Only what is known.
+    def failure_facts(event)
+      return {} unless event&.dig(:type) == :turn_failed
+
+      { error_reason: event[:error_reason]&.to_s, error_host: event[:host]&.to_s }.compact
     end
 
     # What the session keeps of a turn that ended normally (nil: nothing to
@@ -122,6 +136,9 @@ module Samagotchi
       # A provider error says what kind it is, for one line per kind in the UIs.
       if error.is_a?(LLM::ProviderError)
         failed.merge!(error_kind: error.kind, retryable: error.retryable?, host: error.host, summary: failure_summary(error))
+        # The host doesn't serve the model asked for: a code beside the kind
+        # (bad_request covers more), so a schedule stops at once (Schedules::HistoryPart::CONFIG_FAILURES).
+        failed[:error_reason] = MODEL_NOT_SERVED if error.is_a?(LLM::BadRequest) && error.model_not_served?
       elsif self.class.chi_error?(error)
         failed.merge!(error_kind: CHI_ERROR, summary: self.class.failure_line(error))
       end

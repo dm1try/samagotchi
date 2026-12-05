@@ -818,7 +818,7 @@ module Samagotchi
 
       if result.turn
         return Outcome.new(id: entry.id, title: entry.title, status: result.completed? ? "fired" : "failed",
-                           detail: result.detail, entry: entry)
+                           detail: config_failure_words(result, session) || result.detail, entry: entry, code: result.code)
       end
 
       return Outcome.new(id: entry.id, title: entry.title, status: "failed", detail: "no outcome", entry: entry) if
@@ -879,7 +879,7 @@ module Samagotchi
                              last_result: outcome.detail, failures: 0, skips: 0)
         with_history(settled, "fired", outcome.detail, at: now, session_id: entry.pending_session_id)
       else
-        updated = failed(entry, outcome.detail, now: now).with(due_was: nil)
+        updated = failed(entry, outcome.detail, now: now, code: outcome.code).with(due_was: nil)
         entry.recurrence[:kind] == "date" ? updated.with(enabled: false) : updated
       end
     end

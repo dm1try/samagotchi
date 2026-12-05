@@ -299,7 +299,15 @@ An accepted delivery is **pending**, not fired: `schedules.json` records its
 session and turn id, and the next tick follows that turn's own outcome, even if a
 later turn has replaced `last_turn`. A completed turn is a success; a failed or
 canceled turn counts toward `max_failures`, with its reason in `chi schedule list`
-and `show`. A question does not time out with the 40-second firing step: the turn
+and `show`. A turn that failed for its configuration turns a recurring schedule off at
+its first failure, since every firing would fail the same way: the host doesn't serve
+the session's model (`LastTurn#error_reason` `model_not_served`: a pinned model the host
+no longer has) or refused the key (`error_kind` `auth`; `Schedules::HistoryPart::CONFIG_FAILURES`, the
+history row's `code`). Its reason names the host, the model and the fix (`host main
+doesn't serve main:m: /model main:served or edit the session's model`), in the phone
+notification, `chi schedule show` and the Schedules page ("off: needs a fix"); fix it,
+then `chi schedule enable`. A flaky failure (a connection, a 5xx, a timeout) keeps the
+`max_failures` budget. A question does not time out with the 40-second firing step: the turn
 stays pending until its hard limit, derived from the schedule interval (at least
 10 minutes and at most 6 hours). If no outcome is known by then, it counts as a
 failure with reason `no outcome`. Failed, canceled and expired turns are not

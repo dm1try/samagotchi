@@ -24,6 +24,13 @@ module Samagotchi
       # or a turn's reason can be long): with the row's other fields (~120
       # bytes) an entry's history stays under about 20 × 320 bytes, 6.4 KB.
       DETAIL_MAX = 200
+      # The failed turns' codes (TurnOutcome#code) that no retry fixes: the
+      # host refused the key, or doesn't serve the session's model. Such a
+      # failure turns a schedule off at once (#failed,
+      # NoticesPart#budget_turned_off?), its words naming the model, the host
+      # and the fix (NoticesPart#config_failure_words); a flaky one
+      # (connection, a 5xx, a timeout) keeps the max_failures budget.
+      CONFIG_FAILURES = %w[auth model_not_served].freeze
 
       # The rows as JSON hands them back (string keys) or as written (symbol
       # keys): symbol keys, non-rows dropped.
@@ -49,10 +56,11 @@ module Samagotchi
         recorded(entry, updated, "skipped", reason, now, code: code)
       end
 
-      # +code+: the failure's reason as a code (Outcome#code), kept on its row.
+      # +code+: the failure's reason as a code (Outcome#code), kept on its
+      # row; one of CONFIG_FAILURES turns a recurring entry off at once.
       def failed(entry, reason, now: @clock.call, code: nil)
         failures = entry.failures + 1
-        within_budget = failures < entry.max_failures
+        within_budget = failures < entry.max_failures && !CONFIG_FAILURES.include?(code.to_s)
         updated = entry.with(failures: failures, firing_since: nil, firing_token: nil, pending_session_id: nil,
                              pending_turn_id: nil, last_result: reason,
                              enabled: within_budget && (entry.enabled || entry.recurrence[:kind] == "date"))
@@ -63,8 +71,8 @@ module Samagotchi
       # disabled notice when this call turned the entry off by its budget.
       # Its session: the pending firing's, else the head.
       def recorded(before, after, status, reason, now, code: nil)
-        off = budget_turned_off?(before, after, status)
-        noticed = with_disabled_notice(before, after, status, reason, now)
+        off = budget_turned_off?(before, after, status, code&.to_s)
+        noticed = with_disabled_notice(before, after, status, reason, now, code&.to_s)
         with_history(noticed, status, off ? "disabled: #{reason}" : reason, at: now,
                                                                             session_id: before.pending_session_id || before.head,
                                                                             code: code)

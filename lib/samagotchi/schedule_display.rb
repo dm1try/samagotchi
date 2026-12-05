@@ -63,8 +63,9 @@ module Samagotchi
     # Why an off schedule is off, nil when it isn't (state on or firing):
     #   "owner"     turned off by `chi schedule disable` (its last result)
     #   "skips"     its skip budget ran out (max_skips)
-    #   "failures"  its failure budget ran out (max_failures), or a one-off
-    #               whose firing failed
+    #   "failures"  its failure budget ran out (max_failures), a failure
+    #               no retry fixes turned it off (Schedules::HistoryPart::CONFIG_FAILURES),
+    #               or a one-off whose firing failed
     #   "done"      a one-off that fired
     #   "missed"    a one-off whose moment passed unseen
     #   "off"       none of these (an older file's spent one-off)
@@ -75,7 +76,7 @@ module Samagotchi
       return nil unless state(entry) == "off"
       return "owner" if entry.last_result == "disabled"
       return "skips" if entry.skips >= entry.max_skips
-      return "failures" if entry.failures >= entry.max_failures
+      return "failures" if entry.failures >= entry.max_failures || Schedules::NoticesPart.config_failed?(entry)
       return "off" unless entry.recurrence[:kind] == "date"
 
       case entry.history.reverse.find { |row| OUTCOMES.include?(row[:status]) }&.dig(:status)

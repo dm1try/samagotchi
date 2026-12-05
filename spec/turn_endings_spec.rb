@@ -43,5 +43,22 @@ RSpec.describe Samagotchi::TurnEndings do
                          duration_ms: 500)
       expect(endings.stop_facts(chi)).to eq(error_kind: "chi_error", retryable: nil, kept_steps: nil)
     end
+
+    # A code beside bad_request (which covers context overflows too): a
+    # schedule stops at once on it (Schedules::CONFIG_FAILURES).
+    it "gives a model the host doesn't serve its own code, and keeps it and the host for last_turn" do
+      error = Samagotchi::LLM::BadRequest.new("main: HTTP 404: model x not found", host: "main", status: 404, model_not_served: true)
+      event = endings.failed_event(error, 0.5)
+      overflow = endings.failed_event(Samagotchi::LLM::BadRequest.new("too long", host: "main", status: 400, context_overflow: true), 0.5)
+
+      expect(event).to include(error_kind: :bad_request, error_reason: :model_not_served, host: "main")
+      expect(overflow).not_to have_key(:error_reason)
+      expect(endings.failure_facts(event)).to eq(error_reason: "model_not_served", error_host: "main")
+      expect(endings.failure_facts(overflow)).to eq(error_host: "main")
+      expect(endings.failure_facts(endings.failed_event(IOError.new("disk"), 0.1))).to eq({})
+      expect(endings.failure_facts({ type: :turn_canceled })).to eq({})
+      expect(Samagotchi::LastTurn.new(outcome: "failed", **endings.failure_facts(event)).to_file)
+        .to eq("outcome" => "failed", "error_reason" => "model_not_served", "error_host" => "main")
+    end
   end
 end
