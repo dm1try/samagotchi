@@ -133,6 +133,19 @@ RSpec.describe Samagotchi::SessionProtection do
           .to eq("this session is the target of an enabled schedule; cancel it with chi schedule cancel #{on_link.id}")
       end
 
+      it "keeps a link's hold apart from a chain's: a link between head and target is held only as the chain" do
+        middle = saved_session(continues: head.id)
+        edit_file { |list| list.first["head"] = middle.id }
+        File.write(Samagotchi::Session.session_file(target.id, state_dir: sessions_dir),
+                   JSON.generate(JSON.parse(File.read(Samagotchi::Session.session_file(target.id, state_dir: sessions_dir)))
+                                     .merge("continues" => middle.id)))
+        between = head
+
+        expect(described_class.holds([between.id], state_dir: sessions_dir)).to eq({})
+        expect(described_class.hold(between.id, state_dir: sessions_dir)).to be_nil
+        expect(described_class.chain_hold(between.id, state_dir: sessions_dir)).to have_attributes(reason: :chain_scheduled)
+      end
+
       it "lists no session for a batch of anchors and heads" do
         expect(listings { described_class.holds([anchor.id, head.id], state_dir: sessions_dir) }).to eq(0)
       end
@@ -258,14 +271,14 @@ RSpec.describe Samagotchi::SessionProtection do
           check = manager.protection_check(ids, sessions_dir)
           ids.each { |id| expect { check.call(id) }.to raise_error(manager::DeleteRefused, &refused) }
         end
-        # A prune's hold names the link it would delete, not a delegate.
-        Samagotchi::ArchiveStore.archive(plain.id, state_dir: sessions_dir)
-        Samagotchi::ArchiveStore.archive(delegate.id, state_dir: sessions_dir)
-        expect(schedules.send(:prune_hold, plain.id)).to match(words)
         # The delete sheet (a session in no chain: its link choice).
         shown = Samagotchi::SessionChain::Delete::Preview.call(plain.id, state_dir: sessions_dir)
         expect(shown.dig(:link, :refusal)).to include(reason: "protection_unreadable", message: match(words))
         expect([plain, delegate].map { |session| on_disk?(session) }).to eq([true, true])
+        # A prune's hold names the link it would delete, not a delegate.
+        Samagotchi::ArchiveStore.archive(plain.id, state_dir: sessions_dir)
+        Samagotchi::ArchiveStore.archive(delegate.id, state_dir: sessions_dir)
+        expect(schedules.send(:prune_hold, plain.id)).to match(words)
       end
     end
 
