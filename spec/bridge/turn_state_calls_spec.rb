@@ -22,10 +22,11 @@ module HostTurnStateCalls
     "lib/samagotchi/continue_offer.rb" => %i[record_activity last_context],
     "lib/samagotchi/idle_recap.rb" => %i[running? activity_seq last_activity_at],
     "lib/samagotchi/idle_reminders.rb" => %i[running? last_activity_at],
-    "lib/samagotchi/worker.rb" => %i[running? claim_enqueued_id finish_enqueued_id],
+    "lib/samagotchi/worker.rb" => %i[running?],
     "lib/samagotchi/worker/command_queue.rb" => %i[running?],
     "lib/samagotchi/worker/scratch.rb" => %i[running? cancel!],
     "lib/samagotchi/worker/signal_grace.rb" => %i[running? cancel!],
+    "lib/samagotchi/worker/turn_drain.rb" => %i[claim_enqueued_id finish_enqueued_id],
     "lib/samagotchi/worker_idle_exit.rb" => %i[running? last_activity_at],
     "lib/samagotchi/worker_inbound.rb" => %i[claim_enqueued_id finish_enqueued_id]
   }.freeze
