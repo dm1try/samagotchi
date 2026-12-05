@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "json"
+require "securerandom"
+require_relative "atomic_file"
 require_relative "session_field"
+require_relative "session_paths"
 require_relative "log"
 
 module Samagotchi
@@ -9,16 +13,89 @@ module Samagotchi
   # to <id>.json and read back from it. Session (.load, #save, #to_h) and the
   # readers that parse a session file themselves (TurnExcerpts, SessionStats,
   # `chi bundle try`'s trace) go through it, so a change of where messages
-  # live is a change here. One seam is left: Session.from_h takes the parsed
-  # file's "messages" through its FIELDS row (.load, and MemoryUsage, which
-  # parses the files itself and hands each to .from_h).
+  # live is a change here. A parsed file becomes a Session in one place,
+  # Session.from_file (.load, .summary_from_file, MemoryUsage and the
+  # report scripts, which parse the files themselves), which asks .of_file.
   #
-  # Today the messages are inline: the file's "messages" key, an array of
-  # string-keyed hashes, scrubbed to valid UTF-8 (#save's bytes are pinned
-  # by spec/session_messages_spec.rb). In memory they have symbol keys
-  # (.restore).
+  # Two forms, string-keyed hashes scrubbed to valid UTF-8 in both (in
+  # memory they have symbol keys, .restore):
+  #
+  # - inline: the file's "messages" key (#save's bytes are pinned by
+  #   spec/session_messages_spec.rb). What a save writes while
+  #   session.split_messages is off (the default).
+  # - split: the messages in their own file beside it, a generation
+  #   <id>/messages-<gen8>.jsonl (one JSON.generate per line), which the
+  #   file names in place of "messages": "messages_log" => {v: 1, file:,
+  #   count:, bytes:}, the generation's committed lines. <id>.json is the one
+  #   commit point: bytes past +bytes+ (a torn or unrecorded append) are
+  #   ignored, and a generation it doesn't name is a stray. A save appends
+  #   (truncating to the committed bytes first) when only lines were added
+  #   since its last commit, else writes a new generation (File::EXCL, never
+  #   changed after); the generation it replaced stays a stray for
+  #   STRAY_GRACE, so a reader that parsed the older metadata still reads
+  #   its committed bytes. A session read split is saved split whatever the
+  #   setting says (Store).
   module SessionMessages
     KEY = "messages"
+    LOG_KEY = "messages_log"
+    LOG_VERSION = 1
+    GENERATION_GLOB = "messages-*.jsonl"
+    GENERATION_NAME = /\Amessages-[0-9a-f]{8}\.jsonl\z/
+    # How long a generation no metadata names is kept (seconds since its
+    # last write or its replacement): an in-flight rewrite's of another
+    # process, or the one a reader's metadata named a moment ago.
+    STRAY_GRACE = 60
+
+    # The file's messages can't be read as written. A JSON::ParserError, so
+    # every reader that counts a file that doesn't parse as unreadable (or
+    # Session.load's "Session file corrupted") counts this alike.
+    class Corrupt < JSON::ParserError; end
+
+    # The generation the metadata named is gone: a later save replaced it
+    # and the stray was removed. .parse reads <id>.json again, once.
+    class Gone < Corrupt; end
+
+    # What "messages_log" says: the generation's file and its committed
+    # lines (+count+) and bytes.
+    Generation = Data.define(:file, :count, :bytes) do
+      # @raise [Corrupt] not a version 1 log
+      def self.from(raw)
+        sizes = raw.is_a?(Hash) ? raw.values_at("count", "bytes") : []
+        valid = raw.is_a?(Hash) && raw["v"] == LOG_VERSION && GENERATION_NAME.match?(raw["file"].to_s) &&
+                sizes.all? { |size| size.is_a?(Integer) && !size.negative? }
+        raise Corrupt, "#{LOG_KEY} is not a version #{LOG_VERSION} log: #{raw.inspect[0, 200]}" unless valid
+
+        new(file: raw["file"], count: raw["count"], bytes: raw["bytes"])
+      end
+
+      def to_file = { "v" => LOG_VERSION, "file" => file, "count" => count, "bytes" => bytes }
+
+      # The committed lines of this generation in +dir+ (UTF-8, frozen,
+      # without their newline).
+      # @raise [Gone] the file isn't there
+      # @raise [Corrupt] shorter than +bytes+, or not +count+ whole lines
+      def read(dir)
+        text = File.open(File.join(dir, file), "rb") do |io|
+          raise Corrupt, "#{file} holds #{io.size} of its #{bytes} committed bytes" if io.size < bytes
+
+          io.read(bytes).to_s.force_encoding(Encoding::UTF_8)
+        end
+        lines = text.split("\n", -1)
+        raise Corrupt, "#{file}'s committed bytes don't end a line" unless lines.pop.to_s.empty?
+        raise Corrupt, "#{file} holds #{lines.size} lines, its log says #{count}" unless lines.size == count
+
+        lines.each(&:freeze)
+      rescue Errno::ENOENT
+        raise Gone, "#{file} is gone"
+      end
+    end
+
+    # A file's messages as .load read them: +generation+ and +lines+ (its
+    # committed ones) nil for inline messages.
+    Loaded = Data.define(:messages, :generation, :lines)
+
+    @locks = {}
+    @locks_guard = Mutex.new
 
     module_function
 
@@ -33,19 +110,103 @@ module Samagotchi
     # @return [Array<Hash>]
     def restore(raw) = Array(raw).map { |msg| symbolize(msg) }
 
+    # Whether a session not read split is saved split (session.split_messages).
+    def split?
+      # Here, not at load: the readers that load this file alone (a page's
+      # runtime.turn_excerpts) don't load the settings.
+      require_relative "config"
+      require_relative "degrade"
+      Degrade.call(:config, "split_messages_unreadable", fallback: false) { Config.get("session.split_messages") == true }
+    end
+
     # The saved messages of a session file already parsed (+data+, read from
     # +path+), as written: string keys. [] when +data+ holds none (or isn't a
-    # session file's mapping). +path+ is where the file lies, for when the
-    # messages don't sit inside it.
+    # session file's mapping).
     # @return [Array] the entries as they are (callers keep their own Hash checks)
-    def of_file(data, path:)
-      raw = data.is_a?(Hash) ? data[KEY] : nil
-      raw.is_a?(Array) ? raw : []
+    # @raise [Gone] the generation +data+ names is gone (.parse reads again)
+    # @raise [Corrupt] it doesn't hold what +data+ says
+    def of_file(data, path:) = load(data, path: path).messages
+
+    # +data+'s messages (.of_file) with, for split ones, the generation and
+    # its committed lines.
+    # @return [Loaded]
+    def load(data, path:)
+      inline = data.is_a?(Hash) && data[KEY].is_a?(Array) ? data[KEY] : []
+      return Loaded.new(messages: inline, generation: nil, lines: nil) unless data.is_a?(Hash) && data.key?(LOG_KEY)
+
+      generation = Generation.from(data[LOG_KEY])
+      lines = generation.read(dir_of(path))
+      logged = begin
+        lines.map { |line| JSON.parse(line) }
+      rescue JSON::ParserError => e
+        raise Corrupt, "#{generation.file}: #{e.message}"
+      end
+      Loaded.new(messages: reconcile(logged, inline), generation: generation, lines: lines)
+    end
+
+    # The session file at +path+ parsed, given to the block, whose value
+    # this returns. A block that meets its generation gone (Gone) runs once
+    # more on a fresh parse, so what it builds never mixes an older file's
+    # fields with newer messages; a second miss raises.
+    # @raise [JSON::ParserError, SystemCallError] as reading the file does
+    def parse(path)
+      retried = false
+      begin
+        yield JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
+      rescue Gone
+        raise if retried
+
+        retried = true
+        retry
+      end
     end
 
     # The saved messages of the session file at +path+ (string keys).
     # @raise [JSON::ParserError, SystemCallError] as reading the file does
-    def read(path) = of_file(JSON.parse(File.read(path)), path: path)
+    def read(path) = parse(path) { |data| of_file(data, path: path) }
+
+    # The session folder beside the session file at +path+ (<id>.json).
+    def dir_of(path) = path.delete_suffix(SessionPaths::FILE_EXT)
+
+    # compat shim messages_inline_beside_log: chi 0.201.0 and older read a
+    # split file as no messages, and save the turns they ran inline beside
+    # the messages_log they keep (an unknown key). Those came after the
+    # log's: the log's messages, then the inline ones, the inline system
+    # head (role system, no kind) first, in place of the log's if it has one.
+    def reconcile(logged, inline)
+      return logged if inline.empty?
+
+      return logged + inline unless system_head?(inline.first)
+
+      [inline.first, *(system_head?(logged.first) ? logged.drop(1) : logged), *inline.drop(1)]
+    end
+
+    def system_head?(message) = message.is_a?(Hash) && message["role"] == "system" && message["kind"].nil?
+
+    # One save at a time per session file in this process, across Session
+    # objects (Session.mark_error saves a fresh one beside a worker's).
+    def locked(path, &)
+      lock = @locks_guard.synchronize { @locks[File.expand_path(path)] ||= Mutex.new }
+      lock.synchronize(&)
+    end
+
+    # How +now+ (a save's messages, comparable entries) differs from
+    # +before+ (the last saved; nil for none): the save_shape fields.
+    def shape_of(before, now)
+      return { shape: "new", count: now.size } unless before
+
+      common = [before.size, now.size].min
+      at = (0...common).find { |index| before[index] != now[index] } || common
+      added = now.size - before.size
+      shape = if at == before.size
+                added.zero? ? { shape: "same" } : { shape: "append", added: added }
+              elsif at.zero? && added >= 0 && before.drop(1) == now[1, before.size - 1]
+                { shape: "head", added: added }
+              else
+                { shape: "rewrite", at: at }
+              end
+      shape.merge(saved: before.size, count: now.size)
+    end
 
     # A message as the file has it, with symbol keys; so do a chat turn's
     # tool_calls ({id:, name:, arguments:}; the arguments keep the model's
@@ -74,6 +235,201 @@ module Samagotchi
       message.merge(empty_answer: marker)
     end
     private_class_method :symbolize_empty_answer
+
+    # A Session's messages on disk: how its #save writes them and what it
+    # wrote (or read) last. One per Session, used under its save lock;
+    # .from_file makes the one of a session read from its file.
+    #
+    # Inline (the setting off, never read split): the whole file, and the
+    # save-shape counter's record. Split: the save's messages serialized
+    # line by line and compared with the lines it committed last, at the
+    # same path, which <id>.json still names (anything else wrote since:
+    # another Session object, another process, an older chi inline): only
+    # lines added, an append into the same generation; anything else, a new
+    # generation. Each split save logs its save_shape record from that
+    # comparison, with store=split, by=append|rewrite (what it wrote) and
+    # wrote= (bytes, metadata and messages).
+    class Store
+      # The generation an append was writing was unlinked before its
+      # metadata named it again (a rewrite elsewhere replaced it): rewrite.
+      class Superseded < StandardError; end
+      private_constant :Superseded
+
+      # The store of a session read from +path+ (parsed: +data+); +messages+
+      # false: read without them (#left_out?), and never written.
+      def self.from_file(data, path:, messages:)
+        return new(left_out: true) unless messages
+
+        loaded = SessionMessages.load(data, path: path)
+        new(read: loaded.messages, path: path, generation: loaded.generation, lines: loaded.lines)
+      end
+
+      # @param read [Array, nil] the messages the file held (string keys)
+      # @param generation [Generation, nil] the split file's, as read
+      # @param lines [Array<String>, nil] its committed lines
+      def initialize(read: nil, left_out: false, path: nil, generation: nil, lines: nil)
+        @read = read
+        @left_out = left_out
+        @save_shape = SaveShape.new(read: generation ? nil : read)
+        @path = path && File.expand_path(path)
+        @generation = generation
+        @lines = lines
+        @swept = false
+      end
+
+      # Read without its messages: #messages is not the conversation, so a
+      # save would write [] over it (Session#save refuses).
+      def left_out? = @left_out
+
+      # The messages read, as a session holds them (symbol keys).
+      def messages = SessionMessages.restore(@read)
+
+      # Write +file+ (Session#to_h) as the session file at +path+, and log
+      # its save-shape record. A +persisted+ session (read from its file or
+      # saved once) whose file is gone was deleted: nothing is written, the
+      # skip logged (save_skipped_deleted).
+      # @return [Boolean] whether it wrote
+      def write(path, file, sid:, persisted:)
+        SessionMessages.locked(path) do
+          next deleted(sid) if persisted && !File.exist?(path)
+
+          @generation || SessionMessages.split? ? write_split(path, file, sid) : write_inline(path, file, sid)
+        end
+      end
+
+      private
+
+      def deleted(sid)
+        Log.warn(:worker, "save_skipped_deleted", sid: sid)
+        false
+      end
+
+      def write_inline(path, file, sid)
+        shape = @save_shape.measure(file[KEY])
+        AtomicFile.write(path, "#{JSON.pretty_generate(file)}\n")
+        @save_shape.saved(shape, sid: sid)
+        true
+      end
+
+      def write_split(path, file, sid)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        lines = file[KEY].map { |message| JSON.generate(message).freeze }
+        dir = SessionMessages.dir_of(path)
+        @on_disk = nil
+        before = prior_lines(path)
+        base = before if @generation && @lines && same_path?(path) && committed_on_disk?(path)
+        written = append(path, dir, file, lines, base) if base && lines.first(base.size) == base
+        written ||= rewrite(path, dir, file, lines)
+        return deleted(sid) if written == :deleted
+
+        sweep(dir) unless @swept
+        @path = File.expand_path(path)
+        @lines = lines
+        @read = nil
+        by, wrote = written
+        ms = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000.0
+        fields = SessionMessages.shape_of(before, lines).merge(store: "split", by: by, wrote: wrote, ms: ms)
+        Log.log(SaveShape::LEVEL, :worker, "save_shape", sid: sid, **fields)
+        true
+      end
+
+      # The lines this store last committed at +path+; for a session read
+      # inline, its file's messages serialized (the save-shape record's
+      # baseline only); nil for none.
+      def prior_lines(path)
+        return nil unless same_path?(path)
+
+        @lines || @read&.map { |message| JSON.generate(message) }
+      end
+
+      def same_path?(path) = @path == File.expand_path(path)
+
+      # Whether <id>.json is still this store's last commit: its log, no
+      # inline messages (an older chi's save beside the log is foreign too).
+      # Notes the generation it names, which a rewrite replaces.
+      def committed_on_disk?(path)
+        data = JSON.parse(File.read(path))
+        log = data.is_a?(Hash) ? data[LOG_KEY] : nil
+        @on_disk = log["file"] if log.is_a?(Hash) && GENERATION_NAME.match?(log["file"].to_s)
+        log == @generation.to_file && !data.key?(KEY)
+      rescue JSON::ParserError, SystemCallError
+        false
+      end
+
+      # The lines past the committed ones, appended to the same generation
+      # after cutting it to its committed bytes (a torn or unrecorded tail).
+      # @return [Array(Symbol, Integer), Symbol, nil] [:append, bytes];
+      #   :deleted when the session went; nil when it must rewrite (the
+      #   file shorter than its committed bytes, gone, or replaced)
+      def append(path, dir, file, lines, base)
+        tail = lines.drop(base.size).map { |line| "#{line}\n" }.join
+        File.open(File.join(dir, @generation.file), File::WRONLY | File::BINARY) do |io|
+          return nil if io.size < @generation.bytes
+
+          io.truncate(@generation.bytes)
+          io.seek(@generation.bytes)
+          io.write(tail)
+          generation = @generation.with(count: lines.size, bytes: @generation.bytes + tail.bytesize)
+          meta = commit(path, file, generation) { raise Superseded if io.stat.nlink.zero? }
+          @generation = generation
+          [:append, meta + tail.bytesize]
+        end
+      rescue Superseded
+        nil
+      rescue Errno::ENOENT
+        File.exist?(path) ? nil : :deleted
+      end
+
+      # Every line into a new generation, then the metadata naming it. The
+      # one it replaces is kept as a fresh stray (its time set to now) for
+      # a reader that parsed the older metadata.
+      # @return [Array(Symbol, Integer)] [:rewrite, bytes]
+      def rewrite(path, dir, file, lines)
+        FileUtils.mkdir_p(dir)
+        content = lines.map { |line| "#{line}\n" }.join
+        name = "messages-#{SecureRandom.hex(4)}.jsonl"
+        target = File.join(dir, name)
+        File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) { |io| io.write(content) }
+        generation = Generation.new(file: name, count: lines.size, bytes: content.bytesize)
+        meta = begin
+          commit(path, file, generation)
+        rescue StandardError
+          FileUtils.rm_f(target)
+          raise
+        end
+        now = Time.now
+        [@generation&.file, @on_disk].compact.uniq.each do |old|
+          File.utime(now, now, File.join(dir, old))
+        rescue SystemCallError
+          nil
+        end
+        @generation = generation
+        sweep(dir)
+        [:rewrite, meta + content.bytesize]
+      end
+
+      # <id>.json naming +generation+ in place of the messages (the yield is
+      # AtomicFile's last check before the rename).
+      # @return [Integer] its bytes
+      def commit(path, file, generation, &)
+        meta = file.to_h { |key, value| key == KEY ? [LOG_KEY, generation.to_file] : [key, value] }
+        text = "#{JSON.pretty_generate(meta)}\n"
+        AtomicFile.write(path, text, &)
+        text.bytesize
+      end
+
+      # Remove the generations the metadata doesn't name that are older
+      # than STRAY_GRACE (a crashed rewrite's, a replaced one).
+      def sweep(dir)
+        cutoff = Time.now - STRAY_GRACE
+        Dir.glob(File.join(dir, GENERATION_GLOB)).each do |stray|
+          File.unlink(stray) if File.basename(stray) != @generation&.file && File.mtime(stray) < cutoff
+        rescue SystemCallError
+          nil
+        end
+        @swept = true
+      end
+    end
 
     # The save-shape counter: how each Session#save's messages differ from
     # the ones the session last saved (or read from its file), as one
@@ -119,7 +475,7 @@ module Samagotchi
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         before = saved_digests
         now = dumped.map { |message| digest(message) }
-        fields = compare(before, now)
+        fields = SessionMessages.shape_of(before, now)
         fields[:ms] = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000.0
         Measure.new(digests: now, fields: fields)
       rescue StandardError # degrade-ok: a measurement, never in a save's way
@@ -143,22 +499,6 @@ module Samagotchi
       end
 
       def digest(message) = JSON.generate(message).hash
-
-      def compare(before, now)
-        return { shape: "new", count: now.size } unless before
-
-        common = [before.size, now.size].min
-        at = (0...common).find { |index| before[index] != now[index] } || common
-        added = now.size - before.size
-        shape = if at == before.size
-                  added.zero? ? { shape: "same" } : { shape: "append", added: added }
-                elsif at.zero? && added >= 0 && before.drop(1) == now[1, before.size - 1]
-                  { shape: "head", added: added }
-                else
-                  { shape: "rewrite", at: at }
-                end
-        shape.merge(saved: before.size, count: now.size)
-      end
     end
   end
 end

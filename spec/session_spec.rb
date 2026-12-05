@@ -901,6 +901,37 @@ RSpec.describe Samagotchi::Session do
       expect(File.binread(path)).to eq(before)
       expect(saved_messages(session.id, state_dir: tmpdir).map { |m| m["content"] }).to eq(["hi"])
     end
+
+    it "reads a summary (.summary_from_file) without its messages, and refuses to save it" do
+      session = described_class.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
+      session.messages << { role: "user", content: "hi" }
+      session.save(state_dir: tmpdir)
+      path = described_class.session_file(session.id, state_dir: tmpdir)
+      before = File.binread(path)
+
+      summary = described_class.summary_from_file(path)
+      expect(summary.messages).to eq([])
+      expect { summary.save(state_dir: tmpdir) }.to raise_error(described_class::LoadedWithoutMessages)
+      expect(File.binread(path)).to eq(before)
+    end
+  end
+
+  describe ".from_file" do
+    it "makes a session of a parsed file, its messages from SessionMessages.load (none asked: never read)" do
+      session = described_class.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
+      session.messages << { role: "user", content: "inline" }
+      session.save(state_dir: tmpdir)
+      path = described_class.session_file(session.id, state_dir: tmpdir)
+      data = JSON.parse(File.read(path))
+      allow(Samagotchi::SessionMessages).to receive(:load).and_call_original
+      allow(Samagotchi::SessionMessages).to receive(:load).with(data, path: path)
+                                                             .and_return(inline_loaded([{ "role" => "user", "content" => "kept apart" }]))
+
+      expect(described_class.from_file(data, path: path, messages: true).messages)
+        .to eq([{ role: "user", content: "kept apart" }])
+      expect(described_class.from_file(data, path: path, messages: false).messages).to eq([])
+      expect(Samagotchi::SessionMessages).to have_received(:load).once
+    end
   end
 
   describe ".resolve_id" do

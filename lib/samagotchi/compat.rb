@@ -17,7 +17,12 @@ module Samagotchi
     Shim = Data.define(:id, :added_in, :added_on, :remove_after, :files, :what)
     MIN_AGE_DAYS = 14
 
-    SHIMS = [].freeze
+    SHIMS = [
+      Shim.new(id: :messages_inline_beside_log, added_in: "0.202.0", added_on: "2026-12-05", remove_after: nil,
+               files: %w[lib/samagotchi/session_messages.rb spec/session_messages_split_spec.rb],
+               what: "a split session's file that chi 0.201.0 or older saved: its messages inline beside the " \
+                     "messages_log it kept, read after the log's (SessionMessages.reconcile)")
+    ].freeze
 
     module_function
 

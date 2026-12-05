@@ -32,7 +32,7 @@ module LLMContextBench
   # outputs stubbed and their tokens, and the forget_outputs calls.
   Stubs = Data.define(:stale, :stale_tokens, :forget, :forget_tokens, :forget_calls)
 
-  # A stored session, read the way chi reads it (Samagotchi::Session.from_h),
+  # A stored session, read the way chi reads it (Samagotchi::Session.from_file),
   # laid out for replay: its requests (each model entry is one; request r's
   # prompt is every entry before it), its turns (a user input up to the
   # next), the calls each request made and every tool output, one per run
@@ -51,7 +51,7 @@ module LLMContextBench
     # @param path [String] a <session id>.json file
     def self.load(path)
       data = JSON.parse(File.read(path))
-      session = Samagotchi::Session.from_h(data)
+      session = Samagotchi::Session.from_file(data, path: path)
       new(session_id: session.id, model: session.model_name, messages: session.messages,
           working_directory: session.working_directory)
     end

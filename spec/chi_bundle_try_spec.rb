@@ -595,6 +595,18 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
       File.write(File.join(sessions, id, "analytics.json"), JSON.generate("tool_records" => records))
     end
 
+    it "reads no calls from a session whose messages can't be read (SessionMessages::Corrupt, a file gone)" do
+      Dir.mktmpdir do |state_home|
+        write_trace_session(state_home, "trace-unreadable", [{ "role" => "model", "content" => "done" }], [])
+        [Samagotchi::SessionMessages::Corrupt, Errno::ENOENT].each do |error|
+          allow(Samagotchi::SessionMessages).to receive(:of_file).and_raise(error)
+          trace = described_class.new(state_home: state_home, session_id: "trace-unreadable")
+                                 .read(exit_code: 0, answer: "done", stderr: "", sandbox: nil)
+          expect(trace.tools).to eq([])
+        end
+      end
+    end
+
     it "adds no row for a record a retry's iteration skews on a run that didn't time out" do
       Dir.mktmpdir do |state_home|
         # Iteration 1 was cut and retried: the call ran in the loop's

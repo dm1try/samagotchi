@@ -130,8 +130,10 @@ module Samagotchi
       return none unless File.exist?(path)
 
       unreadable = 0
-      data = begin
-        JSON.parse(File.read(path))
+      # The file and its messages (wherever it keeps them): either unreadable
+      # counts the session as one.
+      messages = begin
+        SessionMessages.parse(path) { |data| SessionMessages.of_file(data, path: path) if data.is_a?(Hash) }
       rescue JSON::ParserError, SystemCallError
         unreadable += 1
         nil
@@ -139,9 +141,9 @@ module Samagotchi
       dir = SessionPaths.session_dir(session_id)
       analytics = AnalyticsFile.read(dir)
       unreadable += 1 if analytics.nil? && File.exist?(AnalyticsFile.path(dir))
-      return none.with(unreadable: unreadable) unless data.is_a?(Hash) && analytics
+      return none.with(unreadable: unreadable) unless messages && analytics
 
-      Files.new(messages: hashes(SessionMessages.of_file(data, path: path)), turn_records: hashes(analytics["turn_records"]),
+      Files.new(messages: hashes(messages), turn_records: hashes(analytics["turn_records"]),
                 tool_records: hashes(analytics["tool_records"]), unreadable: unreadable)
     end
 

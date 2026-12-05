@@ -87,7 +87,7 @@ module ModelNotesReport
       data = JSON.parse(File.read(path))
       raise TypeError, "not a session" unless data.is_a?(Hash)
 
-      session = Samagotchi::Session.from_h(data)
+      session = Samagotchi::Session.from_file(data, path: path)
       stats(session, records: turn_records(File.join(File.dirname(path), session.id.to_s)))
     end
 

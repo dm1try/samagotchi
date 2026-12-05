@@ -266,6 +266,13 @@ RSpec.describe Samagotchi::TurnExcerpts do
       expect([result.excerpts.map(&:turn_id), result.unreadable]).to eq([["t1"], 1])
     end
 
+    it "counts a session whose messages can't be read (SessionMessages::Corrupt) as unreadable" do
+      id = standard_session
+      allow(Samagotchi::SessionMessages).to receive(:of_file).and_raise(Samagotchi::SessionMessages::Corrupt, "short log")
+      result = described_class.read([[id, "t1"]])
+      expect([result.excerpts, result.unreadable]).to eq([[], 1])
+    end
+
     it "skips a pair without a String turn id, even when a turn record has no id" do
       id = write(1, messages: [{ "role" => "user", "content" => "p" }],
                  turns: [{ "status" => "failed", "started_at" => started }], tools: [])

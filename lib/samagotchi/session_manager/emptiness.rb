@@ -118,6 +118,11 @@ module Samagotchi
         # Cards and notices from before any turn (Bridge::CardStore).
         elsif name == "cards.json"
           cards_empty?(path)
+        # The messages' file (SessionMessages, split): no_conversation?
+        # judges what it holds; one no session file names is a crashed first
+        # save's.
+        elsif SessionMessages::GENERATION_NAME.match?(name)
+          true
         else
           # A starting claim's temp files a kill left (StartingMarker.claim:
           # starting.<pid>.<hex>, starting.old.<pid>.<hex>) are the marker's.

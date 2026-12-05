@@ -515,11 +515,9 @@ module Samagotchi
       # file is there to rewrite, and one gone was deleted (#save doesn't
       # bring it back).
       @persisted = false
-      # .load(messages: false): #messages is not the conversation, so #save
-      # refuses (it would write [] over it).
-      @messages_left_out = false
-      # The save-shape counter (#save; .load hands it the file's messages).
-      @save_shape = SessionMessages::SaveShape.new
+      # How #save writes the messages, and what it wrote last (.from_file
+      # gives it the file's).
+      @messages_store = SessionMessages::Store.new
     end
 
     # Whether a chi newer than this one saved the loaded file: its
@@ -670,9 +668,7 @@ module Samagotchi
       path = session_path(session_id, state_dir: state_dir)
       raise NotFound, session_id unless File.exist?(path)
 
-      data = JSON.parse(File.read(path))
-      session = from_h(data, messages: messages)
-      messages ? session.messages_read!(SessionMessages.of_file(data, path: path)) : session.messages_left_out!
+      session = SessionMessages.parse(path) { |data| from_file(data, path: path, messages: messages) }
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: state_dir)
@@ -680,10 +676,22 @@ module Samagotchi
       session
     rescue JSON::ParserError => e
       raise ArgumentError, "Session file corrupted (#{session_id}): #{e.message}"
+    rescue Errno::ENOENT
+      raise NotFound, session_id
     end
 
-    # A session from a parsed session file. +messages+ false leaves the
-    # conversation out (the lists' lightweight summaries).
+    # The session file at +path+, parsed (+data+), as a Session: the one
+    # place a file becomes one (SessionMessages::Store.from_file reads the
+    # messages). +messages+ false leaves them out unread: #save then raises.
+    # @raise [KeyError] for a missing REQUIRED field
+    def self.from_file(data, path:, messages: true)
+      store = SessionMessages::Store.from_file(data, path: path, messages: messages)
+      from_h(data, messages: false).tap { |session| session.messages_store = store }
+    end
+
+    # A session from a session file's mapping, its messages inline (a #to_h
+    # round trip; a file is read with .from_file). +messages+ false leaves
+    # the conversation out.
     # @raise [KeyError] for a missing REQUIRED field
     def self.from_h(data, messages: true)
       attrs = FIELDS.to_h do |key, field|
@@ -691,7 +699,7 @@ module Samagotchi
       end
       attrs[:settings] = SessionConfig::Settings.new(core: attrs.delete(:config_settings), bundles: attrs.delete(:bundle_settings))
       attrs[:messages] = messages ? SessionMessages.restore(attrs[:messages]) : []
-      attrs[:extra_fields] = data.reject { |key, _| FIELDS.key?(key) }
+      attrs[:extra_fields] = data.reject { |key, _| FIELDS.key?(key) || key == SessionMessages::LOG_KEY }
       new(**attrs)
     end
 
@@ -816,8 +824,9 @@ module Samagotchi
     private_class_method :changed_after?
 
     # One session file as .list reads it: the session without its messages
-    # (the list is lightweight). The session hub reads files the same way,
-    # so both agree on which files count.
+    # (the list is lightweight; #save raises LoadedWithoutMessages). The
+    # session hub reads files the same way, so both agree on which files
+    # count.
     # @return [Session, nil] nil for a file that is corrupt, missing a
     #   required field, or gone
     def self.summary_from_file(path)
@@ -825,7 +834,7 @@ module Samagotchi
       # An id that isn't one (hand-edited, or not ours) would be a path.
       return nil unless valid_id?(data["id"])
 
-      session = from_h(data, messages: false)
+      session = from_file(data, path: path, messages: false)
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: File.dirname(path))
@@ -839,12 +848,11 @@ module Samagotchi
     # a deleted one).
     def persisted! = (@persisted = true)
 
-    # Read without its messages (.load(messages: false)): #save refuses.
-    def messages_left_out! = (@messages_left_out = true)
-
-    # The messages its file held when .load read it (string keys, as
-    # parsed): what the first save's save-shape record compares with.
-    def messages_read!(raw) = (@save_shape = SessionMessages::SaveShape.new(read: raw))
+    # Its messages as .from_file read them (SessionMessages::Store).
+    def messages_store=(store)
+      @messages = store.messages
+      @messages_store = store
+    end
 
     # Persist the session atomically. Updates +updated_at+ in place.
     #
@@ -860,13 +868,14 @@ module Samagotchi
     #
     # A session read from its file, or saved once, whose file is gone was
     # deleted (SessionManager.delete_session, the retention sweep): the save
-    # is skipped (and logged) rather than bring it back. Only a new
-    # session's first save creates the file.
+    # is skipped (and logged, SessionMessages::Store#write) rather than
+    # bring it back. Only a new session's first save creates the file.
     # @param now [Time, nil] the updated_at to stamp (a spec's clock); nil,
     #   the time the lock is taken
-    # @raise [LoadedWithoutMessages] read by .load(messages: false)
+    # @raise [LoadedWithoutMessages] read without its messages
+    #   (.load(messages: false), .summary_from_file)
     def save(state_dir: self.class.default_state_dir, now: nil)
-      raise LoadedWithoutMessages, @id if @messages_left_out
+      raise LoadedWithoutMessages, @id if @messages_store.left_out?
 
       @save_lock.synchronize do
         @updated_at = (now || Time.now).iso8601(3)
@@ -879,16 +888,7 @@ module Samagotchi
         # Auto-compute first_preview if not yet cached and messages contain a user entry.
         compute_first_preview!
 
-        if @persisted && !File.exist?(path)
-          Log.warn(:worker, "save_skipped_deleted", sid: @id)
-          return self
-        end
-
-        file = to_h
-        shape = @save_shape.measure(file[SessionMessages::KEY])
-        AtomicFile.write(path, JSON.pretty_generate(file) + "\n")
-        @persisted = true
-        @save_shape.saved(shape, sid: @id)
+        @persisted = true if @messages_store.write(path, to_h, sid: @id, persisted: @persisted)
       end
       self
     end

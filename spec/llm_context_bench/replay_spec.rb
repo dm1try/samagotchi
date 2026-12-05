@@ -13,6 +13,15 @@ RSpec.describe LLMContextBench::Replay do
     described_class.load(BenchFixtures.write_session(dir, messages: messages, **))
   end
 
+  it "reads the messages where the session file keeps them (Session.from_file, SessionMessages.load)" do
+    path = BenchFixtures.write_session(dir, messages: [])
+    allow(Samagotchi::SessionMessages).to receive(:load).and_call_original
+    allow(Samagotchi::SessionMessages).to receive(:load).with(hash_including("messages" => []), path: path)
+                                                           .and_return(inline_loaded(BenchFixtures.chat_messages))
+
+    expect(described_class.load(path).requests).to eq([2, 4, 6, 8, 10, 12])
+  end
+
   describe "a chat session" do
     subject(:chat) { replay(BenchFixtures.chat_messages) }
 

@@ -134,6 +134,14 @@ RSpec.describe Samagotchi::SessionManager do
       expect(empty?).to be true
     end
 
+    it "counts a messages file (messages-<gen>.jsonl) as the skeleton: its content is the messages' to judge" do
+      File.write(File.join(session_dir, "messages-0a1b2c3d.jsonl"), "")
+
+      expect(described_class.empty_session_dir?(session_dir)).to be true
+      File.write(File.join(session_dir, "messages-notagen.jsonl"), "")
+      expect(described_class.empty_session_dir?(session_dir)).to be false
+    end
+
     it "is false with anything else in its directory" do
       File.write(File.join(session_dir, "approvals.json"), "{}")
 

@@ -1,0 +1,7 @@
+{"role":"system","content":"You are chi.\nModel: m","turn_start":false}
+{"role":"user","content":"hi — ünïcode   sep","turn_id":"t1","at":"2026-12-01T10:00:00.000Z","turn_start":true}
+{"role":"assistant","content":"","tool_calls":[{"id":"c1","name":"execute","arguments":{"command":"ls","timeout":1.5}}],"reasoning":"think","turn_id":"t1"}
+{"role":"tool","content":"[execute]\na\nb","tool_call_id":"c1","turn_id":"t1"}
+{"role":"user","content":"see","images":[{"file":"img1.png","mime":"image/png","width":10,"height":20}],"turn_id":"t2"}
+{"role":"assistant","content":"","empty_answer":{"steps":[{"kind":"tool","name":"read"}],"refusal":{"kind":"policy","text":"no"}},"turn_id":"t2"}
+{"role":"assistant","content":"done","display":"done!","display_refs":[{"kind":"file","path":"a.rb"}],"edits":[{"at":"x","by":"forget"}],"turn_id":"t2","n":null,"ok":true,"count":3}

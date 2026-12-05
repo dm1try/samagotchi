@@ -91,13 +91,14 @@ module Samagotchi
       sessions = []
       unreadable = 0
       Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}")).sort.each do |path|
-        data = JSON.parse(File.read(path, encoding: "UTF-8"))
-        # A project_root that is not a path (a hand-edited file) makes every
-        # later step raise, so the file counts as unreadable rather than
-        # taking the whole report down.
-        raise ArgumentError, "project_root is not a path" unless data["project_root"].nil? || data["project_root"].is_a?(String)
+        sessions << SessionMessages.parse(path) do |data|
+          # A project_root that is not a path (a hand-edited file) makes every
+          # later step raise, so the file counts as unreadable rather than
+          # taking the whole report down.
+          raise ArgumentError, "project_root is not a path" unless data["project_root"].nil? || data["project_root"].is_a?(String)
 
-        sessions << Session.from_h(data)
+          Session.from_file(data, path: path)
+        end
       rescue StandardError
         unreadable += 1
       end
