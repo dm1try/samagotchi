@@ -581,8 +581,8 @@ module Samagotchi
 
     # The chains as they are now, over one session listing (SessionChain::Links):
     # one per tick, passed wherever a target is resolved, so the check, the
-    # one-firing-per-chain guard and the firing see the same chain.
-    def links_now = SessionChain::Links.new(state_dir: @state_dir)
+    # one-firing-per-chain guard and the firing see the same chain (+sessions+: MarksPart's rows).
+    def links_now(sessions: nil) = SessionChain::Links.new(state_dir: @state_dir, sessions: sessions)
 
     # #anchor_heads of +entries+ (the readable ones), for PrunePart#cancel_strands too.
     def heads_by_anchor(entries)
