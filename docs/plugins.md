@@ -1179,8 +1179,8 @@ ctx.chips.list            # => this bundle's chips by name: {label:, state:, dot
   left out of the strip.
 - chi web only: the terminal draws no chips. A `--non-interactive` one-shot sets them too, shown when the session is
   opened in chi web later. A participant never sees them.
-- It needs a chi newer than 0.195.0: guard with `ctx.respond_to?(:chips)` and mark the bundle `requires_chi_next`
-  ([releasing](releasing.md)). In the test kit chips are in memory: `bundle.chips` (this bundle's, by name, as
+- It needs chi 0.196.0: set `requires_chi: ">= 0.196.0"` ([releasing](releasing.md)); an older chi refuses the
+  bundle rather than call a `ctx.chips` it doesn't have. In the test kit chips are in memory: `bundle.chips` (this bundle's, by name, as
   stored) and `bundle.chip_writes` (how many changes were written).
 
 ## Side answers: `ctx.ask_model`
