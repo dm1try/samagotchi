@@ -159,7 +159,8 @@ module Samagotchi
           last_verdict: last_verdict(session, session_dir),
           # The schedules waiting on it the page says (the notice strip under
           # the session bar, the card's ⏸ schedule badge): every one while it
-          # is stopped, else those that skipped (Schedules.shown_marks).
+          # is stopped, else those whose newest outcome is a skip
+          # (Schedules.shown_marks).
           schedule_marks: schedule_marks_shown(schedule_marks, status)
         }
         WEB_KEYS.to_h { |key| [key, values.fetch(key)] }
