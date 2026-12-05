@@ -1320,6 +1320,58 @@ RSpec.describe Samagotchi::Web::SessionHub do
       expect(marks_of(session.id).map { |mark| mark[:kind] }).to eq(["stopped"])
     end
 
+    it "gives the rows the id inside each file and leaves a scratch session out" do
+      kept = save_session
+      scratch = Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: "/tmp/proj")
+      scratch.scratch = true
+      scratch.save(state_dir: state_dir)
+      renamed = save_session
+      file_name = SecureRandom.uuid
+      File.rename(Samagotchi::Session.session_file(renamed.id, state_dir: state_dir),
+                  Samagotchi::Session.session_file(file_name, state_dir: state_dir))
+      schedules.add(target: kept.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      given = nil
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        given = kw[:sessions]
+        original.call(**kw)
+      end)
+
+      hub.scan(tick: false)
+
+      expect(given.map(&:id)).to contain_exactly(kept.id, renamed.id)
+    end
+
+    it "reads no archive marker for the rows of summaries built from their sessions" do
+      session = save_session
+      entry = schedules.add(target: session.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      hub.scan(tick: false)
+      record_skip(entry.id, "a turn is running in it")
+      from_rows = 0
+      allow(Samagotchi::ArchiveStore).to(receive(:archived?).and_wrap_original do |original, *args|
+        from_rows += 1 if caller.any? { |line| line.include?("chain_row") }
+        original.call(*args)
+      end)
+
+      hub.scan(tick: false)
+
+      expect(marks_of(session.id).map { |mark| mark[:skips] }).to eq([1])
+      expect(from_rows).to eq(0)
+    end
+
+    it "takes a row's archive flag from its summary, read again when the summary is older than the session" do
+      session = save_session
+      Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
+      newer = Samagotchi::Session.summary_from_file(Samagotchi::Session.session_file(session.id, state_dir: state_dir))
+      built = described_class::Entry.new(session: session, summary: { archived: false }, summary_of: session)
+      failed = described_class::Entry.new(session: newer, summary: { archived: false }, summary_of: session)
+
+      expect(described_class.chain_row(built, state_dir: state_dir).archived).to be(false)
+      expect(described_class.chain_row(failed, state_dir: state_dir))
+        .to eq(Samagotchi::SessionChain::Links::Row.new(id: session.id, continues: nil, archived: true,
+                                                        created_at: newer.created_at))
+      expect(described_class.chain_row(described_class::Entry.new(session: session), state_dir: state_dir)).to be_nil
+    end
+
     it "is no marks, and no error, for a payload of a schedules.json that isn't JSON" do
       session = save_session
       FileUtils.mkdir_p(root)
