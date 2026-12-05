@@ -1,6 +1,6 @@
 # Sessions
 
-Sessions are plain files — no DB. Each session is `~/.local/state/samagotchi/sessions/<uuid>.json` (XDG-aware via `XDG_STATE_HOME`) plus a sidecar dir `<uuid>/` with `input/`/`notes/`/`output/`/`owner.lock`/`bridge.json` (`Session.session_dir`), `turn_drawings.jsonl` once a turn ended with a Bridge or in a one-shot run (each finished turn as live drew it, which the web's reload draws: [bridge.md](internals/bridge.md#turndrawings); a fork starts with its parent's lines for the turns its seed keeps unchanged, a continue with none: its turns, and any without a line, are drawn from their messages), and `tool_output/` once a long `execute` result was cut: its whole output, which the cut result names (`ToolOutputFiles`, the newest 50 kept; see [Tool output guardrails](internals/tool-output-limits.md#the-runners-cut-max_tool_output_chars)). Its keys are in [the Session file table](#session-file). A file from before `used_memory_names`, `preloaded_memory_names`, `muted_memory_names`, `parent_id` or `continues` reads those as empty lists, no parent and no previous link.
+Sessions are plain files — no DB. Each session is `~/.local/state/samagotchi/sessions/<uuid>.json` (XDG-aware via `XDG_STATE_HOME`) plus a sidecar dir `<uuid>/` with `input/`/`notes/`/`output/`/`owner.lock`/`bridge.json` (`Session.session_dir`), `turn_drawings.jsonl` once a turn ended with a Bridge or in a one-shot run (each finished turn as live drew it, which the web's reload draws: [bridge.md](internals/bridge.md#turndrawings); a fork starts with its parent's lines for the turns its seed keeps unchanged, a continue with none: its turns, and any without a line, are drawn from their messages), and `tool_output/` once a long `execute` result was cut: its whole output, which the cut result names (`ToolOutputFiles`, the newest 50 kept; see [Tool output guardrails](internals/tool-output-limits.md#the-runners-cut-max_tool_output_chars)). Its keys are in [the Session file table](#session-file). With `session.split_messages` on, the conversation is in that dir too, `<uuid>/messages-<gen>.jsonl`, and `<uuid>.json` holds the rest ([Messages file](#messages-file)). A file from before `used_memory_names`, `preloaded_memory_names`, `muted_memory_names`, `parent_id` or `continues` reads those as empty lists, no parent and no previous link.
 
 The sidecar's `peer_exchanges.jsonl` records peer sends and transport
 failures, never their text, and `peer_receipts.json` what the worker did with
@@ -75,6 +75,7 @@ chi sessions delete [--force] [--dry-run] ID...       # for good; --force stops 
 chi sessions prune [--dry-run] [--days N] [--keep N] [--keep-status running,...] [--test-only]
 chi sessions clean [--dry-run] [--days N] [--all]     # test sessions: all, or older than N days; --all: every kind, as prune
 chi sessions stats ID [--format text|json]            # cost, tokens and progress, without a model turn
+chi sessions migrate [--dry-run] [--id ID]... [--json] # saved sessions to the split messages file (Messages file below)
 ```
 
 `chi sessions stats ID` prints what `/stats` prints in a terminal, headed by `<id8>  <status>  <model>`: a live worker answers its Bridge's `GET stats` (no model call, and the command never starts a worker); without one, or when the worker does not answer in time, the same snapshot is rebuilt from the session's saved `analytics.json` (and the line says so when a worker was live). `--format json` prints one object `{session_id, status, live, metrics}` with the snapshot as `metrics` (its `turn_records` / `tool_records` are the recent ones only: a live worker's newest finished turn and any not yet saved, the disk snapshot's newest saved turn; `analytics.json` holds them all); a session with no `analytics.json` yet reports `metrics: null` (`(no metrics yet)` in text) and still exits 0. An unknown or ambiguous id exits 1 with the same wording `chi sessions stop` uses.
@@ -154,7 +155,8 @@ chi sessions clean --dry-run --days 7            # test sessions older than 7 da
 | `model_name` | The resolved model ref (an alias applied; `host:id` when it names a host), so a resume keeps the model. A `served` ref is saved as written (`main:served`, never the id it resolved to): each turn resolves it again, and the turn's records name the id. Required. | creation, `/model` |
 | `model_typed` | The name it was typed as when that differs (an alias), for the `models:` lookup after a resume; `null` otherwise. | creation, `/model` |
 | `working_directory` | The folder the session runs in. Required. | creation |
-| `messages` | The conversation (symbol keys in memory, strings on disk). While a turn runs, a save writes the turn's checkpoint here instead (`TurnCheckpoint`). How the file holds them is `SessionMessages` (`session_messages.rb`), which the readers that parse the file themselves ask too (`SessionMessages.of_file`/`.read`); `Session.load(id, messages: false)` leaves them out (that session's save raises). Each save logs a `save_shape` record at info (`SessionMessages::SaveShape`: `new`, `same`, `append`, `head`, `rewrite at=k`, against the messages saved or read last; about 1.5 ms a save on a 2 MB session). | the Engine, per turn |
+| `messages` | The conversation (symbol keys in memory, strings on disk). While a turn runs, a save writes the turn's checkpoint here instead (`TurnCheckpoint`). How the file holds them is `SessionMessages` (`session_messages.rb`), which the readers that parse the file themselves ask too (`SessionMessages.of_file`/`.read`); `Session.load(id, messages: false)` leaves them out (that session's save raises). Each save logs a `save_shape` record at info (`SessionMessages::SaveShape`: `new`, `same`, `append`, `head`, `rewrite at=k`, against the messages saved or read last; about 1.5 ms a save on a 2 MB session). A split session's file has no `messages`: `messages_log` names where they are ([Messages file](#messages-file)). | the Engine, per turn |
+| `messages_log` | Only in a split session's file, in the place of `messages` (not a `FIELDS` row): `{v: 1, file: "messages-<gen8>.jsonl", count:, bytes:}`, the generation holding the conversation and its committed lines and bytes. `Session.from_h` drops it (no `newer_writer`). | `Session#save` (`SessionMessages::Store`), `chi sessions migrate` |
 | `created_at`, `updated_at` | ISO times; `updated_at` is stamped by every save and orders the lists. Required. | `Session#save` |
 | `status` | `idle`, `running`, `error` or `stopped` (turn state, not liveness; a stop is also the `<id>/stopped` marker). | the worker / Engine; the marker by `chi sessions stop` |
 | `last_prompt` | The newest prompt; a session created with a first prompt holds it here until its worker takes it; after an `error` status, the reason. | `SessionManager.spawn_session`, the Engine, `Session.mark_error` |
@@ -188,6 +190,46 @@ chi sessions clean --dry-run --days 7            # test sessions older than 7 da
 | `first_turn_id` | The id the creating prompt's turn gets, so a wait can name it (`chi send --new --wait`, `--wait --turn T ID`); `null` for a session created idle. | `SessionManager.spawn_session` |
 | `first_turn_client_id` | Who sent the creating prompt: any sender that is no human's (`delegate:<parent8>` for a delegate's task, `system:schedule:<id>` for a chain schedule's link, `agent:<name>`) and an interactive one (a web tab's `web:…`, a TUI's `tui:…`); none for `chi send --new`, an idle create, and a file from before interactive ids were kept: that first turn's origin, so its line is no command of the owner's (docs/guardrails.md, Who may run a session command) and `last_turn` names the sender. Written only when set; not carried by a fork, a continue or a delegate. An older chi keeps it but runs the first prompt as a person's. | `SessionManager.spawn_session` (its `client_id:`) |
 | `verify_fresh` | A Verify fresh child's requester, rules and claim (`VerifyFreshOrigin`). | `VerifyFresh.start`, once |
+
+### Messages file
+
+With `session.split_messages` on (off by default; a session read split is saved split whatever it says), a save writes
+the conversation into `<uuid>/messages-<gen8>.jsonl`, one `JSON.generate` per message and line, and `<uuid>.json`
+without `messages`, naming that file in `messages_log` (its `count` lines and `bytes`). `<uuid>.json` is the one commit
+point: what it names is the conversation, and every save still renames it (the hub and `changed_since` see each one).
+
+- **Append or rewrite.** A save compares its messages, serialized, with the lines it committed last: only lines added
+  (and `<uuid>.json` still its own last commit) appends them to the same generation, cut to its committed bytes first;
+  anything else (an edit in place, a changed system head, another writer since) writes a new generation (`File::EXCL`,
+  never changed after) and then the metadata naming it. Each split save logs `save_shape … store=split by=append|rewrite
+  wrote=<bytes>`.
+- **Generations.** The one a rewrite replaced, and one a crashed rewrite left (no metadata names it), is a stray, removed
+  by a later save once older than 60 s (`STRAY_GRACE`), so a reader that parsed the older `<uuid>.json` still reads its
+  committed bytes. A reader that finds its generation gone reads `<uuid>.json` again, once (`SessionMessages.parse`).
+- **Crashes.** Bytes past the committed ones (a torn line, an append whose metadata never came) are ignored and cut by
+  the next append. A generation shorter than its committed bytes, a `count` that isn't its lines, or a line that doesn't
+  parse fails closed: "Session file corrupted", as a `<uuid>.json` that doesn't parse (the owner's next save writes its
+  own messages into a new generation). A first save that crashed before `<uuid>.json` leaves a folder with a generation
+  and no session: the retention sweep takes it as an orphan's.
+- **Deleted meanwhile.** A save of a session deleted since it was read writes nothing (`save_skipped_deleted`), the
+  append's and the rewrite's alike (a new generation it wrote goes, with a folder it made).
+- **Older chi.** chi 0.201.0 and older read a split session as one with no conversation (lists, the hub and the page
+  show it; its conversation is empty there), and a turn one of them runs is saved inline beside the `messages_log` it
+  keeps: this chi reads the log's messages, then those (the inline system head in the log's head's place), and its next
+  save is split again (compat shim `messages_inline_beside_log`). Nothing is lost; downgrading past the release that
+  ships the split is outside the N-1 rule.
+- **Converting.** `chi sessions migrate` moves saved sessions to the split file (`StorageMigration`, step
+  `session-split-messages` v1): every session file, archived ones too, its other keys as they were (no save:
+  `updated_at` and `written_by` stay), its messages file synced to the disk before `<id>.json` names it
+  (`F_FULLFSYNC` on macOS, else `fsync`; a save doesn't sync), each checked after (read back, or put back as it
+  was). A session a worker owns, one being started or one a transition holds is skipped: it converts at its own next save. A conversion holds the
+  session's transition lock (kind `migrate`) and its owner lock (kind `migrating`) for the milliseconds it takes.
+  Meanwhile a send, a push, a peer's say or a schedule's turn is refused, "session X is being migrated; try again in a
+  moment"; a stop waits for the lock (up to 10 s), else is refused the same; a note, a delegate's ring, a fresh
+  verdict and a leaving worker's restart go in and wait for it (up to 5 s) before starting a worker or finding one; a
+  resume (`chi --resume`, `--attach`) starts the worker, which waits for it. Nothing signals the migrating process. It needs
+  `session.split_messages` on (exit 2 otherwise); `--dry-run` reads only and reports what it would convert. Run again,
+  it converts only what is left.
 
 ## Context notes
 

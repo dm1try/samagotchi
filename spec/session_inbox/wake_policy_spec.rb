@@ -93,6 +93,16 @@ RSpec.describe Samagotchi::InboxDelivery::WakePolicy do
       expect(described_class.for(:ring).decide(presence, load: file)).to eq(:start)
       expect(described_class.for(:ring).decide(presence)).to eq(:start)
     end
+
+    # WorkerPresence.settled waits for a storage migration's hold first:
+    # one still there is a start pending (no worker for it to see), never a
+    # refusal or a session being deleted.
+    it "reads a storage migration still holding the lock as a start pending, for every kind" do
+      migrating = presence(owner: Samagotchi::OwnerLock::Owner.new(pid: 1, kind: Samagotchi::OwnerLock::MIGRATING))
+      described_class::ROWS.each_value do |policy|
+        expect([policy.refusal(migrating, load: file), policy.decide(migrating, load: file)]).to eq([nil, :starting]), policy.kind.to_s
+      end
+    end
   end
 
   describe "#refusal" do

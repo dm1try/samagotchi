@@ -50,8 +50,7 @@ module LLMContextBench
 
     # @param path [String] a <session id>.json file
     def self.load(path)
-      data = JSON.parse(File.read(path))
-      session = Samagotchi::Session.from_file(data, path: path)
+      session = Samagotchi::SessionMessages.parse(path) { |data| Samagotchi::Session.from_file(data, path: path) }
       new(session_id: session.id, model: session.model_name, messages: session.messages,
           working_directory: session.working_directory)
     end

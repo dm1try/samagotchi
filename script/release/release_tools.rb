@@ -10,6 +10,7 @@ require_relative "../../lib/samagotchi/memory_bundle/shas"
 require_relative "compat_wire"
 require_relative "compat_remote"
 require_relative "compat_prompt"
+require_relative "compat_split"
 require_relative "compat_machine_stores"
 require_relative "compat_session_chips"
 
@@ -32,6 +33,7 @@ module ReleaseTools
   # A session whose prompt parts say where each sits in its saved head
   # (CompatPrompt).
   COMPAT_PROMPT_ID = CompatPrompt::ID
+  COMPAT_SPLIT_ID = CompatSplit::ID
   COMPAT_STAMP = "2026-01-01T00:00:00Z"
   # The queued input's ids, and the successor a continue intent names.
   COMPAT_ENQUEUED_ID = "00000000-0000-4000-8000-000000000001"
@@ -107,9 +109,11 @@ module ReleaseTools
       session_dir = File.join(sessions_dir, COMPAT_SESSION_ID)
       FileUtils.mkdir_p([sessions_dir, session_dir])
 
-      isolated_env = %w[XDG_CONFIG_HOME XDG_STATE_HOME].to_h { |key| [key, ENV[key]] }
+      # The recording machine's session.split_messages never reaches it: compat-split alone is split.
+      isolated_env = %w[XDG_CONFIG_HOME XDG_STATE_HOME SAMAGOTCHI_SESSION_SPLIT_MESSAGES].to_h { |key| [key, ENV[key]] }
       ENV["XDG_CONFIG_HOME"] = File.join(tmp, "config")
       ENV["XDG_STATE_HOME"] = File.join(tmp, "state")
+      ENV.delete("SAMAGOTCHI_SESSION_SPLIT_MESSAGES")
       begin
         at = Time.utc(2026, 1, 1)
         Samagotchi::Session.new(id: COMPAT_SESSION_ID, mode: "assist", model_name: "compat:model",
@@ -117,10 +121,7 @@ module ReleaseTools
                                 updated_at: COMPAT_STAMP, messages: [{ role: "user", content: "compatibility corpus" }])
                                .save(state_dir: sessions_dir, now: at)
         session_path = Samagotchi::Session.session_file(COMPAT_SESSION_ID, state_dir: sessions_dir)
-        session_data = JSON.parse(File.read(session_path))
-        session_data["written_by"] = version
-        session_data["updated_at"] = COMPAT_STAMP
-        File.write(session_path, "#{JSON.pretty_generate(session_data)}\n")
+        normalize_json_store!(session_path) { |data| data.merge!("written_by" => version, "updated_at" => COMPAT_STAMP) }
 
         Samagotchi::WorkerSidecar.new(port: 4321, bind: "127.0.0.1", session_id: COMPAT_SESSION_ID,
                                       started_at: COMPAT_STAMP, version: version, features: ["restart"],
@@ -131,7 +132,7 @@ module ReleaseTools
                                            between_turns: true)
 
         drawn_path = write_compat_drawn_session!(sessions_dir, version, at)
-        prompt_path = CompatPrompt.write!(sessions_dir, version, at)
+        prompt_paths = [CompatPrompt.write!(sessions_dir, version, at), *CompatSplit.write!(sessions_dir, version, at)]
         live_paths = write_compat_live_files!(sessions_dir, session_dir, at)
         store_paths = write_compat_store_files!(sessions_dir, at)
         wire_paths = write_compat_wire!(staged, version)
@@ -175,7 +176,7 @@ module ReleaseTools
           File.join(session_dir, Samagotchi::WorkerSidecar::FILE),
           File.join(session_dir, Samagotchi::Bridge::CardStore::FILE),
           drawn_path,
-          prompt_path,
+          *prompt_paths,
           schedules.path,
           bundle_record,
           bundle_journal,
@@ -431,10 +432,7 @@ module ReleaseTools
                             created_at: COMPAT_STAMP, updated_at: COMPAT_STAMP, messages: messages)
                        .save(state_dir: sessions_dir, now: at)
     session_path = Samagotchi::Session.session_file(COMPAT_DRAWN_ID, state_dir: sessions_dir)
-    data = JSON.parse(File.read(session_path))
-    data["written_by"] = version
-    data["updated_at"] = COMPAT_STAMP
-    File.write(session_path, "#{JSON.pretty_generate(data)}\n")
+    normalize_json_store!(session_path) { |data| data.merge!("written_by" => version, "updated_at" => COMPAT_STAMP) }
     session_dir = Samagotchi::Session.session_dir(COMPAT_DRAWN_ID, state_dir: sessions_dir)
     path = File.join(session_dir, Samagotchi::Bridge::TurnDrawings::FILE)
     drawings = Samagotchi::Bridge::TurnDrawings.new(path: path, messages: -> { messages })

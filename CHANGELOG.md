@@ -12,6 +12,10 @@ and commands may change between minor versions. How releases are made:
 
 - The debug log (and `chi -v`) has one `save_shape` line per session save, saying how the conversation changed since
   the last save (`append`, `head`, `rewrite at=k`…): it measures how sessions are saved, ahead of a lighter session file.
+- `session.split_messages` (off by default): a session's conversation is kept in its own file beside `<id>.json`, so
+  saving a turn appends instead of rewriting the whole session, and listings read only the small session file. chi
+  0.201.0 and older show such a session as empty (nothing is lost). `chi sessions migrate` converts saved sessions
+  (`--dry-run` reports).
 
 ### Changed
 

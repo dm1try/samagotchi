@@ -22,6 +22,16 @@ RSpec.describe LLMContextBench::Replay do
     expect(described_class.load(path).requests).to eq([2, 4, 6, 8, 10, 12])
   end
 
+  it "reads the file again when the generation it named is gone (SessionMessages.parse)" do
+    path = BenchFixtures.write_session(dir, messages: [])
+    reads = 0
+    allow(Samagotchi::SessionMessages).to receive(:load) do
+      (reads += 1) == 1 ? raise(Samagotchi::SessionMessages::Gone, "gone") : inline_loaded(BenchFixtures.chat_messages)
+    end
+
+    expect([described_class.load(path).requests, reads]).to eq([[2, 4, 6, 8, 10, 12], 2])
+  end
+
   describe "a chat session" do
     subject(:chat) { replay(BenchFixtures.chat_messages) }
 

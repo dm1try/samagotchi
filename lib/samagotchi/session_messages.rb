@@ -97,6 +97,9 @@ module Samagotchi
     @locks = {}
     @locks_guard = Mutex.new
 
+    # fcntl(2)'s F_FULLFSYNC (darwin's <sys/fcntl.h>), which Fcntl doesn't name.
+    FULLFSYNC = 51
+
     module_function
 
     # +messages+ (symbol or string keys) as the file has them: string keys
@@ -167,6 +170,57 @@ module Samagotchi
 
     # The session folder beside the session file at +path+ (<id>.json).
     def dir_of(path) = path.delete_suffix(SessionPaths::FILE_EXT)
+
+    # The text of a split session file: +file+ (a session file's mapping)
+    # with +generation+'s messages_log in place of its messages.
+    def file_text(file, generation)
+      meta = file.except(LOG_KEY).to_h { |key, value| key == KEY ? [LOG_KEY, generation.to_file] : [key, value] }
+      "#{JSON.pretty_generate(meta)}\n"
+    end
+
+    # Convert the session file at +path+ to split in place (StorageMigration,
+    # the compatibility corpus): its messages (inline, or an older chi's
+    # inline ones read after the log beside them, .reconcile) into a new
+    # generation +name+, then <id>.json naming it, every other key as it was
+    # (not a save: updated_at and written_by stay). Whatever the setting says.
+    # @return [String] the generation's file name
+    # @raise [ArgumentError] not a session file's mapping, or already split
+    # @raise [JSON::ParserError, SystemCallError] as reading or writing does
+    def split_file!(path, name: "messages-#{SecureRandom.hex(4)}.jsonl")
+      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
+      raise ArgumentError, "#{path} is not a session file" unless data.is_a?(Hash)
+      raise ArgumentError, "#{path} is split already" if data.key?(LOG_KEY) && !data.key?(KEY)
+
+      messages = of_file(data, path: path)
+      content = messages.map { |message| "#{JSON.generate(message)}\n" }.join
+      dir = dir_of(path)
+      FileUtils.mkdir_p(dir)
+      target = File.join(dir, name)
+      File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
+        io.write(content)
+        io.flush
+        sync!(io) # on the disk before <id>.json names it: a conversion is a one-off per session
+        generation = Generation.new(file: name, count: messages.size, bytes: content.bytesize)
+        AtomicFile.write(path, file_text(data.key?(KEY) ? data : data.merge(KEY => []), generation))
+      rescue StandardError
+        FileUtils.rm_f(target)
+        raise
+      end
+      name
+    end
+
+    # +io+'s bytes on the disk (#split_file!'s generation, not a save's):
+    # F_FULLFSYNC on macOS, which flushes the drive's cache too (fsync
+    # there doesn't), else, or where it is refused, fsync.
+    def sync!(io)
+      return io.fsync unless RUBY_PLATFORM.include?("darwin")
+
+      begin
+        io.fcntl(FULLFSYNC)
+      rescue Errno::ENOTSUP, Errno::EOPNOTSUPP, Errno::EINVAL, Errno::ENOTTY
+        io.fsync
+      end
+    end
 
     # compat shim messages_inline_beside_log: chi 0.201.0 and older read a
     # split file as no messages, and save the turns they ran inline beside
@@ -253,7 +307,32 @@ module Samagotchi
       # The generation an append was writing was unlinked before its
       # metadata named it again (a rewrite elsewhere replaced it): rewrite.
       class Superseded < StandardError; end
-      private_constant :Superseded
+      # The session was deleted while a rewrite wrote its new generation.
+      class Deleted < StandardError; end
+      private_constant :Superseded, :Deleted
+
+      # What <id>.json holds as a split save starts: its messages_log as
+      # written (+log+) and its inline messages (+inline+; nil without the
+      # key, [] for one that isn't a list).
+      OnDisk = Data.define(:log, :inline) do
+        def self.read(path)
+          data = JSON.parse(File.read(path))
+          return new(log: nil, inline: nil) unless data.is_a?(Hash)
+
+          inline = data[KEY].is_a?(Array) ? data[KEY] : [] if data.key?(KEY)
+          new(log: data[LOG_KEY], inline: inline)
+        rescue JSON::ParserError, SystemCallError
+          new(log: nil, inline: nil)
+        end
+
+        # Whether it is +generation+'s commit (a store's last): its log, no
+        # inline messages (an older chi's save beside the log is foreign).
+        def names?(generation) = !generation.nil? && log == generation.to_file && inline.nil?
+
+        # The generation it names (a rewrite keeps it a fresh stray), if any.
+        def generation_file = log.is_a?(Hash) && GENERATION_NAME.match?(log["file"].to_s) ? log["file"] : nil
+      end
+      private_constant :OnDisk
 
       # The store of a session read from +path+ (parsed: +data+); +messages+
       # false: read without them (#left_out?), and never written.
@@ -264,7 +343,8 @@ module Samagotchi
         new(read: loaded.messages, path: path, generation: loaded.generation, lines: loaded.lines)
       end
 
-      # @param read [Array, nil] the messages the file held (string keys)
+      # @param read [Array, nil] the messages the file held (string keys),
+      #   kept until the first save (a split save's first baseline)
       # @param generation [Generation, nil] the split file's, as read
       # @param lines [Array<String>, nil] its committed lines
       def initialize(read: nil, left_out: false, path: nil, generation: nil, lines: nil)
@@ -293,7 +373,7 @@ module Samagotchi
         SessionMessages.locked(path) do
           next deleted(sid) if persisted && !File.exist?(path)
 
-          @generation || SessionMessages.split? ? write_split(path, file, sid) : write_inline(path, file, sid)
+          @generation || SessionMessages.split? ? write_split(path, file, sid, persisted) : write_inline(path, file, sid)
         end
       end
 
@@ -304,22 +384,26 @@ module Samagotchi
         false
       end
 
+      # What it read is in the file now (or replaced): dropped, so a long
+      # session doesn't keep a second copy of its messages. A split save
+      # after the setting is turned on reads its baseline from the file.
       def write_inline(path, file, sid)
         shape = @save_shape.measure(file[KEY])
         AtomicFile.write(path, "#{JSON.pretty_generate(file)}\n")
         @save_shape.saved(shape, sid: sid)
+        @read = nil
         true
       end
 
-      def write_split(path, file, sid)
+      def write_split(path, file, sid, persisted)
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         lines = file[KEY].map { |message| JSON.generate(message).freeze }
         dir = SessionMessages.dir_of(path)
-        @on_disk = nil
-        before = prior_lines(path)
-        base = before if @generation && @lines && same_path?(path) && committed_on_disk?(path)
+        disk = OnDisk.read(path)
+        before = prior_lines(path, disk)
+        base = before if @lines && same_path?(path) && disk.names?(@generation)
         written = append(path, dir, file, lines, base) if base && lines.first(base.size) == base
-        written ||= rewrite(path, dir, file, lines)
+        written ||= rewrite(path, dir, file, lines, persisted: persisted, replaced: disk.generation_file)
         return deleted(sid) if written == :deleted
 
         sweep(dir) unless @swept
@@ -333,28 +417,16 @@ module Samagotchi
         true
       end
 
-      # The lines this store last committed at +path+; for a session read
-      # inline, its file's messages serialized (the save-shape record's
-      # baseline only); nil for none.
-      def prior_lines(path)
+      # The lines this store last committed at +path+; for one not saved
+      # split yet, the inline messages the file holds (or the ones it read)
+      # serialized: the save-shape record's baseline only. nil for none.
+      def prior_lines(path, disk)
         return nil unless same_path?(path)
 
-        @lines || @read&.map { |message| JSON.generate(message) }
+        @lines || (disk.inline || @read)&.map { |message| JSON.generate(message) }
       end
 
       def same_path?(path) = @path == File.expand_path(path)
-
-      # Whether <id>.json is still this store's last commit: its log, no
-      # inline messages (an older chi's save beside the log is foreign too).
-      # Notes the generation it names, which a rewrite replaces.
-      def committed_on_disk?(path)
-        data = JSON.parse(File.read(path))
-        log = data.is_a?(Hash) ? data[LOG_KEY] : nil
-        @on_disk = log["file"] if log.is_a?(Hash) && GENERATION_NAME.match?(log["file"].to_s)
-        log == @generation.to_file && !data.key?(KEY)
-      rescue JSON::ParserError, SystemCallError
-        false
-      end
 
       # The lines past the committed ones, appended to the same generation
       # after cutting it to its committed bytes (a torn or unrecorded tail).
@@ -369,6 +441,7 @@ module Samagotchi
           io.truncate(@generation.bytes)
           io.seek(@generation.bytes)
           io.write(tail)
+          io.flush # in the file before <id>.json names it
           generation = @generation.with(count: lines.size, bytes: @generation.bytes + tail.bytesize)
           meta = commit(path, file, generation) { raise Superseded if io.stat.nlink.zero? }
           @generation = generation
@@ -381,24 +454,37 @@ module Samagotchi
       end
 
       # Every line into a new generation, then the metadata naming it. The
-      # one it replaces is kept as a fresh stray (its time set to now) for
-      # a reader that parsed the older metadata.
-      # @return [Array(Symbol, Integer)] [:rewrite, bytes]
-      def rewrite(path, dir, file, lines)
+      # one it replaces (this store's, or the one <id>.json named:
+      # +replaced+) is kept as a fresh stray (its time set to now) for a
+      # reader that parsed the older metadata. A +persisted+ session deleted
+      # meanwhile is not brought back: its new generation (and the folder,
+      # when that leaves it empty) goes.
+      # @return [Array(Symbol, Integer), Symbol] [:rewrite, bytes]; :deleted
+      def rewrite(path, dir, file, lines, persisted:, replaced:)
+        gone = -> { persisted && !File.exist?(path) }
+        return :deleted if gone.call
+
         FileUtils.mkdir_p(dir)
         content = lines.map { |line| "#{line}\n" }.join
         name = "messages-#{SecureRandom.hex(4)}.jsonl"
         target = File.join(dir, name)
-        File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) { |io| io.write(content) }
-        generation = Generation.new(file: name, count: lines.size, bytes: content.bytesize)
-        meta = begin
-          commit(path, file, generation)
+        File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
+          io.write(content)
         rescue StandardError
           FileUtils.rm_f(target)
           raise
         end
+        generation = Generation.new(file: name, count: lines.size, bytes: content.bytesize)
+        meta = begin
+          commit(path, file, generation) { raise Deleted if gone.call }
+        rescue StandardError => e
+          FileUtils.rm_f(target)
+          raise unless e.is_a?(Deleted) || (e.is_a?(Errno::ENOENT) && gone.call)
+
+          return remove_empty(dir)
+        end
         now = Time.now
-        [@generation&.file, @on_disk].compact.uniq.each do |old|
+        [@generation&.file, replaced].compact.uniq.each do |old|
           File.utime(now, now, File.join(dir, old))
         rescue SystemCallError
           nil
@@ -406,14 +492,26 @@ module Samagotchi
         @generation = generation
         sweep(dir)
         [:rewrite, meta + content.bytesize]
+      rescue Errno::ENOENT
+        raise unless gone.call
+
+        :deleted
+      end
+
+      # A deleted session's folder this save made again, once empty.
+      # @return [Symbol] :deleted
+      def remove_empty(dir)
+        Dir.rmdir(dir)
+        :deleted
+      rescue SystemCallError
+        :deleted
       end
 
       # <id>.json naming +generation+ in place of the messages (the yield is
       # AtomicFile's last check before the rename).
       # @return [Integer] its bytes
       def commit(path, file, generation, &)
-        meta = file.to_h { |key, value| key == KEY ? [LOG_KEY, generation.to_file] : [key, value] }
-        text = "#{JSON.pretty_generate(meta)}\n"
+        text = SessionMessages.file_text(file, generation)
         AtomicFile.write(path, text, &)
         text.bytesize
       end
@@ -485,10 +583,10 @@ module Samagotchi
       # After the save wrote: log +measure+ and take its messages as the
       # saved ones.
       def saved(measure, sid:)
+        @read = nil
         return unless measure
 
         @digests = measure.digests
-        @read = nil
         Log.log(LEVEL, :worker, "save_shape", sid: sid, **measure.fields)
       end
 

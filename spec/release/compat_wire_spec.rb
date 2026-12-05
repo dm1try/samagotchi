@@ -62,6 +62,18 @@ RSpec.describe CompatWire do
     end
   end
 
+  describe ".with_isolated_env" do
+    # A recording's sessions file stays inline (wire/sessions/<id>.json)
+    # whatever the recording machine sets.
+    it "clears session.split_messages's variable for the block, and puts it back" do
+      seen = :unset
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
+        described_class.with_isolated_env(tmp) { seen = ENV.fetch("SAMAGOTCHI_SESSION_SPLIT_MESSAGES", nil) }
+        expect([seen, ENV.fetch("SAMAGOTCHI_SESSION_SPLIT_MESSAGES", nil)]).to eq([nil, "1"])
+      end
+    end
+  end
+
   describe ".record!" do
     it "names no path of the recording's machine in any sample" do
       described_class.record!(tmp, version: "1.2.3")

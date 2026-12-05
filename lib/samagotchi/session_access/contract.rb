@@ -135,6 +135,7 @@ module Samagotchi
         "sessions prune" => LOCAL_ONLY,
         "sessions clean" => LOCAL_ONLY,
         "sessions stats" => LOCAL_ONLY,
+        "sessions migrate" => LOCAL_ONLY,
 
         # Participants (docs/internals/participants.md): the remote's link,
         # through its chi web's participants routes.

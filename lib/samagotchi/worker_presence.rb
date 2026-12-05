@@ -61,6 +61,24 @@ module Samagotchi
           link: resolved_link(link, dir, owner))
     end
 
+    # .read, waited for while a storage migration holds the owner lock
+    # (WorkerPresence#migrating?: StorageMigration converts the session's
+    # file in milliseconds), up to +wait+ seconds: what a delivery decides
+    # and a leaving worker's respawn reads are the session's facts once it
+    # is gone. Still held past +wait+, the migration is read as a start
+    # pending (WakePolicy#decide :starting). +owner+ as .read takes it, a
+    # reader (:read or #call) so that each look reads it again.
+    # @return [WorkerPresence]
+    def self.settled(session_id, wait: OwnerLock::MIGRATING_WAIT, **)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + wait
+      loop do
+        presence = read(session_id, **)
+        return presence unless presence.migrating? && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+
+        sleep(OwnerLock::RETRY_INTERVAL)
+      end
+    end
+
     # The +link:+ argument as the outcome to carry: a resolved outcome
     # (anything responding to #live?) is used as is; nil reads no link;
     # :look or :unlink resolves the WorkerLink (WorkerLink.resolve).
@@ -97,6 +115,11 @@ module Samagotchi
     # A deleter holds it (OwnerLock kind deleting: SessionManager's
     # delete, an empty session's discard) while the session's files go.
     def deleting? = owner&.deleting? == true
+
+    # A storage migration holds it (OwnerLock kind migrating) while it
+    # converts the session's file: no worker, gone in a moment (.settled
+    # waits for it).
+    def migrating? = owner&.migrating? == true
 
     # The `<id>/stopped` marker: a user's stop, not the turn's status.
     def stop_marked? = stop_marked

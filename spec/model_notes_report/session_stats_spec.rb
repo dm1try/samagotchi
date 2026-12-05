@@ -35,6 +35,17 @@ RSpec.describe ModelNotesReport::SessionReader do
     expect(described_class.read(path)).to have_attributes(steps: 7, calls: 6)
   end
 
+  it "reads the file again when the generation it named is gone (SessionMessages.parse)" do
+    path = ReportFixtures.write_session(dir, messages: [])
+    reads = 0
+    allow(Samagotchi::SessionMessages).to receive(:load) do
+      (reads += 1) == 1 ? raise(Samagotchi::SessionMessages::Gone, "gone") : inline_loaded(ReportFixtures.build_messages)
+    end
+
+    expect(described_class.read(path)).to have_attributes(steps: 7, calls: 6)
+    expect(reads).to eq(2)
+  end
+
   it "has no first edit or commit when there is none, and the whole session as its no-edit run" do
     messages = [ReportFixtures.prompt("Look around."), *ReportFixtures.read("c1"), *ReportFixtures.read("c2"),
                 ReportFixtures.model("Seen.")]

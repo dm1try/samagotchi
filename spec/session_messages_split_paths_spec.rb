@@ -74,7 +74,9 @@ RSpec.describe "Split sessions through chi's paths" do
 
   it "judges a split session empty by its messages: the head alone is, a conversation isn't" do
     empty = saved([head])
-    talked = saved([head, { role: "user", content: "hi" }], first_preview: "hi")
+    # No user message, so no first_preview: only the messages say it isn't empty.
+    talked = saved([head, { role: "model", content: "hello" }])
+    expect(Samagotchi::Session.load(talked.id, state_dir: state_dir)).to have_attributes(first_preview: "", last_prompt: "")
     expect(manager.empty_session?(empty.id, state_dir: state_dir, default_model: "gemma4")).to be(true)
     expect(manager.empty_session?(talked.id, state_dir: state_dir, default_model: "gemma4")).to be(false)
   end

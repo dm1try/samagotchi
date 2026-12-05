@@ -24,7 +24,7 @@ module Samagotchi
       #
       # The worker first takes the session's OwnerLock; when another owner holds
       # it (a racing resume spawned two workers, or the TUI has the session) it
-      # exits quietly.
+      # exits quietly. A storage migration's hold is waited for (#owner_lock_for).
       #
       # A worker nobody uses returns once session.idle_exit_minutes have passed
       # (see WorkerIdleExit), and one a client asked to exit (Bridge POST /exit)
@@ -52,7 +52,7 @@ module Samagotchi
         # process's pid) and before any thread starts.
         detach_from_spawner(session_dir) if ENV.delete(SessionManager::WORKER_DETACH_ENV) == "1"
         # Kept in a module ivar so the lock's File lives as long as the worker.
-        @owner_lock = OwnerLock.acquire(session_dir, kind: "worker", wait: owner_wait)
+        @owner_lock = owner_lock_for(session_dir, owner_wait)
         exit(0) unless @owner_lock
         # Set by the boot string when the newest installed chi didn't load.
         fallback = ENV.delete(SessionManager::BOOT_FALLBACK_ENV)
@@ -120,13 +120,29 @@ module Samagotchi
       # left wins for every way out (resume_session would clear it; a
       # restart's reminders go with it), and a worker that took the session
       # since, or one being started, gets no second one. What waits (input,
-      # rings) stays on disk for the next start.
+      # rings) stays on disk for the next start. A storage migration holding
+      # the lock is waited for (WorkerPresence.settled), not read as an owner.
       private def respawn(session_id, state_dir:, session_dir:, result:)
-        decided = InboxDelivery::WakePolicy.for(:leave).decide(WorkerPresence.read(session_id, state_dir: state_dir))
+        decided = InboxDelivery::WakePolicy.for(:leave).decide(WorkerPresence.settled(session_id, state_dir: state_dir))
         return SessionManager.resume_session(session_id, state_dir: state_dir) if decided == :start
 
         ReminderCarry.remove(session_dir) if result == :restart && decided == :stopped
         Log.info(:worker, result == :restart ? "restart_dropped" : "respawn_dropped", why: decided, reason: result)
+      end
+
+      # The session's OwnerLock, taken within +wait+ seconds; held then by a
+      # storage migration (OwnerLock::MIGRATING, converting the session's
+      # file), waited for up to MIGRATING_WAIT more: a worker started
+      # meanwhile (a ring's wake, a respawn) runs after it, never exits.
+      # @return [OwnerLock, nil] nil when another owner holds it
+      private def owner_lock_for(session_dir, wait)
+        lock = OwnerLock.acquire(session_dir, kind: "worker", wait: wait)
+        return lock if lock
+
+        owner = OwnerLock.owner(session_dir)
+        return nil if owner && !owner.migrating?
+
+        OwnerLock.acquire(session_dir, kind: "worker", wait: OwnerLock::MIGRATING_WAIT)
       end
 
       # A spawned worker leaves its spawner's process tree: a killer that

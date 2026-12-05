@@ -23,7 +23,7 @@ RSpec.describe "chi sessions (CLI)" do
 
   let(:usage) do
     <<~TEXT
-      Usage: chi sessions <list|stop|restart|archive|unarchive|delete|prune|clean|stats> [options]
+      Usage: chi sessions <list|stop|restart|archive|unarchive|delete|prune|clean|stats|migrate> [options]
         list [--sort updated_at|created_at] [--order desc|asc] [--limit N]
              [--live] [--cwd PATH] [--format text|json|tsv] [--archived]
              --live: sessions a worker runs now (the ones chi note reaches), 10 unless --limit
@@ -39,6 +39,9 @@ RSpec.describe "chi sessions (CLI)" do
              --all: every session, not only test and scratch ones (by the age and count limits, as prune)
         stats ID [--format text|json]   # a session's cost, tokens, progress and own settings, without running a model turn:
              a live worker's GET stats, else the snapshot its saved analytics.json rebuilds (never starts a worker)
+        migrate [--dry-run] [--id ID]... [--json]   # move saved sessions to the current storage format (StorageMigration):
+             their messages beside <id>.json (needs session.split_messages on; --dry-run reports either way);
+             a session a worker holds is left to convert at its own next save
       Defaults: days=14 keep=500 keep_status=none (config: session.retention_days, session.max_count, session.keep_status)
     TEXT
   end
