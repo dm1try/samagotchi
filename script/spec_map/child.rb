@@ -22,8 +22,10 @@ if ENV["SPEC_MAP_DIR"] && ENV["SPEC_MAP_ROOT"] && !defined?(SpecMapChild)
   module SpecMapChild
     DIR = ENV.fetch("SPEC_MAP_DIR")
     ROOT = "#{ENV.fetch("SPEC_MAP_ROOT").chomp("/")}/".freeze
-    # The folders whose methods are keys; the bundles' own specs are not code.
+    # The folders whose methods are keys; the bundles' own specs are not
+    # code, and the recorder's own (child.rb, rspec.rb) run in every spec file.
     KEEP = %w[lib/ bin/ script/].freeze
+    SKIP = %r{\A(?:lib/samagotchi/bundles/[^/]+/spec/|script/spec_map/(?:child|rspec)\.rb\z)}
     TICK = 0.5
 
     @mutex = Mutex.new
@@ -37,7 +39,7 @@ if ENV["SPEC_MAP_DIR"] && ENV["SPEC_MAP_ROOT"] && !defined?(SpecMapChild)
         return unless path.start_with?(ROOT)
 
         rel = path[ROOT.size..]
-        return if !rel.start_with?(*KEEP) || rel.match?(%r{\Alib/samagotchi/bundles/[^/]+/spec/})
+        return if !rel.start_with?(*KEEP) || rel.match?(SKIP)
 
         rel
       end
