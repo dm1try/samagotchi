@@ -156,8 +156,7 @@ RSpec.describe "Presenting the answer from after_turn" do
       engine.run_turn(session, "hi")
       session.save(state_dir: dir)
 
-      raw = JSON.parse(File.read(Dir[File.join(dir, "**", "#{session.id}.json")].first))
-      expect(raw["messages"].last).to include("content" => "see JIRA-1", "display" => "see JIRA-1!")
+      expect(saved_messages(session.id, state_dir: dir).last).to include("content" => "see JIRA-1", "display" => "see JIRA-1!")
       expect(Samagotchi::Session.load(session.id, state_dir: dir).messages.last[:display]).to eq("see JIRA-1!")
     end
   end
@@ -342,8 +341,7 @@ RSpec.describe "Refs on the answer from after_turn" do
       engine.run_turn(session, "hi")
       session.save(state_dir: dir)
 
-      raw = JSON.parse(File.read(Dir[File.join(dir, "**", "#{session.id}.json")].first))
-      expect(raw["messages"].last["display_refs"]).to eq([JSON.parse(JSON.generate(jira))])
+      expect(saved_messages(session.id, state_dir: dir).last["display_refs"]).to eq([JSON.parse(JSON.generate(jira))])
       loaded = Samagotchi::Session.load(session.id, state_dir: dir).messages.last
       expect(Samagotchi::AnswerRefs.for_display(loaded[:display_refs])).to eq([jira])
     end

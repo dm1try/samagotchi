@@ -4,6 +4,7 @@ require "json"
 require_relative "../../analytics_file"
 require_relative "../../bridge/card_store"
 require_relative "../../session"
+require_relative "../../session_messages"
 require_relative "../../session_metrics"
 require_relative "../../tool_response"
 
@@ -30,8 +31,9 @@ module Samagotchi
 
           sessions_dir = File.join(@state_home, SessionPaths::STATE_SUBDIR)
           session_dir = Session.session_dir(@session_id, state_dir: sessions_dir)
-          session = json_file(Session.session_file(@session_id, state_dir: sessions_dir)) || {}
-          messages = Array(session["messages"]).select { |message| message.is_a?(Hash) }
+          session_path = Session.session_file(@session_id, state_dir: sessions_dir)
+          session = json_file(session_path) || {}
+          messages = SessionMessages.of_file(session, path: session_path).select { |message| message.is_a?(Hash) }
           analytics = AnalyticsFile.read(session_dir) || {}
           entries = card_entries(session_dir)
           tool_rows, denied = tools(messages, analytics)

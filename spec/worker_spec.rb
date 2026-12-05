@@ -1153,6 +1153,8 @@ RSpec.describe Samagotchi::Worker do
 
       def on_disk = JSON.parse(File.read(Samagotchi::Session.session_file(session.id, state_dir: tmpdir)))
 
+      def on_disk_messages = saved_messages(session.id, state_dir: tmpdir)
+
       it "keeps the turn so far on disk with an interrupted_turn mark, and the real messages once it ends" do
         start_worker(poll_interval: 5)
         enqueued_id = JSON.parse(post_turn("long task").body)["enqueued_id"]
@@ -1161,9 +1163,9 @@ RSpec.describe Samagotchi::Worker do
         # What a KILL now would leave: the prompt and both steps, marked.
         file = on_disk
         expect(file["status"]).to eq("running")
-        expect(file["messages"].map { |m| m["content"] }.drop(1).grep_v(/\A\[SYSTEM: /))
+        expect(on_disk_messages.map { |m| m["content"] }.drop(1).grep_v(/\A\[SYSTEM: /))
           .to eq(["earlier", "ok", "long task", "", "[execute]\nstep1", "", "[execute]\nstep2"])
-        expect(file["messages"][1]["display_refs"]).to eq([{ "kind" => "file" }])
+        expect(on_disk_messages[1]["display_refs"]).to eq([{ "kind" => "file" }])
         # It names the input the turn runs (ReplyWait.own_turn).
         expect(file["interrupted_turn"]).to include("iteration" => 3, "started_at" => a_kind_of(String), "at" => a_kind_of(String),
                                                     "enqueued_id" => enqueued_id)
@@ -1173,10 +1175,10 @@ RSpec.describe Samagotchi::Worker do
         # Another save in the turn (a question asked: QuestionDesk) writes the checkpoint too.
         engine.session.save(state_dir: tmpdir)
         expect(on_disk["interrupted_turn"]).to include("iteration" => 3)
-        expect(on_disk["messages"].map { |m| m["content"] }).to include("[execute]\nstep2")
+        expect(on_disk_messages.map { |m| m["content"] }).to include("[execute]\nstep2")
 
         release << true
-        wait_for("the ended turn to be saved, idle") { on_disk["status"] == "idle" && on_disk["messages"].last["content"] == "DONE" }
+        wait_for("the ended turn to be saved, idle") { on_disk["status"] == "idle" && on_disk_messages.last["content"] == "DONE" }
         expect(on_disk["interrupted_turn"]).to be_nil
         expect(engine.session.turn_checkpoint).to be_nil
       end
@@ -1204,7 +1206,7 @@ RSpec.describe Samagotchi::Worker do
 
         # Boundary 1 wrote (the prompt), boundary 2 merged a line (written
         # with it), boundary 3 was not due.
-        contents = on_disk["messages"].map { |m| m["content"] }
+        contents = on_disk_messages.map { |m| m["content"] }
         expect(contents).to include("long task", "[execute]\nstep1", "steer me")
         expect(contents).not_to include("[execute]\nstep2")
         expect(on_disk["interrupted_turn"]).to include("iteration" => 2)
@@ -1306,12 +1308,12 @@ RSpec.describe Samagotchi::Worker do
         expect(answer[:content]).to eq(answer_one)
         expect(answer[:display]).to eq("One:\n\n```mermaid\n#{good}\n```\n")
         expect(engine.session.messages.last[:content]).to eq("Two.")
-        on_disk = JSON.parse(File.read(Samagotchi::Session.session_file(session.id, state_dir: tmpdir)))
+        saved = saved_messages(session.id, state_dir: tmpdir)
         wait_for("the display saved") do
-          on_disk = JSON.parse(File.read(Samagotchi::Session.session_file(session.id, state_dir: tmpdir)))
-          on_disk["messages"].any? { |m| m["display"].to_s.include?("A-->B") }
+          saved = saved_messages(session.id, state_dir: tmpdir)
+          saved.any? { |m| m["display"].to_s.include?("A-->B") }
         end
-        expect(on_disk["messages"].find { |m| m["display"] }["block_fixes"]).to contain_exactly(include("state" => "fixed"))
+        expect(saved.find { |m| m["display"] }["block_fixes"]).to contain_exactly(include("state" => "fixed"))
       end
     end
 

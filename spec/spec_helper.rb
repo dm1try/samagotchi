@@ -30,6 +30,7 @@ WebMock.disable_net_connect!
 # alone still finds its missing requires.
 require_relative "support/waiting"
 require_relative "support/stamps"
+require_relative "support/saved_messages"
 require_relative "support/env"
 require_relative "support/git_repo"
 require_relative "support/lock_holder"
@@ -198,6 +199,7 @@ RSpec.configure do |config|
   config.disable_monkey_patching!
   config.include SpecWaiting
   config.include SpecStamps
+  config.include SpecSavedMessages
   config.include SpecEnv
   config.include SpecSessionManagerSpawn
   config.include ChiCli

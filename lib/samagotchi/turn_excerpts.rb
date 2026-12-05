@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "session_paths"
+require_relative "session_messages"
 require_relative "analytics_file"
 require_relative "redact"
 require_relative "speaker"
@@ -140,7 +141,7 @@ module Samagotchi
       unreadable += 1 if analytics.nil? && File.exist?(AnalyticsFile.path(dir))
       return none.with(unreadable: unreadable) unless data.is_a?(Hash) && analytics
 
-      Files.new(messages: hashes(data["messages"]), turn_records: hashes(analytics["turn_records"]),
+      Files.new(messages: hashes(SessionMessages.of_file(data, path: path)), turn_records: hashes(analytics["turn_records"]),
                 tool_records: hashes(analytics["tool_records"]), unreadable: unreadable)
     end
 

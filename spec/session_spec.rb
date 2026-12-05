@@ -141,7 +141,7 @@ RSpec.describe Samagotchi::Session do
         loaded.save(state_dir: tmpdir)
 
         data = JSON.parse(File.read(path))
-        expect(data["messages"].map { |m| m["content"] }).to eq(%w[hi task])
+        expect(saved_messages(id, state_dir: tmpdir).map { |m| m["content"] }).to eq(%w[hi task])
         expect(data.slice("future_obj", "future_flag")).to eq(extras)
       end
 
@@ -811,7 +811,6 @@ RSpec.describe Samagotchi::Session do
     # content over a later save's.
     it "runs one save at a time, so an older snapshot never lands over a newer one" do
       session = described_class.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
-      path = File.join(tmpdir, "#{session.id}.json")
       session.messages = [{ role: "user", content: "older" }]
       snapshotted = Queue.new
       release = Queue.new
@@ -836,7 +835,7 @@ RSpec.describe Samagotchi::Session do
       release << true
       [first, second].each { |thread| expect(thread.join(5)).to be_truthy }
       expect(writes).to eq(%w[older newer])
-      expect(JSON.parse(File.read(path))["messages"].last["content"]).to eq("newer")
+      expect(saved_messages(session.id, state_dir: tmpdir).last["content"]).to eq("newer")
     end
   end
 
