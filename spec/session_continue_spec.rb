@@ -815,6 +815,24 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         expect(Samagotchi::ContinueRepairBackoff.waiting?(path)).to be(false)
       end
 
+      it "refuses to continue a session whose own intent the backoff keeps, leaving the intent as it was" do
+        previous = make
+        path = intent_of(previous.id, archived_ids: [previous.id])
+        Samagotchi::ArchiveStore.archive(previous.id, state_dir: tmpdir)
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_raise(Errno::ENOSPC)
+        described_class.repair_interrupted(state_dir: tmpdir)
+        before = File.read(path)
+        expect(manager).not_to receive(:archive_session)
+
+        expect { continue(previous.id) }.to raise_error(described_class::Refused) { |error|
+          expect(error.reason).to eq(:undo_pending)
+          expect(error.message).to eq("an earlier continue of #{previous.id[0, 8]} hasn't been undone yet " \
+                                      "(Errno::ENOSPC); try again in a minute")
+        }
+        expect(File.read(path)).to eq(before)
+        expect(Dir.glob(File.join(tmpdir, "*.json")).size).to eq(1)
+      end
+
       it "still repairs the next intent when the first one fails" do
         first = make
         second = make

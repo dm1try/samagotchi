@@ -47,6 +47,9 @@ module Samagotchi
         nil
       end
 
+      # @return [String, nil] the error class +path+'s repair last failed on
+      def error_of(path) = @mutex.synchronize { @entries[path]&.error }
+
       def succeeded(path)
         @mutex.synchronize { @entries.delete(path) } unless @entries.empty?
       end
