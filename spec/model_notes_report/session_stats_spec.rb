@@ -26,6 +26,15 @@ RSpec.describe ModelNotesReport::SessionReader do
     expect(result.notes_key).to eq("model_notes_deepseek@1a2b3c4d")
   end
 
+  it "reads the messages where the session file keeps them (Session.from_file, SessionMessages.of_file)" do
+    path = ReportFixtures.write_session(dir, messages: [])
+    allow(Samagotchi::SessionMessages).to receive(:of_file).and_call_original
+    allow(Samagotchi::SessionMessages).to receive(:of_file).with(hash_including("messages" => []), path: path)
+                                                           .and_return(ReportFixtures.build_messages)
+
+    expect(described_class.read(path)).to have_attributes(steps: 7, calls: 6)
+  end
+
   it "has no first edit or commit when there is none, and the whole session as its no-edit run" do
     messages = [ReportFixtures.prompt("Look around."), *ReportFixtures.read("c1"), *ReportFixtures.read("c2"),
                 ReportFixtures.model("Seen.")]

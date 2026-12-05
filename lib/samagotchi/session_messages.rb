@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "atomic_file"
 require_relative "session_field"
 require_relative "log"
 
@@ -9,9 +10,9 @@ module Samagotchi
   # to <id>.json and read back from it. Session (.load, #save, #to_h) and the
   # readers that parse a session file themselves (TurnExcerpts, SessionStats,
   # `chi bundle try`'s trace) go through it, so a change of where messages
-  # live is a change here. One seam is left: Session.from_h takes the parsed
-  # file's "messages" through its FIELDS row (.load, and MemoryUsage, which
-  # parses the files itself and hands each to .from_h).
+  # live is a change here. A parsed file becomes a Session in one place,
+  # Session.from_file (.load, .summary_from_file, MemoryUsage and the
+  # report scripts, which parse the files themselves), which asks .of_file.
   #
   # Today the messages are inline: the file's "messages" key, an array of
   # string-keyed hashes, scrubbed to valid UTF-8 (#save's bytes are pinned
@@ -19,6 +20,11 @@ module Samagotchi
   # (.restore).
   module SessionMessages
     KEY = "messages"
+
+    # The file's messages can't be read as written. A JSON::ParserError, so
+    # every reader that counts a file that doesn't parse as unreadable (or
+    # Session.load's "Session file corrupted") counts this alike.
+    class Corrupt < JSON::ParserError; end
 
     module_function
 
@@ -74,6 +80,48 @@ module Samagotchi
       message.merge(empty_answer: marker)
     end
     private_class_method :symbolize_empty_answer
+
+    # A Session's messages on disk: how its #save writes them and what it
+    # wrote (or read) last. One per Session, used under its save lock;
+    # .from_file makes the one of a session read from its file.
+    class Store
+      # The store of a session read from +path+ (parsed: +data+); +messages+
+      # false: read without them (#left_out?), and never written.
+      def self.from_file(data, path:, messages:)
+        messages ? new(read: SessionMessages.of_file(data, path: path)) : new(left_out: true)
+      end
+
+      # @param read [Array, nil] the messages the file held (string keys)
+      def initialize(read: nil, left_out: false)
+        @read = read
+        @left_out = left_out
+        @save_shape = SaveShape.new(read: read)
+      end
+
+      # Read without its messages: #messages is not the conversation, so a
+      # save would write [] over it (Session#save refuses).
+      def left_out? = @left_out
+
+      # The messages read, as a session holds them (symbol keys).
+      def messages = SessionMessages.restore(@read)
+
+      # Write +file+ (Session#to_h) as the session file at +path+, and log
+      # its save-shape record. A +persisted+ session (read from its file or
+      # saved once) whose file is gone was deleted: nothing is written, the
+      # skip logged (save_skipped_deleted).
+      # @return [Boolean] whether it wrote
+      def write(path, file, sid:, persisted:)
+        if persisted && !File.exist?(path)
+          Log.warn(:worker, "save_skipped_deleted", sid: sid)
+          return false
+        end
+
+        shape = @save_shape.measure(file[KEY])
+        AtomicFile.write(path, "#{JSON.pretty_generate(file)}\n")
+        @save_shape.saved(shape, sid: sid)
+        true
+      end
+    end
 
     # The save-shape counter: how each Session#save's messages differ from
     # the ones the session last saved (or read from its file), as one

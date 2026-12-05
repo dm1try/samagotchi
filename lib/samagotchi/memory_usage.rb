@@ -97,7 +97,7 @@ module Samagotchi
         # taking the whole report down.
         raise ArgumentError, "project_root is not a path" unless data["project_root"].nil? || data["project_root"].is_a?(String)
 
-        sessions << Session.from_h(data)
+        sessions << Session.from_file(data, path: path)
       rescue StandardError
         unreadable += 1
       end

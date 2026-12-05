@@ -333,6 +333,17 @@ RSpec.describe Samagotchi::MemoryUsage do
     expect(summary.unreadable).to eq(2)
   end
 
+  it "reads each session's messages where the session file keeps them (SessionMessages.of_file)" do
+    save_session("kept", working_directory: repo, messages: [])
+    path = File.join(state, "kept.json")
+    allow(Samagotchi::SessionMessages).to receive(:of_file).and_call_original
+    allow(Samagotchi::SessionMessages).to receive(:of_file).with(hash_including("id" => "kept"), path: path)
+                                                           .and_return([{ "role" => "user", "content" => "go" }])
+
+    sessions, unreadable = described_class.load_sessions(state_dir: state)
+    expect([sessions.map(&:messages), unreadable]).to eq([[[{ role: "user", content: "go" }]], 0])
+  end
+
   it "counts the sessions it skips, so a run with nothing counted says so" do
     save_session("testrun", working_directory: repo, test_run: true, messages: [{ "role" => "user", "content" => "go" }])
     save_session("nouser", working_directory: repo, messages: [])
