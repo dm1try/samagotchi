@@ -213,7 +213,7 @@ RSpec.describe "a participant's review contribution" do
 
     it "sends the header with the participant's message, saves it raw, and replays the same request" do
       result = run(history)
-      saved = JSON.parse(JSON.generate(result.conversation)).map { |m| Samagotchi::Session.send(:symbolize_message_keys, m) }
+      saved = JSON.parse(JSON.generate(result.conversation)).map { |m| Samagotchi::SessionMessages.symbolize(m) }
       run(saved[0, history.size])
 
       first, again = adapter.requests.map { |request| request[:messages] }
@@ -254,7 +254,7 @@ RSpec.describe "a participant's review contribution" do
     it "sends the header in the participant's user block and the same body bytes on a replay" do
       2.times { answer }
       run(history)
-      run(JSON.parse(JSON.generate(history)).map { |m| Samagotchi::Session.send(:symbolize_message_keys, m) })
+      run(JSON.parse(JSON.generate(history)).map { |m| Samagotchi::SessionMessages.symbolize(m) })
 
       first, again = bodies
       expect(again).to eq(first)

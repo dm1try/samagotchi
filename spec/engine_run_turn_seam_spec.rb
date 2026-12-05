@@ -762,7 +762,7 @@ end
 RSpec.describe Samagotchi::Prompt, "a visitor's opener on the native prompt" do
   it "keeps its header line on a replay from the saved history" do
     saved = JSON.parse(JSON.generate([{ role: "user", content: "look", turn_id: "t1", source: "agent:codex" }]))
-                .map { |message| Samagotchi::Session.send(:symbolize_message_keys, message) }
+                .map { |message| Samagotchi::SessionMessages.symbolize(message) }
     text = described_class.format_with_images(saved + [{ role: "user", content: "again", turn_id: "t2" }]).first
     expect(text).to include("[From the agent codex, sent with chi send; your user did not type this.]\nlook")
     expect(text).not_to include("[From the agent codex, sent with chi send; your user did not type this.]\nagain")

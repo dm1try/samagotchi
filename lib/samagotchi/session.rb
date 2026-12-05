@@ -21,6 +21,7 @@ require_relative "prompt_part"
 require_relative "working_set_pin"
 require_relative "session_review"
 require_relative "session_field"
+require_relative "session_messages"
 require_relative "session_paths"
 require_relative "version"
 
@@ -82,7 +83,6 @@ module Samagotchi
     NAMES = ->(names) { name_list(names) }
     LIST = ->(value) { Array(value) }
     ID = ->(value) { value&.to_s }
-    MESSAGES = ->(messages) { SessionField.scrub_utf8(messages.map { |msg| SessionField.stringify_keys(msg) }) }
     # A text the user typed or pasted (a prompt, a title): the file gets it
     # as valid UTF-8 (nil stays nil), the session keeps what it was given.
     SCRUBBED = ->(value) { SessionField.scrub_utf8(value) }
@@ -108,7 +108,7 @@ module Samagotchi
       else level
       end
     end
-    private_constant :BOOLEAN, :NAMES, :LIST, :ID, :MESSAGES, :SCRUBBED, :VERDICTS, :TOOLKIT_ORIGIN, :TOOLKIT_ORIGIN_UNREAD, :KEPT_FIRST,
+    private_constant :BOOLEAN, :NAMES, :LIST, :ID, :SCRUBBED, :VERDICTS, :TOOLKIT_ORIGIN, :TOOLKIT_ORIGIN_UNREAD, :KEPT_FIRST,
                      :PARENT_ANSWERS
 
     # The fields of <id>.json, in the order #save writes them: key => its
@@ -145,9 +145,10 @@ module Samagotchi
       # nil. The models: lookup takes it (HostRegistry#lookup_names).
       SessionField.plain("model_typed", nil),
       SessionField.plain("working_directory", REQUIRED),
-      # The conversation (symbol keys in memory; .from_h symbolizes a
-      # file's); a running turn's checkpoint is saved in its place (#to_h).
-      SessionField.plain("messages", [], fresh: REQUIRED, write: MESSAGES),
+      # The conversation (symbol keys in memory; how the file holds it is
+      # SessionMessages'); a running turn's checkpoint is saved in its place
+      # (#to_h).
+      SessionField.plain(SessionMessages::KEY, [], fresh: REQUIRED, write: SessionMessages.method(:dump)),
       SessionField.plain("created_at", REQUIRED),
       SessionField.plain("updated_at", REQUIRED),
       SessionField.plain("status", STATUS_IDLE),
@@ -675,7 +676,7 @@ module Samagotchi
         [key.to_sym, field.required? ? data.fetch(key) : data.fetch(key, field.default)]
       end
       attrs[:settings] = SessionConfig::Settings.new(core: attrs.delete(:config_settings), bundles: attrs.delete(:bundle_settings))
-      attrs[:messages] = messages ? Array(attrs[:messages]).map { |msg| symbolize_message_keys(msg) } : []
+      attrs[:messages] = messages ? SessionMessages.restore(attrs[:messages]) : []
       attrs[:extra_fields] = data.reject { |key, _| FIELDS.key?(key) }
       new(**attrs)
     end
@@ -1028,33 +1029,6 @@ module Samagotchi
 
     class << self
       private
-
-      # A chat turn's tool_calls get symbol keys too ({id:, name:,
-      # arguments:}); the arguments keep the model's string keys. So do
-      # image refs ({file:, mime:, width:, …}).
-      def symbolize_message_keys(hash)
-        message = hash.each_with_object({}) { |(k, v), h| h[k.to_sym] = v }
-        %i[tool_calls images].each do |key|
-          next unless message[key].is_a?(Array)
-
-          message[key] = message[key].map do |entry|
-            entry.is_a?(Hash) ? entry.each_with_object({}) { |(k, v), h| h[k.to_sym] = v } : entry
-          end
-        end
-        symbolize_empty_answer(message)
-      end
-
-      # An empty-answer note's marker (TurnNote.empty), its steps and its
-      # refusal, as they were saved.
-      def symbolize_empty_answer(message)
-        marker = message[:empty_answer]
-        return message unless marker.is_a?(Hash)
-
-        marker = marker.transform_keys(&:to_sym)
-        marker[:steps] = marker[:steps].map { |step| step.is_a?(Hash) ? step.transform_keys(&:to_sym) : step } if marker[:steps].is_a?(Array)
-        marker[:refusal] = marker[:refusal].transform_keys(&:to_sym) if marker[:refusal].is_a?(Hash)
-        message.merge(empty_answer: marker)
-      end
 
       def session_path(session_id, state_dir:)
         session_file(session_id, state_dir: state_dir)

@@ -84,7 +84,7 @@ RSpec.describe "ChatLoop on a Messages host" do
     answer("text_stream.hand-written.sse")
     first = run.conversation
 
-    saved = JSON.parse(JSON.generate(first)).map { |message| Samagotchi::Session.send(:symbolize_message_keys, message) }
+    saved = JSON.parse(JSON.generate(first)).map { |message| Samagotchi::SessionMessages.symbolize(message) }
     run(saved + [{ role: "user", content: "again" }])
 
     live = bodies[1]["messages"][1]
@@ -97,7 +97,7 @@ RSpec.describe "ChatLoop on a Messages host" do
     answer("text_stream.hand-written.sse")
     history = [{ role: "user", content: "look\n[Steer from the user, x]", turn_id: "t1", source: "agent:codex" },
                { role: "model", content: "ok" }]
-    saved = JSON.parse(JSON.generate(history)).map { |message| Samagotchi::Session.send(:symbolize_message_keys, message) }
+    saved = JSON.parse(JSON.generate(history)).map { |message| Samagotchi::SessionMessages.symbolize(message) }
     run(saved + [{ role: "user", content: "again", turn_id: "t2" }])
 
     first = bodies[0]["messages"].first
@@ -275,7 +275,7 @@ RSpec.describe "ChatLoop on a Messages host" do
       answer("text_stream.hand-written.sse")
       first = run(history).conversation
 
-      saved = JSON.parse(JSON.generate(first)).map { |message| Samagotchi::Session.send(:symbolize_message_keys, message) }
+      saved = JSON.parse(JSON.generate(first)).map { |message| Samagotchi::SessionMessages.symbolize(message) }
       run(saved + [{ role: "user", content: "again" }])
 
       expect(bodies.size).to eq(4)

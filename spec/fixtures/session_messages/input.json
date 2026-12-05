@@ -1,0 +1,103 @@
+{
+  "metadata_version": 1,
+  "written_by": "0.200.0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "mode": "assist",
+  "model_name": "gemma4",
+  "working_directory": "/tmp/proj",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are chi.\nModel: m",
+      "turn_start": false
+    },
+    {
+      "role": "user",
+      "content": "hi — ünïcode   sep",
+      "turn_id": "t1",
+      "at": "2026-12-01T10:00:00.000Z",
+      "turn_start": true
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "c1",
+          "name": "execute",
+          "arguments": {
+            "command": "ls",
+            "timeout": 1.5
+          }
+        }
+      ],
+      "reasoning": "think",
+      "turn_id": "t1"
+    },
+    {
+      "role": "tool",
+      "content": "[execute]\na\nb",
+      "tool_call_id": "c1",
+      "turn_id": "t1"
+    },
+    {
+      "role": "user",
+      "content": "see",
+      "images": [
+        {
+          "file": "img1.png",
+          "mime": "image/png",
+          "width": 10,
+          "height": 20
+        }
+      ],
+      "turn_id": "t2"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "empty_answer": {
+        "steps": [
+          {
+            "kind": "tool",
+            "name": "read"
+          }
+        ],
+        "refusal": {
+          "kind": "policy",
+          "text": "no"
+        }
+      },
+      "turn_id": "t2"
+    },
+    {
+      "role": "assistant",
+      "content": "done",
+      "display": "done!",
+      "display_refs": [
+        {
+          "kind": "file",
+          "path": "a.rb"
+        }
+      ],
+      "edits": [
+        {
+          "at": "x",
+          "by": "forget"
+        }
+      ],
+      "turn_id": "t2",
+      "n": null,
+      "ok": true,
+      "count": 3
+    }
+  ],
+  "created_at": "2026-12-01T09:59:00.000Z",
+  "updated_at": "2026-12-01T10:05:00.000Z",
+  "status": "idle",
+  "last_prompt": "see",
+  "first_preview": "hi",
+  "future_key": {
+    "a": 1
+  }
+}
