@@ -5,7 +5,7 @@ require_relative "log"
 require_relative "participant_name"
 require_relative "participant_turn_mode"
 require_relative "participants"
-require_relative "steer"
+require_relative "speaker"
 require_relative "turn_checkpoint"
 require_relative "verify_fresh"
 
@@ -62,7 +62,7 @@ module Samagotchi
     # else the config's; their turns and the side requests they caused,
     # Engine#metrics). The owner hears the cap once per cap (#cap_notice).
     def refusal(author)
-      author = Steer.sender_author(author) or return nil
+      author = Speaker.sender_author(author) or return nil
 
       entry = entry(author)
       case ParticipantTurnMode.of(entry: entry, session: @session, now: Time.now)
@@ -117,7 +117,7 @@ module Samagotchi
     # +author+'s participants.json entry: this session's, a Verify fresh
     # child's parent's (Session#participants_source_id); nil for none.
     def entry(author)
-      Participants.read(source_id, state_dir: @state_dir).find { |e| Steer.author_for(e.id) == author }
+      Participants.read(source_id, state_dir: @state_dir).find { |e| Speaker.author_for(e.id) == author }
     end
 
     # The session whose participants.json and audit trail this session's
@@ -137,7 +137,7 @@ module Samagotchi
     # A participant's cleaned name, else their id.
     def label(author, name)
       who = ParticipantName.clean(name)
-      who.empty? ? Steer.participant_id(author) : who
+      who.empty? ? Speaker.participant_id(author) : who
     end
 
     # The owner's notice that a participant reached their cap: once per
@@ -147,7 +147,7 @@ module Samagotchi
       return if @cap_noticed.include?(key)
 
       @cap_noticed << key
-      id = Steer.participant_id(author)
+      id = Speaker.participant_id(author)
       @event_log.announce(type: :hook_notice, hook: @hook, level: :warn, between_turns: true,
                           text: format(CAP_NOTICE, name: label(author, entry.name), cap: cap,
                                                    session: source_id[0, 8], id: id))

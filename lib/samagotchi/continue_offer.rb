@@ -4,7 +4,7 @@ require "time"
 require_relative "last_turn"
 require_relative "log"
 require_relative "participant_messages"
-require_relative "steer"
+require_relative "speaker"
 require_relative "turn_origin"
 require_relative "client_id"
 
@@ -222,7 +222,7 @@ module Samagotchi
       enqueued_id = offer_turn_id
       @event_log.announce(type: :continue_resolved, decision: "refused", reason: reason.to_s, client_id: command.client_id)
       @event_log.announce(type: :hook_notice, hook: "participants", level: :warn, between_turns: true,
-                          text: format(REFUSED_NOTICE, who: Steer.participant_id(author), reason: REFUSED_WHY.fetch(reason.to_s, reason.to_s)))
+                          text: format(REFUSED_NOTICE, who: Speaker.participant_id(author), reason: REFUSED_WHY.fetch(reason.to_s, reason.to_s)))
       @turn_flow.abort_continue!
       session = @engine.session
       session.last_turn = LastTurn.new(outcome: NOT_CONTINUED, ended_at: Time.now.iso8601(3), enqueued_id: enqueued_id) if session

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "steer"
+require_relative "speaker"
 require_relative "turn_origin"
 require_relative "verify_anchor"
 require_relative "participant_turn_mode"
@@ -33,14 +33,14 @@ module Samagotchi
       of = field.call(:of)
       return self::INVALID unless anchor && of.is_a?(String) && !of.empty?
       return new(author: nil, mode: nil, of: of, anchor: anchor) if author.nil?
-      return self::INVALID unless author.is_a?(String) && Steer.participant_author?(author) && self::MODES.include?(mode)
+      return self::INVALID unless author.is_a?(String) && Speaker.participant_author?(author) && self::MODES.include?(mode)
 
       new(author: author, mode: mode, of: of, anchor: anchor)
     end
 
     # Whether a participant asked for it (the owner's child runs as any
     # delegate child).
-    def participant? = Steer.participant_author?(author)
+    def participant? = Speaker.participant_author?(author)
 
     # Whether a participant's turns run here, under the owner's rules: only
     # when saved so (fail closed: ParticipantTurnMode).
@@ -68,6 +68,6 @@ module Samagotchi
   # A verify_fresh field that doesn't read: a participant author nobody
   # has, so the worker refuses its turns ("revoked").
 
-  VerifyFreshOrigin::INVALID = VerifyFreshOrigin.new(author: "#{Steer::PARTICIPANT_PREFIX}invalid", mode: "review",
+  VerifyFreshOrigin::INVALID = VerifyFreshOrigin.new(author: "#{Speaker::PARTICIPANT_PREFIX}invalid", mode: "review",
                                                      of: nil, anchor: nil)
 end

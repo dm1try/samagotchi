@@ -108,7 +108,7 @@ Bridge's `TurnAccumulator#current_messages`) leaves tool calls out. A move shows
 - **Backing** (`Objectives::Backing`, `objectives_backing.rb`): what the move's own turn ran before it, derived by the
   harness, since the model sees run ids only with the forget layer on and can't cite a run in general; its `evidence`
   stays free text. `moves_in` builds it from the same `paired_runs`: the runs after the nearest turn opening before the
-  move's entry (`Steer.turn_prompt?`, what bounds a turn's slice), up to the move, those before it in its own batch
+  move's entry (`Speaker.turn_prompt?`, what bounds a turn's slice), up to the move, those before it in its own batch
   too. `edits` counts the edit and write runs that succeeded (not a failed, denied or interrupted one); `command` is the
   last finished `execute` or `task_wait` run's `ok` or `failed`, read on the text after `ToolActivity.saved_result_text`
   (with `tool_activity_status`, so a grep that found nothing is `ok`). No command: one the guardrails denied, stopped or
@@ -378,7 +378,7 @@ not a canceled or exhausted one), on the turn's thread after `end_turn` and befo
 active item; `pending_payload` is a file read), then the turn: not a `--non-interactive` run (`Engine#interface ==
 :non_interactive`: its origin can't tell, `ClientId.human?(nil)` is true), the owner's (`OwnerPrompt.turn?`: not a
 participant's; a person's prompt or a wake), and the newest turn of the stored conversation (after
-its last `Steer.turn_prompt?` entry) has at least one run that is work (`Objectives::Backing.work?`: an edit or write that
+its last `Speaker.turn_prompt?` entry) has at least one run that is work (`Objectives::Backing.work?`: an edit or write that
 succeeded, an execute that finished ok, the page's no-move rule) and no objectives call that recorded a move. The stored
 conversation is copied on the turn's thread; the request goes on a thread of its own kind (`SideJudgments#start`), so the
 turn's end never waits, and a turn while one is still in flight starts none.

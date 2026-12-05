@@ -379,7 +379,7 @@ module Samagotchi
     # holding it costs nothing (it runs no turn), running it unread could.
     def self.participant_input?(input_file)
       data = JSON.parse(File.read(input_file))
-      !data.is_a?(Hash) || Steer.participant_author?(data["author"])
+      !data.is_a?(Hash) || Speaker.participant_author?(data["author"])
     rescue JSON::ParserError, SystemCallError
       true
     end
@@ -393,8 +393,8 @@ module Samagotchi
       # Another session's question (ask_session) is a turn of its own.
       return true if ClientId.session?(data["client_id"])
 
-      author = Steer.sender_author(data["author"])
-      running_author ? author != running_author : Steer.participant_author?(data["author"])
+      author = Speaker.sender_author(data["author"])
+      running_author ? author != running_author : Speaker.participant_author?(data["author"])
     end
 
     # Whether a message waits that a running turn's next boundary merges and

@@ -51,7 +51,7 @@ module StageCutScenarios
   # name, the JSON arguments, the tool's output and the event's tool id) and
   # their responses, then the answer.
   # A step's +merged+ lines (texts) are user lines merged into the turn
-  # before its reply (Steer::INPUT_KIND, as the engine saves them;
+  # before its reply (Speaker::INPUT_KIND, as the engine saves them;
   # Web::MessageDisplay reads them as merged: true at that step).
   def turn_messages(id, steps, answer)
     [user("do it", id), *steps.flat_map do |step|

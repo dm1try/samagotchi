@@ -3,7 +3,7 @@
 require_relative "question_slot"
 require_relative "../turn_flow"
 require_relative "../question_desk"
-require_relative "../steer"
+require_relative "../speaker"
 
 module Samagotchi
   class TerminalUI
@@ -241,7 +241,7 @@ module Samagotchi
         return nil if author.empty?
 
         name = get.call(:author_name).to_s
-        name.empty? ? author.delete_prefix(Steer::PARTICIPANT_PREFIX) : name
+        name.empty? ? author.delete_prefix(Speaker::PARTICIPANT_PREFIX) : name
       end
 
       def parse_approval(raw)

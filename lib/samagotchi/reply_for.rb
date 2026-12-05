@@ -145,16 +145,16 @@ module Samagotchi
           next false unless (message[:kind] || message["kind"]).to_s.empty?
           next false if (message[:turn_id] || message["turn_id"]).to_s.empty?
 
-          !Steer.shell_line?(message)
+          !Speaker.shell_line?(message)
         end
       end
 
       # The ReplyFor the latest turn in +messages+ was opened with: its
-      # opening (Steer.turn_prompt?) is a wake's too, which declares none,
+      # opening (Speaker.turn_prompt?) is a wake's too, which declares none,
       # so a wake turn's question never takes an earlier ask's surface.
       # @return [ReplyFor, nil]
       def of_latest_turn(messages)
-        opening = Array(messages).reverse_each.find { |message| Steer.turn_prompt?(message) }
+        opening = Array(messages).reverse_each.find { |message| Speaker.turn_prompt?(message) }
         opening && from(opening[MESSAGE_KEY] || opening[MESSAGE_KEY.to_s])
       end
 

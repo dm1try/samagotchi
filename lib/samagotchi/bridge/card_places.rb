@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-require_relative "../steer"
+require_relative "../speaker"
 
 module Samagotchi
   class Bridge
     # Where a CardStore's entries sit in a session's messages: the turns the
     # page draws after each. The messages count, with the rule the page and
-    # the recap share (Steer.turn_opening?); the store's turn log only orders
+    # the recap share (Speaker.turn_opening?); the store's turn log only orders
     # the ids. So a turn with no opening (a reminder, a Continue, a failed or
     # rolled-back one, a prompt stopped before the model) counts nothing, and
     # an opening with no turn id (/continue no's reason) counts as it does on
@@ -14,7 +14,7 @@ module Samagotchi
     # an entry says how many it came after (+past_idless+, #idless_after), and
     # which one that is when it has an id (+after_opening+, #after_opening).
     #
-    # The same place as a stamp (#opening_of, Steer.opening_stamp): the id of
+    # The same place as a stamp (#opening_of, Speaker.opening_stamp): the id of
     # the opening the entry comes after (a prompt's turn_id, a line's
     # opening_id), which the page finds by its bubble, not by counting.
     # Pure: no Engine, no file.
@@ -23,7 +23,7 @@ module Samagotchi
       # @param messages [Array<Hash>] the messages the page draws
       def initialize(turn_log, messages)
         positions = turn_log.each_with_index.to_h
-        openings = Array(messages).select { |message| Steer.turn_opening?(message) }
+        openings = Array(messages).select { |message| Speaker.turn_opening?(message) }
         @ids = openings.map { |message| message[:turn_id] || message["turn_id"] }
         @stamps = openings.map { |message| stamp_of(message) }
         @openings = @ids.size
@@ -115,7 +115,7 @@ module Samagotchi
         position >= 0 ? @last_at_or_before[position] : nil
       end
 
-      def stamp_of(message) = Steer.opening_stamp(message)
+      def stamp_of(message) = Speaker.opening_stamp(message)
 
       def idless_run(opening)
         @ids.drop(opening + 1).take_while(&:nil?).size

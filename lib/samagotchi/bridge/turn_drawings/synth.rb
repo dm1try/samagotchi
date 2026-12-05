@@ -306,7 +306,7 @@ module Samagotchi
             images = prompt && fetch(prompt, :images)
             event[:images] = images if images.is_a?(Array) && !images.empty?
             source = prompt || (@opening if user?(@opening))
-            Steer::AUTHOR_KEYS.each { |key| event[key] = fetch(source, key) if source && fetch(source, key) }
+            Speaker::AUTHOR_KEYS.each { |key| event[key] = fetch(source, key) if source && fetch(source, key) }
             event
           end
 
@@ -356,7 +356,7 @@ module Samagotchi
           # The prompt the turn opened with: a user message, not a wake's
           # report (an input: the turn's first merged line) or note.
           def prompt_message
-            return nil unless @opening && user?(@opening) && !Steer.input?(@opening)
+            return nil unless @opening && user?(@opening) && !Speaker.input?(@opening)
 
             @opening
           end
@@ -367,13 +367,13 @@ module Samagotchi
             role = fetch(message, :role).to_s
             if role == "system"
               system_message(message)
-            elsif Steer.steer?(message)
+            elsif Speaker.steer?(message)
               @events << { type: :pending_input_merged, iteration: step_of(message), count: 0, content: nil,
                            steers: [{ source: fetch(message, :source).to_s, text: fetch(message, :content).to_s }] }
-            elsif Steer.input?(message)
+            elsif Speaker.input?(message)
               input = { type: :pending_input_merged, iteration: step_of(message), count: 1, content: fetch(message, :content).to_s,
                         steers: [] }
-              Steer::AUTHOR_KEYS.each { |key| input[key] = fetch(message, key) if fetch(message, key) }
+              Speaker::AUTHOR_KEYS.each { |key| input[key] = fetch(message, key) if fetch(message, key) }
               @events << input
             elsif %w[model assistant].include?(role)
               model_step(message, empties)

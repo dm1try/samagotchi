@@ -76,7 +76,7 @@ module Samagotchi
       # @param author [String, nil] a turn's or a line's author (TurnOrigin#author)
       # @param session [Session, nil] the session it is for (the turn's)
       def author_fields(author, session: @session)
-        return {} unless Steer.participant_author?(author)
+        return {} unless Speaker.participant_author?(author)
 
         Steer.author_fields(author, @participants.name_for(author, session: session))
       end

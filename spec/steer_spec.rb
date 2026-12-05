@@ -61,8 +61,8 @@ RSpec.describe Samagotchi::Steer do
       message = described_class.merge([line]).messages.first
       expect(message).to eq(role: "user", kind: "input", source: "delegate_report", turn_start: true, turn_id: "T9", content: "report",
                             at: message_at)
-      expect(described_class.turn_prompt?(message)).to be(true)
-      expect(described_class.turn_prompt?(message.except(:turn_start))).to be(false)
+      expect(Samagotchi::Speaker.turn_prompt?(message)).to be(true)
+      expect(Samagotchi::Speaker.turn_prompt?(message.except(:turn_start))).to be(false)
     end
 
     it "lists the delegate reports apart in the merge event, one per report" do
@@ -271,82 +271,5 @@ RSpec.describe Samagotchi::Steer do
       expect(described_class.wire_text({ kind: "input", content: "a" }, "b")).to eq("[Steer from the user, #{tail}\nb")
       expect(described_class.wire_text({ role: "user", content: "a" })).to eq("a")
     end
-  end
-
-  it ".person? is a steer from the user or the parent agent, with either key kind" do
-    expect(described_class.person?({ kind: "steer", source: "user" })).to be(true)
-    expect(described_class.person?({ "kind" => "steer", "source" => "parent_agent" })).to be(true)
-    expect(described_class.person?({ "kind" => "steer", "source" => "check-in" })).to be(false)
-    expect(described_class.person?({ kind: "steer", source: "" })).to be(false)
-  end
-
-  it ".turn_prompt? is a prompt that started a turn: not a steer, not input merged into a running turn" do
-    merged = described_class.merge(["also this"]).messages.first
-    expect(described_class.input?(merged)).to be(true)
-    expect(described_class.prompt?(merged)).to be(true)
-    expect(described_class.turn_prompt?(merged)).to be(false)
-    expect(described_class.turn_prompt?({ "role" => "user", "kind" => "input" })).to be(false)
-    expect(described_class.turn_prompt?({ role: "user", content: "x" })).to be(true)
-    expect(described_class.turn_prompt?(described_class.message(text: "x", source: "s"))).to be(false)
-  end
-
-  it ".turn_prompt? is also a context wake turn's note (system, turn_start), not any other note" do
-    note = { role: "system", kind: "note", content: "[CONTEXT NOTE …]" }
-    expect(described_class.turn_prompt?(note.merge(turn_start: true, turn_id: "t1"))).to be(true)
-    expect(described_class.turn_prompt?({ "role" => "system", "kind" => "note", "turn_start" => true })).to be(true)
-    expect(described_class.turn_prompt?(note)).to be(false)
-    expect(described_class.turn_prompt?({ role: "system", content: "sys" })).to be(false)
-  end
-
-  it ".shell_line? is a stored `!cmd` record: no turn id, with either key kind" do
-    expect(described_class.shell_line?({ role: "user", content: "!(ls)\nfile" })).to be(true)
-    expect(described_class.shell_line?({ "role" => "user", "content" => "!(ls)\nfile" })).to be(true)
-    expect(described_class.shell_line?({ role: "user", content: "!(ls)\nfile", turn_id: "t1" })).to be(false)
-    expect(described_class.shell_line?({ "role" => "user", "content" => "!(ls)", "turn_id" => "t1" })).to be(false)
-    expect(described_class.shell_line?({ role: "user", content: "hello" })).to be(false)
-    expect(described_class.shell_line?({ role: "user", content: [{ type: "text" }] })).to be(false)
-    expect(described_class.shell_line?(nil)).to be(false)
-  end
-
-  it ".turn_opening? is a turn prompt that isn't a `!cmd` record: a wake note or report counts" do
-    expect(described_class.turn_opening?({ role: "user", content: "hi" })).to be(true)
-    expect(described_class.turn_opening?({ role: "user", content: "!(ls)\nfile" })).to be(false)
-    expect(described_class.turn_opening?({ role: "user", content: "!(ls) typed in a prompt", turn_id: "t1" })).to be(true)
-    expect(described_class.turn_opening?({ role: "system", kind: "note", turn_start: true, turn_id: "t1" })).to be(true)
-    expect(described_class.turn_opening?({ role: "system", kind: "note" })).to be(false)
-    expect(described_class.turn_opening?({ role: "user", kind: "input", turn_start: true, turn_id: "t1" })).to be(true)
-    expect(described_class.turn_opening?({ role: "user", kind: "input" })).to be(false)
-    expect(described_class.turn_opening?(described_class.message(text: "x", source: "s"))).to be(false)
-  end
-
-  it ".opening_stamp is an opening's turn_id, else its opening_id; nil for neither (an older chi's line)" do
-    expect(described_class.opening_stamp({ role: "user", content: "hi", turn_id: "t1", opening_id: "o1" })).to eq("t1")
-    expect(described_class.opening_stamp({ "role" => "user", "opening_id" => "o1" })).to eq("o1")
-    expect(described_class.opening_stamp({ role: "user", content: "hi", turn_id: "" })).to be_nil
-  end
-
-  it ".recovery? is KernelLoop's mid-turn line: a user line that opens no turn" do
-    line = { role: "user", kind: Samagotchi::Steer::RECOVERY_KIND, content: "Continue the previous assistant message" }
-    expect(described_class.recovery?(line)).to be(true)
-    expect(described_class.recovery?(line.transform_keys(&:to_s))).to be(true)
-    expect(described_class.recovery?({ role: "user", content: "hi" })).to be(false)
-    expect(described_class.turn_prompt?(line)).to be(false)
-    expect(described_class.turn_opening?(line)).to be(false)
-    expect(described_class.prompt?(line)).to be(true)
-    expect(described_class.header(line)).to be_nil
-  end
-
-  it ".prompt? is a user message that is not a steer, with either key kind" do
-    expect(described_class.prompt?({ role: "user", content: "x" })).to be(true)
-    expect(described_class.prompt?({ "role" => "user", "content" => "x" })).to be(true)
-    expect(described_class.prompt?(described_class.message(text: "x", source: "s"))).to be(false)
-    expect(described_class.prompt?({ "role" => "user", "kind" => "steer" })).to be(false)
-    expect(described_class.prompt?({ role: "model", content: "x" })).to be(false)
-  end
-
-  it ".author_for and .participant_id turn a participant id into its author and back" do
-    expect(described_class.author_for("abc")).to eq("p:abc")
-    expect(described_class.participant_id("p:abc")).to eq("abc")
-    expect([described_class.participant_id("abc"), described_class.participant_id(nil)]).to eq(["abc", ""])
   end
 end

@@ -2,7 +2,7 @@
 
 require_relative "context_note"
 require_relative "output_formatter"
-require_relative "steer"
+require_relative "speaker"
 require_relative "turn_note"
 
 module Samagotchi
@@ -31,10 +31,10 @@ module Samagotchi
     # prompt up to the next prompt (merged input and steers stay in it), or
     # nil when no prompt carries it.
     def turn_slice(list, turn_id)
-      start = list.rindex { |m| Steer.turn_prompt?(m) && (m[:turn_id] || m["turn_id"]).to_s == turn_id }
+      start = list.rindex { |m| Speaker.turn_prompt?(m) && (m[:turn_id] || m["turn_id"]).to_s == turn_id }
       return nil unless start
 
-      stop = list.each_index.find { |i| i > start && Steer.turn_prompt?(list[i]) } || list.size
+      stop = list.each_index.find { |i| i > start && Speaker.turn_prompt?(list[i]) } || list.size
       list[start...stop]
     end
 
@@ -43,7 +43,7 @@ module Samagotchi
     # wire-format markup is stripped (a tool-call-only step has none).
     def answer?(message)
       return false unless message.is_a?(Hash)
-      return false if ContextNote.note?(message) || Steer.steer?(message) || TurnNote.empty_answer(message)
+      return false if ContextNote.note?(message) || Speaker.steer?(message) || TurnNote.empty_answer(message)
       return false unless %w[assistant model].include?((message[:role] || message["role"]).to_s)
 
       !OutputFormatter.strip_markup((message[:content] || message["content"]).to_s.scrub).empty?

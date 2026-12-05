@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "turn_origin"
-require_relative "steer"
+require_relative "speaker"
 require_relative "guardrails/context"
 require_relative "llm/turn_settings"
 
@@ -52,8 +52,8 @@ module Samagotchi
           **fields)
     end
 
-    # Whether a participant wrote the turn (Steer.participant_author?).
-    def participant? = Steer.participant_author?(author)
+    # Whether a participant wrote the turn (Speaker.participant_author?).
+    def participant? = Speaker.participant_author?(author)
 
     # Whether the turn's controller is cancelled (a Stop, a hook's stop_turn).
     def cancelled? = !!controller&.cancelled?

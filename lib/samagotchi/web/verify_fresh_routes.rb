@@ -5,7 +5,7 @@ require_relative "../worker_link"
 require_relative "../participant_messages"
 require_relative "../participants"
 require_relative "../session"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../verify_fresh"
 
 module Samagotchi
@@ -37,7 +37,7 @@ module Samagotchi
           return verify_fresh_refused(clicker, of, *refused)
         end
 
-        by = Steer.sender_author(field_of(VerifyFresh.original(session.verdicts, of), :by))
+        by = Speaker.sender_author(field_of(VerifyFresh.original(session.verdicts, of), :by))
         runner = by ? verdict_author_grant(id, by) : clicker
         return author_link_ended(clicker, id, of, by) if by && runner.nil?
         if runner && runner != clicker && (refused = participant_cap_refusal(runner) ||
@@ -60,14 +60,14 @@ module Samagotchi
       # The live grant of the participant +author+ ("p:<id>") in session
       # +id+, nil when it is gone, revoked or expired.
       def verdict_author_grant(id, author)
-        grant = @grants.find(Steer.participant_id(author))
+        grant = @grants.find(Speaker.participant_id(author))
         grant if grant && grant.session_id == id && grant.active?(@grants.now)
       end
 
       # 409 author_link_ended: the verdict's participant can't be charged or
       # bounded any more, so no child runs for it.
       def author_link_ended(clicker, id, of, author)
-        pid = Steer.participant_id(author)
+        pid = Speaker.participant_id(author)
         name = Participants.read(id, state_dir: default_state_dir).find { |entry| entry.id == pid }&.name
         name = pid if name.to_s.strip.empty?
         detail = format(AUTHOR_LINK_ENDED, name: name)

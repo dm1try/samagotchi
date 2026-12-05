@@ -277,9 +277,9 @@ module Samagotchi
       # author). The name cleaned as everywhere (ParticipantName: one line,
       # no control characters), the id when it has none.
       def participant_prefix(author, name)
-        return "" unless Steer.participant_author?(author)
+        return "" unless Speaker.participant_author?(author)
 
-        id = Steer.participant_id(author)
+        id = Speaker.participant_id(author)
         "#{paint("#{participant_display_name(id, name)} ▸", participant_colour(id))} "
       end
 
@@ -324,10 +324,10 @@ module Samagotchi
       def join_prompt_line(message)
         source = (message[:source] || message["source"]).to_s
         content = (message[:content] || message["content"]).to_s
-        author = Steer.sender_author(message[:author] || message["author"])
+        author = Speaker.sender_author(message[:author] || message["author"])
         return prompt_line(ClientId::PARTICIPANT_PREFIX, content, author: author, author_name: message[:author_name] || message["author_name"]) if author
         return prompt_line(source, content) if Steer.opener_header(message)
-        return prompt_line(nil, content) unless source == Steer::DELEGATE_REPORT
+        return prompt_line(nil, content) unless source == Speaker::DELEGATE_REPORT
 
         content.split(/\n\n(?=session: )/).map { |report| report_line(report) }.join("\n")
       end
@@ -703,7 +703,7 @@ module Samagotchi
         return nil unless rows.is_a?(Hash) && !rows.empty?
 
         rows.map do |author, row|
-          name = row[:name].to_s.empty? ? Steer.participant_id(author) : row[:name]
+          name = row[:name].to_s.empty? ? Speaker.participant_id(author) : row[:name]
           turns = row[:turns].to_i
           format("%<name>s $%<cost>.2f (%<turns>d turn%<s>s)", name: name, cost: row[:cost].to_f, turns: turns,
                                                                s: turns == 1 ? "" : "s")

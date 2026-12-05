@@ -14,6 +14,13 @@ and commands may change between minor versions. How releases are made:
   says what ran instead (`Ran Period: 7 days: 90 days is no longer a choice`).
 - chi web: the Stop sheet (or the Stop confirm) no longer opens over another session when the open one changes while
   the worker's holds are being read; the next Stop asks again.
+- knowledge: a worker on an older chi no longer drops and rebuilds the index a newer chi made (the two sharing a
+  catalog, as after an upgrade with sessions still running): it leaves it as it is and its source's age line says why.
+- knowledge: removing a source, or adding it again (a named catalog's sessions source from another project, other
+  globs), while a refresh of it runs no longer lets that refresh put its rows back, record its time on the new source,
+  or leave a removed GitHub source's clone on disk.
+- knowledge: a deleted session's text leaves the index at the next search or `knowledge_add` of its catalog, not only at
+  a search that selects the sessions source.
 
 ## [0.201.0] - 2026-12-05
 

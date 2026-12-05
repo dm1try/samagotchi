@@ -8,7 +8,7 @@ require_relative "log"
 require_relative "session"
 require_relative "session_inbox"
 require_relative "session_chain/links"
-require_relative "steer"
+require_relative "speaker"
 require_relative "recap_store"
 
 module Samagotchi
@@ -118,7 +118,7 @@ module Samagotchi
     # A turn's opening, not a `!shell` line: a command the user ran after
     # the answer leaves it the last word.
     def later_turn?(message)
-      Steer.turn_opening?(message)
+      Speaker.turn_opening?(message)
     end
 
     # At most +max+ bytes of +text+'s start, cut on a character.
@@ -170,7 +170,7 @@ module Samagotchi
 
         text = msg[:content]
         next unless text.is_a?(String) && !text.strip.empty?
-        next if Steer.shell_line?(msg)
+        next if Speaker.shell_line?(msg)
 
         return text.strip
       end

@@ -59,7 +59,7 @@ module Samagotchi
     RELAY_PREFIX = "relay:"
     # A participant's turn: participant:<participant id> (chi web stamps it
     # from the participant's token, never from the request's body). Not
-    # their author (Steer::PARTICIPANT_PREFIX, "p:<id>"), which says who
+    # their author (Speaker::PARTICIPANT_PREFIX, "p:<id>"), which says who
     # wrote a turn: this says which sender delivered it.
     PARTICIPANT_PREFIX = "participant:"
     # A worker's own first prompt (spawn_session's) when no sender was

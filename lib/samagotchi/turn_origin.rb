@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "client_id"
-require_relative "steer"
+require_relative "speaker"
 
 module Samagotchi
   # Who queued a turn: the client that sent it (+client_id+, ClientId), the
@@ -40,16 +40,16 @@ module Samagotchi
     # @return [Hash, nil]
     def wire = empty? ? nil : to_h
 
-    # Whether a participant queued the turn (Steer.participant_author?: any
+    # Whether a participant queued the turn (Speaker.participant_author?: any
     # author but none or the owner's).
-    def participant? = Steer.participant_author?(author)
+    def participant? = Speaker.participant_author?(author)
 
-    # The author when a participant's (Steer.sender_author), else nil.
-    def participant_author = Steer.sender_author(author)
+    # The author when a participant's (Speaker.sender_author), else nil.
+    def participant_author = Speaker.sender_author(author)
 
-    # The participant's id (Steer.participant_id: its author without "p:"),
+    # The participant's id (Speaker.participant_id: its author without "p:"),
     # nil for the owner's.
-    def participant_id = participant_author && Steer.participant_id(participant_author)
+    def participant_id = participant_author && Speaker.participant_id(participant_author)
 
     # What sent the turn, by its client (ClientId.origin): "client",
     # "reminder", "delegate", "participant"...

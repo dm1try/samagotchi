@@ -61,7 +61,7 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
 
   def add(location, **) = bundle.tool("knowledge_add", kind: "github", location: location, max_age: "1d", **)
   def search(query) = bundle.tool("knowledge_search", query: query)
-  def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
+  def catalog = bundle.plugin.catalog_for(bundle.ctx, nil)
   def spawns = File.exist?(log) ? File.readlines(log, chomp: true) : []
 
   def safe(flag) = "#{flag} core.hooksPath=/dev/null #{flag} core.fsmonitor=false #{flag} protocol.allow=never " \
@@ -135,6 +135,22 @@ RSpec.describe "The knowledge bundle's github sources", :bundle do
     expect(File.directory?(dir)).to be(true)
     expect(bundle.tool("knowledge_remove", name: "vendor-repo")).to start_with("removed vendor-repo: 2 items")
     expect(File.exist?(dir)).to be(false)
+  end
+
+  it "leaves no clone when the source is removed during a background fetch (H2)" do
+    add("acme/vendor")
+    dir = File.join(catalog.dir, "clones", catalog.source("vendor-repo")["clone"])
+    catalog.update { |data| data["sources"].find { |s| s["name"] == "vendor-repo" }["refreshed_at"] = 0 }
+    listed = false
+    allow_any_instance_of(bundle.namespace::Plugin::GithubAdapter).to receive(:items).and_wrap_original do |original|
+      bundle.tool("knowledge_remove", name: "vendor-repo") # the fetch's rename lands after the remove
+      original.call.tap { listed = true }
+    end
+
+    search("token refresh")
+    wait_for("the clone gone after the fetch") { listed && !File.exist?(dir) }
+    expect(catalog.source("vendor-repo")).to be_nil
+    expect(bundle.plugin.store_for(catalog).sigs("vendor-repo")).to eq({})
   end
 
   it "takes the URL form" do

@@ -37,7 +37,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
 
   def search(query, **) = bundle.tool("knowledge_search", query: query, **)
 
-  def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
+  def catalog = bundle.plugin.catalog_for(bundle.ctx, nil)
 
   def log_lines(dir = catalog.dir)
     File.readlines(File.join(dir, "queries.jsonl")).map { |line| JSON.parse(line) }
@@ -170,6 +170,43 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(bundle.tool("knowledge_remove", name: "nope")).to start_with("Error: no source nope")
     end
 
+    context "while a refresh of the source runs (H2)" do
+      before do
+        bundle.tool("knowledge_add", kind: "folder", location: notes, max_age: "1d")
+        File.write(File.join(notes, "outage.md"), "# The 2025 outage\n\nThe gateway runbook, rewritten.\n")
+        catalog.update { |data| data["sources"].find { |s| s["name"] == "legacy-notes-folder" }["refreshed_at"] = 0 }
+      end
+
+      # The source's listing runs +change+ once (another session's add or
+      # remove, landing between the listing and the index writes).
+      def during_listing(&)
+        changed = false
+        allow_any_instance_of(ns::FolderAdapter).to receive(:items).and_wrap_original do |original|
+          (changed = true) && yield unless changed
+          original.call
+        end
+      end
+
+      it "a remove wins: the refresh puts no row back and records nothing" do
+        during_listing { bundle.tool("knowledge_remove", name: "legacy-notes-folder") }
+        search("gateway", sources: ["legacy-notes-folder"])
+
+        expect(catalog.source("legacy-notes-folder")).to be_nil
+        expect(bundle.plugin.store_for(catalog).sigs("legacy-notes-folder")).to eq({})
+      end
+
+      it "an add again wins: the old refresh stops, its outcome isn't recorded on the new one, the next search refreshes it" do
+        during_listing { bundle.tool("knowledge_add", kind: "folder", location: notes, max_age: "never") }
+        search("gateway", sources: ["legacy-notes-folder"])
+
+        source = catalog.source("legacy-notes-folder")
+        expect(source["max_age"]).to eq("never")
+        expect(source["refreshed_at"]).to be_nil
+        expect(search("runbook")).to include("outage.md")
+        expect(catalog.source("legacy-notes-folder")["refreshed_at"]).not_to be_nil
+      end
+    end
+
     it "takes a guardrail's targets: a folder's path (a read), a chi add's args" do
       targets = bundle.tools["knowledge_add"].targets
       expect(targets.call({ name: "knowledge_add", args: { "kind" => "folder", "location" => "docs" } })).to eq(paths: ["docs"])
@@ -262,6 +299,20 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(record["items"]).to eq(2)
     end
 
+    it "leaves a newer chi's index alone: the refresh fails on the source, a remove deletes no row" do
+      search("login")
+      store = bundle.plugin.store_for(catalog)
+      store.select("update meta set v = '#{ns::Store::SCHEMA_VERSION.to_i + 1}' where k = 'schema';")
+      catalog.update { |data| data["sources"].find { |s| s["name"] == "project-docs" }["refreshed_at"] = 0 }
+
+      out = search("login")
+      expect(out).to include("sso.md")
+      expect(out.lines.last).to match(/project-docs as of \d+ d ago \(failed just now: NewerSchema: .*newer chi's index/)
+      expect(bundle.tool("knowledge_remove", name: "project-docs")).to start_with("removed project-docs: ")
+      expect(store.sigs("project-docs")).not_to be_empty
+      expect(store.schema_version).to eq((ns::Store::SCHEMA_VERSION.to_i + 1).to_s)
+    end
+
     it "serializes catalog writes across processes (index.lock)" do
       catalog.update { |data| data["seeded"] = true }
       lock = File.join(catalog.dir, "index.lock")
@@ -305,7 +356,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       search("callback again", catalog: "kb")
       search("state cookie")
       first, second = log_lines.select { |line| line.key?("query") }
-      in_kb = log_lines(bundle.plugin.send(:catalog_for, bundle.ctx, "kb").dir).last
+      in_kb = log_lines(bundle.plugin.catalog_for(bundle.ctx, "kb").dir).last
       expect(first).to include("prev" => nil)
       expect(in_kb).to include("query" => "callback again", "prev" => first["at"])
       expect(second).to include("prev" => in_kb["at"])
@@ -401,7 +452,7 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
 
     def kb(query, **) = search(query, catalog: "kb", **)
 
-    def kb_dir = bundle.plugin.send(:catalog_for, bundle.ctx, "kb").dir
+    def kb_dir = bundle.plugin.catalog_for(bundle.ctx, "kb").dir
 
     def hit_lines(out) = out.lines.grep(/^\d+\. /)
 
@@ -528,6 +579,18 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       bundle.plugin.spawn = ->(&_pass) {}
       add(folder("one", { "late.md" => "late note\n" }))
       expect(kb("gateway").lines.last).to eq("Ranked by words and meaning (embeddinggemma-2). 1 chunk not yet indexed for meaning.")
+    end
+
+    it "writes nothing in a newer chi's index, not even the pass's error" do
+      serve
+      add
+      store = bundle.plugin.store_for(bundle.plugin.catalog_for(bundle.ctx, "kb"))
+      store.select("update meta set v = '#{ns::Store::SCHEMA_VERSION.to_i + 1}' where k = 'schema';")
+      before = store.select("select k, v from meta order by k;")
+      bundle.http.stub(:post, "#{url}/v1/embeddings", error: :refused)
+      File.write(File.join(notes, "new.md"), "# New\n\nA crumbly biscuit.\n")
+      kb("gateway")
+      expect(store.select("select k, v from meta order by k;")).to eq(before)
     end
 
     it "shows the last pass's error in another worker's answer and /knowledge" do

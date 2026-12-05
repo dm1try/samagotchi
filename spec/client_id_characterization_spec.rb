@@ -53,7 +53,7 @@ RSpec.describe "ClientId: what each sender gets" do
 
   expected.each do |id, (human, owner, interactive, wake, origin, source)|
     it "answers for #{id.inspect}" do
-      source = "#{Samagotchi::Steer::AUTOMATIC_SOURCE_PREFIX}#{id}" if source == :automatic
+      source = "#{Samagotchi::Speaker::AUTOMATIC_SOURCE_PREFIX}#{id}" if source == :automatic
       got = [ids.human?(id), ids.owner?(id), ids.interactive?(id), ids.wake_kind(id), ids.origin(id),
              Samagotchi::Steer.source_for_client(id)]
       expect(got).to eq([human, owner, interactive, wake, origin, source])

@@ -618,14 +618,14 @@ form (`#empty?`, `#wire` nil), so events and hooks carry no origin for it. The b
 when someone other than the owner wrote it (stamped by chi web from the request's `Web::Principal`). **An owner's turn
 has no `author` anywhere**: not in its input file, its origin or the session.
 
-Where a participant's author (`"p:<id>"`; `Speaker.participant_author?`, `Steer`'s delegates to it) goes (the model is in
+Where a participant's author (`"p:<id>"`; `Speaker.participant_author?`) goes (the model is in
 [participants.md](participants.md)):
 
 - **The opening message** gets `author` and `author_name` (`Engine#author_fields`; the name from
   `participants.json` at the turn's start, left out when unnamed). Merged input and steers carry the same keys,
   grouped by sender and author so a participant's lines never share the owner's message (`Steer::Line#author`).
-  Assistant and tool messages carry none: `Steer.author_at(messages, index)` resolves by position. `ChatLoop#plain`
-  keeps the keys (`Steer::AUTHOR_KEYS`).
+  Assistant and tool messages carry none: `Speaker.author_at(messages, index)` resolves by position. `ChatLoop#plain`
+  keeps the keys (`Speaker::AUTHOR_KEYS`).
 - **The wire**: such a message goes out under its participant header (`Steer.wire_text`: the pair one, or the review one for an older chi's; prompt-caching.md).
   Saved raw.
 - **`Session#last_turn.author`** and the analytics record's `author` (`SessionMetrics`); a Continue keeps the offer
@@ -726,7 +726,7 @@ model-facing copy (`strip` / `strip_all`: hooks' `messages:`, the recap, `ctx.me
 
 **The saved-keys rule.** `ChatLoop#plain` rebuilds every kept message from fixed key lists, earlier turns'
 included: a saved message field the wire needs must be listed there (or in `ContextNote::KEYS`,
-`Steer::AUTHOR_KEYS`, `ToolResponse::SAVED_KEYS`), or it is gone after its turn and the chat wires' prefix breaks.
+`Speaker::AUTHOR_KEYS`, `ToolResponse::SAVED_KEYS`), or it is gone after its turn and the chat wires' prefix breaks.
 `spec/llm/chat_loop_saved_keys_spec.rb` fails on such a field; its first turn carries a visitor's `source` and an
 ask's `reply_for` / `reply_line`.
 

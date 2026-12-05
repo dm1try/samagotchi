@@ -52,7 +52,14 @@ create virtual table chunks using fts5(title, body, tokenize='porter unicode61')
 create table meta(k text primary key, v text);                                      -- the schema version
 ```
 
-A schema version other than `Store::SCHEMA_VERSION` drops the file and builds it again (re-creatable data). Writes
+An older schema version than `Store::SCHEMA_VERSION` drops the file and builds it again (re-creatable data). A
+**newer** one (a newer chi's index; its workers and this one's share a catalog) is left as it is (H3, audit r24): the
+version is read first with `pragma query_only=1` (`Store#schema_version`, `#newer?`: a number above this chi's), so
+nothing is written, made or `rm_f`ed; `Store#ensure_schema!` raises `Store::NewerSchema` with one `Log.warn`
+(`knowledge_newer_index`), so the refresh fails on its source (`last_error`, the age line: "a newer chi's index … restart
+this session on the newer chi") and the meaning pass stops; the search still reads the index as it is. `Refresh#sweep`,
+`knowledge_remove` and a moved source's `clear_rows` delete no row in it (a removed source's rows stay, filtered at
+search). Writes
 are `begin immediate` transactions of at most 1.5 MB of JSON each (the 2 s busy timeout), under the catalog's
 `index.lock`.
 
@@ -77,7 +84,7 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - `Catalog.locate`: `catalog: NAME` (`[a-z0-9][a-z0-9-]{0,31}`, not `system` or `projects`) → `catalogs/NAME`; else
   `ctx.project.key` → `projects/<key>` (a key that isn't a safe path segment becomes `p_<sha256 prefix>`); else
   `system/`.
-- `catalog.json` holds the sources (name, kind, location, max_age, why, globs, refreshed_at, last_error, items,
+- `catalog.json` holds the sources (name, kind, location, max_age, why, globs, `gen` (stamped by each add, checked by `Refresh#current!`), refreshed_at, last_error, items,
   chunks, skipped counts; a github source's `clone`, a sessions or context source's `project_root`, `listed_at`),
   `removed_defaults`, `seeded` and notes. It is read without a lock and written
   (`AtomicFile.write`, 0600) only under `index.lock`, which every index write takes too.
@@ -101,6 +108,15 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 - **Locks:** `sources/<name>.lock`, `flock` without waiting, per refresh: one held elsewhere (another worker) is
   skipped (`refreshing elsewhere`). `index.lock` exclusive around each write transaction and `catalog.json` write.
   Readers take none.
+- **A source changed under a refresh** (H2, audit r24): `knowledge_add` stamps the source a new `gen` (a random hex;
+  added again, it also drops `refreshed_at`, so it is due), and `knowledge_remove` deletes its rows and its record under
+  one hold of `index.lock`. A refresh keeps the `gen` it started with and checks it, under `index.lock`, after its
+  listing, before each index write (`Refresh#current!`) and in its record: a source removed or added again since (an add
+  from another project, other globs) stops the refresh (`Refresh::Dropped`, state `:elsewhere`) with nothing put, deleted
+  or recorded, so no row of the removed source comes back and no `listed_at` lands on the new record; the next search
+  refreshes the new one. A github clone the stopped fetch renamed into place goes (`GithubAdapter.drop_clone`, the `dropped:`
+  callable) unless a source still names it. A source from before `gen` has none (nil matches nil); an older bundle's
+  worker neither stamps nor checks it. No add or remove waits on a source lock.
 - **Diff:** an adapter lists items with a `sig` (a file's `mtime:size`, a blob sha, a session's `updated_at`, a
   snapshot's revision); only items whose sig changed are read and re-chunked, the gone ones deleted by `chunk_map`.
   An adapter with `#gone(old_keys)` lists only what changed (the sessions one, since the source's `listed_at`, the
@@ -161,8 +177,8 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   prompt, the model's answers and any line merged into it (a live snapshot's merged input has no kind and no
   `turn_id`, so it never ends one: the rule drops more, never less); a participant's line merged into the owner's
   turn goes alone. An item's sig is `"<RULE>:<updated_at>"` (`SessionsAdapter::RULE`, now `"2"`). **The old-rule
-  sweep:** every search that selects a sessions source (`Plugin#sweep`, whatever the source's age, project or the
-  search's budget) deletes its rows whose sig lacks the prefix (indexed before the rule, a participant's text with
+  sweep:** every search or add of the catalog (`Refresh#sweep`, the end of each `Refresh#run`, over every sessions
+  source of the catalog, whatever the call selected, the source's age, project or the call's budget) deletes its rows whose sig lacks the prefix (indexed before the rule, a participant's text with
   them; `#sweep_old_rule`, under the catalog lock) and clears its `listed_at`; `Plugin#adapter_for` lists in full
   while any such row is left, so only those sessions are re-chunked, and a listing cut short stays full until one
   completes. A stale worker on the older bundle writes unprefixed sigs again, swept at the next search. Every message's text and the
@@ -174,8 +190,12 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
   (`ctx.sessions.read` raising) keeps the source's `listed_at` at its `updated_at` (`Refresh`: the min of the
   listing's start and each unread item's), so the next listing reads it again. A named catalog's source added again
   from another project (its `project_root` changes) drops its rows first: they are the old project's, which no id
-  sweep removes (`present_ids` is every saved session, not one project's). **The id sweep:** every search that
-  selects a sessions source deletes the rows of ids no longer in `present_ids` (~2 ms) before the query, and the
+  sweep removes (`present_ids` is every saved session, not one project's). **The id sweep:** the same `Refresh#sweep`
+  deletes the rows of ids no longer in `present_ids` (~2 ms, plus one `sqlite3` run for the schema check per call of
+  a catalog with a sessions source) before the query: a search of the docs alone, or a `knowledge_add`, purges a
+  deleted session's text too (H4 (a), audit r24; before, only a search selecting the sessions source did). Not on a
+  participant's turn (their search reads no chi source). A catalog no one searches or adds to keeps the rows until
+  then: there is no purge at delete time. The
   searching session's own rows are excluded in the query (`Store#search(skip:)`: a project catalog is shared, so
   another session indexes yours). Measured here: listing 407 session files 0.2 s; `Session.load` of this project's 171
   sessions 0.3 s (15,556 user/model messages, 1.4 M chars; `ctx.sessions.read` also asks a running worker for its

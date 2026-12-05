@@ -4,7 +4,7 @@ require "digest"
 require "fileutils"
 require "json"
 require "openssl"
-require_relative "steer"
+require_relative "speaker"
 require "securerandom"
 require "time"
 require_relative "atomic_file"
@@ -174,7 +174,7 @@ module Samagotchi
       def queue_limit = queue.is_a?(Integer) ? queue : Grants.default_queue
 
       # The author a participant's turn carries (Principal#author).
-      def author = Steer.author_for(id)
+      def author = Speaker.author_for(id)
 
       # :active, :revoked, :expired or :outdated (an older chi's grant
       # for read-only turns: no PAIR_MODE) at +now+ (a Time). Derived, never

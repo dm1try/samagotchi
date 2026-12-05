@@ -130,11 +130,11 @@ module Samagotchi
       # How a participant's ask names them: their cleaned name, else their
       # id; nil for the owner's turns.
       def asker(author, author_name)
-        require_relative "../steer"
-        return nil unless Steer.participant_author?(author)
+        require_relative "../speaker"
+        return nil unless Speaker.participant_author?(author)
 
         name = author_name_for(author_name)
-        name || Steer.participant_id(author.to_s)
+        name || Speaker.participant_id(author.to_s)
       end
 
       def author_name_for(author_name)

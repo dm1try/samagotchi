@@ -178,7 +178,7 @@ module Samagotchi
     # after a Ctrl-C or a new prompt (!rollback still erases it), and the
     # model reads that it wasn't continued: a note, or the user's reason
     # (with a summary of that turn). The reason's line opens a turn on the
-    # page (Steer.turn_opening?) that no turn runs: it carries an
+    # page (Speaker.turn_opening?) that no turn runs: it carries an
     # +opening_id+ of its own, never a turn_id (a claim link, a fold, Revise
     # and Apply read a turn_id as a turn), so a card shown after it finds its
     # place by that id (Bridge::CardPlaces#opening_of).

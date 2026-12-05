@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "steer"
+require_relative "speaker"
 require_relative "tool_activity"
 require_relative "tool_response"
 require_relative "tool_names"
@@ -59,14 +59,14 @@ module Samagotchi
       end
 
       # The runs of the move at +position+ in +runs+ that are of its own turn:
-      # after the nearest turn opening (Steer.turn_prompt?, what bounds a turn's
+      # after the nearest turn opening (Speaker.turn_prompt?, what bounds a turn's
       # slice) before the move's entry, up to the move. Mid-turn the fold reads
       # the loop's own conversation too (Engine#live_conversation), which holds
       # the running turn's opening. A rollback that drops a turn drops its runs
       # with its moves.
       def self.turn_runs(conversation, runs, position)
         move = runs[position]
-        start = (move.index - 1).downto(0).find { |i| Steer.turn_prompt?(conversation[i]) } || -1
+        start = (move.index - 1).downto(0).find { |i| Speaker.turn_prompt?(conversation[i]) } || -1
         runs[0...position].select { |run| run.index > start }
       end
 

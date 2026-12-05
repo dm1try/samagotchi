@@ -142,7 +142,7 @@ RSpec.describe "a participant's review contribution" do
       end
     end
 
-    describe ".author_at" do
+    describe "Speaker.author_at" do
       let(:messages) do
         [{ role: "system", content: "sys" },
          { role: "user", content: "owner", turn_id: "t1" },
@@ -155,7 +155,7 @@ RSpec.describe "a participant's review contribution" do
       end
 
       it "resolves an assistant or tool message to its turn's author, a user message to its own" do
-        expect((0...messages.size).map { |i| described_class.author_at(messages, i) })
+        expect((0...messages.size).map { |i| Samagotchi::Speaker.author_at(messages, i) })
           .to eq([nil, nil, nil, "p:p_1", "p:p_1", "p:p_1", nil, "p:p_1"])
       end
     end

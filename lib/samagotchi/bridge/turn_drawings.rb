@@ -7,7 +7,7 @@ require_relative "../log"
 require_relative "../message_time"
 require_relative "../context_note"
 require_relative "../degrade"
-require_relative "../steer"
+require_relative "../speaker"
 
 module Samagotchi
   class Bridge
@@ -52,7 +52,7 @@ module Samagotchi
       END_KEYS = %i[type turn_id duration_ms revises verify cancellation_reason cancelled_by summary message error_class
                     kept_steps].freeze
       # What a line keeps of the accumulator's turn.
-      DRAWING_KEYS = (%i[prompt turn_id origin continue at images parts] + Steer::AUTHOR_KEYS).uniq.freeze
+      DRAWING_KEYS = (%i[prompt turn_id origin continue at images parts] + Speaker::AUTHOR_KEYS).uniq.freeze
       KINDS = { "turn_completed" => "completed", "turn_canceled" => "canceled", "turn_failed" => "failed" }.freeze
 
       # One line of the file (string-keyed drawing and end, as JSON has them).

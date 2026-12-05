@@ -837,7 +837,7 @@ means the owner: a turn or session with no author keys reads as the owner's and 
 
 - **Messages.** A participant's opening message is saved raw with `author`, `author_name` (the name the sidecar gave
   the participant when it was written) and `participant_mode` (`"pair"` for a pair turn, set when `Engine#run_turn` builds it, before any request carries it; a turn this chi refuses gets none). Merged input and
-  steers carry `author` and `author_name`; assistant and tool messages carry none (`Steer.author_at` resolves a
+  steers carry `author` and `author_name`; assistant and tool messages carry none (`Speaker.author_at` resolves a
   turn's author by position).
 - **The header.** On the wire (both loops, and so the Messages adapter) such a message is led by one line selected
   from its `participant_mode`; a missing stamp on an older message means `review`:

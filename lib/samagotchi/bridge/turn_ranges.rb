@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../context_note"
-require_relative "../steer"
+require_relative "../speaker"
 require_relative "../turn_note"
 require_relative "turn_drawings"
 
@@ -14,7 +14,7 @@ module Samagotchi
     #
     # A turn starts at the reminder lines just before its opening (they
     # went into it: `kept_from` sits before the due reminders), else at its
-    # opening (Steer.turn_opening?: a prompt, a wake turn's report), else at
+    # opening (Speaker.turn_opening?: a prompt, a wake turn's report), else at
     # the first message after a wake turn's note (the note was there before
     # the turn began: outside, the turn's opening by its id), else at a
     # message no opening came before (a reminder's or a Continue's turn: no
@@ -94,11 +94,11 @@ module Samagotchi
         list.each_with_index do |message, i|
           next unless message.is_a?(Hash)
 
-          if Steer.shell_line?(message)
+          if Speaker.shell_line?(message)
             close.call
             pending = nil
           elsif fetch(message, :role).to_s == "system"
-            if Steer.turn_prompt?(message)
+            if Speaker.turn_prompt?(message)
               # A wake's note: the turn it opens starts after it.
               close.call
               pending = nil
@@ -121,9 +121,9 @@ module Samagotchi
               pending = nil
             end
             # A context note, the system head: nobody's own.
-          elsif Steer.turn_opening?(message)
+          elsif Speaker.turn_opening?(message)
             id = fetch(message, :turn_id)
-            if turn && id && turn[:turn_id] == id && Steer.input?(message)
+            if turn && id && turn[:turn_id] == id && Speaker.input?(message)
               # A second opening line of the turn (a wake turn's report after its note).
               turn[:from] ||= pending || i
               turn[:last] = i

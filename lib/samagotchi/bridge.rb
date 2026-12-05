@@ -456,11 +456,11 @@ module Samagotchi
     private :last_turn_drawing
 
     # The turn id of the last user message that opens a turn
-    # (Steer.turn_prompt?, as JoinReplay finds the prompt it draws), nil
+    # (Speaker.turn_prompt?, as JoinReplay finds the prompt it draws), nil
     # for none or one with no id (a `!cmd`'s record, a line from before
     # turn ids).
     def last_prompt_turn_id(messages)
-      prompt = messages.reverse_each.find { |m| m.is_a?(Hash) && (m[:role] || m["role"]).to_s == "user" && Steer.turn_prompt?(m) }
+      prompt = messages.reverse_each.find { |m| m.is_a?(Hash) && (m[:role] || m["role"]).to_s == "user" && Speaker.turn_prompt?(m) }
       id = prompt && (prompt[:turn_id] || prompt["turn_id"])
       id.is_a?(String) && !id.empty? ? id : nil
     end
@@ -1316,7 +1316,7 @@ module Samagotchi
       # How many of a participant's turns may be running or waiting
       # (chi web's, from their grant: its queue limit plus the running one).
       pending_limit = nil
-      if Steer.participant_author?(author)
+      if Speaker.participant_author?(author)
         # A participant's message never cuts, nor is a command or a shell
         # line: chi web refuses those first, and this is the worker's own
         # layer. It goes into a running turn only when that turn is theirs
@@ -1481,7 +1481,7 @@ module Samagotchi
     # only (none running: theirs runs as the next turn, a queue). Read with
     # the event log held.
     def same_author_steer?(author)
-      sender = Steer.sender_author(author)
+      sender = Speaker.sender_author(author)
       running = @accumulator.participant_author
       return running.nil? if sender.nil?
       return false if @accumulator.current_turn.nil?
@@ -1499,7 +1499,7 @@ module Samagotchi
     # 403 not_permitted for a participant's +what+ (a command, a shell
     # line), with its audit line.
     def participant_refused(sid, author, what)
-      Participants.log(sid, :refused, state_dir: File.dirname(session_dir), participant: Steer.participant_id(author), what: what,
+      Participants.log(sid, :refused, state_dir: File.dirname(session_dir), participant: Speaker.participant_id(author), what: what,
                                       reason: "not_permitted")
       [{}, 403, { error: "not_permitted", detail: Participants::NOT_PERMITTED }]
     end

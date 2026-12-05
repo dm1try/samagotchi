@@ -68,7 +68,7 @@ module Samagotchi
 
         messages = Array(session.messages)
         covered = saved[:covered].to_i
-        since = messages.drop(covered).count { |m| Samagotchi::Steer.turn_opening?(m) }
+        since = messages.drop(covered).count { |m| Samagotchi::Speaker.turn_opening?(m) }
         { text: saved[:text], turns_since: since, opening_id: RecapPlace.opening_id(messages, covered),
           created_at: saved[:created_at] }.compact
       rescue StandardError
@@ -79,7 +79,7 @@ module Samagotchi
       # +index+: one past the model messages between it and the turn's
       # prompt.
       def steer_step(list, index)
-        list[0...index].reverse_each.take_while { |m| !Samagotchi::Steer.turn_prompt?(m) }
+        list[0...index].reverse_each.take_while { |m| !Samagotchi::Speaker.turn_prompt?(m) }
                        .count { |m| %w[model assistant].include?((m[:role] || m["role"]).to_s) } + 1
       end
 
@@ -139,9 +139,9 @@ module Samagotchi
               note[:objectives] = entry
               objectives = Samagotchi::Objectives.from_payload(payload)
             end
-            # A context wake turn's note starts that turn (Steer.turn_prompt?):
+            # A context wake turn's note starts that turn (Speaker.turn_prompt?):
             # the page opens the turn with it and pairs it with its record.
-            if Samagotchi::Steer.turn_prompt?(m)
+            if Samagotchi::Speaker.turn_prompt?(m)
               note[:turn_start] = true
               note[:turn_id] = (m[:turn_id] || m["turn_id"]).to_s
               note.merge!(revises_of(m))
@@ -151,7 +151,7 @@ module Samagotchi
           end
           # A plugin's steer: a row of the step that answered it, which the
           # page finds by `step`.
-          if Samagotchi::Steer.steer?(m)
+          if Samagotchi::Speaker.steer?(m)
             filtered << { role: "steer", content: content, source: (m[:source] || m["source"]).to_s, step: steer_step(list, index), **time_of(m) }
             next
           end
@@ -165,8 +165,8 @@ module Samagotchi
           next if role == "system"
           next if role == "tool_response"
           # KernelLoop's recovery line: a row of its turn the page showed as
-          # nothing live (no turn opens with it, Steer.recovery?).
-          next if Samagotchi::Steer.recovery?(m)
+          # nothing live (no turn opens with it, Speaker.recovery?).
+          next if Samagotchi::Speaker.recovery?(m)
 
           stripped = Samagotchi::OutputFormatter.strip_markup(content)
           step = %w[model assistant].include?(role)
@@ -182,18 +182,18 @@ module Samagotchi
           message = { role: norm_role, content: stripped, **time_of(m) }
           client_id = m[:client_id] || m["client_id"]
           message[:client_id] = client_id.to_s if norm_role == "user" && client_id
-          # Merged into the running turn (Steer::INPUT_KIND): part of it,
+          # Merged into the running turn (Speaker::INPUT_KIND): part of it,
           # read by step +step+; a wake turn's report starts its turn
-          # (Steer.turn_prompt?). Its sender (a delegate report, chi send):
+          # (Speaker.turn_prompt?). Its sender (a delegate report, chi send):
           # the page's label.
-          if norm_role == "user" && Samagotchi::Steer.input?(m)
-            message.merge!(merged: true, step: steer_step(list, index)) unless Samagotchi::Steer.turn_prompt?(m)
+          if norm_role == "user" && Samagotchi::Speaker.input?(m)
+            message.merge!(merged: true, step: steer_step(list, index)) unless Samagotchi::Speaker.turn_prompt?(m)
             source = (m[:source] || m["source"]).to_s
             message[:source] = source unless source.empty?
             # A delegate report is the child's markdown: rendered as an
             # answer is (its copy source stays the text). Another user line
             # stays plain.
-            if markdown && source == Samagotchi::Steer::DELEGATE_REPORT && @markdown_renderer.available?
+            if markdown && source == Samagotchi::Speaker::DELEGATE_REPORT && @markdown_renderer.available?
               message[:html] = @markdown_renderer.render(report_markdown(stripped))
             end
           end

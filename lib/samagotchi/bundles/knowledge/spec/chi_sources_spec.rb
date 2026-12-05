@@ -63,7 +63,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
   def search(query, **) = bundle.tool("knowledge_search", query: query, **)
   def open_at(pointer, **) = bundle.tool("knowledge_search", open: pointer, **)
   def add(location, **) = bundle.tool("knowledge_add", kind: "chi", location: location, max_age: "1h", **)
-  def catalog = bundle.plugin.send(:catalog_for, bundle.ctx, nil)
+  def catalog = bundle.plugin.catalog_for(bundle.ctx, nil)
 
   def stale!(name)
     catalog.update { |data| data["sources"].find { |s| s["name"] == name }["refreshed_at"] = 0 }
@@ -114,6 +114,25 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
       saved.delete(other_id)
       expect(search("gateway")).to include("No results")
       expect(open_at("s:#{other_id}#0")).to start_with("Error: nothing is indexed")
+    end
+
+    it "drops a deleted session's rows at a search or an add that doesn't select the sessions source (H4)" do
+      store = bundle.plugin.store_for(catalog)
+      saved.delete(other_id)
+      search("Acme", sources: ["project-docs"])
+      expect(store.sigs("chi-sessions").keys).to contain_exactly(own_id, third_id)
+
+      saved.delete(third_id)
+      add("memories")
+      expect(store.sigs("chi-sessions").keys).to eq([own_id])
+    end
+
+    it "sweeps nothing on a participant's turn" do
+      store = bundle.plugin.store_for(catalog)
+      saved.delete(other_id)
+      bundle.set(turn_author: "p:p_0123abcd")
+      search("Acme", sources: ["project-docs"])
+      expect(store.sigs("chi-sessions")).to include(other_id)
     end
 
     it "lists in full again when the index lost the source's rows, or when it is added again" do
@@ -199,7 +218,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     end
 
     it "drops an older rule's rows at any search, the source fresh or not, and lists in full next" do
-      store = bundle.plugin.send(:store_for, catalog)
+      store = bundle.plugin.store_for(catalog)
       catalog.lock do
         store.put([{ source: "chi-sessions", key: third_id, title: "session unrelated", ptr: "s:#{third_id}", url: nil,
                      path: nil, updated_at: 0, sig: "old", chunks: [{ title: "t", body: "you: ANNOLD", line: 0 }] }])
@@ -212,7 +231,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     end
 
     it "lists in full once, and drops a participant's text, when the index holds rows of an older rule" do
-      store = bundle.plugin.send(:store_for, catalog)
+      store = bundle.plugin.store_for(catalog)
       catalog.lock do
         store.put([{ source: "chi-sessions", key: third_id, title: "session unrelated", ptr: "s:#{third_id}", url: nil,
                      path: nil, updated_at: Time.iso8601(saved[third_id][:updated_at]).to_i,
@@ -233,7 +252,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     end
 
     it "keeps listing in full after an old rule's rows went, until a listing completes" do
-      store = bundle.plugin.send(:store_for, catalog)
+      store = bundle.plugin.store_for(catalog)
       catalog.lock do
         store.put([{ source: "chi-sessions", key: third_id, title: "session unrelated", ptr: "s:#{third_id}", url: nil,
                      path: nil, updated_at: 0, sig: "old", chunks: [{ title: "t", body: "you: ANNOLD", line: 0 }] }])
@@ -275,7 +294,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     it "refuses open: at a deleted session before any search sweeps its rows" do
       saved.delete(other_id)
       expect(open_at("s:#{other_id}#0")).to start_with("Error: nothing is indexed at s:#{other_id}")
-      expect(bundle.plugin.send(:store_for, catalog).sigs("chi-sessions")).to include(other_id)
+      expect(bundle.plugin.store_for(catalog).sigs("chi-sessions")).to include(other_id)
     end
 
     it "reads a session that couldn't be read again at the next listing" do
@@ -313,7 +332,7 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
     add("sessions", catalog: "daily-review")
     elsewhere = File.join(sandbox.root, "elsewhere").tap { |dir| FileUtils.mkdir_p(dir) }
     bundle.set(cwd: elsewhere)
-    named = bundle.plugin.send(:catalog_for, bundle.ctx, "daily-review")
+    named = bundle.plugin.catalog_for(bundle.ctx, "daily-review")
     named.update { |data| data["sources"].first["refreshed_at"] = 0 }
     before = bundle.sessions.calls_to(:list).size
 
@@ -324,14 +343,14 @@ RSpec.describe "The knowledge bundle's chi sessions and context sources", :bundl
   it "drops a named catalog's sessions rows when the source is added again from another project" do
     script_sessions
     add("sessions", catalog: "daily-review")
-    named = bundle.plugin.send(:catalog_for, bundle.ctx, "daily-review")
-    expect(bundle.plugin.send(:store_for, named).sigs("chi-sessions")).not_to be_empty
+    named = bundle.plugin.catalog_for(bundle.ctx, "daily-review")
+    expect(bundle.plugin.store_for(named).sigs("chi-sessions")).not_to be_empty
     bundle.set(cwd: File.join(sandbox.root, "elsewhere").tap { |dir| FileUtils.mkdir_p(dir) })
     # The other project has no sessions; every id is still saved (present_ids isn't per project).
     bundle.sessions.on(:list) { |changed_since:| [] }
 
     expect(add("sessions", catalog: "daily-review")).to start_with("added chi-sessions (chi sessions, max_age 1h): 0 items")
-    expect(bundle.plugin.send(:store_for, named).sigs("chi-sessions")).to be_empty
+    expect(bundle.plugin.store_for(named).sigs("chi-sessions")).to be_empty
   end
 
   describe "context" do

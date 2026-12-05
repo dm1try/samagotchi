@@ -171,7 +171,7 @@ module Samagotchi
           icon = { "confirmed" => "✅", "refuted" => "❌", "unclear" => "❓" }.fetch(result, "")
           by = verdict[:by_name]
           # An owner's verdict has no participant author (nil, "" or "owner").
-          by = Steer.participant_author?(verdict[:by]) ? "A participant" : "You" unless present?(by)
+          by = Speaker.participant_author?(verdict[:by]) ? "A participant" : "You" unless present?(by)
           reason = clip(verdict[:reason].to_s, 120)
           "#{by}: #{icon} #{result} — #{reason}"
         end

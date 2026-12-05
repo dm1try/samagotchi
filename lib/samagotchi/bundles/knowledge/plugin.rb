@@ -43,6 +43,7 @@
 # FTS5 table, a hex-literal json_each insert, a snippet()/bm25() select
 # with a hex MATCH); a CLI that fails it gets no tools (no dead tool in
 # every session) and one warning.
+require "securerandom"
 require "time"
 
 class Plugin
@@ -71,8 +72,6 @@ class Plugin
   FOLDER_KIND = "folder"
   GITHUB_KIND = "github"
   KINDS = [FOLDER_KIND, GITHUB_KIND, CHI_KIND].freeze
-  CLONES = "clones"
-  CLONE_NAME = /\A[A-Za-z0-9._-]+\z/
   CHI_LOCATIONS = %w[memories sessions context].freeze
   # The chi locations read through the session's own project
   # (ctx.sessions, ctx.context): a named catalog's refreshes only from
@@ -137,6 +136,14 @@ class Plugin
   # How an embedding pass starts: a callable given the pass as a block
   # (Thread.new by default; a spec runs it inline, or not at all).
   attr_writer :spawn
+
+  # The catalog a call with +ctx+ reads: the named one (+name+), else the
+  # project's, else the system one (Catalog.locate).
+  # @raise [Catalog::Error] a name that can't be a catalog's
+  def catalog_for(ctx, name) = Catalog.locate(data_dir(ctx), project: ctx.project, name: name)
+
+  # The +catalog+'s index (made on its first write: Store#ensure_schema!).
+  def store_for(catalog) = Store.new(catalog.dir, sqlite: @sqlite)
 
   def register(chi)
     chi.command "/knowledge", "this project's knowledge catalog (or a named one): its sources, their age and size",
@@ -242,7 +249,6 @@ class Plugin
     store = store_for(catalog)
     states = refresh_for(catalog, store).run(refreshable(selected, ctx), budget_ms: budget_ms,
                                                                         cancel: ctx.cancel_controller, ctx: ctx)
-    sweep(catalog, store, selected, ctx)
     names = selected.map { |source| source["name"] }
     hits, ranked_by, timing = if @embedder
                                 ranked(store, words, args["query"], names, since, limit, own_rows(selected, ctx), ctx)
@@ -662,13 +668,18 @@ class Plugin
   def globs(list) = Array(list).map { |glob| glob.to_s.strip }.reject(&:empty?).first(32)
 
   # Puts +record+ in the catalog's data (the same kind and location: that
-  # one is updated, never a second), named +wanted+ or from its location.
+  # one is updated, never a second), named +wanted+ or from its location,
+  # with a new gen: a refresh that began before stops (Refresh#current!).
   # @return [String] the source's name, or an error line
   def put_source(data, record, wanted)
+    record = record.merge("gen" => SecureRandom.hex(6))
     existing = data["sources"].find { |source| source["kind"] == record["kind"] && source["location"] == record["location"] }
     if existing
       existing.merge!(record.except("kind", "location"))
       existing.delete("listed_at") # added again (its project may differ): the next listing is a full one
+      # Due again: the add's own refresh records it, else (a refresh of the
+      # old gen holds it, and stops) the next search refreshes it.
+      existing.delete("refreshed_at")
       return existing["name"]
     end
 
@@ -703,7 +714,7 @@ class Plugin
 
   def clear_rows(catalog, name)
     store = store_for(catalog)
-    catalog.lock { store.delete_source(name) } if store.exists?
+    catalog.lock { store.delete_source(name) } if store.exists? && !store.newer?
   end
 
   def add_result(catalog, name, ctx)
@@ -769,12 +780,14 @@ class Plugin
       return "Error: no source #{name} (sources: #{catalog.sources.map { |s| s["name"] }.join(", ")})"
 
     store = store_for(catalog)
-    catalog.lock { store.delete_source(name) } if store.exists?
-    FileUtils.rm_rf(clone_dir(catalog, source)) if source["kind"] == GITHUB_KIND && clone_dir(catalog, source)
+    # Its rows and its record go under one hold of the index lock: a
+    # refresh running meanwhile puts nothing after (Refresh#current!).
     catalog.update do |data|
+      store.delete_source(name) if store.exists? && !store.newer?
       data["sources"].reject! { |entry| entry["name"] == name }
       data["removed_defaults"] |= [name] if source["default"]
     end
+    GithubAdapter.drop_clone(catalog, source) if source["kind"] == GITHUB_KIND
     "removed #{name}: #{source["items"].to_i} items, #{source["chunks"].to_i} chunks"
   rescue Catalog::Error, Store::Error => e
     "Error: #{e.message}"
@@ -782,26 +795,18 @@ class Plugin
 
   # ── catalogs, defaults, refresh ──────────────────────────────────────
 
-  def catalog_for(ctx, name) = Catalog.locate(data_dir(ctx), project: ctx.project, name: name)
-
   # ctx.data_dir realpath'd once (the index's -nofollow refuses a path
   # through a symlink).
   def data_dir(ctx) = @data_dir ||= File.realpath(ctx.data_dir).tap { |dir| File.chmod(0o700, dir) }
 
-  def store_for(catalog) = Store.new(catalog.dir, sqlite: @sqlite)
-
   def refresh_for(catalog, store)
     @mutex.synchronize do
       @refreshes[catalog.dir] ||= Refresh.new(catalog, store, build: ->(source, ctx) { adapter_for(source, ctx, catalog) },
-                                                              background: ->(source) { source["kind"] == GITHUB_KIND })
+                                                              background: ->(source) { source["kind"] == GITHUB_KIND },
+                                                              dropped: lambda { |source|
+                                                                GithubAdapter.drop_clone(catalog, source) if source["kind"] == GITHUB_KIND
+                                                              })
     end
-  end
-
-  # A github source's clone: <catalog>/clones/<name>, nil for a name that
-  # isn't the bundle's own.
-  def clone_dir(catalog, source)
-    name = source["clone"].to_s
-    name.match?(CLONE_NAME) && !name.start_with?(".") ? File.join(catalog.dir, CLONES, name) : nil
   end
 
   def budget_ms = (@settings["refresh_budget_ms"] || DEFAULT_BUDGET_MS).to_i.clamp(0, 60_000)
@@ -811,13 +816,13 @@ class Plugin
   def adapter_for(source, ctx, catalog)
     case source["kind"]
     when GITHUB_KIND
-      dir = clone_dir(catalog, source) or raise GithubAdapter::Error, "the source has no clone folder"
+      dir = GithubAdapter.clone_dir(catalog.dir, source) or raise GithubAdapter::Error, "the source has no clone folder"
       GithubAdapter.new(source, dir: dir, project: ctx.project, max_files: max_files)
     when CHI_KIND
       case source["location"]
       when "sessions"
         # An index that lost its rows (rebuilt, deleted), or holds one of
-        # another rule (#sweep deletes those), lists in full again.
+        # another rule (Refresh#sweep deletes those), lists in full again.
         indexed = store_for(catalog).then do |store|
           sigs = store.exists? ? store.sigs(source["name"]) : {}
           !sigs.empty? && sigs.values.all? { |sig| SessionsAdapter.current?(sig) }
@@ -847,39 +852,6 @@ class Plugin
   def project_bound?(source) = source["kind"] == CHI_KIND && PROJECT_LOCATIONS.include?(source["location"])
 
   def sessions?(source) = source["kind"] == CHI_KIND && source["location"] == "sessions"
-
-  # A deleted, pruned or never-indexable session's rows leave at the next
-  # search that selects a sessions source (ctx.sessions.present_ids:
-  # file names only), before they can be hits; so do the rows an older
-  # SessionsAdapter rule indexed (#sweep_old_rule), whatever the source's
-  # age, project or the search's budget.
-  def sweep(catalog, store, sources, ctx)
-    names = sources.select { |source| sessions?(source) }.map { |source| source["name"] }
-    return if names.empty? || !store.exists?
-
-    present = ctx.sessions.present_ids.to_h { |id| [id, true] }
-    names.each do |name|
-      sweep_old_rule(catalog, store, name)
-      gone = store.sigs(name).keys.reject { |id| present.key?(id) }
-      catalog.lock { store.delete(gone.map { |id| [name, id] }) } unless gone.empty?
-    end
-  end
-
-  # The sessions source +name+'s rows of an older rule (a sig without
-  # RULE's prefix: indexed before a participant's turns were dropped) go,
-  # read and deleted under the catalog lock (a refresh's put is too), and
-  # its listed_at is cleared: the next listing is a full one, and stays
-  # full until one completes.
-  def sweep_old_rule(catalog, store, name)
-    old = catalog.lock do
-      store.sigs(name).reject { |_key, sig| SessionsAdapter.current?(sig) }.keys.tap do |keys|
-        store.delete(keys.map { |key| [name, key] }) unless keys.empty?
-      end
-    end
-    return if old.empty?
-
-    catalog.update { |data| data["sources"].find { |entry| entry["name"] == name }&.delete("listed_at") }
-  end
 
   # The searching session's own rows in the sessions sources: never a hit.
   def own_rows(sources, ctx)

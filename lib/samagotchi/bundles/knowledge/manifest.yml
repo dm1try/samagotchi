@@ -1,25 +1,25 @@
 ---
 name: knowledge
-version: 0.3.1
+version: 0.3.2
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:d88f72dd6470729595fc5f6fc8147e1c8e30a3a8bf06f55f9d15f9464a441152
+  sha256: sha256:928fd623e4ec93f379d6a0abd8ada40e043780da7bc2b599900564d4226c7d75
   # Loaded in this order, before plugin.rb.
   parts:
-    store.rb: sha256:d2f10ad13de9640d97b5b692ab776c555e119f57b2b10c84ebcf09b796e59c01
+    store.rb: sha256:2b06f74bfb16e823885a2c8b194726c6cbef51d22e2ccfea7cc2a86625996d2c
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a
     chi_adapters.rb: sha256:897ef55c077df1fdab371753f6c0a9fabb5e477a3646ffc96a756b2364266ebb
-    github.rb: sha256:bd9906738f32b1e33d66f94ccd04ac97ed1eb6fb30ef0c669c24a4db2a5d1ffb
+    github.rb: sha256:83e5f539c17d456712de1c48c221ac8010fe33c7b9c99e8689089f6fc07ccb6e
     catalog.rb: sha256:ffa07afcfb8c3358ac3500bc80f5a028ece79e4adb7e0be5153ef50f95359251
-    refresh.rb: sha256:085545276488772f830757f9f1fe2da9807fb0fdc3a6f1c8851737412ffd3938
+    refresh.rb: sha256:3a1d85d182c081b4465c8f7a93fb620258de39e4d6e3a4b7040b92e7c01c2014
     query_log.rb: sha256:57841260a62451862ba75e3a5d8f5326cafaf89189ca1032ef7493f964d24f37
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
-    embedder.rb: sha256:22af7c9401aa9da0e122c0815066e3ebf8c65732b14eb17f14ec97667602b50b
+    embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
 requires_chi: ">= 0.199.0"
 # 0.199.0 brings what the bundle needs: runtime.data_dir (the page's data folder),

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "steer"
+require_relative "speaker"
 
 module Samagotchi
   # Loaded only when a session is read: it brings Grants.
@@ -48,10 +48,10 @@ module Samagotchi
     # +author+'s Participants::Entry (their name, cap, grant mode), nil for
     # none; read again on a miss, as #name_for.
     def entry_for(author, session: nil)
-      return nil unless Steer.participant_author?(author)
+      return nil unless Speaker.participant_author?(author)
 
       refresh!(session) if session && source_id(session) != @session_id
-      id = Steer.participant_id(author)
+      id = Speaker.participant_id(author)
       @entries.find { |e| e.id == id } || (@entries = read).find { |e| e.id == id }
     end
 
@@ -77,7 +77,7 @@ module Samagotchi
     def fresh_prompt_mode(fresh, active)
       return nil unless fresh.participant?
 
-      id = Steer.participant_id(fresh.author)
+      id = Speaker.participant_id(fresh.author)
       active.any? { |entry| entry.id == id } && fresh.pair? ? :pair : nil
     end
 

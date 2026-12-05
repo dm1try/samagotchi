@@ -137,6 +137,8 @@ class Plugin
         store.vec_error = nil if meta.key?("vec_error")
       end
       :done
+    rescue Store::NewerSchema
+      :failed # a newer chi's index: nothing written in it, not even the error (ensure_schema! logged it)
     rescue Error, Store::Error => e
       record(catalog, store, e.message)
       :failed

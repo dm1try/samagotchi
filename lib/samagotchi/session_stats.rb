@@ -13,7 +13,6 @@ require_relative "hook_label"
 require_relative "session_window"
 require_relative "model_ref"
 require_relative "message_time"
-require_relative "steer"
 require_relative "speaker"
 require_relative "paths"
 
@@ -326,9 +325,9 @@ module Samagotchi
         next unless (at = time(message[MessageTime::KEY.to_s])) && at >= since
 
         case message["kind"]
-        when Steer::INPUT_KIND
+        when Speaker::INPUT_KIND
           lines += 1 if Speaker.of(message) == :owner && !message["turn_start"]
-        when Steer::KIND then steers[message["source"].to_s] += 1
+        when Speaker::KIND then steers[message["source"].to_s] += 1
         end
       end
       [lines, steers.to_h.freeze, 0]

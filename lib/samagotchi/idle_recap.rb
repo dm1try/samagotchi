@@ -9,7 +9,7 @@ require_relative "idle_client"
 require_relative "idle_target"
 require_relative "image_store"
 require_relative "output_formatter"
-require_relative "steer"
+require_relative "speaker"
 require_relative "recap_store"
 require_relative "recap_title"
 require_relative "log"
@@ -71,16 +71,16 @@ module Samagotchi
             # A plugin's steer is a prod to the model, not what the user said;
             # a continue steer from the user or the parent agent is an
             # instruction, kept.
-            next nil if Steer.steer?(message) && !Steer.person?(message)
+            next nil if Speaker.steer?(message) && !Speaker.person?(message)
 
             # An image is a line naming it (refs only, never its bytes), unless
             # the text is only the web's placeholder naming it already.
             content = message["content"].to_s
             # A delegate child's report (ChildReports) is chi's news, not
             # what the user said.
-            content = "#{DELEGATE_REPORT_LINE}\n#{content}" if message["source"].to_s == Steer::DELEGATE_REPORT
+            content = "#{DELEGATE_REPORT_LINE}\n#{content}" if message["source"].to_s == Speaker::DELEGATE_REPORT
             # A participant's is theirs, by the name it was saved with.
-            content = "#{participant_line(message)}\n#{content}" if Steer.participant_message?(message)
+            content = "#{participant_line(message)}\n#{content}" if Speaker.participant_message?(message)
             images = ImageRef.placeholder_only?(content) ? [] : image_lines(message["images"])
             [content, *images].reject(&:empty?).join("\n")
           when "model", "assistant"
@@ -490,9 +490,9 @@ module Samagotchi
       parsed = safe_parse(@messages_json.call)
       return :too_short if parsed.nil?
 
-      # The turns as the page counts them (Steer.turn_opening?): not Qwen's
+      # The turns as the page counts them (Speaker.turn_opening?): not Qwen's
       # recovery line, nor input merged into a running turn.
-      user_turns = parsed.count { |message| Steer.turn_opening?(message) }
+      user_turns = parsed.count { |message| Speaker.turn_opening?(message) }
       if parsed.empty? || user_turns < @min_user_turns
         drop_stale(parsed)
         return :too_short
