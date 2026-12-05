@@ -112,7 +112,7 @@ RSpec.describe Samagotchi::PageCommand do
       usage_page
       expect(run("run", "usage", "--format", "json")).to eq(0)
       page = JSON.parse(out.string)
-      expect(page.keys).to eq(%w[name title blocks ran_at duration_ms script_sha error])
+      expect(page.keys).to eq(%w[name title blocks ran_at duration_ms script_sha error params])
       expect(page["blocks"][1]["total"]).to eq(["Total", 412, 18.1252])
     end
 
@@ -202,6 +202,83 @@ RSpec.describe Samagotchi::PageCommand do
       store.locked("usage") { expect(run("run", "usage")).to eq(1) }
       expect(err.string).to include("chi page run: page usage is already running")
     end
+
+    it "runs a page with a name=value param, stores the value and prints the params line" do
+      script("periods", <<~'RUBY')
+        days = param "days", { "7" => "7 days", "14" => "14 days", "30" => "30 days" }, label: "Period"
+        page "Periods" do |ui|
+          ui.text "days=#{days}"
+        end
+      RUBY
+      expect(run("run", "periods", "days=30")).to eq(0)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[0]).to match(/\Apage periods: "Periods" \(\d+\.\d s\)\z/)
+      expect(lines[1]).to eq("params: days=30 (7, 14, 30)")
+      expect(lines[2]).to eq("- text: days=30")
+      expect(store.read("periods").params.first["value"]).to eq("30")
+    end
+
+    it "runs a page with no value, which takes the first choice, and prints it" do
+      script("periods", <<~'RUBY')
+        days = param "days", %w[7 14 30], label: "Period"
+        page "Periods" do |ui|
+          ui.text "days=#{days}"
+        end
+      RUBY
+      expect(run("run", "periods")).to eq(0)
+      expect(out.string.lines.map(&:chomp)[1]).to eq("params: days=7 (7, 14, 30)")
+    end
+
+    it "joins two params on the params line" do
+      script("two", <<~'RUBY')
+        days = param "days", %w[7 14 30]
+        group = param "group", { "model" => "model", "project" => "project" }
+        page "Two" do |ui|
+          ui.text "#{days} #{group}"
+        end
+      RUBY
+      expect(run("run", "two", "days=30", "group=project")).to eq(0)
+      expect(out.string.lines.map(&:chomp)[1]).to eq("params: days=30 (7, 14, 30), group=project (model, project)")
+    end
+
+    it "refuses a param argument that isn't name=value, or a repeated name, exit 2" do
+      script("periods", "page('Periods') { |ui| ui.text 'x' }\n")
+      expect(run("run", "periods", "days")).to eq(2)
+      expect(run("run", "periods", "=30")).to eq(2)
+      expect(run("run", "periods", "Days=30")).to eq(2)
+      expect(run("run", "periods", "days=")).to eq(2)
+      expect(run("run", "periods", "days=7", "days=14")).to eq(2)
+      expect(err.string).to include("isn't name=value")
+      expect(err.string).to include("param days is given twice")
+      expect(store.read("periods").state).to eq(:never_ran)
+    end
+
+    it "prints the params line in --format lines after ran_at" do
+      script("periods", <<~'RUBY')
+        days = param "days", { "7" => "7 days", "30" => "30 days" }, label: "Period"
+        page "Periods" do |ui|
+          ui.text "days=#{days}"
+        end
+      RUBY
+      expect(run("run", "periods", "days=30", "--format", "lines")).to eq(0)
+      lines = out.string.lines.map(&:chomp)
+      expect(lines[1]).to match(/\Aran_at: /)
+      expect(lines[2]).to eq("params: days=30 (7, 30)")
+      expect(lines[3]).to eq("== block 1: text")
+    end
+
+    it "carries the params in --format json" do
+      script("periods", <<~'RUBY')
+        days = param "days", %w[7 30], label: "Period"
+        page "Periods" do |ui|
+          ui.text "days=#{days}"
+        end
+      RUBY
+      expect(run("run", "periods", "days=30", "--format", "json")).to eq(0)
+      expect(JSON.parse(out.string)["params"]).to eq([{ "name" => "days", "label" => "Period", "value" => "30",
+                                                        "choices" => [{ "value" => "7", "label" => "7" },
+                                                                      { "value" => "30", "label" => "30" }] }])
+    end
   end
 
   describe "list" do
@@ -237,7 +314,7 @@ RSpec.describe Samagotchi::PageCommand do
       script("draft", "page('Draft') { }\n")
       expect(run("list", "--format", "json")).to eq(0)
       expect(JSON.parse(out.string)).to eq([{ "name" => "draft", "title" => nil, "ran_at" => nil, "duration_ms" => nil,
-                                              "script_sha" => nil, "error" => nil, "state" => "never_ran",
+                                              "script_sha" => nil, "error" => nil, "params" => [], "state" => "never_ran",
                                               "changed" => false, "bundle" => nil, "script" => pages.script_path("draft") }])
     end
 
