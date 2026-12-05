@@ -173,10 +173,13 @@ the tick wakes it.
 of the session a schedule acts on (its resolved target), and a `⏸ schedule` badge on its
 card, while the session is stopped (`Schedule "nightly reflect" waits: it skips while this
 session is stopped.`, with **Start**, which starts it through the restart route) or once
-the schedule has skipped (`skipped 3 of 12: …`, the newest skip's words; for a chain's open
-terminal or tab, "It runs once you leave."). The line goes once a firing starts (a firing
-in flight is running, not waiting), when the schedule is disabled or removed, and when the
-stopped session starts (a skip for the stop is over: the next tick runs it).
+the schedule's newest outcome is a skip (`skipped 3 of 12: …`, the newest skip's words;
+for a chain's open terminal or tab, "It runs once you leave."). The notice describes the
+newest outcome: the line goes once a firing starts (a firing in flight is running, not
+waiting), when the schedule is disabled or removed, when a stopped session starts (a skip
+for the stop is over: the next tick runs it), and when an outcome newer than the skip
+arrives — a failed firing, a fire or a missed occurrence (the `skips` counter goes on
+counting for `max_skips`; the line returns at the next skip).
 No push: the turn-off at `max_skips` is the one push. The session hub reads the marks
 (`Schedules.session_marks`: one read of the store and one session listing) outside its
 lock, when `schedules.json` changed or the disabled-notice claim came due, and when the
