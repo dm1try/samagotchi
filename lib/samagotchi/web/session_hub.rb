@@ -332,7 +332,7 @@ module Samagotchi
           entries = @sessions.values.reject { |e| e.summary.nil? }
           entries = entries.select { |e| e.summary[:project_root] == project_root } if project_root
           key = sort.to_s == "created_at" ? :created_at : :updated_at
-          sorted = entries.sort_by { |e| sort_time(e.summary[key]) }
+          sorted = entries.sort_by { |e| Session.sort_time(e.summary[key]) }
           sorted.reverse! unless order.to_s == "asc"
           sorted.map(&:summary)
         end
@@ -735,12 +735,6 @@ module Samagotchi
         rescue StandardError => e
           Log.warn(:web, "hub_subscriber_failed", error: e.class.name, msg: e.message)
         end
-      end
-
-      def sort_time(value)
-        Time.iso8601(value.to_s)
-      rescue ArgumentError
-        Time.at(0)
       end
     end
   end

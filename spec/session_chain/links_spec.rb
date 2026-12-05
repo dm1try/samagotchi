@@ -280,4 +280,55 @@ RSpec.describe Samagotchi::SessionChain::Links do
       expect(links.first_live(live.id)).to eq(live.id)
     end
   end
+
+  # chi web's session hub hands its projection's rows in (Schedules.session_marks):
+  # the same answers as over the listing, with no listing and no archive read.
+  describe "over given rows (sessions:)" do
+    def rows_of(*sessions)
+      sessions.map do |s|
+        described_class::Row.new(id: s.id, continues: s.continues, created_at: s.created_at,
+                                 archived: Samagotchi::ArchiveStore.archived?(Samagotchi::Session.session_dir(s.id, state_dir: tmpdir)))
+      end
+    end
+
+    def answers(walker, ids)
+      ids.map do |id|
+        [walker.latest(id), walker.first_live(id), walker.archived?(id), walker.gone?(id), walker.next_of(id),
+         walker.anchor_forward(id), walker.chain(id)]
+      end
+    end
+
+    it "answers every walk as the listing does: an archived middle link, a pruned anchor, a fork given out of order" do
+      a = link(archived: true)
+      b = link(continues: a.id, archived: true)
+      c = link(continues: b.id, archived: true)
+      d = link(continues: c.id)
+      early = link(continues: d.id, archived: true)
+      late = link(continues: d.id)
+      FileUtils.rm_rf(Samagotchi::Session.session_dir(b.id, state_dir: tmpdir))
+      FileUtils.rm_f(Samagotchi::Session.session_file(b.id, state_dir: tmpdir))
+      heads = { a.id => [d.id] }
+      rows = rows_of(late, early, d, c, a).reverse.rotate(2)
+      ids = [a, b, c, d, early, late].map(&:id) + ["0" * 32]
+
+      expected = answers(links(anchor_heads: heads), ids)
+      expect(answers(links(anchor_heads: heads, sessions: rows), ids)).to eq(expected)
+      expect(links(sessions: rows).next_of(d.id)).to eq(early.id)
+    end
+
+    it "lists nothing and reads no archive marker" do
+      first = link(archived: true)
+      second = link(continues: first.id)
+      rows = rows_of(first, second)
+      expect(Samagotchi::Session).not_to receive(:list)
+      expect(Samagotchi::ArchiveStore).not_to receive(:archived?)
+
+      walker = links(sessions: rows)
+      expect(walker.latest(first.id)).to eq(second.id)
+      expect(walker.first_live(first.id)).to eq(second.id)
+      expect([walker.archived?(first.id), walker.archived?(second.id), walker.archived?("0" * 32)]).to eq([true, false, false])
+      expect(walker.gone?("0" * 32)).to be(true)
+      expect(walker.session(second.id)).to eq(rows.last)
+    end
+  end
 end

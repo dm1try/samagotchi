@@ -39,23 +39,37 @@ module Samagotchi
     # never reach the schedule's head through it.
     #
     # The listing is a snapshot: one Links per question, or per tick.
+    #
+    # Or given (+sessions:+): rows a caller already holds (chi web's session
+    # hub, Web::SessionHub.chain_row, for Schedules.session_marks), so the
+    # walks read no session file and no archive marker. A given row answers
+    # #session(id) with itself, not a Session: the readers that need a full
+    # one (Schedules' busy check and prune) keep a read listing.
     class Links
+      # What a walk needs of one session: its id (the one inside its file),
+      # the link it continues, its archive flag and its created_at (the
+      # successor of a fork is the earliest).
+      Row = Data.define(:id, :continues, :archived, :created_at)
+
       attr_reader :state_dir
 
       # @param anchor_heads [Hash{String => Array<String>}, nil] anchor →
       #   the heads of the schedules on it (Schedules#anchor_heads); nil reads
       #   them from the schedules file the first time a walk dead-ends at an
       #   archived link
-      def initialize(state_dir:, anchor_heads: nil)
+      # @param sessions [Enumerable, nil] the listing given: anything that
+      #   answers id, continues, archived and created_at (Row), any order;
+      #   nil lists the state dir on the first question that needs it
+      def initialize(state_dir:, anchor_heads: nil, sessions: nil)
         @state_dir = state_dir
-        @by_id = nil
+        @by_id = sessions && sessions.sort_by { |row| Session.sort_time(row.created_at) }.to_h { |row| [row.id, row] }
         @nexts = nil
         @archived = {}
         @anchor_heads = anchor_heads
         @anchor_head = {}
       end
 
-      # The listed session +id+ (a Session summary), or nil.
+      # The listed session +id+ (a Session summary, or the given row), or nil.
       def session(id) = by_id[id]
 
       # Not in the listing (pruned, deleted, never existed).
