@@ -9,12 +9,13 @@ The user side is [pages.md](../pages.md). This is how a run happens and what it 
 | `lib/samagotchi/pages.rb` | `Pages`: the limits, the name rule (`check_name!`, the one check before any path), the folders, the resolver (`script_path`, `user_script_path`, `bundled`), the errors (`Refused`, `BadName`, `Missing`, `FromBundle`, `Busy`, each owning its message), the values `Stored` and `Failure` |
 | `pages/builder.rb` | `Builder` (the script's `ui`: `text`, `table`, `walk`) and `TableBlock` (columns, formats, key columns, cells, the total) |
 | `pages/store.rb` | `Store`: read, list, `record_run`, `record_failure`, `locked`, `remove`, `file_id`, `remove_temporary_outputs` |
-| `pages/runner.rb` | `Runner.run(argv)`: the runner process's whole job |
+| `pages/runner.rb` | `Runner.run(argv)`: the runner process's whole job; `Runner::Collector` (the script's `page`, `runtime`, `param`) |
+| `pages/params.rb` | `Params`: a run's parameters (`#declare`, the script's `param`: its rules, each `Refused` naming the param; `#check!`, the asked-for names after the load; `#data`, the list as stored), strict or lenient. Requires nothing but `pages.rb` |
 | `pages/runtime.rb` | `Runtime`, a script's `runtime` (`Runtime.new(page:)`, the run's page from `Runner::Collector.new(name)`): `#schedules` (`ScheduleList`, `Schedule`, `Run`, `Unreadable`), `#sessions` (`SessionStats.read`), `#turn_excerpts` (`TurnExcerpts.read`), `#launch_dir` (`Pages::LAUNCH_DIR_KEY`), `#settings` (the bundle's `settings:` keys of `ConfigFile.bundle_settings`), `#data_dir` (the bundle's plugin data folder, `Paths.plugin_data_dir`: the rule `Plugin::Context#data_dir` uses, with no mkdir) |
 | `session_stats.rb` (core) | `SessionStats.window` (the one listing seat: window, filters, project pick, cap) and `.read` (its counts: `Listing`, `Project`, `SessionCounts`, `TurnCounts`, `FAILURE_KINDS`) |
 | `turn_excerpts.rb` (core) | `TurnExcerpts.read`: given turns' failing calls (`Result`, `Excerpt`, `Call`), redacted and cut, the one text reader |
 | `pages/bundled.rb` | `Bundled`: the pages installed bundles ship (a manifest's `pages:`), `Page#refusal` |
-| `pages/launch.rb` | `Launch.run(name, timeout:, cancelled:, launch_dir:)`: the one launch path; sets `CHI_PAGE_LAUNCH_DIR` (`Pages::LAUNCH_DIR_KEY`, defined in `pages.rb` so the runner never loads this file) |
+| `pages/launch.rb` | `Launch.run(name, timeout:, cancelled:, launch_dir:, params: {}, strict: true)`: the one launch path; sets `CHI_PAGE_LAUNCH_DIR` (`Pages::LAUNCH_DIR_KEY`, defined in `pages.rb` so the runner never loads this file) |
 | `page_command.rb` | `chi page run | list | rm` |
 
 `pages.rb` requires json, digest, time, `inline_widgets`, `paths` and `atomic_file`, and autoloads its parts. Nothing
@@ -62,8 +63,10 @@ script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 
    Held: `Busy` ("page NAME is already running"). The order means a typo leaves no lock file behind. `locked` yields
    the lock's io.
 2. `ProcessGroup.spawn(env, RbConfig.ruby, "-I", <this chi's lib>, "-e", 'require "samagotchi/pages/runner"; exit
-   Samagotchi::Pages::Runner.run(ARGV)', NAME, TIMEOUT, DEADLINE, 3 => lock)`, in a group of its own, `chdir:` the
-   pages folder, stdin closed, the lock on fd 3. The env is a worker's changes
+   Samagotchi::Pages::Runner.run(ARGV)', NAME, TIMEOUT, DEADLINE, OPTIONS, 3 => lock)`, in a group of its own, `chdir:` the
+   pages folder, stdin closed, the lock on fd 3. OPTIONS is one JSON object, `{"params": {…}, "strict": true}`: the
+   values asked for (no shape check in `Launch`: the callers check, the CLI's parse and the route, and the runner
+   checks them against the script) and the kind of run. Nothing goes through the environment. The env is a worker's changes
    (`SessionManager::WorkerCommandPart#spawn_options`, private in `session_manager/worker_command.rb`):
    `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
    `ChildEnv.unset` (the spawner's guardrails settings and session markers), `Launch.cleared_keys` unset
@@ -115,9 +118,18 @@ limit). It arms the deadline when argv carries one (a write of the result and th
 and the write sets a done flag under it, so a result written before the deadline fires is never overwritten), checks
 the
 name and the script, then
-`load(path, dsl)`: the wrap module is a fresh `Module` defining only `page` and `runtime` (the Collector's
-`Runtime`, made on the first call), so the script's own `def`s land in it, not on `Object`. `page(title) { |ui| … }` makes a `Builder`; a second call raises `Refused`. After the load, no `page` call
-fails the run too.
+`load(path, dsl)`: the wrap module is a fresh `Module` defining only `page`, `runtime` (the Collector's
+`Runtime`, made on the first call) and `param` (the Collector's `Params#declare`), so the script's own `def`s land in it, not on `Object`. `page(title) { |ui| … }` makes a `Builder`; a second call raises `Refused`. After the load, no `page` call
+fails the run too, and so does, strict, a value asked for under a name no `param` declared (`Params#check!`).
+
+**OPTIONS**, argv's fourth entry, is parsed inside the rescue: a missing one means no values, strict (a runner started
+with NAME alone, and a chi web started before an in-place upgrade, pass three); one that doesn't parse to that shape
+is "the run was started with malformed options", recorded as the run's failure, never a crash without a record.
+`param` returns the asked-for value when it is one of the choices, else the default (the first choice). **Strict**
+(`chi page run`) fails the run instead: `param days is "90" (use 7, 14 or 30)`, `the script has no param "dayz" (it
+has: days)`, `the script takes no params`. **Lenient** (chi web's run) drops such a value or name: the page can only
+ask for what an earlier run stored, and the script or its data may have changed since. Either way only a listed
+value reaches the script. Every message is written once, in `Params`, where it is raised.
 
 It rescues `StandardError`, `ScriptError`, `SystemExit`, `SystemStackError` (endless recursion) and `NoMemoryError` (never a `SignalException`: a TERM is the launcher's cut,
 recorded by the launcher). The line is the first backtrace entry inside the script file (the exact path given to
@@ -140,8 +152,16 @@ page and every write: a page's blocks can hold what it read, a query log or a tu
              "rows": [["claude:sonnet-5-5", 14.221]], "total": ["Total", 18.1252], "dropped": 0},
             {"type": "walk", "data": {"title": "…", "actors": ["…"], "steps": ["…"]}}],
  "ran_at": "2026-11-23T10:00:00Z", "duration_ms": 412, "script_sha": "<sha256 of the script that made the blocks>",
- "error": null}
+ "error": null,
+ "params": [{"name": "days", "label": "Period", "value": "30",
+             "choices": [{"value": "7", "label": "7 days"}, {"value": "30", "label": "30 days"}]}]}
 ```
+
+- `params` is the good run's declarations (`Params#data`, written by `Store.record_run(…, params:)`): `label` is the
+  effective one (the name without `label:`), `value` the one that made the blocks; `[]` for a script with none.
+  `Store.read` keeps only well-formed entries; an older file with none reads as `[]`. A failure leaves it alone
+  (`record_failure` is unchanged), so the pressed choice always matches the blocks. An older chi drops it on read and
+  keeps it in the file on its own failure write.
 
 - A failed run rewrites only `error`: `{"message", "line" (Integer or null), "at", "script_sha"}`. The blocks, title,
   `ran_at` and `script_sha` stay those of the last good run, and fields this chi does not know are kept in the file
@@ -170,11 +190,11 @@ all `:owner`: a participant's token gets 403 `not_permitted` (`participant_gate_
 |---|---|
 | `GET /api/pages` | `{pages: [{name, title, state, ran_at, failed_at, changed, error_line, bundle}]}`, by name (`Store.list`) |
 | `GET /api/pages/NAME` | the page (below); 404 `page_missing` with no script. Runs nothing |
-| `POST /api/pages/NAME/run` | `Launch.run(name, timeout: 30, cancelled: -> { !@server_running.call })` inside the request; the page as after the run, with `stderr` (its last 2 KB) when it failed; 409 `page_busy`, 404 `page_missing`, 503 `server_stopping` (chi web's stop ended it: "the run was stopped") |
+| `POST /api/pages/NAME/run` | `Launch.run(name, timeout: 30, cancelled: -> { !@server_running.call }, params:, strict: false)` inside the request; the page as after the run, with `stderr` (its last 2 KB) when it failed. An optional body `{"params": {"days": "30"}}` (no body: no values, as an older cached app.js posts); the raw body is read, since `parse_json` answers nil for an empty body and bad JSON alike: one that isn't an object, or whose `params` isn't a Hash of String => String, is 400 `bad_params`. 409 `page_busy`, 404 `page_missing`, 503 `server_stopping` (chi web's stop ended it: "the run was stopped") |
 | `DELETE /api/pages/NAME` | `Store.remove`: `{removed: NAME}`; 409 `page_busy`, 409 `page_bundled` (a bundle's page, `FromBundle`), 404 `page_missing` |
 
 The page: `{name, title, state, ran_at, duration_ms, changed, bundle, changed_after_failure, script_changed_at, error:
-{message, line, at} | null, blocks}`. `bundle` (`Stored#bundle`) makes `page_view.js` leave out `⋯` and its Delete;
+{message, line, at} | null, blocks, params}` (`params`: `Stored#params`, the last good run's). `bundle` (`Stored#bundle`) makes `page_view.js` leave out `⋯` and its Delete;
 an older cached app.js still offers it, and the 409's message shows in its toast. `changed` is `Stored#changed?`; `changed_after_failure` says the script differs
 from the one that failed (so the page needs no sha); `script_changed_at` is the script's mtime. A text block carries
 `html`, the `MarkdownRenderer`'s sanitised render, when rendering is available (`web.markdown`), else `text` only.
@@ -193,12 +213,24 @@ an entry with no state was typed or replaced and leaves for the list, or the ses
 leaving it; a page with nowhere to go back to, or gone, lands on the list), `pages_model.js` (the page's one list of
 pages: `load` shares a read that is out, `reload` asks again, a failed read keeps the last list; DOM-free),
 `pages_wiring.js` (the model, the pill, the list, the view and the links; when the list is read),
-`pages_list.js` (the Pages list, `#/pages`: its hash, its cards in `/api/pages`'s order), `page_view.js` (the header, the states, the calls; an answer for a page no longer open is
-dropped, `latest.js`), `page_model.js` (the words: meta, the failed and changed lines, Copy the error), `page_blocks.js`
+`pages_list.js` (the Pages list, `#/pages`: its hash, its cards in `/api/pages`'s order), `page_view.js` (the header, the params' choices, the states, the calls; an answer for a page no longer open is
+dropped, `latest.js`), `page_model.js` (the words: meta, the failed and changed lines, Copy the error),
+`page_params.js` (the stored params, the values shown, the words naming what a run asked for), `page_blocks.js`
 (text, walk in a widget host with `drawWalk`, an unknown type as one muted line), `page_table.js` and
 `page_table_model.js` (cells, sort, the phone's rows), `page_links.js` (the
 delegated click on the turn roots and the page view for `#/p/` anchors), `pages.css`. What a script wrote reaches the
 page as text or attributes, never as markup, except the server's sanitised `html`.
+
+**The choices.** A `.pg-params` block between the header and the state lines, a `.pg-param` (`role="group"`,
+`aria-label` its label) per param, a `<button aria-pressed>` per choice, the stored `value` pressed; none for a page
+that never ran or has none. A tap and Refresh are one function (`runPage(values)`, Refresh's handler wrapped so the
+click event never becomes the values; the exported `refresh` is `() => runPage()`): the shown values, one changed for
+a tap, posted as the body; a page with no params posts exactly `{method: "POST"}`. While it runs (`running`) every
+choice is disabled; the view's `asked` marks the tapped one pending. `asked` is the view's own memory: kept after a
+failed answer (the failure line and Copy the error name the asked choices that differ from the kept result's:
+`failureParts(page, asked)`, `errorCopy(page, stderr, asked)`), cleared by a good answer, a refused run and another
+page; nothing stored, so a reload reads the line as stored. A page reopened while its run goes has `running` from
+the `runs` map and no `asked`: disabled, no pending mark.
 
 **The list is live, a page isn't.** chi web's session hub stats the scripts folder (`Pages.scripts_dir`) once a tick
 and sends a `pages` event (no data) on `GET /api/events` when its mtime moved: a script made, renamed in or removed
@@ -228,5 +260,7 @@ owner's `~/.claude/plans/evals/0016-pages-skill/`.
   `launch_dir` and `settings` (their first page: the reflect bundle) and `data_dir` (its first page: the knowledge
   bundle). A method comes with its first caller.
   `launch_dir` is not a page parameter: it is only where the run was typed.
-- Not planned yet: picks on a page, parameters, a live install (the hub watches the pages folder only, so a bundle's
+- Parameters are fixed choices only: no free text or dates, no result kept per choice, no choices on the Pages
+  list's cards, no `default:` keyword, nothing stored about a failed run's asked-for values.
+- Not planned yet: picks on a page, a live install (the hub watches the pages folder only, so a bundle's
   page shows on the next list read).
