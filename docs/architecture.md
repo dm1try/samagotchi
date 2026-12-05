@@ -234,8 +234,9 @@ wire refusal's `{error: <code>, detail: <words>}` (`DeliverResult::STOPPED`); a 
 `error_kind`, `cancel_reason`, `stopped_by`); a schedule history row's `code` beside its `detail`
 ([Scheduling](scheduling.md)). Code→words tables sit at the edge that shows them (`ASK_BUSY_WORDS`,
 `question_card.js`). Model-facing text is never reworded for this (the prompt cache): a key goes beside it. Where a
-reader can only see words (tool-output prefixes in old messages), a sync spec pins the words to their Ruby constant
-(`spec/pages_name_sync_spec.rb`).
+reader can only see words (tool-output prefixes in old messages, which `ToolActivity` and chi web's read view
+match), a sync spec pins the words to the Ruby that writes them (`spec/tool_output_prefix_sync_spec.rb`; also
+`spec/pages_name_sync_spec.rb`).
 
 ## Session retention & ordering
 
