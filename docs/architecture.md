@@ -238,6 +238,31 @@ reader can only see words (tool-output prefixes in old messages, which `ToolActi
 match), a sync spec pins the words to the Ruby that writes them (`spec/tool_output_prefix_sync_spec.rb`; also
 `spec/pages_name_sync_spec.rb`).
 
+## Facts and operations
+
+The session modules come in two kinds. **Facts** read files and answer: the session files and the listing, the
+inbox's file queue (`SessionInbox`), the owner lock (`OwnerLock.for_session`), the chain walkers
+(`SessionChain::Links`, `Successor`, `Sharing`), the schedules file and its questions (`anchor_heads`, the
+protection holds). **Operations** change the fleet: spawn, deliver (`InboxDelivery`), stop, archive, delete,
+continue, a schedule's tick and firing. The rule: **a fact never calls an operation; an operation may call facts.**
+So the many readers of a fact (the Worker, the Bridge, ReplyWait, chi web) don't load or depend on everything the
+operations reach, and a new reader can't start a worker by accident.
+
+It is not true yet. Today's known exceptions, all inside one class cycle:
+- The listing (`SessionManager.session_rows` / `children_of` / `descendant_ids`) lives on the manager and runs
+  `SessionContinue.repair_interrupted` first, so every listing reader (`ChildrenStatus`, `DelegateRule`,
+  `ChildMove`) reaches continue through it.
+- `Schedules` is one class for the file's facts and the tick: the chain walker (`Links#anchor_heads`) and the
+  protection check (`SessionProtection`) build a whole `Schedules` behind a deferred `require`.
+- Chain delete and the manager's removal call each other (`delete_session` takes `SessionChain::Delete`, which
+  calls back into the removal), and `SessionRetention` deletes through the manager.
+
+`spec/architecture/class_cycle_spec.rb` pins it: the largest strongly connected component of the class reference
+graph (Prism scan, an edge from each reference's lexical scope to the constant it names) stays at or below its pin
+(the spec's `pin`: the size measured, with the date). A failure lists the component: a new two-way reference joined
+it. Remove the reference (pass the fact in, move it below the operation) rather than raise the pin; when a change
+shrinks the cycle, lower it.
+
 ## Session retention & ordering
 
 - **Files:** `~/.local/state/samagotchi/sessions/<uuid>.json` + `<uuid>/input|output|owner.lock|bridge.json` (XDG-aware), and the `<uuid>/stopped`, `<uuid>/starting` and `<uuid>/archived` marker files. Durable schedules belong to the machine, not a session: `~/.local/state/samagotchi/schedules.json` and its `schedules.lock`, next to `sessions/` ([Scheduling](scheduling.md)).
