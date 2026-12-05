@@ -254,7 +254,7 @@ module Samagotchi
       lines = decisions.map do |d|
         next [d, "skipped", d.verdict.reason] unless d.deliver?
 
-        head = SessionInbox::Head.resolve(:note, d.recipient.id, state_dir: @state_dir)
+        head = InboxDelivery::Head.resolve(:note, d.recipient.id, state_dir: @state_dir)
         next [d, "skipped", "#{head.id[0, 8]}, its chain's newest link, got it already"] if got[head.id]
 
         result = NoteDelivery.deliver(d.recipient.id, text: body(broadcast.text, d.verdict), source: SOURCE,
@@ -341,7 +341,7 @@ module Samagotchi
       end
       ids = sessions.map { |given| resolve_session(given) }
       # Two links of one chain are one session: the note goes once (Head).
-      results = ids.compact.map { |id| SessionInbox::Head.resolve(:note, id, state_dir: @state_dir) }
+      results = ids.compact.map { |id| InboxDelivery::Head.resolve(:note, id, state_dir: @state_dir) }
                    .uniq(&:id).map { |head| deliver_anyway(record, head) }
       unless results.empty?
         begin
@@ -368,7 +368,7 @@ module Samagotchi
       nil
     end
 
-    # @param head [SessionInbox::Resolved] the session named (+asked+, a full
+    # @param head [InboxDelivery::Resolved] the session named (+asked+, a full
     #   id: #resolve_session) and the link that gets it (a continued one's
     #   chain's newest)
     # @return [Broadcast::TriageLog::Delivery]

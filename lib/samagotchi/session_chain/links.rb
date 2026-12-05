@@ -7,7 +7,7 @@ require_relative "../session"
 module Samagotchi
   module SessionChain
     # The one walker of "who continues whom": every chain walk (SessionChain.latest
-    # and .next_of, SessionInbox::Head, Schedules' tick) goes through one of
+    # and .next_of, InboxDelivery::Head, Schedules' tick) goes through one of
     # these. Built over one Session.list (archived ones too, created_at asc),
     # made on the first question that needs it, so asking only #archived? of
     # one id lists nothing. A link's successor is the earliest session that

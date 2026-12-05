@@ -126,7 +126,7 @@ RSpec.describe "session lifecycle characterization matrix" do
   it "drives a held transition lock for real: every :shared delivery busy, every :none one its state's cell, a stop and a ring's wake busy" do
     held = matrix.select { |result| result[:row].transitioning }
     expect(held.map { |result| result[:row].name }.size).to eq(LifecycleMatrix::HELD_ROWS.size)
-    shared = Samagotchi::SessionInbox::WakePolicy::ROWS.select { |_, policy| policy.shared? }.keys
+    shared = Samagotchi::InboxDelivery::WakePolicy::ROWS.select { |_, policy| policy.shared? }.keys
     held.each do |result|
       expect(result[:cells].slice(*shared).values.uniq).to eq([:busy]), result[:row].name
       expect(result[:cells][:note]).to eq(Samagotchi::SessionLifecycle.allowed(:note, result[:row].state))

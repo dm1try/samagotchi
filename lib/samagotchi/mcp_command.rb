@@ -27,7 +27,7 @@ module Samagotchi
 
     # One load of what the tools' calls autoload (SessionManager, and what
     # a probe of their paths loaded on a first call: SessionContinue,
-    # SessionInbox's delivery; about 6 ms) before the first call's thread:
+    # InboxDelivery; about 6 ms) before the first call's thread:
     # two threads must not trigger them at once.
     LOAD_LOCK = Mutex.new
 
@@ -90,7 +90,7 @@ module Samagotchi
       LOAD_LOCK.synchronize do
         Samagotchi.const_get(:SessionManager)
         Samagotchi.const_get(:SessionContinue)
-        SessionInbox.const_get(:Dispatch)
+        Samagotchi.const_get(:InboxDelivery)
       end
     end
 

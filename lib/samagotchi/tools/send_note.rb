@@ -28,7 +28,7 @@ module Samagotchi
         return "Error: #{id[0, 8]} is this session; send_note is for other sessions" if id == peers.session_id
 
         # A link continued into this one: the note would come back here.
-        head = SessionInbox::Head.resolve(:note, id, state_dir: peers.state_dir)
+        head = InboxDelivery::Head.resolve(:note, id, state_dir: peers.state_dir)
         return "Error: #{id[0, 8]} was continued into this session; send_note is for other sessions" if head.id == peers.session_id
 
         result = NoteDelivery.deliver(id, text: content, source: "session", from_session: peers.session_id,

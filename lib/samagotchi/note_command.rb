@@ -123,7 +123,7 @@ module Samagotchi
 
     # The id, or for a session that was continued the link that took it
     # (chi send's wording too).
-    def where(id, result) = SessionInbox::Resolved.label(id, result.id)
+    def where(id, result) = InboxDelivery::Resolved.label(id, result.id)
 
     def outcome(result)
       case result.status

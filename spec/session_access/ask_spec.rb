@@ -131,8 +131,8 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
 
   it "refuses a continue still in flight past the continue wait" do
     session = make
-    continuing = Samagotchi::SessionInbox::Resolved.new(id: "7b2d41aa-0000-4000-8000-000000000000", asked: session.id,
-                                                        via: :continuing)
+    continuing = Samagotchi::InboxDelivery::Resolved.new(id: "7b2d41aa-0000-4000-8000-000000000000", asked: session.id,
+                                                         via: :continuing)
     allow(access).to receive(:head).and_return(continuing)
 
     expect(call(session.id)).to have_attributes(kind: :continuing, session_id: session.id,
@@ -196,7 +196,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
     it "resends with the same enqueued id after a continue took the link" do
       old = make
       newer = make
-      heads = [old.id, old.id, newer.id].map { |id| Samagotchi::SessionInbox::Resolved.new(id: id, asked: old.id, via: :same) }
+      heads = [old.id, old.id, newer.id].map { |id| Samagotchi::InboxDelivery::Resolved.new(id: id, asked: old.id, via: :same) }
       allow(access).to receive(:head) { heads.size > 1 ? heads.shift : heads.first }
       continued = Samagotchi::SessionManager::DeliverResult.new(
         status: :refused, code: 409, ack: { "error" => Samagotchi::SessionManager::DeliverResult::CONTINUED, "detail" => "c" }
@@ -245,7 +245,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
     it "reaches SessionManager.deliver_turn, again on the new link after a continue took the old one" do
       old = make
       newer = make
-      heads = [old.id, old.id, newer.id].map { |id| Samagotchi::SessionInbox::Resolved.new(id: id, asked: old.id, via: :same) }
+      heads = [old.id, old.id, newer.id].map { |id| Samagotchi::InboxDelivery::Resolved.new(id: id, asked: old.id, via: :same) }
       allow(access).to receive(:head) { heads.size > 1 ? heads.shift : heads.first }
       continued = Samagotchi::SessionManager::DeliverResult.new(
         status: :refused, code: 409, ack: { "error" => Samagotchi::SessionManager::DeliverResult::CONTINUED, "detail" => "c" }
@@ -275,7 +275,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
     it "locates it again and sends to the new link" do
       old = make
       newer = make
-      heads = [old.id, old.id, newer.id].map { |id| Samagotchi::SessionInbox::Resolved.new(id: id, asked: old.id, via: :same) }
+      heads = [old.id, old.id, newer.id].map { |id| Samagotchi::InboxDelivery::Resolved.new(id: id, asked: old.id, via: :same) }
       allow(access).to receive(:head) { heads.size > 1 ? heads.shift : heads.first }
       worker(continued, accepted("t3"), reply: "there")
 
@@ -372,8 +372,8 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
 
   it "keeps a continue in flight and the wait's slice within one cap (the slice never under a second)" do
     session = make
-    continuing = Samagotchi::SessionInbox::Resolved.new(id: session.id, asked: session.id, via: :continuing)
-    done = Samagotchi::SessionInbox::Resolved.new(id: session.id, asked: session.id, via: :same)
+    continuing = Samagotchi::InboxDelivery::Resolved.new(id: session.id, asked: session.id, via: :continuing)
+    done = Samagotchi::InboxDelivery::Resolved.new(id: session.id, asked: session.id, via: :same)
     looks = [continuing, continuing, continuing, done]
     allow(access).to receive(:head) { looks.size > 1 ? looks.shift : looks.first }
     worker(accepted("t5"))
@@ -410,7 +410,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
   it "sends no second delivery when a continue takes the link after the first used up the cap" do
     old = make
     newer = make
-    heads = [old.id, newer.id].map { |id| Samagotchi::SessionInbox::Resolved.new(id: id, asked: old.id, via: :same) }
+    heads = [old.id, newer.id].map { |id| Samagotchi::InboxDelivery::Resolved.new(id: id, asked: old.id, via: :same) }
     allow(access).to receive(:head) { heads.size > 1 ? heads.shift : heads.first }
     continued = Samagotchi::SessionManager::DeliverResult.new(
       status: :refused, code: 409, ack: { "error" => Samagotchi::SessionManager::DeliverResult::CONTINUED, "detail" => "continued" }
@@ -430,7 +430,7 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
 
   it "is canceled, nothing sent, when cancelled: turns true during a continue's wait (a server stop cuts the pauses)" do
     session = make
-    continuing = Samagotchi::SessionInbox::Resolved.new(id: session.id, asked: session.id, via: :continuing)
+    continuing = Samagotchi::InboxDelivery::Resolved.new(id: session.id, asked: session.id, via: :continuing)
     allow(access).to receive(:head).and_return(continuing)
     worker(accepted("t9"))
     stopped = -> { clock[0] >= 100.5 }

@@ -92,10 +92,10 @@ module Samagotchi
       def show(id) = Session.load(id, **dir)
 
       # Where input for +id+ goes: its chain's newest link when it was
-      # continued (SessionInbox::Head's send walk; :continuing while a
+      # continued (InboxDelivery::Head's send walk; :continuing while a
       # continue of it is in flight), else +id+.
-      # @return [SessionInbox::Resolved]
-      def head(id) = SessionInbox::Head.resolve(:send, id, state_dir: state_dir!)
+      # @return [InboxDelivery::Resolved]
+      def head(id) = InboxDelivery::Head.resolve(:send, id, state_dir: state_dir!)
 
       # @return [OwnerLock::Owner, nil] the worker or one-turn chi run that owns it
       def owner(id) = SessionManager.session_owner(id, **dir)
@@ -666,7 +666,7 @@ module Samagotchi
       def peer_list(id) = PeerRoster.build(Session.exist?(id, **dir) ? peer_head(id) : id, state_dir: state_dir!)
 
       # A message from +peer+ into session +id+, as a delivery
-      # (SessionInbox.deliver :peer), run on +id+'s chain's live link when
+      # (InboxDelivery.deliver :peer), run on +id+'s chain's live link when
       # +id+ was continued (#peer_head; the line names it). Refused before
       # anything is written for a gone session, a continued one whose live
       # link isn't paired (an older chi's continue: it names that link), no
@@ -698,7 +698,7 @@ module Samagotchi
 
       # The link a peer command of +id+ runs on: +id+, or, when it is
       # archived, its chain's first live link from it (SessionChain::Links
-      # #first_live, SessionInbox::Head's walk; the chain's end when every
+      # #first_live, InboxDelivery::Head's walk; the chain's end when every
       # link after it is archived). Only an archived id lists the sessions.
       def peer_head(id) = SessionChain::Links.new(state_dir: state_dir!).first_live(id)
 
@@ -754,7 +754,7 @@ module Samagotchi
             end
             return unpaired unless PeerMailbox.link(id, peer, state_dir: state_dir!)
 
-            SessionInbox.deliver(:peer, id, state_dir: state_dir!) do
+            InboxDelivery.deliver(:peer, id, state_dir: state_dir!) do
               message = PeerMailbox.post(id, peer, text: text, summary: summary, wake: wake, re: re, state_dir: state_dir!,
                                                    taken: PeerReceipts.taken(id, peer, state_dir: state_dir!))
               message.wake
@@ -844,7 +844,7 @@ module Samagotchi
         PeerSay.new(status: :received, serial: serial, wake: at_once, receipt: receipt, earlier: earlier, turns: turns)
       end
 
-      # A session source's push, as a push delivery (SessionInbox.deliver
+      # A session source's push, as a push delivery (InboxDelivery.deliver
       # :push): the text recorded, then a wake when it asks one (a change
       # with wake, context.wake on, the source not woken lately) as the
       # push WakePolicy decides (an idle-exited session starts; a stopped
@@ -853,7 +853,7 @@ module Samagotchi
       def push_delivery(session_id, name, fetched, location, record)
         before = written = asked = nil
         delivered = begin
-          SessionInbox.deliver(:push, session_id, state_dir: state_dir!) do
+          InboxDelivery.deliver(:push, session_id, state_dir: state_dir!) do
             before, written = record.call
             asked = fetched.wake && before != written.revision && context_wake_allowed?(location, name)
           end

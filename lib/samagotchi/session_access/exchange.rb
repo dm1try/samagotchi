@@ -23,7 +23,7 @@ module Samagotchi
       CONTINUING_POLL = 0.2
 
       # +given+ named a session: +target+ where input for it goes (a
-      # SessionInbox::Resolved), +waited+ whether a continue in flight was
+      # InboxDelivery::Resolved), +waited+ whether a continue in flight was
       # waited for on the way.
       Located = Data.define(:target, :waited)
 

@@ -31,7 +31,7 @@ require_relative "support/transition_holder"
 #
 # Sites: changing (a context add, ContextChange), say/pair/push
 # (Local#peer_say, #peer_pair, #context_push), send (a turn's seat,
-# SessionInbox::Hold.under through follow_guard), invite
+# InboxDelivery::Hold.under through follow_guard), invite
 # (Participants.invite through Local#invite).
 RSpec.describe "a shared hold meeting a transition" do
   include TransitionHolder

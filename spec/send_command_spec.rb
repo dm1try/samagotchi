@@ -758,7 +758,7 @@ RSpec.describe Samagotchi::SendCommand do
         # Once, right after the first head look.
         def after_first_head(&)
           looked = false
-          allow(Samagotchi::SessionInbox::Head).to receive(:resolve).and_wrap_original do |original, *args, **kwargs|
+          allow(Samagotchi::InboxDelivery::Head).to receive(:resolve).and_wrap_original do |original, *args, **kwargs|
             original.call(*args, **kwargs).tap do
               next if looked
 

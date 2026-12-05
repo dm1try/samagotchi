@@ -18,7 +18,7 @@ module Samagotchi
     # without the anchor), SessionContinue's check (.of, no in-flight: it
     # holds the lock itself),
     # follow_guard (.of without the anchor while it holds the lock, as it
-    # always asked; .in_flight when it can't), SessionInbox::Head#continuing
+    # always asked; .in_flight when it can't), InboxDelivery::Head#continuing
     # and Schedules#continuing_reason (.in_flight alone: their walk already
     # crossed the saved links).
     Successor = Data.define(:id, :via) do

@@ -56,7 +56,7 @@ module SessionLifecycleWriterCalls
     # their hold".
     "SessionInbox.write_input" => {
       "lib/samagotchi/session_manager/delivery.rb#write_turn_input" =>
-        "shared: deliver_turn's seat holds the session's lock across the whole delivery (SessionInbox::Hold).",
+        "shared: deliver_turn's seat holds the session's lock across the whole delivery (InboxDelivery::Hold).",
       "lib/samagotchi/bridge.rb#enqueue_turn" =>
         "worker-side: the worker's own Bridge writes its own session's input (an attached TUI's turn, the input fallback)."
     },

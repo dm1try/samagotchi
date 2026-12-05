@@ -7,8 +7,8 @@ require "samagotchi/session_manager"
 require "samagotchi/archive_store"
 require "samagotchi/owner_lock"
 
-# SessionInbox.deliver: resolve, refuse, write, one presence read, wake.
-RSpec.describe "SessionInbox.deliver" do
+# InboxDelivery.deliver: resolve, refuse, write, one presence read, wake.
+RSpec.describe "InboxDelivery.deliver" do
   let(:tmpdir) { Dir.mktmpdir("inbox-deliver") }
   let(:session) { make }
   let(:starts) { [] }
@@ -28,7 +28,7 @@ RSpec.describe "SessionInbox.deliver" do
   def deliver(kind, id = session.id, owner: ->(_) {}, asks: true, **, &write)
     written = []
     write ||= ->(at) { (written << at) && asks }
-    result = Samagotchi::SessionInbox.deliver(kind, id, state_dir: tmpdir, owner: owner, start: start, **, &write)
+    result = Samagotchi::InboxDelivery.deliver(kind, id, state_dir: tmpdir, owner: owner, start: start, **, &write)
     [result, written]
   end
 
@@ -99,7 +99,7 @@ RSpec.describe "SessionInbox.deliver" do
   it "starts through SessionManager.start_for_inbox, logged as the kind's event, by default" do
     allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:woken)
 
-    result = Samagotchi::SessionInbox.deliver(:push, session.id, state_dir: tmpdir) { true }
+    result = Samagotchi::InboxDelivery.deliver(:push, session.id, state_dir: tmpdir) { true }
 
     expect(result.wake).to eq(:woken)
     expect(Samagotchi::SessionManager).to have_received(:start_for_inbox)
@@ -109,7 +109,7 @@ RSpec.describe "SessionInbox.deliver" do
   it "logs a peer's say's start as peer_woke_session" do
     allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:woken)
 
-    result = Samagotchi::SessionInbox.deliver(:peer, session.id, state_dir: tmpdir) { true }
+    result = Samagotchi::InboxDelivery.deliver(:peer, session.id, state_dir: tmpdir) { true }
 
     expect(result).to have_attributes(kind: :peer, wake: :woken)
     expect(Samagotchi::SessionManager).to have_received(:start_for_inbox)
@@ -126,7 +126,7 @@ RSpec.describe "SessionInbox.deliver" do
       expect(Samagotchi::Log).not_to receive(:info).with(:worker, :context_woke_session, anything)
 
       expect(start_for(session.id)).to eq(:starting)
-      result = Samagotchi::SessionInbox.deliver(:push, session.id, state_dir: tmpdir) { true }
+      result = Samagotchi::InboxDelivery.deliver(:push, session.id, state_dir: tmpdir) { true }
       expect(result).to have_attributes(status: :queued, wake: :starting)
       expect(Process).not_to have_received(:spawn)
     end
@@ -147,8 +147,8 @@ RSpec.describe "SessionInbox.deliver" do
     end
   end
 
-  it "wakes without a write (SessionInbox.wake)" do
-    result = Samagotchi::SessionInbox.wake(:ring, session.id, state_dir: tmpdir, owner: ->(_) {}, start: start)
+  it "wakes without a write (InboxDelivery.wake)" do
+    result = Samagotchi::InboxDelivery.wake(:ring, session.id, state_dir: tmpdir, owner: ->(_) {}, start: start)
 
     expect(result).to have_attributes(status: :queued, wake: :woken)
     expect(starts).to eq([session.id])

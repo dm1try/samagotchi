@@ -244,12 +244,12 @@ RSpec.describe "delegate reports" do
     end
   end
 
-  # A push's wake (SessionInbox.wake :push, as Local#context_push's delivery).
+  # A push's wake (InboxDelivery.wake :push, as Local#context_push's delivery).
   describe "a push's wake" do
     before { allow(Samagotchi::SessionManager).to receive(:resume_session) }
 
     def wake(session = parent) = push_wake(session.id)
-    def push_wake(id) = Samagotchi::SessionInbox.wake(:push, id, state_dir: tmpdir).wake
+    def push_wake(id) = Samagotchi::InboxDelivery.wake(:push, id, state_dir: tmpdir).wake
 
     it "resumes an idle session" do
       expect(wake).to eq(:woken)

@@ -199,12 +199,12 @@ RSpec.describe Samagotchi::VerifyFresh do
       Samagotchi::ArchiveStore.archive(parent.id, state_dir: state_dir)
       head = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: "/w", continues: parent.id)
       head.save(state_dir: state_dir)
-      allow(Samagotchi::SessionInbox).to receive(:deliver).and_call_original
+      allow(Samagotchi::InboxDelivery).to receive(:deliver).and_call_original
       expect(Samagotchi::SessionManager).not_to receive(:start_for_inbox)
 
       expect(described_class.forward(child, [record], state_dir: state_dir)).to eq(1)
 
-      expect(Samagotchi::SessionInbox).to have_received(:deliver).with(:fresh_verdict, parent.id, hash_including(wake: false))
+      expect(Samagotchi::InboxDelivery).to have_received(:deliver).with(:fresh_verdict, parent.id, hash_including(wake: false))
       expect(described_class.pending(parent_dir).size).to eq(1)
       expect(described_class.pending(Samagotchi::Session.session_dir(head.id, state_dir: state_dir))).to eq([])
     end

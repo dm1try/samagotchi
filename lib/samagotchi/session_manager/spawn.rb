@@ -197,13 +197,13 @@ module Samagotchi
 
       # A ring waits in a parent's children/ (a failed continue's previous
       # link got rings back): wake it as the ring's own delivery would
-      # (SessionInbox.wake :ring, its WakePolicy). Not for a parent that is
+      # (InboxDelivery.wake :ring, its WakePolicy). Not for a parent that is
       # gone, stopped (the stop marker; the file's status never decides),
       # archived, a scratch session, a one-turn run's or owned, or a
       # continue's new link still taking its delegates (its own spawn
       # comes): the ring waits on disk for whoever runs it next. The check
       # and the resume run under the session's transition lock, held shared
-      # (SessionInbox.wake's hold: the resolved link's), so a stop (which
+      # (InboxDelivery.wake's hold: the resolved link's), so a stop (which
       # takes it exclusively for its mark and TERM) lands before the check
       # or after the start, never between them; a transition holding it now
       # leaves the ring on disk (:busy, or :continued naming no one here:
@@ -216,13 +216,13 @@ module Samagotchi
       #   :busy / :continued: a transition holds it)
       def wake_for_report(session_id, state_dir: nil)
         sd = state_dir || Session.default_state_dir
-        outcome = SessionInbox.wake(:ring, session_id, state_dir: sd, owner: ->(id) { session_owner(id, state_dir: sd) },
+        outcome = InboxDelivery.wake(:ring, session_id, state_dir: sd, owner: ->(id) { session_owner(id, state_dir: sd) },
                                                        hold: :shared).wake
         outcome == :live ? :owned : outcome
       end
 
       # Start a worker for a delivery whose WakePolicy decided :start
-      # (SessionInbox.deliver): resume_session, which keeps its own checks
+      # (InboxDelivery.deliver): resume_session, which keeps its own checks
       # (a claim on the starting marker: of starts racing, one spawns),
       # logged as +event+.
       # @param event [Symbol] :delegate_woke_parent (a ring), :context_woke_session (a push) or

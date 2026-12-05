@@ -1574,7 +1574,7 @@ RSpec.describe Samagotchi::Schedules do
       # the head over the pruned links; the raw graph still ends at the anchor.
       head = heads.last
       expect(Samagotchi::SessionChain.resolve("last:#{anchor}", state_dir: dir)).to eq(head)
-      expect(Samagotchi::SessionInbox::Head.resolve(:send, anchor, state_dir: dir).to_h)
+      expect(Samagotchi::InboxDelivery::Head.resolve(:send, anchor, state_dir: dir).to_h)
         .to eq(id: head, asked: anchor, via: :head)
       expect(Samagotchi::SessionChain.next_of(anchor, state_dir: dir)).to be_nil
       expect(Samagotchi::SessionChain::Links.new(state_dir: dir).chain(anchor)).to eq([anchor])

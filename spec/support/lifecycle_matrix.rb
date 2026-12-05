@@ -169,7 +169,7 @@ module LifecycleMatrix
 
   # The drivers, for an example group (they stub with its mocks).
   module Drivers
-    DELIVERY_OPS = (Samagotchi::SessionInbox::WakePolicy::ROWS.keys - %i[ring leave]).freeze
+    DELIVERY_OPS = (Samagotchi::InboxDelivery::WakePolicy::ROWS.keys - %i[ring leave]).freeze
     # Operations that write (a stop marker, a cleared one, an unlinked
     # stale sidecar, a dropped reminder hand-off): each gets a fresh copy of
     # the row's files.
@@ -224,19 +224,19 @@ module LifecycleMatrix
     def deliver(kind, id, state_dir)
       presence = Samagotchi::WorkerPresence.read(id, state_dir: state_dir)
       Samagotchi::SessionLifecycle::DELIVERY_CELLS.fetch(
-        Samagotchi::SessionInbox::WakePolicy.for(kind).decide(presence, wake: true, load: nil)
+        Samagotchi::InboxDelivery::WakePolicy.for(kind).decide(presence, wake: true, load: nil)
       )
     end
 
     # A delivery through its seat, its row's transition hold taken there:
-    # an inbox kind through SessionInbox.deliver (it writes nothing, asks
+    # an inbox kind through InboxDelivery.deliver (it writes nothing, asks
     # for a worker, a start is :woken), a turn delivery's sender through
     # SessionManager.deliver_turn (a 409 transition_busy is :busy,
     # link_continued :continued; nothing else is expected while held).
     def deliver_held(kind, id, state_dir)
       turn = TURN_SENDERS[kind]
       unless turn
-        delivered = Samagotchi::SessionInbox.deliver(kind, id, state_dir: state_dir, start: ->(_) { :woken }) { true }
+        delivered = Samagotchi::InboxDelivery.deliver(kind, id, state_dir: state_dir, start: ->(_) { :woken }) { true }
         return delivered.wake == :woken ? :go : Samagotchi::SessionLifecycle::DELIVERY_CELLS.fetch(delivered.wake)
       end
 

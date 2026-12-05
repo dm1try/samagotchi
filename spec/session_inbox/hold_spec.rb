@@ -9,7 +9,7 @@ require "samagotchi/client_id"
 require_relative "../support/transition_holder"
 
 # Arrivals declare their hold (WakePolicy#hold), taken once in each seat:
-# SessionInbox::Dispatch.deliver / .wake and SessionManager.deliver_turn.
+# InboxDelivery::Dispatch.deliver / .wake and SessionManager.deliver_turn.
 # The lock is held for real, on another thread (TransitionHolder), never on
 # the spec's own (a thread's own hold passes its shared ones through).
 RSpec.describe "the seats' transition hold" do
@@ -34,7 +34,7 @@ RSpec.describe "the seats' transition hold" do
 
   def deliver(kind, id = session.id)
     written = []
-    result = Samagotchi::SessionInbox.deliver(kind, id, state_dir: tmpdir, owner: ->(_) {}, start: start) do |at|
+    result = Samagotchi::InboxDelivery.deliver(kind, id, state_dir: tmpdir, owner: ->(_) {}, start: start) do |at|
       (written << at) && true
     end
     [result, written]
@@ -44,7 +44,7 @@ RSpec.describe "the seats' transition hold" do
     manager.deliver_turn(id, prompt: "hi", client_id: client_id, follow: follow, state_dir: tmpdir, bridge: -> {})
   end
 
-  describe "SessionInbox.deliver" do
+  describe "InboxDelivery.deliver" do
     it "refuses a shared row's delivery busy while a transition holds the lock, nothing written, nothing started" do
       holding_transition(session.id, state_dir: tmpdir) do
         %i[push peer].each do |kind|
@@ -79,7 +79,7 @@ RSpec.describe "the seats' transition hold" do
 
     it "wakes for a ring under a held lock (a :none row: a continue's undo wakes on its own token)" do
       holding_transition(session.id, state_dir: tmpdir) do
-        result = Samagotchi::SessionInbox.wake(:ring, session.id, state_dir: tmpdir, owner: ->(_) {}, start: start)
+        result = Samagotchi::InboxDelivery.wake(:ring, session.id, state_dir: tmpdir, owner: ->(_) {}, start: start)
 
         expect(result).to have_attributes(status: :queued, wake: :woken)
       end

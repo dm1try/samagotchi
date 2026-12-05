@@ -50,7 +50,7 @@ RSpec.describe Samagotchi::SessionAccess::Exchange do
                                 continuing_poll: 0.25, clock: -> { clock[0] })
   end
 
-  def resolved(id, via: :same, asked: old_id) = Samagotchi::SessionInbox::Resolved.new(id: id, asked: asked, via: via)
+  def resolved(id, via: :same, asked: old_id) = Samagotchi::InboxDelivery::Resolved.new(id: id, asked: asked, via: via)
 
   def session(status: Samagotchi::Session::STATUS_IDLE, model: "gemma4")
     Struct.new(:status, :model_name, :model_typed).new(status, model, nil)

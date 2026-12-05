@@ -50,7 +50,7 @@ RSpec.describe Samagotchi::SessionChain::Continued do
     end
 
     it "a send whose link is still being continued (Head's :continuing)" do
-      resolved = Samagotchi::SessionInbox::Resolved.new(id: new, asked: old, via: :continuing)
+      resolved = Samagotchi::InboxDelivery::Resolved.new(id: new, asked: old, via: :continuing)
       expect(resolved.continuing_refusal).to eq("#{words(in_flight: true)}; send again in a moment")
     end
 

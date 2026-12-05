@@ -8,7 +8,7 @@ require "json"
 require_relative "../support/pruned_anchor"
 
 # Which link of a chain a delivery goes to.
-RSpec.describe Samagotchi::SessionInbox::Head do
+RSpec.describe Samagotchi::InboxDelivery::Head do
   include PrunedAnchor
 
   # The sessions dir under a root of its own: the schedules file lives in

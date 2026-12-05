@@ -52,9 +52,9 @@ module Samagotchi
       # and it is not archived with nothing continuing it (a continued one
       # keeps its id: the ask follows the chain to its newest link, a
       # continue in flight included); else #recent.
-      # @param head [#call] id → SessionInbox::Resolved (a send's chain walk)
+      # @param head [#call] id → InboxDelivery::Resolved (a send's chain walk)
       # @return [String, nil] nil: no session to ask
-      def target(state_dir:, head: ->(id) { SessionInbox::Head.resolve(:send, id, state_dir: state_dir) })
+      def target(state_dir:, head: ->(id) { InboxDelivery::Head.resolve(:send, id, state_dir: state_dir) })
         id = recorded(state_dir: state_dir)
         return recent(state_dir: state_dir) unless id && Session.exist?(id, state_dir: state_dir)
         return id if head.call(id).id != id

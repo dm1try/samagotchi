@@ -11,7 +11,7 @@ module Samagotchi
     # deleter holds the lock) are refusals. (:off and :scratch are
     # op-local: a delivery that asks no worker, a scratch session's file.)
     # A :shared row's delivery while a transition holds the lock
-    # (SessionInbox::Hold, Delivered#wake) is :busy, or :continued when the
+    # (InboxDelivery::Hold, Delivered#wake) is :busy, or :continued when the
     # holder is a continue naming its new link (a resolution fact, as
     # continuing is: TRANSITIONING names :busy).
     DELIVERY_CELLS = { start: :go, live: :go, starting: :wait, stopped: :wait, archived: :wait, none: :wait,
@@ -59,12 +59,12 @@ module Samagotchi
     }.freeze
 
     # {op => {state => cell}}: every operation in every state (STATES order).
-    # The delivery columns are generated from SessionInbox::WakePolicy::ROWS
+    # The delivery columns are generated from InboxDelivery::WakePolicy::ROWS
     # (each row's #decide on CANONICAL, wake asked, no scratch file), so a
     # row change moves its column; the literal columns are goldens of what
     # the deciders do, pinned by spec/session_lifecycle/matrix_spec.rb.
     ALLOWED = lambda do
-      deliveries = SessionInbox::WakePolicy::ROWS.to_h do |kind, policy|
+      deliveries = InboxDelivery::WakePolicy::ROWS.to_h do |kind, policy|
         [kind, STATES.to_h { |state| [state, DELIVERY_CELLS.fetch(policy.decide(CANONICAL.fetch(state), wake: true, load: nil))] }.freeze]
       end
       literal = LITERAL_OPS.each_with_index.to_h do |op, index|
@@ -77,7 +77,7 @@ module Samagotchi
     # transition holds the session's lock, in every state (it is a fact
     # beside the state, not one of STATES: any state can be held): each
     # delivery whose WakePolicy row holds :shared is refused :busy
-    # (SessionInbox::Hold, before its own checks); a :none row answers its
+    # (InboxDelivery::Hold, before its own checks); a :none row answers its
     # state's cell. TAKES_LOCK: the operations that take the lock
     # themselves: a stop, exclusively (stop_session: Busy, nothing marked),
     # and the ring's column, which is a ring's wake (wake_for_report: shared
@@ -85,7 +85,7 @@ module Samagotchi
     # none and still goes in). The other literal operations read none
     # (archive's column is archivable!, its checks only).
     TAKES_LOCK = { stop: :busy, ring: :busy }.freeze
-    TRANSITIONING = SessionInbox::WakePolicy::ROWS.filter_map { |kind, policy| [kind, :busy] if policy.shared? }
+    TRANSITIONING = InboxDelivery::WakePolicy::ROWS.filter_map { |kind, policy| [kind, :busy] if policy.shared? }
                                                   .to_h.merge(TAKES_LOCK).freeze
   end
 end

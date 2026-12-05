@@ -81,7 +81,7 @@ module Samagotchi
     #                 un-archive and wake resets (Worker#user_input);
     #   interactive — a screen that shows a command's reply and can answer
     #                 it (CacheConfirm, /parent-answers);
-    #   wake        — the SessionInbox::WakePolicy row a delivery reads
+    #   wake        — the InboxDelivery::WakePolicy row a delivery reads
     #                 (only :send un-stops and un-archives);
     #   origin      — LastTurn#origin / TurnOrigin#source;
     #   source      — a merged line's Steer source: a String, nil (the

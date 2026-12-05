@@ -167,7 +167,7 @@ module Samagotchi
     # The child's new verdicts (+records+, Engine's verdict records) into
     # its parent's INBOX, marked fresh: true with the child's id and the
     # verdict they check again (of). Best effort. A session inbox delivery
-    # (SessionInbox.deliver :fresh_verdict): pinned to the parent the child
+    # (InboxDelivery.deliver :fresh_verdict): pinned to the parent the child
     # names (its original verdict's card is there, a continued one's too),
     # never a worker started for it; a parent that is gone gets nothing.
     # @param child [Session] a Verify fresh child
@@ -177,7 +177,7 @@ module Samagotchi
       return 0 unless fresh&.of && child.parent_id
 
       written = 0
-      SessionInbox.deliver(:fresh_verdict, child.parent_id, state_dir: state_dir, wake: false) do |at|
+      InboxDelivery.deliver(:fresh_verdict, child.parent_id, state_dir: state_dir, wake: false) do |at|
         written = write_verdicts(Session.session_dir(at, state_dir: state_dir), child, fresh.of, records)
         false
       end

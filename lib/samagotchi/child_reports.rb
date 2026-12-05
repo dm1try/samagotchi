@@ -52,7 +52,7 @@ module Samagotchi
     end
 
     # Ring +child+'s parent; best effort (a failure is logged, never
-    # raised): a ring delivery (SessionInbox.deliver :ring). The ring file
+    # raised): a ring delivery (InboxDelivery.deliver :ring). The ring file
     # goes to the parent parent.json names; its WakePolicy decides whether
     # a worker starts (a parent with none, idle, in wake mode), and for an
     # archived parent with a later link, that link (the one whose
@@ -76,7 +76,7 @@ module Samagotchi
 
       # A deleted parent gets no orphan dir: the delivery refuses it (:gone).
       path = nil
-      SessionInbox.deliver(:ring, parent_id, state_dir: state_dir, wake: mode == "wake",
+      InboxDelivery.deliver(:ring, parent_id, state_dir: state_dir, wake: mode == "wake",
                                              start: starter(state_dir, wake)) do |at|
         path = SessionInbox.write_ring(Session.session_dir(at, state_dir: state_dir), child_id: child.id, why: why)
         Log.info(:worker, "delegate_rang", parent: at[0, 8], why: why)
