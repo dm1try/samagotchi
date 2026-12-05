@@ -63,6 +63,14 @@ RSpec.describe Samagotchi::SessionStores do
     expect(described_class::STATE).to eq(".")
   end
 
+  it "registers a session's messages file (SessionMessages' generation): removed with the folder, not carried" do
+    store = described_class::STORES.find { |row| row.owner == "SessionMessages" }
+    expect(store).to have_attributes(file: "messages-<gen>.jsonl", removal: :session_files, cross_version: true,
+                                     continue: "the conversation stays with the previous link; the new link saves its own",
+                                     corpus_dir: nil)
+    expect(store.corpus_exception).to include("generation-named")
+  end
+
   it "marks a cross-version store for the corpus or explains why it cannot be recorded" do
     expect(described_class.corpus_stores.reject { |store| store.corpus_dir || store.corpus_exception? }).to be_empty
     exception = described_class.corpus_stores.find { |store| store.file == "starting" }

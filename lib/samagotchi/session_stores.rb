@@ -30,6 +30,11 @@ module Samagotchi
                     "SessionContinue :peers); a say there goes to the chain's live link"
 
     STORES = [
+      # The conversation of a split session (session.split_messages): <id>.json names its generation.
+      Store.new(file: "messages-<gen>.jsonl", owner: "SessionMessages", removal: :session_files, cross_version: true,
+                continue: "the conversation stays with the previous link; the new link saves its own", corpus_dir: nil,
+                corpus_exception: "a generation-named file: ReleaseTools records the compat-split session, " \
+                                  "readers_spec loads it"),
       Store.new(file: "archived", owner: "ArchiveStore", removal: :session_files, cross_version: true,
                 continue: "the archived link remains its own session", corpus_dir: SIDE_CAR),
       Store.new(file: "state.json", owner: "PluginSessionState", removal: :plugin_session_state, cross_version: false,

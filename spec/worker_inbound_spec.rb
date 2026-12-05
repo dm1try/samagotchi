@@ -423,6 +423,7 @@ RSpec.describe Samagotchi::WorkerInbound do
                                           turn_state: turn_state, context_absorber: absorber, wakes: grace_wakes,
                                           awaiting_continue: -> { awaiting[0] }, stopped: -> { stopped[0] },
                                           queue_command: ->(*) {})
+      allow(Samagotchi::Config).to receive(:get).and_call_original
       allow(Samagotchi::Config).to receive(:get).with("context.wake").and_return(true)
 
       expect(grace_inbound.absorb_context(wake: true)).to be_nil

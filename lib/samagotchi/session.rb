@@ -668,7 +668,7 @@ module Samagotchi
       path = session_path(session_id, state_dir: state_dir)
       raise NotFound, session_id unless File.exist?(path)
 
-      session = from_file(JSON.parse(File.read(path)), path: path, messages: messages)
+      session = SessionMessages.parse(path) { |data| from_file(data, path: path, messages: messages) }
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: state_dir)
@@ -676,6 +676,8 @@ module Samagotchi
       session
     rescue JSON::ParserError => e
       raise ArgumentError, "Session file corrupted (#{session_id}): #{e.message}"
+    rescue Errno::ENOENT
+      raise NotFound, session_id
     end
 
     # The session file at +path+, parsed (+data+), as a Session: the one
@@ -697,7 +699,7 @@ module Samagotchi
       end
       attrs[:settings] = SessionConfig::Settings.new(core: attrs.delete(:config_settings), bundles: attrs.delete(:bundle_settings))
       attrs[:messages] = messages ? SessionMessages.restore(attrs[:messages]) : []
-      attrs[:extra_fields] = data.reject { |key, _| FIELDS.key?(key) }
+      attrs[:extra_fields] = data.reject { |key, _| FIELDS.key?(key) || key == SessionMessages::LOG_KEY }
       new(**attrs)
     end
 

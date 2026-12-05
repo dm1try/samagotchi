@@ -26,11 +26,11 @@ RSpec.describe ModelNotesReport::SessionReader do
     expect(result.notes_key).to eq("model_notes_deepseek@1a2b3c4d")
   end
 
-  it "reads the messages where the session file keeps them (Session.from_file, SessionMessages.of_file)" do
+  it "reads the messages where the session file keeps them (Session.from_file, SessionMessages.load)" do
     path = ReportFixtures.write_session(dir, messages: [])
-    allow(Samagotchi::SessionMessages).to receive(:of_file).and_call_original
-    allow(Samagotchi::SessionMessages).to receive(:of_file).with(hash_including("messages" => []), path: path)
-                                                           .and_return(ReportFixtures.build_messages)
+    allow(Samagotchi::SessionMessages).to receive(:load).and_call_original
+    allow(Samagotchi::SessionMessages).to receive(:load).with(hash_including("messages" => []), path: path)
+                                                           .and_return(inline_loaded(ReportFixtures.build_messages))
 
     expect(described_class.read(path)).to have_attributes(steps: 7, calls: 6)
   end

@@ -133,8 +133,7 @@ module Samagotchi
       # The file and its messages (wherever it keeps them): either unreadable
       # counts the session as one.
       messages = begin
-        data = JSON.parse(File.read(path))
-        SessionMessages.of_file(data, path: path) if data.is_a?(Hash)
+        SessionMessages.parse(path) { |data| SessionMessages.of_file(data, path: path) if data.is_a?(Hash) }
       rescue JSON::ParserError, SystemCallError
         unreadable += 1
         nil
