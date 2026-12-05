@@ -372,6 +372,26 @@ RSpec.describe AffectedSpecs::Picker do
     expect(pick("spec/gone_spec.rb").ruby).to eq([])
   end
 
+  describe "required picks" do
+    it "marks the changed specs and an always rule's picks required, an earlier tier's pick of one too" do
+      files.merge!("spec/compat_spec.rb" => "", "spec/log_spec.rb" => "", "spec/architecture/class_cycle_spec.rb" => "",
+                   "lib/samagotchi/compat.rb" => "module Samagotchi\n  module Compat\n  end\nend\n")
+      result = pick("spec/other_spec.rb", "lib/samagotchi/compat.rb")
+      required = result.ruby.select(&:required).to_h { |p| [p.path, p.reason] }
+
+      expect(required.keys).to eq(%w[spec/other_spec.rb spec/compat_spec.rb spec/architecture/class_cycle_spec.rb spec/log_spec.rb])
+      expect(required["spec/compat_spec.rb"]).to eq("named after lib/samagotchi/compat.rb")
+      expect(AffectedSpecs::Pick.new(path: "x", reason: "y").required).to be(false)
+    end
+  end
+
+  it "says a recording is the check when a file everything depends on changes" do
+    expect(pick("Gemfile.lock", "spec/spec_helper.rb").hints).to eq(
+      ["everything depends on Gemfile.lock: run `script/spec-map record`",
+       "everything depends on spec/spec_helper.rb: run `script/spec-map record`"]
+    )
+  end
+
   describe "the callers tier" do
     let(:widget) do
       <<~RUBY

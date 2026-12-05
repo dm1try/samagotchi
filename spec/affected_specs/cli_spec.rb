@@ -11,6 +11,8 @@ require_relative "../../script/affected_specs/cli"
 RSpec.describe AffectedSpecs::CLI do
   # Said whenever a change has no Ruby picks: a bare `rspec` runs everything.
   NO_RUBY_PICKS = "affected-specs: no Ruby specs picked; a bare `bundle exec rspec` runs the whole suite\n"
+  # Said with --why or --run when there is no spec map.
+  NO_MAP_NOTE = "affected-specs: no spec map (script/spec-map record makes one): name matches only\n"
 
   let(:repo) { File.realpath(Dir.mktmpdir("affected-specs-")) }
   let(:out) { StringIO.new }
@@ -81,6 +83,7 @@ RSpec.describe AffectedSpecs::CLI do
     expect(stderr).to eq(<<~TEXT)
       npm: spec/web/public/panel.test.js  # named after lib/samagotchi/web/public/panel.js
       affected-specs: web frontend changed: also run npm run lint and npm run e2e before handing over
+      #{NO_MAP_NOTE.chomp}
     TEXT
   end
 
@@ -127,11 +130,11 @@ RSpec.describe AffectedSpecs::CLI do
     _, _, plain = run_cli("HEAD")
     expect(plain).to eq(class_hub)
     _, _, why = run_cli("HEAD", "--why")
-    expect(why).to eq(class_hub + method_hub)
+    expect(why).to eq(class_hub + method_hub + NO_MAP_NOTE)
 
     allow(AffectedSpecs::ChangedDefs).to receive(:available?).and_return(false)
     expect(run_cli("HEAD")[2]).to eq(class_hub)
-    expect(run_cli("HEAD", "--why")[2]).to eq("#{class_hub}affected-specs: callers tier skipped: needs prism >= 1.0\n")
+    expect(run_cli("HEAD", "--why")[2]).to eq("#{class_hub}affected-specs: callers tier skipped: needs prism >= 1.0\n#{NO_MAP_NOTE}")
   end
 
   it "caps the list and says how many more there are" do
@@ -196,7 +199,7 @@ RSpec.describe AffectedSpecs::CLI do
     expect(cli.run).to eq(0)
     expect(cli).not_to have_received(:system)
     expect(out.string).to eq("")
-    expect(err.string).to eq(NO_RUBY_PICKS)
+    expect(err.string).to eq(NO_RUBY_PICKS + NO_MAP_NOTE)
   end
 
   it "refuses a negative --cap" do
@@ -204,6 +207,126 @@ RSpec.describe AffectedSpecs::CLI do
 
     expect([status, stdout]).to eq([2, ""])
     expect(stderr).to start_with("affected-specs: invalid argument: --cap -1\nusage:")
+  end
+
+  describe "with a spec map" do
+    let(:map_file) { File.join(repo, "map.json") }
+
+    # spinner_spec executes Widget#spin; widget_spec executes spin and stop;
+    # gone_spec, a spec file the tree lacks, executes spin; big_spec makes
+    # the suite 14 s.
+    def write_map(file = map_file, sha: git("rev-parse", "HEAD").strip, failures: 0, dirty: false)
+      keys = %w[lib/samagotchi/widget.rb#spin lib/samagotchi/widget.rb#stop]
+      SpecMap.new("version" => 1, "sha" => sha, "dirty" => dirty, "recorded_at" => "2026-12-05T10:00:00Z",
+                  "failures" => failures, "methods" => keys, "load" => [], "volatile" => [],
+                  "specs" => { "spec/spinner_spec.rb" => { "t" => 1.0, "m" => [0] }, "spec/widget_spec.rb" => { "t" => 2.0, "m" => [0, 1] },
+                               "spec/gone_spec.rb" => { "t" => 1.0, "m" => [0] }, "spec/big_spec.rb" => { "t" => 10.0, "m" => [] } }).write(file)
+    end
+
+    before do
+      write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def spin = 1\n\n    def stop = 2\n  end\nend\n")
+      write("spec/spinner_spec.rb", "")
+      commit("widget")
+      write_map
+      File.write(File.join(repo, ".git/info/exclude"), "map.json\ntmp/\n")
+      write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def spin = 3\n\n    def stop = 2\n  end\nend\n")
+    end
+
+    it "lists the specs that execute the change first, then the name picks, and says what the answer rests on" do
+      status, stdout, stderr = run_cli("HEAD", "--map", map_file, "--why")
+
+      expect(status).to eq(0)
+      expect(stdout).to eq(<<~TEXT)
+        spec/widget_spec.rb  # executes Widget#spin (lib/samagotchi/widget.rb)
+        spec/spinner_spec.rb  # executes Widget#spin (lib/samagotchi/widget.rb)
+        spec/uses_widget_spec.rb  # name matches lib/samagotchi/widget.rb
+      TEXT
+      expect(stderr).to eq("affected-specs: map #{git("rev-parse", "HEAD").strip[0, 9]} (2026-12-05, 0 behind this base): " \
+                           "1 file answered, 0 whole files, 0 unknown; 2 spec files execute the change, 1 more by name; about 4 s recorded\n")
+    end
+
+    it "says when the picks take more than half of the recorded suite" do
+      SpecMap.read(map_file).tap { |map| map.data["specs"]["spec/uses_widget_spec.rb"] = { "t" => 10.0, "m" => [] } }.write(map_file)
+
+      expect(run_cli("HEAD", "--map", map_file).last)
+        .to end_with("about 13 s recorded; more than half of the suite: script/spec-map record costs about the same\n")
+    end
+
+    it "never cuts the map's picks with --cap" do
+      expect(run_cli("HEAD", "--map", map_file, "--cap", "0").first(2)).to eq([0, "spec/widget_spec.rb\nspec/spinner_spec.rb\n"])
+    end
+
+    it "reads the main checkout's map by default from the checkout it runs on, never the current folder, and none with --no-map" do
+      write_map(File.join(repo, "tmp/spec_map.json"))
+      worktree = "#{repo}-wt"
+      git("worktree", "add", "-q", "-b", "wt", worktree)
+      FileUtils.cp(File.join(repo, "lib/samagotchi/widget.rb"), File.join(worktree, "lib/samagotchi/widget.rb"))
+
+      [repo, worktree].each do |dir|
+        stdout = StringIO.new
+        stderr = StringIO.new
+        expect(described_class.new(["HEAD"], out: stdout, err: stderr, dir: dir).run).to eq(0)
+        expect(stdout.string).to start_with("spec/widget_spec.rb\nspec/spinner_spec.rb\n")
+        expect(stderr.string).to start_with("affected-specs: map ")
+      end
+      expect(run_cli("HEAD", "--no-map", "--why"))
+        .to eq([0, "spec/widget_spec.rb  # named after lib/samagotchi/widget.rb\nspec/uses_widget_spec.rb  # name matches lib/samagotchi/widget.rb\n", ""])
+    ensure
+      FileUtils.rm_rf(worktree)
+    end
+
+    it "says a map recorded red, on a dirty tree, behind, or at a commit this clone lacks" do
+      write_map(sha: @base, failures: 2, dirty: true)
+      expect(run_cli("HEAD", "--map", map_file).last).to include("(2026-12-05, 1 behind this base, recorded red: 2 failures, recorded on a dirty tree)")
+
+      write_map(sha: "0" * 40)
+      expect(run_cli("HEAD", "--map", map_file).last).to include("(2026-12-05, at a commit this clone lacks)")
+
+      git("commit", "-q", "--allow-empty", "-m", "ahead")
+      write_map(sha: git("rev-parse", "HEAD").strip)
+      git("reset", "-q", "--soft", "HEAD^")
+      expect(run_cli("HEAD", "--map", map_file).last).to include("0 behind, 1 ahead of this base")
+    end
+
+    it "refuses a --map it cannot read" do
+      expect(run_cli("--map", File.join(repo, "nope.json"))).to eq([2, "", "affected-specs: cannot read the spec map #{repo}/nope.json\n"])
+    end
+
+    it "runs up to 15 recorded seconds with rspec, more with parallel_rspec and a --format that keeps the logs" do
+      runs = []
+      cli = ->(*args) { described_class.new(args, out: StringIO.new, err: StringIO.new, dir: repo) }
+      [cli.call("HEAD", "--run", "--map", map_file), cli.call("HEAD", "--run", "--all", "--map", map_file, "--jobs", "2")].each do |run|
+        allow(run).to receive(:system) { |*argv, **| runs << argv }
+        run.run
+      end
+      write("spec/uses_widget_spec.rb", "Widget.new # edited")
+      big = cli.call("HEAD", "--run", "--map", map_file)
+      allow(big).to receive(:system) { |*argv, **| runs << argv }
+      SpecMap.read(map_file).tap { |map| map.data["specs"]["spec/uses_widget_spec.rb"] = { "t" => 20.0, "m" => [] } }.write(map_file)
+      big.run
+
+      expect(runs).to eq([%w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
+                          %w[bundle exec rspec spec/widget_spec.rb spec/spinner_spec.rb spec/uses_widget_spec.rb],
+                          ["bundle", "exec", "parallel_rspec", "-n", "4", "-o", "--format progress", "spec/uses_widget_spec.rb",
+                           "spec/widget_spec.rb", "spec/spinner_spec.rb"]])
+    end
+
+    it "audits a failures log: picked, beyond the cap, or missed with what the map knows" do
+      log = File.join(repo, "failures.log")
+      File.write(log, "rspec ./spec/widget_spec.rb:3 # x\nrspec ./spec/uses_widget_spec.rb:1 # y\nspec/gadget_spec.rb:9\nspec/gone_spec.rb\n")
+
+      status, stdout, = run_cli("HEAD", "--map", map_file, "--cap", "0", "--audit", log)
+
+      expect(status).to eq(0)
+      expect(stdout).to eq(<<~TEXT)
+        affected-specs: 4 failing spec files named in #{log}
+        picked: spec/widget_spec.rb  # executes Widget#spin (lib/samagotchi/widget.rb)
+        beyond the cap: spec/uses_widget_spec.rb  # name matches lib/samagotchi/widget.rb
+        missed: spec/gadget_spec.rb  # no row in the map (newer than it, or it ran no example)
+        missed: spec/gone_spec.rb  # a row; it executes lib/samagotchi/widget.rb (answered)
+      TEXT
+      expect(run_cli("HEAD", "--no-map", "--audit", log)[1]).to include("missed: spec/gadget_spec.rb  # no spec map\n")
+    end
   end
 
   it "runs as script/affected-specs without Bundler, from a subfolder" do

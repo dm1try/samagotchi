@@ -1,20 +1,25 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# The spec files to run for a change, best first and capped: the specs it
-# changed, the specs named after the files it changed, the rules for specs
-# that read docs or source as text, the specs that name a method the change
-# touches (Prism 1.0+) and the file's class, then the specs that name a changed file's class, then
-# the ones naming only the method. For builders while they work; the coordinator still runs
-# the full suite at merge.
+# The spec files to run for a change, best first. With the spec map
+# (script/spec-map record writes it in a full run): the changed specs, then
+# the specs that executed a changed method (or any method of a file changed
+# outside its methods), never cut by the cap, with one summary line saying
+# what the answer rests on. Then the name matches as without a map: the specs
+# named after the changed files, the rules for specs that read docs or source
+# as text, the specs that name a method the change touches (Prism 1.0+) and
+# the file's class, then the specs that name the class, then the ones naming
+# only the method. `--run` is the builder's required run; the full suite is
+# the coordinator's call (docs/testing.md, "When the full suite runs").
 #
 #   script/affected-specs [RANGE] [--why] [--all] [--cap N] [--run]   # --help says more
 #   script/affected-specs --run                                       # runs the picks
+#   script/affected-specs --audit tmp/parallel_failures.log           # which failing specs it picked
 #
 # RANGE defaults to the merge-base with main plus uncommitted and untracked
-# files. Ruby specs go to stdout; node tests (npm test targets) and hints to
-# stderr. Plain git, no Bundler: it answers in well under a second. See
-# docs/testing.md.
+# files. Ruby specs go to stdout; node tests (npm test targets), hints and
+# the summary to stderr. Plain git, no Bundler: it answers in well under a
+# second. See docs/testing.md.
 
 require_relative "affected_specs/cli"
 
