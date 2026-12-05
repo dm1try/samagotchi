@@ -1320,6 +1320,37 @@ RSpec.describe Samagotchi::Web::SessionHub do
       expect(marks_of(session.id).map { |mark| mark[:kind] }).to eq(["stopped"])
     end
 
+    # The marks walk the projection's own rows (.chain_row), never a session listing.
+    it "walks the projection's rows: no session listing, and an archive alone moves the mark" do
+      first = save_session
+      second = Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: "/tmp/proj",
+                                               continues: first.id).tap { |s| s.save(state_dir: state_dir) }
+      entry = schedules.add(target: first.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
+      record_skip(entry.id, "a turn is running in it")
+      [first, second].each { |s| FileUtils.mkdir_p(session_dir(s)) }
+      given = []
+      allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|
+        given << kw[:sessions]
+        original.call(**kw)
+      end)
+      expect(Samagotchi::Session).not_to receive(:list)
+
+      hub.scan(tick: false)
+      expect(marks_of(second.id).map { |mark| mark[:id] }).to eq([entry.id])
+      expect(given.last.map(&:id)).to contain_exactly(first.id, second.id)
+
+      # A marker write in the session's own folder: the sessions folder's mtime stays.
+      folder = File.stat(state_dir).mtime
+      Samagotchi::ArchiveStore.archive(second.id, state_dir: state_dir)
+      expect(File.stat(state_dir).mtime).to eq(folder)
+      clock[0] += 5
+      hub.scan(tick: false)
+
+      expect(given.size).to eq(2)
+      expect(given.last.find { |row| row.id == second.id }.archived).to be(true)
+      expect(marks_of(second.id)).to eq([])
+    end
+
     it "gives the rows the id inside each file and leaves a scratch session out" do
       kept = save_session
       scratch = Samagotchi::Session.new_session(mode: "assist", model_name: "TestModel", working_directory: "/tmp/proj")

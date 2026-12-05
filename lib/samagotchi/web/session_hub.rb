@@ -152,7 +152,8 @@ module Samagotchi
         # #recompute_schedule_marks): session id → its marks. Read again when
         # schedules.json's stamp changed or the disabled-notice claim came due
         # (#claim_disabled_if_due: stale), and when the sessions folder did
-        # (#scan_files) at most once every MARKS_FOLDER_INTERVAL.
+        # (#scan_files) or a session's archived or continues flag (#refresh)
+        # at most once every MARKS_FOLDER_INTERVAL.
         @schedule_marks = {}
         @schedules_stamp = UNSEEN
         @schedule_marks_stale = true
@@ -552,7 +553,7 @@ module Samagotchi
       # Whether the schedule marks are to be read again (under the lock; the
       # read itself is #recompute_schedule_marks', outside it): schedules.json's
       # stamp changed or the cache is stale, read now; the sessions folder
-      # changed, read once MARKS_FOLDER_INTERVAL has passed since the last
+      # (or a session's chain flags) changed, read once MARKS_FOLDER_INTERVAL has passed since the last
       # read (the change stays noted until then). A scan where nothing
       # changed costs one stat.
       def schedule_marks_due?
@@ -714,6 +715,10 @@ module Samagotchi
         # reconnects its stream on it.
         return if summary == entry.summary && !live_changed
 
+        # Archived, unarchived or continuing another link: only the session's
+        # own folder or file changed (#scan_files may see nothing), and a
+        # schedule's target may be another link now. #touch too.
+        @schedule_marks_folder_changed = true if chain_moved?(entry.summary, summary)
         entry.summary = summary
         emit("session", session: summary)
       end
@@ -725,6 +730,10 @@ module Samagotchi
       # or a window changed while chi web runs is picked up on the next
       # refresh of a card.
       def hub_registry = HostRegistry.current
+
+      def chain_moved?(before, after)
+        before && (before[:archived] != after[:archived] || before[:continues] != after[:continues])
+      end
 
       def drop(id)
         entry = @sessions.delete(id)
