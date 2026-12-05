@@ -17,12 +17,12 @@ module Samagotchi
         @state_dir = state_dir
       end
 
-      # The lock's holder (SessionManager.session_owner).
+      # The lock's holder (OwnerLock.for_session).
       # @return [OwnerLock::Owner, nil]
       def owner
         return @owner if defined?(@owner)
 
-        @owner = SessionManager.session_owner(@id, state_dir: @state_dir)
+        @owner = OwnerLock.for_session(@id, state_dir: @state_dir)
       end
 
       def owner? = !owner.nil?

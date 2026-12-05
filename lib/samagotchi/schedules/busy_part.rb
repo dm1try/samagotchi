@@ -67,7 +67,7 @@ module Samagotchi
       # SessionManager::DeliverResult::STOPPED, in the same words).
       def busy_reason(entry, links, target)
         dir = Session.session_dir(target, state_dir: @state_dir)
-        owner = SessionManager.session_owner(target, state_dir: @state_dir)
+        owner = OwnerLock.for_session(target, state_dir: @state_dir)
         presence = WorkerPresence.read(target, state_dir: @state_dir, owner: owner, link: :look)
         # exists: true: #target_of resolved the target already, and a delete
         # mid-way (its JSON gone, the deleting lock held) must read deleting,

@@ -3,6 +3,7 @@
 require "fileutils"
 require "json"
 require "time"
+require_relative "session_paths"
 
 module Samagotchi
   # The single-owner lock of a session: whichever process runs the session's
@@ -85,6 +86,17 @@ module Samagotchi
         sleep(RETRY_INTERVAL)
       end
       new(file, kind: kind)
+    end
+
+    # Session +session_id+'s live owner: the lock holder (.owner) of its
+    # dir in +state_dir+. The pid file workers once wrote is never read: a
+    # stale one whose pid the OS reused would make a session look owned.
+    # +state_dir+ is required: a caller resolves its own default
+    # (Session.default_state_dir), so a spec that points it elsewhere
+    # points this read there too.
+    # @return [Owner, nil]
+    def self.for_session(session_id, state_dir:)
+      owner(SessionPaths.session_dir(session_id, state_dir: state_dir))
     end
 
     # The current owner, read without disturbing it.

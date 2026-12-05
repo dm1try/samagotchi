@@ -149,7 +149,7 @@ module Samagotchi
         rescue SessionManager::DeleteRefused => e
           return sid == link ? e.message : "its delegate #{sid[0, 8]}: #{e.message}"
         end
-        owned = tree.select { |sid| SessionManager.session_owner(sid, state_dir: @state_dir) }
+        owned = tree.select { |sid| OwnerLock.for_session(sid, state_dir: @state_dir) }
         return "a worker runs in it: #{owned.map { |sid| sid[0, 8] }.join(", ")}" unless owned.empty?
 
         open = tree[0...-1].reject { |sid| ArchiveStore.archived?(Session.session_dir(sid, state_dir: @state_dir)) }

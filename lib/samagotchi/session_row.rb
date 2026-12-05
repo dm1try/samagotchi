@@ -61,7 +61,7 @@ module Samagotchi
     # @param session [Session] a saved session
     # @param session_dir [String] its folder
     # @param owner [OwnerLock::Owner, nil] the lock's holder as read
-    #   (SessionManager.session_owner)
+    #   (OwnerLock.for_session)
     # @param link [WorkerLink outcome, nil] resolved with +owner+; nil:
     #   resolved here (one read of bridge.json)
     # @param roots [Hash] ProjectScope.root_for's cache, shared by a listing

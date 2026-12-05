@@ -64,7 +64,7 @@ module Samagotchi
         # "turn" when a worker owns +id+ and its saved status is running,
         # "idle" when a worker owns it or is being started for it, else nil.
         def link_worker(id, state_dir)
-          presence = WorkerPresence.read(id, state_dir: state_dir, owner: SessionManager.session_owner(id, state_dir: state_dir))
+          presence = WorkerPresence.read(id, state_dir: state_dir, owner: OwnerLock.for_session(id, state_dir: state_dir))
           return nil unless presence.owned? || presence.starting?
           return "idle" unless presence.owned?
 
@@ -114,7 +114,7 @@ module Samagotchi
         end
 
         def tui!(id, state_dir)
-          presence = WorkerPresence.read(id, state_dir: state_dir, owner: SessionManager.session_owner(id, state_dir: state_dir))
+          presence = WorkerPresence.read(id, state_dir: state_dir, owner: OwnerLock.for_session(id, state_dir: state_dir))
           raise SessionManager::OwnedByTUI, id if presence.tui_owned?
         end
 

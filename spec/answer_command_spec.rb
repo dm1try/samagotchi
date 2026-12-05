@@ -60,7 +60,6 @@ RSpec.describe Samagotchi::AnswerCommand do
   before do
     stub_const("Samagotchi::AnswerCommand::POLL_INTERVAL", 0.02)
     count_reply_wait_looks
-    allow(Samagotchi::SessionManager).to receive(:session_owner) { owner[0] }
     allow(Samagotchi::OwnerLock).to receive(:owner) { owner[0] }
     allow(Samagotchi::WorkerLink).to receive(:client) { bridge }
     allow(Samagotchi::Config).to receive(:get).and_call_original

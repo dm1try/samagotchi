@@ -33,7 +33,7 @@ RSpec.describe Samagotchi::Web::App, "peers" do
   let(:worker) { Samagotchi::OwnerLock::Owner.new(pid: 1, kind: "worker", started_at: nil) }
 
   before do
-    allow(Samagotchi::SessionManager).to receive(:session_owner).and_return(worker)
+    allow(Samagotchi::OwnerLock).to receive(:for_session).and_return(worker)
     allow(Samagotchi::WorkerLink).to receive(:live_features).and_return([Samagotchi::PeerMailbox::FEATURE])
   end
 

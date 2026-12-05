@@ -25,7 +25,7 @@ RSpec.describe Samagotchi::PeerCommand do
 
   before do
     FileUtils.mkdir_p(state_dir)
-    allow(Samagotchi::SessionManager).to receive(:session_owner) { owner }
+    allow(Samagotchi::OwnerLock).to receive(:for_session) { owner }
     allow(Samagotchi::SessionManager).to receive(:start_for_inbox).and_return(:woken)
     allow(Samagotchi::WorkerLink).to receive(:live_features) { features }
   end

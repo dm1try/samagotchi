@@ -784,7 +784,7 @@ RSpec.describe Samagotchi::Schedules do
         schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: mode)
         Samagotchi::Session.mark_stopped(anchor, state_dir: dir) if stopped
         owner = Samagotchi::OwnerLock::Owner.new(pid: Process.pid, kind: Samagotchi::OwnerLock::DELETING)
-        allow(Samagotchi::SessionManager).to receive(:session_owner).and_return(owner)
+        allow(Samagotchi::OwnerLock).to receive(:for_session).and_return(owner)
 
         outcome = schedules.tick(now: Time.now + 120).outcomes.first
 
@@ -810,7 +810,7 @@ RSpec.describe Samagotchi::Schedules do
         links.session(target)
         File.delete(File.join(dir, "#{target}.json"))
         owner = Samagotchi::OwnerLock::Owner.new(pid: Process.pid, kind: Samagotchi::OwnerLock::DELETING)
-        allow(Samagotchi::SessionManager).to receive(:session_owner).and_return(owner)
+        allow(Samagotchi::OwnerLock).to receive(:for_session).and_return(owner)
 
         verdict = schedules.send(:busy_reason, double("schedule entry", mode: mode), links, target)
 
@@ -827,7 +827,7 @@ RSpec.describe Samagotchi::Schedules do
         schedules = store(dir)
         schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: mode)
         owner = Samagotchi::OwnerLock::Owner.new(pid: 4242, kind: "worker", started_at: Time.now.iso8601(3))
-        allow(Samagotchi::SessionManager).to receive(:session_owner).and_return(owner)
+        allow(Samagotchi::OwnerLock).to receive(:for_session).and_return(owner)
         Samagotchi::WorkerSidecar.new(
           port: 45_678, pid: 4242, features: %w[restart activity], version: Samagotchi::VERSION, epoch: "spec",
           started_at: "2020-01-01T00:00:00Z", protocol: Samagotchi::WorkerLink::PROTOCOL + 1

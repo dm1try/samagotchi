@@ -35,7 +35,7 @@ module Samagotchi
     # Read the facts for +session_id+ now.
     # @param state_dir [String, nil] nil: Session.default_state_dir
     # @param owner [OwnerLock::Owner, nil, :read, #call] the lock's holder as
-    #   the caller already read it (SessionManager.session_owner, a stand-in
+    #   the caller already read it (OwnerLock.for_session, a stand-in
     #   manager's), or a reader of it called only for a valid id; :read reads
     #   it here (OwnerLock.owner)
     # @param link [nil, :look, :unlink, WorkerLink outcome] also resolve the

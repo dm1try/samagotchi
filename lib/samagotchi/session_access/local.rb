@@ -98,7 +98,7 @@ module Samagotchi
       def head(id) = InboxDelivery::Head.resolve(:send, id, state_dir: state_dir!)
 
       # @return [OwnerLock::Owner, nil] the worker or one-turn chi run that owns it
-      def owner(id) = SessionManager.session_owner(id, **dir)
+      def owner(id) = OwnerLock.for_session(id, state_dir: @state_dir || Session.default_state_dir)
 
       # Whether +turn+ (an enqueued id) waits as an unclaimed input file of
       # session +id+ (Ask's request_id check: such a turn with no worker

@@ -347,7 +347,7 @@ module Samagotchi
       # @param resolved [Resolved, nil] the link, as the caller resolved it
       #   already (Head.resolve for this kind): not walked again
       # @param owner [#call, nil] (id) the owner lock's holder (a stand-in
-      #   manager's session_owner); nil: SessionManager.session_owner
+      #   manager's session_owner); nil: OwnerLock.for_session
       # @param start [#call, nil] (id) starts a worker, returns :woken (or
       #   why not); nil: SessionManager.start_for_inbox
       # @yieldparam id [String] the session it is written under
@@ -427,7 +427,7 @@ module Samagotchi
       end
 
       def presence(id, state_dir, owner)
-        reader = owner ? -> { owner.call(id) } : -> { SessionManager.session_owner(id, state_dir: state_dir) }
+        reader = owner ? -> { owner.call(id) } : -> { OwnerLock.for_session(id, state_dir: state_dir) }
         WorkerPresence.read(id, state_dir: state_dir, owner: reader)
       end
     end
