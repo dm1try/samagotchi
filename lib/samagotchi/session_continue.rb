@@ -161,8 +161,10 @@ module Samagotchi
     # and why it isn't the previous link's (nil when it is, or was given).
     ModelChoice = Data.define(:model, :warning)
     # What #check! decided before anything changes: the delegates to move
-    # (ChildMove::Plan) and the new link's model (ModelChoice).
-    Checked = Data.define(:plan, :choice)
+    # (ChildMove::Plan), the new link's model (ModelChoice) and the one
+    # listing it planned from (SessionManager.fleet_rows), good only until
+    # the next write or wait.
+    Checked = Data.define(:plan, :choice, :rows)
 
     # Repair an interrupted continue before showing sessions or starting
     # another continue. An active continue holds its transition lock
@@ -352,7 +354,8 @@ module Samagotchi
       previous = Session.load(id, state_dir: state_dir)
       checked = check!(previous, state_dir, model: model)
       plan = checked.plan
-      already = [id, *SessionManager.descendant_ids(id, state_dir, except: plan.move)].select do |sid|
+      # check!'s listing: nothing was written or waited for since.
+      already = [id, *SessionManager.descendant_ids(id, state_dir, except: plan.move, rows: checked.rows)].select do |sid|
         ArchiveStore.archived?(Session.session_dir(sid, state_dir: state_dir))
       end
       intent_path = continue_intent_path(id, state_dir)
@@ -661,14 +664,16 @@ module Samagotchi
         raise Refused.new(previous.id, :continued, ids: [following.id])
       end
 
-      plan = move_plan!(previous.id, state_dir)
+      # One listing for the whole plan (every open node, each moved subtree).
+      rows = SessionManager.fleet_rows(state_dir: state_dir)
+      plan = move_plan!(previous.id, state_dir, rows: rows)
       # The new link's model, its host checked as SessionManager.spawn_session
       # checks it: before the archive stops the previous link's worker.
       choice = model_for(previous, model)
       dir = previous.working_directory.to_s
       raise Refused.new(previous.id, :folder_gone, detail: dir) unless File.directory?(dir)
 
-      Checked.new(plan: plan, choice: choice)
+      Checked.new(plan: plan, choice: choice, rows: rows)
     end
 
     # A child still open below a session (#open_children); why: running,
@@ -678,8 +683,8 @@ module Samagotchi
     # The delegates a continue of +id+ moves (ChildMove.plan).
     # @return [ChildMove::Plan]
     # @raise [Refused] for open ones it can't move
-    private_class_method def self.move_plan!(id, state_dir)
-      plan = ChildMove.plan(id, open: open_children(id, state_dir), state_dir: state_dir)
+    private_class_method def self.move_plan!(id, state_dir, rows:)
+      plan = ChildMove.plan(id, open: open_children(id, state_dir, rows: rows), state_dir: state_dir, rows: rows)
       return plan if plan.refuse.empty?
 
       raise Refused.new(id, :open_children, ids: plan.refuse.map(&:id),
@@ -689,11 +694,14 @@ module Samagotchi
     # The unarchived children, at any depth (the archive's cascade), of the
     # session still running, waiting for an answer, with a live worker, or
     # (a delegate) with a reply its parent wasn't given (ChildrenStatus).
+    # One listing for every node (+rows+, a SessionManager.fleet_rows; nil
+    # lists once).
     # @return [Array<OpenChild>]
-    def self.open_children(id, state_dir)
+    def self.open_children(id, state_dir, rows: nil)
       require_relative "children_status"
-      nodes = [id, *SessionManager.descendant_ids(id, state_dir)]
-      nodes.flat_map { |node| ChildrenStatus.of(node, state_dir: state_dir) }.uniq(&:id).filter_map do |child|
+      rows ||= SessionManager.fleet_rows(state_dir: state_dir)
+      nodes = [id, *SessionManager.descendant_ids(id, state_dir, rows: rows)]
+      nodes.flat_map { |node| ChildrenStatus.of(node, state_dir: state_dir, rows: rows) }.uniq(&:id).filter_map do |child|
         why = if %w[waiting running].include?(child.state) then child.state
               elsif child.live then "live"
               elsif child.delegate && child.last_reply && !child.reported then "unreported reply"
