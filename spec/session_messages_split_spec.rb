@@ -85,6 +85,23 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
         expect(Dir.exist?(dir(inline.id))).to be(false)
       end
     end
+
+    it "lets go of the messages it read after an inline save; turned on, it counts from the last save, not the load" do
+      session = nil
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) do
+        id = new_session.tap { |fresh| save(fresh) }.id
+        session = load(id)
+        session.messages << user("more")
+        save(session)
+        expect(session.instance_variable_get(:@messages_store).instance_variable_get(:@read)).to be_nil
+      end
+      session.messages << user("after")
+      save(session)
+
+      expect(shapes.last).to include("shape" => "append", "added" => "1", "saved" => "3", "count" => "4",
+                                     "store" => "split", "by" => "rewrite")
+      expect(contents(session.id)).to eq(["You are chi.", "hi", "more", "after"])
+    end
   end
 
   describe "a save" do
@@ -169,6 +186,38 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
       expect(File.binread(generation_path(session.id, ones))).to eq(written)
       expect(contents(session.id)).to eq(["You are chi.", "hi", "from two"])
       expect(shapes.last).to include("by" => "rewrite")
+    end
+
+    it "keeps the generation another Session made for the grace when one read inline rewrites over it" do
+      id = nil
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) { id = new_session.tap { |fresh| save(fresh) }.id }
+      one = load(id)
+      two = load(id)
+      two.messages << user("from two")
+      save(two)
+      twos = generation(id)
+      age(generation_path(id, twos))
+      one.messages << user("from one")
+      save(one)
+
+      expect(generations(id)).to contain_exactly(twos, generation(id))
+      expect(contents(id)).to eq(["You are chi.", "hi", "from one"])
+    end
+
+    it "removes a new generation whose write failed, and raises" do
+      session = new_session
+      allow(File).to receive(:open).and_wrap_original do |original, file, *args, **opts, &block|
+        next original.call(file, *args, **opts, &block) unless File.basename(file.to_s).start_with?("messages-")
+
+        original.call(file, *args, **opts) do |io|
+          io.write('{"role')
+          io.define_singleton_method(:write) { |*| raise Errno::ENOSPC, file }
+          block.call(io)
+        end
+      end
+
+      expect { save(session) }.to raise_error(Errno::ENOSPC)
+      expect(generations(session.id)).to eq([])
     end
 
     it "renames <id>.json on every save, so the hub's [mtime, size] key and changed_since see an append" do
@@ -371,6 +420,26 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
       save(loaded)
 
       expect([File.exist?(path(session.id)), Dir.exist?(dir(session.id))]).to eq([false, false])
+      expect(logged?("save_skipped_deleted")).to be(true)
+    end
+
+    it "skips the save when the session goes during a rewrite, leaving neither its new generation nor the folder" do
+      session = new_session
+      save(session)
+      loaded = load(session.id)
+      deleted = false
+      allow(FileUtils).to receive(:mkdir_p).and_wrap_original do |original, target, **opts|
+        if target == dir(session.id) && !deleted
+          deleted = true
+          File.delete(path(session.id))
+          FileUtils.rm_rf(dir(session.id))
+        end
+        original.call(target, **opts)
+      end
+      loaded.messages[0] = head("changed")
+      save(loaded)
+
+      expect([deleted, File.exist?(path(session.id)), Dir.exist?(dir(session.id))]).to eq([true, false, false])
       expect(logged?("save_skipped_deleted")).to be(true)
     end
 

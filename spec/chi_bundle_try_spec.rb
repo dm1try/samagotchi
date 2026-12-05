@@ -595,6 +595,20 @@ RSpec.describe Samagotchi::BundleCommand::Try::Sandbox do
       File.write(File.join(sessions, id, "analytics.json"), JSON.generate("tool_records" => records))
     end
 
+    it "reads the session file again when the generation it named is gone (SessionMessages.parse)" do
+      Dir.mktmpdir do |state_home|
+        messages = [{ "role" => "model", "tool_calls" => [{ "id" => "c1", "name" => "execute", "arguments" => { "command" => "ls" } }] }]
+        write_trace_session(state_home, "trace-gone", [], [])
+        reads = 0
+        allow(Samagotchi::SessionMessages).to receive(:load) do
+          (reads += 1) == 1 ? raise(Samagotchi::SessionMessages::Gone, "gone") : inline_loaded(messages)
+        end
+        trace = described_class.new(state_home: state_home, session_id: "trace-gone")
+                               .read(exit_code: 0, answer: "done", stderr: "", sandbox: nil)
+        expect([trace.tools.map { |row| row[:name] }, reads]).to eq([["execute"], 2])
+      end
+    end
+
     it "reads no calls from a session whose messages can't be read (SessionMessages::Corrupt, a file gone)" do
       Dir.mktmpdir do |state_home|
         write_trace_session(state_home, "trace-unreadable", [{ "role" => "model", "content" => "done" }], [])

@@ -32,8 +32,7 @@ module Samagotchi
           sessions_dir = File.join(@state_home, SessionPaths::STATE_SUBDIR)
           session_dir = Session.session_dir(@session_id, state_dir: sessions_dir)
           session_path = Session.session_file(@session_id, state_dir: sessions_dir)
-          session = json_file(session_path) || {}
-          messages = saved_messages(session, session_path)
+          session, messages = saved_session(session_path)
           analytics = AnalyticsFile.read(session_dir) || {}
           entries = card_entries(session_dir)
           tool_rows, denied = tools(messages, analytics)
@@ -149,18 +148,21 @@ module Samagotchi
           [estimate, true]
         end
 
-        def json_file(path)
-          JSON.parse(File.read(path))
-        rescue JSON::ParserError, SystemCallError
-          nil
-        end
-
-        # The run's saved messages, wherever its session file keeps them;
-        # none when they can't be read (as a file that doesn't parse).
-        def saved_messages(session, path)
-          SessionMessages.of_file(session, path: path).select { |message| message.is_a?(Hash) }
+        # The run's session file (its mapping; {} when it can't be read) and
+        # its saved messages, both from one read of it (SessionMessages.parse:
+        # a generation gone since reads the file again); no messages when
+        # they can't be read (as a file that doesn't parse).
+        def saved_session(path)
+          session = {}
+          messages = SessionMessages.parse(path) do |data|
+            session = data.is_a?(Hash) ? data : {}
+            SessionMessages.of_file(data, path: path).select { |message| message.is_a?(Hash) }
+          end
+          [session, messages]
         rescue SessionMessages::Corrupt, SystemCallError
-          []
+          [session, []]
+        rescue JSON::ParserError
+          [{}, []]
         end
 
         def tail(text)
