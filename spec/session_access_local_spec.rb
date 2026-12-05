@@ -219,14 +219,14 @@ RSpec.describe Samagotchi::SessionAccess::Local do
 
     it "reads a delivery the transition lock refused as continued or busy, not as no such session" do
       link
-      refused = ->(why) { Samagotchi::SessionInbox::Delivered.new(kind: :peer, id: link.id, asked: link.id, via: :pinned, status: :refused, wake: why) }
-      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:busy))
+      refused = ->(why) { Samagotchi::InboxDelivery::Delivered.new(kind: :peer, id: link.id, asked: link.id, via: :pinned, status: :refused, wake: why) }
+      allow(Samagotchi::InboxDelivery).to receive(:deliver).and_return(refused.call(:busy))
       expect(say.status).to eq(:busy)
-      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:continued))
+      allow(Samagotchi::InboxDelivery).to receive(:deliver).and_return(refused.call(:continued))
       expect(say.status).to eq(:busy) # no successor named anywhere: Busy's words
-      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:deleting))
+      allow(Samagotchi::InboxDelivery).to receive(:deliver).and_return(refused.call(:deleting))
       expect(say.status).to eq(:deleting)
-      allow(Samagotchi::SessionInbox).to receive(:deliver).and_return(refused.call(:gone))
+      allow(Samagotchi::InboxDelivery).to receive(:deliver).and_return(refused.call(:gone))
       expect(say.status).to eq(:gone)
     end
 
@@ -388,7 +388,7 @@ RSpec.describe Samagotchi::SessionAccess::Local do
   end
 
   describe "#head" do
-    it "is SessionInbox::Head's send walk: a continued link's newest one, else the id" do
+    it "is InboxDelivery::Head's send walk: a continued link's newest one, else the id" do
       old = saved_session
       Samagotchi::ArchiveStore.archive(old.id, state_dir: tmpdir)
       newer = saved_session(continues: old.id)

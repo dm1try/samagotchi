@@ -115,14 +115,14 @@ module Samagotchi
       end
 
       # Start this session's next worker as this one leaves (+result+), on
-      # the session inbox's leave row (SessionInbox::WakePolicy), read on a
+      # the session inbox's leave row (InboxDelivery::WakePolicy), read on a
       # fresh WorkerPresence now the lock is free: a stop that landed as it
       # left wins for every way out (resume_session would clear it; a
       # restart's reminders go with it), and a worker that took the session
       # since, or one being started, gets no second one. What waits (input,
       # rings) stays on disk for the next start.
       private def respawn(session_id, state_dir:, session_dir:, result:)
-        decided = SessionInbox::WakePolicy.for(:leave).decide(WorkerPresence.read(session_id, state_dir: state_dir))
+        decided = InboxDelivery::WakePolicy.for(:leave).decide(WorkerPresence.read(session_id, state_dir: state_dir))
         return SessionManager.resume_session(session_id, state_dir: state_dir) if decided == :start
 
         ReminderCarry.remove(session_dir) if result == :restart && decided == :stopped

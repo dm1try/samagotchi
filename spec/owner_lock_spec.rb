@@ -44,6 +44,16 @@ RSpec.describe Samagotchi::OwnerLock do
     expect(described_class.owner(dir)).to be_nil
   end
 
+  it "reads a session's owner by id in the state dir it is given (.for_session)" do
+    id = "0f0e0d0c-0000-4000-8000-000000000001"
+    expect(described_class.for_session(id, state_dir: dir)).to be_nil
+
+    lock = described_class.acquire(File.join(dir, id), kind: "worker")
+    expect(described_class.for_session(id, state_dir: dir)).to have_attributes(pid: Process.pid, kind: "worker")
+  ensure
+    lock&.release
+  end
+
   it "refuses a second owner after waiting, and the probe leaves the holder's lock intact" do
     pid, release = hold_in_child(kind: "worker")
 

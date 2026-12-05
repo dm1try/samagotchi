@@ -134,7 +134,7 @@ The routes: [thin-clients.md](../thin-clients.md); the MCP protocol: [mcp-server
 3. **Remote → HTTPTransport.** The first request on a `Remote` is preceded by `check_server!`, which sends
    `GET /api/info` and needs `app: "chi-web"` plus the `session_commands` feature. Next come
    `GET /api/sessions/resolve?id=ab12`, `GET /api/sessions/resolve?id=<full id>&head=1` (`{id, asked, via}`:
-   `SessionInbox::Head.resolve(:send, …)` on the server, `via` `same`, `head` or `continuing`; an older chi web
+   `InboxDelivery::Head.resolve(:send, …)` on the server, `via` `same`, `head` or `continuing`; an older chi web
    ignores `head=1` and answers `{id}`, read as `same`, so the message goes to the id named as before; a participant's
    token never asks, and the participant branch of the route answers `{id}` alone) and
    `POST …/wait/prepare {busy: true, queue:}` (`Remote#busy`) on the id it answered, then

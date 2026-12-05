@@ -26,7 +26,7 @@ module Samagotchi
     # ("start it yourself: …", "ask your user to start it: …"): its resume,
     # or a message from a terminal or the web. Only its owner's does: an
     # agent's, a peer's or a schedule's never un-stops it
-    # (SessionInbox::WakePolicy).
+    # (InboxDelivery::WakePolicy).
     def start_stopped(id) = "`#{resume(id)}`, or a message from a terminal or #{remote? ? web : "the web"}"
 
     # What shows the session ("… shows it"): its attach.

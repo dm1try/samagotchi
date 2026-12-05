@@ -97,7 +97,7 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
   end
 
   describe "GET /api/sessions/resolve?head=1" do
-    it "answers the chain's newest link of a continued one, with the id asked and how (SessionInbox::Head's send walk)" do
+    it "answers the chain's newest link of a continued one, with the id asked and how (InboxDelivery::Head's send walk)" do
       old = make
       Samagotchi::ArchiveStore.archive(old.id, state_dir: state_dir)
       newer = make

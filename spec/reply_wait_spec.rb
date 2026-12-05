@@ -1253,13 +1253,13 @@ RSpec.describe Samagotchi::ReplyWait do
 
   it "reports a worker gone past the grace, not one that comes back" do
     owner = [nil]
-    allow(Samagotchi::SessionManager).to receive(:session_owner) { owner[0] }
+    allow(Samagotchi::OwnerLock).to receive(:for_session) { owner[0] }
     expect(wait(owner_grace: 0.1).status).to eq(:worker_gone)
 
     # Gone for the first two looks only, far inside the grace however slow
     # the runner: no race between a thread's sleep and the wait's clock.
     looks = 0
-    allow(Samagotchi::SessionManager).to receive(:session_owner) do
+    allow(Samagotchi::OwnerLock).to receive(:for_session) do
       looks += 1
       write_reply("came back") if looks == 5
       looks > 2 ? Samagotchi::OwnerLock::Owner.new(pid: 1) : nil

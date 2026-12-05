@@ -7,7 +7,7 @@ require "samagotchi/owner_lock"
 
 # The inbox's one table: what a delivery of each kind may do to a session's
 # worker, from WorkerPresence values and a stand-in session file (no disk).
-RSpec.describe Samagotchi::SessionInbox::WakePolicy do
+RSpec.describe Samagotchi::InboxDelivery::WakePolicy do
   let(:worker) { Samagotchi::OwnerLock::Owner.new(pid: 1, kind: "worker", started_at: nil) }
   let(:tui) { Samagotchi::OwnerLock::Owner.new(pid: 1, kind: "tui", started_at: nil) }
   let(:deleter) { Samagotchi::OwnerLock::Owner.new(pid: 1, kind: Samagotchi::OwnerLock::DELETING, started_at: nil) }

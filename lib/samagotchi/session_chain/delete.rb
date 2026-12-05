@@ -281,7 +281,7 @@ module Samagotchi
                                         "cancel it with chi schedule cancel #{e.schedule_id}"
             )
           end
-          raise SessionManager::OwnedByTUI, sid if SessionManager.session_owner(sid, state_dir: state_dir)&.tui?
+          raise SessionManager::OwnedByTUI, sid if OwnerLock.for_session(sid, state_dir: state_dir)&.tui?
         end
       end
 
@@ -350,7 +350,7 @@ module Samagotchi
       # can't go back): none is in a one-turn chi run, which can't be stopped
       # from here. The 409 and the preview say it.
       def stoppable?(ids, state_dir)
-        ids.none? { |sid| SessionManager.session_owner(sid, state_dir: state_dir)&.tui? }
+        ids.none? { |sid| OwnerLock.for_session(sid, state_dir: state_dir)&.tui? }
       end
 
       def refuse_unmovable!(id, moved, state_dir)
@@ -434,7 +434,7 @@ module Samagotchi
         SessionManager.refuse_protected!(plan.id, state_dir, chain: true)
 
         plan.links.each do |link|
-          presence = WorkerPresence.read(link, state_dir: state_dir, owner: SessionManager.session_owner(link, state_dir: state_dir))
+          presence = WorkerPresence.read(link, state_dir: state_dir, owner: OwnerLock.for_session(link, state_dir: state_dir))
           raise SessionManager::OwnedByTUI, link if presence.tui_owned?
           raise SessionManager::DeleteRefused.new(link, :worker_running) if !stop && (presence.owned? || presence.starting?)
         end

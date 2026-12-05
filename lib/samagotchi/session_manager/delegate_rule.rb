@@ -48,7 +48,7 @@ module Samagotchi
       # started for it. The delete sheet's preview reads it per left node.
       def running?(id, state_dir)
         presence = WorkerPresence.read(id, state_dir: state_dir,
-                                           owner: SessionManager.session_owner(id, state_dir: state_dir))
+                                           owner: OwnerLock.for_session(id, state_dir: state_dir))
         presence.owned? || presence.starting?
       end
 

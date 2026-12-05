@@ -145,7 +145,7 @@ module Samagotchi
       # Its waiting notes last: the carry above read a pending /objectives
       # edit from them first. They keep their names, so they still sort
       # ahead of the link's own notes. A note sent to the previous link
-      # from here on goes to this one (SessionInbox::Head), and a
+      # from here on goes to this one (InboxDelivery::Head), and a
       # straggler is adopted by its worker (NoteMove.adoption). Given back
       # once the link is out of the chain, and again for a note an older chi
       # wrote after its folder went.
@@ -511,7 +511,7 @@ module Samagotchi
     # started, then the rings a moved delegate wrote into it just before
     # the undo go back to +id+ (CARRY's :link_stopped undos). Then its
     # session file goes first, so the link is out of the chain (a note to
-    # +id+ stays there: SessionInbox::Head) and a writer that resolved it
+    # +id+ stays there: InboxDelivery::Head) and a writer that resolved it
     # before finds it gone, then the notes it moved there go back with any
     # sent to it meanwhile (:link_unlinked: NoteMove.give_back), then the
     # link's folder goes, and one last look gives back a note an older chi

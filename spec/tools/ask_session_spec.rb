@@ -138,8 +138,8 @@ RSpec.describe Samagotchi::Tools::AskSession do
     expect(ask(session: nil)).to start_with("Error: give the session to ask")
     expect(ask(session: asker.id)).to eq("Error: #{asker.id[0, 8]} is this session; ask_session is for other sessions")
     continued = make
-    allow(Samagotchi::SessionInbox::Head).to receive(:resolve).and_call_original
-    allow(Samagotchi::SessionInbox::Head).to receive(:resolve).with(:send, continued.id, state_dir: tmpdir)
+    allow(Samagotchi::InboxDelivery::Head).to receive(:resolve).and_call_original
+    allow(Samagotchi::InboxDelivery::Head).to receive(:resolve).with(:send, continued.id, state_dir: tmpdir)
                                                              .and_return(Struct.new(:id).new(asker.id))
     expect(ask(session: continued.id)).to eq("Error: #{continued.id[0, 8]} was continued into this session; " \
                                              "ask_session is for other sessions")

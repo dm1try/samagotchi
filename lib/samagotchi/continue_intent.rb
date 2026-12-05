@@ -12,7 +12,7 @@ module Samagotchi
   # new link's own is held with it), and FILE, its
   # intent (the successor's id), written before the link is archived and
   # removed once the successor is saved or the continue is undone. A send
-  # (SessionInbox::Head) and a schedule tick (Schedules#continuing_reason)
+  # (InboxDelivery::Head) and a schedule tick (Schedules#continuing_reason)
   # read them to tell a continue in flight from a link nobody continues.
   module ContinueIntent
     # One continue of a session at a time (SessionTransition::LOCK).

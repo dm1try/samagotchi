@@ -17,7 +17,7 @@ module Samagotchi
     # exists only after a turn that kept messages: never a skeleton file.
     # The starting marker is one too: a start left one behind; a fresh one
     # keeps the session from the deleters itself. So is the transition lock
-    # (a send's shared hold leaves it: SessionInbox::Hold).
+    # (a send's shared hold leaves it: InboxDelivery::Hold).
     # A bundle's chips (SessionChips) are its own, not the user's: a bundle
     # that sets one at session start leaves an untouched session discardable.
     EMPTY_SKELETON_FILES = ["pid", "owner.lock", WorkerLink::FILE, AnalyticsFile::NAME, StartingMarker::FILE,

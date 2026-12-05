@@ -48,7 +48,7 @@ module Samagotchi
     # A cut's outcomes in the Bridge's ack (SteerCut#cut_for_steer).
     CUT_OUTCOMES = %w[now waits off].freeze
     # How long a send to a link being continued waits for the new link to
-    # be saved (SessionInbox::Head's :continuing; the spawn is quick), and
+    # be saved (InboxDelivery::Head's :continuing; the spawn is quick), and
     # how often it asks again; then it is refused.
     CONTINUING_WAIT = 10.0
     CONTINUING_POLL = 0.2
@@ -354,7 +354,7 @@ module Samagotchi
       # a link named after it: seen is where each one went.
       seen = {}
       results = targets(options).map do |target|
-        next unsent(target) unless target.is_a?(SessionInbox::Resolved)
+        next unsent(target) unless target.is_a?(InboxDelivery::Resolved)
         next true if seen[target.id]
 
         seen[target.id] = true
@@ -699,7 +699,7 @@ module Samagotchi
       requested_turn = options[:turn]&.to_s
       id = target.id
       if requested_turn && target.asked != id && @access.prepare_wait(target.asked, turn: requested_turn).known_turn
-        @wait_target = target = SessionInbox::Resolved.new(id: target.asked, asked: target.asked, via: :same)
+        @wait_target = target = InboxDelivery::Resolved.new(id: target.asked, asked: target.asked, via: :same)
         @session_id = id = target.id
       end
       start = @access.prepare_wait(id, turn: requested_turn)
@@ -791,7 +791,7 @@ module Samagotchi
         @stderr.puts("#{target.label}  refused: #{local_refusal(entry.name, target.id)}")
       else
         targets(options).each do |target|
-          next unsent(target) unless target.is_a?(SessionInbox::Resolved)
+          next unsent(target) unless target.is_a?(InboxDelivery::Resolved)
 
           @info.puts("#{target.label}  refused: #{local_refusal(entry.name, target.id)}")
         end
@@ -821,8 +821,8 @@ module Samagotchi
     # took its link since (DeliverResult#continued?): it resolves again
     # (#follow_again) and goes to the new link, until CONTINUING_WAIT after
     # the first refusal; never to the old link. A busy one goes again, the same link too.
-    # @param target [SessionInbox::Resolved] the session (#target)
-    # @yieldparam at [SessionInbox::Resolved] each link about to be sent to
+    # @param target [InboxDelivery::Resolved] the session (#target)
+    # @yieldparam at [InboxDelivery::Resolved] each link about to be sent to
     # @yieldreturn [Boolean] false: nothing is sent (its line printed)
     # @return [Boolean] whether the message was queued (@sent_to: where)
     def deliver(target, prompt, deadline: nil, &before)
@@ -957,23 +957,23 @@ module Samagotchi
     # The sessions the ids name, each once and in the order given, resolved
     # once up front (#target): what ParentGate checks, what the message
     # goes to, what --wait waits on.
-    # @return [Array<SessionInbox::Resolved, Unsent>]
+    # @return [Array<InboxDelivery::Resolved, Unsent>]
     def targets(options)
       @targets ||= options[:ids].uniq.map { |given| target(given) }
     end
 
     # The targets' ids, for ParentGate (one that names none is skipped:
     # its line comes where it is sent).
-    def resolved_ids(options) = targets(options).grep(SessionInbox::Resolved).map(&:id)
+    def resolved_ids(options) = targets(options).grep(InboxDelivery::Resolved).map(&:id)
 
     # --wait's one target, kept for the JSON lines (@session_id: its id;
     # asked_extra); nil after its line (an Unsent is kept too: a continue
     # in flight's refusal names the id asked).
-    # @return [SessionInbox::Resolved, nil]
+    # @return [InboxDelivery::Resolved, nil]
     def wait_target(options)
       target = targets(options).first
       @wait_target = target
-      unless target.is_a?(SessionInbox::Resolved)
+      unless target.is_a?(InboxDelivery::Resolved)
         unsent(target)
         return nil
       end
@@ -1007,7 +1007,7 @@ module Samagotchi
     # continue of it in flight (:continuing: the new link not saved yet)
     # is asked again for up to CONTINUING_WAIT, then refused; the old link
     # is never sent to (a send would un-archive it beside the new one).
-    # @return [SessionInbox::Resolved, Unsent]
+    # @return [InboxDelivery::Resolved, Unsent]
     def target(given)
       found = exchange.locate(given)
       return unsent_of(found) if found.is_a?(SessionAccess::Exchange::Unsent)
@@ -1029,7 +1029,7 @@ module Samagotchi
     # +refused+'s id resolved again after a continue took its link
     # (#deliver): Exchange#relocate, until +deadline+. The new link's
     # worker is the continue's spawn to start (#delivery_note).
-    # @return [SessionInbox::Resolved, Unsent, nil] nil: out of time
+    # @return [InboxDelivery::Resolved, Unsent, nil] nil: out of time
     def follow_again(refused, deadline, busy: false)
       again = exchange.relocate(refused, deadline, busy: busy) { |look| (@continued_here ||= {})[look.target.id] = true }
       return nil unless again

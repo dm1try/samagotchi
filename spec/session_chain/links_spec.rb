@@ -4,7 +4,7 @@ require "tmpdir"
 require "spec_helper"
 require "samagotchi/session_chain/links"
 
-# The one chain walker: SessionChain.latest/.next_of, SessionInbox::Head and
+# The one chain walker: SessionChain.latest/.next_of, InboxDelivery::Head and
 # Schedules' tick all ask one of these.
 RSpec.describe Samagotchi::SessionChain::Links do
   # The sessions dir under a root of its own: a schedules file lives in the

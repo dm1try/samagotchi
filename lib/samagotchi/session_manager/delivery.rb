@@ -192,7 +192,7 @@ module Samagotchi
       #   the sender resolves again. Others name the id they mean (the web
       #   composer, schedules, delegates, plugins, participants). Any
       #   sender's turn is delivered under the session's transition lock
-      #   shared (its row's hold, SessionInbox::Hold): while a transition
+      #   shared (its row's hold, InboxDelivery::Hold): while a transition
       #   holds it, :refused 409 link_continued naming a continue's new link
       #   (successor_id), else 409 transition_busy (DeliverResult::BUSY).
       # @param manager [#resume_session, #write_turn_input] this class, or a
@@ -215,7 +215,7 @@ module Samagotchi
                        bridge: nil, enqueued_id: nil)
         raise ArgumentError, "deliver_turn needs the sender's client_id" if client_id.to_s.empty?
 
-        follow_guard(session_id, state_dir, follow, SessionInbox::WakePolicy.for_sender(client_id)) do
+        follow_guard(session_id, state_dir, follow, InboxDelivery::WakePolicy.for_sender(client_id)) do
           deliver_turn_now(session_id, prompt: prompt, client_id: client_id, images: images, delivery: delivery,
                                        no_interrupt: no_interrupt, author: author, pending_limit: pending_limit,
                                        anchors: anchors, state_dir: state_dir, manager: manager, bridge: bridge,
@@ -224,7 +224,7 @@ module Samagotchi
       end
 
       # The delivery under the sender's row's transition hold
-      # (SessionInbox::Hold.under: SessionTransition.shared, never waited
+      # (InboxDelivery::Hold.under: SessionTransition.shared, never waited
       # for), across all of it: the resume, the Bridge's wait and post, the
       # file and the second liveness check (a frozen worker's post, up to
       # BridgeClient::READ_TIMEOUT, keeps a continue of the session waiting
@@ -240,7 +240,7 @@ module Samagotchi
       private def follow_guard(session_id, state_dir, follow, policy)
         sd = state_dir || Session.default_state_dir
         held = ->(successor, busy) { held_refusal(session_id, successor, busy, policy) }
-        SessionInbox::Hold.under(policy, session_id, sd, refused: held) do
+        InboxDelivery::Hold.under(policy, session_id, sd, refused: held) do
           if follow && Session.valid_id?(session_id) && ArchiveStore.archived?(Session.session_dir(session_id, state_dir: sd)) &&
              (successor = SessionChain::Successor.of(session_id, state_dir: sd, anchor: false))
             next continued_refusal(session_id, successor)
@@ -416,7 +416,7 @@ module Samagotchi
       end
 
       # deliver_turn's two liveness checks, on the sender's row of the session
-      # inbox (SessionInbox::WakePolicy.for_sender: a person's send un-stops
+      # inbox (InboxDelivery::WakePolicy.for_sender: a person's send un-stops
       # and starts an archived link; an unattended sender's does neither,
       # and +before+ the write it gets DeliverResult::STOPPED / ARCHIVED,
       # nothing written; after it, a stop or archive that landed since wins
@@ -442,7 +442,7 @@ module Samagotchi
       #   make (+before+ only) or of a session being deleted, else nil
       private def start_for_send(manager, session_id, state_dir, client_id, before:, written: nil)
         presence = delivery_presence(manager, session_id, state_dir)
-        policy = SessionInbox::WakePolicy.for_sender(client_id)
+        policy = InboxDelivery::WakePolicy.for_sender(client_id)
         outcome = policy.decide(presence)
         yield if outcome == :owned && block_given?
         if outcome == :deleting || (outcome == :gone && !before)

@@ -7,8 +7,8 @@ require_relative "session_inbox"
 module Samagotchi
   # The one rule for putting a context note into a session, shared by
   # `chi note`, the agent's send_note, `chi broadcast` and /objectives: a
-  # note delivery (SessionInbox.deliver :note). A note to a link that was
-  # continued goes to its chain's newest link (SessionInbox::Head); a
+  # note delivery (InboxDelivery.deliver :note). A note to a link that was
+  # continued goes to its chain's newest link (InboxDelivery::Head); a
   # session a one-turn chi run owns, or a chi scratch session, refuses it;
   # any other gets the note in its notes/ folder, which a live worker adds
   # within seconds and a session with no worker at its next start (a note
@@ -44,8 +44,8 @@ module Samagotchi
     # @param objectives [Hash, nil] an objectives note's payload
     # @param pin [Boolean] keep it in +id+, never its chain's newest link
     #   (an /objectives list is the conversation of +id+'s own)
-    # @param resolved [SessionInbox::Resolved, nil] the link the caller
-    #   resolved already (SessionInbox::Head.resolve(:note, id)): no second walk
+    # @param resolved [InboxDelivery::Resolved, nil] the link the caller
+    #   resolved already (InboxDelivery::Head.resolve(:note, id)): no second walk
     # @return [Result]
     # @raise [SessionInbox::NoteRejected] an empty note or one over 16 KiB
     # @raise [Session::NotFound] no such session, or one being deleted
@@ -53,7 +53,7 @@ module Samagotchi
                 resolved: nil)
       body = SessionInbox.checked_text(text)
       path = nil
-      delivered = SessionInbox.deliver(:note, id, state_dir: state_dir, pin: pin, resolved: resolved) do |at|
+      delivered = InboxDelivery.deliver(:note, id, state_dir: state_dir, pin: pin, resolved: resolved) do |at|
         path = SessionInbox.write_note(at, text: body, source: source, from_session: from_session, from_cwd: from_cwd,
                                            objectives: objectives, state_dir: state_dir)
         false

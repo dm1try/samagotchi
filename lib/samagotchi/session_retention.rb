@@ -65,7 +65,7 @@ module Samagotchi
     # Someone holds the session's owner lock (a worker, a one-turn run).
     private_class_method def self.owned?(session_id, state_dir)
       WorkerPresence.read(session_id, state_dir: state_dir,
-                                      owner: SessionManager.session_owner(session_id, state_dir: state_dir)).owned?
+                                      owner: OwnerLock.for_session(session_id, state_dir: state_dir)).owned?
     end
 
     private_class_method def self.left_empty?(session_id, state_dir:, default_model:)

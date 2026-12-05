@@ -16,13 +16,24 @@ module Samagotchi
   # files unloaded until a delivery starts a worker.
   autoload :SessionManager, File.expand_path("session_manager", __dir__)
 
-  # The session inbox's one delivery path (SessionInbox.deliver): which link
+  # The session inbox's one delivery path (InboxDelivery.deliver): which link
   # a delivery goes to (Head), whether it is refused, its write (the kind's
   # own writer, unchanged), one read of the worker's presence after it, and
-  # what that means for a worker (WakePolicy). Loaded on first use, from
-  # session_inbox.rb's autoloads: the bundle test kit's load budget
-  # (spec/samagotchi/testing/sandbox_spec.rb) stays as it was.
-  module SessionInbox
+  # what that means for a worker (WakePolicy). Its own name, apart from the
+  # file queue (SessionInbox) it writes through: the queue reads files, this
+  # starts workers. Loaded on first use, from session_inbox.rb's autoload:
+  # the bundle test kit's load budget (spec/samagotchi/testing/sandbox_spec.rb)
+  # stays as it was.
+  module InboxDelivery
+    # A delivery of +kind+ to session +target+ (Dispatch.deliver: resolve,
+    # refuse, the block's write, one presence read, the WakePolicy's wake).
+    # @return [Delivered]
+    def self.deliver(kind, target, **, &) = Dispatch.deliver(kind, target, **, &)
+
+    # The wake half of #deliver alone (Dispatch.wake).
+    # @return [Delivered]
+    def self.wake(kind, target, **) = Dispatch.wake(kind, target, **)
+
     # Where a delivery for +asked+ goes: +id+, reached +via+ :pinned (the
     # kind never follows a chain), :same (followed, nothing to follow),
     # :head (a later link of +asked+'s chain) or :continuing (a send whose
@@ -315,7 +326,7 @@ module Samagotchi
       end
     end
 
-    # SessionInbox.deliver and SessionInbox.wake.
+    # InboxDelivery.deliver and InboxDelivery.wake.
     module Dispatch
       # What a start each kind makes is logged as (SessionManager.start_for_inbox).
       START_EVENTS = { ring: :delegate_woke_parent, push: :context_woke_session, peer: :peer_woke_session }.freeze
@@ -336,7 +347,7 @@ module Samagotchi
       # @param resolved [Resolved, nil] the link, as the caller resolved it
       #   already (Head.resolve for this kind): not walked again
       # @param owner [#call, nil] (id) the owner lock's holder (a stand-in
-      #   manager's session_owner); nil: SessionManager.session_owner
+      #   manager's session_owner); nil: OwnerLock.for_session
       # @param start [#call, nil] (id) starts a worker, returns :woken (or
       #   why not); nil: SessionManager.start_for_inbox
       # @yieldparam id [String] the session it is written under
@@ -416,7 +427,7 @@ module Samagotchi
       end
 
       def presence(id, state_dir, owner)
-        reader = owner ? -> { owner.call(id) } : -> { SessionManager.session_owner(id, state_dir: state_dir) }
+        reader = owner ? -> { owner.call(id) } : -> { OwnerLock.for_session(id, state_dir: state_dir) }
         WorkerPresence.read(id, state_dir: state_dir, owner: reader)
       end
     end

@@ -155,7 +155,7 @@ starts without it.
 which posts `…/peers/NAME/say` with its `wait`: chi web waits, and its read timeout is the wait plus 30 s).
 
 0. **The link it runs on** (`Local#peer_head`): the id said to, or, when it is archived, its chain's first live
-   link (`SessionChain::Links#first_live`, `SessionInbox::Head`'s walk; only an archived id lists the sessions).
+   link (`SessionChain::Links#first_live`, `InboxDelivery::Head`'s walk; only an archived id lists the sessions).
    Every step below is keyed on that link, never on the id asked (its `taken`, its receipts, its worker, its hold),
    and a received say's `PeerSay#forwarded_to` names it (on the wire; the line ends `· session continued as <id8>:
    answer there`; an older client drops it and prints the old line). One hop: a link continued again meanwhile is
@@ -178,7 +178,7 @@ which posts `…/peers/NAME/say` with its `wait`: chi web waits, and its read ti
    refusal that sends the peer to pair again. The feature probe before and the receipt wait after stay outside the
    hold; the delivery's worker start (`resume_session`, a spawn) is inside it. A delivery the row's own hold
    refused (`Hold.under`) reads as `:continued` (its successor named) or `:busy`, not as no such session.
-3. `SessionInbox.deliver(:peer)` (`WakePolicy::ROWS[:peer]`, the push row; `START_EVENTS[:peer] =
+3. `InboxDelivery.deliver(:peer)` (`WakePolicy::ROWS[:peer]`, the push row; `START_EVENTS[:peer] =
    :peer_woke_session`): a session gone or being deleted refuses before its block writes. Inside the block:
    the lock, the serial, the write, the trim. The block's "asks for a worker" is the message's own `wake`: no
    `context.wake`, no 10-minute window.

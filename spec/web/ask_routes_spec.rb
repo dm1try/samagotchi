@@ -538,9 +538,9 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
     it "answers 409 continuing for a continue still in flight past the cap" do
       stub_const("Samagotchi::Web::AskRoutes::ASK_MAX_SECONDS", 0.2)
       session = make
-      allow(Samagotchi::SessionInbox::Head).to receive(:resolve)
-        .and_return(Samagotchi::SessionInbox::Resolved.new(id: "7b2d41aa-0000-4000-8000-000000000000", asked: session.id,
-                                                           via: :continuing))
+      allow(Samagotchi::InboxDelivery::Head).to receive(:resolve)
+        .and_return(Samagotchi::InboxDelivery::Resolved.new(id: "7b2d41aa-0000-4000-8000-000000000000", asked: session.id,
+                                                            via: :continuing))
 
       expect(ask(session, { prompt: "hi" })).to match([409, include("error" => "continuing", "session_id" => session.id,
                                                                     "detail" => include("being continued"))])
@@ -570,9 +570,9 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
 
     it "answers 503 server_stopping at once when chi web stops while a continue is waited for; nothing sent" do
       session = make
-      allow(Samagotchi::SessionInbox::Head).to receive(:resolve)
-        .and_return(Samagotchi::SessionInbox::Resolved.new(id: "7b2d41aa-0000-4000-8000-000000000000", asked: session.id,
-                                                           via: :continuing))
+      allow(Samagotchi::InboxDelivery::Head).to receive(:resolve)
+        .and_return(Samagotchi::InboxDelivery::Resolved.new(id: "7b2d41aa-0000-4000-8000-000000000000", asked: session.id,
+                                                            via: :continuing))
       worker(accepted("t1"))
       app.server_running = -> { false }
 

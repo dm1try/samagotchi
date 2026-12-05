@@ -161,11 +161,11 @@ module Samagotchi
       # gone since) is the send's to report: +id+ itself (:same, as before
       # it followed). A participant never
       # asks: their grant is for one session (:pinned).
-      # @return [SessionInbox::Resolved]
+      # @return [InboxDelivery::Resolved]
       def head(id)
-        return SessionInbox::Resolved.new(id: id, asked: id, via: :pinned) if participant?
+        return InboxDelivery::Resolved.new(id: id, asked: id, via: :pinned) if participant?
 
-        same = SessionInbox::Resolved.new(id: id, asked: id, via: :same)
+        same = InboxDelivery::Resolved.new(id: id, asked: id, via: :same)
         reply = request(:get, "/api/sessions/resolve", query: { id: id.to_s, head: 1 })
         return same unless reply.status == 200
 
@@ -173,10 +173,10 @@ module Samagotchi
         via = HEAD_VIAS[json["via"]] if json.is_a?(Hash)
         return same unless via && Session.valid_id?(json["id"])
 
-        SessionInbox::Resolved.new(id: json["id"], asked: id, via: via)
+        InboxDelivery::Resolved.new(id: json["id"], asked: id, via: via)
       end
 
-      # The ways resolve?head=1 answers (SessionInbox::Resolved#via).
+      # The ways resolve?head=1 answers (InboxDelivery::Resolved#via).
       HEAD_VIAS = { "same" => :same, "head" => :head, "continuing" => :continuing }.freeze
 
       # @return [SessionView]

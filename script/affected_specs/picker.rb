@@ -21,6 +21,9 @@ module AffectedSpecs
   # Keep it short; a rule earns its place when a full run caught what the
   # names missed.
   RULES = [
+    { match: %w[lib/samagotchi/**/*.rb script/load_check/scan.rb script/partial_use/units.rb],
+      specs: %w[spec/architecture/class_cycle_spec.rb],
+      why: "the class cycle ratchet scans every lib file's references (docs/architecture.md, Facts and operations)" },
     { match: %w[docs/configuration.md lib/samagotchi/config.rb],
       specs: %w[spec/docs_configuration_spec.rb], why: "reads docs/configuration.md against Config::ENTRIES" },
     { match: %w[docs/hooks.md lib/samagotchi/tools/builtin_calls.rb],

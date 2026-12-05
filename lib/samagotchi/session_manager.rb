@@ -133,12 +133,14 @@ module Samagotchi
       def initialize(session_id) = super(session_id, Session::SCRATCH_REFUSED)
     end
 
-    # The session's live owner: the OwnerLock holder. The pid file workers
-    # once wrote is never read: a stale one whose pid the OS reused would
-    # make a session look owned.
+    # The session's live owner: OwnerLock.for_session, kept as the
+    # manager's seam: its own parts (listing, spawn, lifecycle, removal)
+    # call it, and chi web's stand-in managers (web/app.rb, SessionHub,
+    # deliver_turn's +manager+) answer it. Code outside the manager reads
+    # OwnerLock.for_session.
     # @return [OwnerLock::Owner, nil]
     def self.session_owner(session_id, state_dir: nil)
-      OwnerLock.owner(Session.session_dir(session_id, state_dir: state_dir || Session.default_state_dir))
+      OwnerLock.for_session(session_id, state_dir: state_dir || Session.default_state_dir)
     end
 
     # The session's owner (#session_owner), unless it is the interactive

@@ -89,7 +89,7 @@ RSpec.describe "ClientId.parent_line? / the agent row" do
   end
 
   it "is unattended: it starts an idle session, never a stopped or archived one" do
-    policy = Samagotchi::SessionInbox::WakePolicy.for(ids.wake_kind("agent:claude"))
+    policy = Samagotchi::InboxDelivery::WakePolicy.for(ids.wake_kind("agent:claude"))
     expect(policy).to have_attributes(starts: true, unstops: false, starts_archived: false, resolves: :pinned)
   end
 end

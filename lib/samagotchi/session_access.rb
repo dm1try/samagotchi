@@ -273,7 +273,7 @@ module Samagotchi
     # session was continued, as +next_id+, or is being continued, +in_flight+:
     # nothing was written) or :busy (another change of the session holds
     # its transition lock: nothing was written). +wake+:
-    # what a push that asked for a wake did (SessionInbox.deliver :push:
+    # what a push that asked for a wake did (InboxDelivery.deliver :push:
     # :woken, :live, :stopped, :starting, :archived, :scratch, :owned,
     # :gone), nil when it asked none (or an older chi web's answer has none).
     ContextPush = Data.define(:status, :before, :revision, :next_id, :wake, :in_flight) do

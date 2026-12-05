@@ -8,7 +8,7 @@ require "samagotchi/schedules"
 RSpec.describe "SessionLifecycle::ALLOWED" do
   let(:lifecycle) { Samagotchi::SessionLifecycle }
   let(:allowed) { lifecycle::ALLOWED }
-  let(:rows) { Samagotchi::SessionInbox::WakePolicy::ROWS }
+  let(:rows) { Samagotchi::InboxDelivery::WakePolicy::ROWS }
   let(:literal_ops) { %i[resume restart stop archive delete sched_chain sched_same attach] }
 
   # The words each operation's column may hold: :go, :wait, the decider's
@@ -51,7 +51,7 @@ RSpec.describe "SessionLifecycle::ALLOWED" do
 
   # Arrivals declare their hold (docs/internals/session-lifecycle.md, "Adding a transition").
   it "names every row's transition hold: shared, or none with its reason" do
-    policy = Samagotchi::SessionInbox::WakePolicy
+    policy = Samagotchi::InboxDelivery::WakePolicy
     row = rows.fetch(:send).to_h.except(:hold, :hold_reason)
     expect { policy.new(**row) }.to raise_error(ArgumentError, /hold/)
 
@@ -88,7 +88,7 @@ RSpec.describe "SessionLifecycle::ALLOWED" do
 
     expect(lifecycle::ALLOWED).to be_frozen
 
-    expect(Samagotchi::SessionInbox::WakePolicy::ROWS).to be(before)
+    expect(Samagotchi::InboxDelivery::WakePolicy::ROWS).to be(before)
     expect(before).to be_frozen
     expect(before.transform_values(&:to_h)).to eq(snapshot)
   end
