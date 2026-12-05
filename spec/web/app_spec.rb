@@ -4692,6 +4692,25 @@ RSpec.describe Samagotchi::Web::App do
   end
 
   # Every :session route (App#session_route): a well-formed id with no
+  # A path no route takes: the static 404, its code beside the words a
+  # remote chi of another version may read (SessionAccess::Remote#missing_route?).
+  describe "a path no route takes" do
+    let(:state_dir) { Dir.mktmpdir("web-no-route-spec") }
+    let(:app) { build_app(manager: Samagotchi::SessionManager, state_dir: state_dir, session_class: Samagotchi::Session) }
+
+    after { FileUtils.rm_rf(state_dir) }
+
+    it "answers 404 not_found with the no_route reason beside the words; a session's 404 has none" do
+      status, _headers, body = app.call(env_for("/api/no/such/route"))
+      expect(status).to eq(404)
+      expect(JSON.parse(body.first)).to eq("error" => "not_found", "detail" => "not found: /api/no/such/route",
+                                           "reason" => Samagotchi::SessionAccess::Contract::NO_ROUTE)
+
+      _status, _headers, body = app.call(env_for("/api/sessions/nope", method: "DELETE"))
+      expect(JSON.parse(body.first)).not_to have_key("reason")
+    end
+  end
+
   # session behind it is the handler's lookup's ArgumentError, a 404.
   describe "an unknown session on every :session route" do
     let(:state_dir) { Dir.mktmpdir("web-unknown-spec") }

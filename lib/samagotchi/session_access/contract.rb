@@ -23,6 +23,12 @@ module Samagotchi
       SUPPORTED = :supported
       LOCAL_ONLY = :local_only
 
+      # chi web's 404 for a path no route takes (Web::App#serve_static's):
+      # its `reason` beside `error: "not_found"` and the words ("not found:
+      # /path"), which Remote#missing_route? reads first; an older chi web's
+      # 404 has no reason, and its words are the fallback.
+      NO_ROUTE = "no_route"
+
       # bin/chi subcommands that act on this machine: never sessions. chi
       # remote (this machine's list of remotes) runs here under a remote too
       # (Dispatch); the others are refused there.

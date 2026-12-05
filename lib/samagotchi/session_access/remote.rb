@@ -793,9 +793,16 @@ module Samagotchi
       def strategy_or_hard(json) = strategy_of(json) || Guardrails::ParentPolicy.strategy(Guardrails::ParentPolicy::HARD)
 
       # chi web's 404 for a path no route takes (#serve_static's), not a
-      # route's own "no such session".
+      # route's own "no such session": its reason (Contract::NO_ROUTE), the
+      # words for an older chi web's 404, which has none (a remote runs
+      # another version).
       def missing_route?(reply)
-        reply.status == 404 && reply.error == "not_found" && reply.json["detail"].to_s.start_with?("not found: /")
+        return false unless reply.status == 404 && reply.error == "not_found"
+
+        reason = reply.json["reason"]
+        return reason == Contract::NO_ROUTE unless reason.nil?
+
+        reply.json["detail"].to_s.start_with?("not found: /")
       end
 
       def context_missing?(reply) = reply.status == 404 && reply.error == "context_missing"

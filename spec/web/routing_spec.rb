@@ -138,14 +138,15 @@ RSpec.describe Samagotchi::Web::App, "routing" do
     ].each do |method, path|
       status, headers, body = call(path, method: method)
       expect([status, headers["Content-Type"], JSON.parse(body)])
-        .to eq([404, "application/json; charset=utf-8", { "error" => "not_found", "detail" => "not found: #{path}" }]), "#{method} #{path}"
+        .to eq([404, "application/json; charset=utf-8", { "error" => "not_found", "detail" => "not found: #{path}", "reason" => "no_route" }]),
+            "#{method} #{path}"
     end
   end
 
   it "answers an unknown path with the not-found JSON" do
     ["/nope", "/api/nope", "/api/sessions/s1/nope", "/api/sessions/s1/images/a/b", "/api/sessions/"].each do |path|
       status, _headers, body = call(path)
-      expect([status, JSON.parse(body)]).to eq([404, { "error" => "not_found", "detail" => "not found: #{path}" }]), path
+      expect([status, JSON.parse(body)]).to eq([404, { "error" => "not_found", "detail" => "not found: #{path}", "reason" => "no_route" }]), path
     end
   end
 

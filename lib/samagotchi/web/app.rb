@@ -1856,7 +1856,7 @@ module Samagotchi
         if File.file?(full) && full.start_with?(@public_dir)
           revalidated_body(req, File.binread(full), mime_type(full))
         else
-          not_found(path: req.path_info)
+          not_found(path: req.path_info, reason: SessionAccess::Contract::NO_ROUTE)
         end
       end
 
@@ -2048,8 +2048,9 @@ module Samagotchi
         json_response(status, { error: code, detail: detail })
       end
 
-      def not_found(path:)
-        error_response(404, "not_found", "not found: #{path}")
+      # +reason+: a code beside the error and the words (the static 404's SessionAccess::Contract::NO_ROUTE).
+      def not_found(path:, reason: nil)
+        json_response(404, { error: "not_found", detail: "not found: #{path}", reason: reason }.compact)
       end
 
       # 404 not_found for an id (or prefix) that names no session, in

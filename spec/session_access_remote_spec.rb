@@ -116,6 +116,16 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       expect { missing.resolve_id("ab12") }.to raise_error(Samagotchi::SessionAccess::RemoteTooOld, /runs chi 9.9.9/)
     end
 
+    # Codes beside words: a newer chi web's static 404 says no_route, so
+    # reworded words still read as a missing route; an older one's words do.
+    it "reads a missing route by its reason first, by its words for a chi web that sends none" do
+      reworded, = scripted([404, { error: "not_found", detail: "no such page", reason: "no_route" }])
+      expect { reworded.resolve_id("ab12") }.to raise_error(Samagotchi::SessionAccess::RemoteTooOld, /runs chi 9.9.9/)
+
+      other, = scripted([404, { error: "not_found", detail: "not found: /api/sessions/resolve", reason: "something_else" }])
+      expect { other.resolve_id("ab12") }.not_to raise_error
+    end
+
     it "says the token was refused, and that a hostname isn't answered, naming the remote" do
       refused = described_class.new(RemoteBackend.entry(token: "wrong"),
                                     transport: RemoteBackend::RackTransport.new(app, token: "wrong"))
