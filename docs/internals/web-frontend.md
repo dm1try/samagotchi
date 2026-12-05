@@ -315,7 +315,8 @@ redraws follow. Never copy payload keys into `store.current` by hand.
 The redraws, by their store names:
 - `infoBar` (`updateInfoBar()`): the session bar's buttons and info line (`info_bar_model.js sessionBar` →
   `info_bar.js`), the schedule notice under it (`#scheduleNotice`, from the open card's `schedule_marks` in
-  `store.sessions`, words in `schedule_marks.js`; its Start is `version_notices.js`'s), the annotate bar, the fold controls, `updateSessionTitle()` and the fresh link's picker. Cheap: it
+  `store.sessions`, words in `schedule_marks.js`; a schedule's name — its title in quotes, else its short id — from
+  `schedule_name.js`, shared with the Stop sheet's schedules' line; its Start is `version_notices.js`'s), the annotate bar, the fold controls, `updateSessionTitle()` and the fresh link's picker. Cheap: it
   runs on most writes and every clock tick.
 - `composer` (`composer_mode.js` `update()`): the composer's placeholder, buttons and delivery line (selected, running,
   owner).
