@@ -646,6 +646,91 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       described_class.repair_interrupted(state_dir: tmpdir)
     end
 
+    # chi web's hub runs the repair every second: while a continue holds
+    # its lock, a pass reads nothing; a repair lists the fleet only for an
+    # older intent's descendants, once per pass (the undo's own chain
+    # lookup, SessionChain.next_of, lists apart: a sorted listing).
+    describe "what a repair pass reads" do
+      let(:raw_locks) { [] }
+
+      after { raw_locks.each(&:close) }
+
+      def intent_of(id, **fields)
+        path = File.join(dir_of(id), described_class::CONTINUE_INTENT)
+        FileUtils.mkdir_p(dir_of(id))
+        File.write(path, JSON.generate({ successor_id: SecureRandom.uuid, previously_archived: [] }.merge(fields)))
+        path
+      end
+
+      # A continue's hold on another descriptor (as another process's).
+      def hold(id)
+        lock = File.join(dir_of(id), Samagotchi::SessionTransition::LOCK)
+        raw_locks << File.open(lock, File::RDWR | File::CREAT, 0o600).tap { |f| f.flock(File::LOCK_EX) } # rubocop:disable Style/FileOpen -- held open on purpose, closed in the after hook
+      end
+
+      it "lists nothing and reads no session while the continue holds its lock" do
+        previous = make
+        path = intent_of(previous.id)
+        hold(previous.id)
+        expect(Samagotchi::Session).not_to receive(:list)
+        expect(Samagotchi::Session).not_to receive(:summary_from_file)
+
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(File.exist?(path)).to be(true)
+      end
+
+      it "lists nothing for an intent that names what it archived" do
+        previous = make
+        child = make(parent_id: previous.id, delegate: true)
+        path = intent_of(previous.id, archived_ids: [previous.id, child.id])
+        [previous, child].each { |session| Samagotchi::ArchiveStore.archive(session.id, state_dir: tmpdir) }
+        allow(Samagotchi::Session).to receive(:list).and_call_original
+
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(Samagotchi::Session).not_to have_received(:list).with(state_dir: tmpdir, include_archived: true)
+        expect([previous, child].map { |session| archived?(session.id) }).to eq([false, false])
+        expect(File.exist?(path)).to be(false)
+      end
+
+      it "lists the fleet once for older intents without archived_ids, however many" do
+        sessions = [make, make]
+        sessions.each do |session|
+          intent_of(session.id)
+          Samagotchi::ArchiveStore.archive(session.id, state_dir: tmpdir)
+        end
+        allow(Samagotchi::Session).to receive(:list).and_call_original
+
+        described_class.repair_interrupted(state_dir: tmpdir)
+
+        expect(Samagotchi::Session).to have_received(:list).with(state_dir: tmpdir, include_archived: true).once
+        expect(sessions.map { |session| archived?(session.id) }).to eq([false, false])
+      end
+
+      it "moves aside an intent whose undo fails on bad data, and warns once" do
+        previous = make
+        path = intent_of(previous.id, archived_ids: [previous.id])
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_raise(TypeError, "bad marker")
+        expect(Samagotchi::Log).to receive(:warn).with(
+          :worker, "continue_repair_failed", hash_including(sid: previous.id, path: path, error: "TypeError")
+        ).once
+
+        2.times { described_class.repair_interrupted(state_dir: tmpdir) }
+
+        expect(File.exist?("#{path}.bad")).to be(true)
+      end
+
+      it "raises a system error from the undo and keeps the intent for the next pass" do
+        previous = make
+        path = intent_of(previous.id, archived_ids: [previous.id])
+        allow(Samagotchi::ArchiveStore).to receive(:unarchive).and_raise(Errno::ENOSPC)
+
+        expect { described_class.repair_interrupted(state_dir: tmpdir) }.to raise_error(Errno::ENOSPC)
+        expect(File.exist?(path)).to be(true)
+      end
+    end
+
     it "go back with one sent to the previous link after the give-back, and with an older chi's late write" do
       previous = make
       allow(Process).to receive(:spawn).and_raise(Errno::EAGAIN)
