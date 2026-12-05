@@ -168,21 +168,23 @@ module Samagotchi
 
     # Repair an interrupted continue before showing sessions or starting
     # another continue. An active continue holds its transition lock
-    # (SessionTransition), so its intent is left alone; after a crash, an
-    # unsaved successor means the previous link is unarchived.
+    # (SessionTransition), so its intent is left alone, unread: the lock is
+    # tried before anything else is read, and the fleet is listed only for a
+    # repair that needs the descendants (an older intent without
+    # archived_ids), once per call. After a crash, an unsaved successor
+    # means the previous link is unarchived.
     def self.repair_interrupted(state_dir:)
       return unless Dir.exist?(state_dir)
 
       paths = Dir.glob(File.join(state_dir, "*", CONTINUE_INTENT))
       return if paths.empty?
 
-      sessions = Session.list(state_dir: state_dir, include_archived: true)
-      by_id = sessions.to_h { |session| [session.id, session] }
+      fleet = nil
+      sessions = -> { fleet ||= Session.list(state_dir: state_dir, include_archived: true) }
       paths.each do |path|
         id = File.basename(File.dirname(path))
-        session = by_id[id]
-        if session
-          repair_intent(session, state_dir, path, sessions)
+        if Session.exist?(id, state_dir: state_dir)
+          repair_intent(id, state_dir, path, sessions)
         else
           quarantine_intent(path, id, message: "session file could not be loaded")
         end
@@ -389,28 +391,37 @@ module Samagotchi
       File.join(Session.session_dir(id, state_dir: state_dir), CONTINUE_INTENT)
     end
 
-    private_class_method def self.repair_intent(session, state_dir, path, sessions)
+    # +sessions+ lists the fleet (memoized by the caller), called only for
+    # an older intent's descendants. A non-system error (bad data) sets the
+    # intent aside like a corrupt one, so it isn't retried every pass; a
+    # SystemCallError (a full disk, a permission) is raised, as before.
+    private_class_method def self.repair_intent(id, state_dir, path, sessions)
       # Not taken (a continue runs, on this thread too): its intent is left.
-      SessionTransition.try_exclusive(session.id, kind: :repair, state_dir: state_dir) do |token|
+      SessionTransition.try_exclusive(id, kind: :repair, state_dir: state_dir) do |token|
         next unless token
         next unless File.file?(path)
+
+        session = Session.summary_from_file(Session.session_file(id, state_dir: state_dir))
+        next quarantine_intent(path, id, message: "session file could not be loaded") unless session&.id == id
 
         intent = ContinueIntent.read(path)
         successor_path = Session.session_file(intent.successor_id, state_dir: state_dir) if intent.successor_id
         successor = JSON.parse(File.read(successor_path)) if successor_path && File.file?(successor_path)
-        unless successor.is_a?(Hash) && successor["continues"] == session.id
-          archived = intent.archived_ids || (archived_descendants(session.id, sessions, state_dir) - intent.previously_archived)
-          undo_failed_continue(session.id, state_dir, moved: [], archived: archived)
+        unless successor.is_a?(Hash) && successor["continues"] == id
+          archived = intent.archived_ids || (archived_descendants(id, sessions.call, state_dir) - intent.previously_archived)
+          undo_failed_continue(id, state_dir, moved: [], archived: archived)
           # The folder the crashed continue reserved for it (its lock), when
           # it was never saved.
-          drop_unsaved(session.id, intent.successor_id, state_dir) if intent.successor_id
+          drop_unsaved(id, intent.successor_id, state_dir) if intent.successor_id
         end
         FileUtils.rm_f(path)
       end
-    rescue JSON::ParserError => e
-      quarantine_intent(path, session.id, error: e)
     rescue Errno::ENOENT
       nil
+    rescue SystemCallError
+      raise
+    rescue StandardError => e
+      quarantine_intent(path, id, error: e)
     end
 
     private_class_method def self.quarantine_intent(path, session_id, error: nil, message: nil)

@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi web no longer lists every session each second while a continue runs.
 - chi web: a page run whose tapped choice the script no longer has no longer takes the default silently: a toast
   says what ran instead (`Ran Period: 7 days: 90 days is no longer a choice`).
 - chi web: the Stop sheet (or the Stop confirm) no longer opens over another session when the open one changes while
