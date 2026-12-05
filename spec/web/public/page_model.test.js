@@ -69,3 +69,21 @@ test("Copy the error: the line and message, then the script's last words", () =>
   assert.equal(errorCopy({ error: { message: "the run was stopped", line: null } }), "the run was stopped");
   assert.equal(errorCopy({ error: null }), "");
 });
+
+const PERIOD = { name: "days", label: "Period", value: "7", choices: [
+  { value: "7", label: "7 days" }, { value: "14", label: "14 days" }, { value: "30", label: "30 days" }] };
+const GROUP = { name: "group", label: "Group by", value: "model", choices: [
+  { value: "model", label: "Model" }, { value: "day", label: "Day" }] };
+
+test("the failed line and Copy the error with and without what the view's run asked for", () => {
+  const page = { state: "failed", ran_at: "2026-12-05T14:02:00", error: { message: "boom", line: 4 }, params: [PERIOD] };
+  assert.equal(failureParts(page).lead, "The script failed at line 4: ");
+  assert.equal(failureParts(page, { days: "30" }).lead, "The script failed at line 4 with Period: 30 days: ");
+  assert.equal(failureParts(page, { days: "7" }).lead, "The script failed at line 4: ");
+  const noLine = { ...page, error: { message: "boom", line: null } };
+  assert.equal(failureParts(noLine, { days: "30" }).lead, "The script failed with Period: 30 days: ");
+  assert.equal(errorCopy(page, "", { days: "30" }), "line 4 with Period: 30 days: boom");
+  assert.equal(errorCopy(page, "last\n", { days: "30" }), "line 4 with Period: 30 days: boom\n\nlast");
+  assert.equal(errorCopy(noLine, "", { days: "30" }), "with Period: 30 days: boom");
+  assert.equal(errorCopy(page, "", null), "line 4: boom");
+});

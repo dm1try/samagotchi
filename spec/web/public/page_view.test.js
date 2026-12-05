@@ -1,8 +1,9 @@
 // The page view (page_view.js) over a stand-in api: what each state draws
 // (a page as stored, never ran, a failed run keeping its result, the script
 // changed, no such page), Refresh and its answers, Delete asked once (none
-// for a bundle's page), and
-// an answer for a page no longer open dropped.
+// for a bundle's page), the params' choices (a tap is a run, Refresh keeps
+// the shown values, disabled and pending while a run goes, the failure
+// naming what was asked), and an answer for a page no longer open dropped.
 import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,6 +29,8 @@ function harness(answers = {}, { phone = false } = {}) {
   const root = document.createElement("section");
   document.body.replaceChildren(root);
   const calls = [];
+  // Each request as [key, opts]: the exact options a run posts.
+  const requests = [];
   const toasts = [];
   const events = [];
   const pending = new Map();
@@ -36,6 +39,7 @@ function harness(answers = {}, { phone = false } = {}) {
   const api = (path, opts = {}) => {
     const key = `${opts.method || "GET"} ${path}`;
     calls.push(key);
+    requests.push([key, opts]);
     const answer = answers[key];
     if (answer === "hold") return new Promise((resolve, reject) => pending.set(key, { resolve, reject }));
     if (answer instanceof Error) return Promise.reject(answer);
@@ -50,7 +54,7 @@ function harness(answers = {}, { phone = false } = {}) {
   const $ = (sel) => root.querySelector(sel);
   const text = (sel) => $(sel)?.textContent.replace(/\s+/g, " ").trim() ?? null;
   return {
-    root, view, calls, toasts, events, pending, $, text,
+    root, view, calls, requests, toasts, events, pending, $, text,
     setPhone: (value) => { narrow = value; mediaChange(); },
   };
 }
@@ -280,4 +284,200 @@ test("an answer for a page no longer open is dropped", async () => {
 
   h.view.close();
   assert.equal(h.root.textContent.trim(), "");
+});
+
+// A page whose script declares params: Period (days) and Group by (group).
+const PERIOD = { name: "days", label: "Period", value: "7", choices: [
+  { value: "7", label: "7 days" }, { value: "14", label: "14 days" }, { value: "30", label: "30 days" }] };
+const GROUP = { name: "group", label: "Group by", value: "model", choices: [
+  { value: "model", label: "Model" }, { value: "project", label: "Project" }] };
+const withParams = (fields = {}) => page({ params: [PERIOD, GROUP], ...fields });
+const choices = (h, line) => [...h.root.querySelectorAll(".pg-param")][line].querySelectorAll(".pg-choice");
+const pressed = (h) => [...h.root.querySelectorAll(".pg-choice[aria-pressed=true]")].map((b) => b.textContent.trim());
+const posts = (h) => h.requests.filter(([key]) => key.startsWith("POST"));
+
+test("a page with params draws a line each under the header: its label, its choices, the stored value pressed", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams() });
+  h.view.open("usage");
+  await tick();
+  const lines = [...h.root.querySelectorAll(".pg-param")];
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].getAttribute("role"), "group");
+  assert.equal(lines[0].getAttribute("aria-label"), "Period");
+  assert.equal(lines[0].querySelector(".pg-param-label").textContent, "Period");
+  assert.deepEqual([...choices(h, 0)].map((b) => b.textContent.trim()), ["7 days", "14 days", "30 days"]);
+  assert.deepEqual([...choices(h, 0)].map((b) => b.getAttribute("type")), ["button", "button", "button"]);
+  assert.deepEqual(pressed(h), ["7 days", "Model"]);
+  assert.equal(h.$(".pg-params").nextElementSibling, h.$(".pg-blocks"));
+});
+
+test("no params line for a page with none, an answer without the field, or a page that never ran", async () => {
+  for (const fields of [{ params: [] }, {}, { state: "never_ran", ran_at: null, blocks: [], params: [PERIOD] }]) {
+    const h = harness({ "GET /api/pages/usage": page(fields) });
+    h.view.open("usage");
+    await tick();
+    assert.ok(h.$(".pg-params") === null, JSON.stringify(fields));
+  }
+});
+
+test("a page with no params still posts exactly {method: POST}, no body", async () => {
+  const h = harness({ "GET /api/pages/usage": page({ params: [] }), "POST /api/pages/usage/run": page({ params: [] }) });
+  h.view.open("usage");
+  await tick();
+  h.$(".pg-refresh").click();
+  await tick();
+  assert.deepEqual(posts(h), [["POST /api/pages/usage/run", { method: "POST" }]]);
+});
+
+test("a tap runs the page with every shown value, that one changed; the answer presses it", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams(), "POST /api/pages/usage/run": "hold" });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  assert.deepEqual(posts(h), [["POST /api/pages/usage/run",
+    { method: "POST", body: JSON.stringify({ params: { days: "30", group: "model" } }) }]]);
+  assert.equal(h.text(".pg-refresh"), "Running…");
+  h.pending.get("POST /api/pages/usage/run").resolve(withParams({ params: [{ ...PERIOD, value: "30" }, GROUP] }));
+  await tick();
+  assert.deepEqual(pressed(h), ["30 days", "Model"]);
+  assert.ok(h.$(".pg-choice.pending") === null);
+});
+
+test("a tap on the pressed choice runs nothing", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams() });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[0].click();
+  assert.deepEqual(posts(h), []);
+});
+
+test("Refresh posts the values shown and is not handed the click event", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams({ params: [{ ...PERIOD, value: "14" }, GROUP] }),
+                      "POST /api/pages/usage/run": withParams() });
+  h.view.open("usage");
+  await tick();
+  h.$(".pg-refresh").click();
+  await tick();
+  h.view.refresh();
+  await tick();
+  const body = { method: "POST", body: JSON.stringify({ params: { days: "14", group: "model" } }) };
+  assert.deepEqual(posts(h)[0], ["POST /api/pages/usage/run", body]);
+  assert.deepEqual(posts(h)[1], ["POST /api/pages/usage/run",
+    { method: "POST", body: JSON.stringify({ params: { days: "7", group: "model" } }) }]);
+});
+
+test("while a run goes every choice is disabled, the pressed one stays pressed, the tapped one is pending", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams(), "POST /api/pages/usage/run": "hold" });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  assert.ok([...h.root.querySelectorAll(".pg-choice")].every((b) => b.disabled));
+  assert.deepEqual(pressed(h), ["7 days", "Model"]);
+  assert.deepEqual([...h.root.querySelectorAll(".pg-choice.pending")].map((b) => b.textContent.trim()), ["30 days"]);
+  choices(h, 0)[1].click(); // disabled: no second run
+  h.view.refresh();
+  assert.equal(posts(h).length, 1);
+});
+
+test("Refresh's run marks no choice pending", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams(), "POST /api/pages/usage/run": "hold" });
+  h.view.open("usage");
+  await tick();
+  h.$(".pg-refresh").click();
+  assert.ok(choices(h, 0)[0].disabled);
+  assert.ok(h.$(".pg-choice.pending") === null);
+});
+
+test("a page reopened while its run goes shows its choices disabled with no pending mark", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams(), "POST /api/pages/usage/run": "hold" });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  h.view.close();
+  h.view.open("usage");
+  await tick();
+  assert.ok([...h.root.querySelectorAll(".pg-choice")].every((b) => b.disabled));
+  assert.ok(h.$(".pg-choice.pending") === null);
+});
+
+test("a failed run asked for another choice: the line and Copy name it, the kept result's choice stays pressed", async () => {
+  const failed = withParams({ state: "failed", ran_at: "2026-12-05T14:02:00", error: { message: "unexpected token at ''", line: 4, at: ago(0) } });
+  let stored = withParams();
+  const h = harness({ "GET /api/pages/usage": () => stored, "POST /api/pages/usage/run": () => { stored = failed; return failed; } });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  await tick();
+  assert.match(h.text(".pg-failed"), /^The script failed at line 4 with Period: 30 days: unexpected token at ''\. Showing the result from 5 Dec, 14:02\. Copy the error$/);
+  assert.deepEqual(pressed(h), ["7 days", "Model"]);
+  assert.ok([...h.root.querySelectorAll(".pg-choice")].every((b) => !b.disabled));
+  h.$(".pg-copy").click();
+  await tick();
+  assert.deepEqual(h.events, [["copy", "line 4 with Period: 30 days: unexpected token at ''"]]);
+
+  // Opening another page and back: the view's memory is gone, the line reads as stored.
+  h.view.close();
+  h.view.open("usage");
+  await tick();
+  assert.match(h.text(".pg-failed"), /^The script failed at line 4: /);
+});
+
+test("a run refused (busy) after a failure clears what was asked: the old line names no choice", async () => {
+  const failed = withParams({ state: "failed", error: { message: "boom", line: 4, at: ago(0) } });
+  let answer = failed;
+  const h = harness({ "GET /api/pages/usage": withParams(), "POST /api/pages/usage/run": () => {
+    if (answer instanceof Error) return Promise.reject(answer);
+    return answer;
+  } });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  await tick();
+  assert.match(h.text(".pg-failed"), /with Period: 30 days/);
+  answer = apiError("page_busy", "page usage is already running", 409);
+  choices(h, 0)[1].click();
+  await tick();
+  assert.deepEqual(h.toasts, ["page usage is already running"]);
+  assert.match(h.text(".pg-failed"), /^The script failed at line 4: boom\./);
+});
+
+test("a tap's answer for a page no longer open is dropped", async () => {
+  const h = harness({ "GET /api/pages/usage": withParams(), "GET /api/pages/b": page({ name: "b", title: "B" }),
+                      "POST /api/pages/usage/run": "hold" });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  h.view.open("b");
+  await tick();
+  h.pending.get("POST /api/pages/usage/run").resolve(withParams({ title: "Usage again" }));
+  await tick();
+  assert.equal(h.text(".pg-title"), "B");
+  assert.ok(h.$(".pg-params") === null);
+});
+
+test("a choice's label is text, never markup", async () => {
+  const h = harness({ "GET /api/pages/usage": page({ params: [{ name: "x", label: "<b>L</b>", value: "a",
+    choices: [{ value: "a", label: "<img src=x onerror=alert(1)>" }] }] }) });
+  h.view.open("usage");
+  await tick();
+  assert.ok(h.root.querySelector("img") === null);
+  assert.equal(h.text(".pg-choice"), "<img src=x onerror=alert(1)>");
+  assert.equal(h.$(".pg-param").getAttribute("aria-label"), "<b>L</b>");
+});
+
+test("while a run goes after a failure, the line and Copy name no choice: they are the earlier failure's", async () => {
+  const failed = withParams({ state: "failed", error: { message: "boom", line: 4, at: ago(0) } });
+  let answer = failed;
+  const h = harness({ "GET /api/pages/usage": withParams(), "POST /api/pages/usage/run": () => answer });
+  h.view.open("usage");
+  await tick();
+  choices(h, 0)[2].click();
+  await tick();
+  assert.match(h.text(".pg-failed"), /with Period: 30 days/);
+  answer = new Promise(() => {}); // the next run, 14 days tapped, holds
+  choices(h, 0)[1].click();
+  assert.match(h.text(".pg-failed"), /^The script failed at line 4: boom\./);
+  h.$(".pg-copy").click();
+  await tick();
+  assert.deepEqual(h.events, [["copy", "line 4: boom"]]);
 });
