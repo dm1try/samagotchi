@@ -142,6 +142,34 @@ RSpec.describe "The knowledge bundle's store", :bundle do
     expect(find("login").size).to eq(1)
   end
 
+  it "drops an older schema version's index and builds it again" do
+    store.put([item("a.md", "login")])
+    store.select("update meta set v = '0' where k = 'schema';")
+    store.ensure_schema!
+    expect(store.schema_version).to eq(store_class::SCHEMA_VERSION)
+    expect(find("login")).to eq([])
+  end
+
+  it "leaves a newer chi's index as it is: nothing dropped or written, NewerSchema" do
+    store.put([item("a.md", "login")])
+    store.select("update meta set v = '#{store_class::SCHEMA_VERSION.to_i + 1}' where k = 'schema';")
+    db = File.join(store.dir, "index.db")
+    inode = File.stat(db).ino
+    tables = store.select("select name from sqlite_master order by name;")
+
+    expect(store.newer?).to be(true)
+    expect { store.ensure_schema! }.to raise_error(store_class::NewerSchema, /newer chi's index \(schema 2, this chi's is 1\)/)
+    expect(File.stat(db).ino).to eq(inode)
+    expect(store.select("select name from sqlite_master order by name;")).to eq(tables)
+    expect(find("login").size).to eq(1)
+  end
+
+  it "reads no schema version, and isn't newer, with no db" do
+    fresh = store_class.new(File.join(sandbox.root, "none"), sqlite: bundle.plugin.sqlite)
+    expect(fresh.schema_version).to be_nil
+    expect(fresh.newer?).to be(false)
+  end
+
   describe "the query" do
     it "drops words with no letter or digit, quotes the rest and makes the last a prefix" do
       expect(query.words(%(login -- "sso" ... é))).to eq(["login", %("sso"), "é"])

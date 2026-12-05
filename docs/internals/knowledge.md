@@ -52,7 +52,14 @@ create virtual table chunks using fts5(title, body, tokenize='porter unicode61')
 create table meta(k text primary key, v text);                                      -- the schema version
 ```
 
-A schema version other than `Store::SCHEMA_VERSION` drops the file and builds it again (re-creatable data). Writes
+An older schema version than `Store::SCHEMA_VERSION` drops the file and builds it again (re-creatable data). A
+**newer** one (a newer chi's index; its workers and this one's share a catalog) is left as it is (H3, audit r24): the
+version is read first with `pragma query_only=1` (`Store#schema_version`, `#newer?`: a number above this chi's), so
+nothing is written, made or `rm_f`ed; `Store#ensure_schema!` raises `Store::NewerSchema` with one `Log.warn`
+(`knowledge_newer_index`), so the refresh fails on its source (`last_error`, the age line: "a newer chi's index … restart
+this session on the newer chi") and the meaning pass stops; the search still reads the index as it is. `Plugin#sweep`,
+`knowledge_remove` and a moved source's `clear_rows` delete no row in it (a removed source's rows stay, filtered at
+search). Writes
 are `begin immediate` transactions of at most 1.5 MB of JSON each (the 2 s busy timeout), under the catalog's
 `index.lock`.
 

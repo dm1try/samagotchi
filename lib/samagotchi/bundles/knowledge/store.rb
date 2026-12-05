@@ -29,6 +29,10 @@ class Plugin
     # A sqlite3 run failed: its first error line.
     class Error < StandardError; end
 
+    # The index was made by a newer chi (a higher SCHEMA_VERSION): this one
+    # leaves it as it is (#ensure_schema!).
+    class NewerSchema < Error; end
+
     SCHEMA_VERSION = "1"
     DB = "index.db"
     BASE_ARGS = ["-init", File::NULL, "-safe", "-bail", "-nofollow"].freeze
@@ -49,6 +53,8 @@ class Plugin
       insert or ignore into meta(k, v) values('schema', '#{SCHEMA_VERSION}');
       select v from meta where k = 'schema';
     SQL
+    # The schema version as it is, nothing written (no table made).
+    VERSION_READ = "pragma query_only=1;\nselect v from meta where k = 'schema';\n"
 
     # Upserts a batch of items (their old chunks gone) and inserts their
     # chunks: temp.batch holds the JSON array, one row per item.
@@ -106,16 +112,44 @@ class Plugin
     # finds nothing, without making it).
     def exists? = File.file?(@db) && !File.symlink?(@db)
 
-    # Make the db (0600) and its schema; a schema of another version is
-    # dropped and made again (re-creatable data). Call under the catalog's
+    # Make the db (0600) and its schema; an older schema version is dropped
+    # and made again (re-creatable data). A newer one (a newer chi's index,
+    # its workers sharing the catalog) is left as it is, read before
+    # anything is written: NewerSchema, logged. Call under the catalog's
     # index lock.
+    # @raise [NewerSchema]
     def ensure_schema!
       if exists?
+        if newer?
+          message = "#{@db} is a newer chi's index (schema #{schema_version}, this chi's is #{SCHEMA_VERSION}): " \
+                    "left as it is, not refreshed here; restart this session on the newer chi"
+          Samagotchi::Log.warn(:plugins, "knowledge_newer_index", bundle: "knowledge", msg: message)
+          raise NewerSchema, message
+        end
         return if run(SCHEMA).lines.last.to_s.strip == SCHEMA_VERSION
 
         [@db, "#{@db}-wal", "#{@db}-shm"].each { |path| FileUtils.rm_f(path) }
       end
       build!
+    end
+
+    # The index's schema version, read only (nil with no db, no meta table
+    # or no version row).
+    def schema_version
+      return nil unless exists?
+
+      version = run(VERSION_READ).lines.last.to_s.strip
+      version.empty? ? nil : version
+    rescue Error
+      nil
+    end
+
+    # Whether the index was made by a newer chi: a schema version that is a
+    # number above SCHEMA_VERSION. Its rows are that chi's: this one writes
+    # none (ensure_schema!) and deletes none (Plugin#sweep, #remove).
+    def newer?
+      version = schema_version
+      version.to_s.match?(/\A\d+\z/) && version.to_i > SCHEMA_VERSION.to_i
     end
 
     # One write transaction of +sql+ (constant text with hex values).

@@ -262,6 +262,20 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(record["items"]).to eq(2)
     end
 
+    it "leaves a newer chi's index alone: the refresh fails on the source, a remove deletes no row" do
+      search("login")
+      store = bundle.plugin.store_for(catalog)
+      store.select("update meta set v = '#{ns::Store::SCHEMA_VERSION.to_i + 1}' where k = 'schema';")
+      catalog.update { |data| data["sources"].find { |s| s["name"] == "project-docs" }["refreshed_at"] = 0 }
+
+      out = search("login")
+      expect(out).to include("sso.md")
+      expect(out.lines.last).to match(/project-docs as of \d+ d ago \(failed just now: NewerSchema: .*newer chi's index/)
+      expect(bundle.tool("knowledge_remove", name: "project-docs")).to start_with("removed project-docs: ")
+      expect(store.sigs("project-docs")).not_to be_empty
+      expect(store.schema_version).to eq((ns::Store::SCHEMA_VERSION.to_i + 1).to_s)
+    end
+
     it "serializes catalog writes across processes (index.lock)" do
       catalog.update { |data| data["seeded"] = true }
       lock = File.join(catalog.dir, "index.lock")

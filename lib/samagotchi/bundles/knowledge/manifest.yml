@@ -6,10 +6,10 @@ description: "knowledge_search: search a project's docs, memories and the folder
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:366c3a46e801cb65a5b9f279be32ec006590f578c36ecbf0f383c7af9bc97d1e
+  sha256: sha256:afebcf22be460d1368e6c6953c36aaeacff8f2f12b463502c3864fc586b47676
   # Loaded in this order, before plugin.rb.
   parts:
-    store.rb: sha256:d2f10ad13de9640d97b5b692ab776c555e119f57b2b10c84ebcf09b796e59c01
+    store.rb: sha256:580b9f3b0f4a9cd8820545025bedb601af523a09b90ee23425a89a584b6decfb
     query.rb: sha256:9578ea7392bc6d8a27c5d9b68e47a310b0a8ca937428c80e47b513394d75110f
     chunker.rb: sha256:169c638ed109ce28e2530868e36b60df7ccffdf64ad64ef027403ba998d7c79e
     adapters.rb: sha256:11fee1ca0473d9b65a1b66ff50e49b6daf8fdc63d1651e6edc31c02d794ccc1a

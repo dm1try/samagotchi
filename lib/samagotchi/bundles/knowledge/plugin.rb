@@ -711,7 +711,7 @@ class Plugin
 
   def clear_rows(catalog, name)
     store = store_for(catalog)
-    catalog.lock { store.delete_source(name) } if store.exists?
+    catalog.lock { store.delete_source(name) } if store.exists? && !store.newer?
   end
 
   def add_result(catalog, name, ctx)
@@ -777,7 +777,7 @@ class Plugin
       return "Error: no source #{name} (sources: #{catalog.sources.map { |s| s["name"] }.join(", ")})"
 
     store = store_for(catalog)
-    catalog.lock { store.delete_source(name) } if store.exists?
+    catalog.lock { store.delete_source(name) } if store.exists? && !store.newer?
     FileUtils.rm_rf(clone_dir(catalog, source)) if source["kind"] == GITHUB_KIND && clone_dir(catalog, source)
     catalog.update do |data|
       data["sources"].reject! { |entry| entry["name"] == name }
@@ -859,7 +859,7 @@ class Plugin
   # age, project or the search's budget.
   def sweep(catalog, store, sources, ctx)
     names = sources.select { |source| sessions?(source) }.map { |source| source["name"] }
-    return if names.empty? || !store.exists?
+    return if names.empty? || !store.exists? || store.newer?
 
     present = ctx.sessions.present_ids.to_h { |id| [id, true] }
     names.each do |name|
