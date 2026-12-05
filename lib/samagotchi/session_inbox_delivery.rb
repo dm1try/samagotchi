@@ -144,7 +144,8 @@ module Samagotchi
 
       # What the delivery means for the session's worker, in this order:
       # :gone, :owned (a one-turn chi run's), :deleting (a deleter holds the
-      # lock: the session is going, no worker sees it), :live (a worker holds it: it
+      # lock: the session is going, no worker sees it), :starting (a
+      # storage migration holds it still: OwnerLock::MIGRATING), :live (a worker holds it: it
       # sees the delivery), :stopped (the stop marker: the only "stopped",
       # the file's status never decides), :archived, :starting (a worker is
       # being started: it reads the store on its first pass), :none (the
@@ -158,6 +159,10 @@ module Samagotchi
         return :gone unless presence.exists?
         return :owned if presence.tui_owned?
         return :deleting if presence.deleting?
+        # A storage migration still holding the lock past the wait
+        # (WorkerPresence.settled): read as a start pending, the delivery
+        # on disk for the next start.
+        return :starting if presence.migrating?
         return :live if presence.owned?
         return :stopped if presence.stop_marked? && !unstops
         return :archived if presence.archived? && !starts_archived
@@ -401,9 +406,13 @@ module Samagotchi
         policy.refusal(presence(id, state_dir, owner), load: -> { Session.load(id, state_dir: state_dir) })
       end
 
+      # The decision reads the presence once a storage migration's hold is
+      # gone (WorkerPresence.settled: a ring, a note, a verdict land, and a
+      # ring's wake starts its worker after it).
       def apply(policy, resolved, state_dir, wake:, owner:, start:)
         id = resolved.id
-        outcome = policy.decide(presence(id, state_dir, owner), wake: wake, load: -> { Session.load(id, state_dir: state_dir) })
+        found = presence(id, state_dir, owner, settled: true)
+        outcome = policy.decide(found, wake: wake, load: -> { Session.load(id, state_dir: state_dir) })
         if outcome == :start
           outcome = if start
                       start.call(id)
@@ -427,8 +436,10 @@ module Samagotchi
         SessionInbox.find_new_note_files(Session.session_dir(id, state_dir: state_dir)).size
       end
 
-      def presence(id, state_dir, owner)
+      def presence(id, state_dir, owner, settled: false)
         reader = owner ? -> { owner.call(id) } : -> { OwnerLock.for_session(id, state_dir: state_dir) }
+        return WorkerPresence.settled(id, state_dir: state_dir, owner: reader) if settled
+
         WorkerPresence.read(id, state_dir: state_dir, owner: reader)
       end
     end

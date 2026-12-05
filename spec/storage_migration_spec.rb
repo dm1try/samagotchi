@@ -9,6 +9,8 @@ require "samagotchi/session"
 require "samagotchi/session_manager"
 require "samagotchi/sessions_command"
 require "samagotchi/storage_migration"
+require "samagotchi/note_delivery"
+require "samagotchi/worker_boot"
 
 # `chi sessions migrate` (StorageMigration): saved sessions moved to the
 # current storage format, here their messages beside <id>.json
@@ -199,7 +201,7 @@ RSpec.describe Samagotchi::StorageMigration do
     result = nil
     stopped = nil
     allow(Samagotchi::SessionMessages).to receive(:split_file!).and_wrap_original do |original, *args, **opts|
-      expect(Samagotchi::OwnerLock.for_session(session.id, state_dir: state_dir)).to have_attributes(kind: "deleting")
+      expect(Samagotchi::OwnerLock.for_session(session.id, state_dir: state_dir)).to have_attributes(kind: "migrating")
       sender = Thread.new do
         Samagotchi::SessionManager.deliver_turn(session.id, client_id: "cli:send", prompt: "hi", state_dir: state_dir,
                                                             bridge: -> { raise "no Bridge while migrating" })
@@ -224,6 +226,78 @@ RSpec.describe Samagotchi::StorageMigration do
     expect(Process).not_to have_received(:kill)
     expect(File.exist?(File.join(dir(session.id), "stopped"))).to be(false)
     expect(Dir.glob(File.join(dir(session.id), "input", "*"))).to eq([])
+  end
+
+  # What takes no transition hold (a ring, a fresh verdict, a note, a
+  # leaving worker's respawn) meets the owner lock the conversion holds as
+  # migrating: each waits for it and lands, never refused as a session
+  # being deleted.
+  it "lets a ring, a verdict, a note and a respawn land past its hold, never as deleting" do
+    session = inline_session
+    id = session.id
+    wrote = []
+    resumed = []
+    allow(Samagotchi::SessionManager).to receive(:resume_session) { |sid, **| resumed << sid }
+    threads = {}
+    alive = nil
+    allow(Samagotchi::SessionMessages).to receive(:split_file!).and_wrap_original do |original, *args, **opts|
+      threads[:ring] = Thread.new do
+        Samagotchi::InboxDelivery.deliver(:ring, id, state_dir: state_dir, wake: true, start: ->(_) { :woken }) do
+          wrote << :ring
+          true
+        end
+      end
+      threads[:verdict] = Thread.new do
+        Samagotchi::InboxDelivery.deliver(:fresh_verdict, id, state_dir: state_dir, wake: false) do
+          wrote << :verdict
+          false
+        end
+      end
+      threads[:note] = Thread.new do
+        Samagotchi::NoteDelivery.deliver(id, text: "while it converts", source: "slack", state_dir: state_dir)
+      end
+      threads[:respawn] = Thread.new do
+        Samagotchi::WorkerBoot.send(:respawn, id, state_dir: state_dir, session_dir: dir(id), result: :restart)
+      end
+      sleep 0.4 # sleep-ok: the conversion holds its locks while they meet them
+      alive = threads.transform_values(&:alive?)
+      original.call(*args, **opts)
+    end
+
+    expect(step(run).converted).to eq([id])
+    values = threads.to_h { |name, thread| [name, join!(thread, name.to_s).value] }
+
+    expect(alive).to eq(ring: true, verdict: true, note: true, respawn: true)
+    expect(values[:ring]).to have_attributes(status: :queued, wake: :woken)
+    expect(values[:verdict]).to have_attributes(status: :waits, wake: :none)
+    expect(values[:note]).to have_attributes(id: id, status: :waits, queued: 1)
+    expect(wrote).to contain_exactly(:ring, :verdict)
+    expect(resumed).to eq([id])
+  end
+
+  it "has a worker started during its hold take the lock after it (past the worker's own wait), not exit" do
+    session = inline_session
+    boot = nil
+    allow(Samagotchi::SessionMessages).to receive(:split_file!).and_wrap_original do |original, *args, **opts|
+      boot = Thread.new { Samagotchi::WorkerBoot.send(:owner_lock_for, dir(session.id), 0.05) }
+      sleep 0.3 # sleep-ok: the conversion holds its locks past the worker's own wait
+      original.call(*args, **opts)
+    end
+
+    expect(step(run).converted).to eq([session.id])
+    lock = join!(boot, "the worker's lock").value
+    locks << lock if lock
+    expect(lock).to have_attributes(kind: "worker")
+    other = Thread.new { Samagotchi::WorkerBoot.send(:owner_lock_for, dir(session.id), 0.05) }
+    expect(join!(other, "a second worker's lock").value).to be_nil
+  end
+
+  it "is no worker a stop signals, even met without its transition hold" do
+    session = inline_session
+    allow(Process).to receive(:kill)
+    locks << Samagotchi::OwnerLock.acquire(dir(session.id), kind: Samagotchi::OwnerLock::MIGRATING)
+    Samagotchi::SessionManager.stop_session(session.id, state_dir: state_dir)
+    expect(Process).not_to have_received(:kill)
   end
 
   describe "chi sessions migrate" do

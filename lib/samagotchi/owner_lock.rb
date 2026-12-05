@@ -26,6 +26,15 @@ module Samagotchi
     DEFAULT_WAIT = 2.0
     # The kind a deleter holds the lock as while a session's files go.
     DELETING = "deleting"
+    # The kind `chi sessions migrate` holds the lock as while it converts a
+    # session's file (StorageMigration): no worker, nothing to signal, and
+    # gone in milliseconds. What meets it waits for it (MIGRATING_WAIT:
+    # WorkerPresence.settled, a worker taking the lock): the session is
+    # never read as being deleted.
+    MIGRATING = "migrating"
+    # Seconds a delivery, a respawn or a starting worker waits for a
+    # migrating holder to let go.
+    MIGRATING_WAIT = 5.0
     RETRY_INTERVAL = 0.05
     # Let a delete retry past an owner's momentary shared-lock probe.
     PROBE_WAIT = 2 * RETRY_INTERVAL
@@ -38,7 +47,8 @@ module Samagotchi
 
     # Who holds the lock, as .owner reads it from the lock file. Its fields
     # may be nil for a moment right after acquisition.
-    # kind: "worker", "tui" or "deleting" (Owner#deleting?); pid as written (an Integer). leaving_at (an
+    # kind: "worker", "tui", "deleting" (Owner#deleting?) or "migrating"
+    # (Owner#migrating?); pid as written (an Integer). leaving_at (an
     # ISO 8601 time) and leave_wait (seconds): set once a worker is leaving
     # (#mark_leaving), its Bridge closed, the lock held for its last work
     # (the recap on leave) for up to leave_wait.
@@ -53,6 +63,10 @@ module Samagotchi
       # A deleter removing the session's files (SessionManager's
       # remove_session_files): no worker, nothing to signal.
       def deleting? = kind == DELETING
+
+      # A storage migration converting the session's file (StorageMigration):
+      # no worker, nothing to signal, gone in a moment.
+      def migrating? = kind == MIGRATING
 
       # A worker that closed its Bridge and releases the lock once its
       # last work is done.
@@ -71,7 +85,7 @@ module Samagotchi
     # #owner probe holds it for a moment). On success the owner's pid and kind
     # are written into the lock file for #owner to report.
     # @param session_dir [String]
-    # @param kind [String] "worker" or "tui"
+    # @param kind [String] "worker", "tui", DELETING or MIGRATING
     # @return [OwnerLock, nil] nil when another owner holds it
     def self.acquire(session_dir, kind:, wait: DEFAULT_WAIT)
       FileUtils.mkdir_p(session_dir)

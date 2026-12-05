@@ -22,11 +22,15 @@ module Samagotchi
   # A session someone holds is left for later: a worker or a one-turn run
   # owns it (it converts at its own next save), a worker is being started,
   # or a transition holds it (a continue, a delete, a send). A conversion
-  # runs under the session's transition lock (one try) and its owner lock
-  # as a deleter takes it (OwnerLock::DELETING, one try): a stop never
-  # signals the migrating process, and a delivery meanwhile is refused as
-  # one to a session being deleted, for the moment the conversion takes.
-  # A dry run reads only: no lock, no folder made.
+  # runs under the session's transition lock (kind :migrate, one try) and
+  # its owner lock (OwnerLock::MIGRATING, one try), for the milliseconds it
+  # takes. Meanwhile a delivery that holds the transition lock shared (a
+  # send, a push, a peer's say, a turn sender) is refused "being migrated"
+  # and a stop waits for it; a note, a ring, a fresh verdict and a leaving
+  # worker's respawn are written and wait for it (WorkerPresence.settled)
+  # before deciding on a worker, and a worker started meanwhile waits for
+  # it to take the lock (WorkerBoot). Nothing signals the migrating
+  # process. A dry run reads only: no lock, no folder made.
   module StorageMigration
     # A step's outcome over the sessions: the ids converted (or, in a dry
     # run, to convert: +pending+), how many were done already, the ids
@@ -157,7 +161,7 @@ module Samagotchi
     # The conversion under the session's locks, its state read again there.
     def convert(step, path, id, state_dir)
       SessionTransition.exclusive([id], kind: HOLD_KIND, state_dir: state_dir, deadline: 0) do
-        lock = OwnerLock.acquire(Session.session_dir(id, state_dir: state_dir), kind: OwnerLock::DELETING, wait: 0)
+        lock = OwnerLock.acquire(Session.session_dir(id, state_dir: state_dir), kind: OwnerLock::MIGRATING, wait: 0)
         next [:skip, "owned"] unless lock
 
         begin

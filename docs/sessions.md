@@ -222,8 +222,11 @@ point: what it names is the conversation, and every save still renames it (the h
   `session-split-messages` v1): every session file, archived ones too, its other keys as they were (no save:
   `updated_at` and `written_by` stay), each checked after (read back, or put back as it was). A session a worker owns,
   one being started or one a transition holds is skipped: it converts at its own next save. A conversion holds the
-  session's transition lock (kind `migrate`: a send meanwhile is refused, "session X is being migrated; try again in a
-  moment") and its owner lock as a deleter (`OwnerLock::DELETING`; a stop never signals it). It needs
+  session's transition lock (kind `migrate`) and its owner lock (kind `migrating`) for the milliseconds it takes.
+  Meanwhile a send, a push, a peer's say or a schedule's turn is refused, "session X is being migrated; try again in a
+  moment", and a stop waits for it; a note, a delegate's ring, a fresh verdict and a leaving worker's restart go in
+  and wait for it (up to 5 s) before starting a worker or finding one, and a worker started meanwhile waits for it.
+  Nothing signals the migrating process. It needs
   `session.split_messages` on (exit 2 otherwise); `--dry-run` reads only and reports what it would convert. Run again,
   it converts only what is left.
 
