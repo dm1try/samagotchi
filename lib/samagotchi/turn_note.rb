@@ -27,6 +27,14 @@ module Samagotchi
     TASK_COMMAND_CHARS = 60
     RETRY_NUDGE = :retry_nudge
     EMPTY_ANSWER = :empty_answer
+    # A failed-turn note's marker keys (#failed, #failed_after): +failed+ its
+    # failure summary, +kept+ the tool steps its work kept (failed_after
+    # only). The readers (#failure, #failure_summary, Bridge::TurnRanges)
+    # read them, the words only for a note an older chi wrote. Display only,
+    # never sent (AnswerDisplay::DISPLAY_ONLY; the payload builders send a
+    # system message's content): the model's text is unchanged.
+    FAILED_KEY = :failed
+    KEPT_KEY = :kept
     # An empty step's thinking kept on the marker: its tail, so a model
     # that thought for minutes doesn't put megabytes in the session file.
     # The same cap as ThinkingTails' saved tails.
@@ -59,7 +67,7 @@ module Samagotchi
              elsif continued then "The continued turn stopped there."
              else "The user's last message was not answered."
              end
-      message("#{FAILED}#{one_line(summary)}. #{tail}")
+      message("#{FAILED}#{one_line(summary)}. #{tail}").merge(FAILED_KEY => one_line(summary))
     end
 
     # A turn that failed partway, its work kept: "the previous turn failed
@@ -74,15 +82,35 @@ module Samagotchi
                "the user's last message is not answered yet."
              end
       message("#{FAILED_AFTER}#{count}: #{one_line(summary)}#{KEPT_WORK}#{tail}")
+        .merge(FAILED_KEY => one_line(summary), KEPT_KEY => steps)
+    end
+
+    # A failed-turn note's marker (#failed, #failed_after: either key type)
+    # as {summary:, kept:} (kept: the steps its work kept, nil for one that
+    # kept nothing), or nil: not a note, or one an older chi wrote without
+    # the marker (its words are the fallback, #failure_summary).
+    # @return [Hash, nil]
+    def failure(entry)
+      return nil unless note?(entry)
+
+      summary = entry[FAILED_KEY] || entry[FAILED_KEY.to_s]
+      return nil unless summary.is_a?(String)
+
+      kept = entry[KEPT_KEY] || entry[KEPT_KEY.to_s]
+      { summary: summary, kept: kept.is_a?(Integer) ? kept : nil }
     end
 
     # The failure summary of the failed-turn note at the tail of +messages+
     # (behind context notes at most), either kind (rolled back, or its work
-    # kept), or nil without one.
+    # kept), or nil without one: its marker (#failure), the words for an
+    # older chi's note.
     def failure_summary(messages)
       list = Array(messages)
       index = trailing_index(list)
       return nil unless index
+
+      marked = failure(list[index])
+      return marked[:summary] if marked
 
       text = (list[index][:content] || list[index]["content"]).to_s
       if text.start_with?("#{OPEN}#{FAILED}")

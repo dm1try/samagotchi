@@ -114,6 +114,25 @@ RSpec.describe Samagotchi::TurnNote do
     expect(described_class.failure_summary([])).to be_nil
   end
 
+  # Codes beside words: the readers take the marker, so a reworded note
+  # still reads; an older chi's note (no marker) reads by its words.
+  it "marks a failed note with its summary and kept steps, read first; an older note by its words" do
+    rolled = described_class.failed("HTTP 500\nboom")
+    kept = described_class.failed("HTTP 500", steps: 2)
+    expect(rolled).to include(failed: "HTTP 500 boom")
+    expect(rolled).not_to have_key(:kept)
+    expect(kept).to include(failed: "HTTP 500", kept: 2)
+    expect(described_class.failure(rolled)).to eq(summary: "HTTP 500 boom", kept: nil)
+    expect(described_class.failure({ "role" => "system", "kind" => "turn_note", "content" => "x", "failed" => "s", "kept" => 1 }))
+      .to eq(summary: "s", kept: 1)
+    expect(described_class.failure(described_class.cancelled(:user))).to be_nil
+
+    reworded = kept.merge(content: "[SYSTEM: something else entirely]")
+    expect(described_class.failure_summary([reworded])).to eq("HTTP 500")
+    older = kept.except(:failed, :kept)
+    expect(described_class.failure_summary([older])).to eq("HTTP 500")
+  end
+
   it "says a restored prompt went back to the user" do
     expect(described_class.failed("HTTP 500", restored: true)[:content]).to end_with("The message went back to the user, who may send it again.]")
   end

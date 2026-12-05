@@ -547,7 +547,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
       expect(session.messages.last).to eq({ role: "system", kind: "turn_note",
                                             content: "[SYSTEM: the previous turn failed after 1 tool step: chi error: boom (RuntimeError); " \
                                                      "details in samagotchi.log. Its work so far " \
-                                                     "(tool calls, file changes) stays; the user's last message is not answered yet.]" })
+                                                     "(tool calls, file changes) stays; the user's last message is not answered yet.]",
+                                            failed: "chi error: boom (RuntimeError); details in samagotchi.log", kept: 1 })
       expect(error.kept_steps).to eq(1)
       expect(session).to have_received(:save)
     end
