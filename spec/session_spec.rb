@@ -998,6 +998,54 @@ RSpec.describe Samagotchi::Session do
       listed = described_class.list(state_dir: tmpdir).first
       expect(listed.messages).to eq([])
     end
+
+    context "with archived sessions" do
+      def saved = described_class.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp").tap { |s| s.save(state_dir: tmpdir, now: next_stamp) }
+      def archive!(session) = Samagotchi::ArchiveStore.archive(session.id, state_dir: tmpdir)
+      def file_of(session) = File.join(tmpdir, "#{session.id}.json")
+
+      # What .list returned before it skipped archived files unread: parse
+      # every file, mark each by its inner id's folder, drop the archived.
+      def listed_as_before(include_archived:)
+        sessions = Dir.glob(File.join(tmpdir, "*.json")).filter_map { |path| described_class.summary_from_file(path) }
+        sessions.each { |s| s.archived = Samagotchi::ArchiveStore.archived?(described_class.session_dir(s.id, state_dir: tmpdir)) }
+        sessions.reject!(&:archived) unless include_archived
+        sessions.sort_by(&:updated_at).reverse.map { |s| [s.id, s.archived] }
+      end
+
+      it "never reads an archived session's file, and lists the live ones as archived: false" do
+        live = saved
+        archived = saved
+        archive!(archived)
+        allow(described_class).to receive(:summary_from_file).and_call_original
+
+        listed = described_class.list(state_dir: tmpdir)
+
+        expect(listed.map { |s| [s.id, s.archived] }).to eq([[live.id, false]])
+        expect(described_class).not_to have_received(:summary_from_file).with(file_of(archived))
+      end
+
+      it "lists what parsing every file did: archived, live, a file named for another id, a bad name, a corrupt marker" do
+        live = saved
+        archive!(saved)
+        # A file named for no session whose inner id is an archived one's.
+        inner_archived = saved
+        archive!(inner_archived)
+        File.write(File.join(tmpdir, "#{SecureRandom.uuid}.json"), File.read(file_of(inner_archived)))
+        File.write(File.join(tmpdir, "not an id.json"), File.read(file_of(live)))
+        corrupt_marker = saved
+        marker_dir = described_class.session_dir(corrupt_marker.id, state_dir: tmpdir)
+        FileUtils.mkdir_p(marker_dir)
+        File.write(File.join(marker_dir, Samagotchi::ArchiveStore::FILE), "{ bad")
+        File.write(File.join(tmpdir, "corrupt.json"), "{ invalid")
+
+        [false, true].each do |include_archived|
+          listed = described_class.list(state_dir: tmpdir, include_archived: include_archived)
+          expect(listed.map { |s| [s.id, s.archived] }).to eq(listed_as_before(include_archived: include_archived))
+        end
+        expect(described_class.list(state_dir: tmpdir).map(&:id)).to include(live.id, corrupt_marker.id)
+      end
+    end
   end
 
   describe ".summary_from_file" do
