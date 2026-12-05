@@ -145,9 +145,16 @@ module Samagotchi
       private_class_method :cut
 
       # The note of a failure that kept nothing (TurnNote.failed, not
-      # .failed_after): its prompt went back or its turn left no step.
+      # .failed_after): its prompt went back or its turn left no step. Its
+      # marker (TurnNote.failure: no kept steps), the words for an older
+      # chi's note.
       def rolled_back?(message)
-        TurnNote.note?(message) && fetch(message, :content).to_s.start_with?(TurnNote::OPEN + TurnNote::FAILED)
+        return false unless TurnNote.note?(message)
+
+        marked = TurnNote.failure(message)
+        return marked[:kept].nil? if marked
+
+        fetch(message, :content).to_s.start_with?(TurnNote::OPEN + TurnNote::FAILED)
       end
       private_class_method :rolled_back?
 

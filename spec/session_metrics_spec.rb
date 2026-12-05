@@ -1069,7 +1069,7 @@ RSpec.describe Samagotchi::SessionMetrics do
 
   # The web's reload draws the failure line the live turn_failed did
   # (turn_block.js failedLineHtml, format.js failedTurnText).
-  it "keeps what a failed turn's line says on its record: the summary, else the message and class; the kept steps" do
+  it "keeps what a failed turn's line says on its record: the summary, else the message and class; its error kind; the kept steps" do
     feed([
       { type: :turn_started, session_id: "sess-f", prompt: "x" },
       { type: :turn_failed, error_class: "Samagotchi::LLM::ProviderError", message: "HTTP 402\nbody", kept_steps: 3,
@@ -1079,7 +1079,8 @@ RSpec.describe Samagotchi::SessionMetrics do
     ])
 
     first, second = metrics.snapshot[:turn_records].last(2)
-    expect(first).to include(status: "failed", failure: { summary: "402 Payment Required (openrouter)", kept_steps: 3 })
+    expect(first).to include(status: "failed", failure: { summary: "402 Payment Required (openrouter)", error_kind: "payment",
+                                                          kept_steps: 3 })
     expect(second[:failure]).to eq(message: "boom", error_class: "RuntimeError")
   end
 

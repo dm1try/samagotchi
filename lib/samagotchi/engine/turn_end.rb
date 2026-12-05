@@ -29,7 +29,7 @@ module Samagotchi
                                          origin: origin.source, exhausted: limit ? true : nil, limit: limit,
                                          enqueued_id: enqueued_id.to_s.empty? ? nil : enqueued_id.to_s,
                                          author: origin.participant_author,
-                                         **stop_facts(event))
+                                         **stop_facts(event), **@turn_endings.failure_facts(event))
       end
 
       # A turn that failed before the Engine's began (the Worker's steps

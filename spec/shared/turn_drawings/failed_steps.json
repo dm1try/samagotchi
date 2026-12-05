@@ -99,7 +99,9 @@
     {
       "role": "system",
       "content": "[SYSTEM: the previous turn failed after 1 tool step: the model server is unreachable. Its work so far (tool calls, file changes) stays; the user's last message is not answered yet.]",
-      "kind": "turn_note"
+      "kind": "turn_note",
+      "failed": "the model server is unreachable",
+      "kept": 1
     }
   ],
   "lines": [

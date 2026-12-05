@@ -224,9 +224,10 @@ the session commands*. Keep that table in step with `SessionAccessRoutes`.
   (`SessionAccessRoutes::FEATURE`, mirrored as `Remote::FEATURE` so chi web needn't be loaded). If it's missing,
   `RemoteTooOld` says "remote NAME runs chi X, too old for this command through --remote: update chi there (chi
   update)": no release number, which would be a guess before the release. A 404 counts as a missing route
-  only when its detail starts with `not found: /` (the 404 from `serve_static`, for a path no route takes). A route's
-  own 404 (no such session or source) stays a refusal. **Keep that rule:** a new route's 404 must never use the
-  `not found: /…` wording.
+  by its `reason: "no_route"` (`SessionAccess::Contract::NO_ROUTE`, beside `error: "not_found"` and the words: the
+  404 from `serve_static`, for a path no route takes); a chi web that sends no reason (0.201.0 and older) by its
+  detail starting with `not found: /`. A route's own 404 (no such session or source) stays a refusal. **Keep that
+  rule:** a new route's 404 must never carry the `no_route` reason nor use the `not found: /…` wording.
 - **Answers across versions.** The corpus's `wire/remote/` (`CompatRemote`, recorded at each release) pins the shape
   of chi web's answers to `Remote`: `spec/compat/remote_readers_spec.rb` reads the previous release's answers with
   today's `Remote` (exact values, so `head`'s `:same` fallback or a nil `SessionView` field fails) and sends its

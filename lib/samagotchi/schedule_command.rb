@@ -393,7 +393,7 @@ module Samagotchi
 
         " disabled after #{entry.skips} #{entry.skips == 1 ? "skip" : "skips"}"
       when "failures"
-        return " disabled" unless entry.failures >= entry.max_failures
+        return " disabled" unless entry.failures >= entry.max_failures || Schedules::NoticesPart.config_failed?(entry)
 
         " disabled after #{entry.failures} #{entry.failures == 1 ? "failure" : "failures"}"
       else " disabled"

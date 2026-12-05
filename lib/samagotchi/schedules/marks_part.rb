@@ -9,13 +9,15 @@ module Samagotchi
     # What a session's page says about the schedules waiting on it (chi web's
     # notice strip under the session bar, the card's ⏸ schedule badge):
     # .session_marks, every enabled schedule by its resolved target
-    # (#target_of, as the tick and #waiting_on resolve it), which the session
-    # hub caches; .shown_marks, the ones the page shows for one session,
-    # classified so the page never matches words.
+    # (ProtectionPart#waiting_by_target, the reader the Stop sheet's
+    # #waiting_on reads too), which the session hub caches; .shown_marks,
+    # the ones the page shows for one session, classified so the page never
+    # matches words. A skip is classified by its row's code
+    # (HistoryPart), by its words only for a row an older chi wrote.
     module MarksPart
       # A mark's kinds: the session is stopped (the page's own sentence), a
-      # chain skipped for an open terminal or tab (BusyPart::OPEN_TAB_WORDS),
-      # or another skip, its words as recorded.
+      # chain skipped for an open terminal or tab (BusyPart::OPEN_TAB), or
+      # another skip, its words as recorded.
       KINDS = %w[stopped open_tab other].freeze
       # The history rows that are outcomes of a firing or of the tick that
       # fires it (HistoryPart writes them; the owner's enabled, disabled and
@@ -39,8 +41,9 @@ module Samagotchi
         #   row (OUTCOME_STATUSES) is a skip — or it has none yet — 0 after
         #   a failure, a fire or a miss, which supersede them (the counters
         #   go on counting for max_skips). A schedule whose firing is in
-        #   flight (ScheduleDisplay's "firing") is running, not waiting:
-        #   none, though its skips reset only when it settles.
+        #   flight (ScheduleDisplay's "firing") is marked as the Stop sheet
+        #   names it (#waiting_on), with skips 0: it is running, so the page
+        #   shows it only while its session is stopped.
         def session_marks(state_dir: nil)
           new(state_dir: state_dir).session_marks
         rescue StandardError => e
@@ -53,7 +56,9 @@ module Samagotchi
         # is a skip, but not for a stop that is over (the next tick runs it).
         # Without the volatile fields, so a summary built twice compares equal.
         # @param marks [Array<Hash>, nil] .session_marks' for the session
-        # @param stopped [Boolean] the session's status is stopped
+        # @param stopped [Boolean] every firing on the session skips as
+        #   stopped now (BusyPart.stop_holds?: the stop marker, read fresh by
+        #   the caller, Web::SessionSummary)
         # @return [Array<Hash>] {id:, title:, skips:, max_skips:, kind:
         #   (KINDS), reason: (kind "other" only, else nil)}
         def shown_marks(marks, stopped:)
@@ -72,14 +77,7 @@ module Samagotchi
 
       # @return [Hash{String => Array<Hash>}] .session_marks' answer
       def session_marks
-        list = entries(quiet: true).reject { |entry| entry.firing_since || entry.pending_session_id }
-        return {} if list.empty?
-
-        links = links_now
-        list.each_with_object({}) do |entry, marks|
-          target = target_of(entry, links).first
-          (marks[target] ||= []) << mark_of(entry) if target
-        end
+        waiting_by_target(entries(quiet: true)).transform_values { |list| list.map { |entry| mark_of(entry) } }
       end
 
       private
@@ -90,12 +88,31 @@ module Samagotchi
         # stands as the skips it is, a failure, a fire or a miss supersedes
         # them (0 the page shows; the counters go on counting for
         # max_skips). An entry with no outcome row yet never attempted a
-        # firing: its skips stand.
+        # firing: its skips stand. A firing in flight is running: 0.
         outcome = newest_outcome(rows)
-        skips = outcome.nil? || outcome == "skipped" ? entry.skips.to_i : 0
-        reason = skips.positive? ? newest_skip_words(rows) : nil
-        { id: entry.id, title: entry.title, skips: skips, max_skips: entry.max_skips, reason: reason,
-          open_tab: reason == BusyPart::OPEN_TAB_WORDS, stopped_skip: reason == BusyPart::BUSY_WORDS[:stopped] }
+        in_flight = entry.firing_since || entry.pending_session_id
+        skips = !in_flight && (outcome.nil? || outcome == "skipped") ? entry.skips.to_i : 0
+        skip = skips.positive? ? newest_skip(rows) : nil
+        { id: entry.id, title: entry.title, skips: skips, max_skips: entry.max_skips, reason: skip&.dig(:detail),
+          open_tab: skip_kind(skip) == :open_tab, stopped_skip: skip_kind(skip) == :stopped }
+      end
+
+      # What a skipped row was for: :stopped, :open_tab or :other, by its
+      # code (BusyPart::STOP_CODES, BusyPart::OPEN_TAB); a row an older chi
+      # wrote without one by its words (BUSY_WORDS[:stopped], OPEN_TAB_WORDS).
+      # nil for no row.
+      def skip_kind(row)
+        return nil if row.nil?
+
+        code = row[:code]
+        if code
+          return :stopped if BusyPart::STOP_CODES.include?(code)
+
+          return code == BusyPart::OPEN_TAB ? :open_tab : :other
+        end
+        return :stopped if row[:detail] == BusyPart::BUSY_WORDS[:stopped]
+
+        row[:detail] == BusyPart::OPEN_TAB_WORDS ? :open_tab : :other
       end
 
       # The newest outcome row's status (OUTCOME_STATUSES), the owner's rows
@@ -105,10 +122,10 @@ module Samagotchi
         rows.reverse.find { |row| OUTCOME_STATUSES.include?(row[:status]) }&.dig(:status)
       end
 
-      # The newest skipped row's words (the newest row may be an edit or a
-      # missed occurrence).
-      def newest_skip_words(rows)
-        rows.reverse.find { |row| row[:status] == "skipped" }&.dig(:detail)
+      # The newest skipped row (the newest row may be an edit or a missed
+      # occurrence).
+      def newest_skip(rows)
+        rows.reverse.find { |row| row[:status] == "skipped" }
       end
     end
   end

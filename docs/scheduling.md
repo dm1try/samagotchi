@@ -122,7 +122,9 @@ The skip is "the session is being deleted", and the next tick finds the session
 gone.
 
 **Stopped by its owner** (`chi sessions stop`, the web's Stop: the stop marker,
-`WorkerPresence#stop_marked?`) comes next, in both modes: a skip ("the session is
+`WorkerPresence#stop_marked?`, read as `Schedules::BusyPart.stop_holds?`: the marker
+unless a deleter holds the lock, a one-turn run's too while F1 stands) comes next, in
+both modes: a skip ("the session is
 stopped; only its owner's message starts it again"), never a restart. A stop that
 lands between the check and a same-mode firing is the same skip: `deliver_turn`
 refuses a schedule's wake of a stopped session (a schedule is no person,
@@ -174,17 +176,25 @@ of the session a schedule acts on (its resolved target), and a `⏸ schedule` ba
 card, while the session is stopped (`Schedule "nightly reflect" waits: it skips while this
 session is stopped.`, with **Start**, which starts it through the restart route) or once
 the schedule's newest outcome is a skip (`skipped 3 of 12: …`, the newest skip's words;
-for a chain's open terminal or tab, "It runs once you leave."). The notice describes the
-newest outcome: the line goes once a firing starts (a firing in flight is running, not
-waiting), when the schedule is disabled or removed, when a stopped session starts (a skip
-for the stop is over: the next tick runs it), and when an outcome newer than the skip
+for a chain's open terminal or tab, "It runs once you leave."). "Stopped" is the
+tick's own reading (`stop_holds?`, read fresh with the session's summary), so a one-turn
+run (`chi -p X --non-interactive`) on a stopped session, whose card shows the run's
+status, still names the schedules its stop holds. The notice describes the newest
+outcome: the line goes once a firing starts unless the session is stopped (a firing in
+flight is running: it is named while its session is stopped, as the Stop sheet names
+it, `Schedules#waiting`), when the schedule is disabled or removed, when a stopped
+session starts (a skip for the stop is over: the next tick runs it), and when an
+outcome newer than the skip
 arrives — a failed firing, a fire or a missed occurrence (the `skips` counter goes on
 counting for `max_skips`; the line returns at the next skip).
 No push: the turn-off at `max_skips` is the one push. The session hub reads the marks
 (`Schedules.session_marks`: one read of the store and one session listing) outside its
 lock, when `schedules.json` changed or the disabled-notice claim came due, and when the
 sessions folder changed at most once every 5 seconds; it puts them in each session's
-summary (`schedule_marks`, `Schedules.shown_marks`).
+summary (`schedule_marks`, `Schedules.shown_marks`). Each read is numbered when it is
+decided (under the lock) and swaps in only when newer than the last one swapped: two
+scans at once (the tick thread's, an auto-update's) never put an older read over a
+newer one.
 
 ## Skip, not failure
 
@@ -237,7 +247,13 @@ line each in local time: `fired`, `skipped`, `failed`, `missed`, your `enabled` 
 `disabled`, a `chi schedule edit`'s `edited` (naming the fields), with the reason and
 the session it acted on (a skip or
 failure that used up the budget says `disabled: <reason>`). `list --format json` has
-them as each entry's `history` (and an unpushed turn-off as `disabled_notice`).
+them as each entry's `history` (and an unpushed turn-off as `disabled_notice`). A row
+is `{at, status, detail, session_id, code}`: `detail` the words shown, `code` the
+reason as a code where one is known (a busy cell's: `stopped`, `deleting`,
+`worker_busy`, `worker_newer`; `open_tab`; a wake refusal's `session_stopped` /
+`session_archived`; a refusal's reason, e.g. `transition_busy`; a failed turn's error
+kind). chi web classifies a skip by its code, by its words only for a row an older chi
+wrote without one (docs/architecture.md, "Codes beside words").
 
 `list --format json` gives each entry every stored field (with any key a newer chi
 added), then `recurrence_words`, `skip_window`, and what a reader would otherwise work
@@ -283,7 +299,15 @@ An accepted delivery is **pending**, not fired: `schedules.json` records its
 session and turn id, and the next tick follows that turn's own outcome, even if a
 later turn has replaced `last_turn`. A completed turn is a success; a failed or
 canceled turn counts toward `max_failures`, with its reason in `chi schedule list`
-and `show`. A question does not time out with the 40-second firing step: the turn
+and `show`. A turn that failed for its configuration turns a recurring schedule off at
+its first failure, since every firing would fail the same way: the host doesn't serve
+the session's model (`LastTurn#error_reason` `model_not_served`: a pinned model the host
+no longer has) or refused the key (`error_kind` `auth`; `Schedules::HistoryPart::CONFIG_FAILURES`, the
+history row's `code`). Its reason names the host, the model and the fix (`host main
+doesn't serve main:m: /model main:served or edit the session's model`), in the phone
+notification, `chi schedule show` and the Schedules page ("off: needs a fix"); fix it,
+then `chi schedule enable`. A flaky failure (a connection, a 5xx, a timeout) keeps the
+`max_failures` budget. A question does not time out with the 40-second firing step: the turn
 stays pending until its hard limit, derived from the schedule interval (at least
 10 minutes and at most 6 hours). If no outcome is known by then, it counts as a
 failure with reason `no outcome`. Failed, canceled and expired turns are not

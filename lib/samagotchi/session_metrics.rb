@@ -841,13 +841,16 @@ module Samagotchi
     # What turn_failed's line is made of (format.js failedTurnText): a
     # provider error's summary, else the message (capped: a server's error
     # page can be long) and class, and the steps that stayed (kept_steps).
+    # Its error_kind (the event's code, TurnEndings#failed_event) rides
+    # beside the words, so SessionStats classifies by it before any regex.
     def failure_fields(event)
+      kind = event[:error_kind]&.to_s
       summary = event[:summary].to_s
-      return { summary: summary, kept_steps: event[:kept_steps] }.compact unless summary.empty?
+      return { summary: summary, error_kind: kind, kept_steps: event[:kept_steps] }.compact unless summary.empty?
 
       message = event[:message].to_s
       message = "#{message[0, FAILURE_MESSAGE_CHARS - 1]}…" if message.length > FAILURE_MESSAGE_CHARS
-      { message: message.empty? ? nil : message, error_class: event[:error_class]&.to_s,
+      { message: message.empty? ? nil : message, error_class: event[:error_class]&.to_s, error_kind: kind,
         kept_steps: event[:kept_steps] }.compact
     end
 

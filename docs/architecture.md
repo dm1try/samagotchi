@@ -223,6 +223,21 @@ require, and so does every caller of its class methods; `SessionCommands` (the r
 `Tools::Execute`) only includes it, for its constants. A new client-side read of either goes to the table or the
 catalogue, never to the class.
 
+## Codes beside words
+
+Anything chi stores (a file, a history row, a session field) or sends across a process (a Bridge or chi web
+answer, an event, a remote's reply) carries a machine **code** beside its **words**. The words are for display;
+no reader matches them to decide anything, except as the fallback for data an older chi wrote without the code
+(keep that fallback: compat N-1). Rewording a sentence then never reclassifies a stored row or a remote's answer.
+The house examples: an exception's `reason` symbol (`SessionContinue::Refused#reason`, `ArchiveRefused#reason`); a
+wire refusal's `{error: <code>, detail: <words>}` (`DeliverResult::STOPPED`); a turn's stop facts (`LastTurn`'s
+`error_kind`, `cancel_reason`, `stopped_by`); a schedule history row's `code` beside its `detail`
+([Scheduling](scheduling.md)). Code→words tables sit at the edge that shows them (`ASK_BUSY_WORDS`,
+`question_card.js`). Model-facing text is never reworded for this (the prompt cache): a key goes beside it. Where a
+reader can only see words (tool-output prefixes in old messages, which `ToolActivity` and chi web's read view
+match), a sync spec pins the words to the Ruby that writes them (`spec/tool_output_prefix_sync_spec.rb`; also
+`spec/pages_name_sync_spec.rb`).
+
 ## Session retention & ordering
 
 - **Files:** `~/.local/state/samagotchi/sessions/<uuid>.json` + `<uuid>/input|output|owner.lock|bridge.json` (XDG-aware), and the `<uuid>/stopped`, `<uuid>/starting` and `<uuid>/archived` marker files. Durable schedules belong to the machine, not a session: `~/.local/state/samagotchi/schedules.json` and its `schedules.lock`, next to `sessions/` ([Scheduling](scheduling.md)).

@@ -184,6 +184,22 @@ RSpec.describe Samagotchi::SessionStats do
       expect(described_class::FAILURE_KINDS).to eq(lines.keys)
     end
 
+    # The code beside the line wins (a reworded summary keeps its kind); a
+    # coarse code and a record from before the code read the line.
+    it "names a failure by its error kind first, the line as the fallback" do
+      records = [
+        turn("stalled", now - 60, status: "failed", failure: { "summary" => "reworded entirely", "error_kind" => "stream_stalled" }),
+        turn("server", now - 60, status: "failed", failure: { "summary" => "no status here", "error_kind" => "server" }),
+        turn("coarse", now - 60, status: "failed", failure: { "summary" => "HTTP 429 rate limited", "error_kind" => "rate_limited" }),
+        turn("old", now - 60, status: "failed", failure: { "summary" => "HTTP 503 from host" })
+      ]
+      write_session(1, analytics: { "turn_records" => records })
+
+      kinds = one.turns.to_h { |tc| [tc.id, tc.failure_kind] }
+      expect(kinds).to eq("stalled" => "timeout", "server" => "host_error", "coarse" => "host_rejected", "old" => "host_error")
+      expect(described_class::FAILURE_KINDS).to include(*described_class::KIND_FAILURES.values)
+    end
+
     it "takes its id, and its tool counts from the turn's own tool records" do
       write_session(1, analytics: {
         "turn_records" => [turn("a", now - 60, tool_calls: 99, tool_errors: 99)],

@@ -916,7 +916,9 @@
       {
         "role": "system",
         "content": "[SYSTEM: the previous turn failed after 1 tool step: boom. Its work so far (tool calls, file changes) stays; the user's last message is not answered yet.]",
-        "kind": "turn_note"
+        "kind": "turn_note",
+        "failed": "boom",
+        "kept": 1
       },
       {
         "role": "user",
@@ -1024,7 +1026,8 @@
       {
         "role": "system",
         "content": "[SYSTEM: the previous turn failed before any answer: down. The message went back to the user, who may send it again.]",
-        "kind": "turn_note"
+        "kind": "turn_note",
+        "failed": "down"
       },
       {
         "role": "user",

@@ -130,7 +130,8 @@ it. On an older chi `runtime` is a `NameError`, and the run fails with it (the l
   of its prompt in quotes), `title`, `mode`, `prompt`, `recurrence_words`, `next_due`, `last_fired`, `last_result`,
   `enabled`, `state` (`on`, `firing` or `off`), `off_reason` (`owner`, `skips`, `failures`, `done`, `missed` or
   `off`; nil unless off), `skips`, `max_skips`, `failures`, `max_failures`, `skip_window`, `anchor`, `head`,
-  `created_at`, `history`: its runs, oldest first, each with `at`, `status`, `detail` and `session_id`, and
+  `created_at`, `history`: its runs, oldest first, each with `at`, `status`, `detail`, `session_id` and `code` (the
+  reason as a code, nil where none is known: classify by it, never by `detail`'s words), and
   `condition`: its `--if CMD` as `{"cmd", "by", "set_at"}`, nil for none ([Conditions](scheduling.md#conditions---if)).
   Times are ISO 8601 UTC strings, nil when there is none.
   - `runtime.schedules.rows`: every schedule as a table row (all but `history`): `ui.table runtime.schedules.rows,
@@ -174,7 +175,8 @@ uses them (the reflect bundle's) settles.
     person: a schedule, a delegate report, a reminder), `model` (for a failed turn, its model ref without the host),
     `cost` (reported plus estimated), `tool_calls`, `tool_errors`, `tool_calls_by_tool`, `tool_errors_by_tool`,
     `failure_kind` (one of `host_model_not_found`, `host_rejected`, `host_error`, `timeout`, `host_unreachable`,
-    `context_overflow`, `empty_answer`, `other`, `none`; nil unless failed) and `context_used_tokens`.
+    `context_overflow`, `empty_answer`, `other`, `none`; nil unless failed: by the turn's error kind where that names
+    one, else by its failure line) and `context_used_tokens`.
   - **The window.** Turns count by when they started; tool records, approvals and notices by their turn; your lines
     and steers by their own time; a question with no turn id by when it was asked. Anything with neither is left out.
   - **No text.** Counts, ids, times, model names, the project's name and path, and the names the Hashes are keyed by

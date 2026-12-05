@@ -37,5 +37,16 @@ module Samagotchi
       reason = [turn.outcome, turn.error_kind, turn.cancel_reason, turn.stopped_by].compact.join(": ")
       "turn #{reason.empty? ? "did not complete" : reason}"
     end
+
+    # A settled turn that didn't complete, as a code: its finer error code
+    # (LastTurn#error_reason), else its error kind, else its cancel reason;
+    # nil for a reply, a completed turn, one still running or one that says
+    # none.
+    # @return [String, nil]
+    def code
+      return nil if replied || turn.nil? || completed?
+
+      [turn.error_reason, turn.error_kind, turn.cancel_reason].compact.first&.to_s
+    end
   end
 end

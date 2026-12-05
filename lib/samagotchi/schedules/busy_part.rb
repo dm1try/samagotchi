@@ -28,8 +28,32 @@ module Samagotchi
         worker_busy: "its worker is starting or leaving"
       }.freeze
       # A chain's skip while a terminal or a web tab is open on its target
-      # (#live_busy_reason): the words MarksPart compares a skip's with.
+      # (#live_busy_reason), and its code (MarksPart reads the code; the
+      # words only for a row an older chi wrote without one).
       OPEN_TAB_WORDS = "a terminal or a web tab is open on it"
+      OPEN_TAB = "open_tab"
+      # The codes of a skip for a stop: the busy cell's, and a same-mode
+      # firing's wake refusal (SessionManager::DeliverResult::STOPPED's
+      # error) when the stop landed after the check.
+      STOP_CODES = ["stopped", SessionManager::DeliverResult::STOPPED["error"]].freeze
+
+      # The one reading of "stopped" for schedules: every firing on the
+      # session skips as stopped (#busy_cell). The stop marker, unless a
+      # deleter holds the lock: SessionLifecycle's stopped states
+      # (STOPPED_STATES), and with them, while F1 stands (spec/session_lifecycle/
+      # matrix_spec.rb's KNOWN_DIFFERENCES), a marked session a one-turn
+      # run or a lock still blank holds. #busy_cell, #stopped?
+      # (ProtectionPart#stopped_target, #waiting) and the page's marks
+      # (Web::SessionSummary) read it.
+      # @param presence [WorkerPresence]
+      def self.stop_holds?(presence) = presence.stop_marked? && !presence.deleting?
+
+      # Whether every firing on +session_id+ skips as stopped now
+      # (BusyPart.stop_holds?, one presence read).
+      # @return [Boolean]
+      def stopped?(session_id)
+        BusyPart.stop_holds?(WorkerPresence.read(session_id, state_dir: @state_dir))
+      end
 
       private
 
@@ -51,7 +75,7 @@ module Samagotchi
         # ContinueIntent read this check doesn't use.
         state = SessionLifecycle::Reading.derive(presence.with(exists: true)).state
         cell = busy_cell(entry, presence, state)
-        return [:skip, busy_words(cell, presence.link)] unless cell == :go
+        return [:skip, busy_words(cell, presence.link), cell.to_s] unless cell == :go
         return live_busy_reason(entry, links, target, presence.link) if state == :live
 
         file_busy_reason(links.session(target), dir)
@@ -69,7 +93,7 @@ module Samagotchi
       def busy_cell(entry, presence, state)
         chain = entry.mode == CHAIN
         cell = SessionLifecycle.allowed(chain ? :sched_chain : :sched_same, state)
-        return :stopped if presence.stop_marked? && cell != :deleting
+        return :stopped if BusyPart.stop_holds?(presence)
         return :worker_busy if chain && cell == :go && presence.starting? && !presence.worker_owned?
 
         cell
@@ -107,7 +131,7 @@ module Samagotchi
         # A chain firing archives the session and stops its worker: a
         # terminal or a web tab on it would be cut off. A queued turn into
         # an open session is fine, so same mode does not count streams.
-        return [:skip, OPEN_TAB_WORDS] if entry.mode == CHAIN && activity[:open_streams].to_i.positive?
+        return [:skip, OPEN_TAB_WORDS, OPEN_TAB] if entry.mode == CHAIN && activity[:open_streams].to_i.positive?
 
         # An idle live worker: free, whatever a starting marker its own
         # start left (Worker#start clears it just after the lock).

@@ -814,7 +814,7 @@ RSpec.describe Samagotchi::Schedules do
 
         verdict = schedules.send(:busy_reason, double("schedule entry", mode: mode), links, target)
 
-        expect(verdict).to eq([:skip, "the session is being deleted"])
+        expect(verdict).to eq([:skip, "the session is being deleted", "deleting"])
       end
     end
   end
@@ -2882,6 +2882,46 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
+  # Build 2: a turn failed for its configuration (the host doesn't serve the
+  # session's model, or refused the key) fails every firing the same way:
+  # the schedule turns off at its first such failure, its words naming the
+  # model, the host and the fix; a flaky failure keeps the budget.
+  it "turns a schedule off at its first model-not-served or auth failure, naming model, host and fix" do
+    { "model_not_served" => { error_kind: "bad_request", error_reason: "model_not_served" },
+      "auth" => { error_kind: "auth" },
+      "server" => { error_kind: "server", retryable: true } }.each do |code, facts|
+      Dir.mktmpdir("schedules-config-#{code}") do |root|
+        dir = File.join(root, "sessions")
+        anchor = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: anchor, prompt: "Check", recurrence: every("1d"), mode: "same", title: "check")
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn)
+          .and_return(Samagotchi::SessionManager::DeliverResult.new(status: :accepted, via: :file, ack: { "enqueued_id" => "t1" }))
+        started_at = Time.iso8601(entry.next_due) + 1
+        expect(schedules.tick(now: started_at).outcomes.first.status).to eq("pending")
+        saved = Samagotchi::Session.load(anchor, state_dir: dir)
+        saved.last_turn = Samagotchi::LastTurn.new(outcome: "failed", ended_at: (started_at + 1).iso8601, enqueued_id: "t1",
+                                                   error_host: "main", **facts)
+        saved.save(state_dir: dir)
+
+        resolved = schedules.tick(now: started_at + 2).outcomes.first
+        stored = schedules.lookup(entry.id)
+        row = stored.history.last
+
+        expect([resolved.status, resolved.code, row[:code], stored.failures]).to eq(["failed", code, code, 1]), code
+        if code == "server"
+          expect([stored.enabled, resolved.disabled, stored.disabled_notice, resolved.detail]).to eq([true, false, nil, "turn failed: server"])
+          next
+        end
+
+        fix = code == "auth" ? "host main refused the key for main:m: fix the key, then enable" : "host main doesn't serve main:m: /model main:served or edit the session's model"
+        expect([stored.enabled, resolved.disabled, resolved.detail, row[:detail]]).to eq([false, true, fix, "disabled: #{fix}"]), code
+        expect(stored.disabled_notice).to include(kind: "failed", count: 1, reason: fix)
+        expect(Samagotchi::ScheduleDisplay.off_reason(stored)).to eq("failures")
+      end
+    end
+  end
+
   it "does not re-enable or replay a date schedule when its accepted turn fails" do
     Dir.mktmpdir("schedules-pending-date-failure") do |root|
       dir = File.join(root, "sessions")
@@ -3139,6 +3179,77 @@ RSpec.describe Samagotchi::Schedules do
       end
     end
 
+    # The page classifies a skip by its row's code; the words only for a
+    # row an older chi wrote without one (N-1), so a reworded sentence with
+    # a code still classifies.
+    it "classifies a skip by its row's code, by its words only for a row without one" do
+      Dir.mktmpdir("schedules-marks-codes") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1d"))
+        kinds = {
+          { "detail" => described_class::BusyPart::BUSY_WORDS[:stopped] } => [false, true],
+          { "detail" => described_class::BusyPart::OPEN_TAB_WORDS } => [true, false],
+          { "detail" => "the owner paused it (reworded)", "code" => "stopped" } => [false, true],
+          { "detail" => "reworded", "code" => Samagotchi::SessionManager::DeliverResult::STOPPED["error"] } => [false, true],
+          { "detail" => "a tab, reworded", "code" => "open_tab" } => [true, false],
+          { "detail" => described_class::BusyPart::BUSY_WORDS[:stopped], "code" => "worker_busy" } => [false, false],
+          { "detail" => "a turn is running in it" } => [false, false]
+        }
+        kinds.each do |row, (open_tab, stopped_skip)|
+          data = JSON.parse(File.read(schedules.path))
+          data["schedules"].first.merge!("skips" => 1,
+                                         "history" => [row.merge("at" => Time.now.utc.iso8601, "status" => "skipped")])
+          File.write(schedules.path, JSON.generate(data))
+
+          mark = described_class.session_marks(state_dir: dir).fetch(id).first
+          expect([mark[:id], mark[:open_tab], mark[:stopped_skip], mark[:reason]]).to eq([entry.id, open_tab, stopped_skip, row["detail"]]),
+                                                                                      row.inspect
+        end
+      end
+    end
+
+    it "writes a skip's code beside its words: the busy cell's, open_tab's" do
+      Dir.mktmpdir("schedules-marks-row-code") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1m"))
+        Samagotchi::Session.mark_stopped(id, state_dir: dir)
+        schedules.tick(now: Time.now + 120)
+
+        row = schedules.lookup(entry.id).history.last
+        expect(row).to include(status: "skipped", detail: described_class::BusyPart::BUSY_WORDS[:stopped], code: "stopped")
+      end
+    end
+
+    # N1 (a): a one-turn run (`chi -p X --non-interactive`) on a session its
+    # owner stopped. The tick skips every firing as stopped (F1, the stop
+    # marker first) while the session's shown status is the run's, so the
+    # stop is not over: the page names the schedule, as #stopped_target and
+    # the tick read it.
+    it "keeps a stopped skip's mark while a one-turn run holds a stopped session" do
+      Dir.mktmpdir("schedules-marks-tui") do |root|
+        dir = File.join(root, "sessions")
+        id = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: id, prompt: "Reflect", recurrence: every("1m"))
+        Samagotchi::Session.mark_stopped(id, state_dir: dir)
+        lock = Samagotchi::OwnerLock.acquire(Samagotchi::Session.session_dir(id, state_dir: dir), kind: "tui")
+        schedules.tick(now: Time.now + 120)
+
+        expect(schedules.lookup(entry.id).history.last).to include(status: "skipped", code: "stopped")
+        expect(Samagotchi::SessionLifecycle.read(id, state_dir: dir).state).to eq(:tui_owned)
+        expect(schedules.stopped?(id)).to be(true)
+        expect(schedules.stopped_target(schedules.lookup(entry.id))).to eq(id)
+        expect(schedules.waiting(id)).to have_attributes(stopped: true, entries: [have_attributes(id: entry.id)])
+        mark = described_class.session_marks(state_dir: dir).fetch(id)
+        expect(described_class.shown_marks(mark, stopped: schedules.stopped?(id)).map { |shown| shown[:kind] }).to eq(["stopped"])
+        lock.release
+      end
+    end
+
     it "classifies a chain's skip for an open tab, from the newest skipped row" do
       Dir.mktmpdir("schedules-marks-open-tab") do |root|
         dir = File.join(root, "sessions")
@@ -3173,8 +3284,10 @@ RSpec.describe Samagotchi::Schedules do
     end
 
     # A firing in flight (a tick holds it, or its turn runs: pending) is
-    # running, not waiting: no mark, though its skips reset only when it settles.
-    it "marks nothing for a schedule whose firing is in flight" do
+    # running: marked with no skips (they reset only when it settles), so the
+    # page names it only while its session is stopped, as the Stop sheet
+    # (#waiting_on) does.
+    it "marks a schedule whose firing is in flight with no skips, shown only while the session is stopped" do
       Dir.mktmpdir("schedules-marks-firing") do |root|
         dir = File.join(root, "sessions")
         id = session(dir).id
@@ -3186,7 +3299,11 @@ RSpec.describe Samagotchi::Schedules do
         File.write(schedules.path, JSON.generate(data))
         expect(schedules.lookup(entry.id).pending_session_id).to eq(id)
 
-        expect(described_class.session_marks(state_dir: dir)).to eq({})
+        marks = described_class.session_marks(state_dir: dir).fetch(id)
+        expect(marks.first).to include(id: entry.id, skips: 0, reason: nil)
+        expect(described_class.shown_marks(marks, stopped: false)).to eq([])
+        expect(described_class.shown_marks(marks, stopped: true).map { |mark| mark[:kind] }).to eq(["stopped"])
+        expect(schedules.waiting_on(id).map(&:id)).to eq([entry.id])
 
         data["schedules"].first.merge!("firing_since" => nil, "pending_session_id" => nil, "pending_turn_id" => nil)
         File.write(schedules.path, JSON.generate(data))

@@ -27,9 +27,12 @@ module Samagotchi
       class Unreadable < Error; end
 
       # One row of a schedule's history (Schedules::HistoryPart): when, what
-      # (fired, skipped, failed, missed, enabled, disabled, edited), why, and
-      # the session it acted on. Times are ISO 8601 UTC strings.
-      Run = Data.define(:at, :status, :detail, :session_id)
+      # (fired, skipped, failed, missed, enabled, disabled, edited), why (the
+      # words, +detail+, and as a code, +code+, nil where none is known: an
+      # older row's), and the session it acted on. Times are ISO 8601 UTC strings.
+      Run = Data.define(:at, :status, :detail, :session_id, :code) do
+        def initialize(at:, status:, detail:, session_id:, code: nil) = super
+      end
 
       # The members a Schedule has: the keys of `chi schedule list --format
       # json` (ScheduleDisplay.json) a page may rely on. The others (a
@@ -53,7 +56,9 @@ module Samagotchi
           fields = SCHEDULE_MEMBERS.to_h { |member| [member, json[member.to_s]] }
           fields[:history] = Array(json["history"]).filter_map do |row|
             row = row.transform_keys(&:to_s) if row.is_a?(Hash)
-            row.is_a?(Hash) ? Run.new(at: row["at"], status: row["status"], detail: row["detail"], session_id: row["session_id"]) : nil
+            next nil unless row.is_a?(Hash)
+
+            Run.new(at: row["at"], status: row["status"], detail: row["detail"], session_id: row["session_id"], code: row["code"])
           end
           new(**fields)
         end

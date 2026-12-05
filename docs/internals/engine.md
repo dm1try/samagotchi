@@ -121,7 +121,10 @@ StandardError in run_turn:
   ModelProfile::MissingModel: the user's to change, no error_kind); else chi's own (TurnEndings.chi_error?):
   "chi error: <message's first line> (<Class>); details in samagotchi.log", logged ERROR turn chi_error with its
   backtrace (Log.exception). retryable stays unset for it; a parent's wait, ParentReport and a schedule's last
-  result read error_kind "chi_error" as any other kind.
+  result read error_kind "chi_error" as any other kind. The note's text is the model's; beside it the note
+  carries `failed:` (the summary) and, when its work stayed, `kept:` (the steps): display only
+  (`AnswerDisplay::DISPLAY_ONLY`, ChatLoop's allowlist keeps them, never sent), read first by
+  `TurnNote.failure_summary` (`chi send --wait`) and `Bridge::TurnRanges`, the words for an older chi's note.
 
 Before the Engine's turn (Worker#run_engine_turn: begin_turn, the checkpoint, the running save):
   → session still running, no :turn_failed sent: Engine#fail_turn_not_begun sets it idle, records last_turn and
@@ -603,7 +606,7 @@ Turn events (the main ones; `events.rb` keeps the shared sets):
 | `:guardrail_warning` | a guardrails line | `{message}` |
 | `:turn_completed` | normal end | `{turn_id, result, turn_summary, display_pending}`, plus `verify`, `verdict`, `revises` when there are; the SSE frame omits `result` |
 | `:turn_canceled` | Stop, hook stop, Ctrl-C, signal | `{turn_id, cancellation_reason, cancelled_by?, duration_ms}` |
-| `:turn_failed` | an error (also before a turn began: `Engine#fail_turn_not_begun`, no `:turn_started`) | `{turn_id, error_class, message, duration_ms, error_kind?, retryable?, host?, summary?}` |
+| `:turn_failed` | an error (also before a turn began: `Engine#fail_turn_not_begun`, no `:turn_started`) | `{turn_id, error_class, message, duration_ms, error_kind?, retryable?, host?, summary?, error_reason?}` (`error_reason: :model_not_served` beside `bad_request` when the host doesn't serve the model; `LastTurn` keeps it and the host as `error_reason` / `error_host`, `TurnEndings#failure_facts`) |
 | `:answer_display` | after the after_turn hooks (observers only) | `{display, refs?}` |
 
 ### Origins and authors

@@ -10,6 +10,7 @@ require_relative "../session_continue"
 require_relative "../schedules"
 require_relative "../bridge_client"
 require_relative "../worker_link"
+require_relative "../worker_presence"
 require_relative "../config"
 require_relative "../log"
 require_relative "../installed_versions"
@@ -137,6 +138,12 @@ module Samagotchi
         @schedule_marks_stale = true
         @schedule_marks_folder_changed = false
         @schedule_marks_read_at = nil
+        # The marks reads in the order they were decided (#schedule_marks_due?
+        # hands out the next), and the newest swapped in: two scans at once
+        # (the tick thread's, AutoUpdate#finish's) never swap an older read
+        # in after a newer one.
+        @schedule_marks_reads = 0
+        @schedule_marks_swapped = 0
         @sweep_thread = nil
         @wakeup = Queue.new # stop wakes the tick thread out of its sleep
         @thread = nil
@@ -175,7 +182,7 @@ module Samagotchi
       # gives the retention sweep its chance (it used to run on
       # GET /api/sessions, which the page no longer calls).
       def scan(tick: true)
-        full, marks_due = @monitor.synchronize do
+        full, marks_read = @monitor.synchronize do
           full = full_probe_due?
           SessionContinue.repair_interrupted(state_dir: @state_dir)
           scan_files
@@ -184,10 +191,10 @@ module Samagotchi
           if full
             check_installed
           end
-          [full, schedule_marks_due?]
+          [full, schedule_marks_due? ? (@schedule_marks_reads += 1) : nil]
         end
         # Outside the projection's lock: a session listing (tens of ms).
-        recompute_schedule_marks if marks_due
+        recompute_schedule_marks(marks_read) if marks_read
         sweep_if_due if full
         # Outside the projection's lock: a firing can wait for a recap.
         schedule_tick if tick
@@ -543,10 +550,15 @@ module Samagotchi
       # The schedules waiting on each session (Schedules.session_marks: one
       # read of schedules.json and one session listing), read outside the
       # lock; the lock is taken only to swap the cache in and re-emit the
-      # sessions whose marks changed.
-      def recompute_schedule_marks
+      # sessions whose marks changed. +read+ is the read's number (#scan):
+      # one older than the newest swapped in is dropped (what changed since
+      # its decision is noted for a later read).
+      def recompute_schedule_marks(read)
         marks = Samagotchi::Schedules.session_marks(state_dir: @state_dir)
         @monitor.synchronize do
+          next if read <= @schedule_marks_swapped
+
+          @schedule_marks_swapped = read
           next if marks == @schedule_marks
 
           @schedule_marks = marks
@@ -564,13 +576,16 @@ module Samagotchi
       # A change of the cached marks alone changes no session's stamps, so
       # #refresh didn't rebuild those summaries: each whose shown marks
       # differ gets them merged in and its `session` event again (as
-      # #refresh_worker_compat), built the way SessionSummary.build builds them.
+      # #refresh_worker_compat), built the way SessionSummary.build builds them
+      # (its stop read again for a session with marks: one presence read).
       def refresh_schedule_marks
         @sessions.each do |id, entry|
           summary = entry.summary
           next if summary.nil?
 
-          marks = SessionSummary.schedule_marks_shown(@schedule_marks[id], summary[:status])
+          cached = @schedule_marks[id]
+          stopped = !Array(cached).empty? && Samagotchi::Schedules::BusyPart.stop_holds?(WorkerPresence.read(id, state_dir: @state_dir))
+          marks = SessionSummary.schedule_marks_shown(cached, stopped)
           next if summary[:schedule_marks] == marks
 
           entry.summary = summary.merge(schedule_marks: marks)

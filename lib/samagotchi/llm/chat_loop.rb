@@ -512,6 +512,9 @@ module Samagotchi
           message[TurnNote::RETRY_NUDGE] = true if TurnNote.retry_nudge?(entry)
           marker = TurnNote.empty_answer(entry)
           message[TurnNote::EMPTY_ANSWER] = marker if marker
+          failure = TurnNote.failure(entry)
+          message[TurnNote::FAILED_KEY] = failure[:summary] if failure
+          message[TurnNote::KEPT_KEY] = failure[:kept] if failure&.dig(:kept)
           message[AnswerDisplay::KEY] = entry[AnswerDisplay::KEY] if entry[AnswerDisplay::KEY]
           message[AnswerRefs::KEY] = entry[AnswerRefs::KEY] if entry[AnswerRefs::KEY]
           message[BlockFix::STAMP] = entry[BlockFix::STAMP] if entry[BlockFix::STAMP]

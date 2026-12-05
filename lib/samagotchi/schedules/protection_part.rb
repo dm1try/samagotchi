@@ -16,10 +16,23 @@ module Samagotchi
     # their own rules; chi schedule cancel ID drops such an entry,
     # #cancel_unreadable). A missing file holds nothing.
     #
-    # Its lenient sibling, #waiting_on: the schedules a stop of a session
-    # leaves waiting (the same target predicate, #targeting, over the
-    # lenient read), which a stop only says and never refuses on.
+    # Its lenient sibling, #waiting: the schedules waiting on a session
+    # (the same target predicate, #targeting, over the lenient read) and
+    # whether it is stopped (BusyPart.stop_holds?), the one reader of
+    # "is a schedule waiting here, and why": the Stop sheet's #waiting_on,
+    # #stopped_target (add, enable, schedule_task) and the page's marks
+    # (MarksPart.session_marks, through #waiting_by_target) all read it. A
+    # firing in flight is waiting too: the Stop sheet and the page's bar
+    # both name it.
     module ProtectionPart
+      # The schedules waiting on one session: +entries+ the enabled ones
+      # whose resolved target it is, the earliest due first, a firing in
+      # flight among them; +stopped+ every firing on it skips as stopped
+      # (BusyPart.stop_holds?).
+      Waiting = Data.define(:session_id, :entries, :stopped) do
+        def stopped? = stopped
+      end
+
       def self.included(base) = base.extend(ClassMethods)
 
       module ClassMethods
@@ -44,11 +57,18 @@ module Samagotchi
       # tap logs nothing about the store); no enabled schedule lists no
       # session.
       # @return [Array<Entry>]
-      def waiting_on(session_id) = targeting(session_id, entries(quiet: true))
+      def waiting_on(session_id) = waiting(session_id).entries
+
+      # The schedules waiting on +session_id+ and whether it is stopped
+      # (Waiting), from a lenient, quiet read.
+      # @return [Waiting]
+      def waiting(session_id)
+        Waiting.new(session_id: session_id, entries: targeting(session_id, entries(quiet: true)), stopped: stopped?(session_id))
+      end
 
       # The session the entry would act on when it is stopped now: the same
-      # resolution the tick uses (#target_of), read from the marker
-      # (WorkerPresence#stop_marked?: a stop is a marker, not the saved status).
+      # resolution the tick uses (#target_of), stopped as the tick reads it
+      # (#stopped?: the marker, not the saved status, BusyPart.stop_holds?).
       # nil when the entry does not resolve, the target is not stopped, or the
       # walk or the presence cannot be read: this is a line a caller prints,
       # never a check, so it never raises.
@@ -56,11 +76,7 @@ module Samagotchi
       def stopped_target(entry)
         Degrade.call(:worker, "schedules_stopped_target_unreadable") do
           target = target_of(entry, links_now).first
-          if target.nil?
-            nil
-          else
-            WorkerPresence.read(target, state_dir: @state_dir).stop_marked? ? target : nil
-          end
+          target && stopped?(target) ? target : nil
         end
       end
 
@@ -105,6 +121,21 @@ module Samagotchi
       private
 
       def protecting(session_id, list) = targeting(session_id, list).first
+
+      # Each target of +list+ → its entries (in +list+'s order), over one
+      # session listing (none when +list+ is empty); an entry that doesn't
+      # resolve is in none. #targeting's predicate, for every session at
+      # once (MarksPart.session_marks).
+      # @return [Hash{String => Array<Entry>}]
+      def waiting_by_target(list)
+        return {} if list.empty?
+
+        links = links_now
+        list.each_with_object({}) do |entry, by_target|
+          target = target_of(entry, links).first
+          (by_target[target] ||= []) << entry if target
+        end
+      end
 
       # The entries of +list+ whose resolved target is +session_id+, over one
       # session listing (none when +list+ is empty).
