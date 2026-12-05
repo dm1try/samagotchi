@@ -777,8 +777,12 @@ module Samagotchi
 
       paths = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}"))
       paths = paths.select { |path| changed_after?(path, changed_since) } if changed_since
+      archived = Hash.new { |known, id| known[id] = ArchiveStore.archived?(session_dir(id, state_dir: state_dir)) }
+      # An archived session's file is left unread, known by its name (its id);
+      # a file whose name isn't an id is read, and judged by the id inside.
+      paths = paths.reject { |path| valid_id?(id = File.basename(path, SessionPaths::FILE_EXT)) && archived[id] } unless include_archived
       sessions = paths.filter_map { |path| summary_from_file(path) }
-      sessions.each { |s| s.archived = ArchiveStore.archived?(session_dir(s.id, state_dir: state_dir)) }
+      sessions.each { |s| s.archived = archived[s.id] }
       sessions.reject!(&:archived) unless include_archived
       if project_root
         roots = {}
