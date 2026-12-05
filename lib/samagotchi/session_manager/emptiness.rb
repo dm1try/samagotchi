@@ -93,20 +93,35 @@ module Samagotchi
       def empty_session_dir?(dir)
         return true unless Dir.exist?(dir)
 
-        Dir.children(dir).all? do |name|
-          path = File.join(dir, name)
-          if EMPTY_SKELETON_DIRS.include?(name)
-            File.directory?(path) && (!EMPTY_DIRS.include?(name) || Dir.empty?(path))
-          elsif name == AnalyticsFile::NAME
-            analytics_empty?(path)
-          # Cards and notices from before any turn (Bridge::CardStore).
-          elsif name == "cards.json"
-            cards_empty?(path)
-          else
-            # A starting claim's temp files a kill left (StartingMarker.claim:
-            # starting.<pid>.<hex>, starting.old.<pid>.<hex>) are the marker's.
-            EMPTY_SKELETON_FILES.include?(name) || name.start_with?("#{StartingMarker::FILE}.")
-          end
+        Dir.children(dir).all? { |name| skeleton_entry?(dir, name) }
+      end
+
+      # Whether a session's directory holds the skeleton and an
+      # analytics.json with turns in it (a readable JSON object), nothing
+      # else: what a session whose file is gone left behind (the retention
+      # sweep takes such a folder once it is older than the window).
+      # #empty_session_dir? stays "never had a turn".
+      # @return [Boolean]
+      def analytics_only_dir?(dir)
+        return false unless Dir.exist?(dir) && AnalyticsFile.read(dir)
+
+        Dir.children(dir).all? { |name| name == AnalyticsFile::NAME || skeleton_entry?(dir, name) }
+      end
+
+      # One entry of a session's directory is part of the skeleton.
+      def skeleton_entry?(dir, name)
+        path = File.join(dir, name)
+        if EMPTY_SKELETON_DIRS.include?(name)
+          File.directory?(path) && (!EMPTY_DIRS.include?(name) || Dir.empty?(path))
+        elsif name == AnalyticsFile::NAME
+          analytics_empty?(path)
+        # Cards and notices from before any turn (Bridge::CardStore).
+        elsif name == "cards.json"
+          cards_empty?(path)
+        else
+          # A starting claim's temp files a kill left (StartingMarker.claim:
+          # starting.<pid>.<hex>, starting.old.<pid>.<hex>) are the marker's.
+          EMPTY_SKELETON_FILES.include?(name) || name.start_with?("#{StartingMarker::FILE}.")
         end
       end
 
