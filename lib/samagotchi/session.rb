@@ -511,6 +511,9 @@ module Samagotchi
       # file is there to rewrite, and one gone was deleted (#save doesn't
       # bring it back).
       @persisted = false
+      # .load(messages: false): #messages is not the conversation, so #save
+      # refuses (it would write [] over it).
+      @messages_left_out = false
     end
 
     # Whether a chi newer than this one saved the loaded file: its
@@ -651,14 +654,18 @@ module Samagotchi
       valid_id?(session_id) && File.exist?(session_path(session_id, state_dir: state_dir))
     end
 
+    # +messages+ false leaves the conversation out (#messages is [], and
+    # #save raises LoadedWithoutMessages): for a caller that reads only the
+    # rest of the session.
     # @raise [NotFound] no such session (an id that isn't one too)
-    def self.load(session_id, state_dir: default_state_dir)
+    def self.load(session_id, state_dir: default_state_dir, messages: true)
       raise NotFound, session_id unless valid_id?(session_id)
 
       path = session_path(session_id, state_dir: state_dir)
       raise NotFound, session_id unless File.exist?(path)
 
-      session = from_h(JSON.parse(File.read(path)))
+      session = from_h(JSON.parse(File.read(path)), messages: messages)
+      session.messages_left_out! unless messages
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: state_dir)
@@ -689,6 +696,13 @@ module Samagotchi
       def initialize(message = nil, ids: [])
         @ids = ids
         super(message)
+      end
+    end
+
+    # #save of a session .load read without its messages.
+    class LoadedWithoutMessages < StandardError
+      def initialize(id)
+        super("session #{id} was loaded without its messages (Session.load(messages: false)): saving it would drop them")
       end
     end
 
@@ -814,6 +828,9 @@ module Samagotchi
     # a deleted one).
     def persisted! = (@persisted = true)
 
+    # Read without its messages (.load(messages: false)): #save refuses.
+    def messages_left_out! = (@messages_left_out = true)
+
     # Persist the session atomically. Updates +updated_at+ in place.
     #
     # One save at a time per Session: a worker saves its session from the
@@ -832,7 +849,10 @@ module Samagotchi
     # session's first save creates the file.
     # @param now [Time, nil] the updated_at to stamp (a spec's clock); nil,
     #   the time the lock is taken
+    # @raise [LoadedWithoutMessages] read by .load(messages: false)
     def save(state_dir: self.class.default_state_dir, now: nil)
+      raise LoadedWithoutMessages, @id if @messages_left_out
+
       @save_lock.synchronize do
         @updated_at = (now || Time.now).iso8601(3)
         # Persist with current metadata version so new flag is written
