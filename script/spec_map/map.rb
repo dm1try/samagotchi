@@ -1,0 +1,223 @@
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+
+# The spec map: which lib, bin and script methods each spec file ran in a
+# recorded full run (`script/spec-map record`). The one reader and writer of
+# tmp/spec_map.json in the main checkout (one file per clone; every worktree
+# reads it):
+#
+#   { "version": 1, "sha", "dirty", "recorded_at", "ruby", "platform",
+#     "examples", "failures",
+#     "methods": ["lib/samagotchi/schedules.rb#late?", …],
+#     "specs": { "spec/schedules_spec.rb": { "t": 2.99, "m": [0, 17] }, … },
+#     "load": [3, 9], "volatile": [5] }
+#
+# A method key is "<path from the repo root>#<def name>" (no class: defs of
+# one name in one file share it). `load`: methods that ran while the spec
+# files loaded, in no spec file's row. `volatile`: methods whose executing
+# spec files differed between two recordings of one tree. Plain Ruby, no
+# Bundler. See docs/testing.md.
+class SpecMap
+  VERSION = 1
+  FILE = "tmp/spec_map.json"
+
+  # A recording that must not become a map: a runner part without its end
+  # (a killed runner), no runner part at all.
+  class Refused < StandardError; end
+
+  # The main checkout of the clone +root+ is in (a worktree's too), as
+  # script/worktree finds it; nil outside git.
+  def self.main_checkout(root)
+    out, status = Open3.capture2("git", "-C", root.to_s, "rev-parse", "--path-format=absolute", "--git-common-dir",
+                                 err: File::NULL)
+    status.success? ? File.dirname(out.chomp) : nil
+  end
+
+  # The map file of the clone +root+ is in.
+  def self.path(root)
+    main = main_checkout(root)
+    main && File.join(main, FILE)
+  end
+
+  # The clone's map, read from its main checkout (never the current folder):
+  # nil when absent, unreadable or of another version.
+  def self.load(root)
+    file = path(root)
+    file && read(file)
+  end
+
+  # The map at +file+; nil when absent, unreadable or of another version.
+  def self.read(file)
+    data = JSON.parse(File.read(file))
+    data.is_a?(Hash) && data["version"] == VERSION ? new(data) : nil
+  rescue SystemCallError, JSON::ParserError
+    nil
+  end
+
+  # The rows of a recording's part files in +dir+ (see script/spec_map/rspec.rb
+  # and child.rb) as a map's data, without the stamp fields record adds:
+  # { "methods", "specs", "load", "examples", "failures", "runners",
+  #   "children", "dropped" }. Rows are unioned per spec file (several
+  # top-level groups, several runners, child parts); a child part naming no
+  # spec file of the run is dropped. Raises Refused for a lost runner.
+  def self.merge(dir)
+    runners = Dir.glob(File.join(dir, "runner-*.jsonl"))
+    raise Refused, "no runner part in #{dir}: the suite never started" if runners.empty?
+
+    rows = Hash.new { |hash, spec| hash[spec] = { t: 0.0, m: Set.new } }
+    load = Set.new
+    examples = failures = 0
+    runners.each do |part|
+      ended = false
+      File.foreach(part) do |raw|
+        record = JSON.parse(raw)
+        if record["spec"]
+          rows[record["spec"]][:t] += record["t"].to_f
+          rows[record["spec"]][:m].merge(record["m"])
+        elsif record["load"]
+          load.merge(record["load"])
+        elsif record["end"]
+          ended = true
+          examples += record["examples"].to_i
+          failures += record["failures"].to_i
+        end
+      end
+      raise Refused, "runner part #{File.basename(part)} has no end: a runner was lost" unless ended
+    end
+
+    children = dropped = 0
+    Dir.glob(File.join(dir, "child-*.json")).each do |part|
+      record = begin
+        JSON.parse(File.read(part))
+      rescue JSON::ParserError
+        nil
+      end
+      spec = record && record["spec"]
+      if spec && rows.key?(spec)
+        rows[spec][:m].merge(record["m"])
+        children += 1
+      else
+        dropped += 1
+      end
+    end
+
+    index = {}
+    id = ->(key) { index[key] ||= index.size }
+    specs = rows.keys.sort.to_h { |spec| [spec, { "t" => rows[spec][:t].round(2), "m" => rows[spec][:m].map(&id).sort }] }
+    load_ids = load.map(&id).sort
+    { "methods" => index.keys, "specs" => specs, "load" => load_ids, "examples" => examples,
+      "failures" => failures, "runners" => runners.size, "children" => children, "dropped" => dropped }
+  end
+
+  # The methods whose executing spec files differ between two maps (a
+  # method only one of them has counts), as keys.
+  def self.volatile_between(one, other)
+    mine = one.specs_by_key
+    theirs = other.specs_by_key
+    (mine.keys | theirs.keys).reject { |key| mine.fetch(key, []) == theirs.fetch(key, []) }
+  end
+
+  attr_reader :data
+
+  def initialize(data)
+    @data = data
+  end
+
+  def sha = @data["sha"]
+  def dirty? = @data["dirty"] == true
+  def failures = @data["failures"].to_i
+  def examples = @data["examples"].to_i
+  def recorded_at = @data["recorded_at"]
+  def method_keys = @data.fetch("methods", [])
+  def spec_paths = rows.keys
+
+  # Clean and green: a recording volatile can be computed against.
+  def clean_green? = !dirty? && failures.zero? && @data.fetch("exit", 0).zero?
+
+  # The spec files that executed one of +names+ of +file+, sorted.
+  def specs_for(file, names)
+    ids = names.filter_map { |name| key_ids["#{file}##{name}"] }
+    specs_with(ids)
+  end
+
+  # The spec files that executed any method of +file+, sorted.
+  def specs_for_file(file) = specs_with(file_ids.fetch(file, []))
+
+  # { method key => its executing spec files, sorted } for every method a
+  # row has (one pass over the rows).
+  def specs_by_key
+    by_id = Hash.new { |hash, id| hash[id] = [] }
+    rows.keys.sort.each { |spec| rows[spec]["m"].each { |id| by_id[id] << spec } }
+    by_id.to_h { |id, specs| [method_keys[id], specs] }
+  end
+
+  # Whether the map has a method of +file+.
+  def knows_file?(file) = file_ids.key?(file)
+
+  # Whether the map has the method +name+ of +file+.
+  def knows?(file, name) = key_ids.key?("#{file}##{name}")
+
+  # Whether +name+ of +file+ ran while the spec files loaded.
+  def load_time?(file, name) = id_in?(file, name, "load")
+
+  # Whether +name+ of +file+ had different executing spec files in two recordings.
+  def volatile?(file, name) = id_in?(file, name, "volatile")
+
+  def row?(spec) = rows.key?(spec)
+
+  # The seconds +spec+ took in the recording run; nil without a row.
+  def seconds(spec) = rows.dig(spec, "t")
+
+  # The methods +spec+ executed, as keys, sorted.
+  def methods_of(spec) = rows.fetch(spec, {}).fetch("m", []).map { |id| method_keys[id] }.sort
+
+  # Fills this new map's volatile list from +old+, the map it replaces:
+  # computed between the two when both recorded one commit clean and green,
+  # else the old list carried over (the keys this map still has).
+  # Returns [count, "computed" or "carried over"].
+  def fill_volatile(old)
+    keys, how = if old && old.sha == sha && old.clean_green? && clean_green?
+                  [SpecMap.volatile_between(old, self), "computed"]
+                else
+                  [old ? old.data.fetch("volatile", []).filter_map { |id| old.method_keys[id] } : [], "carried over"]
+                end
+    @data["volatile"] = keys.filter_map { |key| key_ids[key] }.sort
+    @lists = nil
+    [@data["volatile"].size, how]
+  end
+
+  # Writes the map to +file+ atomically.
+  def write(file)
+    dir = File.dirname(file)
+    FileUtils.mkdir_p(dir)
+    tmp = "#{file}.#{Process.pid}.tmp"
+    File.write(tmp, JSON.generate(@data))
+    File.rename(tmp, file)
+  end
+
+  private
+
+  def rows = @data.fetch("specs", {})
+  def key_ids = @key_ids ||= method_keys.each_with_index.to_h
+
+  def file_ids
+    @file_ids ||= method_keys.each_with_index.each_with_object({}) do |(key, id), files|
+      (files[key.split("#", 2).first] ||= []) << id
+    end
+  end
+
+  def id_in?(file, name, list)
+    id = key_ids["#{file}##{name}"] or return false
+
+    ((@lists ||= {})[list] ||= @data.fetch(list, []).to_set).include?(id)
+  end
+
+  def specs_with(ids)
+    return [] if ids.empty?
+
+    wanted = ids.to_set
+    rows.select { |_, row| row["m"].any? { |id| wanted.include?(id) } }.keys.sort
+  end
+end

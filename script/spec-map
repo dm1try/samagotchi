@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The spec map: which lib, bin and script methods each spec file runs,
+# recorded in a full run, so script/affected-specs can add the specs that
+# execute a change.
+#
+#   script/spec-map record [-n N]       # the full suite, recording; writes tmp/spec_map.json in the main checkout
+#   script/spec-map show SPEC           # what a spec file executes
+#   script/spec-map show FILE#name      # which spec files execute a method (to read a miss)
+#
+# Plain Ruby; record starts `bundle exec parallel_rspec`. See docs/testing.md.
+
+require_relative "spec_map/command"
+
+exit SpecMap::Command.new(ARGV).run

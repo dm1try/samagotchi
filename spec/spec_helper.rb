@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# A recording run (script/spec-map record): the spec map's runner side, first,
+# before any lib file loads (Coverage sees only files loaded after it starts).
+require_relative "../script/spec_map/rspec" if ENV["SPEC_MAP_DIR"]
+
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 
 # First, before anything can run git: a suite started by git (`rebase --exec`,
