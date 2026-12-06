@@ -136,6 +136,47 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
     end
   end
 
+  # Who reaches which row, frozen: generated once from main (87344b8b3,
+  # before the column named actions) and written out, never derived from
+  # the column or the roles. A row's privilege may change; who reaches it
+  # may not. A new route the participant reaches needs its line here.
+  describe "the rows each principal reaches (frozen)" do
+    let(:participant_rows) do
+      [
+        ["GET", "\\A/(?:index\\.html)?\\z"],
+        ["GET", "\\A/api/sessions/resolve\\z"],
+        ["GET", "\\A/api/info\\z"],
+        ["POST", "\\A/api/token\\z"],
+        ["GET", "\\A/api/sessions/([^/]+)/stream\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/cancel\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/turn/([^/]+)/dequeue\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/turn\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/wait/prepare\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/wait\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/verdicts/([^/]+)/fresh\\z"],
+        ["POST", "\\A/api/sessions/([^/]+)/images\\z"],
+        ["GET", "\\A/api/sessions/([^/]+)/images/([^/]+)\\z"],
+        ["GET", "\\A/api/sessions/([^/]+)/working_set\\z"],
+        ["GET", "\\A/api/sessions/([^/]+)/prompt_history\\z"],
+        ["GET", "\\A/api/sessions/([^/]+)\\z"]
+      ]
+    end
+    let(:rows) { described_class.const_get(:ROUTES) }
+    let(:grant) { Struct.new(:author).new("p:p_0123abcd") }
+
+    def reached_by(principal) = rows.select { |row| principal.permits?(row[3]) }.map { |row| [row[0], row[1].source] }
+
+    it "lets a participant reach exactly the 16 rows they reached before" do
+      expect(reached_by(Samagotchi::Web::Principal.new(kind: :participant, grant: grant))).to eq(participant_rows)
+    end
+
+    it "lets the owner reach every row (88), and a principal of any other kind none" do
+      expect(rows.size).to eq(88)
+      expect(reached_by(Samagotchi::Web::Principal::OWNER).size).to eq(88)
+      expect(reached_by(Samagotchi::Web::Principal.new(kind: :visitor, grant: nil))).to be_empty
+    end
+  end
+
   describe "#principal_for" do
     it "is nobody for a loopback peer with no token on the LAN (a pair participant's shell runs here)" do
       %w[127.0.0.1 ::1 ::ffff:127.0.0.1].each do |peer|
