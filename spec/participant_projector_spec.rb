@@ -70,6 +70,24 @@ RSpec.describe Samagotchi::ParticipantProjector do
     expect(JSON.generate(by_turn)).not_to include("QUJD", "REstd", "MHQC")
   end
 
+  it "gives a turn named automatic as an automatic prompt without its text, as ParticipantView.messages does" do
+    messages = [{ "role" => "user", "content" => "remind me SECRET-PROMPT", "turn_id" => "t1", "at" => "2026-11-08T10:00:00Z" },
+                { "role" => "assistant", "content" => "Reminded." },
+                { "role" => "user", "content" => "b", "turn_id" => "t2" },
+                { "role" => "assistant", "content" => "plain" }]
+    projector = described_class.new(viewer)
+    automatic = Set["t1"]
+    items = messages.slice_before { |message| message["turn_id"] }.flat_map { |turn| projector.turn_items(turn, automatic: automatic) }
+    expect(items.first).to eq(role: "user", at: "2026-11-08T10:00:00Z", content: "", automatic: true, turn_id: "t1")
+    expect(items[1]).to include(role: "assistant", content: "Reminded.")
+    expect(items[2]).to include(role: "user", content: "b", turn_id: "t2")
+    expect(items[2]).not_to have_key(:automatic)
+    expect(JSON.generate(items)).not_to include("SECRET-PROMPT")
+    whole = Samagotchi::Web::ParticipantView.messages(messages, viewer, automatic: automatic)
+    expect(items).to eq(JSON.parse(JSON.generate(whole), symbolize_names: true))
+    expect(projector.turn_items(messages.first(2)).first).to include(content: "remind me SECRET-PROMPT", turn_id: "t1")
+  end
+
   # The frame cutter puts the owner's event_seq back where ParticipantView
   # put it: every type it passes, its JSON as ParticipantView.event's.
   it "writes every passed type's JSON as ParticipantView.event does, event_seq in its place" do
