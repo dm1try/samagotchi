@@ -8,7 +8,7 @@ epoch, ring and fold). Code: `lib/samagotchi/bridge/audiences.rb` (the registry 
 (spec/bridge/audience_seam_spec.rb checks that the bytes are identical).
 
 Status: the seam is built, and every worker registers one audience, the **participant audience** (below), which
-chi web serves participants from (chi web's side, below). With nothing registered a
+chi web serves participants from (chi web's side, below), and which keeps each viewer's view on disk. With nothing registered a
 Bridge pays nothing: no subscriber on the owner's log, no thread, no `audiences` key in bridge.json. With an audience
 registered but nobody asking, it pays nothing either: instances attach at a viewer's first ask, never ahead of one
 (a backfill of the whole history no reader asked for would cost the owner's CPU), and the idle tick only detaches.
@@ -36,7 +36,7 @@ cursor from another epoch, or one behind the ring), never an event in the log.
 | `projector` | `->(viewer) { obj }`, where `obj#event(event) -> [events]` and `obj#turn_items(messages) -> [items]`. Built anew for each generation. |
 | `fold` | `-> { obj }`, where `obj` has `#apply(event)`, `#items`, `#state` (a Hash), `#settle(turn_id, items)` and `#turn(turn_id)`. It is the only source for the snapshot and the turn sink. |
 | `secrets` | `-> { [String] }`: the owner's literals the gate redacts (the worker injects them; a stub in specs). |
-| `persist` | `false` (none), or `->(viewer, items) {}`: a copy of the fold's `items`, taken under the audience log's lock and handed over outside it on the instance's thread, after each **complete** backfill, once the feed is drained (the ring slice and the events since the attach go first, so an ask answered as the backfill ends never waits on a disk write; a backfill a detach cut short, or a generation a poisoning replaced, hands over nothing) and after **every** settle (a turn that kept what streamed included). A raise is one `Degrade` line (`audience_persist_failed`), never a poison; a slow one delays only the audience. |
+| `persist` | `false` (none), or `->(viewer, items) {}`: a copy of the fold's `items`, taken under the audience log's lock and handed over outside it on the instance's thread, after each **complete** backfill, once the feed is drained (the ring slice and the events since the attach go first, so an ask answered as the backfill ends never waits on a disk write; on an idle session that is the next `poll_interval`, about 1 s after the attach; a backfill a detach cut short, or a generation a poisoning replaced, hands over nothing) and after **every** settle (a turn that kept what streamed included). A raise is one `Degrade` line (`audience_persist_failed`), never a poison; a slow one delays only the audience. |
 | `holds_worker` | Whether its streams and requests count as the owner's do (below). |
 | `sinks` | Some of `%i[stream snapshot turn]`. |
 | `seed` | `nil`, or `->(viewer, owner) { Hash }`: what the session is doing as an instance attaches (below). |
@@ -101,7 +101,8 @@ owner event log ──notify (under its lock)──► the owner's observers and
   last `turn_started` (`Bridge#audience_running_turn`, `RingBuffer#since_last`; none when a turn end follows it) go
   into the feed first, so the projector watches the turn from its start (a key block begun before the attach is
   still withheld). When the ring no longer holds that start, the turn streams blind and is settled at its end. A
-  raise there degrades (`audience_running_turn_failed`) to blind. A poison's new generation takes no ring slice. After the backfill comes the **seed**: the
+  raise there degrades (`audience_running_turn_failed`) to blind, and so does a slice whose `turn_started` isn't the
+  running turn's (`TurnAccumulator#running_turn_id`, an id read without a copy). A poison's new generation takes no ring slice. After the backfill comes the **seed**: the
   registration's `seed` gets the Bridge's copy of its turn state (`Bridge#audience_owner_turn`: `current_turn`,
   `queued`, `pending_question`, `continue_offer`, each a copy under the accumulator's or the desk's own lock, never the
   owner's log's), on the instance's thread, after the feed subscribed; its value goes through the gate
@@ -194,6 +195,16 @@ re-read on rotation).
 - **`turn_settled`** fires only when the settled items differ from what streamed as a page draws them
   (`ParticipantFold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the
   merged-line turn and the hard-cut turn. A settle costs about 0.25 ms per turn there.
+- **The view on disk** (`persist`: `ParticipantViewStore.write`): the fold's `items` written whole to
+  `<session dir>/view/participant-<grant id>/view.json` (`{v: 1, written_at, items, drawings}`, `AtomicFile`, 0600, its
+  folder 0700) after the attach's backfill and after each settle, so it is the viewer's finished turns as of their
+  last attached worker: a rollback leaves it at the next settle or attach, as it leaves the live snapshot. Only an
+  attached viewer's is written (an active grant nobody reads writes nothing, a session nobody was invited to has no
+  `view/`), and nothing refreshes it at a worker's start: the view is as of their last visit. It goes with the
+  session (`SessionStores`, removal `:session_files`), stays through an archive (whose grants end, so nobody reads it)
+  and isn't carried by a continue. Cost: about 0.2 ms per write for the recorded session (4.5 KB), 0.7 ms for a
+  synthetic 500-turn view (1 MB), plus about 1.6 ms for the copy of its items taken under the audience log's lock
+  (M5 Ultra).
 
 ## chi web's side
 
@@ -208,8 +219,13 @@ the page's query, and asks only a worker whose bridge.json lists it (`WorkerLink
 - **The show** (`Web::ParticipantShow#participant_reads`): the audience's snapshot and the owner's `state`, never
   the owner's `/snapshot` (docs/internals/participants.md, The main page's show). Its `last_event_id` is the
   audience's cursor, which the page's stream opens from and reconnects from (`session_sync.js streamDropped`).
+- **Without the audience's snapshot** (no worker, a worker that serves no participant audience, or a read that
+  failed) the show reads the participant's view on disk (`ParticipantViewStore.read`, their grant's) for the
+  conversation only, never the session file: no cursor, no running turn, `bridge_up` false, and one fixed line
+  (`viewer.live_unavailable`; docs/internals/participants.md, The main page's show).
 - **The page** re-reads the show at a `turn_settled` and at a no-cursor join's `snapshot` frame. It never pulls the
-  turn sink, so `unknown_turn` never reaches it.
+  turn sink, so `unknown_turn` never reaches it. A participant whose read had no live view re-reads on the hub's
+  events at most once per 10 s, or when the session's status or bridge changes (`session_sync.js`).
 
 A participant-side failure never reaches the owner: spec/web/participant_audience_stream_spec.rb has the fold raise
 and checks the owner's stream and show stay whole while the participant gets a 5xx with no detail.

@@ -22,8 +22,10 @@ and commands may change between minor versions. How releases are made:
 - Web: a participant's live view (their stream and their page's read) now comes from the session's worker, which
   keeps their filtered copy of the session: a participant who opens the page mid-turn sees the turn so far, a turn
   they start into a sleeping session streams live, and a dropped stream picks up where it left off for them too. A
-  session whose worker started before this release shows a participant its saved conversation only, with a line
-  saying so, until the owner restarts it.
+  session whose worker started before this release shows a participant a line asking the owner to restart it.
+- Web: a participant who opens a session that isn't running sees the conversation as it was on their last visit,
+  with a line saying so, or, if they never saw it running, a line saying the conversation shows when it runs. Their
+  view is kept in the session's folder and goes with the session.
 - Participant links made before this release stop working: invite again. Whoever opens an old link reads "This link
   is from an older chi — ask the owner for a new link." Turns an older chi's participants ran read-only stay
   read-only to the model in a saved session.
