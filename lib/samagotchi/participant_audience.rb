@@ -74,7 +74,7 @@ module Samagotchi
     # the running turn's start (ParticipantView.current_turn without its
     # text, tools or generation: the audience joins it blind), the viewer's
     # own queued entries (ParticipantView.queued_entry), what it waits for
-    # the owner on (ParticipantShow#participant_waiting's rule), and the
+    # the owner on (ParticipantView.waiting_kind, a Continue offer), and the
     # ids the projector needs (own_enqueued: the viewer's queued and running
     # turns; automatic: the running turn when no person sent it).
     # @return [Hash] symbol keys

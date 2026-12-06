@@ -229,6 +229,60 @@ RSpec.describe "a participant's stream through chi web (the participant audience
     @now = Time.parse(grant.expires_at) + 60
   end
 
+  describe "the participant's show (GET /api/sessions/:id)" do
+    # A finished turn as the Engine ends it: its messages appended, the
+    # end with its kept range, in one hold of the log.
+    def finished_turn(id, prompt, reply)
+      log.notify({ type: :turn_started, prompt: prompt, turn_id: id, origin: { client_id: "web:tab" } })
+      log.notify({ type: :generation_chunk, text: reply, iteration: 1 })
+      log.synchronize do
+        from = session.messages.size
+        session.messages = session.messages + [{ role: "user", content: prompt, turn_id: id }, { role: "model", content: reply }]
+        log.notify({ type: :turn_completed, turn_id: id, kept_from: from, kept_to: session.messages.size })
+      end
+    end
+
+    def show(token: issued.token)
+      status, _headers, body = call("/api/sessions/#{session.id}", token: token)
+      [status, JSON.parse(body.join)]
+    end
+
+    it "reads their audience's snapshot (never the owner's): the finished turns as the file's show has them, the running turn once, the audience's cursor" do
+      gets = []
+      allow_any_instance_of(Samagotchi::BridgeClient).to receive(:get_response).and_wrap_original do |original, path|
+        gets << path
+        original.call(path)
+      end
+      start_bridge
+      show # attaches the audience
+      finished_turn("t1", "first ask", "First answer.\n")
+      finished_turn("t2", "second ask", "Second answer.\n")
+      log.notify({ type: :turn_started, prompt: "third ask", turn_id: "t3", origin: { client_id: "web:tab" } })
+      log.notify({ type: :generation_chunk, text: "Working on it.\n", iteration: 1 })
+      wait_for("the running turn in the audience") { show.last["current_turn"]&.fetch("turn_id", nil) == "t3" }
+      # The worker saves the session at each turn's end: the drawings' source.
+      session.save(state_dir: state_dir)
+
+      status, live = show
+      expect(status).to eq(200)
+      expect(live["live_read"]).to eq("ok")
+      expect(live["messages"].filter_map { |m| m["turn_id"] }).to eq(%w[t1 t2])
+      expect(live["replay"].map { |e| e["type"] }).to eq(%w[turn_started generation_chunk])
+      expect(live["last_event_id"]).to match(/\A\d+-\h+\z/)
+      expect(live["last_event_id"]).not_to end_with(@bridge.epoch.to_s)
+      expect(gets.grep(/\Asnapshot/)).to eq([])
+
+      # The same finished turns from the session file, no worker.
+      @bridge.stop
+      @bridge = nil
+      _status, file = show
+      expect(file["live_read"]).to eq("none")
+      shown = ->(body) { body["messages"].map { |m| m.slice("role", "content", "turn_id", "drawn") } }
+      expect(shown.call(live)).to eq(shown.call(file).first(4))
+      expect(live["turn_drawings"]&.keys).to eq(file["turn_drawings"]&.keys&.first(2))
+    end
+  end
+
   it "keeps the owner's stream and show whole while the participant's audience fails (its fold raises)" do
     start_bridge(fold: -> { raise "PARTICIPANT-SIDE BOOM" })
     owner = open_stream("?from_seq=0", token: owner_token)
