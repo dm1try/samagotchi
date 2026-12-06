@@ -63,16 +63,16 @@ test("mid-history the place is the keyed element at the viewport's top: turn, ro
   const h = history(turns(10));
   // t4: its prompt at 2240, its block at 2300, its answer at 2600.
   h.scrollTop = 2340; // inside t4's block: measured at the turn's first drawn piece, its prompt
-  assert.deepEqual(capturePlace(h), { role: "drawn", turnId: "t4", offset: -100 });
+  assert.deepEqual(capturePlace(h), { role: "drawn", turnId: "t4", offset: -100, index: 1, count: 3, at: -40 });
   h.scrollTop = 2650; // inside t4's answer
-  assert.deepEqual(capturePlace(h), { role: "answer", turnId: "t4", offset: -50 });
+  assert.deepEqual(capturePlace(h), { role: "answer", turnId: "t4", offset: -50, index: 2, count: 3, at: -50 });
 });
 
 test("a restore puts the turn back at its offset after taller or shorter content above", () => {
   const h = history(turns(10));
   h.scrollTop = 560 * 5 + 20;
   const place = capturePlace(h);
-  assert.deepEqual(place, { role: "prompt", turnId: "t5", offset: -20 });
+  assert.deepEqual(place, { role: "prompt", turnId: "t5", offset: -20, index: 0, count: 3, at: -20 });
   fill(h, turns(10, { t1: { block: 900 } }));
   assert.equal(restorePlace(h, place), true);
   assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
@@ -151,4 +151,43 @@ test("the settle window ends after its time, and a new one or stopKeeping ends t
   h.scrollTop = 0;
   frames.shift()();
   assert.equal(h.scrollTop, 0);
+});
+
+test("deep in a long turn the reader stays on their own piece when one above it in the turn changes height", () => {
+  const h = history(turns(10));
+  h.scrollTop = 2240 + 60 + 300 + 30; // t4's answer, 30 px into it
+  const place = capturePlace(h);
+  assert.equal(place.index, 2);
+  fill(h, turns(10, { t4: { block: 700 } }));
+  restorePlace(h, place);
+  assert.equal(offsetOf(h, '[data-answer-turn="t4"]'), -30);
+  // A piece more or less in the turn: the role's first element at its offset.
+  fill(h, turns(10).filter((row) => !(row[0]["data-drawn"] === "t4" && !row[0]["data-turn-id"] && !row[0]["data-answer-turn"])));
+  restorePlace(h, place);
+  assert.equal(offsetOf(h, '[data-answer-turn="t4"]'), place.offset);
+});
+
+test("the settle window ends at a scroll the content didn't make (a scrollbar drag), not at a shift or a follow to the end", () => {
+  const h = history(turns(10));
+  h.scrollTop = 560 * 5 + 20;
+  const place = capturePlace(h);
+  const frames = [];
+  const frame = () => frames.shift()?.();
+  keepPlace(h, place, { raf: (fn) => frames.push(fn), now: () => 0 });
+  // Content above grew and the browser kept the anchor (scroll anchoring):
+  // scrollTop moved, the anchor didn't: kept.
+  fill(h, turns(10, { t0: { block: 500 } }));
+  h.scrollTop += 200;
+  frame();
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
+  assert.equal(frames.length, 1);
+  // A follow to the end: undone.
+  h.scrollTop = h.scrollHeight;
+  frame();
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
+  // The reader drags the scrollbar: the anchor moved by just the scroll. Left alone.
+  h.scrollTop -= 300;
+  frame();
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), 280);
+  assert.equal(frames.length, 0);
 });

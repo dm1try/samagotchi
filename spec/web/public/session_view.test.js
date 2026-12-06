@@ -318,7 +318,7 @@ test("renderSessionView with the reader's place keeps it instead of scrolling to
     nextFrame();
     assert.equal(historyEl.scrollTop, 150);
     // The place is the view's to take while its drawing is the open session's.
-    assert.deepEqual(view.capturePlace(), { role: "prompt", turnId: "t1", offset: 50 });
+    assert.deepEqual(view.capturePlace(), { role: "prompt", turnId: "t1", offset: 50, index: 0, count: 2, at: 50 });
     view.forgetSession();
     assert.ok(view.capturePlace() === null, "after forgetSession: none");
     historyEl.scrollTop = 5000;
