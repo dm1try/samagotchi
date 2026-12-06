@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.203.0] - 2026-12-06
+
 ### Changed
 
 - Sessions keep their conversation in a separate file by default (`session.split_messages` is now on): saving a turn
@@ -31,6 +33,8 @@ and commands may change between minor versions. How releases are made:
 - `chi sessions migrate` no longer makes a session it is converting look like it runs a worker: delete, the delete
   sheet, archive and a schedule's busy check wait the migration out (up to 5 s) and then read the session as it is
   after; one still held is refused "being migrated; try again in a moment", never as a running worker.
+
+Update with `chi update` (schedules 0.1.3).
 
 ## [0.202.0] - 2026-12-05
 
@@ -7437,7 +7441,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.202.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.203.0...HEAD
+[0.203.0]: https://github.com/dm1try/samagotchi/compare/v0.202.0...v0.203.0
 [0.202.0]: https://github.com/dm1try/samagotchi/compare/v0.201.0...v0.202.0
 [0.201.0]: https://github.com/dm1try/samagotchi/compare/v0.200.0...v0.201.0
 [0.200.0]: https://github.com/dm1try/samagotchi/compare/v0.199.0...v0.200.0
