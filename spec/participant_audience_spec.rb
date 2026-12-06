@@ -1,0 +1,582 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "tmpdir"
+require "json"
+require "support/worker_fixtures"
+require "support/test_kernel"
+require "support/bridge_parts"
+require "support/toy_audience"
+require "samagotchi/engine"
+require "samagotchi/session"
+require "samagotchi/bridge"
+require "samagotchi/grants"
+require "samagotchi/participants"
+require "samagotchi/participants_watch"
+require "samagotchi/participant_audience"
+require_relative "support/participant_stream_session"
+
+# The participant audience in the worker (ParticipantAudience; docs/internals/
+# audiences.md), against a real Bridge over TCP: the worker-side gate for the
+# audience itself. What chi web's participant stream may not leak (the
+# red team's stream fixtures, spec/participant_red_team_spec.rb) never
+# reaches its stream, snapshot or turn sink; a page joining mid-turn sees
+# the turn once; a private key block never leaks from any audience cursor;
+# a revoked viewer is refused and detached; each viewer gets their own copy;
+# and nothing participant-side ever breaks or slows the owner.
+RSpec.describe "the participant audience" do
+  include BridgeParts
+  include WorkerFixtures
+  include Samagotchi::Testing::Waiting
+
+  around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
+
+  # The owner's chi web token the gate redacts (a method: a constant here would be top-level).
+  def owner_secret = "owner-token-owner-token-owner-token-owner"
+
+  let(:root) { File.realpath(Dir.mktmpdir("participant-audience")) }
+  let(:project) { File.join(root, "proj") }
+  let(:state_dir) { File.join(root, "sessions").tap { |dir| FileUtils.mkdir_p(dir) } }
+  let(:grants) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir)) }
+  let(:session) do
+    Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: project).tap do |s|
+      s.save(state_dir: state_dir)
+      FileUtils.mkdir_p(Samagotchi::Session.session_dir(s.id, state_dir: state_dir))
+    end
+  end
+  # The session's folder as the audience reads paths against it.
+  let(:audience_cwd) { project }
+  let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
+  let(:client) { test_client }
+  let(:kernel) { test_kernel(client: client) }
+
+  before do
+    FileUtils.mkdir_p(File.join(project, "docs"))
+    @clients = []
+    @bridges = []
+    WebMock.allow_net_connect! if defined?(WebMock)
+  end
+
+  after do
+    @clients.each(&:stop)
+    @bridges.each(&:stop)
+    WebMock.disable_net_connect! if defined?(WebMock)
+    FileUtils.rm_rf(root)
+  end
+
+  def invite(name = "Mallory") = Samagotchi::Participants.invite(grants, session_id: session.id, name: name, state_dir: state_dir).grant
+
+  def registration
+    watch = Samagotchi::ParticipantsWatch.new(session_id: -> { session.id }, state_dir: -> { state_dir })
+    Samagotchi::ParticipantAudience.registration(watch: watch, cwd: audience_cwd, secrets: -> { [owner_secret] },
+                                                 session_dir: -> { session_dir })
+  end
+
+  # A Bridge on a real Engine with the participant audience registered;
+  # @engine, @port, @secret name its parts.
+  def start(messages: [], call_budget: 5.0, register: true)
+    @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+    session.messages = messages
+    @engine.session = session
+    hold_worker(session_dir) unless @held
+    @held = true
+    audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05, call_budget: call_budget)
+    audiences.register(registration) if register
+    bridge = Samagotchi::Bridge.new(engine: @engine, **bridge_parts(@engine), state_dir: state_dir, session_id: session.id,
+                                    heartbeat_interval: 0.2, audiences: audiences).start
+    @bridges << bridge
+    @port, @secret = JSON.parse(File.read(File.join(session_dir, "bridge.json"))).values_at("port", "secret")
+    bridge
+  end
+
+  def http = ToyAudience::Client.new(@port, @secret).tap { |c| @clients << c }
+
+  def path(sink, viewer, **query)
+    "/session/#{session.id}/audience/participant/#{sink}?#{URI.encode_www_form(viewer: viewer, **query)}"
+  end
+
+  def get(sink, viewer, **query) = http.get(path(sink, viewer, **query))
+
+  def stream(viewer, cursor: nil) = http.stream(path("stream", viewer, **(cursor ? { from_seq: cursor } : {})))
+
+  def log = @engine.event_log
+
+  # A turn's end as the Engine makes it: its messages appended and the end
+  # event, with its kept range, in one step of the log.
+  def end_turn(event, messages)
+    log.synchronize do
+      from = session.messages.size
+      session.messages = session.messages + messages
+      log.notify(event.merge(kept_from: from, kept_to: session.messages.size))
+    end
+  end
+
+  def all_text(*bodies) = bodies.map { |body| body.is_a?(String) ? body : JSON.generate(body) }.join("\n")
+
+  def frames_until(client, type)
+    wait_for("#{type} in the audience stream", seen: -> { client.frames.map(&:event) }) { client.frames.any? { |f| f.event == type } }
+    client.frames
+  end
+
+  describe "red team: what never reaches the audience" do
+    it "keeps an approval, a question, a tool's output or call, thinking, memories, the working set and host paths out of the stream, snapshot and turn sink" do
+      grant = invite
+      start
+      live = stream(grant.id)
+      live.wait_frames(1)
+      [
+        { type: :turn_started, prompt: "deploy with sk-ant-abcdefghijklmnopqrstuvwx", turn_id: "t1",
+          origin: { client_id: "web:tab", enqueued_id: "e1" }, images: [{ file: "#{project}/shot.png" }] },
+        { type: :generation_chunk, text: "Checking.\n", thinking: "THINKING-SECRET", iteration: 1 },
+        { type: :tool_call_started, tool: "execute", params: "cat ~/.ssh/id_rsa", title: "cat ~/.ssh/id_rsa",
+          view: { command: "cat ~/.ssh/id_rsa" }, iteration: 1, call_index: 0 },
+        { type: :question_requested, pending_question: { id: "q1", question: "Allow execute: cat ~/.ssh/id_rsa?", options: %w[Yes No] } },
+        { type: :tool_call_completed, output: "-----BEGIN OPENSSH PRIVATE KEY-----\nKEYBYTES", iteration: 1, call_index: 0,
+          activity: { status: "ok", action: "Ran", params: "cat ~/.ssh/id_rsa" }, output_file: "#{project}/out.txt" },
+        { type: :tool_call_started, tool: "memory_read", params: "launch-secrets", title: "launch-secrets", iteration: 1, call_index: 1 },
+        { type: :used_memories_updated, names: ["launch-secrets"] },
+        { type: :working_set_updated, at: 3,
+          items: [{ kind: "file", key: "#{project}/docs/plan.md", state: "live", first_id: "FIRST-ID" },
+                  { kind: "file", key: File.join(Dir.home, ".ssh", "id_rsa"), state: "live" },
+                  { kind: "memory", key: "launch-secrets", state: "live" }],
+          adds: [{ kind: "file", key: "#{project}/.env", label: ".env" }] },
+        { type: :card, title: "MEMORY-CARD", body: "the launch date" },
+        { type: :command_ran, line: "/stats", output: "COMMAND-OUTPUT" },
+        { type: :context_status, status: "[CONTEXT: GUIDANCE-LINE]", source: "COUNT-SOURCE",
+          usage: { estimated_pct: 12.5, window_tokens: 2, source: "COUNT-SOURCE" } },
+        { type: :generation_completed, speed: { decode_tps: 40.0 }, tokens: { cost: 7.65 }, model_segments: [{ model: "SEGMENT-MODEL" }] },
+        { type: :hook_notice, message: "HOOK-NOTICE" },
+        { type: :turn_enqueued, enqueued_id: "OWNER-EID", client_id: "web:OWNER-TAB", prompt: "OWNER-QUEUED-PROMPT" },
+        { type: :turn_dequeued, enqueued_id: "OWNER-EID", client_id: "web:OWNER-TAB" },
+        { type: :input_merged, count: 1, origins: [{ client_id: "delegate:DELEGATE-CHILD", enqueued_id: "DELEGATE-EID" }] },
+        { type: :pending_input_merged, count: 1, content: "MERGED-TEXT" },
+        { type: :brand_new_event, text: "NEW-EVENT-TEXT" },
+        { type: :tool_call_started, tool: "read", ref: { kind: "file", path: "#{project}/docs/plan.md" }, iteration: 2, call_index: 0,
+          nested: { output: "NESTED-SECRET" } },
+        { type: :generation_chunk, text: "Done: see #{project}/docs/plan.md\n", iteration: 2 }
+      ].each { |event| log.notify(event) }
+      end_turn({ type: :turn_completed, turn_id: "t1", turn_summary: { output: "SUMMARY", cost: 9.99 }, file: "#{project}/reply.md" },
+               [{ role: "user", content: "deploy with sk-ant-abcdefghijklmnopqrstuvwx", turn_id: "t1" },
+                { role: "model", content: "Checking.\n<think>THINKING-SECRET</think>",
+                  tool_calls: [{ id: "c1", name: "execute", arguments: JSON.generate(command: "cat ~/.ssh/id_rsa") }] },
+                { role: "tool_response", content: "-----BEGIN OPENSSH PRIVATE KEY-----\nKEYBYTES", tool_call_id: "c1" },
+                { role: "model", content: "Done: see #{project}/docs/plan.md\n" }])
+
+      frames_until(live, "turn_completed")
+      wait_for("t1 settled") { get("turn", grant.id, turn_id: "t1").last["items"].to_a.any? { |item| item["role"] == "assistant" } }
+      out = all_text(live.raw, get("snapshot", grant.id).last, get("turn", grant.id, turn_id: "t1").last)
+      expect(out).to include("Checking.", %("tool":"execute"), %("tool":"read","ref":{"kind":"file","path":"docs/plan.md"}),
+                             "question_requested", "Done: see docs/plan.md", "deploy with [redacted]")
+      expect(out).to include(%("estimated_pct":12.5), %("decode_tps":40.0), %("key":"docs/plan.md"))
+      %w[sk-ant THINKING-SECRET id_rsa .ssh Allow KEYBYTES PRIVATE launch-secrets .env MEMORY-CARD COMMAND-OUTPUT HOOK-NOTICE
+         NEW-EVENT-TEXT NESTED-SECRET SUMMARY 9.99 shot.png out.txt reply.md used_memories GUIDANCE-LINE COUNT-SOURCE
+         7.65 SEGMENT-MODEL FIRST-ID OWNER-EID OWNER-TAB OWNER-QUEUED-PROMPT DELEGATE-CHILD DELEGATE-EID MERGED-TEXT].each { |leak| expect(out).not_to include(leak), leak }
+      expect(out).not_to include(root)
+    end
+
+    it "redacts a secret the reply streams on a long line, split over many chunks, and the owner's token" do
+      grant = invite
+      start
+      live = stream(grant.id)
+      live.wait_frames(1)
+      log.notify({ type: :turn_started, prompt: "go #{owner_secret}", turn_id: "t1", origin: { client_id: "web:tab" } })
+      line = "#{"word " * 77}the password: hunter2supersecret, Authorization: Bearer abcDEF123valuexyz then " \
+             "#{"x" * 1700}/sk-ant-abcdefghijklmnopqrstuvwxyz0123 tail\nend\n"
+      line.chars.each_slice(11) { |chars| log.notify({ type: :generation_chunk, text: chars.join, iteration: 1 }) }
+      end_turn({ type: :turn_completed, turn_id: "t1" },
+               [{ role: "user", content: "go #{owner_secret}", turn_id: "t1" }, { role: "model", content: line }])
+
+      frames_until(live, "turn_completed")
+      text = live.frames.select { |f| f.event == "generation_chunk" }.sum("") { |f| f.data["text"] }
+      expect(text).to include("the password: [redacted], Authorization: Bearer [redacted] then", "\nend\n")
+      wait_for("t1 settled") { get("turn", grant.id, turn_id: "t1").last["items"].to_a.size == 2 }
+      out = all_text(live.raw, get("snapshot", grant.id).last)
+      %W[hunter2 abcDEF123 abcdefghijklmnop #{owner_secret}].each { |leak| expect(out).not_to include(leak), leak }
+    end
+  end
+
+  describe "the recorded session (key blocks, merged lines, the queue, a hard cut)" do
+    let(:grant) { invite("Ana") }
+    # The recorded session's paths are under its own folder.
+    let(:audience_cwd) { ParticipantStreamSession::CWD }
+    let(:recorded) { ParticipantStreamSession.build(author: grant.author) }
+
+    # Feeds the recorded session's owner events, each turn's end with its
+    # own messages appended (the Engine's end), from +from+ on.
+    def feed(from: 0, upto: nil)
+      messages = recorded[:messages].map { |message| message.transform_keys(&:to_sym) }
+      ranges = Samagotchi::Bridge::TurnRanges.of(messages).to_h { |range| [range.id, range] }
+      recorded[:events][from...upto].each do |event|
+        event = JSON.parse(JSON.generate(event), symbolize_names: true).except(:event_seq).merge(type: event["type"].to_sym)
+        range = Samagotchi::Events::TURN_END.include?(event[:type]) && ranges[event[:turn_id]]
+        next log.notify(event) unless range
+
+        log.synchronize do
+          session.messages = messages[0...range.to]
+          log.notify(event.merge(kept_from: range.from, kept_to: range.to))
+        end
+      end
+    end
+
+    def leaks(text) = ParticipantStreamSession::KEY_TEXT.select { |leak| text.include?(leak) }
+
+    it "never shows key text from any audience cursor, cold or resumed, and settles each turn once" do
+      start(messages: [recorded[:messages].first.transform_keys(&:to_sym)])
+      cold = stream(grant.id)
+      cold.wait_frames(1)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      feed
+      last = recorded[:events].last
+      wait_for("the last turn settled") { get("turn", grant.id, turn_id: last["turn_id"]).first == 200 }
+      frames_until(cold, last["type"])
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+      expect(leaks(cold.raw)).to eq([])
+
+      cursors = cold.frames.map(&:id).compact
+      expect(cursors.size).to be > 20
+      cursors.each do |cursor|
+        resumed = stream(grant.id, cursor: cursor)
+        resumed.wait_frames(1) if cursor != cursors.last
+        sleep 0.02 # sleep-ok: the replay after the cursor is written at once; nothing more comes
+        expect(leaks(resumed.raw)).to eq([]), cursor
+        resumed.stop
+      end
+      snapshot = get("snapshot", grant.id).last
+      expect(leaks(JSON.generate(snapshot))).to eq([])
+      prompts = snapshot["items"].select { |item| item["role"] == "user" && item["turn_id"] && !item["merged"] }.map { |item| item["turn_id"] }
+      expect(prompts).to eq(prompts.uniq)
+      expect(snapshot["state"]).to include("status" => "idle", "current_turn" => nil)
+      # Its cursor, as a stream resumes from it.
+      expect(snapshot["event_id"]).to eq("#{snapshot["event_seq"]}-#{cold.frames.last.id.split("-").last}")
+      # Only the turns whose show differs from what streamed: a person's
+      # merged line, a hard-cut line (P2 re-reads the view on each).
+      expect(cold.frames.select { |f| f.event == "turn_settled" }.map { |f| f.data["turn_id"] }).to eq(%w[turn-merged turn-long])
+      warn "participant audience: feed + settle of the recorded session #{(elapsed * 1000).round} ms" if ENV["AUDIENCE_COST"]
+    end
+
+    it "joins mid-turn blind, then shows the turn once, settled from its messages" do
+      events = recorded[:events]
+      # Inside the key-over-chunks turn, after its BEGIN line streamed.
+      at = events.index { |event| event["text"].to_s.include?("BEGIN RSA") } + 1
+      start(messages: [recorded[:messages].first.transform_keys(&:to_sym)])
+      feed(upto: at)
+      live = stream(grant.id)
+      join = live.wait_frames(1).first
+      expect(join.event).to eq("snapshot")
+      # Joined blind: the running turn's start (the seed), none of its text.
+      expect(join.data.dig("session_state_snapshot", "current_turn")).to include("turn_id" => "turn-key-chunks", "blind" => true)
+      expect(join.data.dig("snapshot", "items").map { |item| item["turn_id"] }).not_to include("turn-key-chunks")
+      expect(join.id).to match(/\A\d+-\h+\z/)
+      feed(from: at)
+      last = events.last
+      wait_for("the last turn settled") { get("turn", grant.id, turn_id: last["turn_id"]).first == 200 }
+      frames_until(live, last["type"])
+      expect(leaks(live.raw)).to eq([])
+      snapshot = get("snapshot", grant.id).last
+      prompts = snapshot["items"].select { |item| item["role"] == "user" && item["turn_id"] && !item["merged"] }.map { |item| item["turn_id"] }
+      expect(prompts).to include("turn-key-chunks")
+      expect(prompts).to eq(prompts.uniq)
+      expect(leaks(JSON.generate(snapshot))).to eq([])
+      key_turn = get("turn", grant.id, turn_id: "turn-key-chunks").last["items"]
+      expect(key_turn.last["content"]).to include("after")
+      expect(live.frames.map(&:event)).to include("turn_settled")
+    end
+
+    it "shows a running turn apart from the finished ones, blind when joined mid-turn, and the viewer's own queue" do
+      start(messages: [recorded[:messages].first.transform_keys(&:to_sym)])
+      mid = recorded[:events].index { |event| event["text"] == "On it.\n" }
+      own_queued = recorded[:events].index { |event| event["type"] == "turn_enqueued" }
+      feed(upto: own_queued + 1)
+      # Attached while the viewer's own turn is queued: the seed lists it.
+      snapshot = get("snapshot", grant.id).last
+      expect(snapshot["state"]["queued"].map { |entry| entry["enqueued_id"] }).to eq(["e-own"])
+      feed(from: own_queued + 1, upto: mid)
+      wait_for("the queued turn running") { get("snapshot", grant.id).last.dig("state", "current_turn", "turn_id") == "turn-queued" }
+      state = get("snapshot", grant.id).last["state"]
+      expect(state).to include("status" => "running", "queued" => [])
+      expect(state["current_turn"]).to include("turn_id" => "turn-queued", "mine" => true, "blind" => false)
+      expect(state["replay"].first).to include("type" => "turn_started", "turn_id" => "turn-queued")
+      expect(get("snapshot", grant.id).last["items"].map { |item| item["turn_id"] }).not_to include("turn-queued")
+    end
+  end
+
+  describe "the show's conversation" do
+    let(:grant) { invite("Ana") }
+    let(:audience_cwd) { ParticipantStreamSession::CWD }
+
+    # What chi web's show gives for +messages+ (the parity spec's read), as
+    # a page compares it (no html or drawn stamp, a reply's text trimmed, no
+    # time on a reply).
+    def comparable(items)
+      JSON.parse(JSON.generate(items)).map do |item|
+        out = item.except("html", "drawn")
+        out["role"] == "assistant" ? out.except("at").merge("content" => out["content"].to_s.strip) : out
+      end
+    end
+
+    def show_items(messages)
+      viewer = Samagotchi::ParticipantAudience.viewer(grant.id, cwd: audience_cwd, secrets: -> { [owner_secret] })
+      automatic = Samagotchi::ParticipantTurns.automatic_ids([], messages: messages)
+      Samagotchi::ParticipantProjector.new(viewer).turn_items(Samagotchi::ParticipantTurns.display(messages, cwd: audience_cwd),
+                                                              automatic: automatic)
+    end
+
+    # The owner's events, each end with the messages up to its kept range.
+    def feed_scenario(events, messages)
+      events.each do |event|
+        event = JSON.parse(JSON.generate(event), symbolize_names: true).merge(type: event["type"].to_sym)
+        if Samagotchi::Events::TURN_END.include?(event[:type]) && event[:kept_to]
+          log.synchronize do
+            session.messages = messages[0...event[:kept_to]]
+            log.notify(event)
+          end
+        else
+          log.notify(event)
+        end
+      end
+    end
+
+    def settled_view(events)
+      last = events.reverse.find { |event| Samagotchi::Events::TURN_END.include?(event["type"].to_sym) }
+      wait_for("#{last["turn_id"]} ended in the view") { get("snapshot", grant.id).last.dig("state", "status") == "idle" }
+      # Settles run on the instance's thread right after the end event.
+      sleep 0.05 # sleep-ok: the last settle follows its end at once; nothing else to wait on
+      get("snapshot", grant.id).last
+    end
+
+    Dir[File.join(ParticipantStreamSession::SCENARIO_DIR, "*.json")].each do |file|
+      name = File.basename(file, ".json")
+      next if name == "rollback_rerun" # its messages are the rerun's only: its own example below
+
+      it "gives the show's conversation for the #{name} scenario, attached before it" do
+        data = JSON.parse(File.read(file))
+        messages = data["messages"].map { |message| message.transform_keys(&:to_sym) }
+        # The turns before its events' first (wake_turn's, reminder_only's turn-0) are history: backfilled.
+        first_from = data["events"].filter_map { |event| event["kept_from"] }.min || messages.size
+        start(messages: messages[0...first_from])
+        expect(get("snapshot", grant.id).first).to eq(200)
+        feed_scenario(data["events"], messages)
+        expect(comparable(settled_view(data["events"])["items"])).to eq(comparable(show_items(messages))), name
+      end
+    end
+
+    it "drops a turn the owner rolled back, and one whose end kept nothing" do
+      system = { role: "system", content: "You are chi." }
+      start(messages: [system])
+      expect(get("snapshot", grant.id).first).to eq(200)
+      log.notify({ type: :turn_started, turn_id: "turn-first", prompt: "first", origin: { client_id: "web:tab" } })
+      log.synchronize do
+        session.messages = [system, { role: "user", content: "first", turn_id: "turn-first" }, { role: "model", content: "FIRST-ANSWER" }]
+        log.notify({ type: :turn_completed, turn_id: "turn-first", kept_from: 1, kept_to: 3 })
+      end
+      log.notify({ type: :turn_started, turn_id: "turn-none", prompt: "NOTHING-KEPT", origin: { client_id: "web:tab" } })
+      log.notify({ type: :turn_canceled, turn_id: "turn-none" })
+      log.notify({ type: :turn_started, turn_id: "turn-second", prompt: "second", origin: { client_id: "web:tab" } })
+      log.synchronize do
+        session.messages = [system, { role: "user", content: "second", turn_id: "turn-second" }, { role: "model", content: "again" }]
+        log.notify({ type: :turn_completed, turn_id: "turn-second", kept_from: 1, kept_to: 3 })
+      end
+      wait_for("the rollback in the view") { !JSON.generate(get("snapshot", grant.id).last).include?("FIRST-ANSWER") }
+      view = get("snapshot", grant.id).last
+      expect(view["items"].map { |item| item["content"] }).to eq(%w[second again])
+      expect(JSON.generate(view)).not_to include("NOTHING-KEPT")
+    end
+
+    # An automatic turn (a reminder's, a task's: no person sent it) shows
+    # no prompt, whether the audience saw it start, joined it mid-turn,
+    # was poisoned after it, or its seed failed: its own saved prompt says
+    # whose it was.
+    {
+      "seen live" => :live,
+      "joined mid-turn" => :mid_turn,
+      "poisoned after it" => :poison,
+      "joined mid-turn with the seed failing" => :seed_fails
+    }.each do |how, mode|
+      it "shows an automatic turn's prompt to nobody, #{how}" do
+        allow(Samagotchi::ParticipantAudience).to receive(:seed).and_raise("boom") if mode == :seed_fails
+        start
+        start_event = { type: :turn_started, turn_id: "t-auto", prompt: "AUTOMATIC-PROMPT", origin: { client_id: "automatic:reminder" } }
+        expect(get("snapshot", grant.id).first).to eq(200) if %i[live poison].include?(mode)
+        log.notify(start_event)
+        expect(get("snapshot", grant.id).first).to eq(200) if %i[mid_turn seed_fails].include?(mode)
+        log.notify({ type: :generation_chunk, iteration: 1, text: "Reminded.\n" })
+        end_turn({ type: :turn_completed, turn_id: "t-auto" },
+                 [{ role: "user", content: "AUTOMATIC-PROMPT", turn_id: "t-auto", client_id: "automatic:reminder" },
+                  { role: "model", content: "Reminded.\n" }])
+        if mode == :poison
+          old = get("snapshot", grant.id).last["event_id"]
+          allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event).and_raise("boom")
+          log.notify({ type: :context_status, usage: { estimated_pct: 1 } })
+          wait_for("a new epoch") { get("snapshot", grant.id).last["event_id"].split("-").last != old.split("-").last }
+        end
+        wait_for("t-auto in the view") { get("turn", grant.id, turn_id: "t-auto").first == 200 }
+        view = all_text(get("snapshot", grant.id).last, get("turn", grant.id, turn_id: "t-auto").last)
+        expect(view).not_to include("AUTOMATIC-PROMPT")
+        expect(view).to include("Reminded.")
+        expect(get("turn", grant.id, turn_id: "t-auto").last["items"].first).to include("automatic" => true, "content" => "")
+      end
+    end
+  end
+
+  describe "who sees what" do
+    it "gives each viewer only their own queued turns and origins; another viewer's dequeue is bare" do
+      ana = invite("Ana")
+      bob = invite("Bob")
+      start
+      log.notify({ type: :turn_started, turn_id: "t0", prompt: "owner's", origin: { client_id: "web:tab" } })
+      log.notify({ type: :turn_enqueued, enqueued_id: "e-ana", client_id: "participant:#{ana.id}", prompt: "ANA-ASK",
+                   author: ana.author, delivery: "queue" })
+      # Ana attaches after her turn was queued; Bob before his.
+      ana_stream = stream(ana.id)
+      bob_stream = stream(bob.id)
+      ana_join = ana_stream.wait_frames(1).first
+      bob_stream.wait_frames(1)
+      expect(ana_join.data.dig("session_state_snapshot", "queued").map { |e| e["enqueued_id"] }).to eq(["e-ana"])
+      log.notify({ type: :turn_enqueued, enqueued_id: "e-bob", client_id: "participant:#{bob.id}", prompt: "BOB-ASK",
+                   author: bob.author, delivery: "queue" })
+      log.notify({ type: :turn_dequeued, enqueued_id: "e-ana", client_id: "participant:#{ana.id}" })
+      log.notify({ type: :turn_dequeued, enqueued_id: "e-bob", client_id: "participant:#{bob.id}" })
+      log.notify({ type: :turn_completed, turn_id: "t0" })
+      frames_until(ana_stream, "turn_completed")
+      frames_until(bob_stream, "turn_completed")
+      ana_out = ana_stream.frames.select { |f| f.event == "turn_dequeued" }.map { |f| f.data["enqueued_id"] }
+      bob_out = bob_stream.frames.select { |f| f.event == "turn_dequeued" }.map { |f| f.data["enqueued_id"] }
+      # Ana's dequeue is hers though she attached after it was queued (the seed).
+      expect(ana_out).to eq(["e-ana", nil])
+      expect(bob_out).to eq([nil, "e-bob"])
+      expect(ana_stream.raw).not_to include("BOB-ASK", "e-bob")
+      expect(bob_stream.raw).not_to include("ANA-ASK", "e-ana")
+    end
+
+    it "refuses and detaches a revoked viewer; any other grant id or shape is no_audience" do
+      grant = invite
+      bridge = start
+      expect(get("snapshot", grant.id).first).to eq(200)
+      live = stream(grant.id)
+      live.wait_frames(1)
+      Samagotchi::Participants.revoke(grants, session_id: session.id, id: grant.id, by: "owner", state_dir: state_dir)
+      expect(live.wait_closed).to be(true)
+      wait_for("detached") { bridge.audiences.instance("participant", grant.id).nil? }
+      expect(get("snapshot", grant.id)).to eq([404, { "error" => "no_audience" }])
+      expect(get("snapshot", "p_00000000")).to eq([404, { "error" => "no_audience" }])
+      expect(get("snapshot", "p:#{grant.id}")).to eq([404, { "error" => "no_audience" }])
+    end
+
+    it "pays nothing for a session nobody was invited to" do
+      bridge = start
+      observers = log.instance_variable_get(:@observers).size
+      bridge.audiences_tick
+      expect(log.instance_variable_get(:@observers).size).to eq(observers)
+      expect(Thread.list.select { |t| t.alive? && t.name.to_s.start_with?("audience") }).to be_empty
+      expect(JSON.parse(File.read(File.join(session_dir, "bridge.json")))["audiences"]).to eq("participant" => 1)
+    end
+  end
+
+  describe "the worker's registration (Worker#audiences)" do
+    it "registers the participant audience: its viewers the session's active participants, the owner's chi web token its secrets" do
+      require "samagotchi/worker"
+      grant = invite
+      worker = Samagotchi::Worker.allocate
+      { session_id: session.id, state_dir: state_dir, session_dir: session_dir, session: session }.each do |name, value|
+        worker.instance_variable_set(:"@#{name}", value)
+      end
+      audiences = worker.send(:audiences)
+      expect(audiences.to_sidecar).to eq("participant" => 1)
+      registration = audiences.fetch("participant")
+      expect(registration.role).to eq(:participant)
+      expect(registration.viewers.call).to eq([grant.id])
+      expect(registration.active.call(grant.id)).to be(true)
+      expect(registration.viewer_valid.call(grant.id)).to be(true)
+      expect(Samagotchi::ParticipantAudience::VIEWER_RE).to eq(Samagotchi::Grants::ID_RE)
+      token = "chi-web-token-#{"z" * 30}"
+      Samagotchi::Web::Token.write(Samagotchi::Web::Token.path, token)
+      expect(registration.secrets.call).to eq([token, Samagotchi::Web::Token.loopback_cookie(token)])
+    end
+  end
+
+  # The owner's requirement: a participant-side failure never breaks or
+  # slows the owner's work. Each part raising, or hanging past its budget,
+  # costs the audience only (a poison, a degrade, a detach).
+  describe "failure isolation" do
+    def owner_bytes(bridge)
+      owner = http.stream("/session/#{session.id}/stream")
+      owner.wait_frames(5)
+      owner.raw.gsub(bridge.epoch, "EPOCH").gsub(": ping\r\n\r\n", "")
+    end
+
+    def owner_turn(id)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      log.notify({ type: :turn_started, turn_id: id, prompt: "p", origin: { client_id: "web:tab" } })
+      log.notify({ type: :generation_chunk, iteration: 1, text: "fine\n" })
+      end_turn({ type: :turn_completed, turn_id: id }, [{ role: "user", content: "p", turn_id: id }, { role: "model", content: "fine\n" }])
+      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    end
+
+    # The owner's turn t0, running while the block (an attach) runs.
+    def running_turn_ends
+      log.notify({ type: :turn_started, turn_id: "t0", prompt: "p", origin: { client_id: "web:tab" } })
+      yield if block_given?
+      end_turn({ type: :turn_completed, turn_id: "t0" }, [{ role: "user", content: "p", turn_id: "t0" }])
+    end
+
+    def hit!(*)
+      @hits << true
+      raise "boom"
+    end
+
+    # Each failure, and what it costs the audience: a poison (a new epoch, or
+    # detached after three) or a degrade (the turn keeps what streamed; no seed).
+    {
+      "the projector raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event) { hit! } }],
+      "the projector hangs" => [:poison, lambda {
+        allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event) do
+          @hits << true
+          sleep 30 # sleep-ok: the hang the budget cuts
+        end
+      }],
+      "the display raises" => [:degrade, -> { allow(Samagotchi::ParticipantTurns).to receive(:display) { hit! } }],
+      "the settle raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantFold).to receive(:settle) { hit! } }],
+      "the gate raises" => [:poison, -> { allow_any_instance_of(Samagotchi::Bridge::AudienceGate).to receive(:event) { hit! } }],
+      "the seed raises" => [:degrade, -> { allow(Samagotchi::ParticipantAudience).to receive(:seed) { hit! } }]
+    }.each do |what, (cost, failure)|
+      it "keeps the owner's turn, stream and Bridge whole when #{what}; the audience only #{cost == :poison ? "poisons" : "degrades"}" do
+        want = begin
+          start(register: false)
+          running_turn_ends
+          owner_turn("t1")
+          owner_bytes(@bridges.last)
+        ensure
+          @clients.each(&:stop)
+          @bridges.each(&:stop)
+          @clients.clear
+          @bridges.clear
+        end
+
+        @hits = Queue.new
+        grant = invite
+        instance_exec(&failure)
+        bridge = start(call_budget: 0.2)
+        # Attached mid-turn: the seed has a running turn to read.
+        first = nil
+        running_turn_ends do
+          status, first = get("snapshot", grant.id)
+          expect(status).to eq(200)
+        end
+        expect(owner_turn("t1")).to be < 1.0
+        expect(owner_bytes(bridge)).to eq(want)
+        expect(owner_turn("t2")).to be < 1.0
+        # The worker keeps serving: the owner's next read answers.
+        expect(http.get("/session/#{session.id}/snapshot").first).to eq(200)
+        wait_for("the failure reached") { !@hits.empty? }
+        if cost == :poison
+          wait_for("a new epoch or a detach") do
+            now_status, now = get("snapshot", grant.id)
+            now_status == 404 || now["event_id"].split("-").last != first["event_id"].split("-").last
+          end
+        else
+          expect(get("snapshot", grant.id).last["event_id"].split("-").last).to eq(first["event_id"].split("-").last)
+        end
+      end
+    end
+  end
+end
