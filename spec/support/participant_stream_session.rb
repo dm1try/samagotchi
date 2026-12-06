@@ -174,8 +174,9 @@ module ParticipantStreamSession
 
   def secret_and_long_line
     id = "turn-long"
+    # 1700 characters with no space: past MAX_HELD * 4 at the second piece.
     long = "#{"x" * 1700} tail\n"
-    parts = ["token ghp_ABCDEFGHIJ", "KLMNOPQRSTUVWXYZ0123 done\n", long[0, 900], long[900..]]
+    parts = ["token ghp_ABCDEFGHIJ", "KLMNOPQRSTUVWXYZ0123 done\n", long[0, 900], long[900, 800], long[1700..]]
     [[started(id, "a long one"), gen(1), *parts.map { |part| chunk(1, part) }, done(1), completed(id)],
      [user("a long one", id), model(parts.join)]]
   end
