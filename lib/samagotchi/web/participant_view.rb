@@ -8,6 +8,7 @@ require_relative "../turn_anchors"
 require_relative "../redact"
 require_relative "../file_ref"
 require_relative "../image_store"
+require_relative "key_guard"
 
 module Samagotchi
   module Web
@@ -405,16 +406,41 @@ module Samagotchi
       #   automatic turn (#wake_start). html is added by the caller, from
       #   this (redacted) content.
       def messages(shown, viewer, automatic: [])
+        # A private key block the model split over a turn's messages (a tool
+        # call between two text parts) is withheld across them: each message
+        # is redacted on its own, and the second half carries no BEGIN line.
+        # The guard carries the block's state across the turn's assistant
+        # messages; a turn's opening resets it, so a block left open in the
+        # turn before is withheld to here, not into this turn (fail closed
+        # within a turn only).
+        guard = KeyGuard.new
         Array(shown).filter_map do |message|
           next unless message.is_a?(Hash)
 
+          guard.reset! if turn_open?(message)
           out = case field(message, :role).to_s
                 when "user" then user_message(message, viewer, automatic)
                 when "assistant" then assistant_message(message, viewer)
                 when "note" then wake_start(message)
                 end
+          next nil unless out
+
+          out = out.merge("content" => guard.call(out["content"].to_s)) if field(message, :role).to_s == "assistant"
           out && Redact.deep(out, viewer)
         end
+      end
+
+      # Whether +message+ opens a turn (a prompt, or a wake turn's start):
+      # the messages guard's key-block state resets here. A merged line goes
+      # into the turn it is merged into, so it does not reset.
+      def turn_open?(message)
+        role = field(message, :role).to_s
+        return false unless %w[user note].include?(role)
+        return false if field(message, :merged)
+
+        return true if role == "note" && field(message, :turn_start) == true
+
+        !field(message, :turn_id).to_s.empty?
       end
 
       # A user message a participant sees: a turn's prompt (it has the
@@ -744,7 +770,11 @@ module Samagotchi
       # A turn's saved reply (the reply file a wait reads) as a participant
       # may read it: no cut-off or closed thinking or tool call, redacted.
       def reply(text, viewer)
-        Redact.text(OutputFormatter.strip_markup(visible_raw(text)), viewer)
+        # An END line with no BEGIN before it means the block opened in a text
+        # this read never saw (a reply split across messages or steps, so only
+        # its second half is here): withhold that head, fail closed. A block
+        # whole in the text is left to Redact.
+        Redact.text(KeyGuard.withhold_orphan_heads(OutputFormatter.strip_markup(visible_raw(text))), viewer)
       end
 
       def field(hash, key)

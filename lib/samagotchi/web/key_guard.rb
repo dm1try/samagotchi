@@ -11,20 +11,58 @@ module Samagotchi
     # withheld as one.
     #
     # The stream filter withholds a block it watches open (from its BEGIN
-    # line); a guard is for the reads that don't watch it open: a
-    # participant's stream that resumes from a cursor may start inside a
-    # block whose BEGIN streamed before the cursor (the Bridge replays after
-    # the cursor), and the show's per-event reads (the join's replay, a
+    # line), and is seeded at the stream's start from its own snapshot/reset
+    # frame: a stream that resumes from a cursor joins with a snapshot frame
+    # whose current_turn says whether the turn's text is already inside a
+    # block, so the rest of that block is withheld even though the BEGIN
+    # streamed before the stream. The guard is for the reads that cannot
+    # watch a block open: the show's per-event reads (the join's replay, a
     # finished turn's drawing) redact each event on its own, where a block
     # split over two text events reaches the participant in its second half
-    # (no BEGIN line in it). The filter's own line logic stays its own; the
-    # two shapes are shared (its PEM_BEGIN / PEM_END are these).
+    # (no BEGIN line in it), and a single-text read (a wait or ask reply)
+    # that holds an END line with no BEGIN before it cannot see the block's
+    # start either. The filter's own line logic stays its own; the two shapes
+    # are shared (its PEM_BEGIN / PEM_END are these).
     class KeyGuard
-      PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/
-      PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/
+      # A PGP block's header is "PGP PRIVATE KEY BLOCK", so the type allows an
+      # optional " BLOCK" after "PRIVATE KEY" (Redact::PRIVATE_KEY too).
+      PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/
+      PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/
 
       def initialize(in_key: false)
         @in_key = in_key
+      end
+
+      # +text+ with the head of every orphan private key block withheld: an
+      # END line whose BEGIN is not in +text+ (the block opened in a text this
+      # read never saw — a reply split across messages or steps, so only its
+      # second half is here). Everything from the start of the text (or the
+      # previous block) through such an END line goes as one [redacted]; the
+      # text after it stands. A block whole in +text+ is left to Redact. Fail
+      # closed for a read that sees one text and cannot see a block's BEGIN.
+      def self.withhold_orphan_heads(text)
+        out = +""
+        rest = text.to_s
+        loop do
+          found = rest.match(PEM_END)
+          break unless found
+
+          if rest[0, found.begin(0)].match?(PEM_BEGIN)
+            # A BEGIN before this END: the block is whole in +rest+, keep it
+            # up to and including the END line and go on after.
+            out << rest[0, found.end(0)]
+            rest = rest[found.end(0)..]
+          else
+            # An orphan END: withhold from the start of +rest+ through the END
+            # line (its body may be the key material), and go on after.
+            line_end = rest.index("\n", found.begin(0))
+            out << Redact::MARK
+            out << "\n" if line_end
+            rest = rest[(line_end ? line_end + 1 : rest.size)..]
+          end
+        end
+        out << rest
+        out
       end
 
       # Whether a key block is open: the text so far ends inside one.

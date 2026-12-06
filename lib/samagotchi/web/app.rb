@@ -1629,8 +1629,8 @@ module Samagotchi
 
         client = link_client(id, link)
         filter = stream_filter(req, id)
-        query = participant_view?(req) ? participant_stream_query(req) : stream_query(req)
-        opened = client.open_stream(query: query, last_event_id: req.env["HTTP_LAST_EVENT_ID"])
+        query, cursor = stream_open_args(req)
+        opened = client.open_stream(query: query, last_event_id: cursor)
         return stream_open_error(id, opened) unless opened.is_a?(BridgeClient::StreamOpen::Opened)
 
         handed_off = false

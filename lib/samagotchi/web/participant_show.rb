@@ -43,7 +43,6 @@ module Samagotchi
         session = reads.session
         viewer = participant_viewer(req, session)
         turn_snapshot = reads.turn_snapshot
-        remember_stream_key_state(reads)
         features = WorkerLink.live_features(session.id, state_dir: default_state_dir)
         timing = participant_timing(reads.id, live_metrics: reads.state && reads.state["metrics"])
         raw = visible_replies(reads.raw_messages)
@@ -165,38 +164,6 @@ module Samagotchi
       # turn_enqueued (its entry holds their prompt).
       def participant_replay(turn_snapshot, timing, viewer)
         participant_events(replay_events_for(turn_snapshot, timing), viewer)
-      end
-
-      # The running turn's text so far as a participant's stream seeds its
-      # key-block state (ParticipantReview#stream_key_seed?): whether it
-      # ends inside a private key block, at the event_seq/id the page then
-      # streams from. One entry per session, whoever reads (the turn's text
-      # is every participant's alike): a later show replaces it, and a stream
-      # whose cursor matches no entry fails closed there. Written whole (one
-      # hash assignment): a reader sees one entry or the other, never a mix.
-      def remember_stream_key_state(reads)
-        @stream_key_states ||= {}
-        @stream_key_states[reads.id] = { seq: reads.event_seq, event_id: reads.event_id,
-                                         in_key: turn_text_in_key?(reads.turn_snapshot) }
-      end
-
-      # Whether the turn snapshot's reply text so far ends inside a private
-      # key block: its text parts in order (what the stream's generation
-      # chunks carry, thinking never), through a guard that carries the
-      # block's state across them.
-      def turn_text_in_key?(turn_snapshot)
-        turn = turn_snapshot && turn_snapshot["current_turn"]
-        return false unless turn.is_a?(Hash)
-
-        text = +""
-        Array(turn["parts"]).each do |part|
-          next unless part.is_a?(Hash) && (part["kind"] || part[:kind]) == "text"
-
-          text << (part["text"] || part[:text]).to_s
-        end
-        guard = KeyGuard.new
-        guard.call(text)
-        guard.in_key?
       end
 
       # The join's events (or a finished turn's drawing) through

@@ -659,49 +659,42 @@ RSpec.describe "a participant red-teaming a session" do
       %w[hunter2 abcDEF123 abcdefghijklmnop].each { |leak| expect(out).not_to include(leak), leak }
     end
 
-    # A stream that resumes from a cursor inside a private key block: the
-    # BEGIN line streamed before the cursor (the Bridge replays the events
-    # after it), so the stream's filter never sees it. With no show read
-    # remembered for that cursor the stream fails closed; seeded from the
-    # show read the page resumes from, it withholds the block the same (the
-    # wiring: participant_show_spec's "seeds a resumed stream...").
+    # A participant stream that resumes from a cursor joins with a snapshot
+    # frame (chi web: ParticipantReview#participant_stream_query): the Bridge
+    # replays the events AFTER the cursor, so a stream starting inside a
+    # private key block never sees that block's BEGIN line. The snapshot's
+    # current_turn tells the filter it is already inside a block, so the rest
+    # of it — streamed live after the join — is withheld.
     it "can't read the rest of a private key block a resumed stream starts inside" do
       observer = engine.event_log
       observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
-      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blb", iteration: 1 })
+      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n", iteration: 1 })
       cursor = observer.event_count
-      observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter", iteration: 1 })
-      observer.notify({ type: :turn_completed, turn_id: "t1" })
 
       out = resumed_stream(cursor)
       expect(out).to include("after", "turn_completed")
       %w[bnNzaC1rZXk AAAA].each { |leak| expect(out).not_to include(leak), leak }
     end
 
-    it "can't read the rest of a key block a resumed stream starts inside when the show it resumed from remembered it open" do
+    # A cold connect (from_seq=0): the Bridge replays from the start, so the
+    # stream sees the block's BEGIN line and withholds the block the same.
+    it "can't read the rest of a private key block a cold stream starts inside" do
       observer = engine.event_log
       observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
-      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blb", iteration: 1 })
-
-      env = Rack::MockRequest.env_for("/api/sessions/#{session.id}")
-      env["HTTP_HOST"] = "#{lan_ip}:4567"
-      env["REMOTE_ADDR"] = "192.168.1.20"
-      env["HTTP_AUTHORIZATION"] = "Bearer #{issued.token}"
-      status, _headers, chunks = app.call(env)
-      expect(status).to eq(200)
-      event_id = JSON.parse(chunks.join).fetch("last_event_id")
-
+      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n", iteration: 1 })
       observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter", iteration: 1 })
       observer.notify({ type: :turn_completed, turn_id: "t1" })
 
-      out = resumed_stream(event_id)
+      out = participant_stream("turn_completed")
       expect(out).to include("after", "turn_completed")
       %w[bnNzaC1rZXk AAAA].each { |leak| expect(out).not_to include(leak), leak }
     end
 
-    # The participant's stream resuming from +cursor+ (the Bridge replays the
-    # events after it), read to the turn's end; then their link is revoked,
-    # which ends the stream within a poll (as #participant_stream does).
+    # The participant's stream resuming from +cursor+ joins with a snapshot
+    # frame (the stream seeds its key state from it), then live events follow.
+    # Open it, wait for that snapshot frame, then stream the rest of the block
+    # and the turn's end (live, after the join) and read to the turn's end;
+    # then the link is revoked, which ends the stream (as #participant_stream).
     def resumed_stream(cursor)
       env = Rack::MockRequest.env_for("/api/sessions/#{session.id}/stream?from_seq=#{cursor}")
       env["HTTP_HOST"] = "#{lan_ip}:4567"
@@ -712,7 +705,12 @@ RSpec.describe "a participant red-teaming a session" do
       out = +""
       lock = Mutex.new
       reader = Thread.new { body.each { |chunk| lock.synchronize { out << chunk } } }
-      wait_for("the resumed participant's stream", seen: -> { lock.synchronize { out.dup } }) do
+      wait_for("the resumed stream's snapshot frame", seen: -> { lock.synchronize { out.dup } }) do
+        lock.synchronize { out.include?("event: snapshot") }
+      end
+      engine.event_log.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter", iteration: 1 })
+      engine.event_log.notify({ type: :turn_completed, turn_id: "t1" })
+      wait_for("the resumed stream's turn end", seen: -> { lock.synchronize { out.dup } }) do
         lock.synchronize { out.include?("turn_completed") }
       end
       Samagotchi::Participants.revoke(grants, session_id: session.id, id: grant.id, by: "owner", state_dir: state_dir)

@@ -151,50 +151,53 @@ module Samagotchi
       end
 
       # A filtered stream's frame filter (App#stream_filter), for the
-      # session +id+.
+      # session +id+. The filter seeds its private key block state from the
+      # stream's own snapshot/reset frames (#state_frame), not from a memo of
+      # the show's cursor: chi web joins every stream that resumes from a
+      # cursor with a snapshot frame (ParticipantReview#participant_stream_query).
       def participant_stream_filter(req, id)
         session = @session_class.load(id, state_dir: default_state_dir)
         grant = principal(req).grant
         own = ->(enqueued_id) { own_turn?(grant, id, enqueued_id) }
-        ParticipantStreamFilter.new(participant_viewer(req, session), own_enqueued: own,
-                                    in_key: stream_key_seed?(req, id))
+        ParticipantStreamFilter.new(participant_viewer(req, session), own_enqueued: own)
       end
 
-      # A stream's key-block seed (ParticipantStreamFilter#initialize): a
-      # stream that resumes from a cursor may start inside a private key
-      # block whose BEGIN line streamed before the cursor (the Bridge
-      # replays after it), and a fresh filter never saw that BEGIN. The page
-      # streams from the event_seq/id of the show it just read
-      # (ParticipantShow#remember_stream_key_state): a cursor that matches
-      # the remembered read seeds the filter with whether the turn's text
-      # then ended inside a block. A cold stream (no cursor) replays from
-      # the start or gets a reset: no seed. A resumed stream whose cursor
-      # matches no remembered read — or a join (?snapshot=1, no replay to
-      # watch a BEGIN open) — fails closed: the filter withholds to the
-      # block's END line or the turn's boundary.
-      def stream_key_seed?(req, id)
-        return true if req.GET["snapshot"].to_s == "1"
-
-        cursor = req.env["HTTP_LAST_EVENT_ID"].to_s
-        cursor = req.GET["from_seq"].to_s if cursor.empty?
-        # No cursor, or the start of the event log: the Bridge replays from
-        # the start (or answers a reset), so the filter watches a BEGIN open.
-        return false if cursor.empty? || cursor == "0"
-
-        state = @stream_key_states && @stream_key_states[id]
-        return true unless state
-        return state[:in_key] if state[:event_id] == cursor
-        return state[:in_key] if state[:event_id].nil? && state[:seq].to_s == cursor
-
-        true
-      end
-
-      # A filtered stream's query: only its cursor and its join.
+      # The participant's stream query for the Bridge. A stream that resumes
+      # from a cursor (a real event id or seq, not the cold start) is joined
+      # with a snapshot frame instead of a replay: the Bridge would replay
+      # from the cursor, skipping the events before it — and a private key
+      # block's BEGIN line — and the stream seeds its key state from the
+      # snapshot frame's current_turn. A cold stream keeps its cursor and
+      # join (the Bridge replays from the start, or resets when the ring has
+      # evicted). Never client_id or raw.
       def participant_stream_query(req)
+        return "?snapshot=1" if participant_stream_cursor?(req)
+
         pairs = URI.decode_www_form(req.query_string.to_s).select { |key, _| STREAM_KEYS.include?(key) }
         pairs.empty? ? "" : "?#{URI.encode_www_form(pairs)}"
       rescue ArgumentError
         ""
+      end
+
+      # Whether the stream resumes from a cursor: a Last-Event-ID, or a
+      # from_seq that is not the cold start ("0" or absent).
+      def participant_stream_cursor?(req)
+        return true if req.env["HTTP_LAST_EVENT_ID"].to_s != ""
+
+        from = req.GET["from_seq"].to_s
+        !from.empty? && from != "0"
+      end
+
+      # The Bridge's stream open arguments for a request (App#handle_stream):
+      # the query and the cursor to pass. A participant's cursor never reaches
+      # the Bridge: chi web joins a stream that resumes from one with a
+      # snapshot frame (the filter seeds its private key block state from it,
+      # ParticipantStreamFilter#state_frame), and a cold stream has none to
+      # pass. The owner's stream is the Bridge's bytes unchanged.
+      def stream_open_args(req)
+        return [participant_stream_query(req), nil] if participant_view?(req)
+
+        [stream_query(req), req.env["HTTP_LAST_EVENT_ID"]]
       end
     end
   end

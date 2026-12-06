@@ -41,8 +41,11 @@ module Samagotchi
       EVENT_ID = /\A[0-9A-Za-z.-]{1,64}\z/
       MAX_HELD = 400
       # The events before which the held text goes out.
-      FLUSH_BEFORE = %w[tool_call_started turn_completed turn_canceled turn_failed question_requested continue_offered
-                        snapshot reset].freeze
+      FLUSH_BEFORE = %w[tool_call_started turn_completed turn_canceled turn_failed question_requested continue_offered].freeze
+      # The frames that carry the session's state (a snapshot, or a reset that
+      # stands in for one): the stream seeds its private key block state from
+      # them (#state_frame), never from a memo of the show's cursor.
+      STATE_FRAMES = %w[snapshot reset].freeze
       # A turn's start and end: a private key block the reply left open is
       # withheld to here (fail closed within the turn), not to the stream's
       # end.
@@ -71,21 +74,14 @@ module Samagotchi
 
       # @param own_enqueued [#call, nil] (enqueued_id) -> whether the viewer
       #   sent that turn, for one this stream didn't see queued
-      # @param in_key [Boolean] whether the turn's text already ends inside
-      #   a private key block where this stream starts: a stream that
-      #   resumes from a cursor may begin inside a block whose BEGIN line
-      #   streamed before the cursor (the Bridge replays after it), and this
-      #   filter never sees that BEGIN. chi web seeds it from the show read
-      #   the cursor came from (ParticipantReview#participant_stream_filter);
-      #   false for a stream that starts at the session's beginning.
-      def initialize(viewer, own_enqueued: nil, in_key: false)
+      def initialize(viewer, own_enqueued: nil)
         @viewer = viewer
         @own = OwnEnqueued.new(own_enqueued)
         @buffer = +""
         @skipping = false
         @held = +""
         @held_iteration = nil
-        @in_key = in_key
+        @in_key = false
         # While a hard cut drops the rest of its line (#hard_cut): the last
         # of what it dropped, and whether that holds a key's BEGIN line.
         @dropped = nil
@@ -140,12 +136,66 @@ module Samagotchi
           @dropped = nil
           return frame(id, shown)
         end
+        return state_frame(event, shown, id) if STATE_FRAMES.include?(shown["type"])
+
         boundary = TURN_BOUNDARY.include?(shown["type"])
         return frame(id, shown) unless boundary || FLUSH_BEFORE.include?(shown["type"])
 
         out = flush
         @in_key = @dropped_key = false if boundary
         out + frame(id, shown)
+      end
+
+      # A snapshot or reset frame: the stream's state boundary. Seed the
+      # private key block state from the frame's snapshot — its
+      # current_turn's text, taken under the event-log lock at the frame's
+      # seq — so a stream that starts (or re-syncs) inside a key block, whose
+      # BEGIN line streamed before this point, still withholds the rest of it.
+      # The held line is stale against the snapshot (the page re-reads at a
+      # reset), so it is dropped, not flushed. A frame with no snapshot
+      # payload leaves the state unknown: fail closed (withhold to the block's
+      # END line or the turn's end).
+      def state_frame(event, shown, id)
+        @held = +""
+        @held_iteration = nil
+        @dropped = nil
+        @dropped_key = false
+        snapshot = event["snapshot"]
+        if snapshot.is_a?(Hash)
+          text = turn_text(snapshot["current_turn"])
+          guard = KeyGuard.new
+          guard.call(text)
+          @in_key = guard.in_key?
+          # The snapshot may cut a line in half (a BEGIN line mid-write): hold
+          # its unfinished tail so the next chunk completes it and it is
+          # withheld as the line it is.
+          @held << unfinished_line(text)
+        else
+          @in_key = true
+        end
+        frame(id, shown)
+      end
+
+      # A turn snapshot's current_turn reply text so far: its text parts in
+      # order (string keys, as the wire), thinking never.
+      def turn_text(turn)
+        return "" unless turn.is_a?(Hash)
+
+        text = +""
+        Array(turn["parts"]).each do |part|
+          next unless part.is_a?(Hash) && part["kind"] == "text"
+
+          text << part["text"].to_s
+        end
+        text
+      end
+
+      # The text after the last newline — the unfinished line — "" when the
+      # text ends at a line boundary.
+      def unfinished_line(text)
+        return "" if text.empty? || text.end_with?("\n")
+
+        text[((text.rindex("\n") || -1) + 1)..]
       end
 
       # A reply chunk: its text joins the held line; the whole lines go out.

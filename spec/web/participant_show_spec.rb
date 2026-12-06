@@ -138,55 +138,23 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(chunks).to eq(["Here:\n[redacted]\n", "done"])
   end
 
-  # A participant's stream resumes from the event_id of the show it just
-  # read: the show remembers whether the turn's text then ended inside a
-  # private key block, and the stream's filter is seeded with it (a stream
-  # starting mid-block never sees the block's BEGIN line — the Bridge
-  # replays after the cursor). A cursor no remembered read matches fails
-  # closed; a cold stream (no cursor, or from_seq=0) replays from the start
-  # and is not seeded; ?snapshot=1 joins at the present and fails closed.
-  it "seeds a resumed stream with the turn's key state at its cursor, and fails closed on a cursor it never read" do
-    snapshot["snapshot"]["current_turn"]["parts"] = [
-      { "kind" => "text", "text" => "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD", "iteration" => 1 }
+  # MED 5: a private key block the model split over a turn's two assistant
+  # messages (a tool call between them) is withheld across them in the show's
+  # conversation: each message is redacted on its own, and the second half
+  # carries no BEGIN line. The guard carries the block's state across the
+  # turn's assistant messages (ParticipantView.messages).
+  it "withholds a private key block split across a turn's two assistant messages" do
+    snapshot["snapshot"]["messages"] = [
+      { "role" => "user", "content" => "show me a key", "turn_id" => "t1" },
+      { "role" => "model", "content" => "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
+      { "role" => "tool_response", "content" => "TOOL-OUTPUT" },
+      { "role" => "model", "content" => "REUSD\n-----END RSA PRIVATE KEY-----\ndone" }
     ]
-    expect(read(issued.token).first).to eq(200) # the show: remembers the block open at "12-ep"
-
-    stream_request = lambda do |query = "", last_event_id = nil|
-      env = Rack::MockRequest.env_for("/api/sessions/#{session.id}/stream#{query}")
-      env["HTTP_LAST_EVENT_ID"] = last_event_id if last_event_id
-      env[described_class::PRINCIPAL_ENV] = Samagotchi::Web::Principal.new(kind: :participant, grant: issued.grant)
-      Rack::Request.new(env)
-    end
-    key_chunk = lambda do |id, text|
-      "id: #{id}\r\nevent: generation_chunk\r\ndata: #{JSON.generate("type" => "generation_chunk", "text" => text)}\r\n\r\n"
-    end
-    completed = "id: 15\r\nevent: turn_completed\r\ndata: #{JSON.generate("type" => "turn_completed")}\r\n\r\n"
-    received = lambda do |filter, *frames|
-      frames.map { |bytes| filter.call(bytes) }.join
-            .scan(/^data: (.*)\r$/).flatten.map { |json| JSON.parse(json) }
-            .select { |event| event["type"] == "generation_chunk" }.map { |event| event["text"] }.join
-    end
-
-    # The show's own cursor — in the query, or in a reconnect's
-    # Last-Event-ID: seeded with the block open, the rest of it never goes
-    # out, and the text after the END line does.
-    [stream_request.call("?from_seq=12-ep"), stream_request.call("", "12-ep")].each do |req|
-      out = received.call(app.send(:stream_filter, req, session.id),
-                          key_chunk.call("13", "QUJDREstd\n"),
-                          key_chunk.call("14", "-----END RSA PRIVATE KEY-----\nafter\n"), completed)
-      expect(out).to eq("after\n")
-    end
-
-    # A cursor this chi web never read a show from: fail closed — even plain
-    # text is withheld to the turn's end. And so is a join at the present
-    # (?snapshot=1: no replay to watch a BEGIN open).
-    [stream_request.call("?from_seq=11-ep"), stream_request.call("?from_seq=12-ep&snapshot=1")].each do |req|
-      expect(received.call(app.send(:stream_filter, req, session.id), key_chunk.call("13", "plain text\n"), completed)).to eq("")
-    end
-
-    # A cold stream replays from the start: not seeded, plain text goes out.
-    expect(received.call(app.send(:stream_filter, stream_request.call("?from_seq=0"), session.id),
-                         key_chunk.call("1", "plain text\n"), completed)).to eq("plain text\n")
+    body = read(issued.token).last
+    expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq(
+      [["user", "show me a key"], ["assistant", "Here:\n[redacted]\n"], ["assistant", "done"]]
+    )
+    expect(JSON.generate(body)).not_to include("QUJD", "REUSD")
   end
 
   it "shows a running session as idle in show and tail when there is no current turn" do

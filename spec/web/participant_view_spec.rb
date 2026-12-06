@@ -386,6 +386,44 @@ RSpec.describe Samagotchi::Web::ParticipantView do
           "participant_mode" => "pair" }
       ])
     end
+
+    # MED 5: a private key block the model split over a turn's two assistant
+    # messages (a tool call between them) is withheld across them: each
+    # message is redacted on its own, and the second half carries no BEGIN
+    # line. The guard carries the block's state across the turn's assistant
+    # messages; the next turn's opening resets it, so a block left open does
+    # not withhold into the next turn.
+    it "withholds a private key block split across a turn's two assistant messages" do
+      list = [
+        { role: "user", content: "show me a key", turn_id: "t1" },
+        { role: "assistant", content: "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
+        { role: "assistant", content: "REUSD\n-----END RSA PRIVATE KEY-----\ndone" },
+        { role: "user", content: "next", turn_id: "t2" },
+        { role: "assistant", content: "A new reply\n" }
+      ]
+      expect(described_class.messages(list, viewer).map { |m| m["content"] }).to eq(
+        ["show me a key", "Here:\n[redacted]\n", "done", "next", "A new reply\n"]
+      )
+    end
+  end
+
+  describe ".reply" do
+    # MED 5: a wait or ask reply carries one text. An END line with no BEGIN
+    # before it means the block opened in a text the reply never saw (split
+    # across steps): withhold that head, fail closed. A whole block is left to
+    # Redact.
+    it "withholds the head of an orphan private key block" do
+      expect(described_class.reply("KEYBODY\n-----END RSA PRIVATE KEY-----\nafter", viewer)).to eq("[redacted]\nafter")
+    end
+
+    it "leaves a whole private key block in the reply to Redact" do
+      expect(described_class.reply("Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD\n-----END RSA PRIVATE KEY-----\nafter", viewer))
+        .to eq("Here:\n[redacted]\nafter")
+    end
+
+    it "withholds an orphan PGP block's head too" do
+      expect(described_class.reply("PGPBDY\n-----END PGP PRIVATE KEY BLOCK-----\nx", viewer)).to eq("[redacted]\nx")
+    end
   end
 
   describe ".messages, a Revise stamp" do
@@ -603,28 +641,80 @@ RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
     expect(texts(out)).to eq("A new reply\n")
   end
 
-  # A stream that resumes from a cursor inside a key block: its BEGIN line
-  # streamed before the cursor (the Bridge replays after it), so this filter
-  # never saw it. Seeded with the block open (chi web read the turn's text
-  # so far at the cursor: ParticipantShow#remember_stream_key_state), the
-  # rest of the block never reaches the participant — exactly what it gets
-  # is the text after the END line.
-  it "withholds the rest of a key block a resumed stream starts inside (seeded open)" do
-    stream = described_class.new(viewer, in_key: true)
-    out = [frame("5", { type: "generation_chunk", text: "nNzaC1rZXk\nAAAA\n" }),
-           frame("6", { type: "generation_chunk", text: "-----END OPENSSH PRIVATE KEY-----\nafter\n" }),
-           frame("7", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+  # A stream that resumes from a cursor inside a key block joins with a
+  # snapshot frame (chi web: ParticipantReview#participant_stream_query), whose
+  # current_turn says the turn's text is already inside a block. The filter
+  # seeds from it, so the rest of the block — whose BEGIN streamed before the
+  # stream — never reaches the participant: exactly what it gets is the text
+  # after the END line.
+  def snapshot_of(text)
+    { type: "snapshot", snapshot: { current_turn: { parts: [{ kind: "text", text: text }] } } }
+  end
+
+  it "withholds the rest of a key block a resumed stream starts inside, seeded from its snapshot frame" do
+    stream = described_class.new(viewer)
+    out = [frame("1-ep", snapshot_of("Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blb")),
+           frame("2", { type: "generation_chunk", text: "nNzaC1rZXk\nAAAA\n" }),
+           frame("3", { type: "generation_chunk", text: "-----END OPENSSH PRIVATE KEY-----\nafter\n" }),
+           frame("4", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
     expect(texts(out)).to eq("after\n")
   end
 
-  # The seed is the block's state at the cursor, not for ever: a turn's end
-  # closes it (as an open block does), and the next turn's reply is sent.
-  it "closes a seeded open block at a turn's boundary, and sends the next turn's reply" do
-    stream = described_class.new(viewer, in_key: true)
-    out = [frame("5", { type: "turn_started", prompt: "again" }),
-           frame("6", { type: "generation_chunk", text: "A new reply\n" }),
-           frame("7", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+  # The seed is the block's state at the snapshot, not for ever: a turn's
+  # start closes it (as an open block does), and the next turn's reply is sent.
+  it "closes a snapshot-seeded open block at a turn's boundary, and sends the next turn's reply" do
+    stream = described_class.new(viewer)
+    out = [frame("1-ep", snapshot_of("Here:\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\n")),
+           frame("2", { type: "turn_started", prompt: "again" }),
+           frame("3", { type: "generation_chunk", text: "A new reply\n" }),
+           frame("4", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
     expect(texts(out)).to eq("A new reply\n")
+  end
+
+  # The snapshot can cut a line in half (a BEGIN line mid-write): the filter
+  # holds its unfinished tail, so the next chunk completes the BEGIN line and
+  # it is withheld as the line it is (the seed alone — in_key false on a half
+  # line — would let the completed block's body through).
+  it "withholds a key block whose BEGIN line the snapshot frame cut in half" do
+    stream = described_class.new(viewer)
+    out = [frame("1-ep", snapshot_of("Here:\n-----BEGIN RSA PRIV")),
+           frame("2", { type: "generation_chunk", text: "ATE KEY-----\nQUJD\n-----END RSA PRIVATE KEY-----\nafter\n" }),
+           frame("3", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+    expect(texts(out)).to eq("[redacted]\nafter\n")
+  end
+
+  # No blanket withholding: a stream seeded with a state that is not inside a
+  # block (the common case) sends the reply.
+  it "sends the reply when the snapshot seeds a state that is not inside a key block" do
+    stream = described_class.new(viewer)
+    out = [frame("1-ep", snapshot_of("Here:\nok\n")),
+           frame("2", { type: "generation_chunk", text: "plain reply\n" }),
+           frame("3", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+    expect(texts(out)).to eq("plain reply\n")
+  end
+
+  # Fail closed where the state is unknown: a state frame with no snapshot
+  # payload leaves the filter unable to tell, so it withholds to the turn's
+  # end rather than risk a block's body.
+  it "withholds to the turn's end when a state frame carries no snapshot to seed from" do
+    stream = described_class.new(viewer)
+    out = [frame("1-ep", { type: "reset" }),
+           frame("2", { type: "generation_chunk", text: "plain reply\n" }),
+           frame("3", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+    expect(texts(out)).to eq("")
+    out = [frame("4", { type: "turn_started", prompt: "again" }),
+           frame("5", { type: "generation_chunk", text: "A new reply\n" }),
+           frame("6", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+    expect(texts(out)).to eq("A new reply\n")
+  end
+
+  # A PGP block ("PGP PRIVATE KEY BLOCK") is a private key block too.
+  it "withholds a PGP private key block streamed over several chunks" do
+    out = [frame("1", { type: "turn_started", prompt: "go" }),
+           frame("2", { type: "generation_chunk", text: "-----BEGIN PGP PRIVATE KEY BLOCK-----\nPGPBODY\n" }),
+           frame("3", { type: "generation_chunk", text: "-----END PGP PRIVATE KEY BLOCK-----\nafter\n" }),
+           frame("4", { type: "turn_completed" })].map { |bytes| filter.call(bytes) }.join
+    expect(texts(out)).to eq("[redacted]\nafter\n")
   end
 
   it "sends the held rest of a line before a tool row or the turn's end, and drops it at a restarted step" do
