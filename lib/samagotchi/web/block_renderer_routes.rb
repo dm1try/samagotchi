@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../block_renderers"
+require_relative "../session_access"
 
 module Samagotchi
   module Web
@@ -21,7 +22,7 @@ module Samagotchi
       # keeps the block as source.
       def handle_block_renderer_file(req, bundle, file)
         path = BlockRenderers.script_path(bundle, file)
-        return not_found(path: req.path_info) unless path
+        return not_found(path: req.path_info, reason: SessionAccess::Contract::NO_ROUTE) unless path
 
         revalidated_body(req, File.binread(path), "text/javascript; charset=utf-8")
       rescue BlockRenderers::Invalid => e

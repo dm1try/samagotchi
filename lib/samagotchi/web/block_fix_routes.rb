@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../block_fix"
+require_relative "../session_access"
 require_relative "request_body"
 
 module Samagotchi
@@ -19,7 +20,7 @@ module Samagotchi
       private
 
       def handle_block_fix(req, id)
-        return not_found(path: req.path) unless @block_fix == "auto"
+        return not_found(path: req.path, reason: SessionAccess::Contract::NO_ROUTE) unless @block_fix == "auto"
 
         body = parse_json(request_body(req, RequestBody::SMALL_BODY_LIMIT))
         return error_response(400, "invalid_json", "invalid JSON body") unless body.is_a?(Hash)
