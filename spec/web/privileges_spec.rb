@@ -2,9 +2,11 @@
 
 require "spec_helper"
 require "samagotchi/web/privileges"
+require "samagotchi/web/roles"
 
-# The registry of named privileges (Web::Privileges): what each implies,
-# the owner's set (every one) and a participant's.
+# The registry of named privileges (Web::Privileges, each an action): what
+# each implies; and the roles (Web::Roles): the owner's set (every one) and
+# a participant's.
 RSpec.describe Samagotchi::Web::Privileges do
   it "names each privilege once, in lower snake case, and each implied one is registered" do
     names = described_class::REGISTRY.map(&:name)
@@ -33,21 +35,41 @@ RSpec.describe Samagotchi::Web::Privileges do
     expect { described_class.page_names(%w[nope]) }.to raise_error(described_class::Unknown)
   end
 
+  it "registers actions only: no role's name is a privilege" do
+    names = described_class::REGISTRY.map(&:name)
+    expect(names).not_to include("owner", "participant")
+    expect(Samagotchi::Web::Roles::BY_NAME.keys.map(&:to_s)).to all(satisfy { |role| !names.include?(role) })
+  end
+end
+
+# The roles: named sets of privileges, never registered as one.
+RSpec.describe Samagotchi::Web::Roles do
+  let(:privileges) { Samagotchi::Web::Privileges }
+
   it "gives the owner every registered privilege, in the registry's order, closed over implies" do
-    expect(described_class::OWNER).to eq(described_class::REGISTRY.map(&:name))
-    expect(described_class.closure(described_class::OWNER)).to eq(described_class::OWNER)
+    expect(described_class::OWNER).to eq(privileges::REGISTRY.map(&:name))
+    expect(privileges.closure(described_class::OWNER)).to eq(described_class::OWNER)
     expect(described_class::OWNER).to be_frozen
   end
 
-  it "gives a participant their own names, working_set, images and the participant routes, never an owner-only one" do
+  it "gives a participant their own names, working_set, images and viewing their session, never an owner-only one" do
     expect(described_class::PARTICIPANT).to eq(%w[send stop_own_turn steer_own_turn revise_own_turn own_prompt_history
-                                                  working_set images participant])
-    expect(described_class.closure(described_class::PARTICIPANT)).to eq(described_class::PARTICIPANT)
-    expect(described_class::PARTICIPANT).not_to include("owner", "revise", "stop_any_turn", "steer_any_turn", "prompt_history")
+                                                  working_set images view_session])
+    expect(privileges.closure(described_class::PARTICIPANT)).to eq(described_class::PARTICIPANT)
+    expect(described_class::PARTICIPANT).not_to include("revise", "stop_any_turn", "steer_any_turn", "prompt_history",
+                                                        "working_set_items", "ask")
   end
 
-  it "lists for a page every privilege but the routes' two" do
-    expect(described_class.page_names(described_class::OWNER)).to eq(described_class::OWNER - %w[owner participant])
-    expect(described_class.page_names(described_class::PARTICIPANT)).to eq(described_class::PARTICIPANT - %w[participant])
+  it "names a role's privileges by its name, and none for a name no role has" do
+    expect(described_class.privileges(:owner)).to eq(described_class::OWNER)
+    expect(described_class.privileges(:participant)).to eq(described_class::PARTICIPANT)
+    expect(described_class.privileges(:visitor)).to eq([])
+  end
+
+  it "lists for a page every privilege but the route-only actions" do
+    route_only = privileges::REGISTRY.reject(&:page).map(&:name)
+    expect(route_only).to eq(%w[view_session update mcp ask inspect_session peers])
+    expect(privileges.page_names(described_class::OWNER)).to eq(described_class::OWNER - route_only)
+    expect(privileges.page_names(described_class::PARTICIPANT)).to eq(described_class::PARTICIPANT - route_only)
   end
 end

@@ -5,7 +5,7 @@ require_relative "push"
 
 module Samagotchi
   module Web
-    # The owner's Web Push routes (App::ROUTES, all :owner rows: a
+    # The owner's Web Push routes (App::ROUTES, the push action, the owner's: a
     # participant gets no pushes): what the page's bell asks (GET /api/push),
     # subscribing this device and unsubscribing it, a test push, and the
     # pages' presence (no push while the owner looks at one).

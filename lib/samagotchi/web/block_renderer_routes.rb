@@ -5,9 +5,10 @@ require_relative "../session_access"
 
 module Samagotchi
   module Web
-    # What the owner's page asks to draw a fenced block (App::ROUTES, :owner
-    # rows; a participant's page shows the source). Included in App: its helpers
-    # answer. docs/internals/block-renderers.md.
+    # What the owner's page asks to draw a fenced block (App::ROUTES, the
+    # block_renderers action, the owner's role's; a participant's page shows
+    # the source). Included in App: its helpers answer.
+    # docs/internals/block-renderers.md.
     module BlockRendererRoutes
       private
 

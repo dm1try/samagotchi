@@ -232,8 +232,9 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       source.gsub("([^/]+)") { first ? (first = false) || id : "x" }
     end
 
-    it "gets 403 not_permitted on every :owner route, worded for a participant (generated from ROUTES)" do
-      rows = described_class.const_get(:ROUTES).select { |row| row[3] == :owner }
+    it "gets 403 not_permitted on every route their role doesn't reach, worded for a participant (generated from ROUTES)" do
+      participant = Samagotchi::Web::Principal.new(kind: :participant, grant: issued.grant)
+      rows = described_class.const_get(:ROUTES).reject { |row| participant.permits?(row[3]) }
       expect(rows.size).to be >= 40
       rows.each do |verb, pattern, handler|
         path = path_for(pattern, session.id)
@@ -291,9 +292,9 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       expect(json("/api/sessions/#{session.id}/images/0123456789abcdef.png").first).to eq(404)
     end
 
-    it "reaches GET …/prompt_history as their own list, a :participant :session route (spec/web/participant_history_spec.rb)" do
+    it "reaches GET …/prompt_history as their own list, an own_prompt_history :session route (spec/web/participant_history_spec.rb)" do
       row = described_class.const_get(:ROUTES).find { |route| route[2] == :handle_prompt_history }
-      expect(row.values_at(0, 3, 4)).to eq(["GET", :participant, :session])
+      expect(row.values_at(0, 3, 4)).to eq(["GET", :own_prompt_history, :session])
       expect(json("/api/sessions/#{session.id}/prompt_history")).to eq([200, { "entries" => [] }])
     end
 
@@ -321,9 +322,9 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       end
     end
 
-    it "never gets GET …/delete_plan, an :owner route: 403 for their own session, 404 for another's" do
+    it "never gets GET …/delete_plan, the owner's session_controls route: 403 for their own session, 404 for another's" do
       row = described_class.const_get(:ROUTES).find { |route| route[2] == :handle_delete_plan }
-      expect(row[3..]).to eq(%i[owner session])
+      expect(row[3..]).to eq(%i[session_controls session])
       own = json("/api/sessions/#{session.id}/delete_plan")
       expect([own.first, own.last["error"]]).to eq([403, "not_permitted"])
       expect(own.last.keys).not_to include("chained", "link", "chain")
