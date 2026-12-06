@@ -93,13 +93,16 @@ module Samagotchi
       # @param poll_interval [Float] how often the thread asks #active?
       # @param feed_capacity [Integer]
       # @param on_detach [#call] (instance, struck_out) once it detached
+      # @param owner_turn [#call] -> the Bridge's copy of its turn state (the
+      #   registration's +seed+ reads it)
       def initialize(registration:, viewer:, event_log:, messages:, stopped:, poll_interval:, on_detach:,
-                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY)
+                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY, owner_turn: -> { {} })
         @registration = registration
         @viewer = viewer
         @event_log = event_log
         @messages = messages
         @stopped = stopped
+        @owner_turn = owner_turn
         @poll_interval = poll_interval
         @on_detach = on_detach
         @feed = AudienceFeed.new(interest: registration.interest, messages: messages, capacity: feed_capacity)
@@ -134,6 +137,8 @@ module Samagotchi
 
         @thread = Thread.new { run(generation, messages) }
         @thread.name = "audience:#{@registration.name}"
+        # Below the owner's threads: its backfill shares the GVL with them.
+        @thread.priority = -1
         @thread.report_on_exception = false
         self
       end
@@ -305,6 +310,7 @@ module Samagotchi
       def handle(item)
         event = item.event
         type = event[:type]
+        owed_display = @pending
         release_pending(type, item.messages)
         @projector.event(round_trip(ClientEvent.project(event))).each { |out| emit(@gate.event(out)) }
         if @fold_failed
@@ -312,6 +318,11 @@ module Samagotchi
           @fold_failed = nil
           raise failed
         end
+        # An answer's display with no settle owed to it (the instance
+        # attached or poisoned after its turn's end): the last turn of the
+        # messages it carries is the one it changed (the display goes on the
+        # last message).
+        return settle_last(item.messages) if type == :answer_display && owed_display.nil? && item.messages
         return unless Events::TURN_END.include?(type)
 
         owed = Settle.new(turn_id: event[:turn_id], from: event[:kept_from], to: event[:kept_to], messages: item.messages)
@@ -352,34 +363,61 @@ module Samagotchi
       # A finished turn's items from its own messages, gated, in the fold
       # in place of what streamed; :turn_settled when they differ. No kept
       # range, no items or a failure keeps what streamed (one degrade).
+      #
+      # A fold that has #retain(ids) is told the turns the messages hold
+      # now (and the one settled): a turn the messages no longer hold (a
+      # rollback's, a turn that kept nothing) leaves it, with a
+      # :turn_settled for it.
       def settle(owed)
         generation = current or return
-        items = turn_items(owed) or return
-        key = turn_key(owed)
+        ranges = owed.messages ? TurnRanges.of(owed.messages) : nil
+        range = ranges && turn_range(owed, ranges)
+        items = turn_items(owed, range)
+        key = range&.id || owed.turn_id
         generation.log.synchronize do
-          streamed = generation.fold.turn(key)
-          generation.fold.settle(key, items)
-          generation.log.notify(type: TURN_SETTLED, turn_id: key) unless streamed == items
+          fold = generation.fold
+          if items
+            same = fold.respond_to?(:same?) ? fold.same?(key, items) : fold.turn(key) == items
+            fold.settle(key, items)
+            generation.log.notify(type: TURN_SETTLED, turn_id: key) unless same
+          end
+          gone = ranges && fold.respond_to?(:retain) ? Array(fold.retain(ranges.map(&:id))) : []
+          gone.each { |id| generation.log.notify(type: TURN_SETTLED, turn_id: id) }
         end
+      end
+
+      # The last turn of +messages+, settled (a late answer display's).
+      def settle_last(messages)
+        range = TurnRanges.of(messages).last or return
+        settle(Settle.new(turn_id: range.id, from: range.from, to: range.to, messages: messages))
       end
 
       # The fold's key for a finished turn: its TurnRanges id (the one a
       # backfill gives it: a Continue's second range of the same turn id is
       # "<id>~<from>"), so a live settle and a backfill after a poison fill
       # the same fold. The end event's turn_id when no range starts there.
-      def turn_key(owed)
-        ranges = TurnRanges.of(owed.messages)
-        range = ranges.find { |r| r.from == owed.from } || ranges.find { |r| r.range.cover?(owed.from) }
-        range&.id || owed.turn_id
+      # That range (TurnRanges), nil when none starts at or covers +from+.
+      def turn_range(owed, ranges)
+        return nil unless owed.from.is_a?(Integer)
+
+        ranges.find { |r| r.from == owed.from } || ranges.find { |r| r.range.cover?(owed.from) }
       end
 
-      def turn_items(owed)
+      # A turn's messages, read from its opening when that sits before the
+      # range (a wake turn's note: TurnRanges keeps it outside), so a
+      # projector sees how the turn opened.
+      def turn_slice(messages, from, to, range)
+        start = range&.opening && range.opening < from ? range.opening : from
+        messages[start...to] || []
+      end
+
+      def turn_items(owed, range = nil)
         unless owed.turn_id && owed.from.is_a?(Integer) && owed.to.is_a?(Integer) && owed.messages
           return note_kept("no_range", owed)
         end
 
         items = Degrade.call(:bridge, "audience_turn_items_failed", audience: @registration.name) do
-          @projector.turn_items(owed.messages[owed.from...owed.to] || [])
+          @projector.turn_items(turn_slice(owed.messages, owed.from, owed.to, range))
         end
         return note_kept("no_items", owed) if items.nil? || items.empty?
 
@@ -393,6 +431,8 @@ module Samagotchi
 
       # The finished turns in +messages+ settled into the fold, oldest
       # first, then the generation is ready.
+      # Then the registration's seed (what the session is doing now), after
+      # the finished turns: a running turn comes after them.
       def backfill(generation, messages)
         list = Array(messages)
         generation.log.synchronize do
@@ -400,13 +440,30 @@ module Samagotchi
             break if closed? # detached meanwhile: no use finishing
 
             items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
-              @gate.items(@projector.turn_items(list[range.range]))
+              @gate.items(@projector.turn_items(turn_slice(list, range.from, range.to, range)))
             end
             generation.fold.settle(range.id, items) if items && !items.empty?
           end
         end
+        seed(generation)
       ensure
         generation.ready.open!
+      end
+
+      # The registration's seed (nil: none) from the Bridge's copy of its
+      # turn state, taken now (after the feed's subscribe: the events the
+      # feed holds since override it), gated, into the fold; a projector
+      # that takes it (#seed) gets it too. A failure seeds nothing.
+      def seed(generation)
+        return unless @registration.seed && !closed?
+
+        value = Degrade.call(:bridge, "audience_seed_failed", audience: @registration.name) do
+          @gate.value(@registration.seed.call(@viewer, @owner_turn.call))
+        end
+        return unless value
+
+        @projector.seed(value) if @projector.respond_to?(:seed)
+        generation.log.synchronize { generation.fold.seed(value) } if generation.fold.respond_to?(:seed)
       end
 
       # A gap or a raise: a new generation from a fresh attach point (the

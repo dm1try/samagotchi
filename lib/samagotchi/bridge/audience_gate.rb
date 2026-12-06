@@ -61,6 +61,16 @@ module Samagotchi
         fits?(gated, MAX_TURN_BYTES, "audience_turn_too_large") ? gated : nil
       end
 
+      # @param value [Hash] a registration's seed
+      # @return [Hash, nil] the seed the fold takes, nil when it isn't a Hash
+      #   or doesn't fit MAX_EVENT_BYTES
+      def value(value)
+        return nil unless value.is_a?(Hash)
+
+        gated = Redact.deep(value, viewer)
+        fits?(gated, MAX_EVENT_BYTES, "audience_seed_too_large") ? gated : nil
+      end
+
       private
 
       # The owner's secrets as of now (the token may have rotated).

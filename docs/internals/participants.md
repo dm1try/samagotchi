@@ -576,6 +576,14 @@ fields: a field added to an event later reaches nobody until it is named there.
   item, a path outside the project, `first_id`, `has_drop` or the pending `adds`. A memory item's `scope` and the
   prompt parts' `scope` reach no participant either: memory items are dropped and their `prompt_parts` is `[]`.
 
+### The participant audience (worker)
+
+Every worker's Bridge also serves each active participant their own copy of the session (`ParticipantAudience`,
+`GET /session/:id/audience/participant/{stream,snapshot,turn}?viewer=<grant id>`), projected and gated in the worker:
+the same `ParticipantView` reads, each turn settled from its own messages, the running turn apart. chi web doesn't use
+it yet (P2 switches the stream and the show over); it keeps the filter and the show described here. See
+docs/internals/audiences.md (The participant audience).
+
 ### The main page's show
 
 `GET /api/sessions/:id` for a participant (`Web::ParticipantShow#participant_main_show`) is the main page's read

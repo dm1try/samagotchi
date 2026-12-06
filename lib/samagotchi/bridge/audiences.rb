@@ -14,9 +14,9 @@ module Samagotchi
     # says how to make one (its projector and fold), whom it serves
     # (+viewers+, +active+) and what may reach it (+outputs+); an instance
     # (Bridge::Audience) is attached per viewer (or once, not per viewer)
-    # when one is active: on the worker's idle tick (#tick) and on an ask
-    # (#ask). With nothing registered nothing is attached: no subscriber on
-    # the owner's log, no thread.
+    # when one is active, at its first ask (#ask: a route), never ahead of
+    # one; the worker's idle tick (#tick) only detaches. With nothing asked
+    # nothing is attached: no subscriber on the owner's log, no thread.
     class Audiences
       # A registration (the contract). A shared instance (not per viewer)
       # asks +active+ with nil: whether the audience serves anyone now.
@@ -26,8 +26,9 @@ module Samagotchi
       # serves; no privilege is resolved here), +interest+ the owner event
       # types the feed takes (Strings, or :all; REQUIRED_INTEREST always),
       # +outputs+ the types the gate lets into its log (default drop;
-      # turn_settled always), +viewers+ -> [viewer keys] (the tick attaches
-      # these), +active+ ->(viewer) { Boolean } (cheap; asked on the tick, at
+      # turn_settled always), +viewers+ -> [viewer keys] (whom it serves now;
+      # the seam attaches none ahead of an ask), +active+ ->(viewer) {
+      # Boolean } (cheap; asked on the tick, at
       # an ask and by the instance's thread), +viewer_valid+ ->(viewer) {
       # Boolean } (a route's viewer's shape), +projector+ ->(viewer) {
       # #event(event) -> [events], #turn_items(messages) -> [items] }, +fold+
@@ -36,12 +37,15 @@ module Samagotchi
       # -> [String] (the owner's literals the gate redacts), +persist+ false
       # (P1), +holds_worker+ whether its streams count as the owner's do
       # (the idle exit, a scratch worker, a schedule's busy check, client
-      # activity), +sinks+ the routes it answers.
+      # activity), +sinks+ the routes it answers, +seed+ nil or ->(viewer,
+      # owner) { Hash } (what the session was doing as an instance attached,
+      # from +owner+, the Bridge's copy of its turn state: run on the
+      # instance's thread, gated, then the fold's #seed).
       Registration = Data.define(:name, :version, :per_viewer, :role, :interest, :outputs, :viewers, :active,
-                                 :viewer_valid, :projector, :fold, :secrets, :persist, :holds_worker, :sinks) do
+                                 :viewer_valid, :projector, :fold, :secrets, :persist, :holds_worker, :sinks, :seed) do
         def initialize(name:, version:, role:, viewers:, active:, viewer_valid:, projector:, fold:, per_viewer: true,
                        interest: :all, outputs: [], secrets: -> { [] }, persist: false, holds_worker: true,
-                       sinks: SINKS)
+                       sinks: SINKS, seed: nil)
           raise ArgumentError, "audience name #{name.inspect}" unless name.is_a?(String) && WorkerSidecar::AUDIENCE_NAME.match?(name)
           raise ArgumentError, "audience version #{version.inspect}" unless version.is_a?(Integer)
           raise ArgumentError, "audience role #{role.inspect}" unless role.is_a?(Symbol)
@@ -57,7 +61,7 @@ module Samagotchi
           super(name: name.dup.freeze, version: version, per_viewer: per_viewer ? true : false, role: role,
                 interest: interest, outputs: (outputs | [Audience::TURN_SETTLED.to_s]).freeze, viewers: viewers,
                 active: active, viewer_valid: viewer_valid, projector: projector, fold: fold, secrets: secrets,
-                persist: persist, holds_worker: holds_worker ? true : false, sinks: sinks.freeze)
+                persist: persist, holds_worker: holds_worker ? true : false, sinks: sinks.freeze, seed: seed)
         end
       end
 
@@ -106,10 +110,14 @@ module Samagotchi
       # @param event_log [SessionObserver] the owner's
       # @param messages [#call] -> the session's messages now
       # @param stopped [#call] the Bridge's #stopped?
-      def bind(event_log:, messages:, stopped:)
+      # @param owner_turn [#call] -> the Bridge's copy of its turn state
+      #   ({current_turn:, queued:, pending_question:, continue_offer:}), a
+      #   registration's +seed+ reads it
+      def bind(event_log:, messages:, stopped:, owner_turn: -> { {} })
         @event_log = event_log
         @messages = messages
         @stopped = stopped
+        @owner_turn = owner_turn
         self
       end
 
@@ -137,6 +145,7 @@ module Samagotchi
 
           audience = Audience.new(registration: registration, viewer: registration.per_viewer ? viewer : nil,
                                   event_log: @event_log, messages: @messages, stopped: @stopped,
+                                  owner_turn: @owner_turn,
                                   poll_interval: @poll_interval, feed_capacity: @feed_capacity,
                                   on_detach: ->(gone, struck_out) { detached(id, gone, struck_out) })
           started = Degrade.call(:bridge, "audience_attach_failed", audience: registration.name) { audience.start }
@@ -161,20 +170,12 @@ module Samagotchi
         audience.ready(READY_SECONDS) ? audience : nil
       end
 
-      # The worker's idle tick: attach each registration's active viewers,
-      # detach the instances whose viewer is no longer active.
+      # The worker's idle tick: detach the instances whose viewer is no
+      # longer active. It attaches none: the first ask does (a backfill of
+      # the whole history no reader asked for would cost the owner's CPU).
       def tick
-        registrations = @mutex.synchronize { @registrations.values }
-        registrations.each do |registration|
-          viewers = Degrade.call(:bridge, "audience_viewers_failed", fallback: [], audience: registration.name) do
-            Array(registration.viewers.call)
-          end
-          viewers.each { |viewer| attach(registration.name, viewer) if active?(registration, viewer) }
-        rescue StandardError => e
-          # An audience never breaks the worker's loop.
-          Degrade.note(:bridge, "audience_tick_failed", e, audience: registration.name)
-        end
-        @mutex.synchronize { @instances.values }.each { |audience| audience.detach unless audience.live? }
+        # Never joined here: the tick runs on the worker's loop.
+        @mutex.synchronize { @instances.values }.each { |audience| audience.detach(join: false) unless audience.live? }
       end
 
       # Detach every instance (Bridge#stop): signal all, then join each.

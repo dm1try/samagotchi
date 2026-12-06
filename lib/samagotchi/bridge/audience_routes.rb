@@ -19,9 +19,9 @@ module Samagotchi
       # @return [Audiences] the audiences it serves
       attr_reader :audiences
 
-      # The worker's idle tick (Worker#idle_pass): attach the audiences'
-      # active viewers, detach the ones no longer active. Nothing to do when
-      # none is registered.
+      # The worker's idle tick (Worker#idle_pass): detach the audiences'
+      # instances whose viewer is no longer active (an ask attaches).
+      # Nothing to do when none is registered.
       def audiences_tick
         @audiences.tick unless stopped? || @audiences.empty?
       end
@@ -33,7 +33,16 @@ module Samagotchi
       # itself: they are replaced, never changed in place) and #stopped?.
       def bind_audiences(audiences)
         (audiences || Audiences.new).bind(event_log: @event_log, messages: -> { @engine.session&.messages },
-                                          stopped: method(:stopped?))
+                                          stopped: method(:stopped?), owner_turn: method(:audience_owner_turn))
+      end
+
+      # The Bridge's copy of its turn state, for a registration's seed (read
+      # on an audience instance's thread, never under the owner's log's
+      # lock): the turn in progress, the queue, the question and the
+      # Continue offer, as the owner's snapshot has them.
+      def audience_owner_turn
+        { current_turn: @accumulator.current_turn, queued: @accumulator.queued, pending_question: @question_desk.pending&.to_h,
+          continue_offer: @accumulator.continue_offer }
       end
 
       # A stream counted while it is open: what the idle exit, a scratch

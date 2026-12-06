@@ -115,26 +115,31 @@ RSpec.describe "Bridge audiences" do
       expect(get("snapshot")).to eq([404, { "error" => "no_audience" }])
     end
 
-    it "adds none for a registered audience until a viewer is active" do
+    it "adds none for a registered audience until an active viewer asks: the tick attaches nobody" do
       active = false
       bridge = start_bridge(ToyAudience.registration(active: ->(_viewer) { active }))
       before = observers
       bridge.audiences_tick
+      expect(get("snapshot").first).to eq(404)
       expect(observers).to eq(before)
       expect(audience_threads).to be_empty
       expect(@sidecar["audiences"]).to eq("toy" => 1)
 
       active = true
       bridge.audiences_tick
+      expect(observers).to eq(before)
+      expect(audience_threads).to be_empty
+
+      expect(get("snapshot").first).to eq(200)
       expect(observers).to eq(before + 1)
       expect(audience_threads.size).to eq(1)
+      expect(audience_threads.first.priority).to eq(-1)
     end
   end
 
   describe "attach, backfill, settle" do
     it "backfills the finished turns at attach and settles each turn at its end" do
       bridge = start_bridge(ToyAudience.registration, messages: history(%w[t1 first one]))
-      bridge.audiences_tick
 
       status, snap = get("snapshot")
       expect(status).to eq(200)
@@ -174,6 +179,45 @@ RSpec.describe "Bridge audiences" do
       owner_turn("t2", reply: "never displayed", display_pending: true)
       @engine.event_log.notify(type: :turn_started, turn_id: "t3", prompt: "next")
       wait_for("t2 settled at t3's start") { settled?("t2", ["hi", "never displayed"]) }
+    end
+
+    it "settles a late answer display's turn when nothing was owed to it (attached after the turn's end)" do
+      start_bridge(ToyAudience.registration)
+      owner_turn("t1", reply: "plain", display_pending: true)
+      # Attached after the end: the backfill holds the answer before its display.
+      expect(get("snapshot").first).to eq(200)
+      wait_for("t1 backfilled") { settled?("t1", %w[hi plain]) }
+      @engine.event_log.synchronize do
+        last = @session.messages.last.merge(content: "displayed")
+        @session.messages = @session.messages[0...-1] + [last]
+        @engine.event_log.notify(type: :answer_display, display: "displayed")
+      end
+      wait_for("t1 settled with its display") { settled?("t1", %w[hi displayed]) }
+    end
+
+    it "reads a wake turn from its note: the turn's items start where it opened" do
+      wake = { role: "system", kind: "note", source: "context", content: "[CONTEXT NOTE from context, 10:00]\nx\n[END NOTE]",
+               turn_start: true, turn_id: "t-wake" }
+      start_bridge(ToyAudience.registration, messages: history(%w[t0 first one]) + [wake, { role: "assistant", content: "woke" }])
+      wait_for("the wake turn backfilled") { get("turn", turn_id: "t-wake").first == 200 }
+      expect(get("turn", turn_id: "t-wake").last["items"].map { |item| item["role"] }).to eq(%w[system assistant])
+    end
+
+    it "seeds the fold from the Bridge's turn state after the backfill, on the instance's thread, gated" do
+      seen = Queue.new
+      seed = lambda { |viewer, owner|
+        seen << [viewer, Thread.current.name, owner.keys.sort]
+        { status: "running", note: "seeded #{ToyAudience::SECRET}" }
+      }
+      fold = Class.new(ToyAudience::Fold) do
+        def seed(value) = (@seeded = value)
+        def state = super.merge(seeded: @seeded)
+      end
+      registration = ToyAudience.registration.with(seed: seed, fold: -> { fold.new })
+      start_bridge(registration, messages: history(%w[t1 a b]))
+      state = get("snapshot").last["state"]
+      expect(state["seeded"]).to eq("status" => "running", "note" => "seeded [redacted]")
+      expect(seen.pop).to eq(["v1", "audience:toy", %i[continue_offer current_turn pending_question queued]])
     end
 
     it "keeps a turn's streamed items when its end names no kept range" do
@@ -241,7 +285,7 @@ RSpec.describe "Bridge audiences" do
     it "keeps the owner's own stream byte-identical with a toy attached" do
       bytes = [true, false].map do |with_toy|
         bridge = with_toy ? start_bridge(ToyAudience.registration) : start_bridge
-        bridge.audiences_tick
+        expect(get("snapshot").first).to eq(with_toy ? 200 : 404) # the toy attached
         owner_turn("t1", prompt: "p", reply: "r")
         @engine.event_log.notify(type: :toy_note, text: "z")
         owner = toy_client.stream("/session/#{@session.id}/stream")
@@ -321,6 +365,32 @@ RSpec.describe "Bridge audiences" do
       expect(after["items"].map { |item| item["content"] }).to eq(%w[x y a b c d])
     end
 
+    it "never makes the worker's idle tick wait on an instance whose thread is inside a slow call" do
+      stub_const("Samagotchi::Bridge::Audience::JOIN_SECONDS", 5.0)
+      entered = Queue.new
+      release = Queue.new
+      slow = lambda { |event|
+        next unless event["text"] == "hang"
+
+        entered << true
+        release.pop
+      }
+      active = true
+      bridge = start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: slow) },
+                                                     active: ->(_viewer) { active }))
+      get("snapshot")
+      @engine.event_log.notify(type: :toy_note, text: "hang")
+      entered.pop
+      active = false
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      bridge.audiences_tick
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1.0
+      expect(bridge.audiences.instance("toy", "v1")).to be_nil
+      # Its thread ends once the call returns (no thread left for the next example).
+      release << true
+      wait_for("the slow thread to end") { audience_threads.empty? }
+    end
+
     it "detaches after three poisonings within a minute and stays unattachable for a while" do
       boom = ->(event) { raise "toy failure" if event["text"] == "boom" }
       bridge = start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: boom) }))
@@ -374,8 +444,7 @@ RSpec.describe "Bridge audiences" do
   describe "lifecycle" do
     it "detaches within a second of the viewer's revoke, mid-turn" do
       active = true
-      bridge = start_bridge(ToyAudience.registration(active: ->(_viewer) { active }))
-      bridge.audiences_tick
+      start_bridge(ToyAudience.registration(active: ->(_viewer) { active }))
       live = stream
       live.wait_frames(1)
       @engine.event_log.notify(type: :turn_started, turn_id: "t1", prompt: "p")
@@ -390,7 +459,6 @@ RSpec.describe "Bridge audiences" do
     it "counts a holds_worker stream as the owner's are counted, and none of another" do
       [true, false].each do |holds|
         bridge = start_bridge(ToyAudience.registration(holds_worker: holds))
-        bridge.audiences_tick
         idle_since = bridge.last_client_activity_at
         live = stream
         live.wait_frames(1)
@@ -447,9 +515,9 @@ RSpec.describe "Bridge audiences" do
         raised = true
         raise "toy factory failure"
       end
-      bridge = start_bridge(ToyAudience.registration(projector: projector))
+      start_bridge(ToyAudience.registration(projector: projector))
       before = observers
-      expect { bridge.audiences_tick }.not_to raise_error
+      expect(get("snapshot")).to eq([404, { "error" => "no_audience" }])
       expect(observers).to eq(before)
       expect(audience_threads).to be_empty
       expect(get("snapshot").first).to eq(200)

@@ -645,6 +645,13 @@ RSpec.describe "the worker's peer mail" do
       worker
     end
 
+    # Not mail: the one real worker this spec starts also proves the
+    # participant audience is wired (Worker#audiences swallows a failure).
+    it "names the participant audience in its bridge.json" do
+      start_worker
+      expect(Samagotchi::WorkerSidecar.read(session_dir).audiences).to eq("participant" => 1)
+    end
+
     it "says it takes the peer mail (Bridge feature) and runs one wake turn from peer:<name>" do
       expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::PeerMailbox::FEATURE)
       start_worker

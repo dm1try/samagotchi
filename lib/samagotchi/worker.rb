@@ -398,7 +398,8 @@ module Samagotchi
                              on_holds: -> { @idle_exit&.stoppable_holds },
                              on_holds_stop: -> { @hold_stop&.stop_all },
                              # `chi schedule tick` asks this before firing.
-                             on_activity: method(:activity_snapshot))
+                             on_activity: method(:activity_snapshot),
+                             audiences: audiences)
       # What failed to load and what plugins showed as they loaded, now that
       # a UI can be there (a late one gets them in the snapshot).
       @engine.announce_load_events!
@@ -434,7 +435,7 @@ module Samagotchi
     #   there is no live SSE or in-process cancel/answer).
     # @param on_input [#call, nil] called after the Bridge queues a turn
     # @param audiences [Bridge::Audiences, nil] the audiences it serves
-    #   (none registered yet: the Bridge's empty default)
+    #   (#audiences; nil: the Bridge's empty registry)
     def start_bridge(engine:, event_log:, turn_state:, question_desk:, steer_cut:, state_dir:, session_id:, on_input: nil,
                      on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil, on_holds: nil,
                      on_holds_stop: nil, on_activity: nil, audiences: nil)
@@ -448,6 +449,33 @@ module Samagotchi
       ).start
     rescue StandardError => e
       Log.error(:bridge, "start_failed", echo: "Bridge: failed to start for session #{session_id}: #{e.class}: #{e.message}", sid: session_id, error: e.class.name)
+      nil
+    end
+
+    # The audiences its Bridge serves (docs/internals/audiences.md): the
+    # participant audience, its viewers the session's active participants
+    # (a ParticipantsWatch of its own, read at an ask and by an attached
+    # instance; nothing for a session nobody asks about). Its code runs on each
+    # instance's own thread; chi web does not read it yet. nil (the
+    # Bridge's empty registry) when building it fails.
+    def audiences
+      require_relative "participant_audience"
+      require_relative "web/token"
+      watch = ParticipantsWatch.new(session_id: -> { @session_id }, state_dir: -> { @state_dir })
+      token = Web::Token::Source.new(Web::Token.path)
+      Bridge::Audiences.new.register(ParticipantAudience.registration(
+        watch: watch, cwd: @session.working_directory,
+        secrets: lambda {
+          current = token.current
+          [current, Web::Token.loopback_cookie(current)].compact
+        },
+        session_dir: -> { @session_dir },
+        first_turn_id: lambda {
+          @session.parent_id.to_s.empty? ? nil : ParticipantTurns.first_turn_id(@session.messages)
+        }
+      ))
+    rescue StandardError, LoadError => e
+      Log.exception(:bridge, "audiences_failed", e)
       nil
     end
 
@@ -548,8 +576,8 @@ module Samagotchi
 
       expire_peer_waits
       @participant_gate.watch
-      # Its audiences' viewers come and go here; mid-turn, an ask attaches
-      # and an instance's own thread detaches (docs/internals/audiences.md).
+      # Its audiences' gone viewers are detached here; an ask attaches, and
+      # mid-turn an instance's own thread detaches (docs/internals/audiences.md).
       @bridge&.audiences_tick
       @waker.wait(idle_wait)
       nil

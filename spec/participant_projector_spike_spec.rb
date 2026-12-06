@@ -9,19 +9,23 @@ require "samagotchi/web/app"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/participant_projector"
+require "samagotchi/participant_fold"
+require "samagotchi/participant_turns"
+require "samagotchi/bridge/turn_ranges"
 require_relative "support/participant_stream_session"
-require_relative "support/participant_fold"
 
 # The audience streams plan's P0 spikes (a participant audience fed by the
 # worker, its snapshot a fold of its own events), over the recorded session
 # (ParticipantStreamSession):
-# (b) a fold built only from the projector's events gives today's
-#     participant show (its messages, each finished turn's drawing), but
-#     for the differences named in #known_diffs;
+# (b) a fold built from the projector's events, each turn settled at its
+#     end from that turn's own messages (the participant audience's
+#     settle: ParticipantTurns, #turn_items), gives today's participant
+#     show (its messages; each finished turn's live drawing, unsettled, but
+#     for the differences named in #known_drawing_diffs);
 # (c) the snapshot/feed lag: an audience attached at any point (finished
-#     turns backfilled by #turn_items, a turn it joins blind completed by
-#     #turn_items at its end) and read at any later point (the fold's
-#     snapshot, then the rest of its events) shows every turn exactly once.
+#     turns backfilled by #turn_items, every turn settled at its end) and
+#     read at any later point (the fold's snapshot, then the rest of its
+#     events) shows every turn exactly once.
 # Spike (a) is spec/web/participant_stream_golden_spec.rb; (d) is
 # script/participant-projector-cost.
 RSpec.describe "the participant projector's spikes" do
@@ -90,44 +94,50 @@ RSpec.describe "the participant projector's spikes" do
     end
   end
 
+  # Each turn's display messages built from its own saved messages, as the
+  # worker's audience reads a turn at its end (ParticipantTurns), by turn id.
+  def own_turns
+    raw = session.messages
+    Samagotchi::Bridge::TurnRanges.of(raw).to_h do |range|
+      [range.id, Samagotchi::ParticipantTurns.display(raw[range.range], cwd: session.working_directory)]
+    end
+  end
+
   # Feeds +events+ through a projector into a fold.
   def drive(projector, fold, events, turns) = drive_outputs(fold, projector, events.flat_map { |event| projector.event(event) }, turns)
 
-  # Applies the projector's +outputs+ to +fold+; a withheld turn gets its
-  # items from #turn_items over that turn's messages (in P1: cloned at the
-  # boundary).
+  # Applies the projector's +outputs+ to +fold+; every turn is settled at
+  # its end from #turn_items over that turn's own messages (the audience's
+  # settle).
   def drive_outputs(fold, projector, outputs, turns)
     outputs.each do |out|
       fold.apply(out)
-      fold.complete(fold.reread, projector.turn_items(turns.fetch(fold.reread))) if fold.reread
+      next unless Samagotchi::ParticipantFold::TURN_ENDS.include?(out[:type])
+
+      fold.settle(out[:turn_id], projector.turn_items(turns.fetch(out[:turn_id])))
     end
     fold
   end
 
-  # What a stream's events can't give that the show does, by turn: the
-  # differences spike (b) names, each as what it makes of the show's
-  # (normal) items; anything else in those turns still fails. Methods, not
-  # constants: a constant in a describe block is top-level, beside every
-  # other spec's.
-  def known_diffs
+  # What a stream's events can't give that the show does, by turn: none
+  # once each turn is settled from its messages (a person's merged line, a
+  # hard-cut line both come back whole). Methods, not constants: a
+  # constant in a describe block is top-level, beside every other spec's.
+  def known_diffs = {}
+
+  # The drawings (a live line's events, KeyGuard per event, no line
+  # holding) against the projector's events, unsettled: the hard cut (no
+  # safe cut in MAX_HELD * 4): the stream sends the line's last unbroken run
+  # (with the rest of its line) as [redacted] (fail closed); the show's
+  # drawing is whole and Redact finds no secret in it.
+  def known_drawing_diffs
     {
-      # A person's line merged into the turn: input_merged carries no text (and
-      # the owner's or another person's no origin): the show's merged user item
-      # has no event to come from.
-      "turn-merged" => ->(items) { items.reject { |item| item[:role] == "user" && item[:merged] } },
-      # The hard cut (no safe cut in MAX_HELD * 4): the stream sends the line's
-      # last unbroken run (with the rest of its line) as [redacted] (fail
-      # closed); the show's message is whole and Redact finds no secret in it.
       "turn-long" => lambda { |items|
         run = /^\S{#{Samagotchi::ParticipantProjector::MAX_HELD * 4},}.*$/
         items.map { |item| item[:role] == "assistant" ? item.merge(content: item[:content].gsub(run, Samagotchi::Redact::MARK)) : item }
       }
     }
   end
-
-  # The same for the drawings (a live line's events, KeyGuard per event, no
-  # line holding): the hard cut only. A merged line is in neither.
-  def known_drawing_diffs = known_diffs.slice("turn-long")
 
   # The turns whose fold (+got+) isn't the show's (+want+) as its known
   # difference makes it; each known difference must change its turn.
@@ -143,29 +153,28 @@ RSpec.describe "the participant projector's spikes" do
   describe "(b) a fold of the projector's events against today's show" do
     it "gives the show's conversation for every turn but the known differences" do
       body = show
-      fold = drive(Samagotchi::ParticipantProjector.new(viewer), ParticipantFold.new, events, turn_messages)
+      fold = drive(Samagotchi::ParticipantProjector.new(viewer), Samagotchi::ParticipantFold.new, events, own_turns)
       shown = body[:messages].map { |item| comparable(item) }
       by_turn = ->(items) { items.slice_before { |item| item[:role] == "user" && item[:turn_id] && !item[:merged] }.to_h { |t| [t.first[:turn_id], t] } }
       want = by_turn.call(shown)
       got = by_turn.call(fold.items)
       expect(got.keys).to eq(want.keys)
-      expect(want.keys).to include(*known_diffs.keys)
       diffs = unexplained(want, got, known_diffs)
       expect(diffs).to be_empty, lambda {
         diffs.map { |id| "#{id}:\n  show #{want[id].inspect}\n  fold #{got[id].inspect}" }.join("\n")
       }
-      expect(fold.state).to eq(status: "idle", waiting: nil)
+      expect(fold.state.slice(:status, :waiting, :current_turn)).to eq(status: "idle", waiting: nil, current_turn: nil)
     end
 
     # The show's viewer.waiting_for_owner (ParticipantShow#participant_waiting:
     # the running turn's pending question's kind) from the fold's state.
     it "folds the state the show reads: running, and what it waits for the owner on" do
       asked = events.index { |event| event["type"] == "question_requested" }
-      fold = drive(Samagotchi::ParticipantProjector.new(viewer), ParticipantFold.new, events.first(asked + 1), turn_messages)
+      fold = drive(Samagotchi::ParticipantProjector.new(viewer), Samagotchi::ParticipantFold.new, events.first(asked + 1), own_turns)
       kind = Samagotchi::Web::ParticipantView.waiting_kind(events[asked]["pending_question"])
-      expect(fold.state).to eq(status: "running", waiting: kind)
-      fold = drive(Samagotchi::ParticipantProjector.new(viewer), fold, events.first(asked + 2).drop(asked + 1), turn_messages)
-      expect(fold.state).to eq(status: "running", waiting: nil)
+      expect(fold.state.slice(:status, :waiting)).to eq(status: "running", waiting: kind)
+      fold = drive(Samagotchi::ParticipantProjector.new(viewer), fold, events.first(asked + 2).drop(asked + 1), own_turns)
+      expect(fold.state.slice(:status, :waiting)).to eq(status: "running", waiting: nil)
     end
 
     # The drawings a live session's lines hold (TurnAccumulator's fold of
@@ -191,7 +200,7 @@ RSpec.describe "the participant projector's spikes" do
     it "gives each finished turn's live drawing as the show's, folded the same, but the known differences" do
       drawings = live_drawings(show[:messages])
       projector = Samagotchi::ParticipantProjector.new(viewer)
-      per_turn = Hash.new { |hash, key| hash[key] = ParticipantFold.new }
+      per_turn = Hash.new { |hash, key| hash[key] = Samagotchi::ParticipantFold.new }
       current = nil
       events.each do |event|
         projector.event(event).each do |out|
@@ -201,8 +210,9 @@ RSpec.describe "the participant projector's spikes" do
       end
       expect(drawings.keys.map(&:to_s)).to match_array(turn_messages.keys)
       drawn = drawings.to_h do |turn_id, drawing|
-        fold = ParticipantFold.new
-        drawing[:events].each { |event| fold.apply(event.merge(type: event[:type].to_sym)) }
+        fold = Samagotchi::ParticipantFold.new
+        # Its end too: the fold's items are its finished turns.
+        [*drawing[:events], drawing[:end]].each { |event| fold.apply(event.merge(type: event[:type].to_sym)) }
         [turn_id.to_s, fold.items]
       end
       expect(drawn.keys).to include(*known_drawing_diffs.keys)
@@ -225,25 +235,21 @@ RSpec.describe "the participant projector's spikes" do
     end
 
     it "shows each turn once from any attach point and any snapshot point after it" do
-      turns = turn_messages
+      turns = own_turns
       order = turns.keys
       expect(ends.keys).to eq(order)
       (0..events.size).each do |attach|
         # Attach: the finished turns backfilled, the rest from a blind projector.
         projector = Samagotchi::ParticipantProjector.new(viewer)
-        fold = ParticipantFold.new
-        order.select { |id| ends[id] < attach }.each { |id| fold.complete(id, projector.turn_items(turns[id])) }
-        # A turn running at the attach is owed its items at its end (the
-        # audience knows it from the owner's snapshot under the same lock).
-        running = order.find { |id| starts[id] < attach && attach <= ends[id] }
-        fold.owe!(running) if running
+        fold = Samagotchi::ParticipantFold.new
+        order.select { |id| ends[id] < attach }.each { |id| fold.settle(id, projector.turn_items(turns[id])) }
+        # A turn running at the attach is settled at its end, as every turn.
         outputs = events.drop(attach).flat_map { |event| projector.event(event) }
         drive_outputs(fold, projector, outputs, turns)
         # The client's view: a snapshot after any of the audience's events,
         # then the events after it.
-        replay = ParticipantFold.new
-        order.select { |id| ends[id] < attach }.each { |id| replay.complete(id, projector.turn_items(turns[id])) }
-        replay.owe!(running) if running
+        replay = Samagotchi::ParticipantFold.new
+        order.select { |id| ends[id] < attach }.each { |id| replay.settle(id, projector.turn_items(turns[id])) }
         snapshots = [replay.dup]
         outputs.each do |out|
           drive_outputs(replay, projector, [out], turns)
