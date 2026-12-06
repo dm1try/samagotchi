@@ -79,8 +79,8 @@ module Samagotchi
       def review_viewer(req, id, session:, state:, queued:, viewer:)
         grant = principal(req).grant
         capped = !participant_cap_refusal(grant).nil?
-        # Their turns act under the owner's rules (every active grant is pair).
-        mode = Grants::PAIR_MODE
+        # Their turns act under the owner's rules (every active grant's do).
+        mode = ParticipantTurnMode::PAIR_MODE
         { kind: "participant", id: grant.id, name: grant.name, mode: mode, can_comment: !capped,
           cap_reached: capped, session_id: id,
           usage: review_usage(grant, session: session, state: state, queued: queued, viewer: viewer) }

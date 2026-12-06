@@ -693,7 +693,8 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `reply_for` | The worker saves an ask's `reply_for` (`ReplyFor`) on the turn's opener with its baked line. Without it chi web refuses the turn (409 `reply_for_unavailable`, `SessionManager#deliver_turn_now`), and with no Bridge up writes no input file unless the sidecar of a worker holding the session lists it (no sidecar, or a dead worker's leftover one: a retry); chi web lists it in `/api/info` too. |
 | `unqueue` | A client can take back a queued turn before it starts (`POST /session/:id/turn/dequeue`). |
 | `review_turns` | An older chi web checks this before sending legacy participant turns; it is not a read-only mode on current workers. |
-| `pair_turns` | The worker runs participant turns under the owner's guardrails, so chi web may invite participants. |
+| `pair_turns` | The worker runs participant turns under the owner's guardrails, so chi web may send it a participant's turn. |
+| `participant_role` | The worker reads a `participants.json` entry of role `participant` as an invite (`Grants::ROLE`), so chi web may invite participants to its session (`ShareTerms`); without it the invite is refused, "restart the session first". |
 | `turn_drawings` | chi web can render completed turns from their saved drawings instead of reconstructing them. |
 | `activity` | `GET /activity` tells `chi schedule tick` what the live worker is doing. |
 | `objectives_track` | chi web can show the worker's progress tracking for active objectives. |

@@ -127,12 +127,12 @@ RSpec.describe Samagotchi::VerifyFresh do
 
     it "starts a real child session outside git, saved with its field before its worker starts" do
       allow(Samagotchi::SessionManager).to receive(:spawn_worker_for_session)
-      child = described_class.start(parent.id, of: check_turn, author: "p:alex", mode: :review, state_dir: state_dir)
+      child = described_class.start(parent.id, of: check_turn, author: "p:alex", mode: :pair, state_dir: state_dir)
 
       saved = Samagotchi::Session.load(child.id, state_dir: state_dir)
       expect([saved.working_directory, saved.parent_id, saved.delegate?]).to eq([folder, parent.id, true])
       expect(saved.messages).to eq([])
-      expect(saved.verify_fresh.to_file).to include("author" => "p:alex", "mode" => "review", "of" => check_turn)
+      expect(saved.verify_fresh.to_file).to include("author" => "p:alex", "mode" => "pair", "of" => check_turn)
       expect(saved.participants_source_id).to eq(parent.id)
       expect(saved.last_prompt).to start_with("Claim:\n> the cache key")
     end

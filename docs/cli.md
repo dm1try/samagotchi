@@ -1969,9 +1969,9 @@ chi share revoke --all          # every link to every session
   with that token), on the LAN, this machine or an SSH tunnel, not behind a sign-in proxy.
 - It works for 7 days (`--expires Nh` or `Nd`, 1 hour to 30 days; `web.participants.expires`), until it is revoked,
   or until the session is archived or deleted. A revoked link shows "This link was revoked by the session's
-  owner.", an expired one "This link expired: ask the session's owner for a new one." A link an older chi issued
-  for read-only review turns has ended too: "This link is from an older chi: ask the session's owner for a new one."
-  (the panel lists it as "ended (older link)"); invite them again.
+  owner.", an expired one "This link expired: ask the session's owner for a new one." Every link an older chi issued
+  (before role `participant`: its read-only review links and its pair links alike) has ended too: "This link is from
+  an older chi — ask the owner for a new link." (the panel lists it as "ended (older link)"); invite them again.
 - `chi share` while the session is being continued names the new session to invite in ("session 3f9a1c2e is being
   continued as 7b2d41aa-…: invite there in a moment" while the continue runs; "was continued as …: invite there"
   for a session continued earlier, named whatever holds it, a delete or a stop too); while another change holds it
@@ -2022,7 +2022,7 @@ chi share revoke --all          # every link to every session
   waits on its turns' replies through the API, or with chi: its link's token in a remote, `chi --remote NAME send --wait -m "…" ID`,
   or `send -m`, which prints the turn id `--wait --turn T` takes; that wait exits 3 with `waiting_for_owner` while
   their turn waits on you (a question, an approval, your step-limit Continue) and 1 with `refused` (`cancel_reason`
-  `revoked`, `outdated` or `cap_reached`) when their queued turn is refused before it runs. They can't reach anything else: every other route answers them 403, another
+  `revoked` or `cap_reached`) when their queued turn is refused before it runs. They can't reach anything else: every other route answers them 403, another
   session 404.
 - **Your side of it.** In the session bar, the participants chip (`participants · invite` while nobody has a link,
   then `2 participants`, with a green dot while one is on their page) opens the panel: each participant's state, last visit,

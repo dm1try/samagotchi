@@ -80,7 +80,6 @@ module Samagotchi
     # (WorkerParticipantGate#refusal), and a visitor's at session.max_wakes
     # (Worker#refuse_visitor, Visitor::CAP_REASON).
     REFUSED_LINES = { "revoked" => ParticipantMessages::TOKEN_ENDED,
-                      "outdated" => ParticipantMessages::TOKEN_OUTDATED,
                       "cap_reached" => ParticipantMessages::CAP_REACHED,
                       "max_wakes" => "session.max_wakes turns ran in a row with no message from this session's owner; " \
                                      "it runs again after their next message" }.freeze

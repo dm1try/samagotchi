@@ -30,9 +30,10 @@ module EngineTurnContext
                                  surface: Samagotchi::Tools::ToolSurface.for(engine.tools), **fields)
   end
 
-  def participant_entry(name, mode: "pair", id: "p_0123abcd")
-    Samagotchi::Participants::Entry.new(id: id, name: name, role: "reviewer", added_at: Time.now.utc.iso8601,
-                                        expires_at: (Time.now.utc + 86_400).iso8601, removed_at: nil, cap: nil, mode: mode)
+  # +role+ "reviewer": an older chi's entry, never an invite here.
+  def participant_entry(name, role: "participant", id: "p_0123abcd")
+    Samagotchi::Participants::Entry.new(id: id, name: name, role: role, added_at: Time.now.utc.iso8601,
+                                        expires_at: (Time.now.utc + 86_400).iso8601, removed_at: nil, cap: nil)
   end
 
   def wiring_turn_context(wiring, origin, session: nil, **fields)

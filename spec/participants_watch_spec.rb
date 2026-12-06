@@ -25,9 +25,8 @@ RSpec.describe Samagotchi::ParticipantsWatch do
   after { FileUtils.rm_rf(state_dir) }
 
   def entry(id, name, expires_in: 3600, removed: false)
-    { "id" => id, "name" => name, "role" => "reviewer", "added_at" => now.first.iso8601,
-      "expires_at" => (now.first + expires_in).iso8601, "removed_at" => removed ? now.first.iso8601 : nil, "cap" => 2.0,
-      "mode" => "pair" }
+    { "id" => id, "name" => name, "role" => "participant", "added_at" => now.first.iso8601,
+      "expires_at" => (now.first + expires_in).iso8601, "removed_at" => removed ? now.first.iso8601 : nil, "cap" => 2.0 }
   end
 
   # The sidecar as Participants.write leaves it, with a new mtime.
@@ -64,8 +63,9 @@ RSpec.describe Samagotchi::ParticipantsWatch do
     expect(change.to_event).to include(type: :participants_changed, participants: [])
   end
 
-  it "counts no older chi's read-only participant (no mode): they are not in the session" do
-    write(entry("p_aaaaaaaa", "Alex"), entry("p_bbbbbbbb", "Bo").except("mode"))
+  it "counts no older chi's participant (role reviewer, pair or not): they are not in the session" do
+    write(entry("p_aaaaaaaa", "Alex"), entry("p_bbbbbbbb", "Bo").merge("role" => "reviewer", "mode" => "pair"),
+          entry("p_cccccccc", "Cy").merge("role" => "reviewer"))
     expect(watch.active).to eq([{ id: "p_aaaaaaaa", name: "Alex" }])
   end
 

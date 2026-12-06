@@ -46,10 +46,11 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
   local-only (`Contract::RUN` for the run flags) exits 2; `--dir` is remote-only. See docs/cli.md (Remote sessions),
   docs/internals/remote-sessions.md.
 - `chi share` (the owner inviting participants) makes `Grants` grants (`chp_` tokens, one session, digest-only) that reach only that
-  session's participant-role routes through chi web. One kind of invite: every grant is stamped `mode: pair` and a
+  session's participant-role routes through chi web. One kind of invite: every grant has role `participant` (`Grants::ROLE`) and a
   participant's turn acts under the owner's guardrails (`Guardrails::PairBoundary`); there are no read-only turns and
-  no review sessions. A grant or `participants.json` entry without `pair` (an older chi's read-only invite) is ended
-  (`Grant#state :outdated`) and the worker refuses its turns (`WorkerParticipantGate#refusal`); `Guardrails::ParticipantRefusal`
+  no review sessions. A grant or `participants.json` entry of another role (an older chi's `reviewer`, pair or not) is
+  ended (`Grant#state :outdated`: its holder is told to ask for a new link; no mapping) and the worker refuses its turns
+  (`WorkerParticipantGate#refusal` `revoked`); `Guardrails::ParticipantRefusal`
   is the gate's fail-closed seat. **Code and docs say "participants" / "pair", never "shared"**. See docs/cli.md
   (Participants), docs/internals/participants.md.
 - `chi web --tunnel tailscale` (`Web::Tunnel::Tailscale`) never uses Funnel and never writes config.yml. Specs reach

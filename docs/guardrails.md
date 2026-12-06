@@ -429,8 +429,8 @@ ordinary sessions don't get it. Like the rules it reads command text: a
 ## A participant's turn without a current invite
 
 chi runs no read-only turn: no turn an older chi ran read-only may run with tool rights here. The worker refuses a
-participant's turn whose invite is an older chi's (a grant or `participants.json` entry without `mode: pair`), a Verify
-fresh child saved for a read-only turn, a participant with no invite at all, and a participant's turn in the owner's
+participant's turn whose invite is an older chi's (a grant or `participants.json` entry whose role isn't
+`participant`), a Verify fresh child saved for a read-only turn, a participant with no invite at all, and a participant's turn in the owner's
 own Verify fresh child (the parent's participants are the parent's), before it starts; one function decides it for the
 worker and the guardrails alike (`ParticipantTurnMode`)
 ([participants](internals/participants.md#turns)). Should such a turn start anyway, its seat in
@@ -445,7 +445,7 @@ apply, and an ask goes to the owner. Of the owner's stored approvals only this
 session's own ("Allow … for the session") answer its asks
 (`Guardrails::ApprovalUse`): a call the owner allowed in this repo or for a
 rule asks the owner again, on a card.
-Every invite is stamped `mode: pair`; the turn's mode is decided once at its
+Every invite (role `participant`) runs pair turns; the turn's mode is decided once at its
 start (`ParticipantTurnMode` via `GuardrailWiring#participant_turn_mode`, into the turn's
 `TurnContext#participant_mode`), and it runs only on a worker that names the
 `pair_turns` feature.

@@ -157,9 +157,11 @@ participant** and **one role**, until it expires or is revoked.
 4. Anything else: nil. `#token_gate` answers a bound grant's token without its identity **401 `token_bound`**, an
    ended grant's token **401 `token_revoked`**, **401 `token_expired`** or **401 `token_outdated`** (the page says
    the same words as a sentence: "This link was revoked by the session's owner." / "This link expired: ask the
-   session's owner for a new one." / "This link is from an older chi: ask the session's owner for a new one."), any
-   other **401 `unauthorized`** as before. `token_outdated` is an older chi's read-only invite: a grant without
-   `mode: "pair"` (`Grant#state :outdated`, derived, never written; it sweeps as any grant once it expires).
+   session's owner for a new one." / "This link is from an older chi — ask the owner for a new link."), any
+   other **401 `unauthorized`** as before. `token_outdated` is an older chi's link: a grant whose role isn't
+   `participant` (`Grants::ROLE`; the releases before it issued `reviewer`, read-only and pair links alike), so every
+   such link stops working at the upgrade and its holder reads that one line, not the token page; no role is mapped to
+   this chi's (`Grant#state :outdated`, derived, never written; it sweeps as any grant once it expires).
 
 The `?token=` trade (and `POST /api/token`, with a link's one-time `{code}` or the 401 page's pasted `{token}`; with
 `web.public_url` only through the proxy, as a direct request takes Bearer only) sets the `chi_token` cookie (`__Host-chi_token`, Secure, on a proxied request) to the token that was
@@ -237,21 +239,21 @@ a link and before a write that may land outside the project, failing closed (a g
 that names no path, `Guardrails::ImplicitWriters`, and a script read from stdin count; a session at or above home has
 none: every write asks) ([guardrails](../guardrails.md#a-participants-pair-boundary)).
 
-**One kind of invite, and the safety rule.** Every grant is stamped `mode: "pair"` (`Grants#issue`,
-`ParticipantTurnMode::PAIR_MODE`), and that stamp is the one mark of a grant this chi honours: no turn that an older chi
-ran read-only may run with tool rights here. Whether a participant's turn runs is one function,
-`ParticipantTurnMode.of(entry:, session:, now:)`: `:pair` (it runs), `:revoked` (no current entry: none, revoked,
-expired, or anything that isn't an entry), `:outdated` (an older chi's read-only invite, or a participant's Verify fresh
-child saved read-only) or `:not_invited` (no session, or the owner's own Verify fresh child). The worker
-(`WorkerParticipantGate#refusal`: `:outdated` → `outdated`, the other two → `revoked`, no new reason on the wire) and the
-guardrails (`GuardrailWiring#participant_turn_mode`: `:pair` → `PAIR`, else `REFUSED`) both read it; `Grant#state`
-and `Entry#outdated?` use its `invite_mode?`.
-- A grant without it (an older chi's read-only invite) is ended at the gate (`token_outdated`, above), and its
-  `participants.json` entry is not active (`Participants::Entry#outdated?`): the worker's `WorkerParticipantGate#refusal`
-  refuses its turns with `outdated` (every Bridge and inbox-file turn, and every line the own-turn drain would merge,
+**One kind of invite, and the safety rule.** Every grant is issued with role `participant` (`Grants::ROLE`, `Grants#issue`;
+no mode is stored: an older chi's `mode` key is retired, dropped on a rewrite), and that role is the one mark of a grant
+this chi honours: no older chi's link works here, and no turn that an older chi ran read-only may run with tool rights.
+Whether a participant's turn runs is one function, `ParticipantTurnMode.of(entry:, session:, now:)`: `:pair` (it runs),
+`:revoked` (no current entry of this chi's: none, revoked, expired, an older chi's role, or anything that isn't an
+entry) or `:not_invited` (no session, the owner's own Verify fresh child, or a child not saved for pair turns). The
+worker (`WorkerParticipantGate#refusal`: anything but `:pair` → `revoked`) and the guardrails
+(`GuardrailWiring#participant_turn_mode`: `:pair` → `PAIR`, else `REFUSED`) both read it.
+- A grant of another role (an older chi's `reviewer`) is ended at the gate (`token_outdated`, above), and its
+  `participants.json` entry is not active (`Participants::Entry#active?`): the worker's `WorkerParticipantGate#refusal`
+  refuses its turns with `revoked` (every Bridge and inbox-file turn, and every line the own-turn drain would merge,
   passes there: an older chi web still running and files queued before the upgrade are covered), and the system
   prompt's line and the terminal's count leave it out.
-- A Verify fresh child saved with `verify_fresh.mode` other than `pair` (`VerifyFreshOrigin#pair?`) is refused at the
+- A Verify fresh child saved with `verify_fresh.mode` other than `pair` (an older chi's `review`) doesn't read
+  (`VerifyFreshOrigin::INVALID`, a participant nobody is) and is refused at the
   same place. So is a participant's turn in the owner's own Verify fresh child (`revoked`): chi web never sends one
   there (a participant reaches only their grant's session), but an input file or a Bridge-secret holder could.
 - `GuardrailWiring#participant_turn_mode` decides the turn's mode once at its start (`TurnStart#mode`, into
@@ -259,7 +261,9 @@ and `Entry#outdated?` use its `invite_mode?`.
   pair), else `REFUSED`, whose seat in `#checks` is `Guardrails::ParticipantRefusal`: every call denied, nobody asked
   (the fail-closed fallback, should such a turn start). The opening message is stamped `participant_mode: "pair"`
   for a pair turn only.
-- No invite is issued while the session's live worker lacks `pair_turns` (`Delivery::PAIR_FEATURE`):
+- No invite is issued while the session's live worker lacks `participant_role` (`Delivery::PARTICIPANT_ROLE_FEATURE`:
+  a 0.203.0 worker has `pair_turns` but reads a new entry, which has no `mode`, as an older chi's, so it would refuse
+  the new participant's turns and tell the owner their link ended):
   `ShareTerms.of` (chi share, the panel's Invite, `SessionAccess::Local`) gives the refusal "restart the session
   first" (409 `worker_too_old`), and its warning otherwise says their turns act, writes included, asks to you, and
   how many tool outputs the history holds. A participant's turn and a participant's Verify fresh child go only to a
@@ -331,7 +335,7 @@ and dropped from the worker's file path. A participant's turn goes only to a wor
 feature (409 `pair_unavailable` otherwise: it would run it read-only; restart it), and never as a file while a worker
 that may be older holds the session (504 `worker_timeout`: send again). Before a queued participant turn starts, the
 worker checks their link (`participants.json`: revoked, expired, an older chi's) and their cap again: either way the
-turn is dequeued (`:turn_dequeued`) and audited (`revoked`, `outdated`, `cap_reached`) instead of run, so a revoke also stops what they
+turn is dequeued (`:turn_dequeued`) and audited (`revoked`, `cap_reached`) instead of run, so a revoke also stops what they
 had queued; its settled record (`TurnCheckpoint.record_refused`: canceled, `cancel_reason` the reason) ends their
 wait on it at once, which `ParentReport` reads as status `refused`, exit 1.
 Every one of these asks is one seat, `WorkerParticipantGate` (`worker_participant_gate.rb`, built in `Worker#start`):
@@ -702,8 +706,8 @@ owner's machine (`home`, the folders, `project-*`, `back-*`).
     participant's own for a participant.
   - **The child is its requester's.** Its session file carries `verify_fresh: {author, mode, of, anchor}`
     (`VerifyFreshOrigin`), saved before its worker starts. `author` is the participant's (`p:<id>`), none for the
-    owner. `mode` is `pair` (`Grants::PAIR_MODE`: every live grant's); a child an older chi saved with `review` is refused,
-    never run (`VerifyFreshOrigin#pair?`, `WorkerParticipantGate#refusal` `outdated`). Every
+    owner. `mode` is `pair` (`ParticipantTurnMode::PAIR_MODE`); a child an older chi saved with `review` doesn't read
+    (`VerifyFreshOrigin::INVALID`) and is refused, never run (`WorkerParticipantGate#refusal` `revoked`). Every
     turn of a participant's child is theirs, whoever starts it (the owner typing into it, a continue, a reminder):
     `VerifyFreshOrigin#origin_for` sets the author in `Engine#begin_turn` and in the worker, so their boundary
     (`GuardrailWiring#begin_turn` reads the saved mode, never a lookup), their System 1 skip, their once-only asks to
@@ -786,7 +790,7 @@ gate and routes) answers these.
 | `POST /api/sessions/:id/participants/:p/cap` | `cap` (dollars, 0 to 1000) | 200 `{participant: grant}`: their cap from their next turn on | 400 `invalid_participant` (the cap, no such active participant) |
 
 A grant here is `Grant#public_h`: `id, session_id, name, role, created_at, expires_at, revoked_at, revoked_by,
-last_used_at, state` (`active | revoked | expired | outdated`: an older chi's read-only invite), `cap` (dollars), `queue` and `identity` (null: unbound). Never
+last_used_at, state` (`active | revoked | expired | outdated`: an older chi's link, role `reviewer`), `cap` (dollars), `queue` and `identity` (null: unbound). Never
 the token or its digest.
 `POST …/participants` also takes `cap`. A grant from before caps takes the config's.
 
@@ -805,7 +809,7 @@ A participant's ↑/↓ in the composer walks their own messages in this session
   image-only send), with the session's grants `Grants` still knows as the live ones. A send chi web refuses (a `!`/`/`
   line, a cut, the cap, too many turns, bad images, a Revise of another's turn), times out on or fails to enqueue
   records nothing. Recorded by design, because chi web accepted them (202), as the owner's `record_history`: a queued
-  turn the worker refuses at its start (the cap re-check, an outdated invite), a Revise overtaken at the stamp and a
+  turn the worker refuses at its start (the cap re-check, an ended or older chi's invite), a Revise overtaken at the stamp and a
   queued turn they take back. A failed write never fails the send (`Log.warn`). The owner's `PromptHistory` is never
   read or written for a participant.
 - **Served to its grant only.** `GET /api/sessions/:id/prompt_history` (`own_prompt_history`, `:session`: another
@@ -915,7 +919,7 @@ code, for any route):
 |---|---|---|
 | 401 `token_revoked` | `TokenRevoked` (an `AuthRefused`) | `this link was revoked by the session's owner` |
 | 401 `token_expired` | `TokenExpired` (an `AuthRefused`) | `this link expired: ask the session's owner for a new one` |
-| 401 `token_outdated` | `TokenOutdated` (an `AuthRefused`) | `this link is from an older chi: ask the session's owner for a new one` |
+| 401 `token_outdated` | `TokenOutdated` (an `AuthRefused`) | `this link is from an older chi — ask the owner for a new link` |
 | 401 `token_bound` | `TokenBound` (an `AuthRefused`) | `this link is for another account: open it through the proxy, signed in as the person it was sent to` |
 | 403 `not_permitted` | `NotPermitted` | `a participant can't do that: only the session's owner can` |
 | 429 `too_many_turns` | `TooManyTurns` | `this participant has too many turns waiting: wait for one to finish` |
@@ -924,7 +928,7 @@ code, for any route):
 The server's details are the same words, with no label. A participant's `wait` on a failed turn answers 200 with
 `text` `this turn failed: the session's owner can see why` (`TURN_FAILED`). A queued turn the worker refused
 because the link ended (`cancel_reason` `revoked`: participants.json reads it removed or expired, which it doesn't
-tell apart) is `ParentReport`'s `refused` with `this link was revoked or expired` (`TOKEN_ENDED`), or `this link is from an older chi: …` (`TOKEN_OUTDATED`) for `outdated`.
+tell apart, nor an older chi's entry) is `ParentReport`'s `refused` with `this link was revoked or expired` (`TOKEN_ENDED`).
 
 A 401 `unauthorized` stays `AuthRefused`'s "the token was refused".
 
@@ -967,8 +971,8 @@ participant TUI in v1.
   shell line (chi web, the Bridge, the worker), and runs only on a worker with `pair_turns`: the pair boundary denies secrets,
   owner-voiced tools and the owner's readers (tasks, other sessions, reminders, schedules, attached context), the
   owner's guardrails decide the rest, and every ask is the owner's, once only.
-- No turn an older chi ran read-only runs with tool rights: an invite without `mode: "pair"`, or a Verify fresh child
-  saved otherwise, is refused at the worker (`outdated`), and `Guardrails::ParticipantRefusal` denies every call of
+- No turn an older chi ran read-only runs with tool rights: an invite whose role isn't `participant`, or a Verify fresh
+  child saved otherwise than `pair`, is refused at the worker (`revoked`), and `Guardrails::ParticipantRefusal` denies every call of
   any other participant turn that isn't a current invite's.
 - A participant's message is never sent without its header (`[From …, a teammate …]`, or the review one for an
   older chi's unstamped or read-only message), and never merged into the owner's message.

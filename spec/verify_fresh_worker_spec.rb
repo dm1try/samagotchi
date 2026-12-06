@@ -129,14 +129,15 @@ RSpec.describe Samagotchi::Worker, "Verify fresh" do
   end
 
   # An older chi saved a child for a read-only turn ("review") though the
-  # requester's entry in the parent says pair: no read-only turn runs here.
-  it "refuses every turn of a child saved for a read-only turn (outdated), whatever the requester's entry says" do
+  # requester's entry in the parent is current: such a field doesn't read
+  # (VerifyFreshOrigin::INVALID), no turn runs here.
+  it "refuses every turn of a child saved for a read-only turn (revoked), whatever the requester's entry says" do
     child.verify_fresh = child.verify_fresh.with(mode: "review")
     child.save(state_dir: tmpdir)
     allow(engine).to receive(:run_turn).and_return(result)
     start_worker(child)
 
-    wait_for("the refusal") { parent_audit.any? { |line| line["event"] == "turn" && line["reason"] == "outdated" } }
+    wait_for("the refusal") { parent_audit.any? { |line| line["event"] == "turn" && line["reason"] == "revoked" } }
     expect(engine).not_to have_received(:run_turn)
   end
 

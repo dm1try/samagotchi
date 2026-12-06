@@ -780,7 +780,10 @@ module Samagotchi
     # to a worker without it (Delivery::REVIEW_FEATURE).
     # pair_turns: a participant's turn runs under the owner's guardrails
     # (Guardrails::PairBoundary); chi web sends no participant's turn to a
-    # worker without it, nor invites anyone to its session (Delivery::PAIR_FEATURE).
+    # worker without it (Delivery::PAIR_FEATURE).
+    # participant_role: a participants.json entry of role participant is an
+    # invite (Grants::ROLE); chi web invites no one to a session whose worker
+    # lacks it (Delivery::PARTICIPANT_ROLE_FEATURE, ShareTerms).
     # participant_steer: a participant's message sent while their own turn
     # runs goes in at its next step (a worker without it queues it); only
     # what the page's delivery line and chi web's ack say depends on it
@@ -803,7 +806,8 @@ module Samagotchi
                 WorkerLink::ACTIVITY_FEATURE, ObjectivesTrack::FEATURE, Delivery::OWN_TURN_STEER_FEATURE,
                 Delivery::CANCEL_TURN_ID_FEATURE, ReviseAnchor::PARTICIPANT_FEATURE, Delivery::PARTICIPANT_ID_FEATURE,
                 WorkingSet::ITEM_FEATURE, BlockFix::FEATURE, Delivery::AGENT_FEATURE,
-                Delivery::ASK_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE].freeze
+                Delivery::ASK_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE,
+                Delivery::PARTICIPANT_ROLE_FEATURE].freeze
 
     # The routes, by method and what follows /session/:id/: a handler takes
     # the session id and the request body and returns [headers, status, body].

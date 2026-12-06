@@ -499,8 +499,8 @@ An older chi could start a **review session** (`chi review`, the web's Start rev
 whose turns only read. This chi starts none and runs no read-only turn: such a session is an ordinary one. Its
 `review: {subjects, from}` key loads and is written back as it was (a continue copies it), and nothing reads it:
 its participants' turns act under the owner's guardrails like anyone's, a continue carries its last answer and
-objectives, and context candidates are proposed in it. Its old read-only invites have ended ("this link is from an
-older chi"); invite them again ([CLI: Participants](cli.md#participants)).
+objectives, and context candidates are proposed in it. Its old invites have ended ("this link is from an older
+chi"); invite them again ([CLI: Participants](cli.md#participants)).
 
 ## Toolkits
 

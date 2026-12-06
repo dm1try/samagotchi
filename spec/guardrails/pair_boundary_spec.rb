@@ -1012,7 +1012,7 @@ RSpec.describe "GuardrailWiring: a participant's boundary by the turn's mode" do
   # rights here. The worker refuses such a turn first; this is the gate's
   # fail-closed seat should one start anyway.
   it "denies every call of a turn with no current invite (an older chi's, none), or no session; nobody is asked" do
-    [[working, participant_entry("Old", mode: nil)], [working, nil], [nil, pair_entry]].each do |session, entry|
+    [[working, participant_entry("Old", role: "reviewer")], [working, nil], [nil, pair_entry]].each do |session, entry|
       w = wiring(session, entry: entry)
       expect(w.context.participant_mode).to eq(:refused)
       expect(checks(w)[1]).to be_a(Samagotchi::Guardrails::ParticipantRefusal)
@@ -1106,9 +1106,11 @@ RSpec.describe "GuardrailWiring: a Verify fresh child's boundary" do
   def write(turn) = evaluate(turn, { name: "write", path: File.join(project, "docs", "plan.md"), content: "x" })
   def checks(turn) = turn.wiring.checks(turn.context)
 
+  # Its field doesn't read (VerifyFreshOrigin::INVALID): a participant
+  # nobody is, so never the owner's turn.
   it "refuses every call of a child an older chi saved read-only, whatever the requester's entry says" do
     w = wiring(child({ "author" => "p:alex", "mode" => "review", "of" => "c1", "anchor" => anchor }), entry: pair_entry, author: nil)
-    expect(w.context.author).to eq("p:alex")
+    expect(w.context.author).to eq(Samagotchi::VerifyFreshOrigin::INVALID.author)
     expect(w.context.participant_mode).to eq(:refused)
     expect(write(w).rule).to eq("participant-refused")
   end
@@ -1119,7 +1121,7 @@ RSpec.describe "GuardrailWiring: a Verify fresh child's boundary" do
     expect(checks(w)[1]).to be_a(Samagotchi::Guardrails::PairBoundary)
     expect(evaluate(w, { name: "delegate", content: "x" })).to be_deny
     older = wiring(child({ "author" => "p:alex", "mode" => "pair", "of" => "c1", "anchor" => anchor }),
-                   entry: participant_entry("Alex", mode: nil))
+                   entry: participant_entry("Alex", role: "reviewer"))
     expect(older.context.participant_mode).to eq(:refused)
   end
 

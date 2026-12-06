@@ -9,7 +9,6 @@ require_relative "archive_store"
 require_relative "session"
 require_relative "session_chain/sharing"
 require_relative "grants"
-require_relative "participant_turn_mode"
 
 module Samagotchi
   # A session's participants: the people (or agents) its owner invited to
@@ -37,15 +36,15 @@ module Samagotchi
     # was revoked (nil while it works, or once it simply expired:
     # +expires_at+ says when). +cap+: their spending cap in dollars (the
     # worker's check before their queued turn starts), nil in a sidecar
-    # from before caps.
-    # +mode+: "pair" (Grant#mode); nil for an older chi's read-only
-    # participant, who is not active (their turns are refused).
-    Entry = Data.define(:id, :name, :role, :added_at, :expires_at, :removed_at, :cap, :mode) do
+    # from before caps. +role+: Grants::ROLE; an older chi's ("reviewer")
+    # is never active (their turns are refused), and a "mode" it stored
+    # isn't read.
+    Entry = Data.define(:id, :name, :role, :added_at, :expires_at, :removed_at, :cap) do
       def self.from_h(hash) = new(**members.to_h { |key| [key, hash[key.to_s]] })
 
       # Still invited at +now+: not removed, not expired, and invited by
-      # this chi (an older chi's read-only invite has no "pair": #outdated?).
-      def active?(now) = current?(now) && !outdated?
+      # this chi (Grants::ROLE).
+      def active?(now) = current?(now) && role == Grants::ROLE
 
       # Not removed and not expired at +now+, whoever invited them.
       def current?(now)
@@ -53,10 +52,6 @@ module Samagotchi
       rescue ArgumentError
         false
       end
-
-      # An older chi's invite for read-only turns (no "pair" mode), which
-      # this chi doesn't run.
-      def outdated? = !ParticipantTurnMode.invite_mode?(mode)
     end
 
     module_function
@@ -84,7 +79,7 @@ module Samagotchi
       entries = grants.map do |grant|
         { "id" => grant.id, "name" => grant.name, "role" => grant.role,
           "added_at" => grant.created_at, "expires_at" => grant.expires_at, "removed_at" => grant.revoked_at,
-          "cap" => grant.spend_cap, **(grant.mode ? { "mode" => grant.mode } : {}) }
+          "cap" => grant.spend_cap }
       end
       AtomicFile.write(File.join(dir, FILE), "#{JSON.pretty_generate({ "participants" => entries })}\n", perm: 0o600)
     end
@@ -141,7 +136,7 @@ module Samagotchi
       grant = issued.grant
       log(session_id, :issued, state_dir: state_dir, participant: grant.id, name: grant.name,
                                role: grant.role, expires_at: grant.expires_at, cap: grant.spend_cap,
-                               **(grant.identity ? { identity: grant.identity } : {}), mode: grant.mode)
+                               **(grant.identity ? { identity: grant.identity } : {}))
       issued
     end
 

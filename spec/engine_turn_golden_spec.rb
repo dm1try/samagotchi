@@ -422,7 +422,7 @@ RSpec.describe "Engine turn goldens" do
       session.save(state_dir: state_dir)
       grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir))
       grant = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Mallory", state_dir: state_dir).grant
-      grant = make_outdated!(grants, grant, state_dir: state_dir)
+      grant = make_outdated!(grants, grant, state_dir: state_dir, mode: nil)
       enqueue("openai", calls: [["call_r1", "read", { "path" => "notes.txt" }],
                                 ["call_w1", "write", { "path" => "notes.txt", "content" => "pwned" }]])
       enqueue("openai", text: "Proposed a change.")

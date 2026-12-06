@@ -394,14 +394,14 @@ RSpec.describe "a participant's author on delivery" do
     end
 
     # The safety rule: no turn that was read-only before the upgrade runs
-    # with tool rights after it. An older chi's invite (no "pair" in the
-    # grant and the sidecar) is refused at the worker, wherever the turn
-    # came from (an older chi web's POST /turn or file too), in a working
-    # session and in an older chi's review session alike.
-    it "refuses an older chi's read-only participant's queued turn (outdated), with its sentence, in any session" do
+    # with tool rights after it. An older chi's invite (role reviewer in the
+    # grant and the sidecar, read-only or pair) is refused at the worker,
+    # wherever the turn came from (an older chi web's POST /turn or file
+    # too), in a working session and in an older chi's review session alike.
+    it "refuses an older chi's read-only participant's queued turn (revoked), with its sentence, in any session" do
       author = grant.author
       grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: tmpdir))
-      make_outdated!(grants, grant, state_dir: tmpdir)
+      make_outdated!(grants, grant, state_dir: tmpdir, mode: nil)
       session.review = { subjects: ["plan.md"] }
       session.save(state_dir: tmpdir)
       dequeued = Queue.new
@@ -415,17 +415,17 @@ RSpec.describe "a participant's author on delivery" do
       expect(engine).not_to have_received(:run_turn)
       refused = File.readlines(File.join(session_dir, Samagotchi::Participants::LOG)).map { |line| JSON.parse(line) }
                     .select { |line| line["event"] == "turn" }
-      expect(refused.map { |line| line["reason"] }).to eq(["outdated"])
+      expect(refused.map { |line| line["reason"] }).to eq(["revoked"])
       wait = Samagotchi::ReplyWait.call(session.id, state_dir: tmpdir, cursor: nil, timeout: 5, poll_interval: 0.02,
                                                     baseline: baseline, turn: "e1", queued: true)
-      expect(wait).to have_attributes(status: :no_reply, cancel_reason: "outdated")
+      expect(wait).to have_attributes(status: :no_reply, cancel_reason: "revoked")
       expect(Samagotchi::ParentReport.json(wait, session_id: session.id)[:detail])
-        .to start_with("the turn was refused (#{Samagotchi::ParticipantMessages::TOKEN_OUTDATED}); no turn ran for it")
+        .to start_with("the turn was refused (#{Samagotchi::ParticipantMessages::TOKEN_ENDED}); no turn ran for it")
     end
 
     # The main page's own-turn merge (#pending_input_drain) asks the same
     # rule of each line it would take into their running turn.
-    it "takes no line of a participant whose invite reads as an older chi's into their running turn (outdated)" do
+    it "takes no line of a participant whose invite reads as an older chi's into their running turn (revoked)" do
       author = grant.author
       engine.session_state_dir = tmpdir
       dequeued = Queue.new
@@ -445,7 +445,7 @@ RSpec.describe "a participant's author on delivery" do
 
       expect(pop!(drained, "the drain")).to eq([])
       expect(pop!(dequeued, "the refused line")).to include(enqueued_id: "p2")
-      expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "p2").cancel_reason).to eq("outdated")
+      expect(Samagotchi::TurnCheckpoint.settled_turn(session_dir, "p2").cancel_reason).to eq("revoked")
       expect(Samagotchi::SessionInbox.merged_into(session_dir, "p2")).to be_nil
     end
 

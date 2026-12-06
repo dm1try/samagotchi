@@ -114,7 +114,7 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Alex", kind: "agent", ttl: 3 * 86_400 })
 
       expect(status).to eq(201)
-      expect(body["participant"]).to include("name" => "Alex", "role" => "reviewer", "state" => "active",
+      expect(body["participant"]).to include("name" => "Alex", "role" => "participant", "state" => "active",
                                              "session_id" => session.id)
       expect(body["participant"]).not_to have_key("digest")
       expect(body["participant"]).not_to have_key("kind")
@@ -124,12 +124,12 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       expect(grants.lookup(body["token"]).id).to eq(body["participant"]["id"])
     end
 
-    it "stamps every grant pair, an older chi's review session's too, and issues none while the live worker would refuse their turns" do
+    it "issues every grant as a participant's, an older chi's review session's too, and none while the live worker would refuse their turns" do
       _status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Alex" })
       expect(body["warning"]).to include("a participant's turns act in this session")
-      expect(grants.lookup(body["token"]).mode).to eq("pair")
+      expect(grants.lookup(body["token"]).role).to eq("participant")
       entry = Samagotchi::Participants.read(session.id, state_dir: state_dir).first
-      expect(entry.mode).to eq("pair")
+      expect(entry.role).to eq("participant")
 
       review = new_session.tap do |s|
         s.review = { subjects: ["x.md"] }
@@ -137,7 +137,7 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       end
       _status, reviewing = call("/api/sessions/#{review.id}/participants", method: "POST", body: { name: "Kim" })
       expect(reviewing["warning"]).to include("a participant's turns act in this session")
-      expect(grants.lookup(reviewing["token"]).mode).to eq("pair")
+      expect(grants.lookup(reviewing["token"]).role).to eq("participant")
 
       sidecar = Samagotchi::WorkerSidecar.new(port: 1, session_id: session.id, features: %w[delivery review_turns])
       allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(Samagotchi::WorkerLink::Live.new(sidecar: sidecar))
@@ -148,6 +148,27 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       expect(grants.list.size).to eq(count)
       _status, listed = call("/api/sessions/#{session.id}/participants")
       expect(listed["warning"]).to eq(older["detail"])
+    end
+
+    # A 0.203.0 worker runs pair turns but reads an entry without its "mode"
+    # as an older chi's: it would refuse the new participant's turns and
+    # tell the owner their link ended. Inviting waits for a restart.
+    it "issues no grant while the live worker predates role participant (pair_turns alone); issues once it names it" do
+      live = lambda do |features|
+        sidecar = Samagotchi::WorkerSidecar.new(port: 1, session_id: session.id, features: features)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(Samagotchi::WorkerLink::Live.new(sidecar: sidecar))
+      end
+      live.call(%w[delivery review_turns pair_turns participant_client_id])
+      status, older = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
+      expect([status, older["error"]]).to eq([409, "worker_too_old"])
+      expect(older["detail"]).to include("restart the session first")
+      expect(grants.list).to eq([])
+
+      live.call(Samagotchi::Bridge::FEATURES)
+      expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::PARTICIPANT_ROLE_FEATURE)
+      status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
+      expect(status).to eq(201)
+      expect(grants.lookup(body["token"]).role).to eq("participant")
     end
 
     it "refuses a bad name or ttl (400 invalid_participant) and an unknown session (404)" do
