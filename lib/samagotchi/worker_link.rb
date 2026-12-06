@@ -78,6 +78,8 @@ module Samagotchi
       def epoch = sidecar.epoch
       def version = sidecar.version
       def features = sidecar.features
+      # The audiences its Bridge serves, {name => version} (WorkerSidecar#audiences).
+      def audiences = sidecar.audiences
       def started_at = sidecar.started_at
     end
 

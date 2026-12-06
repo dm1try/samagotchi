@@ -83,6 +83,44 @@ RSpec.describe "Samagotchi::BridgeClient::StreamOpen" do
     server&.close
   end
 
+  describe ".classify_audience (an audience's stream)" do
+    {
+      "no_audience" => JSON.generate(error: "no_audience"),
+      "not_found (a Bridge older than the audience routes)" => JSON.generate(error: "not_found", detail: "no route GET audience")
+    }.each do |what, body|
+      it "classifies a 404 #{what} as no_audience, without its detail" do
+        socket, writer, server = socket_with(body)
+        expect(stream_open.classify_audience(socket, 404, { "content-length" => body.bytesize.to_s }))
+          .to have_attributes(reason: :no_audience, detail: nil, status: 404)
+      ensure
+        join!(writer, "the refusal response") if writer
+        server&.close
+      end
+    end
+
+    it "keeps any other refusal's reason, never its detail" do
+      [[403, JSON.generate(error: "bridge_secret", detail: "SECRET-DETAIL"), :bridge_secret],
+       [500, JSON.generate(error: "audience_error", detail: "AUDIENCE-DETAIL"), :other]].each do |status, body, reason|
+        socket, writer, server = socket_with(body)
+        expect(stream_open.classify_audience(socket, status, { "content-length" => body.bytesize.to_s }))
+          .to have_attributes(reason: reason, detail: nil, status: status)
+        join!(writer, "the refusal response")
+        server.close
+      end
+    end
+  end
+
+  describe "BridgeClient.audience_path" do
+    it "builds the audience route's path and query in one place, encoded" do
+      expect(Samagotchi::BridgeClient.audience_path("participant", "stream", viewer: "p_0123abcd"))
+        .to eq("audience/participant/stream?viewer=p_0123abcd")
+      expect(Samagotchi::BridgeClient.audience_path("participant", "stream", viewer: "p_0123abcd", from_seq: "12-ab c"))
+        .to eq("audience/participant/stream?viewer=p_0123abcd&from_seq=12-ab+c")
+      expect(Samagotchi::BridgeClient.audience_path("participant", "snapshot", viewer: "a&b=c"))
+        .to eq("audience/participant/snapshot?viewer=a%26b%3Dc")
+    end
+  end
+
   describe "BridgeClient#open_stream" do
     let(:client) { Samagotchi::BridgeClient.new(session_id: "s1", port: 4100, secret: nil) }
 
@@ -103,6 +141,20 @@ RSpec.describe "Samagotchi::BridgeClient::StreamOpen" do
       allow(client).to receive(:connect_stream).and_raise(Errno::ETIMEDOUT)
       expect(client.open_stream).to have_attributes(attempts: 1)
       expect(client).to have_received(:connect_stream).twice
+    ensure
+      socket&.close
+      join!(writer, "the refusal response") if writer
+      server&.close
+    end
+
+    it "opens an audience's path (no query of its own) and reads its 404 as no_audience" do
+      socket, writer, server = socket_with("{}")
+      allow(client).to receive(:connect_stream).and_return([socket, 404, { "content-length" => "2" }])
+
+      expect(client.open_stream(path: "audience/participant/stream?viewer=p_0123abcd", last_event_id: "4-ab"))
+        .to have_attributes(reason: :no_audience)
+      expect(client).to have_received(:connect_stream)
+        .with(hash_including(path: "audience/participant/stream?viewer=p_0123abcd", last_event_id: "4-ab"))
     ensure
       socket&.close
       join!(writer, "the refusal response") if writer

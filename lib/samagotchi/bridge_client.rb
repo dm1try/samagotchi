@@ -363,6 +363,16 @@ module Samagotchi
       end
     end
 
+    # An audience's route (docs/internals/audiences.md) as what follows
+    # /session/:id/: its +sink+ (stream, snapshot or turn) and the query,
+    # encoded here only: +viewer+, and +from_seq+ (a stream's cursor) or
+    # +turn_id+ when given.
+    # @return [String]
+    def self.audience_path(name, sink, viewer:, from_seq: nil, turn_id: nil)
+      query = { viewer: viewer, from_seq: from_seq, turn_id: turn_id }.compact
+      "audience/#{name}/#{sink}?#{URI.encode_www_form(query)}"
+    end
+
     # Open GET /session/:id/stream and classify the response before the
     # caller answers its own request.
     # @param header_timeout [Float] see STREAM_HEADER_TIMEOUT
@@ -370,19 +380,22 @@ module Samagotchi
     # @yield [sock] called after response headers arrive, before classifying a
     #   refusal; EventStream uses it to publish the socket for #close
     # @return [StreamOpen::Opened, StreamOpen::Refused, StreamOpen::Unreachable]
+    # @param path [String, nil] an audience's stream (#audience_path: what
+    #   follows /session/:id/, its query in it) instead of the owner's; its
+    #   refusals are classified as an audience's (StreamOpen.classify)
     def open_stream(query: "", last_event_id: nil, header_timeout: STREAM_HEADER_TIMEOUT,
-                    attempts: STREAM_CONNECT_ATTEMPTS)
+                    attempts: STREAM_CONNECT_ATTEMPTS, path: nil)
       count = 0
       while count < attempts
         count += 1
-        connection = connect_stream(query: query, last_event_id: last_event_id, timeout: header_timeout)
+        connection = connect_stream(query: query, path: path, last_event_id: last_event_id, timeout: header_timeout)
         if connection
           sock, status, headers = connection
           unless !block_given? || yield(sock)
             sock.close rescue nil # degrade-ok: the stream is given up; a socket already closed is fine
             return StreamOpen::Unreachable.new(attempts: count)
           end
-          return StreamOpen.classify(sock, status, headers)
+          return path ? StreamOpen.classify_audience(sock, status, headers) : StreamOpen.classify(sock, status, headers)
         end
         sleep(0.15 * count) if count < attempts
       end
@@ -426,13 +439,14 @@ module Samagotchi
                             rediscover: rediscover, &on_event).start
     end
 
-    # Open GET /session/:id/stream and read past the response headers.
+    # Open GET /session/:id/stream (or +path+, an audience's) and read past
+    # the response headers.
     # @param timeout [Float, nil] give up when the headers aren't all in by then
     # @return [Array(TCPSocket, Integer, Hash), nil] the socket positioned
     #   at the body, the HTTP status and the headers (StreamRequest.open), or
     #   nil when the Bridge can't be reached
-    def connect_stream(query: "", last_event_id: nil, timeout: nil)
-      StreamRequest.open(host: @host, port: @port, path: "/session/#{@session_id}/stream#{query}",
+    def connect_stream(query: "", last_event_id: nil, timeout: nil, path: nil)
+      StreamRequest.open(host: @host, port: @port, path: "/session/#{@session_id}/#{path || "stream#{query}"}",
                          last_event_id: last_event_id, headers: secret_headers, timeout: timeout)
     end
 
