@@ -214,7 +214,8 @@ RSpec.describe Samagotchi::OwnerLock do
         lock.release
       end
       expect(described_class.settled(dir)).to be_nil
-      releaser.join
+    ensure
+      join!(releaser, "the migration's release") if releaser
     end
 
     it "returns a holder still migrating past the wait, for the caller to refuse as a migration" do

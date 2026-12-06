@@ -959,7 +959,8 @@ RSpec.describe Samagotchi::SessionChain::Delete do
 
       expect(exists?(session.id)).to be(false)
       expect(result[:removed].join).to include(session.id)
-      releaser.join
+    ensure
+      join!(releaser, "the migration's release") if releaser
     end
 
     it "refuses the removal under the deleting lock as a migration when one holds it" do

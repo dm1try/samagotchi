@@ -200,7 +200,8 @@ RSpec.describe Samagotchi::SessionChain::Delete::Preview do
 
       expect(shown[:link][:worker]).to be_nil
       expect(shown[:link][:refusal]).to be_nil
-      releaser.join
+    ensure
+      join!(releaser, "the migration's release") if releaser
     end
   end
 
