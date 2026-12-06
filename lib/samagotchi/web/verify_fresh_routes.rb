@@ -16,7 +16,7 @@ module Samagotchi
     # with their fresh children's spend; a worker that predates
     # participants' turns) and audited like one (participants.log,
     # verify_fresh); their child runs under the boundary their grant has
-    # here now (Grants::PAIR_MODE), saved on the child. See
+    # here now (ParticipantTurnMode::PAIR_MODE), saved on the child. See
     # docs/internals/participants.md (Verify fresh).
     module VerifyFreshRoutes
       private
@@ -48,7 +48,7 @@ module Samagotchi
           return verify_fresh_refused(clicker, of, *refused, runner: runner)
         end
 
-        mode = runner && Grants::PAIR_MODE
+        mode = runner && ParticipantTurnMode::PAIR_MODE
         child = VerifyFresh.start(id, of: of, author: runner&.author, mode: mode, state_dir: default_state_dir,
                                       spawn: fresh_spawn)
         audit_verify_fresh(clicker, of, status: "accepted", child: child.id, mode: mode&.to_s, runner: runner)

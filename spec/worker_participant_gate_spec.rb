@@ -61,12 +61,12 @@ RSpec.describe Samagotchi::WorkerParticipantGate do
       expect(gate.refusal(invite.author)).to be_nil
     end
 
-    it "refuses an older chi's read-only invite (outdated), a revoked one and one never invited (revoked)" do
+    it "refuses an older chi's invite (role reviewer), a revoked one and one never invited: all revoked" do
       outdated = make_outdated!(grants, invite("Old"), state_dir: tmpdir)
       revoked = invite("Gone")
       Samagotchi::Participants.revoke(grants, session_id: session.id, id: revoked.id, state_dir: tmpdir)
 
-      expect(gate.refusal(outdated.author)).to eq("outdated")
+      expect(gate.refusal(outdated.author)).to eq("revoked")
       expect(gate.refusal(revoked.author)).to eq("revoked")
       expect(gate.refusal("p:p_nobody1")).to eq("revoked")
       expect(notices).to be_empty

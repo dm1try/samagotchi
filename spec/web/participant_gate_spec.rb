@@ -152,7 +152,7 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       expect(status).to eq(200)
       expect(body).to eq("session" => { "id" => session.id, "title" => "plan review", "status" => session.status,
                                         "participants" => [{ "id" => issued.grant.id, "name" => "Alex",
-                                                             "role" => "reviewer" }] })
+                                                             "role" => "participant" }] })
       status, show = json("/api/sessions/#{session.id}")
       expect(status).to eq(200)
       expect(show.dig("session", "title")).to eq("plan review")
@@ -373,18 +373,31 @@ RSpec.describe Samagotchi::Web::App, "participant gate" do
       expect(call("/")[2]).to include("This link expired: ask the session's owner for a new one.")
     end
 
-    it "answers 401 token_outdated for an older chi's read-only link, on the API and as the ended page; nothing written" do
+    # The owner's call: every link an older chi issued (role reviewer: its
+    # pair links of the last release and its read-only ones) stops working,
+    # and its holder reads one plain line, not the generic 401 page.
+    it "answers 401 token_outdated for an older chi's link, pair or read-only, on the API and as its own page; nothing written" do
       token
-      make_outdated!(grants, issued.grant, state_dir: state_dir)
-      before = File.binread(grants.path)
-      status, body = json("/api/info")
-      expect([status, body["error"], body["detail"]])
-        .to eq([401, "token_outdated", Samagotchi::ParticipantMessages::TOKEN_OUTDATED])
-      expect(body["detail"]).to eq("this link is from an older chi: ask the session's owner for a new one")
-      status, _h, page = call("/")
-      expect(status).to eq(401)
-      expect(page).to include("This link is from an older chi: ask the session's owner for a new one.")
-      expect(File.binread(grants.path)).to eq(before)
+      [{ mode: "pair" }, { mode: nil }].each do |older|
+        make_outdated!(grants, issued.grant, state_dir: state_dir, **older)
+        before = File.binread(grants.path)
+        status, body = json("/api/info")
+        expect([status, body["error"], body["detail"]])
+          .to eq([401, "token_outdated", Samagotchi::ParticipantMessages::TOKEN_OUTDATED])
+        expect(body["detail"]).to eq("this link is from an older chi — ask the owner for a new link")
+        status, _h, page = call("/")
+        expect(status).to eq(401)
+        expect(page).to include("<p id=\"ended\">This link is from an older chi — ask the owner for a new link.</p>")
+        expect(page).not_to include("access token needed")
+        # Opened as a person does: the link's ?token=, and an old cookie.
+        status, _h, page = call("/?token=#{token}", bearer: nil)
+        expect(status).to eq(401)
+        expect(page).to include("This link is from an older chi — ask the owner for a new link.")
+        status, _h, page = call("/", bearer: nil, headers: { "HTTP_COOKIE" => "chi_token=#{token}" })
+        expect(status).to eq(401)
+        expect(page).to include("This link is from an older chi — ask the owner for a new link.")
+        expect(File.binread(grants.path)).to eq(before)
+      end
     end
 
     it "is revoked when its session was archived or is gone, whoever did it" do

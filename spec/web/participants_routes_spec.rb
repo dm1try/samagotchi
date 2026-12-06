@@ -114,7 +114,7 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Alex", kind: "agent", ttl: 3 * 86_400 })
 
       expect(status).to eq(201)
-      expect(body["participant"]).to include("name" => "Alex", "role" => "reviewer", "state" => "active",
+      expect(body["participant"]).to include("name" => "Alex", "role" => "participant", "state" => "active",
                                              "session_id" => session.id)
       expect(body["participant"]).not_to have_key("digest")
       expect(body["participant"]).not_to have_key("kind")
@@ -124,12 +124,12 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       expect(grants.lookup(body["token"]).id).to eq(body["participant"]["id"])
     end
 
-    it "stamps every grant pair, an older chi's review session's too, and issues none while the live worker would refuse their turns" do
+    it "issues every grant as a participant's, an older chi's review session's too, and none while the live worker would refuse their turns" do
       _status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Alex" })
       expect(body["warning"]).to include("a participant's turns act in this session")
-      expect(grants.lookup(body["token"]).mode).to eq("pair")
+      expect(grants.lookup(body["token"]).role).to eq("participant")
       entry = Samagotchi::Participants.read(session.id, state_dir: state_dir).first
-      expect(entry.mode).to eq("pair")
+      expect(entry.role).to eq("participant")
 
       review = new_session.tap do |s|
         s.review = { subjects: ["x.md"] }
@@ -137,7 +137,7 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       end
       _status, reviewing = call("/api/sessions/#{review.id}/participants", method: "POST", body: { name: "Kim" })
       expect(reviewing["warning"]).to include("a participant's turns act in this session")
-      expect(grants.lookup(reviewing["token"]).mode).to eq("pair")
+      expect(grants.lookup(reviewing["token"]).role).to eq("participant")
 
       sidecar = Samagotchi::WorkerSidecar.new(port: 1, session_id: session.id, features: %w[delivery review_turns])
       allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(Samagotchi::WorkerLink::Live.new(sidecar: sidecar))

@@ -7,7 +7,7 @@ module Samagotchi
   # What inviting a participant to a session now means (chi share, the
   # web's Invite, ctx-free: SessionAccess::Local and Web::ParticipantsAdmin
   # both ask it): their turns act in it under the owner's rules (every
-  # grant is stamped Grants::PAIR_MODE), +warning+ the sentence that says
+  # grant's turns are pair turns), +warning+ the sentence that says
   # so, and +refusal+ (nil when an invite may go ahead) while the session's
   # live worker predates those turns (Delivery::PAIR_FEATURE): it would
   # refuse every turn of theirs, so no link is issued until it restarts.

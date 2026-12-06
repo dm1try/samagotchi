@@ -35,15 +35,17 @@ RSpec.describe Samagotchi::Participants do
       issued = described_class.invite(grants, session_id: session.id, name: "Alex", state_dir: state_dir)
 
       entries = described_class.read(session.id, state_dir: state_dir)
-      expect(entries.map(&:to_h)).to eq([{ id: issued.grant.id, name: "Alex", role: "reviewer",
+      expect(entries.map(&:to_h)).to eq([{ id: issued.grant.id, name: "Alex", role: "participant",
                                            added_at: issued.grant.created_at, expires_at: issued.grant.expires_at,
-                                           removed_at: nil, cap: 2.0, mode: "pair" }])
+                                           removed_at: nil, cap: 2.0 }])
       expect(entries.first.active?(Time.now)).to be(true)
-      # An older chi's read-only entry (no mode) is current but not active.
-      older = entries.first.with(mode: nil)
-      expect(older).to have_attributes(outdated?: true)
-      expect(older.current?(Time.now)).to be(true)
-      expect(older.active?(Time.now)).to be(false)
+      # An older chi's entry (role reviewer, today's pair ones included) is
+      # current but not active: no role but this chi's is an invite.
+      %w[reviewer auditor].each do |role|
+        older = entries.first.with(role: role)
+        expect(older.current?(Time.now)).to be(true)
+        expect(older.active?(Time.now)).to be(false)
+      end
       sidecar = File.read(File.join(dir, described_class::FILE))
       expect(sidecar).not_to include(issued.token)
       expect(sidecar).not_to include(issued.grant.digest)

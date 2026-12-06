@@ -9,8 +9,8 @@ module Samagotchi
   # A Verify fresh child's own field (Session#verify_fresh; VerifyFresh
   # starts one): who asked for it (+author+, a participant's "p:<id>", nil
   # for the owner), the rules a participant's turns run under in it
-  # (+mode+, "pair": their grant's when it started; "review" in a child an
-  # older chi saved for a read-only turn, whose turns are refused), the
+  # (+mode+, "pair"; a child an older chi saved "review", for read-only
+  # turns, doesn't read: INVALID), the
   # parent's verdict it checks again
   # (+of+, that verdict's check_turn_id) and the claim (+anchor+, a
   # VerifyAnchor). Every turn of a participant's child is theirs
@@ -60,14 +60,13 @@ module Samagotchi
     def to_file = { "author" => author, "mode" => mode, "of" => of, "anchor" => anchor&.to_file }.compact
   end
 
-  # The modes a participant's child may be saved with: "pair", and "review"
-  # (an older chi's, read so it is refused, never run) (a constant of
-  # VerifyFreshOrigin: one inside the Data.define block would be Samagotchi's).
-  VerifyFreshOrigin::MODES = %w[review pair].freeze
+  # The modes a participant's child may be saved with: "pair" only (a
+  # constant of VerifyFreshOrigin: one inside the Data.define block would be
+  # Samagotchi's).
+  VerifyFreshOrigin::MODES = [ParticipantTurnMode::PAIR_MODE].freeze
 
   # A verify_fresh field that doesn't read: a participant author nobody
-  # has, so the worker refuses its turns ("revoked").
-
-  VerifyFreshOrigin::INVALID = VerifyFreshOrigin.new(author: "#{Speaker::PARTICIPANT_PREFIX}invalid", mode: "review",
+  # has, in no mode, so the worker refuses its turns ("revoked").
+  VerifyFreshOrigin::INVALID = VerifyFreshOrigin.new(author: "#{Speaker::PARTICIPANT_PREFIX}invalid", mode: nil,
                                                      of: nil, anchor: nil)
 end

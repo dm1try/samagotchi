@@ -15,7 +15,6 @@ require_relative "session"
 require_relative "redacted_inspect"
 require_relative "private_files"
 require_relative "participant_exposure"
-require_relative "participant_turn_mode"
 
 module Samagotchi
   # Participants' access to one session each (the shared-sessions plan,
@@ -53,13 +52,12 @@ module Samagotchi
     KEEP_ENDED = 30 * DAY
     # last_used_at is written at most this often per grant.
     TOUCH_INTERVAL = 60
-    # Grants retain the stored "reviewer" role; its user-facing label is participant.
-    ROLES = %w[reviewer].freeze
-    # The mark of a grant this chi honours: every grant is issued with it
-    # (a participant's turns act under the owner's rules). A grant without
-    # it was issued by an older chi for read-only turns, which this chi
-    # doesn't run: it reads as ended (Grant#state :outdated).
-    PAIR_MODE = ParticipantTurnMode::PAIR_MODE
+    # The one role this chi issues and honours: a grant (or a
+    # participants.json entry) is an invite only with it. An older chi's
+    # ("reviewer", its read-only links and its pair ones alike) reads as
+    # ended (Grant#state :outdated): the owner invites them again. No
+    # mapping: a role this chi doesn't issue is never read as its own.
+    ROLE = "participant"
     NAME_MAX = ParticipantName::MAX
     ID_RE = /\Ap_[0-9a-f]{8}\z/
     # D7: what a participant's turns (and the side calls they cause) may
@@ -148,16 +146,14 @@ module Samagotchi
     # +extra+: the stored keys this chi doesn't know (a newer chi's,
     # such as a field added to a grant without a version bump), written
     # back as they were, so a rewrite here never drops them.
-    # +mode+: PAIR_MODE for every grant this chi issues; nil in a grant an
-    # older chi issued for read-only turns, which reads as ended
-    # (#state :outdated). Stored only when set; a chi that doesn't know it
-    # keeps it in +extra+.
+    # +role+: ROLE for every grant this chi issues; any other (an older
+    # chi's "reviewer") reads as ended (#state :outdated).
     Grant = Data.define(:id, :session_id, :digest, :name, :role, :created_at, :expires_at, :revoked_at,
-                        :revoked_by, :last_used_at, :cap, :queue, :identity, :exposure, :mode, :extra) do
+                        :revoked_by, :last_used_at, :cap, :queue, :identity, :exposure, :extra) do
       # identity: the proxy identity (an email, lower case) the grant is
       # bound to, nil for any (Web::ProxyGate; issued from shared-sessions P6).
-      def initialize(cap: nil, queue: nil, identity: nil, exposure: nil, mode: nil, extra: {}, **)
-        super(cap: cap, queue: queue, identity: identity, extra: extra, mode: mode,
+      def initialize(cap: nil, queue: nil, identity: nil, exposure: nil, extra: {}, **)
+        super(cap: cap, queue: queue, identity: identity, extra: extra,
               exposure: exposure.nil? ? ParticipantExposure::DEFAULT : exposure, **)
       end
 
@@ -176,13 +172,13 @@ module Samagotchi
       # The author a participant's turn carries (Principal#author).
       def author = Speaker.author_for(id)
 
-      # :active, :revoked, :expired or :outdated (an older chi's grant
-      # for read-only turns: no PAIR_MODE) at +now+ (a Time). Derived, never
-      # written: an outdated grant is swept as any other once it expires.
+      # :active, :revoked, :expired or :outdated (not ROLE: an older
+      # chi's) at +now+ (a Time). Derived, never written: an outdated grant
+      # is swept as any other once it expires.
       def state(now)
         return :revoked if revoked_at
         return :expired if Time.iso8601(expires_at) <= now
-        return :outdated unless ParticipantTurnMode.invite_mode?(mode)
+        return :outdated unless role == ROLE
 
         :active
       end
@@ -216,7 +212,6 @@ module Samagotchi
       def to_store
         hash = to_h.except(:extra).transform_keys(&:to_s)
         hash.delete("identity") if identity.nil?
-        hash.delete("mode") if mode.nil?
         hash.delete("exposure") if exposure == ParticipantExposure::DEFAULT
         hash.merge(extra.reject { |key, _| hash.key?(key) })
       end
@@ -226,10 +221,12 @@ module Samagotchi
     end
 
     # Keys an older chi stored that this one reads as known and drops:
-    # "kind" (human / agent, retired with the agent label). Not kept in
+    # "kind" (human / agent, retired with the agent label), "mode" (pair
+    # or none: retired with the read-only invites; its grant isn't ROLE,
+    # so it reads as outdated whatever it says). Not kept in
     # #extra, so a newer store's check for unknown fields (#reload) doesn't
     # leave an older pair grant out for it.
-    Grant::RETIRED = %w[kind].freeze
+    Grant::RETIRED = %w[kind mode].freeze
 
     # A new grant and its token: the only time the token exists outside
     # the participant's hands.
@@ -340,11 +337,10 @@ module Samagotchi
     # @param on_write [#call, nil] see #update
     # @return [Issued]
     # @raise [Invalid]
-    def issue(session_id:, name:, role: "reviewer", ttl: nil, cap: nil, identity: nil, on_write: nil)
+    def issue(session_id:, name:, ttl: nil, cap: nil, identity: nil, on_write: nil)
       Session.check_id!(session_id)
       ttl ||= Grants.default_ttl
       cap = Grants.default_cap if cap.nil?
-      raise Invalid, "role is reviewer, not #{role}" unless ROLES.include?(role)
       raise Invalid, "a grant lasts 1 hour to 30 days" unless ttl.is_a?(Integer) && ttl.between?(3600, MAX_TTL)
       raise Invalid, CAP_RANGE unless Grants.cap?(cap)
 
@@ -355,9 +351,9 @@ module Samagotchi
       update(on_write) do |grants|
         id = fresh_id(grants)
         grant = Grant.new(id: id, session_id: session_id, digest: Grants.digest(token), name: clean,
-                          role: role, created_at: stamp(issued), expires_at: stamp(issued + ttl), revoked_at: nil,
+                          role: ROLE, created_at: stamp(issued), expires_at: stamp(issued + ttl), revoked_at: nil,
                           revoked_by: nil, last_used_at: nil, cap: cap.to_f, queue: Grants.default_queue,
-                          identity: identity, mode: PAIR_MODE)
+                          identity: identity)
         [grants + [grant], Issued.new(grant: grant, token: token)]
       end
     end

@@ -53,22 +53,18 @@ module Samagotchi
     end
 
     # Why the participant +author+ ("p:<id>") may run no more turns, nil
-    # while they may (and for the owner): by ParticipantTurnMode, "outdated"
-    # for an older chi's read-only invite (an entry, or a Verify fresh child
-    # saved, without "pair": this chi runs no read-only turn), "revoked" when
-    # participants.json has no current entry for them (revoked, expired,
-    # never invited) or they aren't invited to this (the owner's own Verify
-    # fresh child), "cap_reached" once they spent their cap (its own,
+    # while they may (and for the owner): by ParticipantTurnMode, "revoked"
+    # when participants.json has no current entry of this chi's for them
+    # (revoked, expired, never invited, an older chi's invite) or they
+    # aren't invited to this (the owner's own Verify fresh child, one not
+    # saved for pair turns), "cap_reached" once they spent their cap (its own,
     # else the config's; their turns and the side requests they caused,
     # Engine#metrics). The owner hears the cap once per cap (#cap_notice).
     def refusal(author)
       author = Speaker.sender_author(author) or return nil
 
       entry = entry(author)
-      case ParticipantTurnMode.of(entry: entry, session: @session, now: Time.now)
-      when :outdated then return "outdated"
-      when :revoked, :not_invited then return "revoked"
-      end
+      return "revoked" unless ParticipantTurnMode.of(entry: entry, session: @session, now: Time.now) == :pair
 
       cap = cap(entry)
       return nil if spend(author) < cap
@@ -86,7 +82,7 @@ module Samagotchi
 
       entry = entry(author)
       name = label(author, entry&.name)
-      return format(REVOKED_STOP, name: name) if %w[revoked outdated].include?(reason)
+      return format(REVOKED_STOP, name: name) if reason == "revoked"
 
       format(CAP_STOP, name: name, cap: cap(entry))
     end

@@ -241,17 +241,24 @@ RSpec.describe "the recorded compatibility corpus" do
     grants_path = Samagotchi::Grants.path(state_dir: sessions_dir)
     return unless recorded?(grants_path, version, since)
 
-    grant = Samagotchi::Grants.new(grants_path, clock: -> { Time.utc(2026, 1, 2) }).lookup(ReleaseTools::COMPAT_GRANT_TOKEN)
-    # An older chi's kind ("agent", "human") is a key this chi doesn't know:
-    # kept as it was (Grant#extra), never read.
+    at = Time.utc(2026, 1, 2)
+    grant = Samagotchi::Grants.new(grants_path, clock: -> { at }).lookup(ReleaseTools::COMPAT_GRANT_TOKEN)
+    # An older chi's kind ("agent", "human") and mode ("pair") are keys this
+    # chi reads as retired: dropped (Grant::RETIRED), never in #extra.
     expect(grant).to have_attributes(id: ReleaseTools::COMPAT_GRANT_ID, session_id: "compat-session",
-                                     name: "Compat", identity: "compat@example.com", mode: "pair", spend_cap: 2.0,
+                                     name: "Compat", identity: "compat@example.com", spend_cap: 2.0,
                                      expires_at: "2026-01-08T00:00:00Z")
     expect(grant.extra).to eq({})
-    expect(grant.state(Time.utc(2026, 1, 2))).to eq(:active)
-    expect(Samagotchi::Participants.read("compat-session", state_dir: sessions_dir))
-      .to match([have_attributes(id: ReleaseTools::COMPAT_GRANT_ID, name: "Compat", mode: "pair", cap: 2.0,
-                                 expires_at: "2026-01-08T00:00:00Z", removed_at: nil)])
+    # A release's link (role reviewer) still reads, but is no invite here:
+    # outdated (its holder is told to ask for a new link), its sidecar entry
+    # not active. Only this chi's role (the next corpus's) works.
+    ours = grant.role == Samagotchi::Grants::ROLE
+    expect(grant.role).to eq("reviewer") unless ours
+    expect(grant.state(at)).to eq(ours ? :active : :outdated)
+    entries = Samagotchi::Participants.read("compat-session", state_dir: sessions_dir)
+    expect(entries).to match([have_attributes(id: ReleaseTools::COMPAT_GRANT_ID, name: "Compat", role: grant.role,
+                                              cap: 2.0, expires_at: "2026-01-08T00:00:00Z", removed_at: nil)])
+    expect(entries.first.active?(at)).to be(ours)
   end
 
   # System 1's judgments log: each judgment joined with its last label, and

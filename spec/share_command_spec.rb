@@ -171,7 +171,7 @@ RSpec.describe Samagotchi::ShareCommand do
         short = session.id[0, 8]
         expect(err.string).to eq("chi share: warning: #{Samagotchi::ShareTerms.of(session).warning}\n")
         expect(err.string).to include("#{short}: a participant's turns act").and include("(2 tool outputs so far)")
-        expect(grants.list(session_id: session.id).last.mode).to eq("pair")
+        expect(grants.list(session_id: session.id).last.role).to eq("participant")
 
         err.truncate(0)
         err.rewind
@@ -179,7 +179,7 @@ RSpec.describe Samagotchi::ShareCommand do
         session.save(state_dir: state_dir)
         expect(run(session.id, "--name", "Kim")).to eq(0), err.string
         expect(err.string).to include("#{short}: a participant's turns act")
-        expect(grants.list(session_id: session.id).last.mode).to eq("pair")
+        expect(grants.list(session_id: session.id).last.role).to eq("participant")
       end
 
       it "names the remote's LAN address in a remote's link" do
@@ -335,7 +335,7 @@ RSpec.describe Samagotchi::ShareCommand do
         expect(run("ls", session.id[0, 8], "--format", "json")).to eq(0)
         rows = JSON.parse(out.string)
         expect(rows.map { |row| row["name"] }).to eq(["Alex"])
-        expect(rows.first["role"]).to eq("reviewer")
+        expect(rows.first["role"]).to eq("participant")
         expect(rows.first.keys).not_to include("digest", "token")
       end
 

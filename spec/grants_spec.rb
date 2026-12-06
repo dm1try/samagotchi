@@ -21,6 +21,14 @@ RSpec.describe Samagotchi::Grants do
 
   def issue(**opts) = grants.issue(session_id: session_id, name: "Alex", **opts)
 
+  def stored = JSON.parse(File.read(path))
+
+  def rewrite!
+    data = stored
+    yield data
+    File.write(path, JSON.generate(data))
+  end
+
   describe ".path" do
     it "is web-grants/grants.json next to the sessions dir, beside web-token" do
       expect(described_class.path(state_dir: "/s/samagotchi/sessions")).to eq("/s/samagotchi/web-grants/grants.json")
@@ -32,7 +40,7 @@ RSpec.describe Samagotchi::Grants do
       issued = issue
 
       expect(issued.token).to match(/\Achp_[A-Za-z0-9_-]{43}\z/)
-      expect(issued.grant).to have_attributes(session_id: session_id, name: "Alex", role: "reviewer",
+      expect(issued.grant).to have_attributes(session_id: session_id, name: "Alex", role: "participant",
                                               created_at: "2026-10-23T12:00:00Z", expires_at: "2026-10-30T12:00:00Z")
       expect(issued.grant.id).to match(described_class::ID_RE)
       expect(issued.grant.author).to eq("p:#{issued.grant.id}")
@@ -57,8 +65,7 @@ RSpec.describe Samagotchi::Grants do
       expect(odd.name).not_to match(/[\[\]\n]/)
     end
 
-    it "refuses a bad role, expiry, name or session id" do
-      expect { issue(role: "owner") }.to raise_error(described_class::Invalid, /reviewer/)
+    it "refuses a bad expiry, name or session id" do
       expect { issue(ttl: 31 * 86_400) }.to raise_error(described_class::Invalid, /1 hour to 30 days/)
       expect { grants.issue(session_id: session_id, name: " [] ") }.to raise_error(described_class::Invalid, /needs a name/)
       expect { grants.issue(session_id: "../x", name: "A") }.to raise_error(Samagotchi::SessionPaths::InvalidId)
@@ -66,27 +73,41 @@ RSpec.describe Samagotchi::Grants do
     end
   end
 
-  describe "#issue for pair turns" do
-    it "stamps every grant pair; a stored grant without it (an older chi's) reads as ended, outdated" do
+  describe "an older chi's link (role reviewer)" do
+    it "issues every grant as a participant's, with no mode; a stored reviewer grant reads as ended, outdated" do
       grant = issue.grant
-      stored = JSON.parse(File.read(path))
-      expect(stored["grants"].first).to include("mode" => "pair")
+      row = stored["grants"].first
+      expect(row).to include("role" => "participant")
+      expect(row).not_to have_key("mode")
       expect(grant.state(now.first)).to eq(:active)
 
-      stored["grants"].first.delete("mode")
-      File.write(path, JSON.generate(stored))
-      older = grants.find(grant.id)
-      expect(older.mode).to be_nil
-      expect(older.state(now.first)).to eq(:outdated)
-      expect(older.active?(now.first)).to be(false)
-      expect(older.ended_at(now.first)).to be_nil
-      expect(older.public_h(now.first)).to include(state: "outdated")
-      expect(grants.active?(grant.id)).to be(false)
-      # Revoked and expired say so first.
-      expect(older.with(revoked_at: now.first.utc.iso8601).state(now.first)).to eq(:revoked)
-      expect(older.state(now.first + (8 * 86_400))).to eq(:expired)
-      # Nothing to revoke: no write.
-      expect(grants.revoke(session_id: session_id)).to eq([])
+      # Today's links too (stamped pair) and the read-only ones (no mode):
+      # no role but this chi's is an invite.
+      [{ "role" => "reviewer", "mode" => "pair" }, { "role" => "reviewer" }, { "role" => "auditor" }].each do |fields|
+        rewrite! { |data| data["grants"].first.tap { |row| row.delete("mode") }.merge!(fields) }
+        older = grants.find(grant.id)
+        expect(older.state(now.first)).to eq(:outdated)
+        expect(older.active?(now.first)).to be(false)
+        expect(older.ended_at(now.first)).to be_nil
+        expect(older.public_h(now.first)).to include(state: "outdated")
+        expect(grants.active?(grant.id)).to be(false)
+        # Revoked and expired say so first.
+        expect(older.with(revoked_at: now.first.utc.iso8601).state(now.first)).to eq(:revoked)
+        expect(older.state(now.first + (8 * 86_400))).to eq(:expired)
+        # Nothing to revoke (no write) or cap.
+        before = File.binread(path)
+        expect(grants.revoke(session_id: session_id)).to eq([])
+        expect(File.binread(path)).to eq(before)
+        expect(grants.set_cap(grant.id, 5)).to be_nil
+      end
+    end
+
+    it "drops an older chi's mode on a rewrite: a key this chi reads as known, not an unknown field" do
+      grant = issue.grant
+      rewrite! { |data| data["grants"].first["mode"] = "pair" }
+      read = grants.find(grant.id)
+      expect(read.extra).to eq({})
+      expect(read.to_store).not_to have_key("mode")
     end
 
     it "reads an older chi's retired kind as known and drops it: not an unknown field (a newer store keeps the grant)" do
@@ -272,14 +293,6 @@ RSpec.describe Samagotchi::Grants do
   end
 
   describe "the store's version" do
-    def stored = JSON.parse(File.read(path))
-
-    def rewrite!
-      data = stored
-      yield data
-      File.write(path, JSON.generate(data))
-    end
-
     it "is 1 while no grant is bound, 2 once one is" do
       issued = issue
       expect(stored["version"]).to eq(1)
@@ -334,7 +347,7 @@ RSpec.describe Samagotchi::Grants do
         expect(stored["version"]).to be <= described_class::BOUND_VERSION
 
         # P6's Grant.from_h and #to_store, over P6's members.
-        older = Data.define(*(described_class::Grant.members - %i[exposure mode])) do
+        older = Data.define(*(described_class::Grant.members - %i[exposure])) do
           def self.from_h(hash)
             known = members - [:extra]
             new(**known.to_h { |key| [key, hash[key.to_s]] }, extra: hash.reject { |key, _| known.include?(key.to_sym) })
@@ -348,7 +361,7 @@ RSpec.describe Samagotchi::Grants do
         end
         row = stored["grants"].first
         read = older.from_h(row)
-        expect(read.extra).to eq("exposure" => "session", "mode" => "pair")
+        expect(read.extra).to eq("exposure" => "session")
         expect(read.to_store).to eq(row)
       end
     end

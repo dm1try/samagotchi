@@ -6,24 +6,23 @@ module Samagotchi
   # before each of its generations) and the guardrails
   # (GuardrailWiring#participant_turn_mode, the turn's mode) both take.
   #   :pair        — it runs, under the owner's guardrails (PairBoundary);
-  #   :revoked     — no invite at +now+: none, revoked, expired, or anything
-  #                  that isn't a participants.json entry;
-  #   :outdated    — an older chi's read-only invite (no PAIR_MODE), or a
-  #                  participant's Verify fresh child saved for a read-only
-  #                  turn: this chi runs no read-only turn;
-  #   :not_invited — invited, but not to this: no session, or the owner's
-  #                  own Verify fresh child (its parent's participants are
-  #                  the parent's; only a participant's own child runs
-  #                  their turns).
+  #   :revoked     — no invite at +now+: none, revoked, expired, an older
+  #                  chi's (Participants::Entry#active?: not Grants::ROLE),
+  #                  or anything that isn't a participants.json entry;
+  #   :not_invited — invited, but not to this: no session, the owner's own
+  #                  Verify fresh child (its parent's participants are the
+  #                  parent's; only a participant's own child runs their
+  #                  turns), or a child not saved for pair turns (an older
+  #                  chi's read-only one, a field that doesn't read).
   # Fail closed: only :pair runs. See docs/guardrails.md ("A participant's
   # turn without a current invite").
   module ParticipantTurnMode
-    # The mode every invite this chi issues is stamped with (Grants'
-    # grants, participants.json entries, a participant's Verify fresh
-    # child) and a pair turn's opening message keeps (participant_mode).
-    # The web's participant_names.js PAIR reads the same stamp.
+    # The mode a participant's turns run in: a participant's Verify fresh
+    # child is saved with it and a pair turn's opening message keeps it
+    # (participant_mode). The web's participant_names.js PAIR reads the
+    # same stamp.
     PAIR_MODE = "pair"
-    MODES = %i[pair outdated revoked not_invited].freeze
+    MODES = %i[pair revoked not_invited].freeze
 
     module_function
 
@@ -33,18 +32,19 @@ module Samagotchi
     # @param now [Time]
     # @return [Symbol] one of MODES
     def of(entry:, session:, now:)
-      return :revoked unless entry.respond_to?(:mode) && entry.respond_to?(:current?) && entry.current?(now)
-      return :outdated unless invite_mode?(entry.mode)
+      return :revoked unless entry?(entry) && entry.active?(now)
       return :not_invited if session.nil?
 
       fresh = session.respond_to?(:verify_fresh) ? session.verify_fresh : nil
       return :pair unless fresh
-      return :not_invited unless fresh.participant?
 
-      fresh.pair? ? :pair : :outdated
+      fresh.participant? && fresh.pair? ? :pair : :not_invited
     end
 
-    # Whether +mode+ (a grant's, an entry's) is this chi's invite mode.
-    def invite_mode?(mode) = mode.to_s == PAIR_MODE
+    # Only a participants.json entry (Participants::Entry: its removed_at
+    # and active?) is an invite; no require here, which would load the
+    # grants store into every guardrail.
+    def entry?(entry) = entry.respond_to?(:removed_at) && entry.respond_to?(:active?)
+    private_class_method :entry?
   end
 end
