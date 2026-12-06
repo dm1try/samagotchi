@@ -4,6 +4,7 @@ require_relative "../session"
 require_relative "../session_inbox"
 require_relative "../session_row"
 require_relative "../worker_link"
+require_relative "fleet"
 
 module Samagotchi
   class SessionManager
@@ -73,52 +74,48 @@ module Samagotchi
       # @return [Array<Hash>]
       def session_summaries(**filters) = session_rows(**filters).map(&:to_summary_h)
 
-      # Every session's row, archived ones and test runs too, unfiltered: the
-      # one listing the tree walks (.children_of, .descendant_ids) share. A
-      # caller holds one only within a stretch with no write and no wait
-      # (rows carry owner, link and busy as read at listing time), and never
-      # passes a filtered listing in its place (an unarchive walks archived
-      # delegates).
+      # Every session's row, archived ones and test runs too, unfiltered.
+      # A question about one session's subtree takes a .fleet instead (no
+      # row for the sessions outside it).
       # @return [Array<SessionRow>]
       def fleet_rows(state_dir: nil) = session_rows(state_dir: state_dir, include_tests: true, include_archived: true)
 
-      # The sessions delegated by +parent_id+ (the `delegate` tool), newest
-      # first, as .session_rows. A running one (busy) counts against
-      # session.max_children. Archived ones too.
-      # @param rows [Array<SessionRow>, nil] a .fleet_rows to reuse (nil:
-      #   lists the summaries and builds rows only for the children, the same
-      #   rows .fleet_rows would hold; DelegateRelay polls this every 2 s)
-      # @return [Array<SessionRow>]
-      def children_of(parent_id, state_dir: nil, rows: nil)
-        return [] if parent_id.to_s.empty?
-        return rows.select { |s| s.parent_id == parent_id.to_s } if rows
-
+      # One listing of every session, archived ones and test runs too, newest
+      # first, for the questions about one session's subtree (.children_of,
+      # .descendant_ids, DelegateRule, ChildMove, a continue's check): the
+      # tree walked from the summaries, a row built only for the children
+      # asked for. A caller holds one only within a stretch with no write and
+      # no wait, and never a filtered listing in its place (an unarchive walks
+      # archived delegates).
+      # @return [Fleet]
+      def fleet(state_dir: nil)
         sd = state_dir || Session.default_state_dir
         SessionContinue.repair_interrupted(state_dir: sd)
         roots = {}
         budgets = SessionRow.budgets
-        Session.list(state_dir: sd, sort: "updated_at", order: "desc", include_archived: true)
-               .select { |s| s.parent_id == parent_id.to_s }
-               .map { |s| session_row(s, sd, roots: roots, budgets: budgets) }
+        Fleet.new(Session.list(state_dir: sd, sort: "updated_at", order: "desc", include_archived: true),
+                  row: ->(session) { session_row(session, sd, roots: roots, budgets: budgets) })
+      end
+
+      # The sessions delegated by +parent_id+ (the `delegate` tool), newest
+      # first, as .session_rows. A running one (busy) counts against
+      # session.max_children. Archived ones too.
+      # @param fleet [Fleet, nil] a .fleet to reuse (nil: lists the summaries
+      #   and builds rows only for the children; DelegateRelay polls this
+      #   every 2 s)
+      # @return [Array<SessionRow>]
+      def children_of(parent_id, state_dir: nil, fleet: nil)
+        return [] if parent_id.to_s.empty?
+
+        (fleet || self.fleet(state_dir: state_dir)).children(parent_id)
       end
 
       # Children, their children, …: a delegated session doesn't delegate
       # further today, a plugin's fork may. The walk doesn't enter +except+.
-      # One listing (.fleet_rows) for the whole walk unless +rows+ is given:
-      # a session made while it walks is not seen.
-      def descendant_ids(id, state_dir, except: [], rows: nil)
-        rows ||= fleet_rows(state_dir: state_dir)
-        seen = [id]
-        queue = [id]
-        until queue.empty?
-          children_of(queue.shift, state_dir: state_dir, rows: rows).each do |child|
-            next if seen.include?(child.id) || except.include?(child.id)
-
-            seen << child.id
-            queue << child.id
-          end
-        end
-        seen.drop(1)
+      # One listing (.fleet, no rows) for the whole walk unless +fleet+ is
+      # given: a session made while it walks is not seen.
+      def descendant_ids(id, state_dir, except: [], fleet: nil)
+        (fleet || self.fleet(state_dir: state_dir)).descendant_ids(id, except: except)
       end
 
       private def folder_path(path)

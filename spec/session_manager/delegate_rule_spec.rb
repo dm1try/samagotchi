@@ -71,7 +71,7 @@ RSpec.describe Samagotchi::SessionManager::DelegateRule do
     expect(plan).to eq(described_class::Plan.new(delete: [stopped.id], leave: []))
   end
 
-  it "reads the session listing once per plan, however deep the tree" do
+  it "reads the session listing once per plan, however deep the tree, building no row" do
     link = make
     child = make(parent: link)
     grandchild = make(parent: child)
@@ -79,10 +79,12 @@ RSpec.describe Samagotchi::SessionManager::DelegateRule do
     running = make(parent: link)
     own(running.id)
     make(parent: make(parent: running))
-    allow(manager).to receive(:session_rows).and_call_original
+    allow(manager).to receive(:fleet).and_call_original
+    allow(Samagotchi::SessionRow).to receive(:build).and_call_original
 
     manager::DELEGATES.plan(link.id, state_dir: tmpdir)
 
-    expect(manager).to have_received(:session_rows).once
+    expect(manager).to have_received(:fleet).once
+    expect(Samagotchi::SessionRow).not_to have_received(:build)
   end
 end

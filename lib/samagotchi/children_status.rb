@@ -47,12 +47,12 @@ module Samagotchi
     # Every child of +parent_id+, newest first: delegates and forks (a fork
     # is delegate: false), archived ones only with +include_archived+. Scans
     # every session (SessionManager.children_of): for on-demand use.
-    # @param rows [Array<SessionRow>, nil] a SessionManager.fleet_rows to
+    # @param fleet [SessionManager::Fleet, nil] a SessionManager.fleet to
     #   reuse (a walk over many parents); nil lists
     # @return [Array<Child>]
-    def of(parent_id, state_dir:, include_archived: false, rows: nil)
+    def of(parent_id, state_dir:, include_archived: false, fleet: nil)
       cursors = Tools::DelegateCursors.read(parent_id, state_dir: state_dir)
-      SessionManager.children_of(parent_id, state_dir: state_dir, rows: rows).filter_map do |row|
+      SessionManager.children_of(parent_id, state_dir: state_dir, fleet: fleet).filter_map do |row|
         next if row.archived && !include_archived
 
         session = load(row.id, state_dir: state_dir)
