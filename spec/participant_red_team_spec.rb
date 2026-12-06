@@ -696,6 +696,8 @@ RSpec.describe "a participant red-teaming a session" do
 
       out = participant_stream("turn_completed")
       expect(out).to include("after", "turn_completed")
+      # Watched from its turn_started: nothing withheld, no re-read asked for.
+      expect(out).not_to include("event: reset")
       %w[bnNzaC1rZXk AAAA].each { |leak| expect(out).not_to include(leak), leak }
     end
 

@@ -26,8 +26,8 @@ module Samagotchi
       PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/
       PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/
 
-      def initialize(in_key: false)
-        @in_key = in_key
+      def initialize
+        @in_key = false
       end
 
       # +text+ with the head of every orphan private key block withheld: an
@@ -61,9 +61,6 @@ module Samagotchi
         out << rest
         out
       end
-
-      # Whether a key block is open: the text so far ends inside one.
-      def in_key? = @in_key
 
       # A turn's end: a block left open is withheld to here, not to the end
       # of the text (fail closed within the turn only).
