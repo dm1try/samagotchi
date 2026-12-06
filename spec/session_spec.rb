@@ -10,6 +10,8 @@ require "samagotchi/turn_note"
 RSpec.describe Samagotchi::Session do
   let(:tmpdir) { Dir.mktmpdir("session-spec") }
 
+  around { |example| with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { example.run } }
+
   after { FileUtils.rm_rf(tmpdir) }
 
   describe ".new_session" do

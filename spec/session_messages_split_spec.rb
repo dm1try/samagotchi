@@ -70,7 +70,7 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
     it "keeps a session read split split, and writes a new one inline" do
       session = new_session
       save(session)
-      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) do
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") do
         loaded = load(session.id)
         loaded.messages << user("more")
         save(loaded)
@@ -88,7 +88,7 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
 
     it "lets go of the messages it read after an inline save; turned on, it counts from the last save, not the load" do
       session = nil
-      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) do
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") do
         id = new_session.tap { |fresh| save(fresh) }.id
         session = load(id)
         session.messages << user("more")
@@ -190,7 +190,7 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
 
     it "keeps the generation another Session made for the grace when one read inline rewrites over it" do
       id = nil
-      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) { id = new_session.tap { |fresh| save(fresh) }.id }
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { id = new_session.tap { |fresh| save(fresh) }.id }
       one = load(id)
       two = load(id)
       two.messages << user("from two")
@@ -580,7 +580,7 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
     fixtures = File.expand_path("fixtures/session_messages", __dir__)
     id = "11111111-2222-3333-4444-555555555555"
     FileUtils.cp(File.join(fixtures, "input.json"), path(id))
-    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) { @session = load(id) }
+    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { @session = load(id) }
     @session.save(state_dir: tmpdir, now: Time.utc(2026, 12, 5, 12, 0, 0))
     meta = metadata(id)
     golden = File.expand_path("fixtures/session_messages_log", __dir__)

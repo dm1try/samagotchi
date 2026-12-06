@@ -28,6 +28,8 @@ require "samagotchi/tools/delegate"
 # Regenerate only after an intended change to the file's bytes:
 #   UPDATE_GOLDENS=1 bundle exec rspec spec/session_file_goldens_spec.rb
 RSpec.describe "Session file goldens (characterization)" do
+  around { |example| with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { example.run } }
+
   let(:golden_dir) { File.expand_path("fixtures/session_goldens", __dir__) }
   let(:tmp) { Dir.mktmpdir("session-goldens") }
   let(:state_dir) { File.join(tmp, "sessions") }

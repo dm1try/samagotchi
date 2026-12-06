@@ -40,7 +40,7 @@ RSpec.describe Samagotchi::StorageMigration do
   def inline_session(messages = [head, user("hi")])
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: tmp,
                                               messages: messages, test_run: false)
-    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) { session.save(state_dir: state_dir) }
+    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { session.save(state_dir: state_dir) }
     data = metadata(session.id)
     data["written_by"] = "0.201.0"
     File.write(path(session.id), "#{JSON.pretty_generate(data)}\n")
@@ -461,12 +461,12 @@ RSpec.describe Samagotchi::StorageMigration do
     it "refuses to convert while session.split_messages is off, writing nothing; --dry-run still reports" do
       session = inline_session
       before = tree
-      out, err, code = migrate(split: nil)
+      out, err, code = migrate(split: "false")
       expect([out, code]).to eq(["", 2])
       expect(err).to include("split sessions read as empty in chi 0.201.0 and older: turn on session.split_messages first")
       expect(tree).to eq(before)
 
-      out, _err, code = migrate("--dry-run", split: nil)
+      out, _err, code = migrate("--dry-run", split: "false")
       expect(code).to eq(0)
       expect(out).to include("session-split-messages (v1): would convert 1", "Run without --dry-run to convert.")
       expect(metadata(session.id)).to have_key("messages")
