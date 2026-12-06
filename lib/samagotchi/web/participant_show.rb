@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "participant_view"
+require_relative "key_guard"
 require_relative "viewer"
 require_relative "session_summary"
 require_relative "../bridge/turn_accumulator"
@@ -42,6 +43,7 @@ module Samagotchi
         session = reads.session
         viewer = participant_viewer(req, session)
         turn_snapshot = reads.turn_snapshot
+        remember_stream_key_state(reads)
         features = WorkerLink.live_features(session.id, state_dir: default_state_dir)
         timing = participant_timing(reads.id, live_metrics: reads.state && reads.state["metrics"])
         raw = visible_replies(reads.raw_messages)
@@ -165,9 +167,64 @@ module Samagotchi
         participant_events(replay_events_for(turn_snapshot, timing), viewer)
       end
 
-      def participant_events(events, viewer)
-        Array(events).filter_map { |event| ParticipantView.event(JSON.parse(JSON.generate(event)), viewer) }
+      # The running turn's text so far as a participant's stream seeds its
+      # key-block state (ParticipantReview#stream_key_seed?): whether it
+      # ends inside a private key block, at the event_seq/id the page then
+      # streams from. One entry per session, whoever reads (the turn's text
+      # is every participant's alike): a later show replaces it, and a stream
+      # whose cursor matches no entry fails closed there. Written whole (one
+      # hash assignment): a reader sees one entry or the other, never a mix.
+      def remember_stream_key_state(reads)
+        @stream_key_states ||= {}
+        @stream_key_states[reads.id] = { seq: reads.event_seq, event_id: reads.event_id,
+                                         in_key: turn_text_in_key?(reads.turn_snapshot) }
       end
+
+      # Whether the turn snapshot's reply text so far ends inside a private
+      # key block: its text parts in order (what the stream's generation
+      # chunks carry, thinking never), through a guard that carries the
+      # block's state across them.
+      def turn_text_in_key?(turn_snapshot)
+        turn = turn_snapshot && turn_snapshot["current_turn"]
+        return false unless turn.is_a?(Hash)
+
+        text = +""
+        Array(turn["parts"]).each do |part|
+          next unless part.is_a?(Hash) && (part["kind"] || part[:kind]) == "text"
+
+          text << (part["text"] || part[:text]).to_s
+        end
+        guard = KeyGuard.new
+        guard.call(text)
+        guard.in_key?
+      end
+
+      # The join's events (or a finished turn's drawing) through
+      # ParticipantView, a private key block withheld across them: each
+      # event is redacted on its own, and a block split over two text events
+      # (a tool row or a notice between them) would otherwise reach the
+      # participant in its second half, which carries no BEGIN line. The
+      # guard's state starts at the join's first event (its turn_started)
+      # and a turn's end closes any block left open (fail closed within the
+      # turn only).
+      def participant_events(events, viewer)
+        guard = KeyGuard.new
+        Array(events).filter_map do |event|
+          event = JSON.parse(JSON.generate(event))
+          if event["type"] == "generation_chunk"
+            guarded = guard.call(event["text"].to_s)
+            next nil if guarded.empty?
+
+            event = event.merge("text" => guarded)
+          end
+          guard.reset! if STREAM_KEY_TURN_END.include?(event["type"].to_s)
+          ParticipantView.event(event, viewer)
+        end
+      end
+
+      # The events a turn's end: a key block left open at one is withheld to
+      # it (KeyGuard#reset!), as the stream filter's TURN_BOUNDARY withholds.
+      STREAM_KEY_TURN_END = %w[turn_started turn_completed turn_canceled turn_failed].freeze
 
       # The queue as the owner's show lists it, the viewer's own entries only
       # (ParticipantView.queued_entry): another person's entry holds their

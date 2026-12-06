@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "participant_view"
+require_relative "key_guard"
 
 module Samagotchi
   module Web
@@ -16,7 +17,10 @@ module Samagotchi
     # The reply's text is sent by whole lines: a secret the model streams
     # over two chunks is redacted as one (Redact sees the line), and a
     # private key block is withheld from its BEGIN line to its END line (a
-    # block left open, to the turn's end: TURN_BOUNDARY).
+    # block left open, to the turn's end: TURN_BOUNDARY). A stream that
+    # resumes from a cursor may start inside a block whose BEGIN streamed
+    # before the cursor: chi web seeds the filter with the block's state at
+    # that cursor (#initialize's +in_key+), so the rest of it is withheld.
     # The rest of a line waits for its end, a boundary (a tool call, the
     # turn's end, the owner's question) or MAX_HELD characters (then up to
     # its last space). A cut never splits a secret: never inside what
@@ -43,8 +47,8 @@ module Samagotchi
       # withheld to here (fail closed within the turn), not to the stream's
       # end.
       TURN_BOUNDARY = %w[turn_started turn_completed turn_canceled turn_failed].freeze
-      PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/
-      PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/
+      PEM_BEGIN = KeyGuard::PEM_BEGIN
+      PEM_END = KeyGuard::PEM_END
 
       # The enqueued ids of the viewer's own turns: those whose
       # :turn_enqueued this stream sent them as theirs, and any +known+
@@ -67,14 +71,21 @@ module Samagotchi
 
       # @param own_enqueued [#call, nil] (enqueued_id) -> whether the viewer
       #   sent that turn, for one this stream didn't see queued
-      def initialize(viewer, own_enqueued: nil)
+      # @param in_key [Boolean] whether the turn's text already ends inside
+      #   a private key block where this stream starts: a stream that
+      #   resumes from a cursor may begin inside a block whose BEGIN line
+      #   streamed before the cursor (the Bridge replays after it), and this
+      #   filter never sees that BEGIN. chi web seeds it from the show read
+      #   the cursor came from (ParticipantReview#participant_stream_filter);
+      #   false for a stream that starts at the session's beginning.
+      def initialize(viewer, own_enqueued: nil, in_key: false)
         @viewer = viewer
         @own = OwnEnqueued.new(own_enqueued)
         @buffer = +""
         @skipping = false
         @held = +""
         @held_iteration = nil
-        @in_key = false
+        @in_key = in_key
         # While a hard cut drops the rest of its line (#hard_cut): the last
         # of what it dropped, and whether that holds a key's BEGIN line.
         @dropped = nil

@@ -603,6 +603,30 @@ RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
     expect(texts(out)).to eq("A new reply\n")
   end
 
+  # A stream that resumes from a cursor inside a key block: its BEGIN line
+  # streamed before the cursor (the Bridge replays after it), so this filter
+  # never saw it. Seeded with the block open (chi web read the turn's text
+  # so far at the cursor: ParticipantShow#remember_stream_key_state), the
+  # rest of the block never reaches the participant — exactly what it gets
+  # is the text after the END line.
+  it "withholds the rest of a key block a resumed stream starts inside (seeded open)" do
+    stream = described_class.new(viewer, in_key: true)
+    out = [frame("5", { type: "generation_chunk", text: "nNzaC1rZXk\nAAAA\n" }),
+           frame("6", { type: "generation_chunk", text: "-----END OPENSSH PRIVATE KEY-----\nafter\n" }),
+           frame("7", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+    expect(texts(out)).to eq("after\n")
+  end
+
+  # The seed is the block's state at the cursor, not for ever: a turn's end
+  # closes it (as an open block does), and the next turn's reply is sent.
+  it "closes a seeded open block at a turn's boundary, and sends the next turn's reply" do
+    stream = described_class.new(viewer, in_key: true)
+    out = [frame("5", { type: "turn_started", prompt: "again" }),
+           frame("6", { type: "generation_chunk", text: "A new reply\n" }),
+           frame("7", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+    expect(texts(out)).to eq("A new reply\n")
+  end
+
   it "sends the held rest of a line before a tool row or the turn's end, and drops it at a restarted step" do
     out = filter.call(frame("1", { type: "generation_chunk", text: "Let me look", iteration: 1 })) +
           filter.call(frame("2", { type: "tool_call_started", tool: "read", iteration: 1, call_index: 0 }))
