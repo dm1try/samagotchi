@@ -367,16 +367,26 @@ module Samagotchi
       # A finished turn's items from its own messages, gated, in the fold
       # in place of what streamed; :turn_settled when they differ. No kept
       # range, no items or a failure keeps what streamed (one degrade).
+      #
+      # A fold that has #retain(ids) is told the turns the messages hold
+      # now (and the one settled): a turn the messages no longer hold (a
+      # rollback's, a turn that kept nothing) leaves it, with a
+      # :turn_settled for it.
       def settle(owed)
         generation = current or return
-        range = turn_range(owed)
-        items = turn_items(owed, range) or return
+        ranges = owed.messages ? TurnRanges.of(owed.messages) : nil
+        range = ranges && turn_range(owed, ranges)
+        items = turn_items(owed, range)
         key = range&.id || owed.turn_id
         generation.log.synchronize do
           fold = generation.fold
-          same = fold.respond_to?(:same?) ? fold.same?(key, items) : fold.turn(key) == items
-          fold.settle(key, items)
-          generation.log.notify(type: TURN_SETTLED, turn_id: key) unless same
+          if items
+            same = fold.respond_to?(:same?) ? fold.same?(key, items) : fold.turn(key) == items
+            fold.settle(key, items)
+            generation.log.notify(type: TURN_SETTLED, turn_id: key) unless same
+          end
+          gone = ranges && fold.respond_to?(:retain) ? Array(fold.retain(ranges.map(&:id))) : []
+          gone.each { |id| generation.log.notify(type: TURN_SETTLED, turn_id: id) }
         end
       end
 
@@ -391,10 +401,9 @@ module Samagotchi
       # "<id>~<from>"), so a live settle and a backfill after a poison fill
       # the same fold. The end event's turn_id when no range starts there.
       # That range (TurnRanges), nil when none starts at or covers +from+.
-      def turn_range(owed)
-        return nil unless owed.from.is_a?(Integer) && owed.messages
+      def turn_range(owed, ranges)
+        return nil unless owed.from.is_a?(Integer)
 
-        ranges = TurnRanges.of(owed.messages)
         ranges.find { |r| r.from == owed.from } || ranges.find { |r| r.range.cover?(owed.from) }
       end
 

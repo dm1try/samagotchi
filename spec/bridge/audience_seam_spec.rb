@@ -374,6 +374,30 @@ RSpec.describe "Bridge audiences" do
       expect(bridge.audiences.instance("toy", "v1")).not_to be_nil
     end
 
+    it "never makes the worker's idle tick wait on an instance whose thread is inside a call" do
+      stub_const("Samagotchi::Bridge::Audience::JOIN_SECONDS", 5.0)
+      entered = Queue.new
+      hang = lambda { |event|
+        next unless event["text"] == "hang"
+
+        entered << true
+        sleep 30 # sleep-ok: the hang the budget cuts
+      }
+      active = true
+      bridge = start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: hang) },
+                                                     active: ->(_viewer) { active }), call_budget: 2.0)
+      get("snapshot")
+      @engine.event_log.notify(type: :toy_note, text: "hang")
+      entered.pop
+      active = false
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      bridge.audiences_tick
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1.0
+      expect(bridge.audiences.instance("toy", "v1")).to be_nil
+      # Its thread ends at the budget's cut (no thread left for the next example).
+      wait_for("the cut thread to end", timeout: 5) { audience_threads.empty? }
+    end
+
     it "detaches after three poisonings within a minute and stays unattachable for a while" do
       boom = ->(event) { raise "toy failure" if event["text"] == "boom" }
       bridge = start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: boom) }))

@@ -188,7 +188,9 @@ module Samagotchi
           # An audience never breaks the worker's loop.
           Degrade.note(:bridge, "audience_tick_failed", e, audience: registration.name)
         end
-        @mutex.synchronize { @instances.values }.each { |audience| audience.detach unless audience.live? }
+        # Never joined here: the tick runs on the worker's loop, and an
+        # instance's thread may be inside a call (up to its budget).
+        @mutex.synchronize { @instances.values }.each { |audience| audience.detach(join: false) unless audience.live? }
       end
 
       # Detach every instance (Bridge#stop): signal all, then join each.
