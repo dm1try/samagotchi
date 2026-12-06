@@ -863,6 +863,33 @@ RSpec.describe Samagotchi::SessionRetention do
       expect(described_class.sweep_if_due(state_dir: tmpdir)[:deleted]).to eq([old.id])
     end
 
+    it "takes the generations a rewrite replaced past the grace when the session is never saved again" do
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
+        session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp")
+        session.messages << { role: "user", content: "hi" }
+        session.save(state_dir: tmpdir)
+        # A continue's start: two rewrites within milliseconds, each leaving
+        # the generation before it a fresh stray; the link is never saved again.
+        session.messages[0][:content] = "You are chi 0."
+        session.save(state_dir: tmpdir)
+        session.messages[0][:content] = "You are chi 1."
+        session.save(state_dir: tmpdir)
+
+        path = Samagotchi::Session.session_file(session.id, state_dir: tmpdir)
+        dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+        named = JSON.parse(File.read(path)).fetch("messages_log").fetch("file")
+        strays = Dir.glob(File.join(dir, "messages-*.jsonl")).map { |file| File.basename(file) } - [named]
+        expect(strays.size).to eq(2)
+        strays.each { |name| File.utime(Time.now - 120, Time.now - 120, File.join(dir, name)) }
+
+        described_class.sweep_if_due(state_dir: tmpdir)
+
+        expect(Dir.glob(File.join(dir, "messages-*.jsonl")).map { |file| File.basename(file) }).to eq([named])
+        expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.map { |message| message[:content] })
+          .to eq(["You are chi 1."])
+      end
+    end
+
     it "is nil with no state dir, and when the sweep fails" do
       expect(described_class.sweep_if_due(state_dir: File.join(tmpdir, "none"))).to be_nil
 

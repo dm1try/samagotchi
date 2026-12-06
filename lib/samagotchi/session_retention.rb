@@ -11,6 +11,7 @@ require_relative "config"
 require_relative "log"
 require_relative "model_profile"
 require_relative "session_manager"
+require_relative "session_messages"
 require_relative "session_protection"
 require_relative "session_transition"
 require_relative "system_one/runs"
@@ -22,7 +23,10 @@ module Samagotchi
   # sessions that stay), statuses kept (session.keep_status), sessions left
   # empty (SessionManager.discardable?, an hour on), leftover scratch
   # sessions and skeleton-only directories; a session with a live owner, or
-  # whose worker is being started (StartingMarker), always stays.
+  # whose worker is being started (StartingMarker), always stays. The lazy
+  # sweep also takes the message generations a rewrite replaced past
+  # STRAY_GRACE (SessionMessages.sweep_strays), in every session dir,
+  # archived included.
   module SessionRetention
     # The session.retention_days / max_count / keep_status defaults.
     DEFAULT_RETENTION_DAYS = 14
@@ -181,6 +185,7 @@ module Samagotchi
       rescue SessionProtection::Unreadable => e
         skipped_round(sd, e)
       end
+      sweep_strays(sd)
       sweep_runs(sd)
       FileUtils.touch(marker)
       return nil if result.nil?
@@ -212,6 +217,28 @@ module Samagotchi
       SystemOne::Runs.sweep_at(File.dirname(state_dir))
     rescue StandardError => e
       Log.warn(:worker, "retention_runs_failed", echo: "[retention] saved runs: #{e.class}: #{e.message}", error: e.class.name)
+    end
+
+    # The message generations a rewrite replaced past STRAY_GRACE
+    # (SessionMessages.sweep_strays): a session whose last save was a
+    # rewrite (a continue's head and copy, an archived chain) is never
+    # saved again for a save's own sweep to take them, and a worker's idle
+    # exit doesn't run for an archived one. Every session dir here,
+    # archived included (their files stay beside the live ones); the
+    # generation the metadata names and one younger than the grace are
+    # kept, the save's own sweep's contract. Never a reason the sweep
+    # fails.
+    private_class_method def self.sweep_strays(state_dir)
+      Dir.children(state_dir).each do |name|
+        path = File.join(state_dir, "#{name}#{SessionPaths::FILE_EXT}")
+        next unless Session.valid_id?(name) && File.exist?(path)
+
+        SessionMessages.sweep_strays(path)
+      rescue StandardError # one session's oddity never stops the others
+        nil
+      end
+    rescue StandardError => e
+      Log.warn(:worker, "retention_strays_failed", echo: "[retention] stray generations: #{e.class}: #{e.message}", error: e.class.name)
     end
 
     # The caller's value (a sessions prune flag) or session.retention_days.

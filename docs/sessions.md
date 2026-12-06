@@ -204,8 +204,10 @@ point: what it names is the conversation, and every save still renames it (the h
   never changed after) and then the metadata naming it. Each split save logs `save_shape … store=split by=append|rewrite
   wrote=<bytes>`.
 - **Generations.** The one a rewrite replaced, and one a crashed rewrite left (no metadata names it), is a stray, removed
-  by a later save once older than 60 s (`STRAY_GRACE`), so a reader that parsed the older `<uuid>.json` still reads its
-  committed bytes. A reader that finds its generation gone reads `<uuid>.json` again, once (`SessionMessages.parse`).
+  once older than 60 s (`STRAY_GRACE`) — by a later save, or by the lazy retention sweep's pass over every session dir
+  (a session whose last save was a rewrite, or an archived chain, is never saved again), so a reader that parsed the
+  older `<uuid>.json` still reads its committed bytes. A reader that finds its generation gone reads `<uuid>.json`
+  again, once (`SessionMessages.parse`).
 - **Crashes.** Bytes past the committed ones (a torn line, an append whose metadata never came) are ignored and cut by
   the next append. A generation shorter than its committed bytes, a `count` that isn't its lines, or a line that doesn't
   parse fails closed: "Session file corrupted", as a `<uuid>.json` that doesn't parse (the owner's next save writes its

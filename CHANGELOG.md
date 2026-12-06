@@ -17,6 +17,10 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A session whose last save was a rewrite (a continue's two within milliseconds at its start, an archived chain) kept
+  the message generations they replaced for good: strays go at a save or a rewrite, and a session never saved again
+  has no next save. The lazy retention sweep now takes them once older than `STRAY_GRACE`, walking every session dir
+  (archived included) and keeping the named generation and the in-flight ones (`SessionMessages.sweep_strays`).
 - A schedule's firing at a session a one-turn run (`chi -p X --non-interactive`, or an older chi's terminal) holds
   skips with the run's own words and a code (`owned_by_tui`), counting as a skip like the other busy skips; before,
   the fire path's refusal failed it, and three such failures turned the schedule off.

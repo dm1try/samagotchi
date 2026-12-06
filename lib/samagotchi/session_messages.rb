@@ -172,6 +172,49 @@ module Samagotchi
     # The session folder beside the session file at +path+ (<id>.json).
     def dir_of(path) = path.delete_suffix(SessionPaths::FILE_EXT)
 
+    # The folder's strays no metadata names and that are older than
+    # STRAY_GRACE (the retention sweep's pass over every session dir): a
+    # session whose last save was a rewrite (a continue's head and its
+    # copy, an archived chain) is never saved again for Store#sweep to
+    # take them. +path+ is <id>.json. The generation it names is never
+    # removed, and one younger than STRAY_GRACE is an in-flight rewrite's
+    # (replaced files carry their replacement's time) or a reader's moment
+    # ago, so kept: the same contract Store#sweep keeps under the save
+    # lock, and the same cross-process safety — a rewrite names its new
+    # generation before it times the replaced one, and a reader that
+    # parsed older metadata re-reads (.parse). Metadata that doesn't
+    # parse, or names a malformed log, leaves the folder alone: what it
+    # names can't be told.
+    # @return [Array<String>] the removed generation file names
+    def sweep_strays(path)
+      data = begin
+        JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
+      rescue JSON::ParserError, SystemCallError
+        nil
+      end
+      return [] unless data.is_a?(Hash)
+
+      named = begin
+        data[LOG_KEY] ? Generation.from(data[LOG_KEY]).file : nil
+      rescue Corrupt
+        nil
+      end
+      return [] if data.key?(LOG_KEY) && named.nil?
+
+      cutoff = Time.now - STRAY_GRACE
+      removed = []
+      Dir.glob(File.join(dir_of(path), GENERATION_GLOB)).each do |stray|
+        next if File.basename(stray) == named
+        next unless File.mtime(stray) < cutoff
+
+        File.unlink(stray)
+        removed << File.basename(stray)
+      rescue SystemCallError
+        nil
+      end
+      removed
+    end
+
     # The text of a split session file: +file+ (a session file's mapping)
     # with +generation+'s messages_log in place of its messages.
     def file_text(file, generation)
