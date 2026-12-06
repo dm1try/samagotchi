@@ -29,6 +29,11 @@ function liveBlock(opts = {}) {
   return { turnBlock, host, answer };
 }
 
+// A live block's markup without its rows' place stamps (data-at): turn_block.js
+// stamps a row where it makes it; a reload's rows get theirs from
+// stampHistory (working_set_view.js), not from the row's template.
+const unstamped = (markup) => markup.replace(/ data-at="[^"]*"/g, "");
+
 // A step's markup as stepTemplate draws it with a reload's defaults.
 function reloadStepHtml(gen, rows = []) {
   const frag = document.createDocumentFragment();
@@ -54,7 +59,7 @@ test("createTurnBlock: a closed live step is the reload's markup for the same ge
   turnBlock.generationStarted({ iteration: 2 });
   const { turn } = turnBlock.current();
   const gen = turn.gens[0];
-  const live = htmlOf(turnBlock.step(0).el.cloneNode(true));
+  const live = unstamped(htmlOf(turnBlock.step(0).el.cloneNode(true)));
   assert.equal(live, reloadStepHtml(gen, gen.tools));
   assert.match(live, /^<details class="gen"><summary class="repeats">/);
   assert.match(live, /<details class="thinking"><summary>thinking<\/summary><div class="thinking-body">First a plan\. Then a check\.<\/div><\/details><div class="gen-text">Let me check\.<\/div>/);
@@ -295,7 +300,7 @@ test("createTurnBlock: a live row is the reloaded row's markup", () => {
   editedRow(turnBlock);
   const { turn } = turnBlock.current();
   const row = turn.gens[0].tools[0];
-  assert.equal(htmlOf(turnBlock.step(0).el.querySelector(".activity-row")), markupOf(toolRowTemplate(row)));
+  assert.equal(unstamped(htmlOf(turnBlock.step(0).el.querySelector(".activity-row"))), markupOf(toolRowTemplate(row)));
 });
 
 test("createTurnBlock: a running task_wait's row has its stop-task button after its title, the same one across redraws, gone once done", () => {
@@ -536,4 +541,21 @@ test("a finished block stamps its tool calls (data-calls, the run line's \"N cal
   assert.equal(block.dataset.calls, "4");
   assert.equal(block.querySelector(".turn-steps").textContent, "2 steps · 4 tool calls · read ×2 · execute ×2");
   return Promise.resolve().then(() => assert.equal(seen.at(-1), "4"));
+});
+
+test("a live row is stamped with its place (step.row) where it is made, across steps; a late completion keeps it", () => {
+  const { turnBlock } = liveBlock();
+  turnBlock.turnStarted({ prompt: "p" });
+  turnBlock.generationStarted({ iteration: 1 });
+  turnBlock.toolStarted({ iteration: 1, call_index: 0, tool: "read", params: 'path="A.md"' });
+  turnBlock.toolStarted({ iteration: 1, call_index: 1, tool: "read", params: 'path="B.md"' });
+  turnBlock.generationStarted({ iteration: 2 });
+  // A completion with no start seen makes its row: stamped too.
+  turnBlock.toolCompleted({ iteration: 2, call_index: 0, tool: "read", status: "ok", output: "[read]\nok" });
+  turnBlock.toolStarted({ iteration: 2, call_index: 1, tool: "read", params: 'path="C.md"' });
+  const places = (i) => [...turnBlock.step(i).el.querySelectorAll(".activity-row")].map((r) => r.dataset.at);
+  assert.deepEqual(places(0), ["0.0", "0.1"]);
+  turnBlock.toolCompleted({ iteration: 1, call_index: 1, tool: "read", status: "ok", output: "[read]\nok" });
+  assert.deepEqual(places(0), ["0.0", "0.1"]);
+  assert.deepEqual(places(1), ["1.0", "1.1"]);
 });

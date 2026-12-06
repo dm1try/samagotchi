@@ -21,8 +21,17 @@ function boxed(el, box) {
 
 // The stage starts hidden. +atEnd+: the reader is at the
 // history's end.
-function setup({ dockH = 144, stageH = 250, atEnd = true, inSession = true, viewportH = 860 } = {}) {
+// +resized+: a Map the size observers' callbacks go in, by their target
+// (happy-dom runs none), to be called by hand.
+function setup({ dockH = 144, stageH = 250, atEnd = true, inSession = true, viewportH = 860, resized = null } = {}) {
   const win = new Window({ innerHeight: viewportH, innerWidth: 1280 });
+  if (resized) {
+    win.ResizeObserver = class {
+      constructor(cb) { this.cb = cb; }
+      observe(target) { resized.set(target, [...(resized.get(target) || []), this.cb]); }
+      disconnect() {}
+    };
+  }
   const doc = win.document;
   if (inSession) doc.body.classList.add("has-session");
   const centerEl = doc.createElement("div");
@@ -52,9 +61,10 @@ function setup({ dockH = 144, stageH = 250, atEnd = true, inSession = true, view
     reduce: () => false,
     ease: (el, top, opts) => { eases.push({ el, top: typeof top === "function" ? top() : top, ...opts }); },
   });
-  const dockVar = () => centerEl.style.getPropertyValue("--dock-h");
-  const toastVar = () => doc.documentElement.style.getPropertyValue("--toast-bottom");
-  return { win, doc, centerEl, historyEl, dockEl, stageEl, modelPanelEl, reserve, eases, dockVar, toastVar };
+  // Each variable on the element whose rule reads it (index.html).
+  const dockVar = () => historyEl.style.getPropertyValue("--dock-h");
+  const toastVar = () => toastEl.style.getPropertyValue("--toast-bottom");
+  return { win, doc, centerEl, historyEl, dockEl, stageEl, toastEl, modelPanelEl, reserve, eases, dockVar, toastVar };
 }
 
 test("the reserve is the composer card's height; a reader at the end jumps with it", () => {
@@ -170,4 +180,20 @@ test("off a session the toast keeps the CSS's place", () => {
   doc.body.classList.remove("has-session");
   reserve.placeToast();
   assert.equal(toastVar(), "");
+});
+
+test("each variable lands on its reader, none on #center or the root: --dock-h on the history, --toast-bottom on the toast, --history-sb on the dock", () => {
+  const resized = new Map();
+  const { reserve, historyEl, dockEl, centerEl, doc, dockVar, toastVar } = setup({ resized });
+  reserve.updateReserve();
+  // A classic scrollbar on the history: 15 px of its width.
+  sized(historyEl, { scrollHeight: 2000, clientHeight: 600, offsetWidth: 800, clientWidth: 785 });
+  for (const cb of resized.get(historyEl)) cb([]);
+  assert.equal(dockVar(), "144px");
+  assert.equal(toastVar(), `${144 + 12}px`);
+  assert.equal(dockEl.style.getPropertyValue("--history-sb"), "15px");
+  for (const name of ["--dock-h", "--toast-bottom", "--history-sb"]) {
+    assert.equal(centerEl.style.getPropertyValue(name), "", name);
+    assert.equal(doc.documentElement.style.getPropertyValue(name), "", name);
+  }
 });

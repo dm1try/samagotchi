@@ -339,7 +339,10 @@ preview for a long one). 400 without a known `kind` and a `key`.
 
 The page keeps its row-derived items and their `at` (first entry) and `last` (newest touch) ordinals (the step
 tags' jump path; `itemsOfTurn` moves `last` at every touch, `sessionItems` keeps the latest turn's), and overlays the server's
-`state` and `tokens` by key (`working_set.js overlay`):
+`state` and `tokens` by key (`working_set.js overlay`). The jump finds a row by its stamps: the block's `data-turn` and
+the row's `data-at="step.row"`. A live row is stamped where `turn_block.js toolEvent` makes it (gens and rows are only
+appended, so its place never moves), the live block's `data-turn` on each stage frame (`stampRows`, one compare), and a
+reloaded history's blocks and rows by `stampHistory`:
 - files by absolute path (the row's `ref.path`; a title fallback won't match, so it stays live);
 - memories by name;
 - URLs by the row's key, which is its params preview with whitespace collapsed, cut at 80 characters with a "…".
