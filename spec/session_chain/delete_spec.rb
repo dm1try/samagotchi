@@ -896,4 +896,83 @@ RSpec.describe Samagotchi::SessionChain::Delete do
       expect(exists?(a.id)).to be(true)
     end
   end
+
+  # `chi sessions migrate` (StorageMigration) holds the owner lock as
+  # MIGRATING for the milliseconds it converts the session's file: no
+  # worker, nothing to signal. The delete waits it out and then reads the
+  # session as it is after; one still held is refused as a migration
+  # (OwnerLock::MIGRATING_BUSY), never as :worker_running, and nothing is
+  # deleted under a migrating holder.
+  describe "under a storage migration's owner lock" do
+    def migrating(id)
+      locks << Samagotchi::OwnerLock.acquire(dir_of(id), kind: Samagotchi::OwnerLock::MIGRATING)
+    end
+
+    it "refuses a delete as a migration, never as a running worker, and the session stays in place" do
+      stub_const("#{Samagotchi::OwnerLock}::MIGRATING_WAIT", 0.1)
+      session = make
+      migrating(session.id)
+
+      expect { delete(session.id, stop: false) }
+        .to raise_error(manager::DeleteRefused) { |e| expect(e.reason).to eq(:migrating) }
+      expect(exists?(session.id)).to be(true)
+    end
+
+    it "is no worker a force delete stops: still refused as a migration under it" do
+      stub_const("#{Samagotchi::OwnerLock}::MIGRATING_WAIT", 0.1)
+      session = make
+      migrating(session.id)
+
+      expect { delete(session.id) }
+        .to raise_error(manager::DeleteRefused) { |e| expect(e.reason).to eq(:migrating) }
+      expect(exists?(session.id)).to be(true)
+    end
+
+    it "refuses a chain's delete as a migration too, before anything moves" do
+      stub_const("#{Samagotchi::OwnerLock}::MIGRATING_WAIT", 0.1)
+      a = make
+      b = continue(a.id)
+      migrating(b.id)
+
+      expect { manager.delete_chain(b.id, state_dir: tmpdir, stop: true) }
+        .to raise_error(manager::DeleteRefused) { |e| expect(e.reason).to eq(:migrating) }
+      expect([exists?(a.id), exists?(b.id)]).to eq([true, true])
+    end
+
+    it "refuses the plain delete (no chain keywords) as a migration too" do
+      stub_const("#{Samagotchi::OwnerLock}::MIGRATING_WAIT", 0.1)
+      session = make
+      migrating(session.id)
+
+      expect { manager.delete_session(session.id, state_dir: tmpdir, stop: false) }
+        .to raise_error(manager::DeleteRefused) { |e| expect(e.reason).to eq(:migrating) }
+      expect(exists?(session.id)).to be(true)
+    end
+
+    it "waits the migration out and deletes the session as it is after" do
+      session = make
+      migrating(session.id)
+      held = locks.last
+      releaser = Thread.new { sleep 0.2; held.release } # sleep-ok: the migration's hold letting go
+
+      result = delete(session.id, stop: false)
+
+      expect(exists?(session.id)).to be(false)
+      expect(result[:removed].join).to include(session.id)
+    ensure
+      join!(releaser, "the migration's release") if releaser
+    end
+
+    it "refuses the removal under the deleting lock as a migration when one holds it" do
+      stub_const("#{Samagotchi::OwnerLock}::MIGRATING_WAIT", 0.1)
+      session = make
+      migrating(session.id)
+      path = Samagotchi::Session.session_file(session.id, state_dir: tmpdir)
+      dir = dir_of(session.id)
+
+      expect { manager.remove_session_files(session.id, path, dir, state_dir: tmpdir) }
+        .to raise_error(manager::DeleteRefused) { |e| expect(e.reason).to eq(:migrating) }
+      expect(File.exist?(path)).to be(true)
+    end
+  end
 end

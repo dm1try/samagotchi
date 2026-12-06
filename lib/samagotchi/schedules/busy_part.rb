@@ -27,6 +27,12 @@ module Samagotchi
         stopped: SessionManager::DeliverResult::STOPPED["detail"],
         worker_busy: "its worker is starting or leaving"
       }.freeze
+      # The skip of a session a storage migration (`chi sessions migrate`,
+      # StorageMigration) still holds past OwnerLock.settled's wait: its own
+      # words (OwnerLock::MIGRATING_BUSY), never a worker's. Not a lifecycle
+      # table cell (#busy_cell), so not in BUSY_WORDS.
+      MIGRATING_SKIP = "the session is #{OwnerLock::MIGRATING_BUSY}"
+      MIGRATING_CODE = "migrating"
       # A chain's skip while a terminal or a web tab is open on its target
       # (#live_busy_reason), and its code (MarksPart reads the code; the
       # words only for a row an older chi wrote without one).
@@ -67,8 +73,14 @@ module Samagotchi
       # SessionManager::DeliverResult::STOPPED, in the same words).
       def busy_reason(entry, links, target)
         dir = Session.session_dir(target, state_dir: @state_dir)
-        owner = OwnerLock.for_session(target, state_dir: @state_dir)
+        # A storage migration's holder (OwnerLock::MIGRATING) is no worker:
+        # waited out (OwnerLock.settled), then the session read as it is
+        # after the conversion; one still held past the wait skips as a
+        # migration, never as a starting worker's.
+        owner = OwnerLock.settled(dir)
         presence = WorkerPresence.read(target, state_dir: @state_dir, owner: owner, link: :look)
+        return [:skip, MIGRATING_SKIP, MIGRATING_CODE] if presence.migrating?
+
         # exists: true: #target_of resolved the target already, and a delete
         # mid-way (its JSON gone, the deleting lock held) must read deleting,
         # not absent. No extra read: SessionLifecycle.read would add a

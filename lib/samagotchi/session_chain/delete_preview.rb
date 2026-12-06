@@ -63,8 +63,13 @@ module Samagotchi
 
         # "turn" when a worker owns +id+ and its saved status is running,
         # "idle" when a worker owns it or is being started for it, else nil.
+        # A storage migration's holder (OwnerLock::MIGRATING) is waited out
+        # (OwnerLock.settled) and claimed for no worker: the session read is
+        # the one after the conversion.
         def link_worker(id, state_dir)
-          presence = WorkerPresence.read(id, state_dir: state_dir, owner: OwnerLock.for_session(id, state_dir: state_dir))
+          presence = WorkerPresence.read(id, state_dir: state_dir,
+                                                owner: OwnerLock.settled(Session.session_dir(id, state_dir: state_dir)))
+          return nil if presence.migrating?
           return nil unless presence.owned? || presence.starting?
           return "idle" unless presence.owned?
 

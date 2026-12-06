@@ -35,6 +35,11 @@ module Samagotchi
     # Seconds a delivery, a respawn or a starting worker waits for a
     # migrating holder to let go.
     MIGRATING_WAIT = 5.0
+    # The words every reader's refusal carries when a migration still holds
+    # the lock past .settled's wait — never a worker's ("a worker is
+    # running"): the migration's own, as SessionTransition::Busy words a
+    # :migrate hold ("being migrated; try again in a moment").
+    MIGRATING_BUSY = "being migrated; try again in a moment"
     RETRY_INTERVAL = 0.05
     # Let a delete retry past an owner's momentary shared-lock probe.
     PROBE_WAIT = 2 * RETRY_INTERVAL
@@ -111,6 +116,31 @@ module Samagotchi
     # @return [Owner, nil]
     def self.for_session(session_id, state_dir:)
       owner(SessionPaths.session_dir(session_id, state_dir: state_dir))
+    end
+
+    # The holder of +session_dir+ once a storage migration's hold is waited
+    # out: a migration (`chi sessions migrate`, StorageMigration) holds the
+    # lock as MIGRATING for the milliseconds it converts the session's file
+    # — no worker, nothing to signal. Readers that decide on the session
+    # (a delete, an archive, a schedule's busy check, a deleter taking the
+    # lock as DELETING) wait for it up to +wait+ (MIGRATING_WAIT, looked
+    # at every RETRY_INTERVAL, as WorkerBoot#owner_lock_for does) and then
+    # read the session as it is after the conversion; a holder still
+    # migrating past the wait is returned as it is, and every reader
+    # refuses it as a migration (MIGRATING_BUSY), never as a worker's.
+    # A holder that is not migrating is returned at once.
+    # @param session_dir [String]
+    # @return [Owner, nil] the holder after the wait (still migrating past
+    #   it, or gone)
+    def self.settled(session_dir, wait: MIGRATING_WAIT)
+      deadline = monotonic_now + wait.to_f
+      loop do
+        holder = owner(session_dir)
+        return holder unless holder&.migrating?
+        return holder if monotonic_now >= deadline
+
+        sleep(RETRY_INTERVAL)
+      end
     end
 
     # The current owner, read without disturbing it.
