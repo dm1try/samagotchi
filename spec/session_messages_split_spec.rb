@@ -636,6 +636,45 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
     join!(saver, "the waiting save")
   end
 
+  it "drops a path's lock entry once no thread holds or waits for it" do
+    sessions = Array.new(3) { new_session }
+    sessions.each { |session| save(session) }
+    table = Samagotchi::SessionMessages.instance_variable_get(:@locks)
+    expect(table).to be_empty
+  end
+
+  it "serializes two threads on one path while another path's entry comes and goes" do
+    first = new_session
+    second = new_session
+    save(first)
+    save(second)
+    table = Samagotchi::SessionMessages.instance_variable_get(:@locks)
+    key = File.expand_path(path(first.id))
+    other_key = File.expand_path(path(second.id))
+    entered = Queue.new
+    release = Queue.new
+    holder = Thread.new do
+      Samagotchi::SessionMessages.locked(path(first.id)) do
+        entered << true
+        release.pop
+      end
+    end
+    pop!(entered, "the holder in")
+    other = Thread.new { Samagotchi::SessionMessages.locked(path(second.id)) { :done } }
+    join!(other, "the other path's save")
+    expect(table).to include(key)
+    expect(table).not_to include(other_key)
+    waiter = Thread.new { Samagotchi::SessionMessages.locked(path(first.id)) { :waited } }
+    expect(waiter.join(0.2)).to be_nil
+    release << true
+    join!(holder, "the holder out")
+    join!(waiter, "the waiting thread")
+    expect(table).to be_empty
+  ensure
+    release << true if holder&.alive?
+    holder&.join
+  end
+
   # messages_log v1, frozen: a chi that reads it (R+1 reading R's files)
   # depends on these keys and this line form.
   it "keeps messages_log v1's shape (golden)" do

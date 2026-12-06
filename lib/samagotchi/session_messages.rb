@@ -282,10 +282,27 @@ module Samagotchi
     def system_head?(message) = message.is_a?(Hash) && message["role"] == "system" && message["kind"].nil?
 
     # One save at a time per session file in this process, across Session
-    # objects (Session.mark_error saves a fresh one beside a worker's).
+    # objects (Session.mark_error saves a fresh one beside a worker's). Each
+    # path's entry counts the threads that hold or wait for its lock (under
+    # @locks_guard, before the mutex is touched) and goes once the count drops
+    # to zero, so a long-lived process that saves many sessions doesn't keep a
+    # Mutex per path for its whole life. The lock is not reentrant: a thread
+    # that locks its own path again gets ThreadError, as before.
     def locked(path, &)
-      lock = @locks_guard.synchronize { @locks[File.expand_path(path)] ||= Mutex.new }
-      lock.synchronize(&)
+      key = File.expand_path(path)
+      entry = @locks_guard.synchronize do
+        current = (@locks[key] ||= { mutex: Mutex.new, count: 0 })
+        current[:count] += 1
+        current
+      end
+      begin
+        entry[:mutex].synchronize(&)
+      ensure
+        @locks_guard.synchronize do
+          entry[:count] -= 1
+          @locks.delete(key) if entry[:count].zero?
+        end
+      end
     end
 
     # How +now+ (a save's messages, comparable entries) differs from
