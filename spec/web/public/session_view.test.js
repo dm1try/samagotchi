@@ -268,3 +268,65 @@ test("forgetSession hands over the left session's draft when it was continued el
   assert.equal(count(page, "followContinuedDrafts"), 1);
   assert.ok(names.indexOf("drafts.show") < names.indexOf("followContinuedDrafts"));
 });
+
+// The reader's place across a re-render (reader_place.js): the history drawn,
+// no scroll to its end, the place's turn put back at its offset, and kept there
+// once something follows to the end after it. A layout of the spec's own:
+// every element 200 px under the history's top, less its scrollTop.
+test("renderSessionView with the reader's place keeps it instead of scrolling to the end; without one, the end", () => {
+  const proto = window.HTMLElement.prototype;
+  const rects = proto.getBoundingClientRect;
+  const clientRects = proto.getClientRects;
+  const raf = globalThis.requestAnimationFrame;
+  const frames = [];
+  let history = null;
+  proto.getBoundingClientRect = function () {
+    if (this === history) return { top: 0, bottom: 500 };
+    const top = 200 - (history?.scrollTop ?? 0);
+    return { top, bottom: top + 60 };
+  };
+  proto.getClientRects = () => [{}];
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  // Runs the frames asked for so far (a frame may ask for the next one).
+  const nextFrame = () => frames.splice(0).forEach((fn) => fn());
+  const draw = (place) => {
+    const made = fakePage();
+    history = made.historyEl;
+    made.store.update({ selected: "s1" });
+    let top = 0;
+    made.writes = [];
+    Object.defineProperties(made.historyEl, {
+      scrollTop: { get: () => top, set: (v) => { made.writes.push(v); top = v; }, configurable: true },
+      scrollHeight: { get: () => 5000, configurable: true },
+      clientHeight: { get: () => 500, configurable: true },
+    });
+    const { items, drawings } = drawnHistory([
+      { role: "user", content: "first", turn_id: "t1" },
+      { role: "assistant", content: "one", turn_id: "t1" },
+    ]);
+    made.view.renderSessionView({ session, messages: items, turn_drawings: drawings }, { place });
+    return made;
+  };
+  try {
+    assert.deepEqual(draw(null).writes, [5000], "no place: the end");
+
+    const { historyEl, view, writes } = draw({ role: "prompt", turnId: "t1", offset: 50 });
+    assert.ok(!writes.includes(5000), "no scroll to the end");
+    assert.equal(historyEl.scrollTop, 150, "the turn's prompt 50 px under the top");
+    // A follow to the end after the render: the next frame puts the place back.
+    historyEl.scrollTop = 5000;
+    nextFrame();
+    assert.equal(historyEl.scrollTop, 150);
+    // The place is the view's to take while its drawing is the open session's.
+    assert.deepEqual(view.capturePlace(), { role: "prompt", turnId: "t1", offset: 50, index: 0, count: 2, at: 50 });
+    view.forgetSession();
+    assert.ok(view.capturePlace() === null, "after forgetSession: none");
+    historyEl.scrollTop = 5000;
+    nextFrame();
+    assert.equal(historyEl.scrollTop, 5000, "forgetSession ended the settle window");
+  } finally {
+    proto.getBoundingClientRect = rects;
+    proto.getClientRects = clientRects;
+    globalThis.requestAnimationFrame = raf;
+  }
+});

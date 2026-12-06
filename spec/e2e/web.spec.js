@@ -8,6 +8,7 @@ import { PROMPT_LINE_PX } from "../../lib/samagotchi/web/public/composer_size.js
 import { barItemOnRow, clickBarItem, expectNoHorizontalOverflow } from "./support/layout.js";
 import { expectSameAfterReload } from "./support/history_shape.js";
 import { APPROVAL_COMMAND, EDIT_ASK_FILE, chiCli, seedDelegate, seedFamily, useModelNote } from "./support/env.js";
+import { startCutProxy } from "./support/cut_proxy.js";
 import { momentAt, pageNow, shiftSum, snaps, stageMarks, startSnaps, watchShifts, watchStage } from "./support/shifts.js";
 
 // The stage: a running turn's rows are in #turnStage until the hand-off
@@ -3355,4 +3356,111 @@ test("on a phone the page keeps clear of the notch, the status bar and the home 
   } finally {
     await landscape.close();
   }
+});
+
+// The open session's stream dropping (a network blip, a phone app coming
+// back): the page reconnects from the last event it handled, with no re-read
+// of the session, and the reader stays where they were. Cut through a TCP
+// proxy in front of chi web (support/cut_proxy.js): every connection the page
+// has goes, the hub's too. The "no re-read" holds also because the hub's own
+// reconnect (followSelectedSession) and retryResync look at the stream's
+// handle being live, which a retry's is while it connects (session_sync.js).
+test("a dropped stream picks up where it left off: no re-read, the reader's place kept, the next turn streams", async ({ page, script, chi }) => {
+  test.setTimeout(60_000); // five turns
+  const proxy = await startCutProxy(Number(new URL(chi.baseURL).port));
+  try {
+    await page.setViewportSize({ width: 900, height: 560 });
+    // The stage's "reconnecting…" (stage_stall.js NET), seen at any moment:
+    // a first connect, however slow, is no drop (session_sync.js streamLive).
+    await page.addInitScript(() => {
+      window.__sawReconnecting = false;
+      new MutationObserver(() => {
+        if (document.getElementById("turnStage")?.textContent.includes("reconnecting")) window.__sawReconnecting = true;
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.goto(`${proxy.baseURL}/`);
+    script("long_answer");
+    for (const [i, prompt] of ["One long answer", "Another long answer", "A third long answer", "A fourth long answer"].entries()) {
+      await send(page, prompt);
+      await ended(i + 1)(page);
+    }
+    const id = page.url().match(/#\/s\/([0-9a-f-]+)$/)[1];
+    // The reader at the second turn's prompt, well above the end.
+    const target = page.locator("#history .bubble.user").nth(1);
+    const place = () => target.evaluate((el) => {
+      const h = document.getElementById("history");
+      return { offset: Math.round(el.getBoundingClientRect().top - h.getBoundingClientRect().top), gap: h.scrollHeight - h.scrollTop - h.clientHeight };
+    });
+    // The last turn's follow to the end has eased out (scroll.js easeScrollTo).
+    await expect(page.locator("#history[data-following]")).toHaveCount(0);
+    await target.evaluate((el) => {
+      const h = document.getElementById("history");
+      h.scrollTop += el.getBoundingClientRect().top - h.getBoundingClientRect().top - 40;
+      el.dataset.e2eKept = "1"; // a re-render would draw a new node without it
+    });
+    const before = await place();
+    expect(before.gap).toBeGreaterThan(200);
+    expect(await page.evaluate(() => window.__sawReconnecting), "no reconnecting… on a first connect").toBe(false);
+
+    const reads = [];
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (req.method() === "GET" && url.pathname === `/api/sessions/${id}` && !url.searchParams.has("tail")) reads.push(url.search);
+    });
+    const reconnect = page.waitForRequest((req) => req.url().includes(`/api/sessions/${id}/stream?from_seq=`));
+    expect(proxy.cut()).toBeGreaterThan(0);
+    const retry = await reconnect;
+    expect(new URL(retry.url()).searchParams.get("from_seq")).toMatch(/^\d+-[0-9A-Za-z]+$/);
+    expect(reads, "no re-read of the session").toEqual([]);
+    await expect(target).toHaveAttribute("data-e2e-kept", "1");
+    expect(await place()).toEqual(before);
+
+    // The reconnected stream carries the next turn.
+    await send(page, "One more long answer");
+    await ended(5)(page);
+    await expect(answer(page)).toContainText("That is all.");
+    expect(reads, "still no re-read").toEqual([]);
+  } finally {
+    await proxy.close();
+  }
+});
+
+// A worker restarted under a reader mid-history: the dropped stream's retry
+// can't resume (another worker: a refusal or a reset), so the page re-reads
+// the session and draws it again, and the reader stays on the same turn
+// (reader_place.js: P1 on a real re-render).
+test("a worker restarted under a reader mid-history: the re-read keeps the same turn in view", async ({ page, script, chi }) => {
+  test.setTimeout(60_000); // four turns and a restart
+  await page.setViewportSize({ width: 900, height: 560 });
+  script("long_answer");
+  for (const [i, prompt] of ["One long answer", "Another long answer", "A third long answer", "A fourth long answer"].entries()) {
+    await send(page, prompt);
+    await ended(i + 1)(page);
+  }
+  const id = page.url().match(/#\/s\/([0-9a-f-]+)$/)[1];
+  await expect(page.locator("#history[data-following]")).toHaveCount(0);
+  const target = page.locator("#history .bubble.user").nth(1);
+  const offset = () => target.evaluate((el) => {
+    const h = document.getElementById("history");
+    return Math.round(el.getBoundingClientRect().top - h.getBoundingClientRect().top);
+  });
+  await target.evaluate((el) => {
+    const h = document.getElementById("history");
+    h.scrollTop += el.getBoundingClientRect().top - h.getBoundingClientRect().top - 40;
+    el.dataset.e2eOld = "1"; // the re-render draws a new node without it
+  });
+  const before = await offset();
+  const gap = await page.evaluate(() => { const h = document.getElementById("history"); return h.scrollHeight - h.scrollTop - h.clientHeight; });
+  expect(gap).toBeGreaterThan(200);
+
+  const reread = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return res.request().method() === "GET" && url.pathname === `/api/sessions/${id}` && !url.searchParams.has("tail");
+  });
+  chiCli(chi, ["sessions", "restart", id]);
+  await reread;
+  await expect(page.locator("#history [data-e2e-old]")).toHaveCount(0);
+  await expect(target).toContainText("Another long answer");
+  await expect.poll(offset).toBe(before);
+  expect(await page.evaluate(() => { const h = document.getElementById("history"); return h.scrollHeight - h.scrollTop - h.clientHeight; })).toBeGreaterThan(200);
 });
