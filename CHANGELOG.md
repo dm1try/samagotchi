@@ -11,7 +11,8 @@ and commands may change between minor versions. How releases are made:
 ### Changed
 
 - Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
-  only the session's own delegates' state, not every session's.
+  only the session's own delegates' state, not every session's, and list the sessions once per step, not once per
+  question.
 - Web: a long turn's live card stays smooth past a hundred tool calls, and in a long conversation the composer growing
   or a toast showing no longer restyles the whole history.
 - Web: a dropped session stream picks up where it left off instead of redrawing the conversation, and a redraw

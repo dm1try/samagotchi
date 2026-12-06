@@ -249,11 +249,16 @@ So the many readers of a fact (the Worker, the Bridge, ReplyWait, chi web) don't
 operations reach, and a new reader can't start a worker by accident.
 
 It is not true yet. Today's known exceptions, all inside one class cycle:
-- The listing (`SessionManager.session_rows` / `fleet` / `children_of` / `descendant_ids`) lives on the manager and
-  runs `SessionContinue.repair_interrupted` first, so every listing reader (`ChildrenStatus`, `DelegateRule`,
-  `ChildMove`) reaches continue through it. A question about one session's subtree (a continue's check, an archive's
-  tree, a delete's plan, the delete sheet) walks one `SessionManager::Fleet`: one summaries listing, a `SessionRow`
-  built only for the children it asks for; only the full lists (`session_rows`) build every session's row.
+- The listing (`SessionManager.session_rows` / `snapshot` / `fleet` / `children_of` / `descendant_ids`) lives on the
+  manager and runs `SessionContinue.repair_interrupted` first, so every listing reader (`ChildrenStatus`,
+  `DelegateRule`, `ChildMove`) reaches continue through it. An operation (a continue, an archive, a link's or a
+  chain's delete, the delete sheet) makes one `SessionManager::Snapshot` per stretch with no lock taken, no wait and
+  no write between (`SessionManager.snapshot`: the repair, then one summaries listing) and asks every question of it:
+  its `#fleet` (`SessionManager::Fleet`: one session's subtree, a `SessionRow` built only for the children it asks
+  for) and its `#links` (`SessionChain::Links` over the same listing). The facts (`Links`, `Successor`,
+  `SessionChain`, `SessionProtection`, `Schedules`) take it as `snapshot:` and never make one: without it they list
+  for themselves, without the repair. The freshness rule is in Snapshot's class comment. Only the full lists
+  (`session_rows`) build every session's row.
 - `Schedules` is one class for the file's facts and the tick: the chain walker (`Links#anchor_heads`) and the
   protection check (`SessionProtection`) build a whole `Schedules` behind a deferred `require`.
 - Chain delete and the manager's removal call each other (`delete_session` takes `SessionChain::Delete`, which

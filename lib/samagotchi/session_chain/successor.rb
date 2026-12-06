@@ -16,7 +16,7 @@ module Samagotchi
     # context push, the hold taken: .of), SessionChain::Sharing (a shared
     # hold that met a transition: Busy.held's in-flight read, then .of
     # without the anchor), SessionContinue's check (.of, no in-flight: it
-    # holds the lock itself),
+    # holds the lock itself; its stretch's snapshot given),
     # follow_guard (.of without the anchor while it holds the lock, as it
     # always asked; .in_flight when it can't), InboxDelivery::Head#continuing
     # and Schedules#continuing_reason (.in_flight alone: their walk already
