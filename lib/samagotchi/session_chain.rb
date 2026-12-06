@@ -38,20 +38,24 @@ module Samagotchi
     module_function
 
     # The session that continues +id+, else nil. Archived ones count: an
-    # archived link is still a link (Links#next_of).
+    # archived link is still a link (Links#next_of). +snapshot+: an
+    # operation's (SessionManager.snapshot), its links walked; nil lists.
     # @return [String, nil]
-    def next_of(id, state_dir:) = Links.new(state_dir: state_dir).next_of(id)
+    def next_of(id, state_dir:, snapshot: nil) = links_of(state_dir, snapshot).next_of(id)
 
     # The chain's latest link from +id+ on: +id+ itself when nobody
     # continues it (Links#latest: one listing, walked forward).
     # @return [String]
-    def latest(id, state_dir:) = Links.new(state_dir: state_dir).latest(id)
+    def latest(id, state_dir:, snapshot: nil) = links_of(state_dir, snapshot).latest(id)
+
+    # +snapshot+'s links, else a Links that lists for itself.
+    def links_of(state_dir, snapshot) = snapshot&.links || Links.new(state_dir: state_dir)
 
     # A session to continue as the CLI and the web name it: an id, a unique
     # prefix, or `last:<id or prefix>` for that chain's latest link.
     # @return [String] the full id of an existing session
     # @raise [Session::NotFound] none such (Session::AmbiguousId for a prefix of several)
-    def resolve(ref, state_dir:)
+    def resolve(ref, state_dir:, snapshot: nil)
       given = ref.to_s.strip
       last = given.start_with?(LAST_PREFIX)
       given = given.delete_prefix(LAST_PREFIX) if last
@@ -61,7 +65,7 @@ module Samagotchi
         raise Session::NotFound, ref # as given, last: and all
       end
 
-      last ? latest(id, state_dir: state_dir) : id
+      last ? latest(id, state_dir: state_dir, snapshot: snapshot) : id
     end
 
     # The context note a new link starts with: which session it continues,

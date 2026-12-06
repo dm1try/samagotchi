@@ -256,39 +256,40 @@ module Samagotchi
     def self.run(id_or_ref, prompt: nil, preview: nil, model: nil, state_dir: nil, recap_wait: RECAP_WAIT, archive_wait: 5,
                  client_id: nil, lock_wait: LOCK_WAIT)
       sd = state_dir || Session.default_state_dir
-      repair_interrupted(state_dir: sd)
       last = id_or_ref.to_s.strip.start_with?(SessionChain::LAST_PREFIX)
       TRIES.times do |try|
-        id = SessionChain.resolve(id_or_ref, state_dir: sd)
-        result = continue_once(id, follow: last && try < TRIES - 1, wait_start: last, lock_wait: lock_wait, prompt: prompt,
-                                   preview: preview, model: model, state_dir: sd, recap_wait: recap_wait,
-                                   archive_wait: archive_wait, client_id: client_id)
+        # Each try's own (the repair of an interrupted continue first): the
+        # resolve, the check and the archive's first look, until the recap.
+        snapshot = SessionManager.snapshot(state_dir: sd)
+        id = SessionChain.resolve(id_or_ref, state_dir: sd, snapshot: snapshot)
+        result = continue_once(id, snapshot: snapshot, follow: last && try < TRIES - 1, wait_start: last,
+                                   lock_wait: lock_wait, prompt: prompt, preview: preview, model: model, state_dir: sd,
+                                   recap_wait: recap_wait, archive_wait: archive_wait, client_id: client_id)
         return result unless result == :moved
       end
     end
 
     # One try of #run on the resolved +id+: the refusals known before
-    # anything changes and the recap, unlocked (a send during the wait goes
-    # in, a delete may take the link); then, under the transition locks of
-    # +id+ and the new link's reserved id (one SessionTransition.exclusive,
-    # sorted, tried for +lock_wait+ seconds), everything checked again and the
-    # transition (#run_locked): each delivery and undo inside it runs on
-    # this thread, under the token. :moved when +follow+ (a last:<id> try
-    # with tries left) finds a link after +id+, or the locks held past the
-    # wait. With +wait_start+ (a last:<id> continue, every try, the last
+    # anything changes (this try's +snapshot+) and the recap, unlocked (a
+    # send during the wait goes in, a delete may take the link); then, under
+    # the transition locks of +id+ and the new link's reserved id (one
+    # SessionTransition.exclusive, sorted, tried for +lock_wait+ seconds), a
+    # fresh snapshot, everything checked again and the transition
+    # (#run_locked): each delivery and undo inside it runs on this thread,
+    # under the token. :moved when +follow+ (a last:<id> try with tries
+    # left) finds a link after +id+, or the locks held past the wait. With +wait_start+ (a last:<id> continue, every try, the last
     # one too), +id+'s worker found starting (the other continue's new link,
     # its worker spawned a moment ago) is waited for out of this try's
     # +lock_wait+ (#archivable_after_start), the lock getting what is left.
     # Whatever way it ends, a reserved folder left with no session file
     # goes (#drop_unsaved).
-    private_class_method def self.continue_once(id, follow:, wait_start:, lock_wait:, prompt:, preview:, model:, state_dir:,
-                                                recap_wait:, archive_wait:, client_id:)
-      return :moved if follow && SessionChain.next_of(id, state_dir: state_dir)
-
+    private_class_method def self.continue_once(id, snapshot:, follow:, wait_start:, lock_wait:, prompt:, preview:, model:,
+                                                state_dir:, recap_wait:, archive_wait:, client_id:)
       previous = Session.load(id, state_dir: state_dir)
-      # The link may be continued between the next_of look above and this check: move on, not refuse.
+      # Continued already (a pruned anchor's head too, or a link saved since
+      # the resolve read this snapshot): a last:<id> try moves on, not refuse.
       begin
-        checked = check!(previous, state_dir, model: model)
+        checked = check!(previous, state_dir, model: model, snapshot: snapshot)
       rescue Refused => e
         raise unless follow && e.reason == :continued
 
@@ -301,10 +302,12 @@ module Samagotchi
       successor_id = SecureRandom.uuid
       begin
         with_lock([id, successor_id], state_dir, deadline: lock_wait && [lock_wait - waited, 0].max) do
-          next :moved if follow && SessionChain.next_of(id, state_dir: state_dir)
+          # A lock taken: the stretch's snapshot is a fresh one.
+          locked = SessionManager.snapshot(state_dir: state_dir)
+          next :moved if follow && SessionChain.next_of(id, state_dir: state_dir, snapshot: locked)
 
-          run_locked(id, successor_id, prompt: prompt, preview: preview, model: model, state_dir: state_dir,
-                                       archive_wait: archive_wait, client_id: client_id)
+          run_locked(id, successor_id, snapshot: locked, prompt: prompt, preview: preview, model: model,
+                                       state_dir: state_dir, archive_wait: archive_wait, client_id: client_id)
         end
       rescue SessionTransition::Busy => e
         return :moved if follow
@@ -375,14 +378,15 @@ module Samagotchi
 
     # The transition: +previous+ checked again (it may have changed, been
     # continued or deleted during the recap; a turn sent to it during the
-    # wait may have delegated, they move too, or a delegate finished),
-    # the intent, the archive, the new link and its carry, or the undo.
-    private_class_method def self.run_locked(id, successor_id, prompt:, preview:, model:, state_dir:, archive_wait:,
-                                             client_id:)
+    # wait may have delegated, they move too, or a delegate finished) over
+    # +snapshot+ (the one made under the lock), the intent, the archive, the
+    # new link and its carry, or the undo.
+    private_class_method def self.run_locked(id, successor_id, snapshot:, prompt:, preview:, model:, state_dir:,
+                                             archive_wait:, client_id:)
       previous = Session.load(id, state_dir: state_dir)
-      checked = check!(previous, state_dir, model: model)
+      checked = check!(previous, state_dir, model: model, snapshot: snapshot)
       plan = checked.plan
-      # check!'s listing: nothing was written or waited for since.
+      # This stretch's snapshot: nothing was written or waited for since.
       already = [id, *SessionManager.descendant_ids(id, state_dir, except: plan.move, snapshot: checked.snapshot)].select do |sid|
         ArchiveStore.archived?(Session.session_dir(sid, state_dir: state_dir))
       end
@@ -394,7 +398,8 @@ module Samagotchi
                           detail: Refused.undo_pending_message(id, ContinueRepairBackoff.error_of(intent_path)))
       end
       ContinueIntent.write(intent_path, successor_id: successor_id, previously_archived: already)
-      # check!'s listing still: only the intent was written since.
+      # This stretch's snapshot still: only the intent was written since (no
+      # session file). Nothing after the archive reads it.
       archive = SessionManager.archive_session(id, state_dir: state_dir, wait: archive_wait, except: plan.move,
                                                    snapshot: checked.snapshot)
       archived = archive.archived - already
@@ -701,20 +706,20 @@ module Samagotchi
     # (ChildMove.plan), the folder gone (the worker would run elsewhere), a
     # given model whose host config.yml doesn't have, or an inherited one
     # that can't run with no default to fall back to (#model_for).
+    # Every question over +snapshot+, this stretch's.
     # @return [Checked]
     # @raise [Refused, ModelProfile::MissingModel]
-    private_class_method def self.check!(previous, state_dir, model: nil)
+    private_class_method def self.check!(previous, state_dir, snapshot:, model: nil)
       # A schedule's pruned anchor counts as continued, by the schedule's
       # head (Successor via :anchor): continuing it would start a second
       # line beside the chain. No in-flight look: under the lock (#run_locked)
       # this continue holds it, and a stale intent names nobody.
-      if (following = SessionChain::Successor.of(previous.id, state_dir: state_dir))
+      if (following = SessionChain::Successor.of(previous.id, state_dir: state_dir, snapshot: snapshot))
         raise Refused.new(previous.id, :continued, ids: [following.id])
       end
 
-      # One listing for the whole plan (every open node, each moved subtree),
-      # rows built only for the subtree's children.
-      snapshot = SessionManager.snapshot(state_dir: state_dir)
+      # The same listing for the whole plan (every open node, each moved
+      # subtree), rows built only for the subtree's children.
       plan = move_plan!(previous.id, state_dir, snapshot: snapshot)
       # The new link's model, its host checked as SessionManager.spawn_session
       # checks it: before the archive stops the previous link's worker.
