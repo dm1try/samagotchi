@@ -2,7 +2,6 @@
 
 require "json"
 require "securerandom"
-require "timeout"
 require_relative "../degrade"
 require_relative "../events"
 require_relative "../log"
@@ -71,8 +70,6 @@ module Samagotchi
 
       # The feed dropped an event: what streamed since can't be trusted.
       class Gap < StandardError; end
-      # A call into the audience's code ran past its budget.
-      class CallTimeout < StandardError; end
 
       RING_CAPACITY = 256
       STRIKES = 3
@@ -98,17 +95,14 @@ module Samagotchi
       # @param on_detach [#call] (instance, struck_out) once it detached
       # @param owner_turn [#call] -> the Bridge's copy of its turn state (the
       #   registration's +seed+ reads it)
-      # @param call_budget [Float] seconds one call into the audience's code
-      #   may take (Audiences::CALL_BUDGET_SECONDS)
       def initialize(registration:, viewer:, event_log:, messages:, stopped:, poll_interval:, on_detach:,
-                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY, owner_turn: -> { {} }, call_budget: 5.0)
+                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY, owner_turn: -> { {} })
         @registration = registration
         @viewer = viewer
         @event_log = event_log
         @messages = messages
         @stopped = stopped
         @owner_turn = owner_turn
-        @call_budget = call_budget
         @poll_interval = poll_interval
         @on_detach = on_detach
         @feed = AudienceFeed.new(interest: registration.interest, messages: messages, capacity: feed_capacity)
@@ -143,6 +137,8 @@ module Samagotchi
 
         @thread = Thread.new { run(generation, messages) }
         @thread.name = "audience:#{@registration.name}"
+        # Below the owner's threads: its backfill shares the GVL with them.
+        @thread.priority = -1
         @thread.report_on_exception = false
         self
       end
@@ -299,7 +295,7 @@ module Samagotchi
           if @feed.gap?
             poison(Gap.new("the feed dropped #{@feed.counts[:dropped]} events"))
           elsif item
-            budgeted { handle(item) }
+            handle(item)
           end
         rescue StandardError => e
           poison(e)
@@ -421,7 +417,7 @@ module Samagotchi
         end
 
         items = Degrade.call(:bridge, "audience_turn_items_failed", audience: @registration.name) do
-          budgeted { @projector.turn_items(turn_slice(owed.messages, owed.from, owed.to, range)) }
+          @projector.turn_items(turn_slice(owed.messages, owed.from, owed.to, range))
         end
         return note_kept("no_items", owed) if items.nil? || items.empty?
 
@@ -444,7 +440,7 @@ module Samagotchi
             break if closed? # detached meanwhile: no use finishing
 
             items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
-              budgeted { @gate.items(@projector.turn_items(turn_slice(list, range.from, range.to, range))) }
+              @gate.items(@projector.turn_items(turn_slice(list, range.from, range.to, range)))
             end
             generation.fold.settle(range.id, items) if items && !items.empty?
           end
@@ -462,18 +458,12 @@ module Samagotchi
         return unless @registration.seed && !closed?
 
         value = Degrade.call(:bridge, "audience_seed_failed", audience: @registration.name) do
-          budgeted { @gate.value(@registration.seed.call(@viewer, @owner_turn.call)) }
+          @gate.value(@registration.seed.call(@viewer, @owner_turn.call))
         end
         return unless value
 
         @projector.seed(value) if @projector.respond_to?(:seed)
         generation.log.synchronize { generation.fold.seed(value) } if generation.fold.respond_to?(:seed)
-      end
-
-      # A call into the audience's code, cut at the call budget (a raise:
-      # the caller degrades or poisons).
-      def budgeted(&)
-        Timeout.timeout(@call_budget, CallTimeout, &)
       end
 
       # A gap or a raise: a new generation from a fresh attach point (the

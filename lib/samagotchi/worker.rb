@@ -454,8 +454,8 @@ module Samagotchi
 
     # The audiences its Bridge serves (docs/internals/audiences.md): the
     # participant audience, its viewers the session's active participants
-    # (a ParticipantsWatch of its own: one stat per idle tick, nothing else
-    # for a session nobody was invited to). Its code runs on each
+    # (a ParticipantsWatch of its own, read at an ask and by an attached
+    # instance; nothing for a session nobody asks about). Its code runs on each
     # instance's own thread; chi web does not read it yet. nil (the
     # Bridge's empty registry) when building it fails.
     def audiences
@@ -576,8 +576,8 @@ module Samagotchi
 
       expire_peer_waits
       @participant_gate.watch
-      # Its audiences' viewers come and go here; mid-turn, an ask attaches
-      # and an instance's own thread detaches (docs/internals/audiences.md).
+      # Its audiences' gone viewers are detached here; an ask attaches, and
+      # mid-turn an instance's own thread detaches (docs/internals/audiences.md).
       @bridge&.audiences_tick
       @waker.wait(idle_wait)
       nil

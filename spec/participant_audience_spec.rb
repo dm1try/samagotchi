@@ -74,13 +74,13 @@ RSpec.describe "the participant audience" do
 
   # A Bridge on a real Engine with the participant audience registered;
   # @engine, @port, @secret name its parts.
-  def start(messages: [], call_budget: 5.0, register: true)
+  def start(messages: [], register: true)
     @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
     session.messages = messages
     @engine.session = session
     hold_worker(session_dir) unless @held
     @held = true
-    audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05, call_budget: call_budget)
+    audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05)
     audiences.register(registration) if register
     bridge = Samagotchi::Bridge.new(engine: @engine, **bridge_parts(@engine), state_dir: state_dir, session_id: session.id,
                                     heartbeat_interval: 0.2, audiences: audiences).start
@@ -470,6 +470,20 @@ RSpec.describe "the participant audience" do
       expect(Thread.list.select { |t| t.alive? && t.name.to_s.start_with?("audience") }).to be_empty
       expect(JSON.parse(File.read(File.join(session_dir, "bridge.json")))["audiences"]).to eq("participant" => 1)
     end
+
+    it "attaches nobody ahead of an ask: an active grant with no reader costs no backfill, no subscriber, no thread" do
+      grant = invite
+      bridge = start(messages: [{ role: "user", content: "old", turn_id: "t1" }, { role: "model", content: "answer" }])
+      observers = log.instance_variable_get(:@observers).size
+      bridge.audiences_tick
+      expect(bridge.audiences.instance("participant", grant.id)).to be_nil
+      expect(log.instance_variable_get(:@observers).size).to eq(observers)
+      expect(Thread.list.select { |t| t.alive? && t.name.to_s.start_with?("audience") }).to be_empty
+
+      expect(get("snapshot", grant.id).last["items"].map { |item| item["content"] }).to eq(%w[old answer])
+      expect(bridge.audiences.instance("participant", grant.id)).not_to be_nil
+      expect(log.instance_variable_get(:@observers).size).to eq(observers + 1)
+    end
   end
 
   describe "the worker's registration (Worker#audiences)" do
@@ -495,8 +509,8 @@ RSpec.describe "the participant audience" do
   end
 
   # The owner's requirement: a participant-side failure never breaks or
-  # slows the owner's work. Each part raising, or hanging past its budget,
-  # costs the audience only (a poison, a degrade, a detach).
+  # slows the owner's work. Each part raising (the projector, display,
+  # settle, gate, seed) costs the audience only (a poison, a degrade, a detach).
   describe "failure isolation" do
     def owner_bytes(bridge)
       owner = http.stream("/session/#{session.id}/stream")
@@ -528,12 +542,6 @@ RSpec.describe "the participant audience" do
     # detached after three) or a degrade (the turn keeps what streamed; no seed).
     {
       "the projector raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event) { hit! } }],
-      "the projector hangs" => [:poison, lambda {
-        allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event) do
-          @hits << true
-          sleep 30 # sleep-ok: the hang the budget cuts
-        end
-      }],
       "the display raises" => [:degrade, -> { allow(Samagotchi::ParticipantTurns).to receive(:display) { hit! } }],
       "the settle raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantFold).to receive(:settle) { hit! } }],
       "the gate raises" => [:poison, -> { allow_any_instance_of(Samagotchi::Bridge::AudienceGate).to receive(:event) { hit! } }],
@@ -555,7 +563,7 @@ RSpec.describe "the participant audience" do
         @hits = Queue.new
         grant = invite
         instance_exec(&failure)
-        bridge = start(call_budget: 0.2)
+        bridge = start
         # Attached mid-turn: the seed has a running turn to read.
         first = nil
         running_turn_ends do

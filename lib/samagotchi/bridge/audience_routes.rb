@@ -19,9 +19,9 @@ module Samagotchi
       # @return [Audiences] the audiences it serves
       attr_reader :audiences
 
-      # The worker's idle tick (Worker#idle_pass): attach the audiences'
-      # active viewers, detach the ones no longer active. Nothing to do when
-      # none is registered.
+      # The worker's idle tick (Worker#idle_pass): detach the audiences'
+      # instances whose viewer is no longer active (an ask attaches).
+      # Nothing to do when none is registered.
       def audiences_tick
         @audiences.tick unless stopped? || @audiences.empty?
       end

@@ -10,8 +10,8 @@ epoch, ring and fold). Code: `lib/samagotchi/bridge/audiences.rb` (the registry 
 Status: the seam is built, and every worker registers one audience, the **participant audience** (below). chi web
 does not read audiences yet (P2): it still serves participants through its own filter. With nothing registered a
 Bridge pays nothing: no subscriber on the owner's log, no thread, no `audiences` key in bridge.json. With an audience
-registered but no viewer active (a session nobody was invited to), it pays one `participants.json` stat per idle
-tick.
+registered but nobody asking, it pays nothing either: instances attach at a viewer's first ask, never ahead of one
+(a backfill of the whole history no reader asked for would cost the owner's CPU), and the idle tick only detaches.
 
 ## The invariant
 
@@ -30,8 +30,8 @@ cursor from another epoch, or one behind the ring), never an event in the log.
 | `role` | An opaque Symbol naming the role it serves. P1 resolves no privileges. |
 | `interest` | The owner event types (Strings) its feed takes, or `:all`. `turn_started`, the turn ends and `answer_display` are always added (`REQUIRED_INTEREST`): settling needs them. |
 | `outputs` | The types the gate lets into its log. Anything else is dropped. `turn_settled` is always allowed; `reset` and `snapshot` never are (registering them raises). |
-| `viewers` | `-> { [viewer keys] }`: the viewers the idle tick attaches. |
-| `active` | `->(viewer) { true/false }`. Cheap: asked on the tick, at every ask, and about once a `poll_interval` by the instance's thread. |
+| `viewers` | `-> { [viewer keys] }`: whom it serves now (the seam attaches none of them ahead of an ask). |
+| `active` | `->(viewer) { true/false }`. Cheap: asked on the tick (for attached instances), at every ask, and about once a `poll_interval` by the instance's thread. |
 | `viewer_valid` | `->(viewer) { true/false }`: whether a route's `viewer` has a valid shape. |
 | `projector` | `->(viewer) { obj }`, where `obj#event(event) -> [events]` and `obj#turn_items(messages) -> [items]`. Built anew for each generation. |
 | `fold` | `-> { obj }`, where `obj` has `#apply(event)`, `#items`, `#state` (a Hash), `#settle(turn_id, items)` and `#turn(turn_id)`. It is the only source for the snapshot and the turn sink. |
@@ -42,8 +42,8 @@ cursor from another epoch, or one behind the ring), never an event in the log.
 | `seed` | `nil`, or `->(viewer, owner) { Hash }`: what the session is doing as an instance attaches (below). |
 
 The registry is `Audiences#register` / `#fetch` / `#to_sidecar`. The Worker passes it in as
-`Bridge.new(audiences:)`; the default is an empty registry. `Audiences.new(poll_interval:, feed_capacity:,
-call_budget:)` defaults to 1 s, 1024 and 5 s.
+`Bridge.new(audiences:)`; the default is an empty registry. `Audiences.new(poll_interval:, feed_capacity:)` defaults
+to 1 s and 1024.
 
 Optional methods the seam uses when a projector or fold has them: `fold#same?(key, items)` (whether a settle changes
 what the turn shows: no `turn_settled` then; without it, `fold.turn(key) == items`), `fold#retain(ids)` (after
@@ -83,10 +83,11 @@ owner event log ──notify (under its lock)──► the owner's observers and
     carries: the display always goes on the last message.
   - The streamed items stay, with one debug line, when the end names no kept range or when `turn_items` is empty,
     raises or doesn't fit.
-- **Budget.** Each call into the audience's code on the instance's thread (an event's projection, gate and fold, a
-  turn's items, the seed) is cut at `call_budget` (`Timeout`, `Audience::CallTimeout`). A cut event poisons the
-  instance; a cut `turn_items` keeps the streamed items; a cut seed seeds nothing. The owner's turn never waits on any
-  of it: the feed only pushes.
+- **No time budget.** A call into the audience's code that raises poisons the instance (or, for `turn_items` and the
+  seed, degrades); one that is slow only delays the audience. The owner's turn never waits on any of it: the feed
+  only pushes, and the idle tick never joins an instance's thread. The instance's thread runs at priority -1, below
+  the owner's threads it shares the GVL with. (A `Timeout` cut was tried and dropped: the audience's own inner
+  rescues swallow it, so it was no real limit and could leave a projector half-updated without a poison.)
 - **Generation** (`Audience::Generation`: epoch, log, ring, fold, ready latch, writers). It is swapped under the
   instance's mutex. A writer is built from one generation and registered with it in the same hold, so it never mixes
   two.
@@ -101,15 +102,14 @@ owner event log ──notify (under its lock)──► the owner's observers and
   `queued`, `pending_question`, `continue_offer`, each a copy under the accumulator's or the desk's own lock, never the
   owner's log's), on the instance's thread, after the feed subscribed; its value goes through the gate
   (`AudienceGate#value`) to `fold#seed` and `projector#seed`. The events the feed holds since the subscribe come after
-  it and override it, so it converges. Attaching happens in two places:
-  - on the worker's idle tick (`Bridge#audiences_tick`, beside the participant gate's watch in `Worker#idle_pass`),
-    for each registration's active `viewers`;
-  - on any route ask while the viewer is `active` (mid-turn too). An ask waits up to `READY_SECONDS` (10 s) for the
-    backfill.
+  it and override it, so it converges. Attaching happens only on a route ask (stream, snapshot, turn) while the viewer
+  is `active` (mid-turn too), never ahead of one: an active grant nobody reads costs no backfill, subscriber or
+  thread. An ask waits up to `READY_SECONDS` (10 s) for the backfill.
 - **Detach.** The feed is unsubscribed, the thread stops (joined for up to 1 s; a backfill stops at its next turn),
   the writers `close!` (the previous generation's too, mid-poison), the backfill latch opens (a waiting ask returns
   at once) and the generation is dropped. This happens:
-  - on the tick when the viewer is no longer active (never joined there: the tick runs on the worker's loop);
+  - on the worker's idle tick (`Bridge#audiences_tick`, beside the participant gate's watch in `Worker#idle_pass`)
+    when the viewer is no longer active (never joined there: the tick runs on the worker's loop);
   - at an ask for a viewer that is no longer active;
   - from the instance's own thread when `active?` turns false or the Bridge stops (a mid-turn revoke is noticed
     within about one `poll_interval`);
@@ -206,6 +206,6 @@ conversation; a rollback and a turn that kept nothing; an automatic turn's promp
 a poison, with the seed failing); the recorded session from every audience cursor (no key text,
 each turn once, which turns settle); a mid-turn join; the running turn and the viewer's queue; two viewers; a revoke;
 pay nothing; the worker's registration; and failure isolation (the projector, display, settle, gate and seed each
-raising, the projector hanging past its budget: the owner's turn never waits, its stream's bytes are unchanged, the
+raising: the owner's turn never waits, its stream's bytes are unchanged, the
 Bridge keeps serving). spec/participant_fold_spec.rb covers the fold, and spec/participant_projector_spike_spec.rb
 compares it with chi web's show.

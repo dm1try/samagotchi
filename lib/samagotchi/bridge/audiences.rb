@@ -14,9 +14,9 @@ module Samagotchi
     # says how to make one (its projector and fold), whom it serves
     # (+viewers+, +active+) and what may reach it (+outputs+); an instance
     # (Bridge::Audience) is attached per viewer (or once, not per viewer)
-    # when one is active: on the worker's idle tick (#tick) and on an ask
-    # (#ask). With nothing registered nothing is attached: no subscriber on
-    # the owner's log, no thread.
+    # when one is active, at its first ask (#ask: a route), never ahead of
+    # one; the worker's idle tick (#tick) only detaches. With nothing asked
+    # nothing is attached: no subscriber on the owner's log, no thread.
     class Audiences
       # A registration (the contract). A shared instance (not per viewer)
       # asks +active+ with nil: whether the audience serves anyone now.
@@ -26,8 +26,9 @@ module Samagotchi
       # serves; no privilege is resolved here), +interest+ the owner event
       # types the feed takes (Strings, or :all; REQUIRED_INTEREST always),
       # +outputs+ the types the gate lets into its log (default drop;
-      # turn_settled always), +viewers+ -> [viewer keys] (the tick attaches
-      # these), +active+ ->(viewer) { Boolean } (cheap; asked on the tick, at
+      # turn_settled always), +viewers+ -> [viewer keys] (whom it serves now;
+      # the seam attaches none ahead of an ask), +active+ ->(viewer) {
+      # Boolean } (cheap; asked on the tick, at
       # an ask and by the instance's thread), +viewer_valid+ ->(viewer) {
       # Boolean } (a route's viewer's shape), +projector+ ->(viewer) {
       # #event(event) -> [events], #turn_items(messages) -> [items] }, +fold+
@@ -71,19 +72,13 @@ module Samagotchi
       NEVER = Set.new(AudienceGate::NEVER).freeze
       # How long an ask waits for an instance's backfill.
       READY_SECONDS = 10.0
-      # How long the instance's thread gives one call into an audience's
-      # code (an event's projection, gate and fold; a turn's items; the
-      # seed) before it is cut (a raise: the instance poisons).
-      CALL_BUDGET_SECONDS = 5.0
 
       # @param poll_interval [Float] how often an instance's thread asks
       #   whether its viewer is still active
       # @param feed_capacity [Integer] each feed's queue
-      # @param call_budget [Float] CALL_BUDGET_SECONDS
-      def initialize(poll_interval: 1.0, feed_capacity: AudienceFeed::DEFAULT_CAPACITY, call_budget: CALL_BUDGET_SECONDS)
+      def initialize(poll_interval: 1.0, feed_capacity: AudienceFeed::DEFAULT_CAPACITY)
         @poll_interval = poll_interval
         @feed_capacity = feed_capacity
-        @call_budget = call_budget
         @registrations = {}
         @instances = {}
         @struck = {}
@@ -150,7 +145,7 @@ module Samagotchi
 
           audience = Audience.new(registration: registration, viewer: registration.per_viewer ? viewer : nil,
                                   event_log: @event_log, messages: @messages, stopped: @stopped,
-                                  owner_turn: @owner_turn, call_budget: @call_budget,
+                                  owner_turn: @owner_turn,
                                   poll_interval: @poll_interval, feed_capacity: @feed_capacity,
                                   on_detach: ->(gone, struck_out) { detached(id, gone, struck_out) })
           started = Degrade.call(:bridge, "audience_attach_failed", audience: registration.name) { audience.start }
@@ -175,21 +170,11 @@ module Samagotchi
         audience.ready(READY_SECONDS) ? audience : nil
       end
 
-      # The worker's idle tick: attach each registration's active viewers,
-      # detach the instances whose viewer is no longer active.
+      # The worker's idle tick: detach the instances whose viewer is no
+      # longer active. It attaches none: the first ask does (a backfill of
+      # the whole history no reader asked for would cost the owner's CPU).
       def tick
-        registrations = @mutex.synchronize { @registrations.values }
-        registrations.each do |registration|
-          viewers = Degrade.call(:bridge, "audience_viewers_failed", fallback: [], audience: registration.name) do
-            Array(registration.viewers.call)
-          end
-          viewers.each { |viewer| attach(registration.name, viewer) if active?(registration, viewer) }
-        rescue StandardError => e
-          # An audience never breaks the worker's loop.
-          Degrade.note(:bridge, "audience_tick_failed", e, audience: registration.name)
-        end
-        # Never joined here: the tick runs on the worker's loop, and an
-        # instance's thread may be inside a call (up to its budget).
+        # Never joined here: the tick runs on the worker's loop.
         @mutex.synchronize { @instances.values }.each { |audience| audience.detach(join: false) unless audience.live? }
       end
 
