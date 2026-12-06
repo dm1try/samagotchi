@@ -45,7 +45,7 @@ module Samagotchi
         stats ID [--format text|json]   # a session's cost, tokens, progress and own settings, without running a model turn:
              a live worker's GET stats, else the snapshot its saved analytics.json rebuilds (never starts a worker)
         migrate [--dry-run] [--id ID]... [--json]   # move saved sessions to the current storage format (StorageMigration):
-             their messages beside <id>.json (needs session.split_messages on; --dry-run reports either way);
+             their messages beside <id>.json (session.split_messages is on by default; --dry-run reports either way);
              a session a worker holds is left to convert at its own next save
       Defaults: days=14 keep=500 keep_status=none (config: session.retention_days, session.max_count, session.keep_status)
     TEXT
@@ -384,7 +384,7 @@ module Samagotchi
 
     # Local only (SessionAccess::Contract): this machine's saved sessions
     # through StorageMigration's steps. A conversion needs
-    # session.split_messages on: chi 0.201.0 and older read a split session
+    # session.split_messages on (the default): chi 0.201.0 and older read a split session
     # as empty.
     def migrate
       require_relative "storage_migration"

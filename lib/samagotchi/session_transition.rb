@@ -281,7 +281,10 @@ module Samagotchi
 
       gone = File.open(path, File::RDWR) do |file|
         next false unless file.flock(File::LOCK_EX | File::LOCK_NB)
+        next false if Session.exist?(id, state_dir: state_dir)
 
+        # A deleted split session's generations would otherwise keep its folder behind.
+        Dir.glob(File.join(File.dirname(path), "messages-*.jsonl")).each { |generation| FileUtils.rm_f(generation) }
         File.unlink(path)
         true
       end

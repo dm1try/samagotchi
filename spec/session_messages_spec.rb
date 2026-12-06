@@ -6,6 +6,8 @@ require "spec_helper"
 require "samagotchi/session"
 
 RSpec.describe "Session file bytes (SessionMessages)" do
+  around { |example| with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { example.run } }
+
   let(:tmpdir) { Dir.mktmpdir("session-messages-spec") }
   let(:fixtures) { File.expand_path("fixtures/session_messages", __dir__) }
   let(:id) { "11111111-2222-3333-4444-555555555555" }

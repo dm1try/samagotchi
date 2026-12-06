@@ -370,9 +370,12 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     end
 
     it "scrubs invalid bytes on disk instead of losing the answer" do
-      previous = with_messages(answer("broken"))
-      file = File.join(tmpdir, "#{previous.id}.json")
-      File.binwrite(file, File.binread(file).sub('"broken"', "\"bro\xFFken\"".b))
+      previous = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") do
+        session = with_messages(answer("broken"))
+        file = File.join(tmpdir, "#{session.id}.json")
+        File.binwrite(file, File.binread(file).sub('"broken"', "\"bro\xFFken\"".b))
+        session
+      end
 
       expect(carried(previous)).to eq("bro\uFFFDken")
     end
@@ -2227,7 +2230,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         expect { continue(previous.id) }.to raise_error(described_class::Refused) do |error|
           expect([error.reason, error.ids]).to eq([:continued, [other.id]])
         end
-        expect(folders).to eq([previous.id])
+        expect(folders).to eq([previous.id, other.id].sort)
       end
 
       it "re-checks under the lock: one deleted during the recap is refused, its folder not brought back" do

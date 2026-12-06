@@ -262,6 +262,8 @@ RSpec.describe Samagotchi::SessionDeleteCommand do
     end
 
     describe "--dry-run" do
+      def generations(id) = Dir.glob(File.join(dir_of(id), "messages-*.jsonl")).sort
+
       def delegate_of(parent, id, owner: nil)
         Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/work/app",
                                         parent_id: parent.id).tap do |s|
@@ -271,13 +273,16 @@ RSpec.describe Samagotchi::SessionDeleteCommand do
         end
       end
 
-      it "leaves no session folder behind" do
+      it "leaves the split generation untouched and adds no sidecar files" do
         plain = make(id: "aaaa1111-0000")
+        saved_generations = generations(plain)
 
-        expect(Dir.exist?(dir_of(plain))).to be false
+        expect(saved_generations).not_to be_empty
+        expect(Dir.children(dir_of(plain)) - saved_generations.map { |path| File.basename(path) }).to eq([])
         expect(run("--dry-run", plain.id)).to eq(0)
 
-        expect(Dir.exist?(dir_of(plain))).to be false
+        expect(generations(plain)).to eq(saved_generations)
+        expect(Dir.children(dir_of(plain)) - saved_generations.map { |path| File.basename(path) }).to eq([])
       end
 
       it "prints what goes, what is stopped first and what stays, and the flags it needs, deleting nothing" do

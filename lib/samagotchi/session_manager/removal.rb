@@ -593,6 +593,11 @@ module Samagotchi
           FileUtils.rm_f(path)
           removed << path
         end
+        premigrate = "#{path}.premigrate"
+        if File.exist?(premigrate)
+          FileUtils.rm_f(premigrate)
+          removed << premigrate
+        end
         if Dir.exist?(dir)
           FileUtils.rm_rf(dir)
           removed << dir

@@ -183,13 +183,14 @@ A corpus after 0.201.0 also holds `compat-split` (`CompatSplit`): a session whos
 (`messages-c0ffee00.jsonl` beside `compat-split.json`, which names it in `messages_log`), converted with
 `SessionMessages.split_file!` whatever the recording machine's `session.split_messages`; readers_spec loads its
 messages, so the release after the one that ships the split reads what that one wrote (N reads N-1). The recorders
-(`write_compat_corpus!`, `CompatWire.with_isolated_env`) clear `SAMAGOTCHI_SESSION_SPLIT_MESSAGES`, so the other
-samples, `wire/sessions/` included, stay inline.
+(`write_compat_corpus!`, `CompatWire.with_isolated_env`) pin `SAMAGOTCHI_SESSION_SPLIT_MESSAGES=false`, so the
+ordinary session, drawn and prompt samples stay inline; `compat-split` and the normalized wire session are split.
 A corpus after 0.192.0 also holds System 1's record (`guardrails/judgments.jsonl`: a rule whose one deny keeps it from
 auto-allowing), its saved runs (`system_one/runs/`) and the context candidates' record (`context_candidates.jsonl`),
 written by `CompatMachineStores` with fixture values only: a machine path in them stops the bump.
 A corpus recorded after 0.165.0 also holds `wire/`: a worker's replies to `GET state`, `snapshot` (after a turn, and
-mid-turn with a prompt queued behind it) and `tail`, each `{route, status, body}`, and the session file it saved,
+mid-turn with a prompt queued behind it) and `tail`, each `{route, status, body}`, and the session file it saved
+(converted from its normalized inline recording to a fixed JSONL generation),
 plus `events.json`, the page's parsed `{type, data}` SSE replay from sequence 0, recorded from a real Engine and Bridge
 (`script/release/compat_wire.rb`, `CompatWire`: a scripted kernel, read over the Bridge's HTTP with its secret).
 `spec/compat/wire_readers_spec.rb` serves the replies as recorded through a `BridgeClient`

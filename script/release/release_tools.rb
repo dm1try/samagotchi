@@ -109,11 +109,11 @@ module ReleaseTools
       session_dir = File.join(sessions_dir, COMPAT_SESSION_ID)
       FileUtils.mkdir_p([sessions_dir, session_dir])
 
-      # The recording machine's session.split_messages never reaches it: compat-split alone is split.
+      # The recording machine's session.split_messages never reaches it: compat-split and wire alone are split.
       isolated_env = %w[XDG_CONFIG_HOME XDG_STATE_HOME SAMAGOTCHI_SESSION_SPLIT_MESSAGES].to_h { |key| [key, ENV[key]] }
       ENV["XDG_CONFIG_HOME"] = File.join(tmp, "config")
       ENV["XDG_STATE_HOME"] = File.join(tmp, "state")
-      ENV.delete("SAMAGOTCHI_SESSION_SPLIT_MESSAGES")
+      ENV["SAMAGOTCHI_SESSION_SPLIT_MESSAGES"] = "false"
       begin
         at = Time.utc(2026, 1, 1)
         Samagotchi::Session.new(id: COMPAT_SESSION_ID, mode: "assist", model_name: "compat:model",
@@ -214,7 +214,7 @@ module ReleaseTools
         File.join(tmp, name).tap { |dir| [CompatWire, CompatRemote].each { |recorder| recorder.record!(dir, version: version) } }
       end
       files.each do |name|
-        path = CompatWire.first_difference(*recordings.map { |dir| JSON.parse(File.read(File.join(dir, name))) })
+        path = CompatWire.first_difference(*recordings.map { |dir| CompatWire.read_sample(File.join(dir, name)) })
         fix = name.start_with?("#{CompatRemote::DIR}/") ? "CompatRemote.pin" : "CompatWire.normalise"
         raise Error, "compat wire: two recordings of wire/#{name} differ at #{path}: pin it in #{fix}" if path
       end

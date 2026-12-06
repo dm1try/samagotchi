@@ -56,20 +56,19 @@ RSpec.describe CompatWire do
       described_class.record!(tmp, version: "1.2.3")
 
       described_class::FILES.each do |name|
-        recorded = read(tmp, name)
+        recorded = described_class.read_sample(File.join(tmp, name))
         expect(described_class.normalise(recorded, version: "1.2.3")).to eq(recorded), name
       end
     end
   end
 
   describe ".with_isolated_env" do
-    # A recording's sessions file stays inline (wire/sessions/<id>.json)
-    # whatever the recording machine sets.
-    it "clears session.split_messages's variable for the block, and puts it back" do
+    # The worker writes inline; record! splits the normalized session sample.
+    it "pins session.split_messages off for the block, and puts it back" do
       seen = :unset
       with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
         described_class.with_isolated_env(tmp) { seen = ENV.fetch("SAMAGOTCHI_SESSION_SPLIT_MESSAGES", nil) }
-        expect([seen, ENV.fetch("SAMAGOTCHI_SESSION_SPLIT_MESSAGES", nil)]).to eq([nil, "1"])
+        expect([seen, ENV.fetch("SAMAGOTCHI_SESSION_SPLIT_MESSAGES", nil)]).to eq(%w[false 1])
       end
     end
   end
@@ -79,6 +78,20 @@ RSpec.describe CompatWire do
       described_class.record!(tmp, version: "1.2.3")
 
       expect(described_class.machine_path(tmp, described_class::FILES)).to be_nil
+    end
+
+    it "writes the normalized session messages as a deterministic split sample" do
+      other = Dir.mktmpdir("compat-wire-second-")
+      described_class.record!(tmp, version: "1.2.3")
+      described_class.record!(other, version: "1.2.3")
+
+      expect(File.binread(File.join(tmp, described_class::SESSION_LOG)))
+        .to eq(File.binread(File.join(other, described_class::SESSION_LOG)))
+      session = read(tmp, described_class::SESSION_FILE)
+      expect(session).to have_key("messages_log")
+      expect(session).not_to have_key("messages")
+    ensure
+      FileUtils.rm_rf(other) if other
     end
   end
 

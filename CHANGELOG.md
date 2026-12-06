@@ -8,6 +8,13 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- Sessions keep their conversation in a separate file by default (`session.split_messages` is now on): saving a turn
+  appends instead of rewriting the whole session file, and lists read only the small file. chi 0.201.0 and older
+  show such sessions as empty (nothing is lost; downgrade at most to 0.202.0). Set `session.split_messages: false`
+  to save new sessions inline. `chi sessions migrate` converts sessions saved before (`--dry-run` reports).
+
 ### Fixed
 
 - A schedule's firing at a session a one-turn run (`chi -p X --non-interactive`, or an older chi's terminal) holds
