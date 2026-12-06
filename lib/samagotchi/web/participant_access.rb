@@ -184,9 +184,10 @@ module Samagotchi
       end
 
       # A participant asking for a session that isn't their grant's: 404 as
-      # for one that doesn't exist, so they can't learn which do.
+      # for one that doesn't exist, so they can't learn which do. Read from
+      # the grant (one session): no grant, no session it limits them to.
       def other_session?(principal, path, captures)
-        return false if principal.owner? || !path.start_with?("/api/sessions/") || captures.empty?
+        return false if principal.grant.nil? || !path.start_with?("/api/sessions/") || captures.empty?
 
         captures.first != principal.grant.session_id
       end

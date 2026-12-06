@@ -29,7 +29,9 @@ module Samagotchi
       # there's no grant to audit against).
       def handle_prompt_history(req, _id)
         principal = principal(req)
-        return error_response(403, "not_permitted", ParticipantMessages::NOT_PERMITTED) if principal.owner?
+        # No grant, no list of one's own: the owner holds own_prompt_history
+        # (prompt_history implies it), so no privilege can refuse them here.
+        return error_response(403, "not_permitted", ParticipantMessages::NOT_PERMITTED) if principal.grant.nil?
 
         grant = principal.grant
         dir = Session.session_dir(grant.session_id, state_dir: default_state_dir)

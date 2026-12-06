@@ -384,7 +384,9 @@ module Samagotchi
       # Transition hold: worker-side (Bridge-only: the live worker's turn).
       def handle_cancel(req, id)
         @session_class.load(id, state_dir: default_state_dir)
-        return participant_cancel(req, id) unless principal(req).owner?
+        # Any turn with stop_any_turn; else only one's own (the route's
+        # stop_own_turn).
+        return participant_cancel(req, id) unless principal(req).permits?(:stop_any_turn)
 
         parsed = parse_json(request_body(req))
         reason = (parsed["reason"] if parsed.is_a?(Hash)).to_s.strip
@@ -443,9 +445,10 @@ module Samagotchi
         @session_class.load(id, state_dir: default_state_dir)
         parsed = parse_json(request_body(req))
         client_id = (parsed["client_id"] if parsed.is_a?(Hash))
-        # A participant takes back only their own queued turns, by chi web's
-        # record of who sent each (never a body's client id).
-        unless (who = principal(req)).owner?
+        # Without stop_any_turn (the route's stop_own_turn), only one's own
+        # queued turns, by chi web's record of who sent each (never a body's
+        # client id).
+        unless (who = principal(req)).permits?(:stop_any_turn)
           return not_permitted_for(req, who) unless own_turn?(who.grant, id, enqueued_id)
 
           # Only echoed in the worker's turn_dequeued (no shim: an older
