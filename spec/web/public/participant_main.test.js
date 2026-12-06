@@ -93,6 +93,9 @@ ptest("the bottom row: status, ctx, speed idle or the turn's time running, their
   assert.deepEqual(running.items.map((i) => i.key), ["status", "ctx", "time", "spent"]);
   // Their exposure hides the spend: no pill. No cap: the spend alone.
   assert.deepEqual(barItems({ status: "idle", usage: {} }).items.map((i) => i.key), ["status", "ctx"]);
+  // A worker that serves them no live view: the server's line, after the status.
+  const unlive = barItems({ status: "idle", liveUnavailable: "this session can't show you its live view" });
+  assert.deepEqual(unlive.items.slice(0, 2).map((i) => [i.key, i.text]), [["status", "idle"], ["live", "this session can't show you its live view"]]);
   assert.equal(spentText({ spent: 0, cap: null }), "$0.00 used");
   const bar = html(barTemplate(idle));
   assert.equal(bar.querySelector("[data-key=spent]").textContent, "$0.42 of $2.00 used");

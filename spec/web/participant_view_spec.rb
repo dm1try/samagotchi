@@ -13,7 +13,9 @@ RSpec.describe Samagotchi::Web::ParticipantView do
   # (EVENTS) or never does (DROPPED). A new type fails here until it is
   # named; unnamed, the filter drops it.
   describe "the event types" do
-    NOT_EVENTS = %w[bool choice enum float integer string].freeze
+    # Not the owner's events: setting kinds, and turn_settled (the participant
+    # audience's own, written after its gate; the page re-reads at it).
+    NOT_EVENTS = %w[bool choice enum float integer string turn_settled].freeze
 
     def emitted
       found = Set.new
@@ -35,8 +37,8 @@ RSpec.describe Samagotchi::Web::ParticipantView do
       public_dir = File.expand_path("../../lib/samagotchi/web/public", __dir__)
       handlers = File.read(File.join(public_dir, "stream_handlers.js")).scan(/^ {4}([a-z_]+):/).flatten
       wrapped = File.read(File.join(public_dir, "participant_main.js")).scan(/"([a-z_]+)"/).flatten
-      # snapshot: a join's marker (?snapshot=1), which the main page's stream never asks for.
-      expect(described_class::EVENTS.keys - handlers - wrapped).to eq(["snapshot"])
+      # snapshot: a no-cursor join's frame (the participant audience's stream), which re-reads.
+      expect(described_class::EVENTS.keys - handlers - wrapped).to eq([])
     end
 
     it "drops every DROPPED type and an unknown one, whatever they carry" do

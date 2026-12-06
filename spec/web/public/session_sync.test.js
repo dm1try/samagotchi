@@ -18,6 +18,7 @@ function deferred() {
 // The page around the sync, every hook recording its name and arguments
 // (+calls+); +read(id)+ answers getSession.
 function fakePage({ read = async () => ({ messages: [] }), viewerKind = "owner", now = () => Date.now() } = {}) {
+  // viewerKind: the page's viewer, which no longer decides a reconnect.
   const calls = [];
   const rec = (name, ret) => (...args) => {
     calls.push([name, ...args]);
@@ -44,7 +45,7 @@ function fakePage({ read = async () => ({ messages: [] }), viewerKind = "owner",
       return control;
     },
     liveTurn, now,
-    viewer: viewerKind === null ? undefined : { kind: () => viewerKind }, // null: no viewer dep
+    viewer: viewerKind === null ? undefined : { kind: () => viewerKind },
     turnDom: proxy("turnDom"),
     questionCards: proxy("questionCards"),
     contextChips: { load: rec("contextChips.load"), refresh: rec("contextChips.refresh") },
@@ -479,13 +480,14 @@ test("a retry that handled an event, or stayed open 10 s, earns the next drop a 
   assert.equal(count(page, "getSession"), 0);
 });
 
-test("a participant's dropped stream re-reads as before (its filter holds a chunk's tail: no resume)", async () => {
+test("a participant's dropped stream reconnects from their audience's cursor, as the owner's does", async () => {
   const { page, sync, store } = fakePage({ viewerKind: "participant" });
   store.update({ selected: "s1" });
   sync.startStream("s1", "4-e1");
-  dropped(page, { events: true });
-  assert.equal(count(page, "openStream"), 1);
-  assert.equal(count(page, "getSession"), 1);
+  dropped(page, { cursor: "6-e1", events: true });
+  assert.equal(count(page, "openStream"), 2);
+  assert.deepEqual(page.calls.filter((c) => c[0] === "openStream").at(-1), ["openStream", "s1", "6-e1"]);
+  assert.equal(count(page, "getSession"), 0);
   await settle();
 });
 
@@ -540,29 +542,6 @@ test("a first connect is live before it opens: a slow one says no \"reconnecting
   page.streams[0].live = true; // data.js: live from the start, opened once the response comes
   assert.equal(page.streams[0].opened, false);
   assert.equal(sync.streamLive(), true);
-});
-
-test("with no viewer (an older cached app.js) a drop retries only when <body> says owner", async () => {
-  const body = document.body;
-  try {
-    const { page, sync, store } = fakePage({ viewerKind: null });
-    store.update({ selected: "s1" });
-    sync.startStream("s1", "4-e1");
-    dropped(page, { events: true });
-    assert.equal(count(page, "openStream"), 1, "unknown viewer: the re-read");
-    assert.equal(count(page, "getSession"), 1);
-    await settle();
-
-    body.dataset.viewerKind = "owner";
-    const owner = fakePage({ viewerKind: null });
-    owner.store.update({ selected: "s1" });
-    owner.sync.startStream("s1", "4-e1");
-    dropped(owner.page, { events: true });
-    assert.equal(count(owner.page, "openStream"), 2);
-    assert.equal(count(owner.page, "getSession"), 0);
-  } finally {
-    delete body.dataset.viewerKind;
-  }
 });
 
 test("three retries in a row with no re-read: the fourth drop re-reads, and a re-read starts the count over", async () => {
