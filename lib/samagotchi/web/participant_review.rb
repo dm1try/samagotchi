@@ -2,7 +2,11 @@
 
 require_relative "participant_view"
 require_relative "token"
-require_relative "participant_stream_filter"
+require_relative "../bridge/event_id"
+require_relative "../bridge_client"
+require_relative "../participant_messages"
+require_relative "../worker_link"
+require_relative "../bridge_secret"
 require_relative "../participant_exposure"
 require_relative "../session_metrics"
 require_relative "../verify_fresh"
@@ -11,21 +15,48 @@ module Samagotchi
   module Web
     # What a participant reads, mixed into App: the reads their main page's
     # show is made of (ParticipantShow: the viewer, their usage, the
-    # messages as they may read them) and their stream, each through
-    # ParticipantView. See docs/internals/participants.md (What a
-    # participant sees).
+    # messages as they may read them), each through ParticipantView, and
+    # their stream: the worker's participant audience. See
+    # docs/internals/participants.md (What a participant sees).
     module ParticipantReview
-      # The stream's query keys a filtered stream passes to the Bridge: its
-      # cursor and its join. Not client_id (a stream named as a TUI's would
-      # count as one), not raw.
-      STREAM_KEYS = %w[from_seq snapshot].freeze
-
       private
 
-      # Whether this request reads as a participant (their show, their
-      # filtered stream).
-      def participant_view?(req)
-        !principal(req).owner?
+      # A participant's stream: their grant's audience on the worker's
+      # Bridge (Principal#audience), with only an audience cursor of the
+      # page's (#audience_cursor); never the owner's stream. A worker that
+      # serves no such audience is refused before it is asked. Returns the
+      # Opened stream, or the refusal's response (#participant_stream_refusal).
+      def open_participant_stream(req, id, link, client)
+        audience = principal(req).audience
+        return participant_stream_refusal(id, :no_audience) unless audience && link.audiences.key?(audience.name)
+
+        path = BridgeClient.audience_path(audience.name, "stream", viewer: audience.viewer, from_seq: audience_cursor(req))
+        opened = client.open_stream(path: path)
+        opened.is_a?(BridgeClient::StreamOpen::Opened) ? opened : participant_stream_refusal(id, opened)
+      end
+
+      # The page's cursor when it is an audience's (<seq>-<epoch>): its
+      # Last-Event-ID, else its from_seq; nil for anything else (the page's
+      # 0, a plain seq), which joins the audience's stream afresh.
+      def audience_cursor(req)
+        [req.env["HTTP_LAST_EVENT_ID"], req.GET["from_seq"]].find do |cursor|
+          cursor.is_a?(String) && Bridge::EventId::WITH_EPOCH.match?(cursor)
+        end
+      end
+
+      # A participant's stream refused, in fixed words: never a Bridge
+      # detail. +outcome+ a StreamOpen outcome or :no_audience.
+      def participant_stream_refusal(id, outcome)
+        reason = if outcome.is_a?(Symbol) then outcome
+                 elsif outcome.is_a?(BridgeClient::StreamOpen::Unreachable) then :unreachable
+                 else outcome.reason
+                 end
+        case reason
+        when :unreachable then error_response(503, "not_live", WorkerLink.unanswered(id))
+        when :no_audience then error_response(503, "no_audience", ParticipantMessages::NO_AUDIENCE)
+        when :bridge_secret then error_response(502, BridgeSecret::ERROR, BridgeSecret.refused(id))
+        else error_response(502, "bridge_error", ParticipantMessages::LIVE_VIEW_FAILED)
+        end
       end
 
       # Who reads: the participant (their author). The session's folder
@@ -148,24 +179,6 @@ module Samagotchi
 
           message.merge("html" => @markdown_renderer.render(message["content"]))
         end
-      end
-
-      # A filtered stream's frame filter (App#stream_filter), for the
-      # session +id+. It starts blind (ParticipantStreamFilter): a stream
-      # joins wherever its cursor is, maybe inside a private key block.
-      def participant_stream_filter(req, id)
-        session = @session_class.load(id, state_dir: default_state_dir)
-        grant = principal(req).grant
-        own = ->(enqueued_id) { own_turn?(grant, id, enqueued_id) }
-        ParticipantStreamFilter.new(participant_viewer(req, session), own_enqueued: own)
-      end
-
-      # A filtered stream's query: only its cursor and its join.
-      def participant_stream_query(req)
-        pairs = URI.decode_www_form(req.query_string.to_s).select { |key, _| STREAM_KEYS.include?(key) }
-        pairs.empty? ? "" : "?#{URI.encode_www_form(pairs)}"
-      rescue ArgumentError
-        ""
       end
     end
   end

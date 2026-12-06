@@ -4,6 +4,7 @@ require "uri"
 require_relative "../degrade"
 require_relative "../log"
 require_relative "audiences"
+require_relative "event_id"
 
 module Samagotchi
   class Bridge
@@ -111,7 +112,7 @@ module Samagotchi
 
       NO_AUDIENCE = { error: "no_audience" }.freeze
       # A stream's cursor on an audience route: its own <seq>-<epoch>, nothing else.
-      AUDIENCE_CURSOR = /\A\d+-[0-9A-Za-z]+\z/
+      AUDIENCE_CURSOR = EventId::WITH_EPOCH
 
       def serve_audience_stream(io, audience, cursor, holds_worker)
         serve = -> { audience.serve(io, cursor: cursor, heartbeat_interval: @heartbeat_interval, session_id: @session_id) }

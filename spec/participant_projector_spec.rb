@@ -3,13 +3,12 @@
 require "spec_helper"
 require "json"
 require "samagotchi/participant_projector"
-require "samagotchi/web/participant_stream_filter"
 require_relative "support/participant_stream_session"
 
-# The projector's own contract; its line, key-block and blind logic is the
-# stream filter's specs' (spec/web/participant_view_spec.rb) and the
-# recorded session's golden (spec/web/participant_stream_golden_spec.rb),
-# through the frame cutter.
+# The projector's own contract; its line, key-block and blind logic is
+# spec/participant_projector_lines_spec.rb's, and the recorded session's
+# golden through the participant audience
+# (spec/web/participant_stream_golden_spec.rb).
 RSpec.describe Samagotchi::ParticipantProjector do
   let(:viewer) { ParticipantStreamSession.viewer }
   let(:session) { ParticipantStreamSession.build }
@@ -34,24 +33,23 @@ RSpec.describe Samagotchi::ParticipantProjector do
     end
   end
 
-  it "ends a turn it joined blind with a reset event after the boundary, the frame cutter's RESYNC bytes" do
+  it "ends a turn it joined blind with a reset event after the boundary (RESYNC)" do
     projector = described_class.new(viewer)
     expect(projector.event({ "type" => "generation_chunk", "text" => "QUJD\n" })).to eq([])
     expect(projector.state).to include(blind: true, withheld: true)
     out = projector.event({ "type" => "turn_completed", "turn_id" => "t1", "event_seq" => 9 })
     expect(out).to eq([{ type: :turn_completed, turn_id: "t1" }, { type: :reset }])
     expect(projector.state).to include(blind: false, withheld: false, source_seq: 9)
-    filter = Samagotchi::Web::ParticipantStreamFilter.new(viewer)
-    expect(filter.send(:frame, nil, described_class::RESYNC, nil)).to eq(Samagotchi::Web::ParticipantStreamFilter::RESYNC)
+    expect(out.last).to eq(described_class::RESYNC)
   end
 
-  it "goes blind on a lost input and says it holds a line, never the line" do
+  it "goes blind at a reset and says it holds a line, never the line" do
     projector = described_class.new(viewer, blind: false)
     projector.event({ "type" => "turn_started", "turn_id" => "t1" })
     projector.event({ "type" => "generation_chunk", "text" => "half a SECRET-LINE" })
     expect(projector.state).to include(holding: true)
     expect(projector.state.values.map(&:to_s).join).not_to include("SECRET-LINE")
-    expect(projector.lost!).to eq([])
+    expect(projector.event({ "type" => "reset" })).to eq([{ type: :reset }])
     expect(projector.state).to include(blind: true, holding: false, withheld: true)
   end
 
@@ -88,9 +86,8 @@ RSpec.describe Samagotchi::ParticipantProjector do
     expect(projector.turn_items(messages.first(2)).first).to include(content: "remind me SECRET-PROMPT", turn_id: "t1")
   end
 
-  # The frame cutter puts the owner's event_seq back where ParticipantView
-  # put it: every type it passes, its JSON as ParticipantView.event's.
-  it "writes every passed type's JSON as ParticipantView.event does, event_seq in its place" do
+  # Every type it passes is ParticipantView.event's, without the owner's event_seq.
+  it "gives every passed type as ParticipantView.event does, without the owner's event_seq" do
     own = { "client_id" => "participant:abc", "enqueued_id" => "e1", "author" => viewer.author }
     samples = {
       "turn_started" => { "turn_id" => "t1", "prompt" => "go", "origin" => own, "author" => viewer.author, "at" => "2026-11-08T10:00:00Z" },
@@ -113,11 +110,11 @@ RSpec.describe Samagotchi::ParticipantProjector do
     expect(samples.keys + %w[generation_chunk tool_call_started]).to match_array(Samagotchi::Web::ParticipantView::EVENTS.keys)
     samples.each do |type, fields|
       event = { "type" => type, "event_seq" => 7, **fields }
-      out = Samagotchi::Web::ParticipantStreamFilter.new(viewer, blind: false)
-                                                     .call(ParticipantStreamSession.frame(event))
+      out = described_class.new(viewer, blind: false).event(event)
       shown = Samagotchi::Web::ParticipantView.event(event, viewer)
       expect(shown).not_to be_nil, type
-      expect(out.scan(/^data: (.*)\r$/).flatten.first).to eq(JSON.generate(shown)), type
+      expect(out.first).to eq(JSON.parse(JSON.generate(shown.except("event_seq")), symbolize_names: true)
+                                  .merge(type: type.to_sym)), type
     end
   end
 end
