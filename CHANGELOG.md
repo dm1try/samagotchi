@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- `chi sessions migrate` no longer makes a session it is converting look like it runs a worker: delete, the delete
+  sheet, archive and a schedule's busy check wait the migration out (up to 5 s) and then read the session as it is
+  after; one still held is refused "being migrated; try again in a moment", never as a running worker.
+
 ## [0.202.0] - 2026-12-05
 
 ### Added
