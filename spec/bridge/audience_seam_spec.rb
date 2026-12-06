@@ -165,6 +165,30 @@ RSpec.describe "Bridge audiences" do
       wait_for("t1 settled") { settled?("t1", %w[running done]) }
     end
 
+    # LOW3: the ring slice a first attach mid-turn feeds is the running
+    # turn's only: a ring whose last turn_started is another turn's (its
+    # end never ringed) gives none, and the running turn streams blind.
+    it "takes the ring slice only for the running turn: another turn's start, or no running turn, gives none" do
+      bridge = start_bridge(ToyAudience.registration)
+      accumulator = bridge.instance_variable_get(:@accumulator)
+      log = @engine.event_log
+      log.notify(type: :turn_started, turn_id: "t1", prompt: "running")
+      log.notify(type: :generation_chunk, iteration: 1, text: "so far")
+      expect(bridge.send(:audience_running_turn).map { |event| event[:type] }).to eq(%i[turn_started generation_chunk])
+
+      allow(accumulator).to receive(:current_turn).and_raise("never copied under the owner's lock")
+      allow(accumulator).to receive(:running_turn_id).and_return({ turn_id: "t2" })
+      expect(bridge.send(:audience_running_turn)).to eq([])
+      allow(accumulator).to receive(:running_turn_id).and_return(nil)
+      expect(bridge.send(:audience_running_turn)).to eq([])
+    end
+
+    it "takes the ring slice of a running turn without a turn id (an older start)" do
+      bridge = start_bridge(ToyAudience.registration)
+      @engine.event_log.notify(type: :turn_started, prompt: "unnamed")
+      expect(bridge.send(:audience_running_turn).map { |event| event[:type] }).to eq(%i[turn_started])
+    end
+
     it "settles a turn whose answer display is pending at the answer_display, else at the next turn's start" do
       start_bridge(ToyAudience.registration)
       get("snapshot")

@@ -17,6 +17,14 @@ RSpec.describe Samagotchi::Bridge::TurnAccumulator do
     end
   end
 
+  it "names the running turn's id (nil for a start that named none), nil between turns" do
+    expect(acc.running_turn_id).to be_nil
+    feed({ type: :turn_started, prompt: "p", turn_id: "t1" })
+    expect(acc.running_turn_id).to eq(turn_id: "t1")
+    feed({ type: :turn_completed, turn_id: "t1" }, { type: :turn_started, prompt: "q" })
+    expect(acc.running_turn_id).to eq(turn_id: nil)
+  end
+
   it "drops a restarted step's streamed thinking and text (a dropped stream asked again), keeping earlier steps" do
     feed(
       { type: :turn_started, session_id: "s", prompt: "hi" },

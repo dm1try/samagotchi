@@ -83,6 +83,14 @@ module Samagotchi
         end
       end
 
+      # The turn in progress's id, cheaply (no copy: read under the owner's
+      # log's lock, Bridge#audience_running_turn): {turn_id:} (nil for a
+      # start that named none), nil when no turn is in progress.
+      # @return [Hash, nil]
+      def running_turn_id
+        @mutex.synchronize { @turn && { turn_id: @turn[:turn_id] } }
+      end
+
       # Whether the turn in progress is a participant's turn (its author):
       # anyone else's input queues behind it then (Bridge's POST /turn).
       def participant_turn? = !participant_author.nil?
