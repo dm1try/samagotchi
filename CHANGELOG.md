@@ -19,6 +19,9 @@ and commands may change between minor versions. How releases are made:
   or a toast showing no longer restyles the whole history.
 - Web: a dropped session stream picks up where it left off instead of redrawing the conversation, and a redraw
   keeps the turn you were reading.
+- Participant links made before this release stop working: invite again. Whoever opens an old link reads "This link
+  is from an older chi — ask the owner for a new link." Turns an older chi's participants ran read-only stay
+  read-only to the model in a saved session.
 
 ### Fixed
 
