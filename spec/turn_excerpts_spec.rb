@@ -247,10 +247,10 @@ RSpec.describe Samagotchi::TurnExcerpts do
 
     it "holds no prompt, answer or calls for a participant's turn" do
       id = standard_session
-      path = File.join(sessions_dir, "#{id}.json")
-      data = JSON.parse(File.read(path))
-      data["messages"].first.merge!("author" => "p:p_1", "author_name" => "Ann")
-      File.write(path, JSON.generate(data))
+      rewrite_saved_messages(id) do |messages|
+        messages.first.merge!("author" => "p:p_1", "author_name" => "Ann")
+        messages
+      end
       excerpt = described_class.read([[id, "t1"]], include_text: true).excerpts.first
       expect([excerpt.prompt, excerpt.answer]).to eq([nil, nil])
       expect([excerpt.calls, excerpt.paired, excerpt.failure]).to eq([[], true, nil])

@@ -50,6 +50,18 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
 
   def logged?(event) = File.exist?(log) && File.read(log).include?(" #{event}")
 
+  it "splits a first save by default when the environment setting is unset" do
+    with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) do
+      expect(Samagotchi::SessionMessages.split?).to be(true)
+      session = new_session
+      save(session)
+
+      expect(metadata(session.id)).to have_key("messages_log")
+      expect(metadata(session.id)).not_to have_key("messages")
+      expect(generations(session.id)).to contain_exactly(generation(session.id))
+    end
+  end
+
   it "writes the messages beside the metadata: no messages key, the log named, one line per message" do
     session = new_session
     save(session)

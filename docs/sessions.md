@@ -1,6 +1,6 @@
 # Sessions
 
-Sessions are plain files — no DB. Each session is `~/.local/state/samagotchi/sessions/<uuid>.json` (XDG-aware via `XDG_STATE_HOME`) plus a sidecar dir `<uuid>/` with `input/`/`notes/`/`output/`/`owner.lock`/`bridge.json` (`Session.session_dir`), `turn_drawings.jsonl` once a turn ended with a Bridge or in a one-shot run (each finished turn as live drew it, which the web's reload draws: [bridge.md](internals/bridge.md#turndrawings); a fork starts with its parent's lines for the turns its seed keeps unchanged, a continue with none: its turns, and any without a line, are drawn from their messages), and `tool_output/` once a long `execute` result was cut: its whole output, which the cut result names (`ToolOutputFiles`, the newest 50 kept; see [Tool output guardrails](internals/tool-output-limits.md#the-runners-cut-max_tool_output_chars)). Its keys are in [the Session file table](#session-file). With `session.split_messages` on, the conversation is in that dir too, `<uuid>/messages-<gen>.jsonl`, and `<uuid>.json` holds the rest ([Messages file](#messages-file)). A file from before `used_memory_names`, `preloaded_memory_names`, `muted_memory_names`, `parent_id` or `continues` reads those as empty lists, no parent and no previous link.
+Sessions are plain files — no DB. Each session is `~/.local/state/samagotchi/sessions/<uuid>.json` (XDG-aware via `XDG_STATE_HOME`) plus a sidecar dir `<uuid>/` with `input/`/`notes/`/`output/`/`owner.lock`/`bridge.json` (`Session.session_dir`), `turn_drawings.jsonl` once a turn ended with a Bridge or in a one-shot run (each finished turn as live drew it, which the web's reload draws: [bridge.md](internals/bridge.md#turndrawings); a fork starts with its parent's lines for the turns its seed keeps unchanged, a continue with none: its turns, and any without a line, are drawn from their messages), and `tool_output/` once a long `execute` result was cut: its whole output, which the cut result names (`ToolOutputFiles`, the newest 50 kept; see [Tool output guardrails](internals/tool-output-limits.md#the-runners-cut-max_tool_output_chars)). Its keys are in [the Session file table](#session-file). With `session.split_messages` on (the default), the conversation is in that dir too, `<uuid>/messages-<gen>.jsonl`, and `<uuid>.json` holds the rest ([Messages file](#messages-file)). A file from before `used_memory_names`, `preloaded_memory_names`, `muted_memory_names`, `parent_id` or `continues` reads those as empty lists, no parent and no previous link.
 
 The sidecar's `peer_exchanges.jsonl` records peer sends and transport
 failures, never their text, and `peer_receipts.json` what the worker did with
@@ -193,7 +193,7 @@ chi sessions clean --dry-run --days 7            # test sessions older than 7 da
 
 ### Messages file
 
-With `session.split_messages` on (off by default; a session read split is saved split whatever it says), a save writes
+With `session.split_messages` on (the default; a session read split is saved split whatever it says), a save writes
 the conversation into `<uuid>/messages-<gen8>.jsonl`, one `JSON.generate` per message and line, and `<uuid>.json`
 without `messages`, naming that file in `messages_log` (its `count` lines and `bytes`). `<uuid>.json` is the one commit
 point: what it names is the conversation, and every save still renames it (the hub and `changed_since` see each one).
@@ -228,7 +228,7 @@ point: what it names is the conversation, and every save still renames it (the h
   moment"; a stop waits for the lock (up to 10 s), else is refused the same; a note, a delegate's ring, a fresh
   verdict and a leaving worker's restart go in and wait for it (up to 5 s) before starting a worker or finding one; a
   resume (`chi --resume`, `--attach`) starts the worker, which waits for it. Nothing signals the migrating process. It needs
-  `session.split_messages` on (exit 2 otherwise); `--dry-run` reads only and reports what it would convert. Run again,
+  `session.split_messages` on (the default; exit 2 otherwise); `--dry-run` reads only and reports what it would convert. Run again,
   it converts only what is left.
 
 ## Context notes

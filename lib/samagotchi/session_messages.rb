@@ -22,7 +22,7 @@ module Samagotchi
   #
   # - inline: the file's "messages" key (#save's bytes are pinned by
   #   spec/session_messages_spec.rb). What a save writes while
-  #   session.split_messages is off (the default).
+  #   session.split_messages is off (set false to keep new sessions inline).
   # - split: the messages in their own file beside it, a generation
   #   <id>/messages-<gen8>.jsonl (one JSON.generate per line), which the
   #   file names in place of "messages": "messages_log" => {v: 1, file:,
@@ -119,6 +119,7 @@ module Samagotchi
       # runtime.turn_excerpts) don't load the settings.
       require_relative "config"
       require_relative "degrade"
+      # If config is unreadable, keep writes in the format every chi reads.
       Degrade.call(:config, "split_messages_unreadable", fallback: false) { Config.get("session.split_messages") == true }
     end
 

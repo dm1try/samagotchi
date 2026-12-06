@@ -160,7 +160,7 @@ module Samagotchi
       Entry.new(key: "session.keep_empty",            yaml_path: %w[session keep_empty],            type: :bool,    default: false, expose: %i[env config], lifecycle: :next_lifecycle_decision),
       # A session's messages in their own file beside <id>.json (SessionMessages, split): a save appends instead of
       # rewriting the whole session. A session read split stays split whatever this says.
-      Entry.new(key: "session.split_messages",        yaml_path: %w[session split_messages],        type: :bool,    default: false, expose: %i[env config], lifecycle: :next_lifecycle_decision),
+      Entry.new(key: "session.split_messages",        yaml_path: %w[session split_messages],        type: :bool,    default: true, expose: %i[env config], lifecycle: :next_lifecycle_decision),
       # The most sessions one session may have delegated and still running (the delegate tool); a guard against a runaway model.
       Entry.new(key: "session.max_children",          yaml_path: %w[session max_children],          type: :integer, default: 4,     expose: %i[env config], lifecycle: :next_lifecycle_decision),
       # A delegate child's turn end reaches its parent (ChildReports): wake runs an idle parent's turn for it, queue waits

@@ -917,7 +917,7 @@ file, archived ones too, or the ones `--id` names (an id or a unique prefix,
 repeatable; one named twice converts once); one a worker holds, one being started or
 one a transition holds is skipped (it converts at its own next save), as are one whose
 `messages` is not a list and one deleted meanwhile (no folder left), and a run again
-converts only what is left. It needs `session.split_messages` on: off, it exits 2 ("split sessions
+converts only what is left. It needs `session.split_messages` on (the default): off, it exits 2 ("split sessions
 read as empty in chi 0.201.0 and older: turn on session.split_messages first"),
 writing nothing; `--dry-run` reads only and reports either way. The line says
 how many were converted (or would be), the session files' size before and

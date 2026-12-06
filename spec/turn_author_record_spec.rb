@@ -22,6 +22,8 @@ RSpec.describe "a turn's author on the record" do
   after { FileUtils.rm_rf(state_dir) }
 
   describe "a pre-P3 session file" do
+    around { |example| with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "false") { example.run } }
+
     let(:id) { "1b1a8963-0bdd-418b-ac29-ad63559379a3" }
     let(:fixture) { File.expand_path("fixtures/sessions/#{id}.json", __dir__) }
 

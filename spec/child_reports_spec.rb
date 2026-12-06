@@ -168,11 +168,14 @@ RSpec.describe "delegate reports" do
       end
     end
 
-    it "leaves no orphan dir for a deleted parent" do
+    it "adds no sidecars for a deleted parent beyond its message generations" do
       child
+      generations = Dir.glob(File.join(parent_dir, "messages-*.jsonl")).sort
+      expect(generations).not_to be_empty
       File.delete(Samagotchi::Session.session_file(parent.id, state_dir: tmpdir))
       expect(ring).to be_nil
-      expect(Dir.exist?(parent_dir)).to be(false)
+      expect(Dir.glob(File.join(parent_dir, "messages-*.jsonl")).sort).to eq(generations)
+      expect(Dir.children(parent_dir) - generations.map { |path| File.basename(path) }).to eq([])
     end
   end
 

@@ -424,6 +424,16 @@ RSpec.describe Samagotchi::SessionTransition do
       expect(File.exist?(dir_of(id))).to be(false)
     end
 
+    it "removes a split generation when it takes back a lock for a deleted session" do
+      id = save_session
+      generation = Dir.glob(File.join(dir_of(id), "messages-*.jsonl")).fetch(0)
+
+      shared(id) { FileUtils.rm_f(Samagotchi::Session.session_file(id, state_dir: state_dir)) }
+
+      expect(File).not_to exist(generation)
+      expect(File.exist?(dir_of(id))).to be(false)
+    end
+
     it "is false while another process holds it exclusively, true beside another shared hold" do
       hold_elsewhere(low)
       hold_elsewhere(high, mode: "LOCK_SH")

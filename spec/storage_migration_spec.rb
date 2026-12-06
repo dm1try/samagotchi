@@ -472,6 +472,17 @@ RSpec.describe Samagotchi::StorageMigration do
       expect(metadata(session.id)).to have_key("messages")
     end
 
+    it "converts an inline session when split_messages is unset and therefore uses its default" do
+      session = inline_session
+
+      _out, _err, code = migrate(split: nil)
+
+      expect(code).to eq(0)
+      expect(metadata(session.id)).to have_key("messages_log")
+      expect(generations(session.id)).to contain_exactly(metadata(session.id)["messages_log"]["file"])
+      expect(contents(session.id)).to eq(["You are chi.", "hi"])
+    end
+
     it "converts the sessions given by --id (a prefix too), and reports as JSON" do
       one = inline_session
       other = inline_session
