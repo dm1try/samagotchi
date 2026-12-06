@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "spec_helper"
+require "support/test_kernel"
 require "samagotchi/engine"
 require "samagotchi/kernel_loop"
 
