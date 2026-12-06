@@ -762,6 +762,18 @@ RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
     expect(texts(out)).to eq("[redacted]\nafter\n")
   end
 
+  # A voided step that opened a key block keeps it open (fail closed): the
+  # restarted text is withheld, so the turn's end asks the page to re-read.
+  it "re-reads at the turn's end when a restarted step's text is withheld behind a voided key block" do
+    out = [frame("1", { type: "turn_started", prompt: "go" }),
+           frame("2", { type: "generation_chunk", text: "-----BEGIN RSA PRIVATE KEY-----\nQUJD\n", iteration: 1 }),
+           frame("3", { type: "generation_retrying", restarted: true, iteration: 1 }),
+           frame("4", { type: "generation_chunk", text: "A fresh answer\n", iteration: 1 }),
+           frame("5", { type: "turn_completed" })].map { |bytes| filter.call(bytes) }.join
+    expect(texts(out)).not_to include("QUJD")
+    expect(out).to end_with(described_class::RESYNC)
+  end
+
   it "sends the held rest of a line before a tool row or the turn's end, and drops it at a restarted step" do
     out = filter.call(frame("1", { type: "generation_chunk", text: "Let me look", iteration: 1 })) +
           filter.call(frame("2", { type: "tool_call_started", tool: "read", iteration: 1, call_index: 0 }))

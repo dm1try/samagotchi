@@ -150,6 +150,9 @@ module Samagotchi
         return chunk(event, shown, id) if shown["type"] == "generation_chunk"
 
         if shown["type"] == "generation_retrying" && shown["restarted"]
+          # A voided step that opened a key block keeps it open (fail closed),
+          # so the restarted text may be withheld: the turn's end re-reads.
+          @withheld = true if @in_key || @dropped_key
           @held = +""
           @dropped = nil
           return frame(id, shown)
