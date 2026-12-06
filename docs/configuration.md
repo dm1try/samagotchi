@@ -1928,6 +1928,25 @@ its own). The first target is a long session such as a day-long coordinator, whe
   turn that runs a layer or whose session set its strategy) and the web's chip. A woken worker's status line counts
   its saved context against the session's budget.
 
+### A recipe for long sessions on frontier models
+
+For a long session on a frontier model (Claude Opus class), turn on both layers with a budget:
+`chi --llm-context stale,forget --llm-context-budget 80k` (the same with `/llm-context` in a running session,
+or the web's Context row). It stays opt-in: nothing changes by default.
+
+- **Why a budget:** on a 1M-token window the context status offers never come without one; the budget is what
+  the `[CONTEXT: …]` lines count against.
+- **Which budget:** it depends on the task, so a range, not a rule. chi's evals used 55k on a medium task and
+  80k–115k on a long one (115k was never reached in one run, so no offer came). For very long-horizon work,
+  stay at most around 300k.
+- **What to expect** (chi's own Opus 5.5 evals, N=3–5, mechanical grading): peak context about halved, the same
+  score, cost about the same. Cost stays flat because each forget makes the server write its prompt cache again
+  from the edit point, so the cache reads saved are paid back in cache writes; it pays off only on longer tasks.
+  The gain is room below the context limit, not money.
+- **Models:** smaller models (Sonnet class and below) did worse with a stripped-down harness, in the FreeHand
+  paper and in chi's earlier tests; the recipe is for frontier models. Local models: a later look (there prefill
+  time, not a token price, is the cost).
+
 ## The candidate judge
 
 `context.candidates.mode: audit` asks System 1 whether a session's work is about each candidate a bundle proposed
