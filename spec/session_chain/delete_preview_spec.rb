@@ -168,6 +168,42 @@ RSpec.describe Samagotchi::SessionChain::Delete::Preview do
     end
   end
 
+  # `chi sessions migrate` (StorageMigration) holds the owner lock as
+  # MIGRATING for the milliseconds it converts the session's file: the
+  # sheet claims no worker for the link, waits the migration out and then
+  # reads the session as it is after; one still held is refused as a
+  # migration, never as a busy worker.
+  describe "under a storage migration's owner lock" do
+    def migrating(id)
+      locks << Samagotchi::OwnerLock.acquire(dir_of(id), kind: Samagotchi::OwnerLock::MIGRATING)
+    end
+
+    it "claims no worker for the link and refuses it as a migration when one still holds it" do
+      stub_const("#{Samagotchi::OwnerLock}::MIGRATING_WAIT", 0.1)
+      session = make
+      migrating(session.id)
+
+      shown = preview(session.id)
+
+      expect(shown[:link][:worker]).to be_nil
+      expect(shown[:link][:refusal]).to include(reason: "migrating")
+      expect(shown[:link][:refusal][:message]).to include("being migrated")
+    end
+
+    it "reads the session as it is after the conversion when the migration lets go" do
+      session = make
+      migrating(session.id)
+      held = locks.last
+      releaser = Thread.new { sleep 0.2; held.release } # sleep-ok: the migration's hold letting go
+
+      shown = preview(session.id)
+
+      expect(shown[:link][:worker]).to be_nil
+      expect(shown[:link][:refusal]).to be_nil
+      releaser.join
+    end
+  end
+
   it "counts what deleting the newest link of 3 gives back and deletes, and the delete then does exactly that" do
     first = make
     a = continue(first.id)
