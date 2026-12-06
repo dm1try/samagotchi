@@ -341,7 +341,7 @@ redraw only it feeds, not a store field).
 
 Who looks at the main page and what they may do there is the **viewer** (`viewer.js`), chi web's `Web::Viewer`
 (`lib/samagotchi/web/viewer.rb`: `Viewer.for(principal)` is the one place that decides it; the owner gets every
-capability). chi web stamps it on `<body>` (`data-viewer-kind`, `data-viewer-can`: the names, space-separated;
+capability). Its `can` is the principal's privileges a page reads ([Privileges](#privileges)). chi web stamps it on `<body>` (`data-viewer-kind`, `data-viewer-can`: the names, space-separated;
 `App#index_data_attributes`), and the owner's session show carries it as `viewer` next to `capabilities`. app.js
 makes one `viewer` from the body at boot; `setCapabilities` passes a show's `viewer` to `viewer.update` (it narrows
 the stamp, never widens it: the boot's controls were made from the stamp) and `forgetSession`'s
@@ -393,6 +393,32 @@ uploads within their cap and quota, read back only by them ([participants.md](pa
 Their messages carry their own images as refs (thumbnails) and anyone else's as a count, which `images.js
 thumbsTemplate` draws as a muted "N images" line (`.thumbs-hidden`). `stop_any_turn` / `stop_own_turn` both make the
 stage's Stop turn (`onCancel`); a participant's shows on their own turn only (`stage_view.js canCancel`).
+
+### Privileges
+
+`Web::Privileges` (`lib/samagotchi/web/privileges.rb`) is the one registry of named privileges, each `{name,
+implies, page}`; an unregistered name raises `Privileges::Unknown`. Holding one holds what it `implies`
+(`Privileges.closure`): explicit pairs, never a naming rule.
+
+| Privilege | Implies | Who holds it |
+|---|---|---|
+| the capabilities above but `stop_any_turn`, `steer_any_turn`, `revise`, `prompt_history` | | the owner |
+| `stop_any_turn` | `stop_own_turn` | the owner |
+| `steer_any_turn` | `steer_own_turn` | the owner |
+| `revise` | `revise_own_turn` | the owner |
+| `prompt_history` | `own_prompt_history` | the owner |
+| `send` (no owner twin), `stop_own_turn`, `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set`, `images` | | the owner and a participant |
+| `owner` (route only, `page: false`) | | the owner |
+| `participant` (route only, `page: false`) | | the owner and a participant |
+
+The owner's set (`Privileges::OWNER`) is every registered privilege, explicitly; a participant's is
+`Privileges::PARTICIPANT`; any other principal holds none (`Principal#privileges`). `App::ROUTES`' fourth column
+names the privilege a route needs and `Principal#permits?(name)` checks the set: `:owner` rows only the owner holds,
+`:participant` rows a participant holds too. `Viewer#can` is `Privileges.page_names` of the set (never the two
+route privileges): the owner's list is today's capabilities then `send` and the four own names, which change nothing
+on the owner's page (each any/own pair is ORed: Stop turn, the Revise stacks, ↑ history; a participant's Revise
+rule is by `viewer.kind`; `viewer_boot.test.js` boots both lists). The owner holding `own_prompt_history` doesn't
+open `GET …/prompt_history` to them: its handler answers the owner 403 (their list is `/api/history`).
 
 The owner routes (`App::ROUTES` rows marked `:owner`) the page never calls without one of the above:
 `/api/update*` and `…/restart` (`version_notices.js`: its versions come only from the hub stream, `sessions`);
