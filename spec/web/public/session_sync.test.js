@@ -190,6 +190,61 @@ test("a hub event with no bridge and nothing to re-read resyncs nothing", () => 
   assert.equal(store.current.status, "idle");
 });
 
+// LOW2: a participant's read with no live view (no cursor, no stream) would
+// be read again on every hub event while the worker is up: at most once per
+// 10 s (session_sync.js UNLIVE_REREAD_MS), or at once when the hub's status or
+// bridge changes.
+const UNLIVE_REREAD_MS = 10_000;
+test("a participant without a live view re-reads at most every 10 s, or when the status or the bridge changes", async () => {
+  let clock = 1_000;
+  const unlive = (liveRead, status = "idle") => async () => ({
+    messages: [], live_read: liveRead, viewer: { kind: "participant" }, session: { status, bridge_up: false },
+  });
+  const { page, sync, store } = fakePage({ read: unlive("no_audience"), now: () => clock });
+  store.update({ selected: "s1" });
+  await sync.resync();
+  assert.equal(count(page, "getSession"), 1);
+  // The worker is up (its bridge, which the read said it serves them no view of): one re-read.
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 2);
+  for (let i = 0; i < 5; i += 1) sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 2, "the same hub state: no re-read within 10 s");
+  clock += UNLIVE_REREAD_MS;
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 3, "10 s later: one");
+  sync.followSelectedSession({ id: "s1", status: "running", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 4, "the status changed: at once");
+});
+
+test("a participant whose session had no worker re-reads at once when one comes up, then as the owner does once live", async () => {
+  let clock = 1_000;
+  const { page, sync, store } = fakePage({
+    read: async () => ({ messages: [], live_read: "none", viewer: { kind: "participant" }, session: { status: "idle", bridge_up: false } }),
+    now: () => clock,
+  });
+  store.update({ selected: "s1" });
+  await sync.resync();
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 2, "the worker woke: at once");
+  // Now live (an owner's read, or a participant's with their view): every bridge_up event re-reads as before.
+  page.read = async () => ({ messages: [], live_read: "ok", viewer: { kind: "participant" }, session: { status: "idle", bridge_up: true } });
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 2, "still the no-worker read's 10 s");
+  clock += UNLIVE_REREAD_MS;
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 3);
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  await settle();
+  assert.equal(count(page, "getSession"), 4, "a live read: no throttle");
+});
+
 test("a 404 leaves the gone session", async () => {
   const { page, sync, store } = fakePage({ read: async () => { throw Object.assign(new Error("gone"), { status: 404 }); } });
   store.update({ selected: "s1" });
