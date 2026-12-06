@@ -190,4 +190,43 @@ RSpec.describe Samagotchi::OwnerLock do
       expect(ticks).to be_empty
     end
   end
+
+  # A storage migration (`chi sessions migrate`, StorageMigration) holds the
+  # lock as MIGRATING for the milliseconds it converts the session's file.
+  # Readers that decide on the session wait it out (.settled) and then read
+  # the session as it is after; one still held past the wait is refused as a
+  # migration (MIGRATING_BUSY), never as a worker's.
+  describe ".settled (waiting a migrating holder out)" do
+    it "returns no holder at once when the lock is free" do
+      expect(described_class.settled(dir)).to be_nil
+    end
+
+    it "returns a holder that is not migrating at once" do
+      lock = described_class.acquire(dir, kind: "worker")
+      expect(described_class.settled(dir)).to have_attributes(pid: Process.pid, kind: "worker")
+      lock.release
+    end
+
+    it "waits for a migrating holder to let go, then reads the session as it is after" do
+      lock = described_class.acquire(dir, kind: described_class::MIGRATING)
+      releaser = Thread.new do
+        sleep 0.2 # sleep-ok: the hold itself — a migration letting go after a moment
+        lock.release
+      end
+      expect(described_class.settled(dir)).to be_nil
+      releaser.join
+    end
+
+    it "returns a holder still migrating past the wait, for the caller to refuse as a migration" do
+      stub_const("#{described_class}::MIGRATING_WAIT", 0.1)
+      lock = described_class.acquire(dir, kind: described_class::MIGRATING)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      owner = described_class.settled(dir)
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+      expect(owner).to have_attributes(kind: described_class::MIGRATING)
+      expect(elapsed).to be >= 0.1
+      lock.release
+    end
+  end
 end
