@@ -14,6 +14,8 @@ and commands may change between minor versions. How releases are made:
   only the session's own delegates' state, not every session's.
 - Web: a long turn's live card stays smooth past a hundred tool calls, and in a long conversation the composer growing
   or a toast showing no longer restyles the whole history.
+- Web: a dropped session stream picks up where it left off instead of redrawing the conversation, and a redraw
+  keeps the turn you were reading.
 
 ### Fixed
 
