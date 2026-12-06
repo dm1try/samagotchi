@@ -121,6 +121,13 @@ below are the busy check's own.
 The skip is "the session is being deleted", and the next tick finds the session
 gone.
 
+**Being migrated** (`chi sessions migrate` holds the owner lock, kind `migrating`,
+while it converts the session's file) is no worker: the check waits it out
+(`OwnerLock.settled`, up to `OwnerLock::MIGRATING_WAIT`) and then reads the session
+as it is after the conversion. One still held past the wait skips with the
+migration's own words ("the session is being migrated; try again in a moment", code
+`migrating`), never as a starting worker's.
+
 **Stopped by its owner** (`chi sessions stop`, the web's Stop: the stop marker,
 `WorkerPresence#stop_marked?`, read as `Schedules::BusyPart.stop_holds?`: the marker
 unless a deleter holds the lock, a one-turn run's too while F1 stands) comes next, in
@@ -254,7 +261,8 @@ failure that used up the budget says `disabled: <reason>`). `list --format json`
 them as each entry's `history` (and an unpushed turn-off as `disabled_notice`). A row
 is `{at, status, detail, session_id, code}`: `detail` the words shown, `code` the
 reason as a code where one is known (a busy cell's: `stopped`, `deleting`,
-`worker_busy`, `worker_newer`; `open_tab`; a wake refusal's `session_stopped` /
+`worker_busy`, `worker_newer`; a migration still holding the session: `migrating`;
+`open_tab`; a wake refusal's `session_stopped` /
 `session_archived`; a refusal's reason, e.g. `transition_busy`; a failed turn's error
 kind). chi web classifies a skip by its code, by its words only for a row an older chi
 wrote without one (docs/architecture.md, "Codes beside words").
