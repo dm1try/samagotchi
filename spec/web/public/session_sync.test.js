@@ -44,7 +44,7 @@ function fakePage({ read = async () => ({ messages: [] }), viewerKind = "owner",
       return control;
     },
     liveTurn, now,
-    viewer: { kind: () => viewerKind },
+    viewer: viewerKind === null ? undefined : { kind: () => viewerKind }, // null: no viewer dep
     turnDom: proxy("turnDom"),
     questionCards: proxy("questionCards"),
     contextChips: { load: rec("contextChips.load"), refresh: rec("contextChips.refresh") },
@@ -531,4 +531,52 @@ test("a retry's give-up during a running turn waits without ending the turn", as
   t.mock.timers.tick(STREAM_RETRY_MS);
   assert.equal(count(page, "getSession"), 1);
   await settle();
+});
+
+test("a first connect is live before it opens: a slow one says no \"reconnecting…\"", () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  page.streams[0].live = true; // data.js: live from the start, opened once the response comes
+  assert.equal(page.streams[0].opened, false);
+  assert.equal(sync.streamLive(), true);
+});
+
+test("with no viewer (an older cached app.js) a drop retries only when <body> says owner", async () => {
+  const body = document.body;
+  try {
+    const { page, sync, store } = fakePage({ viewerKind: null });
+    store.update({ selected: "s1" });
+    sync.startStream("s1", "4-e1");
+    dropped(page, { events: true });
+    assert.equal(count(page, "openStream"), 1, "unknown viewer: the re-read");
+    assert.equal(count(page, "getSession"), 1);
+    await settle();
+
+    body.dataset.viewerKind = "owner";
+    const owner = fakePage({ viewerKind: null });
+    owner.store.update({ selected: "s1" });
+    owner.sync.startStream("s1", "4-e1");
+    dropped(owner.page, { events: true });
+    assert.equal(count(owner.page, "openStream"), 2);
+    assert.equal(count(owner.page, "getSession"), 0);
+  } finally {
+    delete body.dataset.viewerKind;
+  }
+});
+
+test("three retries in a row with no re-read: the fourth drop re-reads, and a re-read starts the count over", async () => {
+  const { page, sync, store } = fakePage({ read: async () => ({ messages: [], last_event_id: "20-e1", last_event_seq: 20 }) });
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  for (let i = 0; i < 3; i += 1) dropped(page, { events: true });
+  assert.equal(count(page, "openStream"), 4);
+  assert.equal(count(page, "getSession"), 0);
+  dropped(page, { events: true });
+  assert.equal(count(page, "getSession"), 1);
+  await settle();
+  assert.equal(count(page, "openStream"), 5, "the re-read's stream");
+  dropped(page, { events: true });
+  assert.equal(count(page, "openStream"), 6, "a retry again");
+  assert.equal(count(page, "getSession"), 1);
 });
