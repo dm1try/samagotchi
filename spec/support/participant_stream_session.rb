@@ -69,9 +69,16 @@ module ParticipantStreamSession
     out
   end
 
+  # A shared scenario's events and messages; a file tool's start gets the
+  # file's ref (ToolRowFields' +ref+, which a live call carries and the
+  # scenarios leave out), as the messages' tool call names it.
   def scenario(name)
     data = JSON.parse(File.read(File.join(SCENARIO_DIR, "#{name}.json")))
-    [data["events"], data["messages"].reject { |message| message["role"] == "system" && message["kind"].nil? }]
+    events = data["events"].map do |event|
+      path = event["type"] == "tool_call_started" && event["tool"] == "read" && event["params"].to_s[/\Apath="([^"]+)"\z/, 1]
+      path ? event.merge("ref" => { "kind" => "file", "path" => File.join(CWD, path) }) : event
+    end
+    [events, data["messages"].reject { |message| message["role"] == "system" && message["kind"].nil? }]
   end
 
   def started(id, prompt, author: nil, client: "web:me", **extra)
