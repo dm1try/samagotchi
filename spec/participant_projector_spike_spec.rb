@@ -105,24 +105,40 @@ RSpec.describe "the participant projector's spikes" do
   end
 
   # What a stream's events can't give that the show does, by turn: the
-  # differences spike (b) names. Methods, not constants: a constant in a
-  # describe block is top-level, beside every other spec's.
+  # differences spike (b) names, each as what it makes of the show's
+  # (normal) items; anything else in those turns still fails. Methods, not
+  # constants: a constant in a describe block is top-level, beside every
+  # other spec's.
   def known_diffs
     {
       # A person's line merged into the turn: input_merged carries no text (and
       # the owner's or another person's no origin): the show's merged user item
       # has no event to come from.
-      "turn-merged" => :merged_line_text,
+      "turn-merged" => ->(items) { items.reject { |item| item[:role] == "user" && item[:merged] } },
       # The hard cut (no safe cut in MAX_HELD * 4): the stream sends the line's
-      # last unbroken run as [redacted] (fail closed); the show's message is
-      # whole and Redact finds no secret in it.
-      "turn-long" => :hard_cut_run
+      # last unbroken run (with the rest of its line) as [redacted] (fail
+      # closed); the show's message is whole and Redact finds no secret in it.
+      "turn-long" => lambda { |items|
+        run = /^\S{#{Samagotchi::ParticipantProjector::MAX_HELD * 4},}.*$/
+        items.map { |item| item[:role] == "assistant" ? item.merge(content: item[:content].gsub(run, Samagotchi::Redact::MARK)) : item }
+      }
     }
   end
 
   # The same for the drawings (a live line's events, KeyGuard per event, no
   # line holding): the hard cut only. A merged line is in neither.
   def known_drawing_diffs = known_diffs.slice("turn-long")
+
+  # The turns whose fold (+got+) isn't the show's (+want+) as its known
+  # difference makes it; each known difference must change its turn.
+  def unexplained(want, got, known, drawing: false)
+    want.keys.reject do |turn_id|
+      shown = normal(want[turn_id], drawing: drawing)
+      expected = known.fetch(turn_id, :itself.to_proc).call(shown)
+      expect(expected).not_to eq(shown), "#{turn_id}: its known difference changes nothing" if known.key?(turn_id)
+      normal(got[turn_id], drawing: drawing) == expected
+    end
+  end
 
   describe "(b) a fold of the projector's events against today's show" do
     it "gives the show's conversation for every turn but the known differences" do
@@ -133,8 +149,9 @@ RSpec.describe "the participant projector's spikes" do
       want = by_turn.call(shown)
       got = by_turn.call(fold.items)
       expect(got.keys).to eq(want.keys)
-      diffs = want.keys.reject { |turn_id| normal(got[turn_id]) == normal(want[turn_id]) }
-      expect(diffs).to match_array(known_diffs.keys), lambda {
+      expect(want.keys).to include(*known_diffs.keys)
+      diffs = unexplained(want, got, known_diffs)
+      expect(diffs).to be_empty, lambda {
         diffs.map { |id| "#{id}:\n  show #{want[id].inspect}\n  fold #{got[id].inspect}" }.join("\n")
       }
       expect(fold.state).to eq(status: "idle", waiting: nil)
@@ -183,17 +200,15 @@ RSpec.describe "the participant projector's spikes" do
         end
       end
       expect(drawings.keys.map(&:to_s)).to match_array(turn_messages.keys)
-      diffs = drawings.keys.map(&:to_s).reject do |turn_id|
-        drawn = ParticipantFold.new
-        drawings[turn_id.to_sym][:events].each { |event| drawn.apply(event.merge(type: event[:type].to_sym)) }
-        normal(drawn.items, drawing: true) == normal(per_turn[turn_id].items, drawing: true)
+      drawn = drawings.to_h do |turn_id, drawing|
+        fold = ParticipantFold.new
+        drawing[:events].each { |event| fold.apply(event.merge(type: event[:type].to_sym)) }
+        [turn_id.to_s, fold.items]
       end
-      expect(diffs).to match_array(known_drawing_diffs.keys), lambda {
-        diffs.map do |id|
-          drawn = ParticipantFold.new
-          drawings[id.to_sym][:events].each { |event| drawn.apply(event.merge(type: event[:type].to_sym)) }
-          "#{id}:\n  show #{normal(drawn.items, drawing: true).inspect}\n  fold #{normal(per_turn[id].items, drawing: true).inspect}"
-        end.join("\n")
+      expect(drawn.keys).to include(*known_drawing_diffs.keys)
+      diffs = unexplained(drawn, per_turn.transform_values(&:items), known_drawing_diffs, drawing: true)
+      expect(diffs).to be_empty, lambda {
+        diffs.map { |id| "#{id}:\n  show #{normal(drawn[id], drawing: true).inspect}\n  fold #{normal(per_turn[id].items, drawing: true).inspect}" }.join("\n")
       }
     end
   end
