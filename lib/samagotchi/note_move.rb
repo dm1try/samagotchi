@@ -94,12 +94,11 @@ module Samagotchi
       from = session.continues
       return nil unless Session.valid_id?(from) && archived?(from, state_dir)
 
-      # Session.chain_order_key, the one chain order (created_at, then id),
-      # so a fork tie gives the successor its #next_of gives; not a Links
-      # itself, which would tie this file into the class cycle
-      # (spec/architecture/class_cycle_spec.rb).
+      # SessionChain::Links' order (created_at, then id), so a fork tie gives
+      # the successor its #next_of gives; not a Links itself, which would tie
+      # this file into the class cycle (spec/architecture/class_cycle_spec.rb).
       sessions = Session.list(state_dir: state_dir, sort: "created_at", order: "asc", include_archived: true)
-                        .sort_by { |s| Session.chain_order_key(s.id, s.created_at) }
+                        .sort_by { |s| [Session.sort_time(s.created_at), s.id.to_s] }
       byid = sessions.to_h { |s| [s.id, s] }
       nexts = sessions.each_with_object({}) { |s, map| map[s.continues] ||= s.id if s.continues }
       sources = []

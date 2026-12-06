@@ -199,12 +199,11 @@ module Samagotchi
         @by_id ||= by_created(Session.list(state_dir: @state_dir, sort: "created_at", order: "asc", include_archived: true))
       end
 
-      # id → session, sorted by Session.chain_order_key (the earliest
-      # created first, a tie by id): the one order of a given listing and a
-      # listed one, so a fork's successor (the first in it) never depends on
-      # the order the sessions came in.
+      # id → session, the earliest created first, a tie by id: the one order
+      # of a given listing and a listed one, so a fork's successor (the first
+      # in it) never depends on the order the sessions came in.
       def by_created(sessions)
-        sessions.sort_by { |row| Session.chain_order_key(row.id, row.created_at) }.to_h { |row| [row.id, row] }
+        sessions.sort_by { |row| [Session.sort_time(row.created_at), row.id.to_s] }.to_h { |row| [row.id, row] }
       end
 
       # id → the session that continues it: the earliest created.

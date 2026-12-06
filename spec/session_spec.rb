@@ -1081,31 +1081,6 @@ RSpec.describe Samagotchi::Session do
     end
   end
 
-  describe ".chain_order_key" do
-    # The one order of a chain's sessions: SessionChain::Links#by_created and
-    # NoteMove's adoption walk both sort by it, so a fork's tie gives the
-    # same successor to both. The walks' own specs (spec/session_chain/
-    # links_spec.rb, spec/note_move_spec.rb) pin it through them.
-    it "keys a session by its created_at, then its id" do
-      expect(described_class.chain_order_key("b-id", "2026-01-01T00:00:00Z"))
-        .to eq([Time.iso8601("2026-01-01T00:00:00Z"), "b-id"])
-    end
-
-    it "orders rows oldest created first, a tie by the lower id, whichever order they came in" do
-      at = "2026-03-01T00:00:00Z"
-      rows = [{ id: "c3", created_at: at }, { id: "a1", created_at: "2026-01-01T00:00:00Z" },
-              { id: "b2", created_at: at }]
-      ordered = rows.sort_by { |row| described_class.chain_order_key(row[:id], row[:created_at]) }
-      expect(ordered.map { |row| row[:id] }).to eq(%w[a1 b2 c3])
-      expect(rows.reverse.sort_by { |row| described_class.chain_order_key(row[:id], row[:created_at]) }.map { |row| row[:id] })
-        .to eq(%w[a1 b2 c3])
-    end
-
-    it "sorts an unparsable created_at as the epoch, as .sort_time does" do
-      expect(described_class.chain_order_key("x", "not a time")).to eq([Time.at(0), "x"])
-    end
-  end
-
   describe ".summary_from_file" do
     it "parses one session file into a messages-less Session, as .list does" do
       session = described_class.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp/proj")
