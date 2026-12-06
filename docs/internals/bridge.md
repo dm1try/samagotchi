@@ -325,7 +325,9 @@ goes through `Bridge#dispatch`.
 
 The Bridge exposes:
 
-
+- `GET  /session/:id/audience/<name>/(stream|snapshot|turn)?viewer=…`: an audience's projected, gated copy
+  of the session (its own log, seqs and epoch; 404 `no_audience` for anything it doesn't serve). See
+  [audiences.md](audiences.md).
 - `GET  /session/:id/stream` — SSE stream of engine + kernel events, each with an
   `id: <event_seq>-<epoch>` cursor (the epoch is drawn per worker's Bridge, since `event_seq` starts
   over in each worker; snapshots and `/state` carry it as `event_id`); resume via `Last-Event-ID` /

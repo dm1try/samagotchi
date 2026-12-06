@@ -64,10 +64,14 @@ module Samagotchi
       # @param heartbeat_interval [Float] idle-seconds between `: ping` frames
       # @param raw [Boolean] write events as the engine emitted them, not as
       #   clients get them (ClientEvent): `?raw=1`, for debugging
+      # @param project [#call] what a client gets for an event
+      #   (ClientEvent.project); an audience's writer passes identity: its
+      #   events are already projected (Bridge::Audience)
       def initialize(event_log:, ring:, session_id:, last_event_id: nil, epoch: nil,
                      frame_provider: nil, join_with_snapshot: false, stopped: nil,
                      max_queue: DEFAULT_MAX_QUEUE,
-                     heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, raw: false)
+                     heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, raw: false,
+                     project: ClientEvent.method(:project))
         @event_log = event_log
         @ring = ring
         @session_id = session_id
@@ -79,6 +83,7 @@ module Samagotchi
         @max_queue = max_queue
         @heartbeat_interval = heartbeat_interval
         @raw = raw
+        @project = project
 
         @queue = BoundedQueue.new(capacity: @max_queue)
         cursor_seq, cursor_epoch = EventId.parse(@last_event_id)
@@ -100,6 +105,15 @@ module Samagotchi
       rescue StandardError
         # Enqueue isolation is best-effort; a bad payload must not break the
         # running turn.
+        nil
+      end
+
+      # End the stream now: #drain! wakes and leaves at once, as on a
+      # hang-up (an audience's poisoned generation, Bridge::Audience). Safe
+      # from any thread, and again.
+      def close!
+        @hung_up = true
+        @queue.push(HANGUP)
         nil
       end
 
@@ -221,7 +235,7 @@ module Samagotchi
         seq = event[:event_seq]
         return if seq && seq <= @high_water
 
-        write_frame(io, seq: seq, data: @raw ? event : ClientEvent.project(event))
+        write_frame(io, seq: seq, data: @raw ? event : @project.call(event))
         @high_water = seq if seq && seq > @high_water
       end
 

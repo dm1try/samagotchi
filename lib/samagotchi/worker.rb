@@ -433,15 +433,18 @@ module Samagotchi
     #   (the worker degrades: turns still flow through the input-dir loop, but
     #   there is no live SSE or in-process cancel/answer).
     # @param on_input [#call, nil] called after the Bridge queues a turn
+    # @param audiences [Bridge::Audiences, nil] the audiences it serves
+    #   (none registered yet: the Bridge's empty default)
     def start_bridge(engine:, event_log:, turn_state:, question_desk:, steer_cut:, state_dir:, session_id:, on_input: nil,
                      on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil, on_holds: nil,
-                     on_holds_stop: nil, on_activity: nil)
+                     on_holds_stop: nil, on_activity: nil, audiences: nil)
       require_relative "bridge"
       Samagotchi::Bridge.new(
         engine: engine, event_log: event_log, turn_state: turn_state, question_desk: question_desk, steer_cut: steer_cut,
         state_dir: state_dir, session_id: session_id, input_format: SessionInbox::INPUT_FORMAT,
         on_input: on_input, on_command: on_command, on_exit_request: on_exit_request, exit_discards: exit_discards,
-        exit_stopped: exit_stopped, on_holds: on_holds, on_holds_stop: on_holds_stop, on_activity: on_activity
+        exit_stopped: exit_stopped, on_holds: on_holds, on_holds_stop: on_holds_stop, on_activity: on_activity,
+        audiences: audiences
       ).start
     rescue StandardError => e
       Log.error(:bridge, "start_failed", echo: "Bridge: failed to start for session #{session_id}: #{e.class}: #{e.message}", sid: session_id, error: e.class.name)
@@ -545,6 +548,9 @@ module Samagotchi
 
       expire_peer_waits
       @participant_gate.watch
+      # Its audiences' viewers come and go here; mid-turn, an ask attaches
+      # and an instance's own thread detaches (docs/internals/audiences.md).
+      @bridge&.audiences_tick
       @waker.wait(idle_wait)
       nil
     end

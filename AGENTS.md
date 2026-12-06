@@ -80,6 +80,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 ## Where to read before changing a layer
 - Engine, turn loop, KernelLoop/ChatLoop, tool dispatch → `docs/internals/engine.md`; components, Worker, web → `docs/architecture.md`
 - The Bridge (routes, SSE replay and `reset`, `TurnAccumulator`, `CardStore`, `SSEWriter`, the secret) → `docs/internals/bridge.md`
+- Audiences (`Bridge::Audiences`, `Audience`, the feed, the gate, settle, poison, the `…/audience/<name>/…` routes) → `docs/internals/audiences.md`
 - System prompt order, request layout, prompt caching → `docs/internals/prompt-caching.md`
 - Anthropic's Messages API (`api: anthropic`: wire translation, dialects, cache breakpoints, thinking replay) → `docs/internals/anthropic.md`
 - LLM context strategies (`llm_context`, the forget layer) → `docs/internals/llm-context-forget.md`

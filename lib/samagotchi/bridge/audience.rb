@@ -1,0 +1,464 @@
+# frozen_string_literal: true
+
+require "json"
+require "securerandom"
+require_relative "../degrade"
+require_relative "../events"
+require_relative "../log"
+require_relative "../session_observer"
+require_relative "../llm/utf8_scrub"
+require_relative "audience_feed"
+require_relative "audience_gate"
+require_relative "client_event"
+require_relative "event_id"
+require_relative "ring_buffer"
+require_relative "sse_writer"
+require_relative "turn_ranges"
+
+module Samagotchi
+  class Bridge
+    # One attached audience instance: one viewer's (or, not per viewer, the
+    # audience's) copy of the session (docs/internals/audiences.md).
+    #
+    # Its AudienceFeed takes the owner's events on the turn's thread; its
+    # own thread projects each (ClientEvent, a JSON round trip, the
+    # registration's projector), gates the outputs (AudienceGate) and
+    # notifies them into the generation's own log, whose subscribers are
+    # the ring, the fold and the writers. At each turn's end the turn's
+    # items are re-read from the session's messages (the projector's
+    # #turn_items, gated) and settled into the fold; a :turn_settled event
+    # says so when they differ from what streamed.
+    #
+    # A Generation is one epoch: its log, ring, fold and writers. A gap in
+    # the feed or a raise starts a new one (#poison: a new epoch, a new
+    # projector, the old writers closed, the history backfilled again);
+    # STRIKES of those within STRIKE_SECONDS detach it.
+    class Audience
+      # One epoch of the instance. +ready+ opens once its backfill is in
+      # the fold; +writers+ (guarded by the instance's mutex) are the
+      # streams it serves.
+      Generation = Data.define(:epoch, :log, :ring, :fold, :ready, :writers)
+
+      # Opens once; #wait returns whether it did within the timeout.
+      class Latch
+        def initialize
+          @mutex = Mutex.new
+          @cv = ConditionVariable.new
+          @open = false
+        end
+
+        def open!
+          @mutex.synchronize do
+            @open = true
+            @cv.broadcast
+          end
+        end
+
+        def wait(timeout)
+          deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+          @mutex.synchronize do
+            until @open
+              left = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+              break unless left.positive?
+
+              @cv.wait(@mutex, left)
+            end
+            @open
+          end
+        end
+      end
+
+      # The feed dropped an event: what streamed since can't be trusted.
+      class Gap < StandardError; end
+
+      RING_CAPACITY = 256
+      STRIKES = 3
+      STRIKE_SECONDS = 60.0
+      # How long the thread waits to join at a detach.
+      JOIN_SECONDS = 1.0
+      IDENTITY = ->(event) { event }
+      # The type of the event that says a turn's items were settled (built
+      # here, never by a projector; not an owner event).
+      TURN_SETTLED = :turn_settled
+      # A settle owed to a turn whose answer display is still to come.
+      Settle = Data.define(:turn_id, :from, :to, :messages)
+
+      attr_reader :registration, :viewer
+
+      # @param registration [Audiences::Registration]
+      # @param viewer [String, nil] its viewer key (nil: not per viewer)
+      # @param event_log [SessionObserver] the owner's event log
+      # @param messages [#call] -> the session's messages now
+      # @param stopped [#call] the Bridge's #stopped?
+      # @param poll_interval [Float] how often the thread asks #active?
+      # @param feed_capacity [Integer]
+      # @param on_detach [#call] (instance, struck_out) once it detached
+      def initialize(registration:, viewer:, event_log:, messages:, stopped:, poll_interval:, on_detach:,
+                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY)
+        @registration = registration
+        @viewer = viewer
+        @event_log = event_log
+        @messages = messages
+        @stopped = stopped
+        @poll_interval = poll_interval
+        @on_detach = on_detach
+        @feed = AudienceFeed.new(interest: registration.interest, messages: messages, capacity: feed_capacity)
+        @gate = AudienceGate.new(outputs: registration.outputs, secrets: registration.secrets, audience: registration.name)
+        @mutex = Mutex.new
+        @closed = false
+        @strikes = []
+        @pending = nil
+      end
+
+      # Attach: subscribe the feed and take the session's messages in one
+      # hold of the owner's log (nothing between the two), then the thread
+      # backfills the finished turns and goes live. A turn running now is
+      # settled at its end.
+      # @return [self, nil] nil when it was detached meanwhile
+      def start
+        generation = new_generation
+        @projector = @registration.projector.call(@viewer)
+        messages = @event_log.synchronize do
+          @feed_handle = @event_log.subscribe(observer: @feed)
+          @messages.call
+        end
+        # Detached meanwhile (a Bridge stopping): its feed goes again.
+        closed = @mutex.synchronize do
+          @generation = generation unless @closed
+          @closed
+        end
+        if closed
+          @feed_handle.unsubscribe
+          return nil
+        end
+
+        @thread = Thread.new { run(generation, messages) }
+        @thread.name = "audience:#{@registration.name}"
+        @thread.report_on_exception = false
+        self
+      end
+
+      def closed? = @mutex.synchronize { @closed }
+
+      # The current generation once its backfill is in, nil when closed or
+      # not ready within +timeout+ (a poisoning meanwhile: the next one's).
+      # @return [Generation, nil]
+      def ready(timeout)
+        deadline = monotonic + timeout
+        loop do
+          generation = current or return nil
+          left = deadline - monotonic
+          return nil unless left.positive? && generation.ready.wait(left)
+          return generation if current.equal?(generation)
+        end
+      end
+
+      # Serve a stream on +io+ from the current generation until the client
+      # leaves, the Bridge stops or the generation ends. A cursor of the
+      # generation's epoch replays; any other (an older generation's, a
+      # restarted worker's) gets a reset from the fold; none joins with a
+      # snapshot frame.
+      # @param cursor [String, nil] "<seq>-<epoch>"
+      def serve(io, cursor:, heartbeat_interval:, session_id:)
+        writer = generation = nil
+        @mutex.synchronize do
+          generation = @generation
+          return false if @closed || generation.nil?
+
+          writer = SSEWriter.new(event_log: generation.log, ring: generation.ring, session_id: session_id, last_event_id: cursor,
+                                 epoch: generation.epoch, frame_provider: -> { frame(generation) },
+                                 join_with_snapshot: cursor.nil?, stopped: @stopped, heartbeat_interval: heartbeat_interval,
+                                 project: IDENTITY)
+          generation.writers << writer
+        end
+        writer.serve!(io)
+        true
+      ensure
+        @mutex.synchronize { generation&.writers&.delete(writer) } if writer
+      end
+
+      # @return [Hash, nil] {items:, state:, event_seq:, event_id:} as of one
+      #   seq of its log
+      def snapshot
+        generation = current or return nil
+        generation.log.synchronize do
+          seq = generation.log.event_count
+          { items: copy(generation.fold.items), state: copy(generation.fold.state), event_seq: seq,
+            event_id: EventId.format(seq, generation.epoch) }
+        end
+      end
+
+      # @return [Hash, nil] {turn_id:, items:, event_seq:, event_id:}; nil when
+      #   the fold has no such turn
+      def turn(turn_id)
+        generation = current or return nil
+        generation.log.synchronize do
+          items = generation.fold.turn(turn_id)
+          next nil if items.nil?
+
+          seq = generation.log.event_count
+          { turn_id: turn_id, items: copy(items), event_seq: seq, event_id: EventId.format(seq, generation.epoch) }
+        end
+      end
+
+      # Whether its viewer may still see it (the registration's #active)
+      # and the Bridge still runs.
+      def live?
+        !@stopped.call && @registration.active.call(@viewer) == true
+      rescue StandardError => e
+        Degrade.note(:bridge, "audience_active_failed", e, audience: @registration.name)
+        false
+      end
+
+      # Stop: the feed off the owner's log, the thread ended (joined unless
+      # +join+ is false or it is the caller), the writers closed, the
+      # generation dropped. Idempotent.
+      def detach(join: true, struck_out: false)
+        generations = @mutex.synchronize do
+          return if @closed
+
+          @closed = true
+          [@generation, @previous].tap { @generation = @previous = nil }
+        end
+        @feed_handle&.unsubscribe
+        @feed.wake!
+        generations.compact.each do |generation|
+          # An ask waiting on its backfill returns now (and finds it closed).
+          generation.ready.open!
+          writers(generation).each(&:close!)
+        end
+        self.join if join
+        @on_detach.call(self, struck_out)
+        nil
+      end
+
+      # Wait for the thread to end (after #detach(join: false)).
+      def join
+        @thread.join(JOIN_SECONDS) if @thread && !Thread.current.equal?(@thread)
+      end
+
+      private
+
+      def current = @mutex.synchronize { @generation }
+
+      def writers(generation)
+        return [] unless generation
+
+        @mutex.synchronize { generation.writers.dup }
+      end
+
+      # The writer's snapshot and reset frames, from the fold (never the
+      # owner's snapshot): called with the generation's log held.
+      def frame(generation)
+        { snapshot: { items: copy(generation.fold.items), event_seq: generation.log.event_count },
+          session_state_snapshot: copy(generation.fold.state) }
+      end
+
+      def new_generation
+        log = SessionObserver.new
+        ring = RingBuffer.new(capacity: RING_CAPACITY)
+        fold = @registration.fold.call
+        log.subscribe(observer: ->(event) { ring.push(seq: event[:event_seq], data: event) })
+        log.subscribe(observer: ->(event) { apply_fold(fold, event) })
+        Generation.new(epoch: SecureRandom.hex(4), log: log, ring: ring, fold: fold, ready: Latch.new, writers: [])
+      end
+
+      # The fold's subscriber: a raise is kept for the thread to poison on
+      # (the log would swallow it).
+      def apply_fold(fold, event)
+        fold.apply(event)
+      rescue StandardError => e
+        @fold_failed = e
+      end
+
+      def run(generation, messages)
+        backfill(generation, messages)
+        last_check = monotonic
+        loop do
+          break if closed?
+
+          item = @feed.pop(@poll_interval)
+          break if closed?
+
+          if item.nil? || monotonic - last_check >= @poll_interval
+            last_check = monotonic
+            unless live?
+              detach(join: false)
+              break
+            end
+          end
+          if @feed.gap?
+            poison(Gap.new("the feed dropped #{@feed.counts[:dropped]} events"))
+          elsif item
+            handle(item)
+          end
+        rescue StandardError => e
+          poison(e)
+        end
+      rescue StandardError => e
+        Log.exception(:bridge, "audience_failed", e)
+        detach(join: false)
+      end
+
+      # One owner event: a settle it releases first, then its outputs, then
+      # the settle it owes (now, or at its answer's display).
+      def handle(item)
+        event = item.event
+        type = event[:type]
+        release_pending(type, item.messages)
+        @projector.event(round_trip(ClientEvent.project(event))).each { |out| emit(@gate.event(out)) }
+        if @fold_failed
+          failed = @fold_failed
+          @fold_failed = nil
+          raise failed
+        end
+        return unless Events::TURN_END.include?(type)
+
+        owed = Settle.new(turn_id: event[:turn_id], from: event[:kept_from], to: event[:kept_to], messages: item.messages)
+        if event[:display_pending]
+          @pending = owed
+        else
+          settle(owed)
+        end
+      end
+
+      # A turn whose end said display_pending is settled at the
+      # :answer_display that follows (from the messages it carries: the
+      # answer with its display), else at the next turn's start or end
+      # (from its own end's messages).
+      def release_pending(type, messages)
+        return unless @pending
+        return unless type == :answer_display || type == :turn_started || Events::TURN_END.include?(type)
+
+        owed = @pending
+        @pending = nil
+        settle(type == :answer_display && messages ? owed.with(messages: messages) : owed)
+      end
+
+      def emit(event)
+        return unless event
+
+        current&.log&.notify(event)
+      end
+
+      # The projector's input as chi web gets it today: the event as JSON
+      # read back (string keys, plain values).
+      def round_trip(event)
+        JSON.parse(JSON.generate(event))
+      rescue JSON::GeneratorError
+        JSON.parse(JSON.generate(LLM::Utf8Scrub.call(event)))
+      end
+
+      # A finished turn's items from its own messages, gated, in the fold
+      # in place of what streamed; :turn_settled when they differ. No kept
+      # range, no items or a failure keeps what streamed (one degrade).
+      def settle(owed)
+        generation = current or return
+        items = turn_items(owed) or return
+        key = turn_key(owed)
+        generation.log.synchronize do
+          streamed = generation.fold.turn(key)
+          generation.fold.settle(key, items)
+          generation.log.notify(type: TURN_SETTLED, turn_id: key) unless streamed == items
+        end
+      end
+
+      # The fold's key for a finished turn: its TurnRanges id (the one a
+      # backfill gives it: a Continue's second range of the same turn id is
+      # "<id>~<from>"), so a live settle and a backfill after a poison fill
+      # the same fold. The end event's turn_id when no range starts there.
+      def turn_key(owed)
+        ranges = TurnRanges.of(owed.messages)
+        range = ranges.find { |r| r.from == owed.from } || ranges.find { |r| r.range.cover?(owed.from) }
+        range&.id || owed.turn_id
+      end
+
+      def turn_items(owed)
+        unless owed.turn_id && owed.from.is_a?(Integer) && owed.to.is_a?(Integer) && owed.messages
+          return note_kept("no_range", owed)
+        end
+
+        items = Degrade.call(:bridge, "audience_turn_items_failed", audience: @registration.name) do
+          @projector.turn_items(owed.messages[owed.from...owed.to] || [])
+        end
+        return note_kept("no_items", owed) if items.nil? || items.empty?
+
+        @gate.items(items)
+      end
+
+      def note_kept(why, owed)
+        Log.debug(:bridge, "audience_settle_kept_streamed", audience: @registration.name, why: why, turn_id: owed.turn_id)
+        nil
+      end
+
+      # The finished turns in +messages+ settled into the fold, oldest
+      # first, then the generation is ready.
+      def backfill(generation, messages)
+        list = Array(messages)
+        generation.log.synchronize do
+          TurnRanges.of(list).each do |range|
+            break if closed? # detached meanwhile: no use finishing
+
+            items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
+              @gate.items(@projector.turn_items(list[range.range]))
+            end
+            generation.fold.settle(range.id, items) if items && !items.empty?
+          end
+        end
+      ensure
+        generation.ready.open!
+      end
+
+      # A gap or a raise: a new generation from a fresh attach point (the
+      # feed cleared and the messages taken in one hold of the owner's
+      # log), a new projector, the old writers closed (their clients
+      # reconnect with the old epoch's cursor and get a reset), the history
+      # backfilled again. STRIKES within STRIKE_SECONDS detach it instead.
+      def poison(error)
+        Degrade.note(:bridge, "audience_poisoned", error, audience: @registration.name)
+        now = monotonic
+        @strikes = @strikes.select { |at| now - at < STRIKE_SECONDS } << now
+        if @strikes.size >= STRIKES
+          Log.warn(:bridge, "audience_struck_out", audience: @registration.name)
+          return detach(join: false, struck_out: true)
+        end
+
+        # Everything that may raise comes before the swap: a raise here
+        # detaches (#run), which closes the current generation's writers.
+        projector = @registration.projector.call(@viewer)
+        generation = new_generation
+        messages = @event_log.synchronize do
+          @feed.reset!
+          @messages.call
+        end
+        old = @mutex.synchronize do
+          return if @closed
+
+          # Until its writers are closed, a detach closes them too.
+          @previous = @generation
+          @generation = generation
+          @previous
+        end
+        @projector = projector
+        @pending = nil
+        @fold_failed = nil
+        writers(old).each(&:close!)
+        @mutex.synchronize { @previous = nil if @previous.equal?(old) }
+        backfill(generation, messages)
+      end
+
+      def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      # A deep copy of what the fold hands out: it is serialised outside
+      # the log's lock, and the fold may grow its strings in place.
+      def copy(value)
+        case value
+        when Hash then value.to_h { |key, item| [key, copy(item)] }
+        when Array then value.map { |item| copy(item) }
+        when String then value.dup
+        else value
+        end
+      end
+    end
+  end
+end
