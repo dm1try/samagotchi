@@ -69,4 +69,37 @@ RSpec.describe Samagotchi::ParticipantProjector do
     expect(by_turn).to eq(JSON.parse(JSON.generate(whole), symbolize_names: true))
     expect(JSON.generate(by_turn)).not_to include("QUJD", "REstd", "MHQC")
   end
+
+  # The frame cutter puts the owner's event_seq back where ParticipantView
+  # put it: every type it passes, its JSON as ParticipantView.event's.
+  it "writes every passed type's JSON as ParticipantView.event does, event_seq in its place" do
+    own = { "client_id" => "participant:abc", "enqueued_id" => "e1", "author" => viewer.author }
+    samples = {
+      "turn_started" => { "turn_id" => "t1", "prompt" => "go", "origin" => own, "author" => viewer.author, "at" => "2026-11-08T10:00:00Z" },
+      "turn_completed" => { "turn_id" => "t1", "verify" => true, "revises" => { "turn_id" => "t0" } },
+      "turn_canceled" => { "turn_id" => "t1" }, "turn_failed" => { "turn_id" => "t1" },
+      "verdict_recorded" => { "verdict" => { "anchor" => { "turn_id" => "0b6b7c3e-1f2a-4c5d-8e9f-0a1b2c3d4e5f", "quote" => "q" }, "verdict" => "confirmed",
+                                             "reason" => "r", "check_turn_id" => "t2" } },
+      "generation_completed" => { "iteration" => 1, "speed" => { "decode_tps" => 40.0, "source" => "server" } },
+      "context_status" => { "usage" => { "estimated_pct" => 3.0 }, "bucket" => "under20" },
+      "working_set_updated" => { "items" => [{ "kind" => "file", "key" => "/work/proj/a.rb" }], "at" => 5 },
+      "generation_retrying" => { "iteration" => 1 },
+      "tool_call_completed" => { "iteration" => 1, "call_index" => 0, "activity" => { "status" => "ok" } },
+      "turn_enqueued" => own.merge("prompt" => "mine"), "turn_dequeued" => { "enqueued_id" => "e1" },
+      "prompt_restored" => { "prompt" => "again", "origin" => own },
+      "input_merged" => { "origins" => [own] },
+      "question_requested" => { "pending_question" => { "kind" => "approval" } },
+      "question_answered" => {}, "question_cancelled" => {}, "continue_offered" => {}, "continue_resolved" => {},
+      "snapshot" => {}, "reset" => {}
+    }
+    expect(samples.keys + %w[generation_chunk tool_call_started]).to match_array(Samagotchi::Web::ParticipantView::EVENTS.keys)
+    samples.each do |type, fields|
+      event = { "type" => type, "event_seq" => 7, **fields }
+      out = Samagotchi::Web::ParticipantStreamFilter.new(viewer, blind: false)
+                                                     .call(ParticipantStreamSession.frame(event))
+      shown = Samagotchi::Web::ParticipantView.event(event, viewer)
+      expect(shown).not_to be_nil, type
+      expect(out.scan(/^data: (.*)\r$/).flatten.first).to eq(JSON.generate(shown)), type
+    end
+  end
 end

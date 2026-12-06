@@ -17,7 +17,7 @@ require_relative "support/participant_fold"
 # (ParticipantStreamSession):
 # (b) a fold built only from the projector's events gives today's
 #     participant show (its messages, each finished turn's drawing), but
-#     for the differences named in KNOWN_DIFFS;
+#     for the differences named in #known_diffs;
 # (c) the snapshot/feed lag: an audience attached at any point (finished
 #     turns backfilled by #turn_items, a turn it joins blind completed by
 #     #turn_items at its end) and read at any later point (the fold's
@@ -105,21 +105,24 @@ RSpec.describe "the participant projector's spikes" do
   end
 
   # What a stream's events can't give that the show does, by turn: the
-  # differences spike (b) names (the plan's shape needs them, see the report).
-  KNOWN_DIFFS = {
-    # A person's line merged into the turn: input_merged carries no text (and
-    # the owner's or another person's no origin): the show's merged user item
-    # has no event to come from.
-    "turn-merged" => :merged_line_text,
-    # The hard cut (no safe cut in MAX_HELD * 4): the stream sends the line's
-    # last unbroken run as [redacted] (fail closed); the show's message is
-    # whole and Redact finds no secret in it.
-    "turn-long" => :hard_cut_run
-  }.freeze
+  # differences spike (b) names. Methods, not constants: a constant in a
+  # describe block is top-level, beside every other spec's.
+  def known_diffs
+    {
+      # A person's line merged into the turn: input_merged carries no text (and
+      # the owner's or another person's no origin): the show's merged user item
+      # has no event to come from.
+      "turn-merged" => :merged_line_text,
+      # The hard cut (no safe cut in MAX_HELD * 4): the stream sends the line's
+      # last unbroken run as [redacted] (fail closed); the show's message is
+      # whole and Redact finds no secret in it.
+      "turn-long" => :hard_cut_run
+    }
+  end
 
   # The same for the drawings (a live line's events, KeyGuard per event, no
   # line holding): the hard cut only. A merged line is in neither.
-  KNOWN_DRAWING_DIFFS = KNOWN_DIFFS.slice("turn-long")
+  def known_drawing_diffs = known_diffs.slice("turn-long")
 
   describe "(b) a fold of the projector's events against today's show" do
     it "gives the show's conversation for every turn but the known differences" do
@@ -131,7 +134,7 @@ RSpec.describe "the participant projector's spikes" do
       got = by_turn.call(fold.items)
       expect(got.keys).to eq(want.keys)
       diffs = want.keys.reject { |turn_id| normal(got[turn_id]) == normal(want[turn_id]) }
-      expect(diffs).to match_array(KNOWN_DIFFS.keys), lambda {
+      expect(diffs).to match_array(known_diffs.keys), lambda {
         diffs.map { |id| "#{id}:\n  show #{want[id].inspect}\n  fold #{got[id].inspect}" }.join("\n")
       }
       expect(fold.state).to eq(status: "idle", waiting: nil)
@@ -185,7 +188,7 @@ RSpec.describe "the participant projector's spikes" do
         drawings[turn_id.to_sym][:events].each { |event| drawn.apply(event.merge(type: event[:type].to_sym)) }
         normal(drawn.items, drawing: true) == normal(per_turn[turn_id].items, drawing: true)
       end
-      expect(diffs).to match_array(KNOWN_DRAWING_DIFFS.keys), lambda {
+      expect(diffs).to match_array(known_drawing_diffs.keys), lambda {
         diffs.map do |id|
           drawn = ParticipantFold.new
           drawings[id.to_sym][:events].each { |event| drawn.apply(event.merge(type: event[:type].to_sym)) }
