@@ -298,9 +298,9 @@ with a "Machine-local" comment; the rest branch on `@access.remote?` (`SendComma
   the access token; a participant for a live grant's `chp_` token; nil (a 401) for anyone else (`token_revoked` /
   `token_expired` for an ended grant's). `#token_gate` uses it, and `#route` keeps it in the request's env
   (`App#principal(req)`), so a handler reads the principal and never trusts the body for it. Each `ROUTES` row names
-  who may use it (its permission column, the privilege `:owner` or `:participant`, `Web::Privileges`;
-  `Principal#permits?` checks the principal's set; a missing one answers 403 `not_permitted`). The owner passes every route (`local_viewer?` only hides `editor_url`). A participant, a
-  `Grants` token for one session, reaches only the `:participant` rows, and another session's id is a 404
+  the action it performs (a `Web::Privileges` name); `Principal#permits?` checks the principal's role's set
+  (`Web::Roles`), and a missing one answers 403 `not_permitted`. The owner passes every route (`local_viewer?` only hides `editor_url`). A participant, a
+  `Grants` token for one session, reaches only the rows the participant role's actions reach, and another session's id is a 404
   ([participants.md](participants.md)). A turn's author comes from the principal
   (`Principal#author`, nil for the owner) and rides with the turn (`SessionManager.deliver_turn(author:)` →
   `BridgeClient#post_turn` → `Bridge#handle_post_turn` → the input file, the fallback's too → the turn's `origin`);

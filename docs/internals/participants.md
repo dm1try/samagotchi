@@ -194,34 +194,35 @@ Then `#route`, for each matching `ROUTES` row:
 
 1. A participant on a `/api/sessions/:id…` route whose id isn't their grant's session gets **404 `not_found`**, the
    same answer as a session that doesn't exist, before the permission check: they can't learn which sessions exist.
-2. A route whose privilege the principal lacks (the row's `:owner` or `:participant`, `Principal#permits?` against
-   `Principal#privileges`: [web-frontend.md](web-frontend.md#privileges)) gets **403 `not_permitted`**, worded for the
-   role: "a participant can't do that: only the session's owner can".
+2. A route whose action the principal's role doesn't hold (the row's privilege, `Principal#permits?` against
+   `Principal#privileges`, the role's set: [web-frontend.md](web-frontend.md#privileges)) gets **403
+   `not_permitted`**, worded for the role: "a participant can't do that: only the session's owner can".
 
-`spec/web/participant_gate_spec.rb` walks `ROUTES`: every `:owner` row answers a participant 403, and every session
-row answers another session's id 404, so a new route is covered without a new example.
+`spec/web/participant_gate_spec.rb` walks `ROUTES`: every row the participant role doesn't reach answers a participant
+403, and every session row answers another session's id 404, so a new route is covered without a new example.
+`spec/web/principal_spec.rb` freezes the 16 rows the participant role reaches (the table below).
 
 ## What a participant reaches
 
-| Route | Permission | A participant gets |
+| Route | Action | A participant gets |
 |---|---|---|
-| `POST /api/sessions/:id/turn` | participant | a turn of their own, or a line into their own running turn at its next step ([Turns](#turns)) |
-| `POST /api/sessions/:id/cancel` | participant | their own running turn stopped, named by its `turn_id` ([Turns](#turns), Stopping their turn); no `turn_id`, the owner's turn or another participant's: 403 `not_permitted`, audited |
-| `POST /api/sessions/:id/turn/:eid/dequeue` | participant | their own queued turn back; another's (the owner's included) is 403 `not_permitted` |
-| `POST /api/sessions/:id/verdicts/:check_turn_id/fresh` | participant | a fresh child to check an unclear verdict, running as the requester under pair rules and counted toward their cap ([Verify fresh](#what-a-participant-sees)) |
-| `GET /api/sessions/resolve?id=` | participant | their session for its id or a prefix of it; anything else 404 as no session (never an ambiguity listing others) |
-| `POST /api/sessions/:id/wait/prepare`, `…/wait` | participant | only for a turn of theirs (`turn`: the enqueued id `POST …/turn` answered; else 403); a wait token (`{token}`) is the owner's: a participant's token wait is 400 `invalid_wait` (`a participant's wait takes a turn, not a token`); `wait/prepare` answers only what that wait needs, `{session_id, baseline: {last_turn}, known_turn, live, last_turn_id}` (`last_turn_id` only when it is their turn), never the owner's cursor, message count, question or running turn; the answer trimmed to `{status, text, turn_id, outcome, cancel_reason}`, the reply's `text` through `ParticipantView.reply` (no thinking or tool call, redacted) and any other text (an error's exception, a failed turn's summary) `ParticipantMessages::TURN_FAILED`; a question or approval their turn raised, or their turn held by the owner's step-limit Continue offer ([Turns](#turns)), is `{status: "waiting_for_owner", detail: "waiting for the session's owner"}` with nothing of it; a revoke or the expiry ends a `wait` already running (401 `token_revoked` / `token_expired`), as it ends their stream |
-| `GET /` | participant | the main page (`index.html`) stamped for them (`App#participant_index_data`: their viewer, the grant's session and its title; [web-frontend.md](web-frontend.md#the-participants-page)); the page reads the rest through the show and the stream below |
-| `POST /api/token` | participant | trade a link's one-time code or a pasted token for the `chi_token` cookie (the token is not left in the page URL) |
-| `GET /api/sessions/:id/stream` | participant | the session's stream through `ParticipantStreamFilter` (only `from_seq` and `snapshot` reach the Bridge; the filter starts blind, [The frames](#what-a-participant-sees)); it ends within a poll of a revoke or the expiry |
-| `GET /api/sessions/:id/prompt_history` | participant | their own accepted messages in this session for ↑/↓, oldest first, redacted, `{entries}` ([A participant's prompt history](#a-participants-prompt-history)); the owner calling it: a plain 403 (their list is `GET /api/history`, `:owner`) |
-| `GET /api/sessions/:id/working_set` | participant | the working set's project files only (`ParticipantView.working_set`), with `running` |
-| `POST /api/sessions/:id/images` | participant | their upload ([Participant images](#participant-images)): refused at their cap, past their attempts or quota, a bmp/tiff/heic; the reply `{file, name, width, height}` |
-| `GET /api/sessions/:id/images/<name>` | participant | only an image they uploaded, `Cache-Control: no-store`; any other the 404 a missing file gets |
-| `GET /api/info` | participant | `{app, version, features}` (what `SessionAccess::Remote`'s check needs); not `pid`, `cwd`, `lan`, `installed` |
-| `GET /api/sessions/:id` | participant | the main page's show in the owner's shape, every part filtered (`Web::ParticipantShow`, [The main page's show](#the-main-pages-show)); `?tail=1` and `?timing=1` filtered, `?cards=1` `{cards: []}`; `?brief=1` (what `SessionAccess::Remote#show` reads) `{session: {id, title, status, participants: [{id, name, kind, role}]}}` (the active ones). `title` is the session's own title, or "an untitled session": never `display_title`'s fallback, the first prompt's opening words |
+| `POST /api/sessions/:id/turn` | `send` | a turn of their own, or a line into their own running turn at its next step ([Turns](#turns)) |
+| `POST /api/sessions/:id/cancel` | `stop_own_turn` (the owner's `stop_any_turn` stops any) | their own running turn stopped, named by its `turn_id` ([Turns](#turns), Stopping their turn); no `turn_id`, the owner's turn or another participant's: 403 `not_permitted`, audited |
+| `POST /api/sessions/:id/turn/:eid/dequeue` | `stop_own_turn` (the owner's `stop_any_turn` takes back any) | their own queued turn back; another's (the owner's included) is 403 `not_permitted` |
+| `POST /api/sessions/:id/verdicts/:check_turn_id/fresh` | `send` | a fresh child to check an unclear verdict, running as the requester under pair rules and counted toward their cap ([Verify fresh](#what-a-participant-sees)) |
+| `GET /api/sessions/resolve?id=` | `view_session` | their session for its id or a prefix of it; anything else 404 as no session (never an ambiguity listing others) |
+| `POST /api/sessions/:id/wait/prepare`, `…/wait` | `send` | only for a turn of theirs (`turn`: the enqueued id `POST …/turn` answered; else 403); a wait token (`{token}`) is the `ask` action's, the owner's: a participant's token wait is 400 `invalid_wait` (`a participant's wait takes a turn, not a token`); `wait/prepare` answers only what that wait needs, `{session_id, baseline: {last_turn}, known_turn, live, last_turn_id}` (`last_turn_id` only when it is their turn), never the owner's cursor, message count, question or running turn; the answer trimmed to `{status, text, turn_id, outcome, cancel_reason}`, the reply's `text` through `ParticipantView.reply` (no thinking or tool call, redacted) and any other text (an error's exception, a failed turn's summary) `ParticipantMessages::TURN_FAILED`; a question or approval their turn raised, or their turn held by the owner's step-limit Continue offer ([Turns](#turns)), is `{status: "waiting_for_owner", detail: "waiting for the session's owner"}` with nothing of it; a revoke or the expiry ends a `wait` already running (401 `token_revoked` / `token_expired`), as it ends their stream |
+| `GET /` | `view_session` | the main page (`index.html`) stamped for them (`App#participant_index_data`: their viewer, the grant's session and its title; [web-frontend.md](web-frontend.md#the-participants-page)); the page reads the rest through the show and the stream below |
+| `POST /api/token` | `view_session` | trade a link's one-time code or a pasted token for the `chi_token` cookie (the token is not left in the page URL) |
+| `GET /api/sessions/:id/stream` | `view_session` | the session's stream through `ParticipantStreamFilter` (only `from_seq` and `snapshot` reach the Bridge; the filter starts blind, [The frames](#what-a-participant-sees)); it ends within a poll of a revoke or the expiry |
+| `GET /api/sessions/:id/prompt_history` | `own_prompt_history` | their own accepted messages in this session for ↑/↓, oldest first, redacted, `{entries}` ([A participant's prompt history](#a-participants-prompt-history)); the owner calling it: a plain 403, decided by having no grant (their list is `GET /api/history`, `prompt_history`) |
+| `GET /api/sessions/:id/working_set` | `working_set` | the working set's project files only (`ParticipantView.working_set`), with `running` |
+| `POST /api/sessions/:id/images` | `images` | their upload ([Participant images](#participant-images)): refused at their cap, past their attempts or quota, a bmp/tiff/heic; the reply `{file, name, width, height}` |
+| `GET /api/sessions/:id/images/<name>` | `images` | only an image they uploaded, `Cache-Control: no-store`; any other the 404 a missing file gets |
+| `GET /api/info` | `view_session` | `{app, version, features}` (what `SessionAccess::Remote`'s check needs); not `pid`, `cwd`, `lan`, `installed` |
+| `GET /api/sessions/:id` | `view_session` | the main page's show in the owner's shape, every part filtered (`Web::ParticipantShow`, [The main page's show](#the-main-pages-show)); `?tail=1` and `?timing=1` filtered, `?cards=1` `{cards: []}`; `?brief=1` (what `SessionAccess::Remote#show` reads) `{session: {id, title, status, participants: [{id, name, kind, role}]}}` (the active ones). `title` is the session's own title, or "an untitled session": never `display_title`'s fallback, the first prompt's opening words |
 
-Everything else is `:owner`: `/answer`, `/command`,
+Everything else is an action only the owner's role holds: `/answer`, `/command`,
 `/output` (the raw replies), the hub's `/api/events`, the cap route. Static assets (`/app.js`, …) are served to any principal past the gate: they are the public frontend.
 
 ## Turns
@@ -598,7 +599,7 @@ verdicts' (`fresh_running`, `session.verify_unavailable`).
   block in all of these (`Redact::PRIVATE_KEY` and `KeyGuard` allow the " BLOCK").
 - `session`: id, participant title, status (idle when a worker says running with no turn), `bridge_up`,
   `worker_features`, `verdicts` (filtered, as the review's) and `verify_unavailable`.
-- `viewer`: `Web::Viewer`'s kind, id, name, `can` (`Viewer::PARTICIPANT_CAPABILITIES`, `Privileges::PARTICIPANT`'s page names: `send`, `stop_own_turn`,
+- `viewer`: `Web::Viewer`'s kind, id, name, `can` (`Viewer::PARTICIPANT_CAPABILITIES`, `Roles::PARTICIPANT`'s page names: `send`, `stop_own_turn`,
   `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set` and `images`), `client_id` (`participant:<grant id>`, which chi web gives their
   turns), their `participant_kind`, `mode`, `cap_reached` and `usage`, `session_stopped`, and
   `waiting_for_owner` (the kind the session waits on, the review read's rule: the running turn's question, a
@@ -676,8 +677,8 @@ owner's machine (`home`, the folders, `project-*`, `back-*`).
   checking turn; a live completion adds the card without a reload. A participant receives only the card fields through its allowlist, with the
   quote and reason redacted by the view's normal rules, never the full reply.
 - **Verify fresh** (`VerifyFresh`, `verdict_fresh.js`). An `unclear` card has a **Verify fresh** button (the owner's
-  page always; a participant's while their grant could run a turn now). It is `POST /api/sessions/:id/verdicts/:check_turn_id/fresh` (`VerifyFreshRoutes`, `:owner`
-  and `:participant`), which starts a **fresh child**: a delegate child (`spawn_session`, `delegate: true`,
+  page always; a participant's while their grant could run a turn now). It is `POST /api/sessions/:id/verdicts/:check_turn_id/fresh` (`VerifyFreshRoutes`, the `send`
+  action, both roles'), which starts a **fresh child**: a delegate child (`spawn_session`, `delegate: true`,
   `parent_id`) in the session's own folder (no worktree; a folder outside git too), on its model, whose first and only
   prompt is the claim, quoted, and "Verify this claim against the files here. You have none of the original session's
   context. End with a line `Verdict: confirmed|refuted|unclear — <one-line reason>`." No parent history. Its first
@@ -807,7 +808,7 @@ A participant's ↑/↓ in the composer walks their own messages in this session
   turn the worker refuses at its start (the cap re-check, an outdated invite), a Revise overtaken at the stamp and a
   queued turn they take back. A failed write never fails the send (`Log.warn`). The owner's `PromptHistory` is never
   read or written for a participant.
-- **Served to its grant only.** `GET /api/sessions/:id/prompt_history` (`:participant`, `:session`: another
+- **Served to its grant only.** `GET /api/sessions/:id/prompt_history` (`own_prompt_history`, `:session`: another
   session's id is the router's unknown session first) answers `{entries}` with `Cache-Control: no-store`:
   `ParticipantPrompts.entries` for `principal(req).grant.id`, each through `Redact.text` with their viewer (the
   grant's author, the session folder from `SessionHub#working_directory`, else the saved session's, and
@@ -954,7 +955,7 @@ participant TUI in v1.
   owner, from any peer.
 - A bound grant works only on a proxied request whose identity header is its identity: never on the LAN, this
   machine's loopback or for another identity, and its link code is used up only by that identity.
-- A participant reaches one session, through the `:participant` rows only; another session is a 404.
+- A participant reaches one session, through the rows their role's actions reach only; another session is a 404.
 - No token is written anywhere: the grants store has digests, the sidecar and the audit trail have neither.
 - Owner sessions are unchanged: no sidecar, no audit file, no key in the session JSON until a grant exists.
 - No participant reaches `/command`, `/answer`, `/output` or an image they didn't upload. Their turn's author and client id are stamped

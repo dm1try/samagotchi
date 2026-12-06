@@ -1,7 +1,7 @@
 // The main page booted whole with a viewer stamped on <body> (page_boot.js,
 // in its own process): with every capability it makes today's calls and
 // draws today's controls; with none it makes no call to an owner route
-// (App::ROUTES :owner) and draws no owner control. docs/internals/
+// (an App::ROUTES row only the owner's role reaches) and draws no owner control. docs/internals/
 // web-frontend.md (The viewer) has the table of what gates what.
 import test from "node:test";
 import assert from "node:assert/strict";

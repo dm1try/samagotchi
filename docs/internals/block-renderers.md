@@ -13,7 +13,7 @@ model. The TUI is untouched: it shows a fence as source.
 2. `BlockRenderers.for_installed` (manifest `block_renderers:`, read through `InstalledBundles::Record#manifest`: the bundle's
    kept `manifest.yml`, else its record's mirror, so chi web needs no plugins, and a bundle installed by a chi that
    didn't know the key draws once a kept manifest is there) lists
-   who draws what: `GET /api/block_renderers`, `:owner`. `GET /api/block_renderers/:bundle/:file` serves a file, `:owner`:
+   who draws what: `GET /api/block_renderers`, `block_renderers` (the owner's). `GET /api/block_renderers/:bundle/:file` serves a file, `block_renderers`:
    the URL's names go through `BlockRenderers.script_path` (membership in a listed renderer's `load` before any path is
    made), then `InstalledBundles::Dir#file_refusal(:scripts, …)` (the check a context provider's scripts get too); a file with no recorded sha, a missing one or a changed one is 409
    `renderer_changed`, each with its own reason. ETag + `no-cache`, as static files. A `block_renderers:` list that
@@ -127,7 +127,7 @@ the web route answers `404` instead of relaying a block fix.
 
 ```
 page: a drawer fails a block in the newest answer, marked fixable
-  └─ POST /api/sessions/:id/blocks/fix {turn_id, lang, source, reason}   (chi web, :owner: Web::BlockFixRoutes)
+  └─ POST /api/sessions/:id/blocks/fix {turn_id, lang, source, reason}   (chi web, block_renderers: Web::BlockFixRoutes)
        → Bridge POST /session/:id/blocks/fix (Bridge::BlockFixRoute) → Engine#fix_block
          ├─ the answer's stamp knows this block → 200 {state: "fixed" | "failed"}
          └─ else 202 {state: "running", key}; a side thread asks the model, checks the answer,

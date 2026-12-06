@@ -46,7 +46,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
   local-only (`Contract::RUN` for the run flags) exits 2; `--dir` is remote-only. See docs/cli.md (Remote sessions),
   docs/internals/remote-sessions.md.
 - `chi share` (the owner inviting participants) makes `Grants` grants (`chp_` tokens, one session, digest-only) that reach only that
-  session's `:participant` routes through chi web. One kind of invite: every grant is stamped `mode: pair` and a
+  session's participant-role routes through chi web. One kind of invite: every grant is stamped `mode: pair` and a
   participant's turn acts under the owner's guardrails (`Guardrails::PairBoundary`); there are no read-only turns and
   no review sessions. A grant or `participants.json` entry without `pair` (an older chi's read-only invite) is ended
   (`Grant#state :outdated`) and the worker refuses its turns (`WorkerParticipantGate#refusal`); `Guardrails::ParticipantRefusal`

@@ -320,7 +320,7 @@ every name is resolved first (refused: nil; no entry answers: gone), then read, 
 the diff.
 
 **The route.** `GET /api/sessions/:id/working_set/item?kind=&key=` (`WorkingSetRoutes#handle_working_set_item`,
-`:owner, :session`: a participant gets 403 from `not_permitted_for`) answers `timeline.to_h`, and with `&now=1` for a
+`working_set_items, :session`, an action only the owner's role holds: a participant gets 403 from `not_permitted_for`) answers `timeline.to_h`, and with `&now=1` for a
 memory `now:` too. A live worker that advertises `working_set_item` (`WorkingSet::ITEM_FEATURE`,
 `WorkerLink.live_features`) is asked for just the item: the Bridge's `GET working_set/item` (`Engine#working_set_item`,
 the query encoded with `URI.encode_www_form`, so a key with spaces or `&` arrives whole), its answer passed on with its
@@ -542,7 +542,7 @@ the prompt and one per item per changed build.
 `@scope` when it has one, `#n` for the nth repeat: a duplicate preload is `preloads:x#2`); `ws_sections.js startRows`
 has the twin, both held to `spec/shared/prompt_part_keys.json`.
 
-**The route.** `GET /api/sessions/:id/working_set/part?key=` (`WorkingSetRoutes#handle_working_set_part`, `:owner,
+**The route.** `GET /api/sessions/:id/working_set/part?key=` (`WorkingSetRoutes#handle_working_set_part`, `working_set_items,
 :session`: a participant gets 403, and `Web::ParticipantShow` sends no parts) reads the parts and `messages[0]` from
 one source: a live worker's snapshot frame (`session_state_snapshot.prompt_parts`, `snapshot.messages`), else the
 session file. No Bridge route, no worker feature: one session-file parse. `WorkingSetPart.answer` then: tools always

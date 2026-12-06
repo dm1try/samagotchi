@@ -536,7 +536,7 @@ The Bridge exposes:
   used only while that turn's id is the running one, dropped at the turn's end under the event lock), else a copy of
   the session's messages. `400 invalid_item`
   (`WorkingSet::INVALID_ITEM`, chi web's words) for a kind it doesn't know or a blank key. Owner-only is chi web's
-  (its route is `:owner`); the Bridge's gate is its secret. Advertised as `working_set_item`
+  (its route's action is `working_set_items`, the owner's); the Bridge's gate is its secret. Advertised as `working_set_item`
   ([working-set.md](working-set.md#delivery)).
 - No browser: only chi's own clients talk to a Bridge. A request with an `Origin` header, a `Sec-Fetch-Site`
   other than `none`, or a `Host` that isn't loopback (a DNS-rebound page) is `403 cross_origin`
