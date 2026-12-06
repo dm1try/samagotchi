@@ -44,6 +44,8 @@ module Samagotchi
       DEFAULT_HEARTBEAT_INTERVAL = 15.0
       # Queued by the hang-up watcher (#watch_hangup) to wake #drain!.
       HANGUP = Object.new.freeze
+      # How long #serve! waits for its hang-up watcher to die (#stop_watcher).
+      WATCHER_JOIN_TIMEOUT = 1.0
 
       # @param event_log [Samagotchi::SessionObserver] the Engine's event log (live fan-out)
       # @param ring [Samagotchi::Bridge::RingBuffer] shared capture buffer
@@ -144,11 +146,23 @@ module Samagotchi
           # Client hung up; nothing to do.
         ensure
           @event_log.unsubscribe(handle: @handle) if @handle
-          watcher&.kill
+          stop_watcher(watcher)
         end
       end
 
       private
+
+      # Stop the hang-up watcher and wait for it to finish (bounded). The
+      # caller closes the socket as soon as #serve! returns; a thread left
+      # blocked in #wait_readable on an IO another thread closes is a known
+      # VM-crash pattern (a segfault on CI's macOS Ruby 3.4), so no watcher
+      # may outlive #serve!, however it ended.
+      def stop_watcher(watcher)
+        return unless watcher
+
+        watcher.kill
+        watcher.join(WATCHER_JOIN_TIMEOUT)
+      end
 
       # A client that hangs up is noticed now, not at the next write (a
       # heartbeat, up to its interval away): the Bridge stops counting its
