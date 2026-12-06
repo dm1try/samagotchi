@@ -104,9 +104,12 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
     end
   end
 
-  # The permission column read as privileges permits exactly whom the old
-  # rule did: the owner every route, a participant only a :participant one,
-  # anyone else none (written out here, not derived from the registry).
+  # The permission column read as privileges permits the owner and a
+  # participant exactly what the old rule (owner? || :participant) did: the
+  # owner every route, a participant only a :participant one. A principal
+  # of any other kind (none is built today; no principal at all is a 401
+  # before ROUTES) now holds nothing, where the old rule let it through a
+  # :participant row. Written out here, not derived from the registry.
   describe "the route table read as privileges" do
     let(:grant) { Struct.new(:author).new("p:p_0123abcd") }
     let(:principals) do
@@ -115,7 +118,7 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
         nobody: Samagotchi::Web::Principal.new(kind: :visitor, grant: nil) }
     end
 
-    def old_rule(who, permission)
+    def rule(who, permission)
       case who
       when :owner then true
       when :participant then permission == :participant
@@ -123,10 +126,10 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
       end
     end
 
-    it "permits each row to exactly the principals the old rule did" do
+    it "permits each row to the owner and a participant exactly as the old rule did, and to nobody else" do
       described_class.const_get(:ROUTES).each do |verb, pattern, handler, permission|
         principals.each do |who, principal|
-          expect(principal.permits?(permission)).to eq(old_rule(who, permission)),
+          expect(principal.permits?(permission)).to eq(rule(who, permission)),
                                                     "#{verb} #{pattern.source} (#{handler}) for #{who}"
         end
       end
