@@ -84,6 +84,16 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Dir.exist?(session_dir)).to be false
     end
 
+    it "removes a migration rescue file with the session and reports it" do
+      premigrate = "#{session_file}.premigrate"
+      File.write(premigrate, "original session")
+
+      result = described_class.delete_session(session.id, state_dir: tmpdir)
+
+      expect(result[:removed]).to include(premigrate)
+      expect(File).not_to exist(premigrate)
+    end
+
     it "removes every populated per-session store through delete, retention and failed-continue cleanup" do
       deleted = new_session_in(tmpdir)
       deleted_stores = populate_session_stores(deleted, tmpdir)

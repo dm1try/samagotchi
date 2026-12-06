@@ -924,7 +924,8 @@ how many were converted (or would be), the session files' size before and
 after, how many were done already, skipped (by reason) and failed (each named);
 `--json` prints the report. Exit 1 when one failed (its file put back as it
 was; when putting it back fails too, the line says so and where its original
-is: `<id>.json.premigrate` beside it, to copy back by hand), or when an `--id`
+is: `<id>.json.premigrate` beside it, to copy back by hand; deleting the
+session or pruning it removes the rescue file too), or when an `--id`
 names no session (nothing converted). Local only:
 `--remote` refuses it.
 
