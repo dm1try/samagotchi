@@ -1,7 +1,8 @@
 # The forget layer: forget_outputs
 
 `llm_context.strategy` with `forget` (experimental; user docs: configuration.md, "LLM context: the forget layer")
-lets the model forget its own tool outputs. The pieces:
+lets the model forget its own tool outputs. A recipe for users: docs/configuration.md, "A recipe for long sessions
+on frontier models" (both layers with a budget). The pieces:
 
 - **The tool list is per turn.** `Tools::Registry` entries may name an LLM context layer (`layer: :forget`);
   `#entries/#names/#schemas(layers:)` and `#offered(name, layers:)` leave a gated tool out unless the turn runs under
