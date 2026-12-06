@@ -317,6 +317,56 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
     end
   end
 
+  describe "the retention sweep's pass over the folder (SessionMessages.sweep_strays)" do
+    def strays(id) = generations(id) - [generation(id)]
+
+    it "removes what a rewrite replaced past the grace, keeping the named generation" do
+      session = new_session
+      save(session)
+      replaced = generation(session.id)
+      session.messages[0][:content] = "rewritten head"
+      save(session)
+      expect(strays(session.id)).to eq([replaced])
+      age(File.join(dir(session.id), replaced))
+
+      expect(Samagotchi::SessionMessages.sweep_strays(path(session.id))).to eq([replaced])
+      expect(generations(session.id)).to eq([generation(session.id)])
+      expect(contents(session.id)).to eq(["rewritten head", "hi"])
+    end
+
+    it "keeps a replaced generation younger than the grace" do
+      session = new_session
+      save(session)
+      session.messages[0][:content] = "rewritten head"
+      save(session)
+
+      expect(Samagotchi::SessionMessages.sweep_strays(path(session.id))).to be_empty
+      expect(generations(session.id).size).to eq(2)
+    end
+
+    it "leaves the folder alone when the metadata doesn't parse or names a malformed log" do
+      session = new_session
+      save(session)
+      original = File.read(path(session.id))
+      stray = File.join(dir(session.id), "messages-0badc0de.jsonl")
+      File.binwrite(stray, line(head))
+      age(stray)
+
+      File.write(path(session.id), "{not json")
+      expect(Samagotchi::SessionMessages.sweep_strays(path(session.id))).to be_empty
+      expect(File).to exist(stray)
+
+      meta = JSON.parse(original)
+      meta["messages_log"]["v"] = 2
+      File.write(path(session.id), "#{JSON.pretty_generate(meta)}\n")
+      expect(Samagotchi::SessionMessages.sweep_strays(path(session.id))).to be_empty
+      expect(File).to exist(stray)
+
+      File.write(path(session.id), original)
+      expect(Samagotchi::SessionMessages.sweep_strays(path(session.id))).to eq(["messages-0badc0de.jsonl"])
+    end
+  end
+
   describe "a messages file that doesn't match its metadata" do
     it "fails closed when the generation is shorter than its committed bytes; the owner's next save writes memory" do
       session = new_session([head, user("one"), model("two")])
