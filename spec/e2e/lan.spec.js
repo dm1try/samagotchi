@@ -256,12 +256,11 @@ test("a participant: the owner invites from the panel, warned that their turns a
   expect(errors, "page errors").toEqual([]);
 });
 
-// A participant who opens the page mid-turn: their stream starts from the
-// show's cursor, blind (ParticipantStreamFilter), so the rest of the turn's
-// text never streams to them (a private key block's BEGIN line may have gone
-// before); at the turn's end chi web sends a reset, the page re-reads, and
-// the finished answer is drawn from the show, its key block withheld.
-test("a participant who joins mid-turn gets the turn's whole answer at its end, a key block in it withheld", async ({ chi, context, browser, script }) => {
+// A participant who opens the page mid-turn: their audience attaches at the
+// show's read and takes the running turn from the owner's ring, from its
+// start (docs/internals/audiences.md), so the page draws the turn so far
+// and streams the rest from the audience's cursor, its key block withheld.
+test("a participant who joins mid-turn sees the turn so far and streams the rest, a key block in it withheld", async ({ chi, context, browser, script }) => {
   const owner = await context.newPage();
   const errors = [];
   owner.on("pageerror", (e) => errors.push(e.message));
@@ -299,16 +298,67 @@ test("a participant who joins mid-turn gets the turn's whole answer at its end, 
   await page.goto(link.replace(/^http:\/\/[^/]+/, guestURL));
   await expect(page.locator("#participantWho .pb-who")).toHaveText("Alex · invited");
   await streamOpened;
-  // The page's streams from here on: the reset's re-read opens a new one.
-  const streams = [];
-  page.on("request", (req) => { if (/\/api\/sessions\/[^/]+\/stream/.test(req.url())) streams.push(req.url()); });
+  // The turn so far, before it goes on.
+  await expect(page.getByText("Looking first.").first()).toBeVisible();
   fs.writeFileSync(go, "");
 
   await page.mouse.move(0, 0);
-  // Once, whole: the answer drawn by the re-read, not the stream.
-  await expect(page.locator("#history .bubble.output").last()).toHaveText(/^Here is the key:\s*\[redacted\]\s*The answer ends here\.\s*$/);
+  // Once, whole.
+  await expect(page.locator("#history .bubble.output").last()).toHaveText(/Here is the key:\s*\[redacted\]\s*The answer ends here\.\s*$/);
   await expect(page.locator("#history .bubble.output")).toHaveCount(2);
-  expect(streams.length).toBeGreaterThan(0);
+  expect(await page.locator("body").textContent()).not.toContain("KEYBODY");
+  await guest.close();
+  expect(errors, "page errors").toEqual([]);
+});
+
+// A participant's own turn into a session whose worker left (idle exit): the
+// turn wakes a new worker, whose audience attaches at the page's first read
+// mid-turn; it takes the turn from its start (the owner's ring), so the text
+// streams live before the turn ends, not only at the end.
+test("a participant's turn that wakes the worker streams live from its start", async ({ chi, context, browser, script, configExtra }) => {
+  test.setTimeout(120_000);
+  configExtra("session:\n  idle_exit_minutes: 0.05\n");
+  const owner = await context.newPage();
+  const errors = [];
+  const go = path.join(chi.dirs.fake, "participant_mid_turn_go");
+  fs.rmSync(go, { force: true });
+  script("plain");
+  const guestURL = chi.lanURL || chi.baseURL;
+  if (chi.lanURL) {
+    const token = fs.readFileSync(chi.tokenPath, "utf8").trim();
+    await owner.goto(`${chi.baseURL}/?token=${token}`);
+  } else {
+    await owner.goto(`${chi.baseURL}/`);
+  }
+  await owner.locator("#prompt").fill("Say pong");
+  await owner.locator("#actionBtn").click();
+  await expect(owner).toHaveURL(/#\/s\/[0-9a-f-]+$/);
+  await owner.mouse.move(0, 0);
+  await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
+  await clickBarItem(owner, "participants");
+  await owner.locator("#participantsPopover input[name=chi-invitee]").fill("Alex");
+  await owner.locator("#participantsPopover .pp-invite-btn").click();
+  const link = await owner.locator("#participantsPopover .pp-link input").inputValue();
+  await owner.keyboard.press("Escape");
+  const sid = owner.url().match(/#\/s\/([0-9a-f-]+)/)[1];
+  await owner.close();
+  // The worker exits once idle (slow polls: a read keeps it no longer alive).
+  const bridgeUp = async () => (await (await context.request.get(`${chi.baseURL}/api/sessions/${sid}`)).json()).session.bridge_up;
+  await expect.poll(bridgeUp, { timeout: 40_000, intervals: [6000] }).toBe(false);
+
+  script("participant_mid_turn");
+  const guest = await browser.newContext();
+  const page = await guest.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(link.replace(/^http:\/\/[^/]+/, guestURL));
+  await expect(page.locator("#participantWho .pb-who")).toHaveText("Alex · invited");
+  await page.locator("#prompt").fill("Show me the key");
+  await page.locator("#prompt").press("Enter");
+  // Live, while the turn still holds.
+  await expect(page.getByText("Looking first.").first()).toBeVisible({ timeout: 8000 });
+  fs.writeFileSync(go, "");
+  await page.mouse.move(0, 0);
+  await expect(page.locator("#history .bubble.output").last()).toHaveText(/Here is the key:\s*\[redacted\]\s*The answer ends here\.\s*$/, { timeout: 15_000 });
   expect(await page.locator("body").textContent()).not.toContain("KEYBODY");
   await guest.close();
   expect(errors, "page errors").toEqual([]);
