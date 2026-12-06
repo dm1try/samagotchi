@@ -744,6 +744,28 @@ RSpec.describe Samagotchi::SessionManager do
         expect(result.archived).to eq([session.id])
         expect(status_of(record)).to eq("stopped")
       end
+
+      # `chi sessions migrate` (StorageMigration) holds the owner lock as
+      # MIGRATING for the milliseconds it converts the session's file: no
+      # worker, nothing to stop. The archive waits it out (OwnerLock.settled)
+      # and then reads the session as it is after; one still held past the
+      # wait is refused as a migration, never stopped under it.
+      it "waits a storage migration out and archives without stopping it; one still held is refused as a migration" do
+        session = task_session
+        dir = Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)
+        lock = Samagotchi::OwnerLock.acquire(dir, kind: Samagotchi::OwnerLock::MIGRATING)
+        stub_const("Samagotchi::OwnerLock::MIGRATING_WAIT", 0.1)
+
+        expect { described_class.archive_session(session.id, state_dir: tmpdir) }
+          .to raise_error(described_class::ArchiveRefused) { |e| expect(e.reason).to eq(:migrating) }
+        expect(Samagotchi::ArchiveStore.archived?(dir)).to be(false)
+        expect(Samagotchi::Session.stopped_marker?(session.id, state_dir: tmpdir)).to be(false)
+
+        lock.release
+        result = described_class.archive_session(session.id, state_dir: tmpdir)
+        expect(result.archived).to eq([session.id])
+        expect(result.stopped).to eq([])
+      end
     end
   end
 end

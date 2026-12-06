@@ -122,6 +122,8 @@ module Samagotchi
       def archive_refused_message
         case @reason
         when :scratch then "a scratch session is deleted when you leave; nothing to archive"
+        when :migrating then "the session is #{OwnerLock::MIGRATING_BUSY}"
+        when :migrating_child then "its delegate #{@busy_id[0, 8]} is #{OwnerLock::MIGRATING_BUSY}"
         when :busy_child then "its delegate #{@busy_id[0, 8]} is running a turn; wait for it or stop it first"
         when :queued then "a prompt is queued, which a resume would run; let it run first"
         when :queued_child then "its delegate #{@busy_id[0, 8]} has a prompt queued, which a resume would run; let it run first"
@@ -170,7 +172,8 @@ module Samagotchi
       # @raise [OwnedByTUI] a one-turn chi run owns it or one of its children
       # @raise [ArchiveRefused] a turn runs in it or in a child, a prompt is
       #   queued in one (a later resume would run it), a live one offers to
-      #   continue past the step limit, or it is a scratch session
+      #   continue past the step limit, a storage migration still holds it
+      #   (:migrating, waited out first), or it is a scratch session
       # @param except [Array<String>] descendants left alone with their own
       #   subtrees (delegates a continue moves to the chain's new link)
       # @param running_tasks [RunningTasks::Policy] the background tasks the
@@ -233,7 +236,10 @@ module Samagotchi
       end
 
       # The session and its descendants, with their owners, when they can be
-      # archived now (#archive_refusal for each), else the refusal. Public for
+      # archived now (#archive_refusal for each), else the refusal. A storage
+      # migration's holder (OwnerLock::MIGRATING) is waited out
+      # (OwnerLock.settled): the owners read are the session's as it is after
+      # the conversion, never the migration as a worker to stop. Public for
       # SessionContinue, which checks before its recap wait.
       # @return [Array(Array<String>, Hash)] the ids, and id => OwnerLock::Owner or nil
       # @raise [ArchiveRefused, OwnedByTUI]
@@ -242,7 +248,7 @@ module Samagotchi
 
         tree = [id, *descendant_ids(id, state_dir, except: except)]
         presences = tree.to_h do |sid|
-          [sid, WorkerPresence.read(sid, state_dir: state_dir, owner: session_owner(sid, state_dir: state_dir))]
+          [sid, WorkerPresence.read(sid, state_dir: state_dir, owner: session_owner_settled(sid, state_dir: state_dir))]
         end
         tree.each do |sid|
           refusal = archive_refusal(sid, presences[sid], state_dir)
@@ -252,14 +258,16 @@ module Samagotchi
       end
 
       # What keeps +sid+ (in an archive's tree) from being archived:
-      # :starting (a worker is being started for it, holding no lock yet: a
-      # continue's new link, a resume), :busy (a
+      # :migrating (a storage migration still holds its owner lock past
+      # OwnerLock.settled's wait), :starting (a worker is being started for
+      # it, holding no lock yet: a continue's new link, a resume), :busy (a
       # turn runs), :queued (input/ holds a prompt, which outlives the stop and
       # runs on a resume, live worker or not), :offer (a live worker's continue
       # offer, which the stop would drop), or nil.
       # The status is read only while someone owns it (+presence+'s owner).
       # @raise [OwnedByTUI] a one-turn chi run owns it
       private def archive_refusal(sid, presence, state_dir)
+        return :migrating if presence.migrating?
         raise OwnedByTUI, sid if presence.tui_owned?
         return :starting if presence.starting? && !presence.owned?
 
