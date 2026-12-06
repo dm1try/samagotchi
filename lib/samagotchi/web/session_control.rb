@@ -227,14 +227,14 @@ module Samagotchi
       def handle_turn(req, id)
         # A participant's turn is relayed to the Bridge, which takes up to
         # its MAX_BODY_BYTES; the owner's may be a big piped chi send.
-        cap = principal(req).owner? ? RequestBody::OWNER_TURN_BODY_LIMIT : RequestBody::BRIDGE_BODY_LIMIT
+        cap = principal(req).grant ? RequestBody::BRIDGE_BODY_LIMIT : RequestBody::OWNER_TURN_BODY_LIMIT
         body = parse_json(request_body(req, cap))
         unless body.is_a?(Hash)
           return error_response(400, "invalid_json", "invalid JSON body")
         end
         # A participant's review turn: its own path, which takes from the
         # body only the prompt (ParticipantAccess#handle_participant_turn).
-        return handle_participant_turn(req, id, body) unless principal(req).owner?
+        return handle_participant_turn(req, id, body) if principal(req).grant
 
         prompt = body["prompt"] || body[:prompt]
         client_id = owner_sender(body)
@@ -329,7 +329,7 @@ module Samagotchi
       def handle_image_upload(req, id)
         session_dir = image_session_dir(id)
         return session_not_found(id) unless session_dir
-        return participant_image_upload(req, id, session_dir) unless principal(req).owner?
+        return participant_image_upload(req, id, session_dir) if principal(req).grant
 
         bytes = image_upload_bytes(req)
         return error_response(413, "too_large", bytes.message) if bytes.is_a?(RequestBody::BodyTooLarge)
@@ -367,7 +367,7 @@ module Samagotchi
         session_dir = image_session_dir(id)
         return not_found(path: "images/#{name}") unless session_dir && IMAGE_NAME_RE.match?(name.to_s)
 
-        participant = !principal(req).owner?
+        participant = !principal(req).grant.nil?
         return not_found(path: "images/#{name}") if participant && !participant_owns_image?(req, session_dir, name)
 
         path = File.join(session_dir, ImageStore::DIR, name)

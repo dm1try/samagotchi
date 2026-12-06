@@ -7,6 +7,7 @@ require "rack/mock"
 
 require "samagotchi/web/app"
 require "samagotchi/web/principal"
+require "samagotchi/participant_audience"
 
 # Who a chi web request is (App#principal_for), and the action column
 # of the route table it is checked against. A participant's grants and gate
@@ -32,6 +33,10 @@ RSpec.describe Samagotchi::Web::Principal do
     it "authors no turn (nil: an owner's turn carries no author)" do
       expect(owner.author).to be_nil
     end
+
+    it "reads no audience: the owner's own stream and show" do
+      expect(owner.audience).to be_nil
+    end
   end
 
   describe "anyone else" do
@@ -55,6 +60,23 @@ RSpec.describe Samagotchi::Web::Principal do
 
     it "authors its turns through its grant" do
       expect(other.author).to eq("p:p_0123abcd")
+    end
+
+    it "reads the audience its grant's role names, its viewer the grant's id (never the request's)" do
+      grant = Struct.new(:id, :role, :author).new("p_0123abcd", "participant", "p:p_0123abcd")
+      ref = described_class.new(kind: :participant, grant: grant).audience
+      expect(ref).to eq(Samagotchi::Web::AudienceRef.new(name: "participant", viewer: "p_0123abcd"))
+    end
+
+    it "reads none for a grant whose role names no audience" do
+      grant = Struct.new(:id, :role, :author).new("p_0123abcd", "reviewer", "p:p_0123abcd")
+      expect(described_class.new(kind: :participant, grant: grant).audience).to be_nil
+    end
+
+    it "names only audiences a registered role serves (every audience's role is a Roles::BY_NAME key)" do
+      expect(Samagotchi::Web::AudienceRef::BY_ROLE.values).to all(satisfy { |name| Samagotchi::Web::Roles::BY_NAME.key?(name.to_sym) })
+      expect(Samagotchi::Web::AudienceRef::BY_ROLE["participant"]).to eq(Samagotchi::ParticipantAudience::NAME)
+      expect(Samagotchi::ParticipantAudience::ROLE).to eq(:participant)
     end
   end
 end

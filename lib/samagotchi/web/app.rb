@@ -1106,7 +1106,7 @@ module Samagotchi
       # nil without one: the Invite dialog's email field and chi share's
       # warning. A participant gets app, version and features only (#participant_info).
       def handle_info(req)
-        return participant_info unless principal(req).owner?
+        return participant_info if principal(req).grant
 
         chi_state = @hub&.chi_state || SessionHub::HUBLESS_STATE
         json_response(200, { app: "chi-web", **chi_state, pid: Process.pid,
@@ -1944,7 +1944,7 @@ module Samagotchi
       # #code= and the app's start_url "/" all land there). ?dir= beats
       # ?scope=all.
       def index_data_attributes(req)
-        return participant_index_data(req) unless principal(req).owner?
+        return participant_index_data(req) if principal(req).grant
 
         # version: the chi that served the page; the events snapshot names
         # the one serving now (an upgraded chi web after a reconnect).

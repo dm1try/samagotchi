@@ -94,7 +94,7 @@ module Samagotchi
       def handle_resolve(req)
         given = req.GET["id"].to_s
         return session_not_found(given) unless Session.valid_id?(given)
-        return participant_resolve(principal(req).grant, given) unless principal(req).owner?
+        return participant_resolve(principal(req).grant, given) if principal(req).grant
 
         id = session_access.resolve(given)
         return json_response(200, { id: id }) unless truthy_param?(req.GET["head"])
@@ -168,7 +168,7 @@ module Samagotchi
         body = body_hash(req) or return error_response(400, "invalid_json", "invalid JSON body")
         turn = body["turn"]
         return error_response(400, "invalid_turn", "turn is a turn id") unless turn.nil? || turn.is_a?(String)
-        return participant_wait_prepare(req, id, body) unless principal(req).owner?
+        return participant_wait_prepare(req, id, body) if principal(req).grant
 
         session = session_access.show(id)
         if body["busy"] == true
@@ -235,7 +235,7 @@ module Samagotchi
 
         options, error = wait_options(body)
         return error if error
-        return participant_wait(req, id, options) unless principal(req).owner?
+        return participant_wait(req, id, options) if principal(req).grant
 
         session_access.show(id)
         result = session_access.wait_reply(id, **options, poll_interval: @wait_poll_interval,
