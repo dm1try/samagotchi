@@ -287,7 +287,7 @@ module Samagotchi
     # @locks_guard, before the mutex is touched) and goes once the count drops
     # to zero, so a long-lived process that saves many sessions doesn't keep a
     # Mutex per path for its whole life. The lock is not reentrant: a thread
-    # that locks its own path again waits behind itself, as before.
+    # that locks its own path again gets ThreadError, as before.
     def locked(path, &)
       key = File.expand_path(path)
       entry = @locks_guard.synchronize do
