@@ -37,10 +37,12 @@ test("turnHistoryNodes with the working set: blocks and rows stamped with ordina
   assert.equal(foot.dataset.wsTurn, "0");
   assert.equal(foot.textContent.replace(/\s+/g, " ").trim(), "touched a.rb · ◆ style s1 · b.rb");
   assert.equal(foot.querySelector(".ws-step").dataset.at, "0.0.1");
-  // The flag off: no stamps, no footprint.
+  // The flag off: no block stamps, no footprint. Its rows still carry
+  // data-at: a drawn turn's rows are made by the live block (toolEvent),
+  // which stamps every row it makes; nothing reads them then.
   const plain = document.createElement("div");
   plain.append(turnHistoryNodes(items, timing, { thumbs, drawings }));
-  assert.equal(plain.querySelectorAll(".ws-foot, [data-turn], [data-at]").length, 0);
+  assert.equal(plain.querySelectorAll(".ws-foot, [data-turn]").length, 0);
 });
 
 test("groupItems: a reloaded turn's items as the history numbers them", () => {
@@ -50,13 +52,13 @@ test("groupItems: a reloaded turn's items as the history numbers them", () => {
   ]);
 });
 
-test("stampRows: the live block's turn and each row's step.row, found by its key", () => {
+test("stampRows: the live block's turn only; its rows are stamped where turn_block.js makes them", () => {
   const block = document.createElement("details");
-  block.innerHTML = '<div class="activity-row" data-key="1:1"></div><div class="activity-row" data-key="2:1"></div><div class="activity-row" data-key="2:2"></div>';
-  const turn = { gens: [{ tools: [{ key: "1:1" }] }, { tools: [{ key: "2:1" }, { key: "2:2" }] }] };
+  block.innerHTML = '<div class="activity-row" data-key="1:1"></div><div class="activity-row" data-key="2:1" data-at="1.0"></div>';
+  const turn = { gens: [{ tools: [{ key: "1:1" }] }, { tools: [{ key: "2:1" }] }] };
   stampRows(block, turn, 4);
   assert.equal(block.dataset.turn, "4");
-  assert.deepEqual([...block.children].map((r) => r.dataset.at), ["0.0", "1.0", "1.1"]);
+  assert.deepEqual([...block.children].map((r) => r.dataset.at), [undefined, "1.0"]);
   stampHistory([block], [7]);
   assert.equal(block.dataset.turn, "7");
 });
