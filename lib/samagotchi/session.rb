@@ -22,6 +22,7 @@ require_relative "working_set_pin"
 require_relative "session_review"
 require_relative "session_field"
 require_relative "session_paths"
+require_relative "session/chain_order"
 require_relative "version"
 
 require_relative "project_scope"
