@@ -8,6 +8,13 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- A background task could be marked `process_ended_without_exit_code` although its shell had written an exit code: a
+  refresh reading the `exit_code` file between the writer creating it and filling it in saw it empty. Both writers (the
+  shell's EXIT trap and chi's waiter) now write the code through a temp file and a rename, so a reader sees the whole
+  code or no file, and a reader treats an empty file an older chi left as "not written yet".
+
 ## [0.203.0] - 2026-12-06
 
 ### Changed
