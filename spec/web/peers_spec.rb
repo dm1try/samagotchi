@@ -30,10 +30,8 @@ RSpec.describe Samagotchi::Web::App, "peers" do
   end
   let(:app) { described_class.new(state_dir: state_dir, session_class: Samagotchi::Session, bridge_wait_timeout: 0) }
   let(:base) { "/api/sessions/#{session.id}/peers" }
-  let(:worker) { Samagotchi::OwnerLock::Owner.new(pid: 1, kind: "worker", started_at: nil) }
 
   before do
-    allow(Samagotchi::OwnerLock).to receive(:for_session).and_return(worker)
     allow(Samagotchi::WorkerLink).to receive(:live_features).and_return([Samagotchi::PeerMailbox::FEATURE])
   end
 

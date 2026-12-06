@@ -249,7 +249,6 @@ RSpec.describe Samagotchi::Web::App, "POST /api/mcp" do
     client = instance_double(Samagotchi::BridgeClient)
     allow(client).to receive(:answer).and_return(Samagotchi::BridgeClient::Response.new(status: 200, body: "{}"))
     allow(Samagotchi::WorkerLink).to receive(:client).and_return(client)
-    allow(Samagotchi::OwnerLock).to receive(:for_session).and_return(Samagotchi::OwnerLock::Owner.new(pid: 1, kind: "worker"))
 
     _status, _headers, body = post({ jsonrpc: "2.0", id: 5, method: "initialize", params: {} }, app: hub_app)
     expect(body).to include("result")
