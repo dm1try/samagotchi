@@ -42,7 +42,7 @@ module Samagotchi
     # link's own.
     LITERAL = {
       absent: %i[gone gone gone gone go go go wait],
-      tui_owned: %i[owned_by_tui owned_by_tui owned_by_tui owned_by_tui owned_by_tui go go wait],
+      tui_owned: %i[owned_by_tui owned_by_tui owned_by_tui owned_by_tui owned_by_tui owned_by_tui owned_by_tui wait],
       deleting: %i[live deleting go go worker_running deleting deleting wait],
       stopping: %i[live stop_marked go go worker_running stopped stopped gone_stopped],
       skew: %i[live fallback go go worker_running worker_newer worker_newer gone_worker_newer],

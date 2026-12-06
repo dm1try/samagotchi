@@ -841,6 +841,36 @@ RSpec.describe Samagotchi::Schedules do
     end
   end
 
+  # Audit r25's edge: a session a one-turn chi --non-interactive run (or an
+  # older chi's terminal) holds — the owner lock's kind tui, unmarked — is
+  # not free: every firing skips with the run's words and a code beside
+  # them, counting as a skip like every other busy skip, never as a failure
+  # toward max_failures (the fire path's refusal used to fail it three times
+  # and turn the schedule off).
+  it "skips a firing at a session a one-turn run holds, in both modes" do
+    [described_class::CHAIN, described_class::SAME].each do |mode|
+      Dir.mktmpdir("schedules-tui-owned") do |root|
+        dir = File.join(root, "sessions")
+        allow(Process).to receive(:spawn).and_return(12_345)
+        anchor = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: mode)
+        lock = Samagotchi::OwnerLock.acquire(Samagotchi::Session.session_dir(anchor, state_dir: dir), kind: "tui")
+
+        3.times do
+          expect(schedules.tick(now: Time.now + 120).outcomes.first)
+            .to have_attributes(status: "skipped", detail: described_class::BusyPart::TUI_WORDS,
+                                code: described_class::BusyPart::TUI_CODE)
+        end
+        stored = schedules.lookup(entry.id)
+        expect([stored.failures, stored.skips, stored.enabled]).to eq([0, 3, true])
+        expect(stored.history.last).to include(status: "skipped", detail: described_class::BusyPart::TUI_WORDS,
+                                               code: described_class::BusyPart::TUI_CODE)
+        lock.release
+      end
+    end
+  end
+
   it "skips a worker on a newer chi in both schedule modes" do
     [described_class::CHAIN, described_class::SAME].each do |mode|
       Dir.mktmpdir("schedules-newer") do |root|

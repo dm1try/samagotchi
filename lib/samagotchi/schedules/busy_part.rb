@@ -17,6 +17,14 @@ module Samagotchi
     module BusyPart
       # Seconds a tick waits for a live worker's GET /activity.
       ACTIVITY_TIMEOUT = 2.0
+      # The skip of a session a one-turn chi --non-interactive run (or an
+      # older chi's terminal) holds: the owner lock's kind tui, the
+      # lifecycle table's tui_owned state. The table's schedule columns
+      # answer :owned_by_tui for it (#busy_cell reads it) and OwnerLock's
+      # own words are the skip's: a skip like every other busy skip, never
+      # a failure toward max_failures.
+      TUI_WORDS = "the session is #{OwnerLock::TUI_BUSY}"
+      TUI_CODE = "owned_by_tui"
       # The skip words of each busy cell (SessionLifecycle::ALLOWED's
       # sched_chain / sched_same) but :go and :worker_newer (WorkerLink::Skew's
       # own words, #busy_words). spec/schedules_spec.rb checks every cell the
@@ -25,7 +33,8 @@ module Samagotchi
       BUSY_WORDS = {
         deleting: SessionManager::DeliverResult::DELETING["detail"],
         stopped: SessionManager::DeliverResult::STOPPED["detail"],
-        worker_busy: "its worker is starting or leaving"
+        worker_busy: "its worker is starting or leaving",
+        owned_by_tui: TUI_WORDS
       }.freeze
       # The skip of a session a storage migration (`chi sessions migrate`,
       # StorageMigration) still holds past OwnerLock.settled's wait: its own
@@ -93,20 +102,18 @@ module Samagotchi
         file_busy_reason(links.session(target), dir)
       end
 
-      # The table's cell for this mode in +state+, then the two facts the
+      # The table's cell for this mode in +state+, then the one fact the
       # state doesn't hold, read in today's order (spec/session_lifecycle/
-      # matrix_spec.rb's KNOWN_DIFFERENCES name both):
+      # matrix_spec.rb's KNOWN_DIFFERENCES names it):
       # - the stop marker before the owner (F1, chain and same; an unknown
-      #   owner's stop too): stopped under any lock but a deleter's;
-      # - F1b: chain mode's starting check with no one-turn-run check: a
-      #   fresh starting marker without a worker's lock is worker_busy (a
-      #   worker being started for it holds no lock yet: a chain firing would
-      #   archive it from under that worker; a queued turn is fine).
+      #   owner's stop too): stopped under any lock but a deleter's.
+      # The tui_owned state needs no override here: the table's schedule
+      # columns answer :owned_by_tui for it (a one-turn run's session
+      # skips, not worker_busy — the lock's holder is the fact).
       def busy_cell(entry, presence, state)
         chain = entry.mode == CHAIN
         cell = SessionLifecycle.allowed(chain ? :sched_chain : :sched_same, state)
         return :stopped if BusyPart.stop_holds?(presence)
-        return :worker_busy if chain && cell == :go && presence.starting? && !presence.worker_owned?
 
         cell
       end

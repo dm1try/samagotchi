@@ -37,7 +37,8 @@ module LifecycleMatrix
     Samagotchi::SessionManager::DeliverResult::STOPPED["detail"] => :stopped,
     Samagotchi::SessionManager::DeliverResult::DELETING["detail"] => :deleting,
     Samagotchi::WorkerLink::Skew.new(sidecar: nil, owner: nil, reason: :protocol).short_message => :worker_newer,
-    "its worker is starting or leaving" => :worker_busy
+    "its worker is starting or leaving" => :worker_busy,
+    Samagotchi::Schedules::BusyPart::TUI_WORDS => :owned_by_tui
   }.freeze
 
   # The operations whose expectation is SHOWN (the session hub's summary),

@@ -10,6 +10,9 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A schedule's firing at a session a one-turn run (`chi -p X --non-interactive`, or an older chi's terminal) holds
+  skips with the run's own words and a code (`owned_by_tui`), counting as a skip like the other busy skips; before,
+  the fire path's refusal failed it, and three such failures turned the schedule off.
 - `chi sessions migrate` no longer makes a session it is converting look like it runs a worker: delete, the delete
   sheet, archive and a schedule's busy check wait the migration out (up to 5 s) and then read the session as it is
   after; one still held is refused "being migrated; try again in a moment", never as a running worker.

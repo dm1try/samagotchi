@@ -29,10 +29,6 @@ module LifecycleMatrixFindings
     KnownDifference.new(op: :attach, when: ->(row) { stop_first.include?(row.owner) && row.stop },
                         reason: "F1: LocalLink#live_worker reads Session.stopped_marker? before the link: " \
                                 "gone_stopped under a one-turn run's or a deleter's lock"),
-    # F1b (file with F6): chain mode's starting check comes before any one-turn-run check.
-    KnownDifference.new(op: :sched_chain, when: ->(row) { row.owner == :tui && row.start && !row.stop },
-                        reason: "F1b: busy_cell's chain-mode starting override runs with no tui check: " \
-                                "a one-turn run's session with a fresh starting marker is worker_busy"),
     # An owner of unknown kind (a lock record still blank) is booting; with a stop the stop-first readers say stopped.
     KnownDifference.new(op: :sched_chain, when: ->(row) { row.owner == :unknown && row.stop },
                         reason: "unknown owner: WorkerLink reads a blank lock record as Starting (booting), " \
