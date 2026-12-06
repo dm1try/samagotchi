@@ -64,4 +64,22 @@ RSpec.describe Samagotchi::WorkerSidecar do
     end
     expect(described_class.read(File.join(dir, "none"))).to be_nil
   end
+
+  # The audiences a worker serves (Bridge::Audiences#to_sidecar), by name
+  # and version: written only when there is one, read as {} when absent or
+  # not a map of a name to an integer version.
+  it "writes and reads the audiences it serves; an older file and junk read as none" do
+    described_class.new(port: 4321, audiences: { "toy" => 2 }).write(dir)
+    expect(JSON.parse(File.read(described_class.path(dir)))).to include("audiences" => { "toy" => 2 })
+    expect(described_class.read(dir).audiences).to eq("toy" => 2)
+
+    described_class.new(port: 4321).write(dir)
+    expect(JSON.parse(File.read(described_class.path(dir)))).not_to include("audiences")
+    expect(described_class.read(dir).audiences).to eq({})
+
+    [[1], "toy", { "Toy" => 1 }, { "toy" => "1" }, { "toy" => 1, "bad name" => 1 }, nil].each do |junk|
+      File.write(described_class.path(dir), JSON.generate(port: 4321, audiences: junk))
+      expect(described_class.read(dir).audiences).to eq({}), junk.inspect
+    end
+  end
 end
