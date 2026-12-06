@@ -9,7 +9,7 @@ require_relative "../support/participant_stream_session"
 # A participant's stream, byte for byte (characterization): a recorded
 # session's frames (ParticipantStreamSession) through chi web's filter as a
 # stream reads them (blind from its cursor), pinned before the filter's
-# logic moved into Participants::Projector, which must keep it identical.
+# logic moved into ParticipantProjector, which must keep it identical.
 # Cursor 0 whole, at three chunk splits and with frame-level noise (pings,
 # an unnamed type, a frame that isn't JSON, a Bridge reset mid-turn); every
 # other cursor by its digest. From every cursor, no output holds key text.
