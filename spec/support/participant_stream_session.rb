@@ -4,7 +4,7 @@ require "json"
 
 # A recorded session for the participant stream's characterization and the
 # projector's spikes (spec/web/participant_stream_golden_spec.rb,
-# spec/participants/projector_spike_spec.rb): its owner events as a
+# spec/participant_projector_spike_spec.rb): its owner events as a
 # Bridge's ring holds them (each with its event_seq) and its saved messages,
 # one consistent pair. Built from the shared turn-drawing scenarios
 # (spec/shared/turn_drawings/: tools, a question, a merged line and a
