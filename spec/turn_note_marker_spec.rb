@@ -36,15 +36,35 @@ RSpec.describe "a failed-turn note's marker" do
     adapter = FakeChatAdapter.new(FakeChatAdapter.text("next answer"))
     kernel = test_kernel
     backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
-    messages = [{ role: "user", content: "go" }, note, { role: "user", content: "again" }]
+    restored = Samagotchi::TurnNote.failed("restored-marker-summary", restored: true)
+    messages = [{ role: "user", content: "go" }, note, restored, { role: "user", content: "again" }]
     result = backend.complete(messages: messages, model_name: "m", on_stream_event: ->(_) {},
                               context: run_context(settings: kernel.turn_settings, tools: kernel.tools))
 
     kept = result.conversation.find { |m| m[:content] == note[:content] }
     expect(Samagotchi::TurnNote.failure(kept)).to eq(summary: "HTTP 500 marker-summary", kept: 2)
-    sent = adapter.requests.first[:messages].find { |m| m[:content].to_s.include?("marker-summary") }
-    expect(sent.keys.map(&:to_s)).not_to include("failed", "kept")
-    expect(adapter.requests.to_s.scan("marker-summary").size).to eq(1)
+    sent = adapter.requests.first[:messages]
+    marked = sent.find { |m| m[:content] == note[:content] }
+    restored_sent = sent.find { |m| m[:content] == restored[:content] }
+    expect(marked).not_to be_nil
+    expect(restored_sent).not_to be_nil
+    expect(marked.keys.map(&:to_s)).not_to include("failed", "kept")
+    expect(restored_sent.keys.map(&:to_s)).not_to include("failed", "restored")
+  end
+
+  it "reads restored status from its marker, falling back to words for older notes" do
+    rolled_back = Samagotchi::TurnNote.failed("rolled-back summary", restored: true)
+    legacy = Samagotchi::TurnNote.message(
+      "#{Samagotchi::TurnNote::FAILED}legacy summary. #{Samagotchi::TurnNote::RESTORED}"
+    )
+    kept = Samagotchi::TurnNote.failed("kept summary", steps: 2)
+
+    expect(rolled_back).to include(restored: true)
+    expect(Samagotchi::TurnNote.restored_failure([rolled_back])).to eq("rolled-back summary")
+    expect(Samagotchi::TurnNote.restored_failure([rolled_back.merge(content: "[SYSTEM: reworded]")]))
+      .to eq("rolled-back summary")
+    expect(Samagotchi::TurnNote.restored_failure([legacy])).to eq("legacy summary")
+    expect(Samagotchi::TurnNote.restored_failure([kept])).to be_nil
   end
 
   it "tells a rolled-back failure's note from a kept one by the marker, by the words for an older note" do

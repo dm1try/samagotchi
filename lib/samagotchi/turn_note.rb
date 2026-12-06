@@ -29,12 +29,14 @@ module Samagotchi
     EMPTY_ANSWER = :empty_answer
     # A failed-turn note's marker keys (#failed, #failed_after): +failed+ its
     # failure summary, +kept+ the tool steps its work kept (failed_after
-    # only). The readers (#failure, #failure_summary, Bridge::TurnRanges)
-    # read them, the words only for a note an older chi wrote. Display only,
-    # never sent (AnswerDisplay::DISPLAY_ONLY; the payload builders send a
-    # system message's content): the model's text is unchanged.
+    # only), +restored+ whether its prompt went back to the user. Readers
+    # (#failure, #failure_summary, #restored_failure, Bridge::TurnRanges)
+    # use them, falling back to words for an older chi's note. Display only,
+    # never sent (AnswerDisplay::DISPLAY_ONLY; payload builders send a system
+    # message's content): the model's text is unchanged.
     FAILED_KEY = :failed
     KEPT_KEY = :kept
+    RESTORED_KEY = :restored
     # An empty step's thinking kept on the marker: its tail, so a model
     # that thought for minutes doesn't put megabytes in the session file.
     # The same cap as ThinkingTails' saved tails.
@@ -67,7 +69,9 @@ module Samagotchi
              elsif continued then "The continued turn stopped there."
              else "The user's last message was not answered."
              end
-      message("#{FAILED}#{one_line(summary)}. #{tail}").merge(FAILED_KEY => one_line(summary))
+      marker = { FAILED_KEY => one_line(summary) }
+      marker[RESTORED_KEY] = true if restored
+      message("#{FAILED}#{one_line(summary)}. #{tail}").merge(marker)
     end
 
     # A turn that failed partway, its work kept: "the previous turn failed
@@ -320,7 +324,16 @@ module Samagotchi
       index = trailing_index(list)
       return nil unless index
 
-      text = (list[index][:content] || list[index]["content"]).to_s
+      entry = list[index]
+      if entry.key?(RESTORED_KEY) || entry.key?(RESTORED_KEY.to_s)
+        restored = entry.key?(RESTORED_KEY) ? entry[RESTORED_KEY] : entry[RESTORED_KEY.to_s]
+        marked = failure(entry)
+        return marked[:summary] if restored == true && marked
+
+        return nil
+      end
+
+      text = (entry[:content] || entry["content"]).to_s
       prefix = "#{OPEN}#{FAILED}"
       suffix = ". #{RESTORED}#{CLOSE}"
       return nil unless text.start_with?(prefix) && text.end_with?(suffix)

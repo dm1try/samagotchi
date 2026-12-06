@@ -1027,7 +1027,8 @@
         "role": "system",
         "content": "[SYSTEM: the previous turn failed before any answer: down. The message went back to the user, who may send it again.]",
         "kind": "turn_note",
-        "failed": "down"
+        "failed": "down",
+        "restored": true
       },
       {
         "role": "user",
