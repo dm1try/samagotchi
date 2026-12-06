@@ -35,7 +35,10 @@ module Samagotchi
       # -> { #apply(event), #items, #state, #settle(turn_id, items),
       # #turn(turn_id) } (#items and #state as plain Hashes/Arrays), +secrets+
       # -> [String] (the owner's literals the gate redacts), +persist+ false
-      # (P1), +holds_worker+ whether its streams count as the owner's do
+      # (none) or ->(viewer, items) { } (the fold's finished items, a copy,
+      # after each complete backfill and each settle: on the instance's
+      # thread, outside its log's lock; a raise is one log line, never a
+      # poison), +holds_worker+ whether its streams count as the owner's do
       # (the idle exit, a scratch worker, a schedule's busy check, client
       # activity), +sinks+ the routes it answers, +seed+ nil or ->(viewer,
       # owner) { Hash } (what the session was doing as an instance attached,
@@ -49,7 +52,9 @@ module Samagotchi
           raise ArgumentError, "audience name #{name.inspect}" unless name.is_a?(String) && WorkerSidecar::AUDIENCE_NAME.match?(name)
           raise ArgumentError, "audience version #{version.inspect}" unless version.is_a?(Integer)
           raise ArgumentError, "audience role #{role.inspect}" unless role.is_a?(Symbol)
-          raise ArgumentError, "persist #{persist.inspect} (P1: false)" unless persist == false
+
+          persist ||= false
+          raise ArgumentError, "persist #{persist.inspect} (false or callable)" unless persist == false || persist.respond_to?(:call)
 
           outputs = Set.new(Array(outputs).map(&:to_s))
           raise ArgumentError, "an audience never outputs #{(outputs & NEVER).to_a.inspect}" if outputs.intersect?(NEVER)

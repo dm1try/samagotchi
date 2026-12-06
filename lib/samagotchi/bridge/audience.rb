@@ -114,6 +114,7 @@ module Samagotchi
         @closed = false
         @strikes = []
         @pending = nil
+        @persist_owed = false
       end
 
       # Attach: subscribe the feed and take the session's messages in one
@@ -293,6 +294,7 @@ module Samagotchi
 
       def run(generation, messages)
         backfill(generation, messages)
+        @persist_owed = true
         last_check = monotonic
         loop do
           break if closed?
@@ -312,6 +314,7 @@ module Samagotchi
           elsif item
             handle(item)
           end
+          persist_backfill
         rescue StandardError => e
           poison(e)
         end
@@ -399,6 +402,35 @@ module Samagotchi
           gone = ranges && fold.respond_to?(:retain) ? Array(fold.retain(ranges.map(&:id))) : []
           gone.each { |id| generation.log.notify(type: TURN_SETTLED, turn_id: id) }
         end
+        @persist_owed = false
+        persist(generation)
+      end
+
+      # A backfill's items are handed over once the feed is drained (the
+      # running turn's ring slice, the events since the attach): an ask
+      # answered as the backfill ends sees those first, never a disk write.
+      def persist_backfill
+        return unless @persist_owed && @feed.empty?
+
+        @persist_owed = false
+        generation = current or return
+        persist(generation)
+      end
+
+      # The registration's +persist+ (false: none) with a copy of the fold's
+      # finished items, taken under the log's lock and handed over outside
+      # it, on this thread. Only a complete backfill's or a settle's: a
+      # backfill a detach cut short (closed) or a generation a poisoning
+      # replaced hands over nothing. A raise is one log line (Degrade: one
+      # WARN), never a poison: a full disk never strikes out the live view.
+      def persist(generation)
+        persist = @registration.persist or return
+        return if closed? || !current.equal?(generation)
+
+        items = generation.log.synchronize { copy(generation.fold.items) }
+        persist.call(@viewer, items)
+      rescue StandardError => e
+        Degrade.note(:bridge, "audience_persist_failed", e, audience: @registration.name)
       end
 
       # The last turn of +messages+, settled (a late answer display's).
@@ -517,6 +549,7 @@ module Samagotchi
         writers(old).each(&:close!)
         @mutex.synchronize { @previous = nil if @previous.equal?(old) }
         backfill(generation, messages)
+        @persist_owed = true
       end
 
       def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)

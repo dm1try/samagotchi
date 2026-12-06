@@ -244,6 +244,137 @@ RSpec.describe "Bridge audiences" do
     end
   end
 
+  # +persist+: the fold's finished items handed over after each complete
+  # backfill and each settle, on the instance's thread, outside its log's
+  # lock; a failure there is one log line, never a poison.
+  describe "persist" do
+    def persisting(sink = Queue.new)
+      @persisted = sink
+      ->(viewer, items) { sink << [viewer, items.map { |item| item[:content] || item[:type] }, Thread.current.name] }
+    end
+
+    def persisted_until(contents)
+      seen = []
+      wait_for("persisted #{contents.inspect}", seen: -> { seen.last }) do
+        seen << @persisted.pop until @persisted.empty?
+        seen.last&.[](1) == contents
+      end
+      seen
+    end
+
+    it "rejects a persist that is neither false nor callable" do
+      expect { ToyAudience.registration(persist: :turns) }.to raise_error(ArgumentError, /persist/)
+      expect(ToyAudience.registration(persist: nil).persist).to be(false)
+      expect(ToyAudience.registration(persist: persisting).persist).to respond_to(:call)
+    end
+
+    it "hands over the backfilled items, then each settled turn, the kept-streamed one included, on the instance's thread" do
+      start_bridge(ToyAudience.registration(persist: persisting), messages: history(%w[t1 first one]))
+      get("snapshot")
+      expect(persisted_until(%w[first one]).last).to eq(["v1", %w[first one], "audience:toy"])
+
+      owner_turn("t2", prompt: "second", reply: "two")
+      persisted_until(%w[first one second two])
+
+      # No kept range: the streamed items stay, and are handed over still.
+      @engine.event_log.notify(type: :turn_started, turn_id: "t3", prompt: "p")
+      @engine.event_log.notify(type: :turn_canceled, turn_id: "t3")
+      persisted_until(%w[first one second two turn_started turn_canceled])
+    end
+
+    it "hands over a rolled-back turn's absence at the next settle" do
+      fold = Class.new(ToyAudience::Fold) do
+        def retain(ids)
+          gone = @turns.keys - ids
+          gone.each { |id| @turns.delete(id) }
+          gone
+        end
+      end
+      start_bridge(ToyAudience.registration(persist: persisting).with(fold: -> { fold.new }), messages: history(%w[t1 first one]))
+      get("snapshot")
+      persisted_until(%w[first one])
+      @engine.event_log.synchronize { @session.messages = [] } # the owner's rollback
+      owner_turn("t2", prompt: "second", reply: "two")
+      expect(persisted_until(%w[second two]).last.first).to eq("v1")
+    end
+
+    it "hands over nothing from a backfill cut short by a detach" do
+      slow = Class.new(ToyAudience::Projector) do
+        def turn_items(messages)
+          sleep(0.3) # sleep-ok: a slow backfill is the behaviour
+          super
+        end
+      end
+      bridge = start_bridge(ToyAudience.registration(projector: -> { slow.new }, persist: persisting),
+                            messages: history(%w[t1 a b], %w[t2 c d], %w[t3 e f], %w[t4 g h]))
+      ask = Thread.new { get("snapshot") }
+      wait_for("the backfill under way") { audience_threads.any? }
+      join!(Thread.new { bridge.stop }, "Bridge#stop", timeout: 1.5)
+      join!(ask, "the waiting ask", timeout: 1.5)
+      sleep 0.4 # sleep-ok: the cut-short backfill's thread would hand over now
+      expect(@persisted).to be_empty
+    end
+
+    it "logs a raising persist once, keeps the stream, ring and owner's bytes, and never poisons" do
+      want = begin
+        start_bridge
+        owner_turn("t1", prompt: "p", reply: "r")
+        owner = toy_client.stream("/session/#{@session.id}/stream")
+        owner.wait_frames(3)
+        owner.raw.gsub(@bridges.last.epoch, "EPOCH").gsub(": ping\r\n\r\n", "")
+      ensure
+        @clients.each(&:stop)
+        @bridges.each(&:stop)
+        @clients.clear
+        @bridges.clear
+      end
+
+      calls = Queue.new
+      failing = lambda { |_viewer, _items|
+        calls << true
+        raise Errno::ENOSPC, "view.json"
+      }
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+      bridge = start_bridge(ToyAudience.registration(persist: failing))
+      first = get("snapshot").last
+      wait_for("the backfill's persist") { calls.size >= 1 }
+      live = stream(cursor: first["event_id"])
+      owner_turn("t1", prompt: "p", reply: "r")
+      frames = live.wait_frames(4)
+      expect(frames.map(&:event)).to eq(%w[turn_started generation_chunk turn_completed turn_settled])
+      wait_for("persist called twice") { calls.size >= 2 }
+      snap = get("snapshot").last
+      expect(snap["event_id"].split("-").last).to eq(first["event_id"].split("-").last)
+      expect(snap["items"].map { |item| item["content"] }).to eq(%w[p r])
+      expect(stream(cursor: first["event_id"]).wait_frames(4).map(&:event)).to eq(frames.map(&:event))
+      expect(live.closed?).to be(false)
+      expect(Samagotchi::Degrade).to have_received(:note)
+        .with(:bridge, "audience_persist_failed", kind_of(Errno::ENOSPC), audience: "toy").twice
+      expect(Samagotchi::Degrade).not_to have_received(:note).with(:bridge, "audience_poisoned", any_args)
+      owner = toy_client.stream("/session/#{@session.id}/stream")
+      owner.wait_frames(3)
+      expect(owner.raw.gsub(bridge.epoch, "EPOCH").gsub(": ping\r\n\r\n", "")).to eq(want)
+    end
+
+    it "delays only the audience when a persist is slow: the owner's turn and stream go on" do
+      # A stuck disk (10 s), let go at the end so no thread outlives the example.
+      release = Queue.new
+      slow = ->(_viewer, _items) { release.pop(timeout: 10) }
+      start_bridge(ToyAudience.registration(persist: slow))
+      expect(get("snapshot").first).to eq(200) # ready before the backfill's persist ends
+      owner = toy_client.stream("/session/#{@session.id}/stream?from_seq=0")
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      owner_turn("t1", prompt: "p", reply: "r")
+      owner_turn("t2", prompt: "q", reply: "s")
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < time_bound(2, below: 10) # not the 10 s hang
+      wait_for("the owner's stream has both turns", seen: -> { owner.frames.map(&:event) }) do
+        owner.frames.count { |frame| frame.event == "turn_completed" } == 2
+      end
+    ensure
+      release&.close
+    end
+  end
+
   describe "the stream" do
     it "joins with a snapshot frame of the fold, then goes live in audience seqs" do
       start_bridge(ToyAudience.registration, messages: history(%w[t1 a b]))

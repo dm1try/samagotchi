@@ -36,7 +36,7 @@ cursor from another epoch, or one behind the ring), never an event in the log.
 | `projector` | `->(viewer) { obj }`, where `obj#event(event) -> [events]` and `obj#turn_items(messages) -> [items]`. Built anew for each generation. |
 | `fold` | `-> { obj }`, where `obj` has `#apply(event)`, `#items`, `#state` (a Hash), `#settle(turn_id, items)` and `#turn(turn_id)`. It is the only source for the snapshot and the turn sink. |
 | `secrets` | `-> { [String] }`: the owner's literals the gate redacts (the worker injects them; a stub in specs). |
-| `persist` | `false` (`:turns` is P3). |
+| `persist` | `false` (none), or `->(viewer, items) {}`: a copy of the fold's `items`, taken under the audience log's lock and handed over outside it on the instance's thread, after each **complete** backfill, once the feed is drained (the ring slice and the events since the attach go first, so an ask answered as the backfill ends never waits on a disk write; a backfill a detach cut short, or a generation a poisoning replaced, hands over nothing) and after **every** settle (a turn that kept what streamed included). A raise is one `Degrade` line (`audience_persist_failed`), never a poison; a slow one delays only the audience. |
 | `holds_worker` | Whether its streams and requests count as the owner's do (below). |
 | `sinks` | Some of `%i[stream snapshot turn]`. |
 | `seed` | `nil`, or `->(viewer, owner) { Hash }`: what the session is doing as an instance attaches (below). |

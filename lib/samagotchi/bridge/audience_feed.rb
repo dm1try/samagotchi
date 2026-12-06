@@ -72,6 +72,11 @@ module Samagotchi
         end
       end
 
+      # @return [Boolean] whether no item waits
+      def empty?
+        @mutex.synchronize { @items.empty? }
+      end
+
       # Wakes a #pop now (the instance is closing).
       def wake!
         @mutex.synchronize { @cv.broadcast }
