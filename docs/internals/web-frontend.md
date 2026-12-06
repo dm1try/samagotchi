@@ -455,6 +455,15 @@ Three, for one job. Pick by what the piece is:
 | **lit as a string builder**: `turn_html.js elementOf(template)`, `lists_view.js` (a fresh fragment, then `replaceChildren`) | history bubbles appended once; the session lists | a node built once and then owned by the DOM (history), or a list redrawn whole. `lists_view.js` throws away lit's diffing and binds card listeners per draw, with an `entering` tracker for its animations |
 | **hand-built DOM** (`createElement`) | `question_cards.js`, `verdict_card.js`, `verdict_fresh.js` and a few small ones | older pieces; don't add new ones this way |
 
+**A runtime CSS variable is written on the element whose rule reads it**, never on an ancestor: a write of an
+inherited custom property restyles the whole subtree under it, and under `#center` or `<html>` that is a long
+history's thousands of elements (a dock change cost 75 ms on the phone proxy at 300 turns). A variable on an element
+with a big subtree of its own (`--dock-h` on `#history`: unregistered there it still cost 73 ms, 11 ms registered) is
+also registered `inherits:false`
+(`@property`, typed, its `initial-value` equal to the reader's `var()` fallback, so a browser that ignores it lays out
+the same). `dock_reserve.js` is the example: `--dock-h` on `#history`, `--history-sb` on `#dock`, `--toast-bottom` on
+`#toast`.
+
 Listeners: every factory is a page-lifetime singleton, so `addEventListener` without a remove is fine; a per-render
 listener lands on a fresh node. A popover goes through `chip_popover.js createChipPopover` (its own outside-click,
 Esc, placement and resize); `context_chips.js` and the lists' families/chains popovers (`families_view.js
@@ -574,12 +583,12 @@ so a Safari tab's toolbar never covers the composer). index.html's `:root` names
 wider; its bottom is 16px less than `--safe-b`, since the session's card floats 16px above main's bottom; a phone's
 session panel has no bottom padding and runs to the screen's bottom, its card at `--dock-bottom`, 16px or the
 indicator's line), a bottom sheet's offset (`chip_popover.js place`: 8px above the indicator, or a keyboard's offset
-alone), the update sheet, the toast's fallback place (in a session `--toast-bottom` already sits it above the card), the
+alone), the update sheet, the toast's fallback place (in a session `--toast-bottom`, on `#toast`, already sits it above the card), the
 picture viewer's padding (its fit's insets) and its ✕'s and bar's offsets, and the signed-out banner (`auth_lost.js`, `env()` itself).
 On phones, the standalone app also has a 12px body inset, keeping its content below iOS 26's blurred band under the
 clock. A new fixed or bottom-anchored piece reads `--safe-*`, never `env()`: the e2e set the names by hand (`web.spec.js`, a portrait phone and a landscape one),
 as Chromium has no insets. The theme-color metas are tokens.css's `--bg-top` per theme up to 600px wide (a phone's page starts from that colour at its top edge, so the status bar meets the top bar with no seam), else its `--bg` (`theme.test.js` pins them). An iOS 26 Home Screen app ignores them for the status bar strip: it paints the strip in the body's `background-color`, so a phone's body gradient keeps a `--bg-top` colour layer under it (black strip without one).
-In a session, the dock (composer card) shares the history's centered column, at most 960px wide; its right edge follows a classic scrollbar (`--history-sb`, 0 with overlay scrollbars; index.html and `dock_reserve.js`).
+In a session, the dock (composer card) shares the history's centered column, at most 960px wide; its right edge follows a classic scrollbar (`--history-sb` on `#dock`, 0 with overlay scrollbars; index.html and `dock_reserve.js`), and the history's bottom padding follows the card (`--dock-h` on `#history`).
 
 ## Picture viewer
 

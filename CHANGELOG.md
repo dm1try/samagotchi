@@ -12,6 +12,8 @@ and commands may change between minor versions. How releases are made:
 
 - Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
   only the session's own delegates' state, not every session's.
+- Web: a long turn's live card stays smooth past a hundred tool calls, and in a long conversation the composer growing
+  or a toast showing no longer restyles the whole history.
 
 ### Fixed
 
