@@ -34,6 +34,9 @@ module AffectedSpecs
       specs: %w[spec/session_stores_spec.rb spec/compat_spec.rb spec/session_transition_lock_spec.rb
                 spec/session_lifecycle_writers_spec.rb spec/log_spec.rb spec/events_drift_spec.rb], always: true,
       why: "reads every lib file as text (stores, compat shims, transition locks, lifecycle writers, Log tags, events)" },
+    { match: %w[script/spec_map/** script/spec-map],
+      specs: %w[spec/spec_map/cli_spec.rb spec/spec_map/map_spec.rb spec/spec_map/recorder_spec.rb],
+      why: "the spec-map scripts drive the CLI, map and recorder specs" },
     { match: %w[docs/configuration.md lib/samagotchi/config.rb],
       specs: %w[spec/docs_configuration_spec.rb], why: "reads docs/configuration.md against Config::ENTRIES" },
     { match: %w[docs/hooks.md lib/samagotchi/tools/builtin_calls.rb],

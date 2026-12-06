@@ -49,6 +49,22 @@ RSpec.describe AffectedSpecs::Picker do
   def pick(*changed) = described_class.new(changed: changed, tree: FakeTree.new(files, lines)).pick
   def paths(picks) = picks.map(&:path)
 
+  it "picks the spec-map specs for changes in the spec-map scripts" do
+    files["script/spec_map/command.rb"] = ""
+    %w[spec/spec_map/cli_spec.rb spec/spec_map/map_spec.rb spec/spec_map/recorder_spec.rb].each do |path|
+      files[path] = ""
+    end
+
+    result = pick("script/spec_map/command.rb")
+
+    expect(paths(result.ruby)).to eq(%w[
+      spec/spec_map/cli_spec.rb
+      spec/spec_map/map_spec.rb
+      spec/spec_map/recorder_spec.rb
+    ])
+    expect(result.ruby.map(&:reason)).to all(start_with("rule: "))
+  end
+
   it "always picks the event drift spec for an unrelated lib file" do
     files["lib/samagotchi/session.rb"] = ""
     files["spec/events_drift_spec.rb"] = ""
