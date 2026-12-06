@@ -52,7 +52,8 @@ module Samagotchi
       def initialize(label) = super("#{label}: #{ParticipantMessages::TOKEN_EXPIRED}")
     end
 
-    # 401 token_outdated: a link an older chi issued for read-only turns.
+    # 401 token_outdated: a link an older chi issued (role reviewer, its
+    # read-only and its pair links alike: Grants::Grant#state :outdated).
     class TokenOutdated < AuthRefused
       CODE = "token_outdated"
       def initialize(label) = super("#{label}: #{ParticipantMessages::TOKEN_OUTDATED}")

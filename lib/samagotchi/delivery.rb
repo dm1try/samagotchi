@@ -64,6 +64,13 @@ module Samagotchi
     PAIR_FEATURE = "pair_turns"
     # The previous release's chi web checks this before sending participant:<id>.
     PARTICIPANT_ID_FEATURE = "participant_client_id"
+    # A worker that reads a participants.json entry of role participant
+    # (Grants::ROLE) as an invite. One without it (0.203.0 and before,
+    # PAIR_FEATURE alone) reads a new entry, which has no "mode", as an
+    # older chi's: it would refuse every turn of theirs and tell the owner
+    # their link ended, so no invite is issued for its session
+    # (ShareTerms.of) until it restarts.
+    PARTICIPANT_ROLE_FEATURE = "participant_role"
     # A worker (Bridge::FEATURES) or a chi web (Web::App::INFO_FEATURES)
     # that reads an agent's client id (ClientId::AGENT_PREFIX).
     AGENT_FEATURE = "agent_sender"

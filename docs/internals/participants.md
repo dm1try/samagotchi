@@ -261,7 +261,9 @@ worker (`WorkerParticipantGate#refusal`: anything but `:pair` → `revoked`) and
   pair), else `REFUSED`, whose seat in `#checks` is `Guardrails::ParticipantRefusal`: every call denied, nobody asked
   (the fail-closed fallback, should such a turn start). The opening message is stamped `participant_mode: "pair"`
   for a pair turn only.
-- No invite is issued while the session's live worker lacks `pair_turns` (`Delivery::PAIR_FEATURE`):
+- No invite is issued while the session's live worker lacks `participant_role` (`Delivery::PARTICIPANT_ROLE_FEATURE`:
+  a 0.203.0 worker has `pair_turns` but reads a new entry, which has no `mode`, as an older chi's, so it would refuse
+  the new participant's turns and tell the owner their link ended):
   `ShareTerms.of` (chi share, the panel's Invite, `SessionAccess::Local`) gives the refusal "restart the session
   first" (409 `worker_too_old`), and its warning otherwise says their turns act, writes included, asks to you, and
   how many tool outputs the history holds. A participant's turn and a participant's Verify fresh child go only to a

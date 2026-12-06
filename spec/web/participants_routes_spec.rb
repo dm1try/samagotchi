@@ -150,6 +150,27 @@ RSpec.describe Samagotchi::Web::App, "participants routes" do
       expect(listed["warning"]).to eq(older["detail"])
     end
 
+    # A 0.203.0 worker runs pair turns but reads an entry without its "mode"
+    # as an older chi's: it would refuse the new participant's turns and
+    # tell the owner their link ended. Inviting waits for a restart.
+    it "issues no grant while the live worker predates role participant (pair_turns alone); issues once it names it" do
+      live = lambda do |features|
+        sidecar = Samagotchi::WorkerSidecar.new(port: 1, session_id: session.id, features: features)
+        allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(Samagotchi::WorkerLink::Live.new(sidecar: sidecar))
+      end
+      live.call(%w[delivery review_turns pair_turns participant_client_id])
+      status, older = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
+      expect([status, older["error"]]).to eq([409, "worker_too_old"])
+      expect(older["detail"]).to include("restart the session first")
+      expect(grants.list).to eq([])
+
+      live.call(Samagotchi::Bridge::FEATURES)
+      expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::PARTICIPANT_ROLE_FEATURE)
+      status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
+      expect(status).to eq(201)
+      expect(grants.lookup(body["token"]).role).to eq("participant")
+    end
+
     it "refuses a bad name or ttl (400 invalid_participant) and an unknown session (404)" do
       expect(call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: " " }))
         .to eq([400, { "error" => "invalid_participant", "detail" => "a participant needs a name" }])
