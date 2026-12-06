@@ -714,7 +714,6 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 `bridge_error` / `bridge_secret` for a refused Bridge; 200 only after the Bridge answers; full history of any session
 is served by `GET /api/sessions/:id/output`). It opens the Bridge before answering and gives the one opened socket to
 `App#proxy_stream_body` / `ProxyStreamBody`, which closes it when the body or hijacked client ends. The owner's stream
-is a byte pipe; the body gives it the request's frame filter (`App#stream_filter`: nil for the owner; for a participant, a `Web::ParticipantStreamFilter`, which cuts the Bridge's chunks into frames and writes each again
-from its `ParticipantProjector`'s events (`Web::ParticipantView.event`'s allowlist and more), dropping every other event; only `from_seq` and `snapshot` reach the
-Bridge; [internals/participants.md](participants.md#what-a-participant-sees)). Resume/ring-buffer state is **in-memory**, per worker: a cursor from
+is a byte pipe, a participant's too: chi web opens their audience's stream instead (`GET
+/session/:id/audience/participant/stream`, the projection in the worker, [audiences.md](audiences.md); [internals/participants.md](participants.md#what-a-participant-sees)). Resume/ring-buffer state is **in-memory**, per worker: a cursor from
 an earlier worker gets the `reset` snapshot, not a replay.
