@@ -84,25 +84,6 @@ module Samagotchi
         end
       end
 
-      # The ids of the turns no person sent, whose prompt a participant
-      # doesn't read: the turn records marked automatic (the saved ones and
-      # the live worker's, which has a finished turn's before it is saved),
-      # the running turn's when its start says so (its prompt is the last),
-      # and a delegate child's first turn (its task, the parent's text,
-      # came with no client).
-      def automatic_turn_ids(id, session, shown, current, state)
-        live = state.is_a?(Hash) && state["metrics"].is_a?(Hash) ? Array(state["metrics"]["turn_records"]) : []
-        records = Array(read_analytics(id)&.fetch("turn_records", nil)) + live
-        ids = records.filter_map { |record| record["id"].to_s if record.is_a?(Hash) && record["automatic"] }
-        prompts = shown.select { |message| message[:role] == "user" && message[:turn_id] }
-        ids << prompts.last[:turn_id].to_s if current&.dig("automatic") && prompts.last
-        ids << prompts.first[:turn_id].to_s if delegate_child?(session) && prompts.first
-        ids
-      end
-
-      # Session.load reads the parent sidecar over the file's field.
-      def delegate_child?(session) = !session.parent_id.to_s.empty?
-
       # Who is reading: a participant (their id, name, whether they may
       # comment: not once their cap is reached, their grant's mode, and
       # their +usage+ as their grant's exposure shows it). +state+ the live

@@ -9,6 +9,7 @@ require_relative "../bridge/turn_accumulator"
 require_relative "../worker_link"
 require_relative "../bridge_client"
 require_relative "../participant_messages"
+require_relative "../participant_view_store"
 require_relative "../verify_anchor"
 require_relative "../verify_fresh"
 require_relative "capabilities"
@@ -19,7 +20,7 @@ module Samagotchi
     # session read in the owner's shape (SessionShow#owner_show's keys), made
     # from their audience's snapshot on the worker (the conversation, the
     # turn in progress, the replay, the queue: filtered there) and, without
-    # one, the session file through ParticipantView; each finished turn's
+    # one, their view on disk (ParticipantViewStore); each finished turn's
     # drawing event by event. What a
     # participant never gets is there empty or nil (history, commands, cards,
     # recap, the continue offer, the question, the warnings); the only keys
@@ -45,33 +46,46 @@ module Samagotchi
       # snapshot on the worker's Bridge (+audience+: items, state,
       # event_seq, event_id; nil without one) and the owner's state (the
       # metrics their usage and timing read), never the owner's snapshot.
-      # +live_read+: "ok", "none" (no worker: the session file),
-      # "no_audience" (a worker that serves them no audience) or "failed".
-      ParticipantReads = Data.define(:id, :session, :audience, :state, :live_read)
+      # Without the snapshot, their view on disk (+view+:
+      # ParticipantViewStore, their grant's, never the query's; nil for
+      # none), read only for the conversation: nothing live is made of it.
+      # +live_read+: "ok", "none" (no worker), "no_audience" (a worker that
+      # serves no participant audience: an older one) or "failed" (a worker
+      # that serves it refused or failed the read: not ready in time, the
+      # viewer struck out, an error).
+      ParticipantReads = Data.define(:id, :session, :audience, :state, :live_read, :view)
 
       def participant_reads(req, id, session)
         link = worker_link(id)
-        return ParticipantReads.new(id: id, session: session, audience: nil, state: nil, live_read: "none") unless link.live?
+        unless link.live?
+          return ParticipantReads.new(id: id, session: session, audience: nil, state: nil, live_read: "none",
+                                      view: participant_view(req, id))
+        end
 
         state = bridge_get_json(id, "state")&.fetch("session_state_snapshot", nil)
         ref = principal(req).audience
-        status, body = if ref && link.audiences.key?(ref.name)
-                         bridge_get(id, BridgeClient.audience_path(ref.name, "snapshot", viewer: ref.viewer))
-                       else
-                         [404, nil]
-                       end
+        served = ref && link.audiences.key?(ref.name)
+        status, body = served ? bridge_get(id, BridgeClient.audience_path(ref.name, "snapshot", viewer: ref.viewer)) : nil
         audience = status == 200 && body.is_a?(Hash) && body["state"].is_a?(Hash) ? body : nil
         live_read = if audience then "ok"
-                    elsif status == 404 then "no_audience"
-                    else "failed"
+                    elsif served then "failed"
+                    else "no_audience"
                     end
-        ParticipantReads.new(id: id, session: session, audience: audience, state: state.is_a?(Hash) ? state : nil, live_read: live_read)
+        ParticipantReads.new(id: id, session: session, audience: audience, state: state.is_a?(Hash) ? state : nil,
+                             live_read: live_read, view: audience ? nil : participant_view(req, id))
+      end
+
+      # Their view on disk (ParticipantViewStore), by their grant.
+      # @return [ParticipantViewStore::View, nil]
+      def participant_view(req, id)
+        ref = principal(req).audience or return nil
+        ParticipantViewStore.read(Session.session_dir(id, state_dir: default_state_dir), ref.viewer)
       end
 
       # The owner's show's keys, a participant's values (the class comment):
       # the conversation, the running turn, the cursor, what the session
       # waits for and their own queue from their audience (one read, at its
-      # cursor); without one, the session file's conversation. Their usage,
+      # cursor); without one, their view on disk's conversation. Their usage,
       # timing and model from the owner's state; each finished turn's
       # drawing from the session's files.
       def participant_main_show(req, reads)
@@ -84,7 +98,7 @@ module Samagotchi
         raw = visible_replies(session.messages)
         drawn = drawn_lines(reads.id, raw, timing: {}, entries: [], cwd: session.working_directory,
                                            skip_turn_id: current.is_a?(Hash) ? current["turn_id"] : nil)
-        messages = with_reply_html(participant_messages(reads, raw, drawn, viewer))
+        messages = with_reply_html(participant_messages(reads, drawn))
         queued = reads.audience ? Array(fold["queued"]) : nil
         json_response(200, {
           session: participant_session_json(reads, features, viewer, current),
@@ -118,15 +132,13 @@ module Samagotchi
         })
       end
 
-      # The conversation: the audience's finished turns' items, each turn
-      # with a drawing stamped (#stamp_drawn_turns); without an audience,
-      # the session file's messages through ParticipantView.
-      def participant_messages(reads, raw, drawn, viewer)
-        return stamp_drawn_turns(Array(reads.audience["items"]), drawn) if reads.audience
-
-        session = reads.session
-        shown = messages_for_display(raw, parts: true, cwd: session.working_directory, markdown: false, drawings: drawn)
-        ParticipantView.messages(shown, viewer, automatic: automatic_turn_ids(reads.id, session, shown, nil, nil))
+      # The conversation: the audience's finished turns' items, else their
+      # view on disk's (the worker's last write for them), else none; each
+      # turn with a drawing stamped (#stamp_drawn_turns). Never the session
+      # file's messages.
+      def participant_messages(reads, drawn)
+        items = reads.audience ? reads.audience["items"] : reads.view&.items
+        stamp_drawn_turns(Array(items), drawn)
       end
 
       # The audience's items with each drawn turn's stamp (drawn: its turn
@@ -179,8 +191,20 @@ module Samagotchi
           review.slice(:mode, :cap_reached, :usage),
           session_stopped: session.status == Session::STATUS_STOPPED,
           waiting_for_owner: waiting,
-          **(reads.live_read == "no_audience" ? { live_unavailable: ParticipantMessages::NO_AUDIENCE } : {})
+          **participant_live_line(reads)
         )
+      end
+
+      # The bar's one line when no live view answers (fixed words, never a
+      # Bridge detail; it never disables the composer, so a send still wakes
+      # an idle-exited worker).
+      def participant_live_line(reads)
+        line = case reads.live_read
+               when "none" then reads.view ? ParticipantMessages::LAST_VISIT : ParticipantMessages::NOT_RUNNING
+               when "no_audience" then ParticipantMessages::NO_AUDIENCE
+               when "failed" then ParticipantMessages::LIVE_VIEW_FAILED
+               end
+        line ? { live_unavailable: line } : {}
       end
 
       # {turn_drawings: {turn_id => {events:, end:}}} as the owner's

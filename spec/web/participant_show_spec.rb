@@ -9,6 +9,7 @@ require "samagotchi/web/app"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/analytics_file"
+require "samagotchi/participant_view_store"
 require_relative "../support/worker_links"
 
 # A participant's GET /api/sessions/:id (Web::ParticipantShow): the main
@@ -142,15 +143,123 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
                                            { "type" => "tool_call_started", "tool" => "read", "iteration" => 1, "call_index" => 0 }])
   end
 
-  it "shows the session file's conversation, no cursor and one line when the worker serves them no audience" do
-    stub_audience_get(app, session.id, issued.grant.id, { "error" => "no_audience" }, status: 404, state: snapshot["session_state_snapshot"])
-    session.messages = [{ role: "user", content: "saved", turn_id: "s0" }, { role: "model", content: "from the file" }]
-    session.save(state_dir: state_dir)
-    body = read(issued.token).last
-    expect(body["messages"].map { |m| m["content"] }).to eq(["saved", "from the file"])
-    expect(body.values_at("live_read", "last_event_id", "current_turn", "replay")).to eq(["no_audience", nil, nil, []])
-    expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::NO_AUDIENCE)
-    expect(body.dig("session", "bridge_up")).to be(false)
+  # Without their audience's snapshot the show reads their view on disk
+  # (ParticipantViewStore: the worker's last write for their grant), never
+  # the session file, and says why in one fixed line; it never looks live
+  # (no cursor, bridge_up false).
+  describe "without their live view: their view on disk" do
+    let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
+    let(:view_items) { [{ "role" => "user", "content" => "seen", "turn_id" => "s0" }, { "role" => "assistant", "content" => "last visit" }] }
+
+    def write_view(grant_id = issued.grant.id, items = view_items)
+      Samagotchi::ParticipantViewStore.write(session_dir, grant_id, items: items)
+    end
+
+    def no_worker = allow(app).to(receive(:worker_link).and_return(none_link))
+
+    def unlive(body)
+      expect(body.values_at("last_event_id", "last_event_seq", "current_turn", "replay", "queued")).to eq([nil, nil, nil, [], []])
+      expect(body.dig("session", "bridge_up")).to be(false)
+    end
+
+    before do
+      # The session file holds a conversation the participant's show never reads.
+      session.messages = [{ role: "user", content: "FILE-PROMPT", turn_id: "f0" }, { role: "model", content: "FILE-ANSWER" }]
+      session.save(state_dir: state_dir)
+    end
+
+    it "no worker, a view: their last visit's conversation and the line saying so" do
+      no_worker
+      write_view
+      body = read(issued.token).last
+      expect(body["messages"].map { |m| m["content"] }).to eq(["seen", "last visit"])
+      expect(body["live_read"]).to eq("none")
+      expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::LAST_VISIT)
+      unlive(body)
+      expect(JSON.generate(body)).not_to include("FILE-PROMPT", "FILE-ANSWER")
+    end
+
+    it "no worker, no view (an invite to a stopped session): an empty conversation and the not-running line" do
+      no_worker
+      session.status = Samagotchi::Session::STATUS_STOPPED
+      session.save(state_dir: state_dir)
+      body = read(issued.token).last
+      expect(body["messages"]).to eq([])
+      expect(body.dig("session", "status")).to eq("stopped")
+      expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::NOT_RUNNING)
+      expect(body.dig("viewer", "session_stopped")).to be(true)
+      unlive(body)
+      expect(JSON.generate(body)).not_to include("FILE-PROMPT", "FILE-ANSWER")
+    end
+
+    it "a stopped session with a view: the view, status stopped, the last-visit line" do
+      no_worker
+      write_view
+      session.status = Samagotchi::Session::STATUS_STOPPED
+      session.save(state_dir: state_dir)
+      body = read(issued.token).last
+      expect(body["messages"].map { |m| m["content"] }).to eq(["seen", "last visit"])
+      expect(body.dig("session", "status")).to eq("stopped")
+      expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::LAST_VISIT)
+    end
+
+    it "reads only their own grant's view, whatever the query says" do
+      other = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Bea", state_dir: state_dir).grant
+      no_worker
+      write_view(other.id, [{ "role" => "user", "content" => "BEA-ONLY", "turn_id" => "b0" }])
+      body = read(issued.token, "?viewer=#{other.id}").last
+      expect(body["messages"]).to eq([])
+      expect(JSON.generate(body)).not_to include("BEA-ONLY")
+      write_view
+      expect(read(issued.token, "?viewer=#{other.id}").last["messages"].map { |m| m["content"] }).to eq(["seen", "last visit"])
+    end
+
+    it "a garbled or other-version view reads as none: 200, an empty conversation and the not-running line" do
+      no_worker
+      folder = Samagotchi::ParticipantViewStore.dir(session_dir, issued.grant.id)
+      FileUtils.mkdir_p(folder)
+      ["{\"v\":1,\"items\":[", JSON.generate(v: 2, items: view_items)].each do |garbled|
+        File.write(File.join(folder, "view.json"), garbled)
+        status, body = read(issued.token)
+        expect(status).to eq(200)
+        expect(body["messages"]).to eq([])
+        expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::NOT_RUNNING)
+      end
+    end
+
+    it "a worker that serves them no audience (an older one): the view, no cursor and the no-audience line" do
+      stub_snapshot_get(app, session.id, snapshot, audiences: {})
+      stub_audience_get(app, session.id, issued.grant.id, audience, state: snapshot["session_state_snapshot"])
+      write_view
+      body = read(issued.token).last
+      expect(body["messages"].map { |m| m["content"] }).to eq(["seen", "last visit"])
+      expect(body["live_read"]).to eq("no_audience")
+      expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::NO_AUDIENCE)
+      unlive(body)
+      expect(app).not_to have_received(:bridge_get).with(session.id, Samagotchi::BridgeClient.audience_path("participant", "snapshot", viewer: issued.grant.id))
+    end
+
+    # LOW1: a worker that lists the audience but answers 404 (its backfill
+    # not ready in time, the viewer struck out) failed; it isn't an older worker.
+    it "a worker that serves the audience but refuses or fails the read: failed, the view and the failed line" do
+      write_view
+      [[404, { "error" => "no_audience" }], [500, { "error" => "audience_error" }], [nil, nil]].each do |status, refusal|
+        stub_audience_get(app, session.id, issued.grant.id, refusal, status: status, state: snapshot["session_state_snapshot"])
+        body = read(issued.token).last
+        expect(body["live_read"]).to eq("failed"), status.inspect
+        expect(body["messages"].map { |m| m["content"] }).to eq(["seen", "last visit"])
+        expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::LIVE_VIEW_FAILED)
+        unlive(body)
+      end
+    end
+
+    it "never adds a line when the live view answers" do
+      write_view
+      body = read(issued.token).last
+      expect(body["live_read"]).to eq("ok")
+      expect(body["viewer"]).not_to have_key("live_unavailable")
+      expect(body["messages"].map { |m| m["content"] }).to eq(%w[earlier ok])
+    end
   end
 
   it "stamps each finished turn that has a drawing line with its id, as the file's show does" do
@@ -183,12 +292,13 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   end
 
   # MED 5: a private key block the model split over a turn's two assistant
-  # messages (a tool call between them) is withheld across them in the show's
-  # conversation: each message is redacted on its own, and the second half
-  # carries no BEGIN line. The guard carries the block's state across the
-  # turn's assistant messages (ParticipantView.messages).
-  # The session file's read (no worker); a live one's is the audience's
-  # (ParticipantTurns: spec/participant_audience_spec.rb).
+  # messages (a tool call between them) is withheld across them: each
+  # message is redacted on its own, and the second half carries no BEGIN
+  # line. The guard carries the block's state across the turn's assistant
+  # messages (ParticipantView.messages), which ?tail=1 still reads the
+  # session file through (no worker); the main show's conversation is the
+  # audience's (ParticipantTurns: spec/participant_audience_spec.rb) or
+  # their view on disk.
   it "withholds a private key block split across a turn's two assistant messages" do
     allow(app).to receive(:worker_link).and_return(none_link)
     session.messages = [
@@ -198,11 +308,10 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       { role: "model", content: "REUSD\n-----END RSA PRIVATE KEY-----\ndone" }
     ]
     session.save(state_dir: state_dir)
-    body = read(issued.token).last
-    expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq(
-      [["user", "show me a key"], ["assistant", "Here:\n[redacted]\n"], ["assistant", "done"]]
-    )
+    body = read(issued.token, "?tail=1").last
+    expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq([%w[assistant done]])
     expect(JSON.generate(body)).not_to include("QUJD", "REUSD")
+    expect(JSON.generate(read(issued.token).last)).not_to include("QUJD", "REUSD")
   end
 
   it "shows a running session as idle in show and tail when there is no current turn" do

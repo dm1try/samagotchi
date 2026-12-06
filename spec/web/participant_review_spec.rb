@@ -10,6 +10,7 @@ require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/analytics_file"
 require_relative "../support/worker_links"
+require_relative "../support/participant_view_backfill"
 
 # A participant's GET /api/sessions/:id (the main page's show) with a live
 # worker's snapshot: the turn in progress, their own queue, waiting for the
@@ -67,11 +68,14 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
     stub_audience_get(app, session.id, issued.grant.id, audience, state: snapshot["session_state_snapshot"])
   end
 
-  # The session file's read: no worker.
+  # No worker: the show reads the participant's view on disk, as their
+  # worker wrote it at an attach (the participant audience's backfill over
+  # +messages+).
   def without_worker(messages)
     allow(app).to receive(:worker_link).and_return(Samagotchi::WorkerLink::None.new)
     session.messages = messages
     session.save(state_dir: state_dir)
+    ParticipantViewBackfill.write(session, issued.grant.id, state_dir: state_dir, secrets: app.send(:owner_secrets))
   end
 
   after { FileUtils.remove_entry(root) }
@@ -146,7 +150,7 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
     expect(JSON.generate(body)).not_to include("private", "secret", '"at":"now"')
   end
 
-  # The session file's read (a live one's is the audience's: ParticipantTurns).
+  # The view on disk's read (the worker's backfill: ParticipantTurns).
   it "opens a wake turn with its boundary, never the delegate report's or the context note's text" do
     without_worker([
       { "role" => "user", "content" => "earlier", "turn_id" => "t0" }, { "role" => "model", "content" => "ok" },

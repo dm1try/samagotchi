@@ -9,8 +9,8 @@ module Samagotchi
   # what chi web's participant show reads (ParticipantReview#visible_replies
   # then MessageDisplay#messages_for_display with parts: true, markdown:
   # false), built from that turn's own saved messages, and the ids of its
-  # turns no person sent (ParticipantReview#automatic_turn_ids without chi
-  # web's live state). Runs on an audience instance's thread only. Its web
+  # turns no person sent (the turn records marked automatic, the live ones,
+  # a delegate child's first turn). Runs on an audience instance's thread only. Its web
   # parts are required on first use (the worker loads them only with a
   # participant audience attached).
   module ParticipantTurns
