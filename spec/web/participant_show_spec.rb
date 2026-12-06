@@ -214,8 +214,9 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       expect(read(issued.token, "?viewer=#{other.id}").last["messages"].map { |m| m["content"] }).to eq(["seen", "last visit"])
     end
 
-    it "a garbled or other-version view reads as none: 200, an empty conversation and the not-running line" do
+    it "a garbled or other-version view reads as none: 200, an empty conversation and the not-running line; the owner's show as before" do
       no_worker
+      owner_before = read(owner_token)
       folder = Samagotchi::ParticipantViewStore.dir(session_dir, issued.grant.id)
       FileUtils.mkdir_p(folder)
       ["{\"v\":1,\"items\":[", JSON.generate(v: 2, items: view_items)].each do |garbled|
@@ -224,6 +225,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
         expect(status).to eq(200)
         expect(body["messages"]).to eq([])
         expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::NOT_RUNNING)
+        expect(read(owner_token)).to eq(owner_before)
       end
     end
 

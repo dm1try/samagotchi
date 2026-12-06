@@ -711,5 +711,56 @@ RSpec.describe "the participant audience" do
         end
       end
     end
+
+    # The owner's rule for the view on disk: its write failing (a full
+    # disk) or hanging (a stuck disk) costs the participant's file only,
+    # never the owner's turn, stream or show, nor the participant's live view.
+    {
+      "raises (a full disk)" => ->(_release) { raise Errno::ENOSPC, "view.json" },
+      "hangs (a stuck disk)" => ->(release) { release.pop(timeout: 10) }
+    }.each do |how, write|
+      it "keeps the owner whole and the participant's stream live when the view's write #{how}" do
+        want = begin
+          start(register: false)
+          running_turn_ends
+          owner_turn("t1")
+          owner_bytes(@bridges.last)
+        ensure
+          @clients.each(&:stop)
+          @bridges.each(&:stop)
+          @clients.clear
+          @bridges.clear
+        end
+
+        release = Queue.new
+        writes = Queue.new
+        allow(Samagotchi::ParticipantViewStore).to receive(:write) do
+          writes << true
+          write.call(release)
+        end
+        grant = invite
+        bridge = start
+        first = nil
+        running_turn_ends do
+          status, first = get("snapshot", grant.id)
+          expect(status).to eq(200)
+        end
+        live = stream(grant.id, cursor: first["event_id"])
+        expect(owner_turn("t1")).to be < 1.0
+        expect(owner_bytes(bridge)).to eq(want)
+        expect(owner_turn("t2")).to be < 1.0
+        expect(http.get("/session/#{session.id}/snapshot").first).to eq(200)
+        wait_for("the view's write tried") { !writes.empty? }
+        unless how.start_with?("hangs")
+          # Its live stream goes on: each turn's frames, same epoch.
+          frames_until(live, "turn_completed")
+          wait_for("t2 in the participant's stream") { live.frames.count { |f| f.event == "turn_completed" } >= 3 }
+          expect(get("snapshot", grant.id).last["event_id"].split("-").last).to eq(first["event_id"].split("-").last)
+        end
+        expect(File.exist?(File.join(session_dir, "view"))).to be(false)
+      ensure
+        release&.close
+      end
+    end
   end
 end
