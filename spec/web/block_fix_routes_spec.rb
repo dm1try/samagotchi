@@ -65,7 +65,9 @@ RSpec.describe Samagotchi::Web::BlockFixRoutes do
     with_worker(app, 202, { state: "running" })
     expect(post(app, "nope")).to eq([400, { "error" => "invalid_json", "detail" => "invalid JSON body" }])
     expect(post(app, { turn_id: "t1", lang: "mermaid", source: "x" * (65 * 1024) }).first).to eq(413)
-    expect(post(build_app(block_fix: "off")).first).to eq(404)
+    status, body = post(build_app(block_fix: "off"))
+    expect(status).to eq(404)
+    expect(body["reason"]).to eq(Samagotchi::SessionAccess::Contract::NO_ROUTE)
   end
 
   it "tells the owner's page whether it asks (data-block-fix)" do

@@ -102,6 +102,7 @@ RSpec.describe Samagotchi::Web::App, "block renderer routes" do
        "/api/block_renderers/..%2F..%2F/secret.js"].each do |path|
         status, _, body = call(path)
         expect(status).to eq(404), path
+        expect(JSON.parse(body)["reason"]).to eq(Samagotchi::SessionAccess::Contract::NO_ROUTE), path
         expect(body).not_to include("the-contents"), path
       end
     end
