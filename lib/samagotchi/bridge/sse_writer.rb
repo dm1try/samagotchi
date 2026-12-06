@@ -194,11 +194,19 @@ module Samagotchi
               next
             end
 
+            # A fresh overflow since the last drain: the queue dropped events,
+            # so this payload — and everything after it — may sit right after a
+            # gap (a private key block's body, whose BEGIN line was dropped).
+            # Emit the reset BEFORE writing it, not after: the client re-reads
+            # from the snapshot, and write_event then drops every payload the
+            # reset covers (its seq is at or below the snapshot's), so no body
+            # chunk reaches the filter behind its missing BEGIN.
+            if @queue.overflow_dropped?
+              @queue.clear_overflow!
+              emit_reset(io)
+            end
+
             write_event(io, payload)
-            # A fresh overflow since the last drain => the client fell too far
-            # behind; nudge a reconnect rather than flooding more events.
-            emit_reset(io) if @queue.overflow_dropped?
-            @queue.clear_overflow!
           elsif @stopped&.call
             break
           else

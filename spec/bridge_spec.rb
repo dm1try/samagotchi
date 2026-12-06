@@ -276,6 +276,32 @@ RSpec.describe Samagotchi::Bridge do
       expect(writer.instance_variable_get(:@queue).size).to eq(2)
     end
 
+    # MED 4: after a queue overflow the reset is emitted BEFORE any queued
+    # payload is written — a payload sitting after the dropped gap (a private
+    # key block's body, whose BEGIN line the overflow dropped) must not reach
+    # the client ahead of the reset that makes it re-read.
+    it "emits the reset before a queued payload after a queue overflow, not after it" do
+      event_log = Samagotchi::SessionObserver.new
+      allow(event_log).to receive(:event_count).and_return(1)
+      writer = Samagotchi::Bridge::SSEWriter.new(
+        event_log:, ring: Samagotchi::Bridge::RingBuffer.new(capacity: 64), session_id: "s1",
+        max_queue: 1, heartbeat_interval: 0.01, stopped: -> { true }, raw: true
+      )
+      queue = writer.instance_variable_get(:@queue)
+      # Capacity 1: pushing the second event drops the first (the gap) and
+      # records the overflow; the survivor is seq 2.
+      queue.push({ type: :generation_chunk, event_seq: 1, text: "BEGIN-line" })
+      queue.push({ type: :generation_chunk, event_seq: 2, text: "body-after-gap" })
+      expect(queue.overflow_dropped?).to be(true)
+
+      io = ControllableIO.new
+      writer.send(:drain!, io)
+
+      # The reset comes first; the surviving payload (seq 2, past the
+      # snapshot's seq 1) follows it — never the other way round.
+      expect(io.buffer.scan(/^event: (.*)\r$/).flatten).to eq(%w[reset generation_chunk])
+    end
+
     it "replays buffered events in (from_seq, snapshot] in order" do
       event_log = Samagotchi::SessionObserver.new
       allow(event_log).to receive(:event_count).and_return(10)
