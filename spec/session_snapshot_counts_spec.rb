@@ -104,21 +104,50 @@ RSpec.describe "Session.list per operation" do
           expect(count).to eq(scheduled ? 3 : 2)
         end
 
-        it "lists twice for a three-link chain: one snapshot per plan and its checks" do
+        it "lists #{scheduled ? 4 : 2} times for a three-link chain: one snapshot per plan and its checks" do
           _, _, c = three_links
 
-          expect(listings { manager.delete_chain(c.id, state_dir: tmpdir, stop: true) }).to eq(2)
+          # The delegates' protection after the settle wait lists for itself,
+          # only with a schedule: once per check.
+          expect(listings { manager.delete_chain(c.id, state_dir: tmpdir, stop: true) }).to eq(scheduled ? 4 : 2)
         end
 
-        it "lists once for the delete sheet, chained or not" do
+        it "lists #{scheduled ? "twice for a chained sheet (once solo)" : "once for the delete sheet, chained or not"}" do
           _, _, c = three_links
           solo = make
           make(parent: solo)
 
-          expect(listings { Samagotchi::SessionChain::Delete::Preview.call(c.id, state_dir: tmpdir) }).to eq(1)
+          expect(listings { Samagotchi::SessionChain::Delete::Preview.call(c.id, state_dir: tmpdir) }).to eq(scheduled ? 2 : 1)
           expect(listings { Samagotchi::SessionChain::Delete::Preview.call(solo.id, state_dir: tmpdir) }).to eq(1)
         end
       end
+    end
+
+    # A schedule's target moves to a delegate that would go while the
+    # chain's check waits out a link's owner lock (OwnerLock.settled): the
+    # delegates' protection reads after the wait, not the plan's snapshot.
+    it "checks the delegates' protection after the settle wait, not over the plan's snapshot" do
+      _, _, c = three_links
+      target = make
+      Samagotchi::Schedules.new(state_dir: tmpdir).add(target: target.id, prompt: "x", recurrence: { "every" => "1h" })
+      delegate = make(parent: c)
+      snapshot = manager.snapshot(state_dir: tmpdir)
+      plan = Samagotchi::SessionChain::Delete.chain_plan(c.id, state_dir: tmpdir, snapshot: snapshot)
+      expect(plan.delegates.values.flat_map(&:delete)).to include(delegate.id)
+      moved = false
+      allow(Samagotchi::OwnerLock).to receive(:settled).and_wrap_original do |original, *args, **options|
+        unless moved
+          moved = true
+          delegate.continues = target.id
+          delegate.save(state_dir: tmpdir)
+        end
+        original.call(*args, **options)
+      end
+
+      expect { Samagotchi::SessionChain::Delete.check_chain!(plan, tmpdir, stop: true, snapshot: snapshot) }
+        .to raise_error(Samagotchi::SessionManager::DeleteRefused) { |e|
+          expect([e.session_id, e.reason]).to eq([delegate.id, :scheduled])
+        }
     end
 
     it "lists nothing for delete_resolved with no schedule" do

@@ -463,7 +463,8 @@ module Samagotchi
       # with a worker, then every delegate that would go (precheck!: a
       # schedule on one, a one-turn run), then with REFUSE a background task
       # any of them started that still runs. +snapshot+: the plan's (the
-      # delete's or the sheet's), its sessions the protection's walks.
+      # delete's or the sheet's), the chain hold's walk only (it comes before
+      # any wait).
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
       def check_chain!(plan, state_dir, stop:, running_tasks: SessionManager::RunningTasks::Policy::IGNORE, snapshot: nil)
         SessionManager.refuse_protected!(plan.id, state_dir, chain: true, snapshot: snapshot)
@@ -477,7 +478,10 @@ module Samagotchi
           raise SessionManager::DeleteRefused.new(link, :migrating) if presence.migrating?
           raise SessionManager::DeleteRefused.new(link, :worker_running) if !stop && (presence.owned? || presence.starting?)
         end
-        precheck!(plan.delegates.values.flat_map(&:delete), state_dir, snapshot: snapshot)
+        # No snapshot: the settle above may have waited (OwnerLock.settled,
+        # per link), and a schedule's target may have moved meanwhile. The
+        # protection fact lists for itself, only when a schedule exists.
+        precheck!(plan.delegates.values.flat_map(&:delete), state_dir)
         doomed = [*plan.links, *plan.delegates.values.flat_map(&:delete)]
         SessionManager::RunningTasks.check!(doomed, state_dir: state_dir, policy: running_tasks) do |listing|
           SessionManager::DeleteRefused.new(plan.id, :tasks_running, tasks: listing, links: plan.links)
