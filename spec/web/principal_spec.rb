@@ -8,7 +8,7 @@ require "rack/mock"
 require "samagotchi/web/app"
 require "samagotchi/web/principal"
 
-# Who a chi web request is (App#principal_for), and the permission column
+# Who a chi web request is (App#principal_for), and the action column
 # of the route table it is checked against. A participant's grants and gate
 # are spec/web/participant_gate_spec.rb's.
 RSpec.describe Samagotchi::Web::Principal do
@@ -247,7 +247,7 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
       expect(seen).to eq(Samagotchi::Web::Principal::OWNER)
     end
 
-    it "refuses an :owner route to a principal that isn't the owner (403 not_permitted)" do
+    it "refuses a route only the owner's role reaches to a principal that isn't the owner (403 not_permitted)" do
       grant = Samagotchi::Grants::Grant.new(id: "p_0123abcd", session_id: "s1", digest: "d", name: "Alex",
                                             role: "reviewer", created_at: nil, expires_at: nil, revoked_at: nil,
                                             revoked_by: nil, last_used_at: nil)
