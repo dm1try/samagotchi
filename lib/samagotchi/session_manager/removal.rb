@@ -67,6 +67,7 @@ module Samagotchi
         case @reason
         when :worker_running then "session #{@session_id}'s worker is running"
         when :still_stopping then "session #{@session_id}'s worker is still shutting down"
+        when :migrating then "session #{@session_id.to_s[0, 8]} is #{OwnerLock::MIGRATING_BUSY}"
         when :changed then "session #{@session_id} changed since it was checked"
         when :scheduled then "this session is the target of an enabled schedule#{cancel}"
         when :continuing then "a continue of #{short} is under way; try again in a moment"
@@ -396,12 +397,16 @@ module Samagotchi
       end
 
       # +id+ free for a delete: a one-turn run refuses, a worker that owns it
-      # or is being started for it is stopped with +stop+ (else refused).
+      # or is being started for it is stopped with +stop+ (else refused). A
+      # storage migration's holder (OwnerLock::MIGRATING) is waited out
+      # (OwnerLock.settled) and then refused as a migration — never as a
+      # worker's, and never stopped or deleted under it.
       # @return [Boolean] whether there was one to stop
-      # @raise [OwnedByTUI, DeleteRefused] :worker_running, :still_stopping
+      # @raise [OwnedByTUI, DeleteRefused] :worker_running, :still_stopping, :migrating
       def release_for_delete!(id, state_dir:, stop:, wait:)
-        presence = WorkerPresence.read(id, state_dir: state_dir, owner: session_owner(id, state_dir: state_dir))
+        presence = WorkerPresence.read(id, state_dir: state_dir, owner: session_owner_settled(id, state_dir: state_dir))
         raise OwnedByTUI, id if presence.tui_owned?
+        raise DeleteRefused.new(id, :migrating) if presence.migrating?
 
         held = presence.owned? || presence.starting?
         if held
@@ -409,6 +414,13 @@ module Samagotchi
           raise DeleteRefused.new(id, :still_stopping) unless stop_held(id, state_dir: state_dir, wait: wait)
         end
         held
+      end
+
+      # The session's owner, waited past a storage migration's hold
+      # (OwnerLock.settled): what a delete reads is the session as it is
+      # after the conversion, never the migration as an owner.
+      private def session_owner_settled(id, state_dir:)
+        OwnerLock.settled(Session.session_dir(id, state_dir: state_dir))
       end
 
       # Delete these ids safely, in this order: #delete_session for each (it
@@ -535,7 +547,8 @@ module Samagotchi
       # meanwhile a send, a schedule or a resume is refused as deleting).
       # @return [Array<String>] the paths removed
       # @raise [DeleteRefused] a worker took the lock, or a start was
-      #   claimed, after the caller's check, or +still+ no longer holds, or
+      #   claimed, after the caller's check, a storage migration holds it
+      #   (:migrating, waited out first), or +still+ no longer holds, or
       #   (:tasks_running) REFUSE: a task started since the op's check; a
       #   stop with +only+: a running task it wasn't given.
       #   SessionChain::Delete lists its whole batch under its locks first
@@ -543,8 +556,15 @@ module Samagotchi
       #   refused after another of the batch went).
       def remove_session_files(id, path, dir, state_dir:, still: nil, locked: false,
                                running_tasks: RunningTasks::Policy::IGNORE)
-        lock = !locked && Dir.exist?(dir) ? OwnerLock.acquire(dir, kind: OwnerLock::DELETING, wait: OwnerLock::PROBE_WAIT) : nil
-        raise DeleteRefused.new(id, :worker_running) if !locked && Dir.exist?(dir) && lock.nil?
+        lock = nil
+        if !locked && Dir.exist?(dir)
+          # A storage migration's holder (OwnerLock::MIGRATING) is waited
+          # out (OwnerLock.settled), then refused as a migration — never as
+          # a worker's, and nothing goes under it.
+          OwnerLock.settled(dir)
+          lock = OwnerLock.acquire(dir, kind: OwnerLock::DELETING, wait: OwnerLock::PROBE_WAIT)
+          raise DeleteRefused.new(id, OwnerLock.owner(dir)&.migrating? ? :migrating : :worker_running) if lock.nil?
+        end
         raise DeleteRefused.new(id, :worker_running) if StartingMarker.fresh?(id, state_dir: state_dir)
         raise DeleteRefused.new(id, :changed) if still && !still.call
 

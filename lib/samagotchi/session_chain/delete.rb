@@ -115,7 +115,7 @@ module Samagotchi
       # @raise [SessionManager::DeleteRefused] :continuing or
       #   :transition_held (a lock not free within LOCK_WAIT:
       #   DeleteRefused.held), :scheduled, :delegate_unmovable,
-      #   :worker_running, :still_stopping
+      #   :worker_running, :still_stopping, :migrating
       # @raise [SessionManager::OwnedByTUI]
       # @raise [Session::NotFound] it went while the delete waited
       # @param running_tasks [SessionManager::RunningTasks::Policy] for the
@@ -186,10 +186,12 @@ module Samagotchi
       # The refusals a link's delete makes before anything changes (the
       # sheet's too): a schedule's target, anchor or head, on the link or a
       # delegate that would go; a moved delegate that can't go back; a
-      # delegate that would go in a one-turn run; with REFUSE, a background
-      # task the link or such a delegate started that still runs.
+      # delegate that would go in a one-turn run; a storage migration holding
+      # the link's owner lock; with REFUSE, a background task the link or such
+      # a delegate started that still runs.
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
       def check_link!(plan, state_dir, running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
+        refuse_migrating!(plan.id, state_dir)
         # One protection read for the link and its delegates, checked in order.
         protection = SessionManager.protection_check([plan.id, *plan.delegates.delete], state_dir)
         protection.call(plan.id)
@@ -199,6 +201,15 @@ module Samagotchi
                                                                               policy: running_tasks) do |listing|
           SessionManager::DeleteRefused.new(plan.id, :tasks_running, tasks: listing)
         end
+      end
+
+      # A storage migration's owner lock (OwnerLock::MIGRATING, `chi sessions
+      # migrate` converting the session's file) is no worker: waited out
+      # (OwnerLock.settled), then refused as a migration — never as a
+      # worker's, and nothing is deleted under it.
+      def refuse_migrating!(id, state_dir)
+        owner = OwnerLock.settled(Session.session_dir(id, state_dir: state_dir))
+        raise SessionManager::DeleteRefused.new(id, :migrating) if owner&.migrating?
       end
 
       # Every refusal first (check_link!), then the link's worker stopped,
@@ -289,16 +300,21 @@ module Samagotchi
       # probe-sized wait) of every id with a folder, the starting marker
       # read again under each, held until the block returns: a worker that
       # holds one, or a start claimed meanwhile, refuses before anything
-      # goes, and none takes one midway.
-      # @raise [SessionManager::DeleteRefused] :worker_running
+      # goes, and none takes one midway. A storage migration's holder is
+      # waited out (OwnerLock.settled) and then refused as a migration —
+      # never as a worker's, and nothing goes under it.
+      # @raise [SessionManager::DeleteRefused] :worker_running, :migrating
       def locked(ids, state_dir)
         locks = []
         ids.each do |sid|
           dir = Session.session_dir(sid, state_dir: state_dir)
           next unless Dir.exist?(dir)
 
+          OwnerLock.settled(dir)
           lock = OwnerLock.acquire(dir, kind: OwnerLock::DELETING, wait: OwnerLock::PROBE_WAIT)
-          raise SessionManager::DeleteRefused.new(sid, :worker_running) unless lock
+          if lock.nil?
+            raise SessionManager::DeleteRefused.new(sid, OwnerLock.owner(dir)&.migrating? ? :migrating : :worker_running)
+          end
 
           locks << lock
           raise SessionManager::DeleteRefused.new(sid, :worker_running) if StartingMarker.fresh?(sid, state_dir: state_dir)
@@ -425,17 +441,22 @@ module Samagotchi
       end
 
       # The refusals a chain's delete makes before anything goes (the
-      # sheet's too): a schedule on the chain, a link in a one-turn run,
-      # without +stop+ a link with a worker, then every delegate that would
-      # go (precheck!: a schedule on one, a one-turn run), then with REFUSE
-      # a background task any of them started that still runs.
+      # sheet's too): a schedule on the chain, a link in a one-turn run, a
+      # storage migration holding a link's owner lock, without +stop+ a link
+      # with a worker, then every delegate that would go (precheck!: a
+      # schedule on one, a one-turn run), then with REFUSE a background task
+      # any of them started that still runs.
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
       def check_chain!(plan, state_dir, stop:, running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
         SessionManager.refuse_protected!(plan.id, state_dir, chain: true)
 
         plan.links.each do |link|
-          presence = WorkerPresence.read(link, state_dir: state_dir, owner: OwnerLock.for_session(link, state_dir: state_dir))
+          # A storage migration's holder is waited out (OwnerLock.settled),
+          # then refused as a migration — never read as a running worker.
+          presence = WorkerPresence.read(link, state_dir: state_dir,
+                                               owner: OwnerLock.settled(Session.session_dir(link, state_dir: state_dir)))
           raise SessionManager::OwnedByTUI, link if presence.tui_owned?
+          raise SessionManager::DeleteRefused.new(link, :migrating) if presence.migrating?
           raise SessionManager::DeleteRefused.new(link, :worker_running) if !stop && (presence.owned? || presence.starting?)
         end
         precheck!(plan.delegates.values.flat_map(&:delete), state_dir)
