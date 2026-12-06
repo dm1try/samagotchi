@@ -22,9 +22,9 @@ module Samagotchi
       # The routes (App::ROUTES takes them whole): the set, an item's
       # timeline, a prompt part as sent. Before /api/sessions/:id.
       ROUTES = [
-        ["GET", %r{\A/api/sessions/([^/]+)/working_set\z}, :handle_working_set, :participant, :session],
-        ["GET", %r{\A/api/sessions/([^/]+)/working_set/item\z}, :handle_working_set_item, :owner, :session],
-        ["GET", %r{\A/api/sessions/([^/]+)/working_set/part\z}, :handle_working_set_part, :owner, :session]
+        ["GET", %r{\A/api/sessions/([^/]+)/working_set\z}, :handle_working_set, :working_set, :session],
+        ["GET", %r{\A/api/sessions/([^/]+)/working_set/item\z}, :handle_working_set_item, :working_set_items, :session],
+        ["GET", %r{\A/api/sessions/([^/]+)/working_set/part\z}, :handle_working_set_part, :working_set_items, :session]
       ].freeze
 
       private

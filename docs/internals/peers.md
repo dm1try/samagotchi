@@ -311,7 +311,7 @@ starts empty).
 
 ## chi web
 
-`Web::PeerRoutes` (all `:owner`, a participant gets 403):
+`Web::PeerRoutes` (all the `peers` action, only the owner's role's; a participant gets 403):
 
 - `GET …/peers` → `{peers: [{name, label, paired_at, from, address, can_send, messages, exchanges, waiting}]}`: one
   row per mailbox folder (`PeerRoster`), and one per peer this session waits for, with `waiting: {until}` and, when its mark

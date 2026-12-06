@@ -42,11 +42,12 @@ RSpec.describe Samagotchi::Web::App, "block renderer routes" do
     [status, response_headers, chunks.to_a.join]
   end
 
-  it "keeps both routes the owner's: participant_gate_spec walks only the rows that say so" do
+  it "keeps both routes the owner's: participant_gate_spec walks every row a participant's role doesn't reach" do
     rows = described_class.const_get(:ROUTES).select { |row| row[1].source.include?("block_renderers") }
 
     expect(rows.map { |row| [row[2], row[3]] })
-      .to contain_exactly(%i[handle_block_renderers owner], %i[handle_block_renderer_file owner])
+      .to contain_exactly(%i[handle_block_renderers block_renderers], %i[handle_block_renderer_file block_renderers])
+    expect(Samagotchi::Web::Roles::PARTICIPANT).not_to include("block_renderers")
   end
 
   describe "GET /api/block_renderers" do

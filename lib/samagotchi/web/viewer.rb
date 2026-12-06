@@ -2,6 +2,7 @@
 
 require_relative "../client_id"
 require_relative "privileges"
+require_relative "roles"
 
 module Samagotchi
   module Web
@@ -46,14 +47,14 @@ module Samagotchi
     end
 
     # The capabilities the main page gates by: the owner's, every registered
-    # privilege but the routes' two (Web::Privileges), each named for what
+    # privilege a page reads (Web::Roles::OWNER's page names), each named for what
     # the owner does with it (the page's controls and calls behind each one:
     # docs/internals/web-frontend.md, The viewer). The owner holds the
     # participant's own names too (each "any" implies its "own"; +send+);
     # the page ORs each pair, so they change nothing on the owner's page.
-    Viewer::CAPABILITIES = Privileges.page_names(Privileges::OWNER)
+    Viewer::CAPABILITIES = Privileges.page_names(Roles::OWNER)
 
-    # A participant's capabilities (Privileges::PARTICIPANT's page names):
+    # A participant's capabilities (Roles::PARTICIPANT's page names):
     # names of their own, each one a participant route serves. +send+: their
     # composer (POST …/turn); +stop_own_turn+: the stage's Stop turn on a
     # turn they started (POST …/cancel with its turn_id); +steer_own_turn+:
@@ -68,7 +69,7 @@ module Samagotchi
     # …/working_set, the project's files only) and +images+ (POST …/images
     # within their cap and quota; GET …/images/<name> only for an image
     # they uploaded; their turn takes only those: ParticipantImages).
-    Viewer::PARTICIPANT_CAPABILITIES = Privileges.page_names(Privileges::PARTICIPANT)
+    Viewer::PARTICIPANT_CAPABILITIES = Privileges.page_names(Roles::PARTICIPANT)
 
     Viewer::OWNER = Viewer.new(kind: "owner", id: nil, name: nil, can: Viewer::CAPABILITIES)
   end

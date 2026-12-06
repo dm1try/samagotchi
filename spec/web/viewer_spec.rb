@@ -41,6 +41,17 @@ RSpec.describe Samagotchi::Web::Viewer do
     expect(described_class::PARTICIPANT_CAPABILITIES).to all(satisfy { |name| viewer.can?(name) })
   end
 
+  # Frozen from main (87344b8b3), written out: a page name added to the
+  # participant's role would draw controls on their page unseen.
+  it "gives a participant's page exactly today's can list, on <body> and in their show" do
+    frozen = %w[send stop_own_turn steer_own_turn revise_own_turn own_prompt_history working_set images]
+    viewer = described_class.for(Samagotchi::Web::Principal.new(kind: :participant, grant: grant))
+
+    expect(viewer.can).to eq(frozen)
+    expect(viewer.body_attributes).to eq("viewer-kind" => "participant", "viewer-can" => frozen.join(" "))
+    expect(viewer.to_h[:can]).to eq(frozen)
+  end
+
   it "stamps the kind and the space-separated list, never a name or an id" do
     expect(described_class::OWNER.body_attributes).to eq("viewer-kind" => "owner",
                                                          "viewer-can" => described_class::CAPABILITIES.join(" "))

@@ -185,7 +185,7 @@ same widget draws it ([inline-widgets.md](inline-widgets.md#the-data-entry)).
 ## chi web
 
 **The routes** (`web/page_routes.rb`, `Web::PageRoutes`, its `ROUTES` splatted into `App::ROUTES` on the models row),
-all `:owner`: a participant's token gets 403 `not_permitted` (`participant_gate_spec` sweeps them). The name capture is
+all the `pages` action, only the owner's role's: a participant's token gets 403 `not_permitted` (`participant_gate_spec` sweeps them). The name capture is
 `([^/]+)`, checked with `Pages.valid_name?` before any path is built; a name that breaks the rule is no such page.
 
 | Route | Answers |

@@ -394,7 +394,7 @@ Their messages carry their own images as refs (thumbnails) and anyone else's as 
 thumbsTemplate` draws as a muted "N images" line (`.thumbs-hidden`). `stop_any_turn` / `stop_own_turn` both make the
 stage's Stop turn (`onCancel`); a participant's shows on their own turn only (`stage_view.js canCancel`).
 
-The owner routes (`App::ROUTES` rows marked `:owner`) the page never calls without one of the above:
+The owner's routes (`App::ROUTES` rows whose action only the owner's role holds) the page never calls without one of the above:
 `/api/update*` and `…/restart` (`version_notices.js`: its versions come only from the hub stream, `sessions`);
 `…/archive`, `…/unarchive`, `DELETE …/:id` (the bar's buttons, `session_controls`; the strip and the all view,
 `sessions`); `POST /api/sessions` from the start page (a participant's page opens the grant's session and never the start
@@ -408,29 +408,39 @@ and a participant's (their show, the working set and their stream, nothing else)
 
 ### Privileges
 
-`Web::Privileges` (`lib/samagotchi/web/privileges.rb`) is the one registry of named privileges, each `{name,
-implies, page}`; an unregistered name raises `Privileges::Unknown`. Holding one holds what it `implies`
-(`Privileges.closure`): explicit pairs, never a naming rule.
+A **privilege** is an action a person may take; a **role** is a named set of them. `Web::Privileges`
+(`lib/samagotchi/web/privileges.rb`) is the one registry of privileges, each `{name, implies, page}`; an unregistered
+name raises `Privileges::Unknown`. Holding one holds what it `implies` (`Privileges.closure`): explicit pairs, never a
+naming rule. No role is registered as a privilege: `owner` and `participant` are roles (`Web::Roles`,
+`lib/samagotchi/web/roles.rb`), never a name a route or a check asks for.
 
-| Privilege | Implies | Who holds it |
-|---|---|---|
-| `sessions`, `models`, `push`, `context`, `working_set_items`, `participants_admin`, `rename`, `session_controls`, `answer_cards`, `render`, `block_renderers`, `pages` | | the owner |
-| `stop_any_turn` | `stop_own_turn` | the owner |
-| `steer_any_turn` | `steer_own_turn` | the owner |
-| `revise` | `revise_own_turn` | the owner |
-| `prompt_history` | `own_prompt_history` | the owner |
-| `send` (no owner twin), `stop_own_turn`, `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set`, `images` | | the owner and a participant |
-| `owner` (route only, `page: false`) | | the owner |
-| `participant` (route only, `page: false`) | | the owner and a participant |
+| Privilege | Implies | Page | Who holds it |
+|---|---|---|---|
+| `sessions`, `models`, `push`, `context`, `working_set_items`, `participants_admin`, `rename`, `session_controls`, `answer_cards`, `render`, `block_renderers`, `pages` | | yes | the owner |
+| `stop_any_turn` | `stop_own_turn` | yes | the owner |
+| `steer_any_turn` | `steer_own_turn` | yes | the owner |
+| `revise` | `revise_own_turn` | yes | the owner |
+| `prompt_history` | `own_prompt_history` | yes | the owner |
+| `send` (no owner twin), `stop_own_turn`, `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set`, `images` | | yes | the owner and a participant |
+| `view_session` (open a session's page, info, show and stream; trade a link's token) | | no | the owner and a participant |
+| `update` (chi's update and restarts), `mcp` (chi web as an MCP server), `ask` (a thin client's ask and its token's wait), `inspect_session` (`…/output`, `…/stats`, `…/turns/:id/records`), `peers` | | no | the owner |
 
-The owner's set (`Privileges::OWNER`) is every registered privilege, explicitly; a participant's is
-`Privileges::PARTICIPANT`; any other principal holds none (`Principal#privileges`). `App::ROUTES`' fourth column
-names the privilege a route needs and `Principal#permits?(name)` checks the set: `:owner` rows only the owner holds,
-`:participant` rows a participant holds too. `Viewer#can` is `Privileges.page_names` of the set (never the two
-route privileges): the owner's list is today's capabilities then `send` and the four own names, which change nothing
-on the owner's page (each any/own pair is ORed: Stop turn, the Revise stacks, ↑ history; a participant's Revise
-rule is by `viewer.kind`; `viewer_boot.test.js` boots both lists). The owner holding `own_prompt_history` doesn't
-open `GET …/prompt_history` to them: its handler answers the owner 403 (`ParticipantHistory`; their list is
+| Role | Privileges |
+|---|---|
+| `Roles::OWNER` | every registered privilege, explicitly (`Privileges.closure` of the registry) |
+| `Roles::PARTICIPANT` | `send`, `stop_own_turn`, `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set`, `images`, `view_session` |
+
+Any other principal holds none. `Principal#privileges` reads its role (`Roles.privileges(kind)`); `Principal#kind`
+is otherwise only for words on screen and the grant, never an allow/deny decision. `App::ROUTES`' fourth column names
+the action a route performs and `Principal#permits?(name)` checks the role's set; no owner-only row names an action
+the participant role holds (`working_set/item` and `/part` are `working_set_items`, `/ask` is `ask`). A handler that
+answers any-or-own asks the "any" privilege (`…/cancel` and `…/turn/:id/dequeue`: `stop_any_turn`, else the caller's
+own turn only; `POST …/wait {token}`: `ask`). `principal_spec` freezes the rows each role reaches; `viewer_spec`
+freezes a participant's `can`. `Viewer#can` is `Privileges.page_names` of the set (never a `page: false` action): the
+owner's list is today's capabilities then `send` and the four own names, which change nothing on the owner's page
+(each any/own pair is ORed: Stop turn, the Revise stacks, ↑ history; a participant's Revise rule is by `viewer.kind`;
+`viewer_boot.test.js` boots both lists). The owner holding `own_prompt_history` doesn't open `GET …/prompt_history`
+to them: its handler answers 403 to a principal with no grant (`ParticipantHistory`; the owner's list is
 `/api/history`). Neither steer name has a reader yet: a participant's delivery line goes by their own turn and the
 worker's `participant_steer` (`participant_main.js deliveryTurn`), not by `can`.
 

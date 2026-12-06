@@ -336,7 +336,11 @@ module Samagotchi
       # another session's, a token beside the wait's own fields, or a
       # participant's; 503 server_stopping.
       def handle_token_wait(req, id, body)
-        return error_response(400, "invalid_wait", "a participant's wait takes a turn, not a token") unless principal(req).owner?
+        # A token's wait is the rest of an ask (or a create's, an answer's):
+        # the ask action's, which a participant's role doesn't hold.
+        unless principal(req).permits?(:ask)
+          return error_response(400, "invalid_wait", "a participant's wait takes a turn, not a token")
+        end
         if TOKEN_EXCLUDES.any? { |key| ![nil, false].include?(body[key]) }
           return error_response(400, "invalid_wait", "token or the wait's fields, not both")
         end

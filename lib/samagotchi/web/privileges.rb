@@ -2,14 +2,14 @@
 
 module Samagotchi
   module Web
-    # The named privileges chi web grants, one registry: what a principal
-    # may do (Principal#permits?, against App::ROUTES' permission column)
-    # and which of the owner's controls a page draws (Viewer#can, the
-    # +page+ ones). Each is +{name, implies}+: holding a privilege holds
-    # every one it implies (explicit pairs, never a naming rule). The
-    # owner's set is every registered privilege; a participant's is
-    # PARTICIPANT; any other principal holds none (absence is nothing).
-    # See docs/internals/web-frontend.md (The viewer) and
+    # The named privileges chi web grants, one registry: each an action a
+    # person may take (a ROUTES row names the one it performs, checked by
+    # Principal#permits?) and, the +page+ ones, which of the owner's
+    # controls a page draws (Viewer#can). Each is +{name, implies}+:
+    # holding a privilege holds every one it implies (explicit pairs, never
+    # a naming rule). Who holds which is a role's (Web::Roles), never a
+    # privilege: no role name is registered here. See
+    # docs/internals/web-frontend.md (The viewer) and
     # docs/internals/participants.md (The gate).
     module Privileges
       # +name+ a lower-snake-case String; +implies+ the names it brings
@@ -24,9 +24,8 @@ module Samagotchi
       private_class_method :privilege
 
       # In the page's order: the owner's capabilities first (Viewer's list,
-      # unchanged), then the participant's own names, then the two route
-      # privileges (App::ROUTES' column: +owner+ only the owner holds,
-      # +participant+ a participant holds too).
+      # unchanged), then the participant's own names, then the actions only
+      # a route performs (+page: false+: no page control reads them).
       REGISTRY = [
         privilege("sessions"), privilege("models"),
         privilege("prompt_history", implies: %w[own_prompt_history]),
@@ -41,7 +40,20 @@ module Samagotchi
         privilege("send"),
         privilege("stop_own_turn"), privilege("steer_own_turn"), privilege("revise_own_turn"),
         privilege("own_prompt_history"),
-        privilege("owner", page: false), privilege("participant", page: false)
+        # Open a session's page, info, show and stream; trade a link's token.
+        privilege("view_session", page: false),
+        # chi's update and the restarts after it.
+        privilege("update", page: false),
+        # chi web as an MCP server (POST/GET/DELETE /api/mcp).
+        privilege("mcp", page: false),
+        # A thin client's ask: deliver a message and wait for its answer,
+        # and the wait a token holds (POST …/ask, …/wait {token}).
+        privilege("ask", page: false),
+        # Read what a session did beyond its show: its responses, its live
+        # metrics and a turn's saved records (a remote TUI's reads).
+        privilege("inspect_session", page: false),
+        # A session's peers: their mailbox, pairing and messages.
+        privilege("peers", page: false)
       ].freeze
 
       BY_NAME = REGISTRY.to_h { |p| [p.name, p] }.freeze
@@ -70,19 +82,8 @@ module Samagotchi
         out.freeze
       end
 
-      # The names of +names+ a page reads (Viewer#can): no route privilege.
+      # The names of +names+ a page reads (Viewer#can): no route-only action.
       def self.page_names(names) = names.select { |name| fetch(name).page }.freeze
-
-      # The owner's: every registered privilege, explicitly.
-      OWNER = closure(REGISTRY.map(&:name))
-
-      # A participant's: their own and, of the owner's, those a participant
-      # route serves filtered (working_set, images; Viewer has the words),
-      # and the participant routes.
-      PARTICIPANT = closure(%w[send stop_own_turn steer_own_turn revise_own_turn own_prompt_history working_set images
-                               participant])
-
-      NONE = [].freeze
     end
   end
 end

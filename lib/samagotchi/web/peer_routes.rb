@@ -16,11 +16,11 @@ module Samagotchi
     # the say waits here). See docs/internals/peers.md.
     module PeerRoutes
       ROUTES = [
-        ["GET", %r{\A/api/sessions/([^/]+)/peers\z}, :handle_peers, :owner, :session],
-        ["GET", %r{\A/api/sessions/([^/]+)/peers/([^/]+)/messages/([^/]+)\z}, :handle_peer_message, :owner, :session],
-        ["DELETE", %r{\A/api/sessions/([^/]+)/peers/([^/]+)\z}, :handle_peer_unpair, :owner, :session],
-        ["POST", %r{\A/api/sessions/([^/]+)/peers/([^/]+)/pair\z}, :handle_peer_pair, :owner, :session],
-        ["POST", %r{\A/api/sessions/([^/]+)/peers/([^/]+)/say\z}, :handle_peer_say, :owner, :session]
+        ["GET", %r{\A/api/sessions/([^/]+)/peers\z}, :handle_peers, :peers, :session],
+        ["GET", %r{\A/api/sessions/([^/]+)/peers/([^/]+)/messages/([^/]+)\z}, :handle_peer_message, :peers, :session],
+        ["DELETE", %r{\A/api/sessions/([^/]+)/peers/([^/]+)\z}, :handle_peer_unpair, :peers, :session],
+        ["POST", %r{\A/api/sessions/([^/]+)/peers/([^/]+)/pair\z}, :handle_peer_pair, :peers, :session],
+        ["POST", %r{\A/api/sessions/([^/]+)/peers/([^/]+)/say\z}, :handle_peer_say, :peers, :session]
       ].freeze
 
       private

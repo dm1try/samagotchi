@@ -11,15 +11,15 @@ module Samagotchi
     # A participant's own prompts for their composer's ↑/↓, mixed into App:
     # recorded when chi web accepts their turn (ParticipantAccess#
     # participant_turn_result), keyed by their grant's id, never by a body
-    # field. The owner's machine-wide PromptHistory (GET /api/history, an
-    # :owner route) is never read or written for a participant, and this
+    # field. The owner's machine-wide PromptHistory (GET /api/history, the
+    # prompt_history action) is never read or written for a participant, and this
     # route serves only the caller's own list, redacted. Uses App's @grants,
     # @hub, @session_class, #default_state_dir, #principal, #owner_secrets
     # (ParticipantReview) and @participant_prompts_mutex (set in
     # ParticipantAccess#init_participant_access). See
     # docs/internals/participants.md (A participant's prompt history).
     module ParticipantHistory
-      # GET /api/sessions/:id/prompt_history (:participant, :session: the
+      # GET /api/sessions/:id/prompt_history (own_prompt_history, :session: the
       # router answers another session's id as unknown first): the
       # caller's own prompts, oldest first, each as their conversation shows
       # it (Redact.text with their viewer: secret shapes, the owner's token
@@ -29,7 +29,9 @@ module Samagotchi
       # there's no grant to audit against).
       def handle_prompt_history(req, _id)
         principal = principal(req)
-        return error_response(403, "not_permitted", ParticipantMessages::NOT_PERMITTED) if principal.owner?
+        # No grant, no list of one's own: the owner holds own_prompt_history
+        # (prompt_history implies it), so no privilege can refuse them here.
+        return error_response(403, "not_permitted", ParticipantMessages::NOT_PERMITTED) if principal.grant.nil?
 
         grant = principal.grant
         dir = Session.session_dir(grant.session_id, state_dir: default_state_dir)

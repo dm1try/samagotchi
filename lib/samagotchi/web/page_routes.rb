@@ -14,10 +14,10 @@ module Samagotchi
     # breaks the rule is no such page.
     module PageRoutes
       ROUTES = [
-        ["GET", %r{\A/api/pages\z}, :handle_pages_list, :owner],
-        ["GET", %r{\A/api/pages/([^/]+)\z}, :handle_page_show, :owner],
-        ["POST", %r{\A/api/pages/([^/]+)/run\z}, :handle_page_run, :owner],
-        ["DELETE", %r{\A/api/pages/([^/]+)\z}, :handle_page_delete, :owner]
+        ["GET", %r{\A/api/pages\z}, :handle_pages_list, :pages],
+        ["GET", %r{\A/api/pages/([^/]+)\z}, :handle_page_show, :pages],
+        ["POST", %r{\A/api/pages/([^/]+)/run\z}, :handle_page_run, :pages],
+        ["DELETE", %r{\A/api/pages/([^/]+)\z}, :handle_page_delete, :pages]
       ].freeze
 
       # How much of a failed run's stderr the answer carries (its tail).

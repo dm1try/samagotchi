@@ -32,9 +32,9 @@ module Samagotchi
       # envelope, so a host gets the tool's "the message is N bytes" over
       # the limit, not chi web's 413.
       BODY_LIMIT = (6 * SessionInbox::NOTE_MAX_BYTES) + (16 * 1024)
-      # App::ROUTES' rows for the path (all :owner).
-      ROUTES = [["POST", PATH, :handle_mcp, :owner], ["GET", PATH, :handle_mcp_get, :owner],
-                ["DELETE", PATH, :handle_mcp_delete, :owner]].freeze
+      # App::ROUTES' rows for the path (the mcp action, the owner's role's).
+      ROUTES = [["POST", PATH, :handle_mcp, :mcp], ["GET", PATH, :handle_mcp_get, :mcp],
+                ["DELETE", PATH, :handle_mcp_delete, :mcp]].freeze
 
       # The tools' backend on chi web: the ask's (its manager and Bridge),
       # whose answer also closes the page's card once the worker took it,

@@ -247,7 +247,7 @@ still open); a closed-meanwhile or non-question show held then is not pushed. Sp
 
 ## The routes (`web/push_routes.rb`)
 
-`:owner` rows in `App::ROUTES` (so `participant_gate_spec` refuses each to a participant), handlers in
+`push` rows in `App::ROUTES`, an action only the owner's role holds (so `participant_gate_spec` refuses each to a participant), handlers in
 `Web::PushRoutes`; `@push` is the run's `Push::Runtime` (store, client, origin), nil when push is off (no https
 public URL, or `web.push.enabled: false`):
 
