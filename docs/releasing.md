@@ -104,9 +104,10 @@ The agent does each step and stops where the user has to say yes.
    `spec/compat/X.Y.Z/`. `SessionStores` supplies the cross-version
    session-sidecar files; the stale `starting` marker is its documented
    exception. The corpus also records in `wire/` what a worker answers its clients
-   (`GET state`, `snapshot` idle and mid-turn, `tail`, and the session file:
-   `script/release/compat_wire.rb` runs a real Engine and Bridge with a
-   scripted kernel, in process); commit those samples with the release so the
+   (`GET state`, `snapshot` idle and mid-turn, `tail`, and the session file,
+   converted from its normalized inline recording to a fixed
+   `messages-c0ffee01.jsonl` generation: `script/release/compat_wire.rb` runs a
+   real Engine and Bridge with a scripted kernel, in process); commit those samples with the release so the
    next release's reader specs check them as N-1 data. The wire replies are
    recorded twice and must be equal: a bump that stops with "two recordings
    of wire/<file> differ at <JSON path>" found a field that changes per run

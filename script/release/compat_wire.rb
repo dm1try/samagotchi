@@ -60,8 +60,10 @@ module CompatWire
   IDLE_ROUTES = { "state.json" => "state", "snapshot.json" => "snapshot", "tail.json" => "tail" }.freeze
   RUNNING_ROUTES = { "snapshot_running.json" => "snapshot" }.freeze
   SESSION_FILE = File.join("sessions", "#{SESSION_ID}.json").freeze
+  SESSION_GENERATION = "messages-c0ffee01.jsonl"
+  SESSION_LOG = File.join("sessions", SESSION_ID, SESSION_GENERATION).freeze
   EVENTS_FILE = "events.json"
-  FILES = [*IDLE_ROUTES.keys, *RUNNING_ROUTES.keys, EVENTS_FILE, SESSION_FILE].freeze
+  FILES = [*IDLE_ROUTES.keys, *RUNNING_ROUTES.keys, EVENTS_FILE, SESSION_FILE, SESSION_LOG].freeze
   # How long the recording waits for the held turn to reach its step and to end (it raises then).
   WAIT_SECONDS = 15
   ENV_KEYS = %w[XDG_CONFIG_HOME XDG_STATE_HOME SAMAGOTCHI_RECAP_ENABLED SAMAGOTCHI_CACHE_WARMUP
@@ -82,6 +84,7 @@ module CompatWire
         roots = [tmp, File.realpath(tmp)].uniq.sort_by { |root| -root.length }
         replies.each do |name, reply|
           write_json(File.join(dir, name), normalise(reply, version: version, roots: roots))
+          Samagotchi::SessionMessages.split_file!(File.join(dir, name), name: SESSION_GENERATION) if name == SESSION_FILE
         end
       end
     end
@@ -195,6 +198,14 @@ module CompatWire
     File.write(path, "#{JSON.pretty_generate(data)}\n")
   end
 
+  def read_sample(path)
+    if path.end_with?(".jsonl")
+      File.foreach(path).map { |line| JSON.parse(line) }
+    else
+      JSON.parse(File.read(path))
+    end
+  end
+
   def load_chi
     $LOAD_PATH.unshift(File.expand_path("../../lib", __dir__)) unless $LOAD_PATH.include?(File.expand_path("../../lib", __dir__))
     require "samagotchi/engine"
@@ -208,10 +219,9 @@ module CompatWire
   end
 
   # A recording reads no user state: its own config and state homes, no
-  # recap, no cache warm-up, no update notice, no keychain, the session
-  # file inline whatever session.split_messages says (wire/sessions/ keeps
-  # its messages); and UTC, so a local time is the same on any machine (two
-  # recordings on one Mac can't tell).
+  # recap, no cache warm-up, no update notice, no keychain; the worker writes
+  # the session inline, then record! splits the normalized sample. UTC makes
+  # a local time the same on any machine (two recordings on one Mac can't tell).
   def with_isolated_env(tmp)
     saved = ENV_KEYS.to_h { |name| [name, ENV.fetch(name, nil)] }
     ENV["XDG_CONFIG_HOME"] = File.join(tmp, "config")
@@ -220,7 +230,7 @@ module CompatWire
     ENV["SAMAGOTCHI_CACHE_WARMUP"] = "off"
     ENV["SAMAGOTCHI_UPDATE_NOTIFY"] = "off"
     ENV["SAMAGOTCHI_KEYCHAIN"] = "off"
-    ENV.delete("SAMAGOTCHI_SESSION_SPLIT_MESSAGES")
+    ENV["SAMAGOTCHI_SESSION_SPLIT_MESSAGES"] = "false"
     ENV["TZ"] = "UTC"
     FileUtils.mkdir_p(File.join(tmp, "config", "samagotchi"))
     File.write(File.join(tmp, "config", "samagotchi", "config.yml"), "default:\n  model: compat:model\n")

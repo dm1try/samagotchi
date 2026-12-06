@@ -501,13 +501,16 @@ RSpec.describe "the recorded compatibility corpus" do
   it "reads every file the corpus writer records now (the next release's corpus)" do
     Dir.mktmpdir("chi-compat-now-") do |tmp|
       # Private: only release:bump records a corpus in the repository. The
-      # recording machine's session.split_messages doesn't reach it: the
-      # inline samples stay inline, compat-split is split.
-      root = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
+      # inline samples stay inline even when the setting is unset.
+      root = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => nil) do
         ReleaseTools.send(:write_compat_corpus!, tmp, Samagotchi::VERSION)
       end
       expect(JSON.parse(File.read(File.join(root, "sessions", "compat-session.json")))).to have_key("messages")
+      expect(JSON.parse(File.read(File.join(root, "sessions", "#{ReleaseTools::COMPAT_DRAWN_ID}.json")))).to have_key("messages")
+      expect(JSON.parse(File.read(File.join(root, "sessions", "#{ReleaseTools::COMPAT_PROMPT_ID}.json")))).to have_key("messages")
       expect(JSON.parse(File.read(File.join(root, "sessions", "#{ReleaseTools::COMPAT_SPLIT_ID}.json")))).to have_key("messages_log")
+      wire_session = JSON.parse(File.read(File.join(root, "wire", CompatWire::SESSION_FILE)))
+      expect(wire_session).to have_key("messages_log")
       expect_corpus_read(root, Samagotchi::VERSION, since: Gem::Version.new("0"))
     end
   end

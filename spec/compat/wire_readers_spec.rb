@@ -28,9 +28,9 @@ RSpec.describe "the recorded wire samples" do
   let(:id) { CompatWire::SESSION_ID }
 
   it "names no path of a recording's machine in any released sample" do
-    dirs = Dir.glob(File.join(compat_root, "*", "wire", "**", "*.json")).map { |file| File.dirname(file) }.uniq
+    dirs = Dir.glob(File.join(compat_root, "*", "wire", "**", "*.{json,jsonl}")).map { |file| File.dirname(file) }.uniq
     leaks = dirs.filter_map do |dir|
-      files = Dir.glob(File.join(dir, "*.json")).map { |file| File.basename(file) }
+      files = Dir.glob(File.join(dir, "*.{json,jsonl}")).map { |file| File.basename(file) }
       found = CompatWire.machine_path(dir, files) || files.find { |name| File.read(File.join(dir, name)).match?(%r{/(?:Users|home)/}) }
       [dir, found] if found
     end
@@ -222,6 +222,11 @@ RSpec.describe "the recorded wire samples" do
   it "reads the wire samples the recorder records now (the next release's)" do
     Dir.mktmpdir("chi-compat-wire-now-") do |dir|
       CompatWire.record!(dir, version: Samagotchi::VERSION)
+      session_data = recorded(dir, CompatWire::SESSION_FILE)
+      expect(session_data).to have_key("messages_log")
+      expect(session_data).not_to have_key("messages")
+      session = Samagotchi::Session.load(id, state_dir: File.join(dir, "sessions"))
+      expect(session.messages.first[:content]).to eq(CompatWire::SYSTEM_PROMPT)
       expect_wire_read(dir, Samagotchi::VERSION)
     end
   end
