@@ -269,16 +269,64 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Samagotchi::Session).to have_received(:list).once
     end
 
-    it "lists nothing with +rows+ given, and walks around +except+" do
+    it "lists nothing with +fleet+ given, and walks around +except+" do
       root = child_of
       kept = child_of(root)
       left = child_of(root)
       child_of(left)
-      rows = described_class.fleet_rows(state_dir: tmpdir)
+      fleet = described_class.fleet(state_dir: tmpdir)
       allow(Samagotchi::Session).to receive(:list).and_call_original
 
-      expect(described_class.descendant_ids(root.id, tmpdir, except: [left.id], rows: rows)).to eq([kept.id])
+      expect(described_class.descendant_ids(root.id, tmpdir, except: [left.id], fleet: fleet)).to eq([kept.id])
       expect(Samagotchi::Session).not_to have_received(:list)
+    end
+
+    it "builds no row for the walk" do
+      root = child_of
+      child_of(child_of(root))
+      allow(Samagotchi::SessionRow).to receive(:build).and_call_original
+
+      expect(described_class.descendant_ids(root.id, tmpdir).size).to eq(2)
+      expect(Samagotchi::SessionRow).not_to have_received(:build)
+    end
+  end
+
+  describe ".fleet" do
+    def child_of(parent = nil, updated: nil)
+      Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp").tap do |s|
+        s.parent_id = parent&.id
+        s.save(state_dir: tmpdir)
+        set_updated_at(s, updated) if updated
+      end
+    end
+
+    def set_updated_at(session, time)
+      path = Samagotchi::Session.session_file(session.id, state_dir: tmpdir)
+      File.write(path, JSON.generate(JSON.parse(File.read(path)).merge("updated_at" => time)))
+    end
+
+    it "answers children and descendants newest first from one listing, a row only for the children asked for" do
+      root = child_of
+      older = child_of(root, updated: "2026-09-24T10:00:00Z")
+      newer = child_of(root, updated: "2026-09-24T12:00:00Z")
+      grandchild = child_of(older)
+      child_of # not in the tree
+      expected = described_class.fleet_rows(state_dir: tmpdir).select { |r| r.parent_id == root.id }
+      allow(Samagotchi::SessionRow).to receive(:build).and_call_original
+      allow(Samagotchi::Session).to receive(:list).and_call_original
+
+      fleet = described_class.fleet(state_dir: tmpdir)
+
+      expect(fleet.children_ids(root.id)).to eq([newer.id, older.id])
+      expect(fleet.descendant_ids(root.id)).to eq([newer.id, older.id, grandchild.id])
+      expect(fleet.descendant_ids(root.id, except: [older.id])).to eq([newer.id])
+      expect([fleet.children_ids(nil), fleet.children_ids(grandchild.id)]).to eq([[], []])
+      expect(Samagotchi::SessionRow).not_to have_received(:build)
+
+      expect(fleet.children(root.id)).to eq(expected)
+      expect(described_class.children_of(root.id, state_dir: tmpdir, fleet: fleet)).to eq(expected)
+      expect(Samagotchi::SessionRow).to have_received(:build).twice
+      expect(Samagotchi::Session).to have_received(:list).once
     end
   end
 end

@@ -232,19 +232,18 @@ RSpec.describe Samagotchi::SessionChain::Delete::Preview do
     expect(parent_of(moved.id)).to eq(a.id)
   end
 
-  it "reads the delegate session listing once for both plans of a chained preview" do
+  it "reads the delegate session listing once for both plans of a chained preview, building no row" do
     first = make
     middle = continue(first.id)
+    make(parent: middle)
     newest = continue(middle.id)
-    listings = 0
-    allow(manager).to receive(:session_rows).and_wrap_original do |original, **options|
-      listings += 1
-      original.call(**options)
-    end
+    allow(manager).to receive(:fleet).and_call_original
+    allow(Samagotchi::SessionRow).to receive(:build).and_call_original
 
     preview(newest.id)
 
-    expect(listings).to eq(1)
+    expect(manager).to have_received(:fleet).once
+    expect(Samagotchi::SessionRow).not_to have_received(:build)
   end
 
   it "lists the sessions at most three times for a tree with an enabled schedule elsewhere (not once per delegate)" do

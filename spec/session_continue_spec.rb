@@ -1391,7 +1391,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     end
 
     # How many times the block lists the sessions (Session.list: the chain's
-    # walk and every SessionManager.fleet_rows).
+    # walk and every SessionManager.fleet).
     def listings
       count = 0
       allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **options|
@@ -1415,24 +1415,37 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(count).to eq(2)
     end
 
+    it "builds rows only for the subtree's children, none for the other sessions" do
+      previous = make
+      kids = Array.new(2) { |i| make(prompt: "k#{i}", parent_id: previous.id, delegate: true) }
+      make(prompt: "g", parent_id: kids.first.id, delegate: true)
+      Array.new(3) { |i| make(prompt: "other #{i}") }
+      allow(Samagotchi::SessionRow).to receive(:build).and_call_original
+
+      described_class.send(:check!, load(previous.id), tmpdir)
+
+      # The two kids and the grandchild, each once (open_children and
+      # ChildMove.plan share the fleet's rows).
+      expect(Samagotchi::SessionRow).to have_received(:build).exactly(3).times
+    end
+
     it "lists the sessions again for its check under the lock, never reusing the first check's listing" do
       previous = make
       kids = Array.new(3) { |i| make(prompt: "k#{i}", parent_id: previous.id, delegate: true) }
       kids.each { |kid| make(prompt: "g", parent_id: kid.id, delegate: true) }
       checks = []
       allow(described_class).to receive(:check!).and_wrap_original do |original, *args, **opts|
-        original.call(*args, **opts).tap { |checked| checks << checked.rows }
+        original.call(*args, **opts).tap { |checked| checks << checked.fleet }
       end
 
       count = listings { continue(previous.id) }
 
       expect(checks.size).to eq(2)
       expect(checks.first).not_to equal(checks.last)
-      # Each check 2 (the chain's walk, one plan listing), the archive's
-      # check before the wait 1, the archive under the lock 2 (its tree, and
-      # the listing's own repair pass, which finds this continue's intent):
-      # not one listing per delegate.
-      expect(count).to be <= 7
+      # Each check 2 (the chain's walk, one plan listing); the archive's
+      # check before the wait and the archive under the lock walk their
+      # check's listing: not one listing per delegate.
+      expect(count).to eq(4)
     end
 
     it "lists a moved child under the new link even after its live worker saves its stale copy" do

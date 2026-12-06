@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
+  only the session's own delegates' state, not every session's.
+
 ### Fixed
 
 - A background task could be marked `process_ended_without_exit_code` although its shell had written an exit code: a

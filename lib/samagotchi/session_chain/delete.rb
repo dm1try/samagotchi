@@ -58,13 +58,16 @@ module Samagotchi
 
       # @param undo [Boolean] the caller undoes a newest link's continue
       #   (revive_previous)
+      # @param fleet [SessionManager::Fleet, nil] the listing to plan from
+      #   (nil: one SessionManager.fleet for the plan)
       # @return [LinkPlan]
-      def link_plan(id, state_dir:, links:, undo: true, rows: nil)
+      def link_plan(id, state_dir:, links:, undo: true, fleet: nil)
         previous = links.continues(id)
         previous = nil unless undo && previous && revivable?(id, previous, links)
-        moved = previous ? moved_ids(id, previous, state_dir, rows: rows) : []
+        fleet ||= SessionManager.fleet(state_dir: state_dir)
+        moved = previous ? moved_ids(id, previous, state_dir, fleet: fleet) : []
         LinkPlan.new(id: id, previous: previous, revive: previous ? revive_ids(id, previous, state_dir) : [],
-                     moved: moved, delegates: SessionManager::DELEGATES.plan(id, state_dir: state_dir, except: moved, rows: rows),
+                     moved: moved, delegates: SessionManager::DELEGATES.plan(id, state_dir: state_dir, except: moved, fleet: fleet),
                      notes: previous ? NoteMove.returnable(from: id, moved: [], state_dir: state_dir).size : 0)
       end
 
@@ -73,11 +76,14 @@ module Samagotchi
       # link's SessionManager::DELEGATES plan, and whether a gap cut earlier links off.
       ChainPlan = Data.define(:id, :links, :delegates, :cut_off)
 
+      # @param fleet [SessionManager::Fleet, nil] the listing every link's
+      #   plan walks (nil: one SessionManager.fleet for the chain)
       # @return [ChainPlan]
-      def chain_plan(id, state_dir:, links:, rows: nil)
+      def chain_plan(id, state_dir:, links:, fleet: nil)
         ids = links.live_links(id)
+        fleet ||= SessionManager.fleet(state_dir: state_dir)
         ChainPlan.new(id: id, links: ids,
-                      delegates: ids.to_h { |link| [link, SessionManager::DELEGATES.plan(link, state_dir: state_dir, rows: rows)] },
+                      delegates: ids.to_h { |link| [link, SessionManager::DELEGATES.plan(link, state_dir: state_dir, fleet: fleet)] },
                       cut_off: links.gone?(links.chain(id).first))
       end
 
@@ -339,8 +345,8 @@ module Samagotchi
       # one rewrote parent.json's from), else +id+'s children whose
       # parent.json says they came from +previous+.
       # @return [Array<String>]
-      def moved_ids(id, previous, state_dir, rows: nil)
-        children = SessionManager.children_of(id, state_dir: state_dir, rows: rows).map(&:id)
+      def moved_ids(id, previous, state_dir, fleet:)
+        children = fleet.children_ids(id)
         record = ContinuedFrom.read(id, state_dir: state_dir)
         return record.moved_ids & children if record&.previous_id == previous
 

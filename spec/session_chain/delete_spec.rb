@@ -609,6 +609,23 @@ RSpec.describe Samagotchi::SessionChain::Delete do
       expect(Dir.exist?(dir_of(c.id))).to be(false)
     end
 
+    it "plans every link from one listing, building no session's row" do
+      a = make
+      make(parent: a)
+      b = continue(a.id)
+      make(parent: b)
+      c = continue(b.id)
+      links = Samagotchi::SessionChain::Links.new(state_dir: tmpdir)
+      allow(manager).to receive(:fleet).and_call_original
+      allow(Samagotchi::SessionRow).to receive(:build).and_call_original
+
+      plan = described_class.chain_plan(c.id, state_dir: tmpdir, links: links)
+
+      expect(plan.links.size).to eq(3)
+      expect(manager).to have_received(:fleet).once
+      expect(Samagotchi::SessionRow).not_to have_received(:build)
+    end
+
     it "is refused before anything goes when a schedule is on the chain" do
       a = make
       b = continue(a.id)
