@@ -10,9 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- Continuing, archiving and deleting a session, and opening the web's delete sheet, are faster with many sessions:
-  they look only at the session's own delegates instead of reading every session's state (a continue ~950 ms → ~400
-  ms, a three-link chain delete ~1.2 s → ~0.3 s with 427 sessions).
+- Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
+  only the session's own delegates' state, not every session's.
 
 ### Fixed
 

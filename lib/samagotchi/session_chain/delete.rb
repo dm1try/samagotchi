@@ -62,9 +62,9 @@ module Samagotchi
       #   (nil: one SessionManager.fleet for the plan)
       # @return [LinkPlan]
       def link_plan(id, state_dir:, links:, undo: true, fleet: nil)
-        fleet ||= SessionManager.fleet(state_dir: state_dir)
         previous = links.continues(id)
         previous = nil unless undo && previous && revivable?(id, previous, links)
+        fleet ||= SessionManager.fleet(state_dir: state_dir)
         moved = previous ? moved_ids(id, previous, state_dir, fleet: fleet) : []
         LinkPlan.new(id: id, previous: previous, revive: previous ? revive_ids(id, previous, state_dir) : [],
                      moved: moved, delegates: SessionManager::DELEGATES.plan(id, state_dir: state_dir, except: moved, fleet: fleet),
@@ -80,8 +80,8 @@ module Samagotchi
       #   plan walks (nil: one SessionManager.fleet for the chain)
       # @return [ChainPlan]
       def chain_plan(id, state_dir:, links:, fleet: nil)
-        fleet ||= SessionManager.fleet(state_dir: state_dir)
         ids = links.live_links(id)
+        fleet ||= SessionManager.fleet(state_dir: state_dir)
         ChainPlan.new(id: id, links: ids,
                       delegates: ids.to_h { |link| [link, SessionManager::DELEGATES.plan(link, state_dir: state_dir, fleet: fleet)] },
                       cut_off: links.gone?(links.chain(id).first))

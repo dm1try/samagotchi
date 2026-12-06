@@ -1391,7 +1391,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     end
 
     # How many times the block lists the sessions (Session.list: the chain's
-    # walk and every SessionManager.fleet_rows).
+    # walk and every SessionManager.fleet).
     def listings
       count = 0
       allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **options|
