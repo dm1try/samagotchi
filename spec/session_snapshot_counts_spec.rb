@@ -88,6 +88,67 @@ RSpec.describe "Session.list per operation" do
     end
   end
 
+  describe "a delete" do
+    [false, true].each do |scheduled|
+      context(scheduled ? "with an enabled schedule elsewhere" : "with no schedule") do
+        before { schedule_elsewhere if scheduled }
+
+        it "lists #{scheduled ? 3 : 2} times for the newest link: one snapshot before the locks, one under them" do
+          _, _, c = three_links
+
+          count = listings do
+            manager.delete_session(c.id, state_dir: tmpdir, stop: true, revive_previous: true, refuse_continuing: true)
+          end
+
+          # The link's protection check lists for itself, only with a schedule.
+          expect(count).to eq(scheduled ? 3 : 2)
+        end
+
+        it "lists twice for a three-link chain: one snapshot per plan and its checks" do
+          _, _, c = three_links
+
+          expect(listings { manager.delete_chain(c.id, state_dir: tmpdir, stop: true) }).to eq(2)
+        end
+
+        it "lists once for the delete sheet, chained or not" do
+          _, _, c = three_links
+          solo = make
+          make(parent: solo)
+
+          expect(listings { Samagotchi::SessionChain::Delete::Preview.call(c.id, state_dir: tmpdir) }).to eq(1)
+          expect(listings { Samagotchi::SessionChain::Delete::Preview.call(solo.id, state_dir: tmpdir) }).to eq(1)
+        end
+      end
+    end
+
+    it "lists nothing for delete_resolved with no schedule" do
+      session = make
+
+      expect(listings { manager.delete_resolved(session.id, state_dir: tmpdir) }).to eq(0)
+    end
+
+    # A crashed continue of the newest link a (p → a): a archived, its intent
+    # naming a successor never saved. The snapshot repairs before it lists,
+    # so the plan before the locks already undoes p → a (a unarchived).
+    it "plans from the repaired listing before the locks: the previous link's lock is taken up front" do
+      p = make
+      a = continue(p.id)
+      Samagotchi::ArchiveStore.archive(a.id, state_dir: tmpdir)
+      Samagotchi::ContinueIntent.write(File.join(dir_of(a.id), Samagotchi::ContinueIntent::FILE),
+                                       successor_id: SecureRandom.uuid, previously_archived: [], archived_ids: [a.id])
+      locked = []
+      allow(Samagotchi::SessionChain::Delete).to receive(:under_locks).and_wrap_original do |original, ids, *args, &block|
+        locked << ids
+        original.call(ids, *args, &block)
+      end
+
+      result = manager.delete_session(a.id, state_dir: tmpdir, stop: true, revive_previous: true, refuse_continuing: true)
+
+      expect(locked.first).to contain_exactly(a.id, p.id)
+      expect(result[:unarchived]).to include(p.id)
+    end
+  end
+
   describe "freshness of a continue" do
     # A successor of +previous+ saved right after the try's snapshot was
     # made: the first load of +previous+ in the try saves it.

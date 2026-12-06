@@ -92,13 +92,13 @@ RSpec.describe Samagotchi::SessionChain::Delete do
     it "deletes a link and a chain when their expected digests match" do
       previous = make
       link = continue(previous.id)
-      link_plan = described_class.link_plan(link.id, state_dir: tmpdir, links: Samagotchi::SessionChain::Links.new(state_dir: tmpdir))
+      link_plan = described_class.link_plan(link.id, state_dir: tmpdir, snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir))
 
       expect(delete(link.id, expect: described_class.digest(link_plan))[:deleted]).to include(link.id)
 
       root = make
       chain = continue(root.id)
-      chain_plan = described_class.chain_plan(chain.id, state_dir: tmpdir, links: Samagotchi::SessionChain::Links.new(state_dir: tmpdir))
+      chain_plan = described_class.chain_plan(chain.id, state_dir: tmpdir, snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir))
 
       expect(manager.delete_chain(chain.id, state_dir: tmpdir, stop: true, expect: described_class.digest(chain_plan))[:deleted])
         .to contain_exactly(root.id, chain.id)
@@ -109,7 +109,7 @@ RSpec.describe Samagotchi::SessionChain::Delete do
       link = continue(previous.id)
       delegate = make(parent: link)
       own(delegate.id)
-      plan = described_class.link_plan(link.id, state_dir: tmpdir, links: Samagotchi::SessionChain::Links.new(state_dir: tmpdir))
+      plan = described_class.link_plan(link.id, state_dir: tmpdir, snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir))
       expect(plan.delegates.leave).to include(delegate.id)
       digest = described_class.digest(plan)
       locks.pop.release
@@ -475,15 +475,13 @@ RSpec.describe Samagotchi::SessionChain::Delete do
     it "checks the caller's expect as for a link: the shown plan deletes, a changed one is refused" do
       plain = make
       d = make(parent: plain)
-      links = Samagotchi::SessionChain::Links.new(state_dir: tmpdir)
-      shown = described_class.digest(described_class.link_plan(plain.id, state_dir: tmpdir, links: links))
+      shown = described_class.digest(described_class.link_plan(plain.id, state_dir: tmpdir, snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir)))
       make(parent: plain)
 
       expect { delete(plain.id, expect: shown) }.to raise_error(manager::DeleteRefused) { |e| expect(e.reason).to eq(:plan_changed) }
       expect(all_ids).to include(plain.id, d.id)
 
-      links = Samagotchi::SessionChain::Links.new(state_dir: tmpdir)
-      now = described_class.digest(described_class.link_plan(plain.id, state_dir: tmpdir, links: links))
+      now = described_class.digest(described_class.link_plan(plain.id, state_dir: tmpdir, snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir)))
       expect(delete(plain.id, expect: now)[:deleted]).to include(d.id, plain.id)
     end
   end
@@ -615,14 +613,15 @@ RSpec.describe Samagotchi::SessionChain::Delete do
       b = continue(a.id)
       make(parent: b)
       c = continue(b.id)
-      links = Samagotchi::SessionChain::Links.new(state_dir: tmpdir)
       allow(manager).to receive(:snapshot).and_call_original
+      allow(Samagotchi::Session).to receive(:list).and_call_original
       allow(Samagotchi::SessionRow).to receive(:build).and_call_original
 
-      plan = described_class.chain_plan(c.id, state_dir: tmpdir, links: links)
+      plan = described_class.chain_plan(c.id, state_dir: tmpdir, snapshot: manager.snapshot(state_dir: tmpdir))
 
       expect(plan.links.size).to eq(3)
       expect(manager).to have_received(:snapshot).once
+      expect(Samagotchi::Session).to have_received(:list).once
       expect(Samagotchi::SessionRow).not_to have_received(:build)
     end
 

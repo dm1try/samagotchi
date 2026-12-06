@@ -355,9 +355,10 @@ module Samagotchi
 
     # Every session of the chain +session_id+ belongs to: the head of the
     # chain and each link back to its root. A schedule belongs to a chain when
-    # its anchor or its head is one of them.
+    # its anchor or its head is one of them. +snapshot+: an operation's
+    # (SessionManager.snapshot), its sessions walked; nil lists.
     # @return [Array<String>]
-    def chain_of(session_id) = links_now.chain(session_id).reverse
+    def chain_of(session_id, snapshot: nil) = links_now(sessions: snapshot&.sessions).chain(session_id).reverse
 
     # The schedules of this session's chain — the ones the tools may touch
     # without `all: true`.

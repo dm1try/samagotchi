@@ -91,27 +91,28 @@ module Samagotchi
       # head deleted would make the schedule fall back to its anchor (an
       # archived link) and fail.
       # @return [SessionProtection::Hold, nil] reason :scheduled
-      def hold(session_id)
+      def hold(session_id, snapshot: nil)
         list = protection_entries
         entry = list.find { |candidate| candidate.anchor == session_id || candidate.head == session_id } ||
-                protecting(session_id, list)
+                protecting(session_id, list, snapshot)
         entry && SessionProtection::Hold.new(session_id: session_id, reason: :scheduled, ref: entry.id)
       end
 
       # #hold of each of +ids+, over one strict read of the file and, only
       # when some id is no schedule's anchor or head, one session listing (a
-      # Links given this file's own anchor heads): a batch delete's check.
+      # Links given this file's own anchor heads; +snapshot+'s sessions when
+      # given): a batch delete's check.
       # Fail-closed as #hold: a store that doesn't read raises for the whole
       # batch. No ids, no read.
       # @return [Hash{String => SessionProtection::Hold}] the held ids only
-      def holds(ids)
+      def holds(ids, snapshot: nil)
         return {} if ids.empty?
 
         list = protection_entries
         by_target = nil
         ids.each_with_object({}) do |sid, held|
           entry = list.find { |candidate| candidate.anchor == sid || candidate.head == sid }
-          entry ||= (by_target ||= waiting_by_target(list, links: batch_links(list)))[sid]&.first
+          entry ||= (by_target ||= waiting_by_target(list, links: batch_links(list, snapshot)))[sid]&.first
           held[sid] = SessionProtection::Hold.new(session_id: sid, reason: :scheduled, ref: entry.id) if entry
         end
       end
@@ -120,8 +121,8 @@ module Samagotchi
       # #for_chain: its anchor or head a link of it), which a chain's delete
       # would take.
       # @return [SessionProtection::Hold, nil] reason :chain_scheduled
-      def chain_hold(session_id)
-        ids = chain_of(session_id)
+      def chain_hold(session_id, snapshot: nil)
+        ids = chain_of(session_id, snapshot: snapshot)
         entry = protection_entries.find { |candidate| ids.include?(candidate.anchor) || ids.include?(candidate.head) }
         entry && SessionProtection::Hold.new(session_id: session_id, reason: :chain_scheduled, ref: entry.id)
       end
@@ -138,7 +139,7 @@ module Samagotchi
 
       private
 
-      def protecting(session_id, list) = targeting(session_id, list).first
+      def protecting(session_id, list, snapshot = nil) = targeting(session_id, list, snapshot: snapshot).first
 
       # Each target of +list+ → its entries (in +list+'s order), over one
       # session listing (none when +list+ is empty); an entry that doesn't
@@ -157,19 +158,20 @@ module Samagotchi
 
       # #holds' one walker: none built for an empty +list+, and given the
       # file's anchor heads (#anchor_heads, a lenient read, disabled entries
-      # too, as Links would read them) so it builds no second Schedules.
-      def batch_links(list)
+      # too, as Links would read them) so it builds no second Schedules;
+      # over +snapshot+'s sessions when given.
+      def batch_links(list, snapshot = nil)
         return nil if list.empty?
 
-        SessionChain::Links.new(state_dir: @state_dir, anchor_heads: anchor_heads)
+        SessionChain::Links.new(state_dir: @state_dir, anchor_heads: anchor_heads, sessions: snapshot&.sessions)
       end
 
       # The entries of +list+ whose resolved target is +session_id+, over one
-      # session listing (none when +list+ is empty).
-      def targeting(session_id, list)
+      # session listing (none when +list+ is empty; +snapshot+'s when given).
+      def targeting(session_id, list, snapshot: nil)
         return [] if list.empty?
 
-        links = links_now
+        links = links_now(sessions: snapshot&.sessions)
         list.select { |entry| target_of(entry, links).first == session_id }
       end
 

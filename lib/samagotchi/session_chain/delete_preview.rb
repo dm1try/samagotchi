@@ -32,15 +32,17 @@ module Samagotchi
         #   web's, as SessionManager's methods take it)
         def call(id, state_dir:)
           state_dir ||= Session.default_state_dir
-          links = Links.new(state_dir: state_dir)
+          # The sheet's one listing: the plans, the walks and the checks.
           snapshot = SessionManager.snapshot(state_dir: state_dir)
-          this = Delete.link_plan(id, state_dir: state_dir, links: links, snapshot: snapshot)
+          links = snapshot.links
+          this = Delete.link_plan(id, state_dir: state_dir, snapshot: snapshot)
           return { chained: false, session_id: id, link: link_json(this, links, nil, 0, state_dir, snapshot: snapshot) } unless Delete.chained?(id, links)
 
-          whole = Delete.chain_plan(id, state_dir: state_dir, links: links, snapshot: snapshot)
+          whole = Delete.chain_plan(id, state_dir: state_dir, snapshot: snapshot)
           at = whole.links.index(id) || 0
           { chained: true, session_id: id, position: at + 1, size: whole.links.size, cut_off: whole.cut_off,
-            link: link_json(this, links, whole, at, state_dir, snapshot: snapshot), chain: chain_json(whole, state_dir) }
+            link: link_json(this, links, whole, at, state_dir, snapshot: snapshot),
+            chain: chain_json(whole, state_dir, snapshot: snapshot) }
         end
 
         # +whole+ nil: a session in no chain (no link before or after it).
@@ -50,7 +52,7 @@ module Samagotchi
             earlier: at, next_id: whole && links.next_of(plan.id), later: whole ? whole.links.size - at - 1 : 0,
             delegates: delegates_json(plan.delegates.delete, plan.delegates.leave, state_dir),
             tasks: tasks_json([*plan.delegates.delete, plan.id], state_dir), worker: link_worker(plan.id, state_dir),
-            refusal: refusal(state_dir) { link_checks(plan, state_dir) } }
+            refusal: refusal(state_dir) { link_checks(plan, state_dir, snapshot: snapshot) } }
         end
 
         # The ids that go, and each one left with whether it runs itself (a
@@ -84,7 +86,7 @@ module Samagotchi
           plan.moved.sum { |child| 1 + SessionManager.descendant_ids(child, state_dir, snapshot: snapshot).size }
         end
 
-        def chain_json(plan, state_dir)
+        def chain_json(plan, state_dir, snapshot:)
           delete = plan.delegates.values.flat_map(&:delete)
           leave = plan.delegates.values.flat_map(&:leave).uniq
           workers = plan.links.map { |link| link_worker(link, state_dir) }
@@ -92,21 +94,21 @@ module Samagotchi
             left_running: plan.delegates.values.sum { |d| d.leave.size },
             delegates: delegates_json(delete, leave, state_dir), tasks: tasks_json([*plan.links, *delete], state_dir),
             worker: { idle: workers.count("idle"), turn: workers.count("turn") },
-            refusal: refusal(state_dir) { chain_checks(plan, state_dir) } }
+            refusal: refusal(state_dir) { chain_checks(plan, state_dir, snapshot: snapshot) } }
         end
 
         # The link delete's refusals in its order: a transition of it (or of
         # the previous link it undoes), a one-turn run, then check_link!.
-        def link_checks(plan, state_dir)
+        def link_checks(plan, state_dir, snapshot:)
           [plan.id, plan.previous].compact.each { |sid| refuse_held!(sid, state_dir) }
           tui!(plan.id, state_dir)
-          Delete.check_link!(plan, state_dir)
+          Delete.check_link!(plan, state_dir, snapshot: snapshot)
         end
 
         # The web always stops the links' workers (force), so a worker is no
         # refusal here.
-        def chain_checks(plan, state_dir)
-          Delete.check_chain!(plan, state_dir, stop: true)
+        def chain_checks(plan, state_dir, snapshot:)
+          Delete.check_chain!(plan, state_dir, stop: true, snapshot: snapshot)
           plan.links.each { |sid| refuse_held!(sid, state_dir) }
         end
 

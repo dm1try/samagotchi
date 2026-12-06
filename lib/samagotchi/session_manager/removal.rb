@@ -477,8 +477,13 @@ module Samagotchi
       # and lose the links after it), or with +chain+ the chain +id+ is in
       # (:chain_scheduled). A protector's store that doesn't read refuses it
       # too (:protection_unreadable, its words); any other raise raises here.
-      def refuse_protected!(id, state_dir, chain: false)
-        hold = chain ? SessionProtection.chain_hold(id, state_dir: state_dir) : SessionProtection.hold(id, state_dir: state_dir)
+      # +snapshot+: the caller's stretch's, passed on (nil: none is made).
+      def refuse_protected!(id, state_dir, chain: false, snapshot: nil)
+        hold = if chain
+                 SessionProtection.chain_hold(id, state_dir: state_dir, snapshot: snapshot)
+               else
+                 SessionProtection.hold(id, state_dir: state_dir, snapshot: snapshot)
+               end
         raise DeleteRefused.new(id, hold.reason, schedule_id: hold.ref) if hold
       rescue SessionProtection::Unreadable => e
         raise DeleteRefused.new(id, :protection_unreadable, message: e.message)
@@ -489,9 +494,10 @@ module Samagotchi
       # order, its own checks between, raising what #refuse_protected! raises
       # for that id. A store that doesn't read refuses whichever id is checked
       # first, as there; any other raise raises here, before any id.
+      # +snapshot+: the caller's stretch's, passed on (nil: none is made).
       # @return [Proc] id → nil, or raises DeleteRefused
-      def protection_check(ids, state_dir)
-        holds = SessionProtection.holds(ids, state_dir: state_dir)
+      def protection_check(ids, state_dir, snapshot: nil)
+        holds = SessionProtection.holds(ids, state_dir: state_dir, snapshot: snapshot)
         lambda do |id|
           hold = holds[id]
           raise DeleteRefused.new(id, hold.reason, schedule_id: hold.ref) if hold
