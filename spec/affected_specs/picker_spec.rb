@@ -33,7 +33,6 @@ RSpec.describe AffectedSpecs::Picker do
       "spec/web_attached_loop_spec.rb" => "",
       "spec/other_spec.rb" => "AttachedLoop.new; AttachedLoop.new",
       "spec/another_spec.rb" => "AttachedLoop",
-      "spec/events_drift_spec.rb" => "",
       "spec/docs_configuration_spec.rb" => "",
       "spec/bare_mention_spec.rb" => "CLI",
       "spec/support/fake_executables.rb" => "",
@@ -50,7 +49,19 @@ RSpec.describe AffectedSpecs::Picker do
   def pick(*changed) = described_class.new(changed: changed, tree: FakeTree.new(files, lines)).pick
   def paths(picks) = picks.map(&:path)
 
+  it "always picks the event drift spec for an unrelated lib file" do
+    files["lib/samagotchi/session.rb"] = ""
+    files["spec/events_drift_spec.rb"] = ""
+
+    picked = pick("lib/samagotchi/session.rb").ruby.find { |entry| entry.path == "spec/events_drift_spec.rb" }
+
+    expect(picked).not_to be_nil
+    expect(picked.required).to be(true)
+    expect(picked.reason).to start_with("rule: ")
+  end
+
   it "ranks the changed spec, the named spec, the rules, the other name matches, then the specs naming the class" do
+    files["spec/events_drift_spec.rb"] = ""
     result = pick("spec/another_spec.rb", "lib/samagotchi/terminal_ui/attached_loop.rb")
 
     expect(paths(result.ruby)).to eq(%w[
@@ -163,9 +174,10 @@ RSpec.describe AffectedSpecs::Picker do
 
   it "picks the golden of a changed file's layer after the rules" do
     files.merge!("lib/samagotchi/terminal_ui/status_row.rb" => "", "lib/samagotchi/terminal_ui.rb" => "",
-                 "spec/terminal_ui_golden_spec.rb" => "")
+                 "spec/terminal_ui_golden_spec.rb" => "", "spec/events_drift_spec.rb" => "")
 
-    expect(paths(pick("lib/samagotchi/terminal_ui/status_row.rb").ruby)).to eq(%w[spec/terminal_ui_golden_spec.rb])
+    expect(paths(pick("lib/samagotchi/terminal_ui/status_row.rb").ruby)).to eq(%w[spec/events_drift_spec.rb
+                                                                                  spec/terminal_ui_golden_spec.rb])
     result = pick("lib/samagotchi/terminal_ui/attached_loop.rb")
     expect(paths(result.ruby).first(3)).to eq(%w[spec/terminal_ui/attached_loop_spec.rb spec/events_drift_spec.rb
                                                  spec/terminal_ui_golden_spec.rb])
