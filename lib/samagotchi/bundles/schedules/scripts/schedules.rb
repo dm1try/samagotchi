@@ -47,9 +47,10 @@ def plural(count, word) = "#{count} #{word}#{"s" unless count == 1}"
 def failed_once?(schedule) = schedule.failures < schedule.max_failures
 
 # The codes of a failed run no retry fixes (chi's Schedules::HistoryPart::CONFIG_FAILURES):
-# the host refused the key, or doesn't serve the session's model. chi turns
-# the schedule off at its first such failure; the run's words say the fix.
-NEEDS_FIX = %w[auth model_not_served].freeze
+# the host refused the key, doesn't serve the session's model, or the
+# continue's profile can't resolve one at all (chi turns the schedule off
+# at its first such failure; the run's words say the fix).
+NEEDS_FIX = %w[auth model_not_served model_missing].freeze
 
 # Its newest outcome is a failure NEEDS_FIX names (an older chi's runs have
 # no code: never).

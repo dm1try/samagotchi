@@ -21,8 +21,8 @@ RSpec.describe "SessionLifecycle::ALLOWED" do
     stop: %i[go gone owned_by_tui],
     archive: %i[go gone owned_by_tui starting],
     delete: %i[go owned_by_tui worker_running],
-    sched_chain: %i[go stopped worker_busy deleting worker_newer],
-    sched_same: %i[go stopped worker_busy deleting worker_newer],
+    sched_chain: %i[go stopped worker_busy deleting worker_newer owned_by_tui],
+    sched_same: %i[go stopped worker_busy deleting worker_newer owned_by_tui],
     attach: %i[go wait gone_stopped gone_worker_newer]
   }.freeze
   define_method(:vocabulary) { |op| vocabulary.fetch(rows.key?(op) ? :delivery : op) }

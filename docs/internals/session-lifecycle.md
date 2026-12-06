@@ -42,7 +42,7 @@ These are reader labels, not stored values:
 | State | Facts that produce it |
 |---|---|
 | `absent` | No session file; a leftover sidecar directory may still exist (its facts are ignored). |
-| `tui_owned` | `owner.lock` held with kind `tui` (a one-shot `chi -p --non-interactive` owns it): an in-process one-turn host, not a worker. Wins over a stop, a start, an archive. |
+| `tui_owned` | `owner.lock` held with kind `tui` (a one-shot `chi -p --non-interactive` owns it): an in-process one-turn host, not a worker. Wins over a stop, a start, an archive. A schedule skips it in both modes (the run's words, code `owned_by_tui`). |
 | `deleting` | `owner.lock` held with kind `deleting` while the session's files go (`WorkerLink` reads it as `Starting`). Every delivery is refused (`WakePolicy`'s `:deleting`); restart refuses it (`deleting`); a schedule skips it ("the session is being deleted"). |
 | `stopping` | A worker holds the lock and the `stopped` marker exists, whatever its link. |
 | `skew` | A worker holds the lock and its sidecar speaks a newer protocol (`WorkerLink::Skew`); a schedule skips it with Skew's short words. |

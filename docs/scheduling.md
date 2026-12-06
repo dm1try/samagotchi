@@ -112,8 +112,9 @@ on this project's last day: follow skill_reflect."`, run at the hour you want it
 ## The busy check
 
 A cron tick cannot read a worker's memory, so the tick has two paths. What the
-session's lifecycle state answers (deleting, stopped, a worker starting, leaving or
-on a newer chi) comes from the lifecycle table (`SessionLifecycle::ALLOWED`,
+session's lifecycle state answers (deleting, a one-turn run's, stopped, a worker
+starting, leaving or on a newer chi) comes from the lifecycle table
+(`SessionLifecycle::ALLOWED`,
 [internals](internals/session-lifecycle.md)); the Bridge ask and the file checks
 below are the busy check's own.
 
@@ -127,6 +128,12 @@ while it converts the session's file) is no worker: the check waits it out
 as it is after the conversion. One still held past the wait skips with the
 migration's own words ("the session is being migrated; try again in a moment", code
 `migrating`), never as a starting worker's.
+
+**Held by a one-turn run** (`chi -p X --non-interactive`, or an older chi's
+terminal: the owner lock's kind `tui`) is a skip in both modes, with the run's own
+words and a code beside them (`owned_by_tui`); a stop marker still answers stopped
+first. A one-turn run that takes the session between the check and a firing is the
+same skip (the fire path's `SessionManager::OwnedByTUI`), never a failure.
 
 **Stopped by its owner** (`chi sessions stop`, the web's Stop: the stop marker,
 `WorkerPresence#stop_marked?`, read as `Schedules::BusyPart.stop_holds?`: the marker
@@ -318,8 +325,11 @@ no longer has) or refused the key (`error_kind` `auth`; `Schedules::HistoryPart:
 history row's `code`). Its reason names the host, the model and the fix (`host main
 doesn't serve main:m: /model main:served or edit the session's model`), in the phone
 notification, `chi schedule show` and the Schedules page ("off: needs a fix"); fix it,
-then `chi schedule enable`. A flaky failure (a connection, a 5xx, a timeout) keeps the
-`max_failures` budget. A question does not time out with the 40-second firing step: the turn
+then `chi schedule enable`. A chain firing whose model the profile can't resolve at
+all (`ModelProfile::MissingModel` on the fire path: the session's model's host is
+gone and no default is configured) turns one off the same way, code `model_missing`
+beside words naming the session's model and the fix. A flaky failure (a connection,
+a 5xx, a timeout) keeps the `max_failures` budget. A question does not time out with the 40-second firing step: the turn
 stays pending until its hard limit, derived from the schedule interval (at least
 10 minutes and at most 6 hours). If no outcome is known by then, it counts as a
 failure with reason `no outcome`. Failed, canceled and expired turns are not

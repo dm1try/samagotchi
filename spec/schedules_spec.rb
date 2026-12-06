@@ -16,10 +16,10 @@ require "samagotchi/session_manager"
 RSpec.describe Samagotchi::Schedules do
   include TransitionHolder
 
-  def session(state_dir, parent: nil, continues: nil, status: "idle", delegate: false)
+  def session(state_dir, parent: nil, continues: nil, status: "idle", delegate: false, model: "main:m")
     now = Time.now.utc.iso8601
     Samagotchi::Session.new(
-      id: SecureRandom.uuid, mode: "assist", model_name: "main:m", working_directory: Dir.tmpdir,
+      id: SecureRandom.uuid, mode: "assist", model_name: model, working_directory: Dir.tmpdir,
       created_at: now, updated_at: now, status: status, delegate: delegate, parent_id: parent,
       continues: continues, messages: [{ role: "user", content: "the routine" }]
     ).tap { |saved| saved.save(state_dir: state_dir) }
@@ -837,6 +837,36 @@ RSpec.describe Samagotchi::Schedules do
         # Waited out: the session is read as it is after the conversion — free.
         owner.release
         expect(schedules.send(:busy_reason, double("schedule entry", mode: mode), links, target)).to be_nil
+      end
+    end
+  end
+
+  # Audit r25's edge: a session a one-turn chi --non-interactive run (or an
+  # older chi's terminal) holds — the owner lock's kind tui, unmarked — is
+  # not free: every firing skips with the run's words and a code beside
+  # them, counting as a skip like every other busy skip, never as a failure
+  # toward max_failures (the fire path's refusal used to fail it three times
+  # and turn the schedule off).
+  it "skips a firing at a session a one-turn run holds, in both modes" do
+    [described_class::CHAIN, described_class::SAME].each do |mode|
+      Dir.mktmpdir("schedules-tui-owned") do |root|
+        dir = File.join(root, "sessions")
+        allow(Process).to receive(:spawn).and_return(12_345)
+        anchor = session(dir).id
+        schedules = store(dir)
+        entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), mode: mode)
+        lock = Samagotchi::OwnerLock.acquire(Samagotchi::Session.session_dir(anchor, state_dir: dir), kind: "tui")
+
+        3.times do
+          expect(schedules.tick(now: Time.now + 120).outcomes.first)
+            .to have_attributes(status: "skipped", detail: described_class::BusyPart::TUI_WORDS,
+                                code: described_class::BusyPart::TUI_CODE)
+        end
+        stored = schedules.lookup(entry.id)
+        expect([stored.failures, stored.skips, stored.enabled]).to eq([0, 3, true])
+        expect(stored.history.last).to include(status: "skipped", detail: described_class::BusyPart::TUI_WORDS,
+                                               code: described_class::BusyPart::TUI_CODE)
+        lock.release
       end
     end
   end
@@ -2941,6 +2971,43 @@ RSpec.describe Samagotchi::Schedules do
         expect(stored.disabled_notice).to include(kind: "failed", count: 1, reason: fix)
         expect(Samagotchi::ScheduleDisplay.off_reason(stored)).to eq("failures")
       end
+    end
+  end
+
+  # Audit r25's edge, the fire path's own: a chain continue whose model
+  # check can't resolve a model for the new link — the session's model's
+  # host is gone from config.yml and no default is configured
+  # (ModelProfile::MissingModel). No retry fixes it: a recurring entry turns
+  # off at its first failure (HistoryPart::CONFIG_FAILURES), its words naming
+  # the session's model and the fix, a code beside the words.
+  it "turns a chain schedule off at its first firing the profile can't resolve a model for" do
+    Dir.mktmpdir("schedules-model-missing") do |root|
+      dir = File.join(root, "sessions")
+      allow(Process).to receive(:spawn).and_return(12_345)
+      # A host-qualified model whose host config.yml doesn't have, and no
+      # default to fall back to: the continue's model check raises.
+      anchor = session(dir, model: "openai:gpt-4o").id
+      schedules = store(dir)
+      entry = schedules.add(target: anchor, prompt: "Audit", recurrence: every("1m"), title: "audit")
+      allow(Samagotchi::Config).to receive(:get).and_call_original
+      allow(Samagotchi::Config).to receive(:get).with("default.model").and_return(nil)
+
+      resolved = schedules.tick(now: Time.now + 120).outcomes.first
+      stored = schedules.lookup(entry.id)
+      row = stored.history.last
+
+      expect(resolved).to have_attributes(status: "failed", code: Samagotchi::Schedules::HistoryPart::MODEL_MISSING)
+      fix = "the session's model openai:gpt-4o can't be resolved: /model <id> or edit the session's model"
+      expect(resolved.detail).to start_with(fix)
+      expect([stored.failures, stored.enabled]).to eq([1, false])
+      expect(row).to include(status: "failed", code: Samagotchi::Schedules::HistoryPart::MODEL_MISSING)
+      # The row's words: the fix line first (it survives the DETAIL_MAX
+      # clip), the exception's own after it.
+      expect(row[:detail]).to start_with("disabled: #{fix}")
+      expect(stored.disabled_notice).to include(kind: "failed", count: 1, reason: resolved.detail)
+      expect(Samagotchi::ScheduleDisplay.off_reason(stored)).to eq("failures")
+      # No retry: the entry is off, the next tick leaves it alone.
+      expect(schedules.tick(now: Time.now + 180).outcomes).to be_empty
     end
   end
 
