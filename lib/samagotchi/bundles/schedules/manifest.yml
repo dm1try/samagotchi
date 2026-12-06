@@ -1,11 +1,11 @@
 ---
 name: schedules
-version: 0.1.2
+version: 0.1.3
 scope: system
 description: "A Schedules page in chi web (#/p/schedules, chi page run schedules): every durable schedule, why one is off and how to turn it on, and the recent runs; read-only"
 trust_level: reviewed
 # runtime.schedules' condition (the If column) is new in the next chi (release:bump sets the floor)
 requires_chi: ">= 0.190.0"
 scripts:
-  schedules.rb: sha256:ac34444962c8f48edd87e6aac59b333299d34f798a895274211055ac903e00ad
+  schedules.rb: sha256:490f504693bdfac3f713d0128c508e98f9b16b06032419e6c3069bc0b134cac0
 pages: [schedules.rb]

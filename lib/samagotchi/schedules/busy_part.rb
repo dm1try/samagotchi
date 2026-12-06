@@ -187,6 +187,23 @@ module Samagotchi
 
         nil
       end
+
+      # The firing's two refusal→Outcome constructors, beside the skip
+      # vocabulary they answer with (the codes and words above and in
+      # SKIP_REASONS, the host's): #classify a refusal's +reason+ (an
+      # exception's, a DeliverResult's code) is the outcome's code, its
+      # +message+ the words; #unresolved a firing whose target no longer
+      # resolves (#target_of: gone, archived, or being continued since the
+      # tick's check) says what #check would say.
+      def unresolved(entry, reason, kind, code = nil)
+        Outcome.new(id: entry.id, title: entry.title, status: kind == :skip ? "skipped" : "failed", detail: reason, entry: entry,
+                    code: code)
+      end
+
+      def classify(entry, reason, message)
+        status = SKIP_REASONS.include?(reason.to_s) ? "skipped" : "failed"
+        Outcome.new(id: entry.id, title: entry.title, status: status, detail: message, entry: entry, code: reason&.to_s)
+      end
     end
   end
 end

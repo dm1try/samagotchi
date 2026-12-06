@@ -325,8 +325,11 @@ no longer has) or refused the key (`error_kind` `auth`; `Schedules::HistoryPart:
 history row's `code`). Its reason names the host, the model and the fix (`host main
 doesn't serve main:m: /model main:served or edit the session's model`), in the phone
 notification, `chi schedule show` and the Schedules page ("off: needs a fix"); fix it,
-then `chi schedule enable`. A flaky failure (a connection, a 5xx, a timeout) keeps the
-`max_failures` budget. A question does not time out with the 40-second firing step: the turn
+then `chi schedule enable`. A chain firing whose model the profile can't resolve at
+all (`ModelProfile::MissingModel` on the fire path: the session's model's host is
+gone and no default is configured) turns one off the same way, code `model_missing`
+beside words naming the session's model and the fix. A flaky failure (a connection,
+a 5xx, a timeout) keeps the `max_failures` budget. A question does not time out with the 40-second firing step: the turn
 stays pending until its hard limit, derived from the schedule interval (at least
 10 minutes and at most 6 hours). If no outcome is known by then, it counts as a
 failure with reason `no outcome`. Failed, canceled and expired turns are not

@@ -88,6 +88,17 @@ module Samagotchi
         end
       end
 
+      # A chain firing's words when the continue's model check can't resolve
+      # a model at all (ModelProfile::MissingModel, HistoryPart::MODEL_MISSING):
+      # the session's model (or the missing model) named, the fix, the
+      # exception's own words last — those can be long, and the row clips at
+      # HistoryPart::DETAIL_MAX, so the fix line comes first and survives.
+      def model_missing_words(session, error)
+        model = session&.model_name.to_s.strip
+        subject = model.empty? ? "no model to continue the chain on" : "the session's model #{model} can't be resolved"
+        "#{subject}: /model <id> or edit the session's model (#{error.message})"
+      end
+
       # The skips and failures that turned off a recurring entry that was on when
       # the pass began (+before+), as the file has it now: one diff covers every
       # path that records one. A `date` one-off is spent, not disabled; an entry

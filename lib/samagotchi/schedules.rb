@@ -945,13 +945,6 @@ module Samagotchi
       target ? links.root(target) : "unresolved:#{entry.id}"
     end
 
-    # A firing whose target no longer resolves (#target_of: gone, archived,
-    # or being continued since the tick's check): what #check would say.
-    def unresolved(entry, reason, kind, code = nil)
-      Outcome.new(id: entry.id, title: entry.title, status: kind == :skip ? "skipped" : "failed", detail: reason, entry: entry,
-                  code: code)
-    end
-
     def fire_and_record(entry, links, now: @clock.call)
       outcome = fire(entry, links)
       record(entry, outcome, now: now)
@@ -993,6 +986,15 @@ module Samagotchi
       classify(entry, e.reason, e.message)
     rescue SessionManager::ArchiveRefused => e
       classify(entry, e.reason, e.message)
+    rescue ModelProfile::MissingModel => e
+      # The continue's model check can't resolve a model for the new link
+      # (the session's model's host is gone and no default is configured):
+      # no retry fixes it, so it fails once with the code the history turns
+      # a recurring entry off on (HistoryPart::CONFIG_FAILURES), its words
+      # naming the session's model and the fix (NoticesPart).
+      Log.warn(:worker, "fire_model_missing", sid: entry.anchor, id: entry.id, error: e.class.name, msg: e.message)
+      Outcome.new(id: entry.id, title: entry.title, status: "failed",
+                  detail: model_missing_words(links.session(head), e), entry: entry, code: HistoryPart::MODEL_MISSING)
     end
 
     def fire_same(entry, links, walked_again: false)
@@ -1054,13 +1056,6 @@ module Samagotchi
       return unresolved(entry, verdict[1], verdict[0], verdict[2]) if verdict
 
       fire_same(entry, links, walked_again: true)
-    end
-
-    # A refusal's +reason+ (an exception's, a DeliverResult's code) is the
-    # outcome's code, its +message+ the words.
-    def classify(entry, reason, message)
-      status = SKIP_REASONS.include?(reason.to_s) ? "skipped" : "failed"
-      Outcome.new(id: entry.id, title: entry.title, status: status, detail: message, entry: entry, code: reason&.to_s)
     end
 
     # A run-now refused before anything was tried: an enabled schedule moves

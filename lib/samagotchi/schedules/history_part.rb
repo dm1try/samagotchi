@@ -30,7 +30,14 @@ module Samagotchi
       # NoticesPart#budget_turned_off?), its words naming the model, the host
       # and the fix (NoticesPart#config_failure_words); a flaky one
       # (connection, a 5xx, a timeout) keeps the max_failures budget.
-      CONFIG_FAILURES = %w[auth model_not_served].freeze
+      # The fire path's own configuration failure joins them: a chain
+      # continue whose model check can't resolve a model for the new link
+      # (ModelProfile::MissingModel, Schedules#fire_chain) — no retry fixes
+      # it either, so it turns a recurring entry off at its first failure,
+      # its words naming the session's model and the fix
+      # (Schedules#model_missing_words).
+      MODEL_MISSING = "model_missing"
+      CONFIG_FAILURES = (%w[auth model_not_served] + [MODEL_MISSING]).freeze
 
       # The rows as JSON hands them back (string keys) or as written (symbol
       # keys): symbol keys, non-rows dropped.
