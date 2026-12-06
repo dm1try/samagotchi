@@ -67,6 +67,24 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
                        "memory_index" => { "names" => ["INDEX-MEMORY"] }, "side" => { "cost_sum" => 3.21 } }
       } }
   end
+  # The participant's audience snapshot (the worker's Bridge: their own
+  # projected copy, already filtered): the finished turns' items and the
+  # fold's state, at its own cursor.
+  let(:audience) do
+    { "items" => [{ "role" => "user", "content" => "earlier", "turn_id" => "t0" }, { "role" => "assistant", "content" => "ok" }],
+      "state" => {
+        "status" => "running", "waiting" => nil,
+        "current_turn" => { "turn_id" => "live-1", "prompt" => "owner's question", "blind" => false },
+        "replay" => [{ "type" => "turn_started", "turn_id" => "live-1", "prompt" => "owner's question" },
+                     { "type" => "generation_chunk", "text" => "Let me check", "iteration" => 1 },
+                     { "type" => "tool_call_started", "tool" => "read", "iteration" => 1, "call_index" => 0,
+                       "ref" => { "kind" => "file", "path" => "docs/plan.md", "line" => 3 } },
+                     { "type" => "turn_enqueued", "enqueued_id" => "e1" }],
+        "queued" => [{ "enqueued_id" => "e1", "client_id" => client_id, "prompt" => "mine", "author" => author,
+                       "delivery" => "queue", "images" => [own_image] }]
+      },
+      "event_seq" => 3, "event_id" => "3-aud" }
+  end
   # The keys a participant's show may have that the owner's has not: the
   # viewer's own fields beside Viewer's, and the verdicts'.
   let(:extra_top) { %w[fresh_running] }
@@ -76,6 +94,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     stub_snapshot_get(app, session.id, snapshot)
     # The routes that still read the snapshot by JSON (the working set's) keep their stub.
     allow(app).to receive(:bridge_get_json).with(session.id, "snapshot").and_return(snapshot)
+    stub_audience_get(app, session.id, issued.grant.id, audience, state: snapshot["session_state_snapshot"])
   end
 
   after { FileUtils.remove_entry(root) }
@@ -102,59 +121,54 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     end
   end
 
-  it "gives the conversation, the turn so far and the replay through ParticipantView" do
+  it "gives the conversation, the running turn, its replay and the cursor from their audience, never the owner's snapshot" do
     body = read(issued.token).last
     expect(body["messages"].map { |m| m["content"] }).to eq(%w[earlier ok])
-    expect(body["current_turn"]).to eq("prompt" => "owner's question", "turn_id" => "live-1", "text" => "Let me check",
-                                       "generation" => { "thinking_only" => true, "age" => 2.5 },
-                                       "tools" => [{ "tool" => "read", "status" => "running",
-                                                     "ref" => { "kind" => "file", "path" => "docs/plan.md", "line" => 3 } }])
-    types = body["replay"].map { |event| event["type"] }
-    expect(types).to eq(%w[turn_started generation_chunk generation_completed tool_call_started turn_enqueued turn_enqueued])
-    expect(body["replay"][3]).to include("tool" => "read", "ref" => { "kind" => "file", "path" => "docs/plan.md", "line" => 3 })
-    # The viewer's own queued turn as the owner's replay has it; the owner's next one bare.
-    expect(body["replay"][4]).to eq("type" => "turn_enqueued", "enqueued_id" => "e1", "client_id" => client_id,
-                                    "prompt" => "mine", "author" => author, "delivery" => "queue", "images" => [own_image])
-    expect(body["replay"][5]).to eq("type" => "turn_enqueued")
-    expect(body["last_event_id"]).to eq("12-ep")
-    expect(body["last_event_seq"]).to eq(12)
-    expect(JSON.generate(body)).not_to include("TOOL-PARAMS", "SECRET-GEN", root)
+    expect(body["current_turn"]).to eq("turn_id" => "live-1", "prompt" => "owner's question", "blind" => false)
+    # The turn's events, then the viewer's own queued turn (once: the fold's
+    # own turn_enqueued is the queue's, not the replay's).
+    expect(body["replay"].map { |event| event["type"] }).to eq(%w[turn_started generation_chunk tool_call_started turn_enqueued])
+    expect(body["replay"].last).to eq("type" => "turn_enqueued", "enqueued_id" => "e1", "client_id" => client_id,
+                                      "prompt" => "mine", "author" => author, "delivery" => "queue", "images" => [own_image])
+    expect(body.values_at("last_event_id", "last_event_seq", "live_read")).to eq(["3-aud", 3, "ok"])
+    expect(app).not_to have_received(:bridge_get).with(session.id, "snapshot")
   end
 
-  # The join's events are redacted one by one: a private key block split
-  # over two text events (a tool row between them) would otherwise reach the
-  # participant in its second half, which carries no BEGIN line. The show
-  # withholds it across the events (KeyGuard), a block left open withheld to
-  # the turn's end.
-  it "withholds a private key block the replay splits over two text events" do
-    snapshot["snapshot"]["current_turn"]["parts"] = [
-      { "kind" => "text", "text" => "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD", "iteration" => 1 },
-      { "kind" => "tool", "tool" => "read", "status" => "ok", "iteration" => 1, "call_index" => 0,
-        "ref" => { "kind" => "file", "path" => File.join(root, "docs", "plan.md"), "line" => 3 } },
-      { "kind" => "text", "text" => "QUJDREstd\n-----END RSA PRIVATE KEY-----\ndone", "iteration" => 2 }
-    ]
+  it "starts a turn it joined blind with its turn_started, made from the running turn" do
+    audience["state"]["current_turn"] = { "turn_id" => "live-1", "prompt" => "owner's question", "blind" => true }
+    audience["state"]["replay"] = [{ "type" => "tool_call_started", "tool" => "read", "iteration" => 1, "call_index" => 0 }]
     body = read(issued.token).last
-    chunks = body["replay"].select { |event| event["type"] == "generation_chunk" }.map { |event| event["text"] }
-    expect(chunks).to eq(["Here:\n[redacted]\n", "done"])
+    expect(body["replay"].first(2)).to eq([{ "type" => "turn_started", "turn_id" => "live-1", "prompt" => "owner's question" },
+                                           { "type" => "tool_call_started", "tool" => "read", "iteration" => 1, "call_index" => 0 }])
   end
 
-  # A card (or a settle, thinking, a steer) mid-generation starts a new text
-  # part, which can cut the BEGIN line itself in two: neither half is a
-  # BEGIN line alone. The guard judges a text's first line joined to the
-  # last text's unfinished one, so the block's body is withheld still —
-  # in the join's replay and in a finished turn's drawing.
+  it "shows the session file's conversation, no cursor and one line when the worker serves them no audience" do
+    stub_audience_get(app, session.id, issued.grant.id, { "error" => "no_audience" }, status: 404, state: snapshot["session_state_snapshot"])
+    session.messages = [{ role: "user", content: "saved", turn_id: "s0" }, { role: "model", content: "from the file" }]
+    session.save(state_dir: state_dir)
+    body = read(issued.token).last
+    expect(body["messages"].map { |m| m["content"] }).to eq(["saved", "from the file"])
+    expect(body.values_at("live_read", "last_event_id", "current_turn", "replay")).to eq(["no_audience", nil, nil, []])
+    expect(body.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::NO_AUDIENCE)
+    expect(body.dig("session", "bridge_up")).to be(false)
+  end
+
+  it "stamps each finished turn that has a drawing line with its id, as the file's show does" do
+    line = Struct.new(:turn_id, :drawing, :end).new("t0", { "turn_id" => "t0", "prompt" => "earlier", "parts" => [] }, {})
+    allow(app).to receive(:drawn_lines).and_return([line])
+    body = read(issued.token).last
+    expect(body["messages"].map { |m| m["drawn"] }).to eq(%w[t0 t0])
+    expect(body["turn_drawings"].keys).to eq(["t0"])
+  end
+
+  # A card mid-generation starts a new text part, which can cut the BEGIN
+  # line itself in two: the guard judges a text's first line joined to the
+  # last text's unfinished one, so a finished turn's drawing withholds the
+  # block's body still.
   def split_begin_parts
     [{ "kind" => "text", "text" => "Here:\n-----BEGIN RSA PRIV", "iteration" => 1 },
      { "kind" => "card", "id" => "c1", "event" => { "type" => "card", "id" => "c1", "title" => "A NOTE" } },
      { "kind" => "text", "text" => "ATE KEY-----\nQUJDREstd\n-----END RSA PRIVATE KEY-----\ndone", "iteration" => 1 }]
-  end
-
-  it "withholds a key block whose BEGIN line a card split over two text parts, in the replay" do
-    snapshot["snapshot"]["current_turn"]["parts"] = split_begin_parts
-    body = read(issued.token).last
-    text = body["replay"].select { |event| event["type"] == "generation_chunk" }.sum("") { |event| event["text"] }
-    expect(text).to end_with("[redacted]\ndone")
-    expect(JSON.generate(body)).not_to include("QUJD")
   end
 
   it "withholds a key block whose BEGIN line a card split over two text parts, in a finished turn's drawing" do
@@ -173,13 +187,17 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   # conversation: each message is redacted on its own, and the second half
   # carries no BEGIN line. The guard carries the block's state across the
   # turn's assistant messages (ParticipantView.messages).
+  # The session file's read (no worker); a live one's is the audience's
+  # (ParticipantTurns: spec/participant_audience_spec.rb).
   it "withholds a private key block split across a turn's two assistant messages" do
-    snapshot["snapshot"]["messages"] = [
-      { "role" => "user", "content" => "show me a key", "turn_id" => "t1" },
-      { "role" => "model", "content" => "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
-      { "role" => "tool_response", "content" => "TOOL-OUTPUT" },
-      { "role" => "model", "content" => "REUSD\n-----END RSA PRIVATE KEY-----\ndone" }
+    allow(app).to receive(:worker_link).and_return(none_link)
+    session.messages = [
+      { role: "user", content: "show me a key", turn_id: "t1" },
+      { role: "model", content: "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
+      { role: "tool_response", content: "TOOL-OUTPUT" },
+      { role: "model", content: "REUSD\n-----END RSA PRIVATE KEY-----\ndone" }
     ]
+    session.save(state_dir: state_dir)
     body = read(issued.token).last
     expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq(
       [["user", "show me a key"], ["assistant", "Here:\n[redacted]\n"], ["assistant", "done"]]
@@ -192,6 +210,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(read(issued.token, "?tail=1").last.dig("session", "status")).to eq("running")
 
     snapshot["snapshot"]["current_turn"] = nil
+    audience["state"]["current_turn"] = nil
 
     expect(read(issued.token).last.dig("session", "status")).to eq("idle")
     expect(read(issued.token, "?tail=1").last.dig("session", "status")).to eq("idle")
@@ -201,7 +220,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     body = read(issued.token).last
     expect(body["queued"]).to eq([{ "enqueued_id" => "e1", "client_id" => client_id, "prompt" => "mine", "author" => author,
                                     "delivery" => "queue", "images" => [own_image] }])
-    expect(JSON.generate(body)).not_to include("owner's next", "IMAGE-FILE", "SOURCE-OF-IMAGE", "image/png")
+    expect(JSON.generate(body)).not_to include("owner's next")
   end
 
   it "names the viewer: kind, id, name, can, client id, mode, cap and usage, and whether the session is stopped" do
@@ -213,19 +232,10 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(viewer["can"]).not_to include("sessions", "prompt_history", "revise", "stop_any_turn", "steer_any_turn")
   end
 
-  it "says what the session waits for the owner on: the running turn's approval, a Continue offer, a question between turns" do
+  it "says what the session waits for the owner on, as their audience's fold has it" do
     expect(read(issued.token).last.dig("viewer", "waiting_for_owner")).to be_nil
-    snapshot["snapshot"]["current_turn"]["pending_question"] = { "kind" => "approval", "question" => "Allow execute: APPROVAL-CMD?" }
-    body = read(issued.token).last
-    expect(body.dig("viewer", "waiting_for_owner")).to eq("approval")
-    expect(body["current_turn"]).to include("waiting_for_owner" => true, "kind" => "approval")
-    expect(JSON.generate(body)).not_to include("APPROVAL-CMD")
-    snapshot["snapshot"]["current_turn"] = nil
-    snapshot["snapshot"]["continue_offer"] = { "context" => "OFFER-CONTEXT" }
-    expect(read(issued.token).last.dig("viewer", "waiting_for_owner")).to eq("continue")
-    snapshot["snapshot"].delete("continue_offer")
-    snapshot["snapshot"]["pending_question"] = { "kind" => "continue", "question" => "Go on?" }
-    expect(read(issued.token).last.dig("viewer", "waiting_for_owner")).to eq("continue")
+    audience["state"]["waiting"] = "approval"
+    expect(read(issued.token).last.dig("viewer", "waiting_for_owner")).to eq("approval")
   end
 
   it "keeps each turn's duration and speed of the timing, nothing else" do
@@ -268,17 +278,14 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(read(issued.token, "?cards=1").last).to eq("cards" => [])
   end
 
-  it "makes a valid show from an older worker's snapshot (no generation, no event id) and without a worker" do
-    snapshot["snapshot"].delete("event_id")
-    snapshot["snapshot"]["current_turn"].delete("generation")
-    snapshot["session_state_snapshot"].delete("metrics")
+  it "makes a valid show without a worker, and with a worker whose state read fails" do
+    allow(app).to receive(:bridge_get_json).with(session.id, "state").and_return(nil)
     status, body = read(issued.token)
-    expect(status).to eq(200)
-    expect(body["current_turn"]).not_to have_key("generation")
+    expect([status, body["live_read"]]).to eq([200, "ok"])
 
-    stub_snapshot_get(app, session.id, nil)
+    allow(app).to receive(:worker_link).and_return(none_link)
     status, body = read(issued.token)
-    expect([status, body["current_turn"], body["replay"], body["queued"]]).to eq([200, nil, [], []])
+    expect([status, body["current_turn"], body["replay"], body["queued"], body["live_read"]]).to eq([200, nil, [], [], "none"])
     expect(body.dig("session", "bridge_up")).to be(false)
   end
 

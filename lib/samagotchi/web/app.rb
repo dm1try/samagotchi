@@ -1106,7 +1106,7 @@ module Samagotchi
       # nil without one: the Invite dialog's email field and chi share's
       # warning. A participant gets app, version and features only (#participant_info).
       def handle_info(req)
-        return participant_info unless principal(req).owner?
+        return participant_info if principal(req).grant
 
         chi_state = @hub&.chi_state || SessionHub::HUBLESS_STATE
         json_response(200, { app: "chi-web", **chi_state, pid: Process.pid,
@@ -1627,10 +1627,13 @@ module Samagotchi
         return stream_link_error(id, link) unless link.live?
 
         client = link_client(id, link)
-        filter = stream_filter(req, id)
-        query = participant_view?(req) ? participant_stream_query(req) : stream_query(req)
-        opened = client.open_stream(query: query, last_event_id: req.env["HTTP_LAST_EVENT_ID"])
-        return stream_open_error(id, opened) unless opened.is_a?(BridgeClient::StreamOpen::Opened)
+        if principal(req).grant
+          opened = open_participant_stream(req, id, link, client)
+          return opened unless opened.is_a?(BridgeClient::StreamOpen::Opened)
+        else
+          opened = client.open_stream(query: stream_query(req), last_event_id: req.env["HTTP_LAST_EVENT_ID"])
+          return stream_open_error(id, opened) unless opened.is_a?(BridgeClient::StreamOpen::Opened)
+        end
 
         handed_off = false
         begin
@@ -1647,12 +1650,12 @@ module Samagotchi
           # handler supports hijacking, stream frames straight to the socket
           # instead of returning an enumerable.
           if req.env["rack.hijack?"]
-            hijack = sse_hijack(id, req, client, opened, filter)
+            hijack = sse_hijack(id, req, client, opened)
             handed_off = true
             return [200, headers.merge("rack.hijack" => hijack), []]
           end
 
-          body = proxy_stream_body(id, req, client, opened, filter)
+          body = proxy_stream_body(req, client, opened)
           handed_off = true
           [200, headers, body]
         ensure
@@ -1661,22 +1664,13 @@ module Samagotchi
       end
 
       # The one ProxyStreamBody both of #handle_stream's transports send:
-      # the session's Bridge stream, through the request principal's frame
-      # filter (#stream_filter).
-      def proxy_stream_body(_id, req, client, opened, filter)
-        query = participant_view?(req) ? participant_stream_query(req) : stream_query(req)
+      # the Bridge stream it opened (the owner's, or a participant's
+      # audience), its bytes unchanged, for as long as the principal may
+      # read it (#stream_running).
+      def proxy_stream_body(req, client, opened)
+        query = principal(req).grant ? "" : stream_query(req)
         ProxyStreamBody.new(client: client, opened: opened, query: query, headers: req.env,
-                            server_running: stream_running(principal(req)), filter: filter)
-      end
-
-      # What a request's stream goes through on its way from the Bridge:
-      # nil, the raw bytes unchanged, for the owner; a participant's goes
-      # through ParticipantStreamFilter. A filter is anything with #call(chunk) ->
-      # String (nil or "" sends nothing); see ProxyStreamBody.
-      def stream_filter(req, id)
-        return nil unless participant_view?(req)
-
-        participant_stream_filter(req, id)
+                            server_running: stream_running(principal(req)))
       end
 
       # GET /api/events: the session list as one SSE stream per tab. The
@@ -1735,10 +1729,8 @@ module Samagotchi
       # frames directly to the client socket until it disconnects. The handler
       # (WEBrick via rackup) has already sent the status line + headers, so
       # only body bytes go to the socket here.
-      def sse_hijack(id, req, client, opened, filter)
-        # Made before the status line goes out: a principal with no filter
-        # is refused (#stream_filter), never streamed.
-        body = proxy_stream_body(id, req, client, opened, filter)
+      def sse_hijack(id, req, client, opened)
+        body = proxy_stream_body(req, client, opened)
         lambda do |io|
           body.each { |chunk| io.write(chunk) }
         rescue Errno::EPIPE, Errno::ECONNRESET, IOError
@@ -1944,7 +1936,7 @@ module Samagotchi
       # #code= and the app's start_url "/" all land there). ?dir= beats
       # ?scope=all.
       def index_data_attributes(req)
-        return participant_index_data(req) unless principal(req).owner?
+        return participant_index_data(req) if principal(req).grant
 
         # version: the chi that served the page; the events snapshot names
         # the one serving now (an upgraded chi web after a reconnect).
@@ -2135,38 +2127,32 @@ module Samagotchi
         end
       end
 
-      # Proxy body that streams from the per-session Bridge TCP server. It
-      # ends when the Bridge closes the stream or, as EventsBody, when the
-      # server leaves :Running: rackup's WEBrick joins every request thread
-      # before returning, and a read blocked on a quiet worker would hang
-      # Ctrl-C of chi web. Without a +filter+ the bytes go through unchanged
-      # (the owner's stream); with one, each chunk read from the Bridge goes
-      # through it, and what it returns is sent.
+      # Proxy body that streams from the per-session Bridge TCP server, its
+      # bytes unchanged (the owner's stream, or a participant's audience:
+      # the worker's own projected copy). It ends when the Bridge closes the
+      # stream or, as EventsBody, when +server_running+ says no: the server
+      # left :Running (rackup's WEBrick joins every request thread before
+      # returning, and a read blocked on a quiet worker would hang Ctrl-C of
+      # chi web), or a participant's grant ended (App#stream_running).
       class ProxyStreamBody
         # @param headers [Hash] the request's Rack env; only its Last-Event-ID
         #   is kept (the env carries the token cookie, never held or inspected)
-        # @param filter [#call, nil] chunk -> String (nil or "": nothing sent);
-        #   it sees the Bridge's reads as they come, not whole frames
         # @param client [BridgeClient] the session's Bridge (App#link_client)
         # @param opened [BridgeClient::StreamOpen::Opened] the socket whose
         #   200 was answered to the caller
-        def initialize(client:, opened:, query:, headers:, server_running: -> { true }, filter: nil)
+        def initialize(client:, opened:, query:, headers:, server_running: -> { true })
           @client = client
           @opened = opened
           @query = query
           @last_event_id = headers["HTTP_LAST_EVENT_ID"]
           @server_running = server_running
-          @filter = filter
         end
 
         def each(&)
           opened = @opened
           return unless opened
 
-          @client.read_stream(opened, running: @server_running) do |chunk|
-            out = @filter ? @filter.call(chunk) : chunk
-            yield(out) unless out.nil? || out.empty?
-          end
+          @client.read_stream(opened, running: @server_running) { |chunk| yield(chunk) unless chunk.empty? }
         ensure
           @opened = nil
         end

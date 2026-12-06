@@ -216,7 +216,7 @@ Then `#route`, for each matching `ROUTES` row:
 | `POST /api/sessions/:id/wait/prepare`, `…/wait` | `send` | only for a turn of theirs (`turn`: the enqueued id `POST …/turn` answered; else 403); a wait token (`{token}`) is the `ask` action's, the owner's: a participant's token wait is 400 `invalid_wait` (`a participant's wait takes a turn, not a token`); `wait/prepare` answers only what that wait needs, `{session_id, baseline: {last_turn}, known_turn, live, last_turn_id}` (`last_turn_id` only when it is their turn), never the owner's cursor, message count, question or running turn; the answer trimmed to `{status, text, turn_id, outcome, cancel_reason}`, the reply's `text` through `ParticipantView.reply` (no thinking or tool call, redacted) and any other text (an error's exception, a failed turn's summary) `ParticipantMessages::TURN_FAILED`; a question or approval their turn raised, or their turn held by the owner's step-limit Continue offer ([Turns](#turns)), is `{status: "waiting_for_owner", detail: "waiting for the session's owner"}` with nothing of it; a revoke or the expiry ends a `wait` already running (401 `token_revoked` / `token_expired`), as it ends their stream |
 | `GET /` | `view_session` | the main page (`index.html`) stamped for them (`App#participant_index_data`: their viewer, the grant's session and its title; [web-frontend.md](web-frontend.md#the-participants-page)); the page reads the rest through the show and the stream below |
 | `POST /api/token` | `view_session` | trade a link's one-time code or a pasted token for the `chi_token` cookie (the token is not left in the page URL) |
-| `GET /api/sessions/:id/stream` | `view_session` | the session's stream through `ParticipantStreamFilter` (only `from_seq` and `snapshot` reach the Bridge; the filter starts blind, [The frames](#what-a-participant-sees)); it ends within a poll of a revoke or the expiry |
+| `GET /api/sessions/:id/stream` | `view_session` | their audience's stream on the worker's Bridge (`…/audience/participant/stream?viewer=<grant id>`, the audience picked from the grant, never the page's query; only a `<seq>-<epoch>` cursor, the `Last-Event-ID` or `from_seq`, reaches it; [The frames](#what-a-participant-sees)). A worker without the audience (an older one) is 503 `no_audience` (`ParticipantMessages::NO_AUDIENCE`), any other refusal 502 `bridge_error` with no Bridge detail; it ends within a poll of a revoke or the expiry |
 | `GET /api/sessions/:id/prompt_history` | `own_prompt_history` | their own accepted messages in this session for ↑/↓, oldest first, redacted, `{entries}` ([A participant's prompt history](#a-participants-prompt-history)); the owner calling it: a plain 403, decided by having no grant (their list is `GET /api/history`, `prompt_history`) |
 | `GET /api/sessions/:id/working_set` | `working_set` | the working set's project files only (`ParticipantView.working_set`), with `running` |
 | `POST /api/sessions/:id/images` | `images` | their upload ([Participant images](#participant-images)): refused at their cap, past their attempts or quota, a bmp/tiff/heic; the reply `{file, name, width, height}` |
@@ -520,35 +520,28 @@ fields: a field added to an event later reaches nobody until it is named there.
   `GET …/context` is owner-only; `hook_notice` too, so a `/model` switch's line, `ModelSwitchMark`, never reaches them,
   live or, with `cards: []`, on a reload: a participant sees no model). `spec/web/participant_view_spec.rb` scans every `type: :name` chi emits and
   every handler of the web's stream, and fails until a new one is named in `EVENTS` or `DROPPED`.
-- **The frames** (`Web::ParticipantStreamFilter`, a frame cutter around `ParticipantProjector`). The Bridge's chunks
-  are cut into frames (`\r?\n\r?\n`, a partial one kept for the next chunk, one over 1 MiB dropped to its end); a
-  comment is a `: ping`; each frame's JSON goes to the stream's projector and its events are written again (the
-  input's own with `id:` the Bridge's cursor when it looks like one, a flushed line and the re-read with none;
-  `event:` the filtered type); a frame that doesn't parse is lost to it (`#lost!`). **`ParticipantProjector`**
-  (`lib/samagotchi/participant_projector.rb`, the participant audience's projector in the audience streams plan) holds
-  everything below: pure, no I/O, one per stream, `#event(ev) → [events]` (each through `.event`; symbol-keyed, the
-  owner's `event_seq` taken out and kept as `#state`'s `source_seq`; the cutter puts it back after the type, where
-  `.event` had it, from `#project`'s `Out#seq`), `#turn_items` (one finished turn's `.messages`) and `#state` (its
-  flags, never the held text). `spec/web/participant_stream_golden_spec.rb` pins the bytes of a recorded session
-  (`spec/support/participant_stream_session.rb`) from every cursor. The reply's text goes out by whole lines, so a secret the model
-  streams over two chunks is redacted as one, and a private key block is withheld from its BEGIN line to its END
-  line (or, left open, to the turn's end). **Blind**: a stream that joins from a cursor (the page streams from the
-  show it just read) gets the Bridge's replay of what came after it, and may start inside a block whose BEGIN line
-  streamed before; the filter can't tell. So it starts blind, and goes blind again at a `snapshot` or `reset` frame
-  and at a frame it drops unread (over 1 MiB, not UTF-8, not JSON; not an event `.event` drops, which is policy):
-  while blind every `generation_chunk` is withheld, inside a block or not, the held line and a hard cut's state go
-  unsent, and the next turn boundary (`turn_started`, `turn_completed`, `turn_canceled`, `turn_failed`) clears it.
-  A replay that holds the turn's `turn_started` (a cold stream on a ring that never evicted) or a join between
-  turns watches the turn from its start, as live. A turn whose text the filter withheld (or a frame it dropped)
-  ends with a bare `reset` after the boundary frame (`RESYNC`, the projector's `{type: :reset}` event): the page's reset handler re-reads the session
-  (`resync`), and the finished answer is drawn from the show's guarded `.messages`; a turn-end read alone would
-  not draw it (`applyFinalAnswer` replaces only a bubble that already shows the answer). Withheld text never goes
-  out on the stream later. Known gap: a Bridge `reset` frame over 1 MiB is itself dropped (the filter goes blind,
-  but the page re-reads only at the turn's end). The rest of a line waits for its end, a tool call, the turn's end or the owner's question (or 400
-  characters: then it is cut at its last space that splits no secret, never inside what `Redact` would redact
-  and never after a key word whose value is still to come, `Redact::OPEN_VALUE`; past 1600 with no such space,
-  the line's last unbroken run and the rest of that line go out as one `[redacted]`). The owner's stream never
-  goes through it (a byte pipe).
+- **The frames** (the participant audience, [audiences.md](audiences.md#the-participant-audience)). chi web proxies
+  their audience's stream as bytes (`Web::ParticipantReview#open_participant_stream`, the owner's `ProxyStreamBody`);
+  the projection runs in the worker, one instance per grant: **`ParticipantProjector`**
+  (`lib/samagotchi/participant_projector.rb`: pure, no I/O, `#event(ev) → [events]` (each through `.event`),
+  `#turn_items` (one finished turn's `.messages`) and `#state` (its flags, never the held text)), then the
+  audience's gate (`AudienceGate`: the outputs' types, `Redact.deep` with chi web's token and cookie, a size cap).
+  The stream's cursor is the audience's own `<seq>-<epoch>` (the show gives it), never the owner's.
+  `spec/web/participant_stream_golden_spec.rb` pins the bytes chi web sends of a recorded session
+  (`spec/support/participant_stream_session.rb`) from every audience cursor. The reply's text goes out by whole
+  lines, so a secret the model streams over two chunks is redacted as one, and a private key block is withheld from
+  its BEGIN line to its END line (or, left open, to the turn's end). **Blind**: an instance that attaches mid-turn
+  takes the running turn from the owner's ring, from its `turn_started` (in the hold that subscribes its feed), so it
+  watches the turn from its start; only when the ring no longer holds that start (evicted) does it start blind: every
+  `generation_chunk` is withheld until the next turn boundary (`turn_started`, `turn_completed`, `turn_canceled`,
+  `turn_failed`), and the turn's answer reaches the page from the audience's settle (its `items`; a `turn_settled`
+  when they differ from what streamed, whose handler re-reads the show). The rest of a line waits for its end, a tool
+  call, the turn's end or the owner's question (or 400 characters: then it is cut at its last space that splits no
+  secret, never inside what `Redact` would redact and never after a key word whose value is still to come,
+  `Redact::OPEN_VALUE`; past 1600 with no such space, the line's last unbroken run and the rest of that line go out
+  as one `[redacted]`). The owner's stream never goes through it. A failure on the participant's side (the
+  projector, fold or gate raising) poisons their instance only: the owner's stream, show and turn are unchanged
+  (`spec/web/participant_audience_stream_spec.rb`).
 - **The conversation** (`.messages`, over `App#messages_for_display(parts: true)`, `Web::MessageDisplay`; each finished
   turn's drawing comes with the show, [The main page's show](#the-main-pages-show)): a user message only when it is a
   turn's prompt (it has the turn's id) or a person's merged line, and never one from a source that isn't a person's;
@@ -587,8 +580,15 @@ docs/internals/audiences.md (The participant audience).
 ### The main page's show
 
 `GET /api/sessions/:id` for a participant (`Web::ParticipantShow#participant_main_show`) is the main page's read
-in the owner's shape (`SessionShow#owner_show`'s keys, from the same `show_reads`), every part through
-`ParticipantView`: the one read their page makes (the participant page's `GET …/review` is gone).
+in the owner's shape (`SessionShow#owner_show`'s keys): the one read their page makes. With a live worker it reads
+their audience's snapshot (`…/audience/participant/snapshot?viewer=<grant id>`: the finished turns' items, the fold's
+`current_turn`, `replay`, `waiting` and `queued`, its `event_seq` / `event_id`, already filtered in the worker) and
+the owner's `state` (their usage, timing, the status), never the owner's `/snapshot`; each finished turn's drawing
+comes from the session's files. `live_read` says which: `ok`; `none` (no worker: the session file's conversation
+through `ParticipantView`); `no_audience` (a worker that serves them none, an older one: the file's conversation, no
+cursor, and `viewer.live_unavailable`, `ParticipantMessages::NO_AUDIENCE`, the page's bar line); `failed`. A blind
+join's replay starts with a `turn_started` made from `current_turn`. The light re-reads (`?tail=1`, `?timing=1`)
+still read the owner's snapshot through `ParticipantView`.
 `spec/web/participant_show_spec.rb` holds its parity: no key the owner's lacks but the
 verdicts' (`fresh_running`, `session.verify_unavailable`).
 

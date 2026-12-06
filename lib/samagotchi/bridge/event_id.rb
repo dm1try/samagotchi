@@ -6,6 +6,9 @@ module Samagotchi
     # taking it as a number (`to_i`, `parseInt`) still gets the seq.
     module EventId
       PATTERN = /\A(\d+)(?:-([0-9A-Za-z]+))?\z/
+      # An id with its epoch, nothing else (an audience's cursor: a plain
+      # seq would replay against another log).
+      WITH_EPOCH = /\A\d+-[0-9A-Za-z]+\z/
 
       module_function
 

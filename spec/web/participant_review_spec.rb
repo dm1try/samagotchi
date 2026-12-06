@@ -49,9 +49,29 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
       "session_state_snapshot" => { "status" => "running", "participants" => [{ "id" => "p_x" }], "metrics" => { "cost" => 1 } } }
   end
 
+  # Their audience's snapshot (the worker's own filtered copy): the live
+  # view's conversation, running turn, waiting and their own queue.
+  let(:audience) do
+    { "items" => [{ "role" => "user", "content" => "earlier", "turn_id" => "t0" }, { "role" => "assistant", "content" => "ok" }],
+      "state" => { "status" => "running", "waiting" => "question",
+                   "current_turn" => { "turn_id" => "live-1", "prompt" => "owner's question", "blind" => false },
+                   "replay" => [],
+                   "queued" => [{ "enqueued_id" => "e1", "client_id" => "participant:#{issued.grant.id}", "prompt" => "mine",
+                                  "author" => author }] },
+      "event_seq" => 4, "event_id" => "4-aud" }
+  end
+
   before do
     stub_snapshot_get(app, session.id, snapshot)
     allow(app).to receive(:bridge_get_json).with(session.id, "snapshot").and_return(snapshot)
+    stub_audience_get(app, session.id, issued.grant.id, audience, state: snapshot["session_state_snapshot"])
+  end
+
+  # The session file's read: no worker.
+  def without_worker(messages)
+    allow(app).to receive(:worker_link).and_return(Samagotchi::WorkerLink::None.new)
+    session.messages = messages
+    session.save(state_dir: state_dir)
   end
 
   after { FileUtils.remove_entry(root) }
@@ -76,12 +96,10 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
     expect(body["session"]).to include("id" => session.id, "title" => "plan review", "status" => "running",
                                        "verify_unavailable" => false, "verdicts" => [])
     expect(body["messages"].map { |m| m["content"] }).to eq(%w[earlier ok])
-    expect(body["current_turn"]).to include("prompt" => "owner's question", "turn_id" => "live-1", "text" => "Let me check",
-                                            "tools" => [{ "tool" => "execute", "status" => "running" }],
-                                            "waiting_for_owner" => true, "kind" => "question")
+    expect(body["current_turn"]).to include("prompt" => "owner's question", "turn_id" => "live-1")
     expect(body["queued"]).to eq([{ "enqueued_id" => "e1", "client_id" => "participant:#{issued.grant.id}", "prompt" => "mine",
                                     "author" => author }])
-    expect(body["last_event_id"]).to eq("12-ep")
+    expect(body["last_event_id"]).to eq("4-aud")
     expect(JSON.generate(body)).not_to include("env?", "CARD", "owner's next", "metrics")
   end
 
@@ -128,16 +146,9 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
     expect(JSON.generate(body)).not_to include("private", "secret", '"at":"now"')
   end
 
-  it "hides an automatic turn's prompt by the live worker's record, before analytics.json has it" do
-    snapshot["snapshot"]["current_turn"] = nil
-    snapshot["session_state_snapshot"]["metrics"] = { "turn_records" => [{ "id" => "t0", "automatic" => true }] }
-    body = show(issued.token).last
-    expect(body["messages"].first).to eq("role" => "user", "content" => "", "automatic" => true, "turn_id" => "t0")
-  end
-
+  # The session file's read (a live one's is the audience's: ParticipantTurns).
   it "opens a wake turn with its boundary, never the delegate report's or the context note's text" do
-    snapshot["snapshot"]["current_turn"] = nil
-    snapshot["snapshot"]["messages"] = [
+    without_worker([
       { "role" => "user", "content" => "earlier", "turn_id" => "t0" }, { "role" => "model", "content" => "ok" },
       { "role" => "user", "kind" => "input", "source" => "delegate_report", "turn_start" => true, "turn_id" => "t1",
         "content" => "CHILD REPORT" },
@@ -145,7 +156,7 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
       Samagotchi::ContextNote.message(note_id: "n1", text: "DEPLOY FROZEN", source: "slack", turn_start: true,
                                       turn_id: "t2").transform_keys(&:to_s),
       { "role" => "model", "content" => "noted" }
-    ]
+    ])
     body = show(issued.token).last
     expect(body["messages"].map { |m| m.slice("role", "content", "automatic", "turn_id") }).to eq([
       { "role" => "user", "content" => "earlier", "turn_id" => "t0" }, { "role" => "assistant", "content" => "ok" },
@@ -161,12 +172,11 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
     renderer = instance_double(Samagotchi::Web::MarkdownRenderer, available?: true)
     allow(renderer).to receive(:render) { |text| "<p>#{text}</p>" }
     app.instance_variable_set(:@markdown_renderer, renderer)
-    snapshot["snapshot"]["current_turn"] = nil
-    snapshot["snapshot"]["messages"] = [
+    without_worker([
       { "role" => "user", "kind" => "input", "source" => "delegate_report", "turn_start" => true, "turn_id" => "t1",
         "content" => "## CHILD REPORT" },
       { "role" => "model", "content" => "child done" }
-    ]
+    ])
     body = show(issued.token).last
     expect(renderer).to have_received(:render).with("child done").at_least(:once)
     expect(renderer).not_to have_received(:render).with(include("CHILD REPORT"))
@@ -174,14 +184,13 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
   end
 
   it "is waiting for the owner while a Continue offer stands between turns" do
-    snapshot["snapshot"]["current_turn"] = nil
-    snapshot["snapshot"]["continue_offer"] = { "context" => "step limit" }
+    audience["state"].merge!("current_turn" => nil, "status" => "idle", "waiting" => "continue")
     body = show(issued.token).last
     expect([body["current_turn"], body.dig("viewer", "waiting_for_owner")]).to eq([nil, "continue"])
   end
 
   it "shows idle when the worker says running but no turn is active" do
-    snapshot["snapshot"]["current_turn"] = nil
+    audience["state"]["current_turn"] = nil
     expect(show(issued.token).last.dig("session", "status")).to eq("idle")
   end
 
@@ -202,6 +211,7 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
         { "id" => "t3", "cost" => 7.0 }
       ] }))
       snapshot["snapshot"]["queued"] << { "enqueued_id" => "e3", "prompt" => "Sam's", "author" => other.author }
+      # Their audience lists their own queued turns only.
     end
 
     it "is their own spend, cap, queued turns, queue limit, link expiry and the model: nobody else's" do
@@ -237,16 +247,6 @@ RSpec.describe Samagotchi::Web::App, "participant reads" do
       usage = show(issued.token).last.dig("viewer", "usage")
       expect(usage.keys).to eq(%w[spent cap queued queue_limit expires_at model])
     end
-  end
-
-  # A dev server that logs request headers may print the owner's
-  # 127.0.0.1 cookie (the loopback value) into a tool's output.
-  it "never shows the owner's token or its loopback cookie value to a participant" do
-    loopback = Samagotchi::Web::Token.loopback_cookie(owner_token)
-    snapshot["snapshot"]["current_turn"]["parts"] << { "kind" => "text", "text" => "seen #{loopback} and #{owner_token}" }
-    _status, body = show(issued.token)
-    expect(body.dig("current_turn", "text")).to include("seen")
-    expect(JSON.generate(body)).not_to include(loopback, owner_token)
   end
 
   it "names every participant pair, whatever worker holds the session" do

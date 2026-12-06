@@ -41,6 +41,13 @@ RSpec.describe Samagotchi::WorkerLink do
       expect(File.exist?(path)).to be(true)
     end
 
+    it "is Live with the audiences its Bridge serves ({} for a worker that names none)" do
+      write_sidecar(5001, audiences: { "participant" => 1 })
+      expect(described_class.resolve(dir, unlink: true).audiences).to eq("participant" => 1)
+      write_sidecar(5001)
+      expect(described_class.resolve(dir, unlink: true).audiences).to eq({})
+    end
+
     it "is Stale and unlinked when the lock is free, though the sidecar's port still answers (a reused port)" do
       server = TCPServer.new("127.0.0.1", 0)
       Samagotchi::WorkerSidecar.new(port: server.local_address.ip_port, pid: 4242).write(dir)

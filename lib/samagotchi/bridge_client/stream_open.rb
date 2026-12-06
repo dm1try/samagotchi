@@ -54,6 +54,18 @@ module Samagotchi
         sock&.close unless (status || 0).to_i == 200
       end
 
+      # #classify for an audience's stream: any 404 is :no_audience (the
+      # Bridge's own refusal, or an older Bridge without the route), and no
+      # outcome keeps the answer's detail (a non-owner never reads one).
+      def classify_audience(sock, status, headers)
+        outcome = classify(sock, status, headers)
+        return outcome if outcome.is_a?(Opened)
+        return Unreachable.new(attempts: outcome.attempts) if outcome.is_a?(Unreachable)
+        return Refused.new(reason: :no_audience, detail: nil, status: 404) if outcome.reason == :unknown_session
+
+        outcome.with(detail: nil)
+      end
+
       # A refusal body is bounded and interruptible by closing its socket.
       # Content-Length replies stop at their declared size; older Bridges
       # without it are read through EOF.

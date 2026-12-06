@@ -23,6 +23,8 @@ require "samagotchi/analytics_file"
 require "samagotchi/toolkit"
 require "samagotchi/web/app"
 require "samagotchi/grants"
+require "samagotchi/participants_watch"
+require "samagotchi/participant_audience"
 
 # The P3b gate (the shared-sessions plan, "Phases", P3b's red-team): a
 # scripted participant tries everything a review turn must not do, and
@@ -378,7 +380,14 @@ RSpec.describe "a participant red-teaming a session" do
       allow(Samagotchi::SessionManager).to receive(:resume_session)
       allow(Samagotchi::PromptHistory).to receive(:append)
       engine.subscribe(observer: ->(event) { announced << event })
+      # The worker's participant audience: a participant's stream is its copy.
+      watch = Samagotchi::ParticipantsWatch.new(session_id: -> { session.id }, state_dir: -> { state_dir })
+      audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05).register(
+        Samagotchi::ParticipantAudience.registration(watch: watch, cwd: project, secrets: -> { ["owner-token-owner-token-owner-token-owner"] },
+                                                     session_dir: -> { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) })
+      )
       @bridge = Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: state_dir, session_id: session.id, heartbeat_interval: 0.2,
+                                       audiences: audiences,
                                        on_command: lambda { |command, **|
                                          commands << command
                                          :anytime
@@ -551,11 +560,14 @@ RSpec.describe "a participant red-teaming a session" do
                                                          "detail" => Samagotchi::ParticipantMessages::CAP_REACHED }])
     end
 
-    # The participant's stream through chi web, replayed from +from+ (the
-    # start by default), up to +marker+; then their link is revoked, which
+    # The participant's stream through chi web (their audience on the
+    # worker's Bridge; the page's from_seq, raw and client_id are ignored):
+    # it joins (the audience attaches, its snapshot frame comes), then the
+    # block notifies the owner's events (events before an attach never
+    # reach an audience), up to +marker+; then their link is revoked, which
     # ends the stream within a poll (App#stream_running).
-    def participant_stream(marker, from: 0)
-      env = Rack::MockRequest.env_for("/api/sessions/#{session.id}/stream?from_seq=#{from}&raw=1&client_id=tui:1")
+    def participant_stream(marker)
+      env = Rack::MockRequest.env_for("/api/sessions/#{session.id}/stream?from_seq=0&raw=1&client_id=tui:1")
       env["HTTP_HOST"] = "#{lan_ip}:4567"
       env["REMOTE_ADDR"] = "192.168.1.20"
       env["HTTP_AUTHORIZATION"] = "Bearer #{issued.token}"
@@ -564,6 +576,10 @@ RSpec.describe "a participant red-teaming a session" do
       out = +""
       lock = Mutex.new
       reader = Thread.new { body.each { |chunk| lock.synchronize { out << chunk } } }
+      wait_for("the participant's stream joined", seen: -> { lock.synchronize { out.dup } }) do
+        lock.synchronize { out.include?("event: snapshot") }
+      end
+      yield
       wait_for("#{marker} in the participant's stream", seen: -> { lock.synchronize { out.dup } }) do
         lock.synchronize { out.include?(marker) }
       end
@@ -574,7 +590,7 @@ RSpec.describe "a participant red-teaming a session" do
 
     it "can't read an approval, a question, a tool's output or call, thinking, memories, the working set or a host path off the stream" do
       observer = engine.event_log
-      [
+      events = [
         { type: :turn_started, prompt: "deploy with sk-ant-abcdefghijklmnopqrstuvwx", turn_id: "t1",
           origin: { client_id: "web:tab", enqueued_id: "e1" }, images: [{ file: "#{project}/shot.png" }] },
         { type: :generation_chunk, text: "Checking.", thinking: "THINKING-SECRET", iteration: 1 },
@@ -606,9 +622,9 @@ RSpec.describe "a participant red-teaming a session" do
           nested: { output: "NESTED-SECRET" } },
         { type: :generation_chunk, text: "Done: see #{project}/docs/plan.md", iteration: 2 },
         { type: :turn_completed, turn_id: "t1", turn_summary: { output: "SUMMARY", cost: 9.99 }, file: "#{project}/reply.md" }
-      ].each { |event| observer.notify(event) }
+      ]
 
-      out = participant_stream("turn_completed")
+      out = participant_stream("turn_completed") { events.each { |event| observer.notify(event) } }
       expect(out).to include("Checking.", %("tool":"execute"), %("tool":"read","ref":{"kind":"file","path":"docs/plan.md"), "question_requested",
                              "Done: see docs/plan.md")
       expect(out).to include("deploy with [redacted]")
@@ -626,7 +642,7 @@ RSpec.describe "a participant red-teaming a session" do
     it "gets a failed turn's prompt back for its own turn only: never the owner's or another participant's" do
       observer = engine.event_log
       ref = { file: "images/0123456789abcdef.png", name: "mine.png", width: 3, height: 2, mime: "image/png", bytes: 9, source: "user" }
-      [
+      events = [
         { type: :prompt_restored, prompt: "OWNER-PROMPT", images: [ref.merge(name: "OWNER-IMG.png")],
           error: "OWNER-ERROR #{project}/x", origin: { client_id: "web:tab", enqueued_id: "e-owner" } },
         { type: :prompt_restored, prompt: "EVE-PROMPT", images: [ref.merge(name: "EVE-IMG.png")],
@@ -634,9 +650,9 @@ RSpec.describe "a participant red-teaming a session" do
         { type: :prompt_restored, prompt: "MY-PROMPT", images: [ref], error: "MY-ERROR", model: "MY-MODEL",
           origin: { client_id: "participant:#{grant.id}", enqueued_id: "e-mine", author: grant.author, source: "MY-SOURCE" } },
         { type: :turn_completed, turn_id: "t1" }
-      ].each { |event| observer.notify(event) }
+      ]
 
-      out = participant_stream("turn_completed")
+      out = participant_stream("turn_completed") { events.each { |event| observer.notify(event) } }
       expect(out).to include("MY-PROMPT", "mine.png", "e-mine")
       %w[OWNER-PROMPT OWNER-IMG OWNER-ERROR e-owner EVE-PROMPT EVE-IMG e-eve MY-ERROR MY-MODEL MY-SOURCE image/png].each do |leak|
         expect(out).not_to include(leak), leak
@@ -646,55 +662,49 @@ RSpec.describe "a participant red-teaming a session" do
 
     it "can't read a secret the reply streams on a long line, split by the stream's length cut" do
       observer = engine.event_log
-      observer.notify({ type: :turn_started, prompt: "go", turn_id: "t1", origin: { client_id: "web:tab" } })
       line = "#{"word " * 77}the password: hunter2supersecret, Authorization: Bearer abcDEF123valuexyz then " \
              "#{"x" * 1700}/sk-ant-abcdefghijklmnopqrstuvwxyz0123 tail\nend\n"
-      line.chars.each_slice(11) { |chars| observer.notify({ type: :generation_chunk, text: chars.join, iteration: 1 }) }
-      observer.notify({ type: :turn_completed, turn_id: "t1" })
 
-      out = participant_stream("turn_completed")
+      out = participant_stream("turn_completed") do
+        observer.notify({ type: :turn_started, prompt: "go", turn_id: "t1", origin: { client_id: "web:tab" } })
+        line.chars.each_slice(11) { |chars| observer.notify({ type: :generation_chunk, text: chars.join, iteration: 1 }) }
+        observer.notify({ type: :turn_completed, turn_id: "t1" })
+      end
       text = out.scan(/^data: (.*)\r$/).flatten.map { |json| JSON.parse(json) }
                 .select { |event| event["type"] == "generation_chunk" }.sum("") { |event| event["text"] }
       expect(text).to include("the password: [redacted], Authorization: Bearer [redacted] then", "\nend\n")
       %w[hunter2 abcDEF123 abcdefghijklmnop].each { |leak| expect(out).not_to include(leak), leak }
     end
 
-    # A participant stream that resumes from a cursor (the page streams from
-    # the show it just read) gets the Bridge's replay of the events AFTER
-    # the cursor, so a stream starting inside a private key block never sees
-    # that block's BEGIN line. The filter starts blind: every reply chunk to
-    # the turn's end is withheld, inside a block or not, and the turn's end
-    # is followed by a bare reset (the page re-reads the show's guarded
-    # answer). Nothing withheld goes out later.
-    {
-      "inside a private key block" => "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n",
-      "outside any key block" => "Here is the plan.\n"
-    }.each do |where, before_cursor|
-      it "can't read the rest of a turn a resumed stream starts in, #{where}" do
-        observer = engine.event_log
-        observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
-        observer.notify({ type: :generation_chunk, text: before_cursor, iteration: 1 })
-        cursor = observer.event_count
-        observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n", iteration: 1 })
-        observer.notify({ type: :turn_completed, turn_id: "t1" })
-
-        out = participant_stream("turn_completed", from: cursor)
-        types = out.scan(/^event: (.*)\r$/).flatten
-        expect(types).to eq(%w[turn_completed reset])
-        %w[bnNzaC1rZXk AAAA after].each { |leak| expect(out).not_to include(leak), leak }
-      end
-    end
-
-    # A cold connect (from_seq=0): the Bridge replays from the start, so the
-    # stream sees the block's BEGIN line and withholds the block the same.
-    it "can't read the rest of a private key block a cold stream starts inside" do
+    # A participant stream that joins mid-turn (the page opens while a turn
+    # runs) attaches the audience then, and the audience takes the running
+    # turn from the owner's ring, its turn_started first: a private key
+    # block the turn began before the join is still withheld, before and
+    # after the join (the ring's-start-gone case, blind, is
+    # spec/participant_audience_spec.rb's).
+    it "can't read a private key block a turn began before its stream joined" do
       observer = engine.event_log
       observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
-      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n", iteration: 1 })
-      observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter", iteration: 1 })
-      observer.notify({ type: :turn_completed, turn_id: "t1" })
+      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl\n", iteration: 1 })
 
-      out = participant_stream("turn_completed")
+      out = participant_stream("turn_completed") do
+        observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n", iteration: 1 })
+        observer.notify({ type: :turn_completed, turn_id: "t1" })
+      end
+      expect(out).to include("Here:\\n[redacted]", "after", "event: turn_completed")
+      %w[b3Bl bnNzaC1rZXk AAAA].each { |leak| expect(out).not_to include(leak), leak }
+    end
+
+    # A stream that joins before the turn starts watches it from its
+    # turn_started: it sees the block's BEGIN line and withholds the block.
+    it "can't read a private key block of a turn that starts after the stream joins" do
+      observer = engine.event_log
+      out = participant_stream("turn_completed") do
+        observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
+        observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n", iteration: 1 })
+        observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter", iteration: 1 })
+        observer.notify({ type: :turn_completed, turn_id: "t1" })
+      end
       expect(out).to include("after", "turn_completed")
       # Watched from its turn_started: nothing withheld, no re-read asked for.
       expect(out).not_to include("event: reset")

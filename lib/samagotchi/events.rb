@@ -18,9 +18,10 @@ module Samagotchi
     # where a card stopped waiting).
     PART_KINDS = %w[generation thinking text tool input steer reminder notice card settle].freeze
     # Types no Engine emits that a UI handles: the Bridge's stream frames
+    # (an audience's turn_settled among them, Bridge::Audience::TURN_SETTLED)
     # and the synthetic replay events (TurnAccumulator.replay_events: a
     # prompt merged into the turn, a settle part's mark).
-    STREAM_FRAMES = %i[snapshot reset stream_closed].freeze
+    STREAM_FRAMES = %i[snapshot reset stream_closed turn_settled].freeze
     SYNTHETIC = %i[merged_input part_settled].freeze
 
     # The client-facing lifetime of each event. Rows are drawn in the

@@ -572,7 +572,7 @@ module Samagotchi
       # ends it within a poll (a chi share revoke in another process too:
       # the grants file is re-read when it changes).
       def stream_running(principal)
-        return @server_running if principal.owner?
+        return @server_running unless principal.grant
 
         id = principal.grant.id
         -> { @server_running.call && @grants.active?(id) }

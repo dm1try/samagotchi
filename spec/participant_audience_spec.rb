@@ -74,7 +74,7 @@ RSpec.describe "the participant audience" do
 
   # A Bridge on a real Engine with the participant audience registered;
   # @engine, @port, @secret name its parts.
-  def start(messages: [], register: true)
+  def start(messages: [], register: true, ring_capacity: Samagotchi::Bridge::DEFAULT_RING_CAPACITY)
     @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
     session.messages = messages
     @engine.session = session
@@ -83,7 +83,7 @@ RSpec.describe "the participant audience" do
     audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05)
     audiences.register(registration) if register
     bridge = Samagotchi::Bridge.new(engine: @engine, **bridge_parts(@engine), state_dir: state_dir, session_id: session.id,
-                                    heartbeat_interval: 0.2, audiences: audiences).start
+                                    heartbeat_interval: 0.2, audiences: audiences, ring_capacity: ring_capacity).start
     @bridges << bridge
     @port, @secret = JSON.parse(File.read(File.join(session_dir, "bridge.json"))).values_at("port", "secret")
     bridge
@@ -254,7 +254,7 @@ RSpec.describe "the participant audience" do
       warn "participant audience: feed + settle of the recorded session #{(elapsed * 1000).round} ms" if ENV["AUDIENCE_COST"]
     end
 
-    it "joins mid-turn blind, then shows the turn once, settled from its messages" do
+    it "joins mid-turn from the turn's start (the owner's ring), then shows the turn once, settled from its messages" do
       events = recorded[:events]
       # Inside the key-over-chunks turn, after its BEGIN line streamed.
       at = events.index { |event| event["text"].to_s.include?("BEGIN RSA") } + 1
@@ -263,8 +263,10 @@ RSpec.describe "the participant audience" do
       live = stream(grant.id)
       join = live.wait_frames(1).first
       expect(join.event).to eq("snapshot")
-      # Joined blind: the running turn's start (the seed), none of its text.
-      expect(join.data.dig("session_state_snapshot", "current_turn")).to include("turn_id" => "turn-key-chunks", "blind" => true)
+      # Joined from the turn's start (the ring): its text so far, the key
+      # block's BEGIN line seen, so its body withheld.
+      expect(join.data.dig("session_state_snapshot", "current_turn")).to include("turn_id" => "turn-key-chunks", "blind" => false)
+      expect(join.data.dig("session_state_snapshot", "replay").first).to include("type" => "turn_started")
       expect(join.data.dig("snapshot", "items").map { |item| item["turn_id"] }).not_to include("turn-key-chunks")
       expect(join.id).to match(/\A\d+-\h+\z/)
       feed(from: at)
@@ -279,7 +281,6 @@ RSpec.describe "the participant audience" do
       expect(leaks(JSON.generate(snapshot))).to eq([])
       key_turn = get("turn", grant.id, turn_id: "turn-key-chunks").last["items"]
       expect(key_turn.last["content"]).to include("after")
-      expect(live.frames.map(&:event)).to include("turn_settled")
     end
 
     it "shows a running turn apart from the finished ones, blind when joined mid-turn, and the viewer's own queue" do
@@ -297,6 +298,58 @@ RSpec.describe "the participant audience" do
       expect(state["current_turn"]).to include("turn_id" => "turn-queued", "mine" => true, "blind" => false)
       expect(state["replay"].first).to include("type" => "turn_started", "turn_id" => "turn-queued")
       expect(get("snapshot", grant.id).last["items"].map { |item| item["turn_id"] }).not_to include("turn-queued")
+    end
+  end
+
+  # A first attach mid-turn takes the running turn from the owner's ring
+  # (its events since its turn_started, in the hold that subscribes the
+  # feed): the projector sees the turn from its start, so the turn's text
+  # so far shows and a key block begun before the attach is still withheld.
+  # With the turn's start gone from the ring it joins blind.
+  describe "a first attach mid-turn" do
+    let(:grant) { invite("Ana") }
+
+    def turn_so_far(chunks)
+      log.notify({ type: :turn_started, prompt: "show me", turn_id: "t1", origin: { client_id: "web:tab" } })
+      chunks.each { |text| log.notify({ type: :generation_chunk, text: text, iteration: 1 }) }
+    end
+
+    def chunk_texts(frames) = frames.select { |f| f.event == "generation_chunk" }.sum("") { |f| f.data["text"] }
+
+    it "shows the running turn from its start: its text so far in the snapshot's replay and the stream" do
+      start
+      turn_so_far(["Looking first.\n", "Then more.\n"])
+      snapshot = get("snapshot", grant.id).last
+      expect(snapshot.dig("state", "current_turn")).to include("turn_id" => "t1", "blind" => false, "prompt" => "show me")
+      expect(snapshot.dig("state", "replay").map { |e| e["type"] }).to eq(%w[turn_started generation_chunk generation_chunk])
+      live = stream(grant.id)
+      join = live.wait_frames(1).first
+      expect(join.data.dig("session_state_snapshot", "replay").sum("") { |e| e["text"].to_s }).to eq("Looking first.\nThen more.\n")
+      log.notify({ type: :generation_chunk, text: "Live now.\n", iteration: 1 })
+      frames = frames_until(live, "generation_chunk")
+      expect(chunk_texts(frames)).to eq("Live now.\n")
+    end
+
+    it "still withholds a private key block the turn began before the attach" do
+      start
+      turn_so_far(["Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n", "QUJD\n"])
+      live = stream(grant.id)
+      live.wait_frames(1)
+      log.notify({ type: :generation_chunk, text: "REstd\n-----END OPENSSH PRIVATE KEY-----\nafter\n", iteration: 1 })
+      log.notify({ type: :turn_completed, turn_id: "t1" })
+      frames = frames_until(live, "turn_completed")
+      expect(chunk_texts(frames)).to eq("after\n")
+      replay = get("snapshot", grant.id).last
+      expect(all_text(live.raw, replay)).not_to include("QUJD", "REstd")
+      expect(JSON.generate(live.frames.first.data)).to include("Here:\\n[redacted]")
+    end
+
+    it "joins blind when the owner's ring no longer holds the turn's start" do
+      start(ring_capacity: 4)
+      turn_so_far(%W[one\n two\n three\n four\n five\n])
+      snapshot = get("snapshot", grant.id).last
+      expect(snapshot.dig("state", "current_turn")).to include("turn_id" => "t1", "blind" => true)
+      expect(snapshot.dig("state", "replay").sum("") { |e| e["text"].to_s }).to eq("")
     end
   end
 

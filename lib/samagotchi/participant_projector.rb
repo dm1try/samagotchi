@@ -8,7 +8,7 @@ module Samagotchi
   # What one participant sees of the owner's events, as events (the
   # participant audience's projector; docs/internals/participants.md, What
   # a participant sees): pure (no I/O, no plugin), its state its own, one
-  # per stream (later: per audience instance), called from one thread.
+  # per audience instance (ParticipantAudience), called from its thread.
   #
   # #event takes the owner's next event (string keys from the stream's
   # JSON, or symbols) and returns the events the participant gets for it,
@@ -25,13 +25,12 @@ module Samagotchi
   # block (its BEGIN line may have streamed before it saw it), it withholds
   # every reply chunk until the next turn boundary, then watches again. It
   # starts blind (a stream joins from a cursor, or a replay that may begin
-  # mid-turn), and goes blind at a snapshot or reset event and at an input
-  # it lost unread (#lost!: oversized, not UTF-8, not JSON). A replay that
+  # mid-turn), and goes blind at a snapshot or reset event. A replay that
   # holds the turn's turn_started is clear from there, as a live turn is. A
   # turn whose text it withheld ends with a bare {type: :reset} after the
-  # boundary event (RESYNC): the reader re-reads the turn (the page: the
-  # show's guarded reads; later, #turn_items); the withheld text never goes
-  # out as events. The rest of a line waits for its end, a boundary (a
+  # boundary event (RESYNC; the participant audience's gate drops it: its
+  # turn_settled, from #turn_items, tells the reader instead); the withheld
+  # text never goes out as events. The rest of a line waits for its end, a boundary (a
   # tool call, the turn's end, the owner's question) or MAX_HELD characters
   # (then up to its last space). A cut never splits a secret: never inside
   # what Redact would redact in the held text, nor after a key word whose
@@ -45,13 +44,6 @@ module Samagotchi
   # guard each event with Web::KeyGuard (no line holding), and their bytes
   # differ from the stream's.
   class ParticipantProjector
-    # One output event with what chi web's frame cutter (P0's wire,
-    # Web::ParticipantStreamFilter) writes beside it: +own+ whether it is
-    # the input's own event (its frame keeps the input's id), and +seq+
-    # the owner's event_seq the frame's JSON carried (ParticipantView's
-    # place for it: right after the type), nil for none.
-    Out = Data.define(:event, :own, :seq)
-
     MAX_HELD = 400
     # The events before which the held text goes out.
     FLUSH_BEFORE = %w[tool_call_started turn_completed turn_canceled turn_failed question_requested continue_offered].freeze
@@ -104,7 +96,7 @@ module Samagotchi
       @dropped = nil
       @dropped_key = false
       @blind = blind
-      # Whether a blind stretch withheld (or dropped) anything: RESYNC at
+      # Whether a blind stretch withheld anything: RESYNC at
       # its end.
       @withheld = false
       @source_seq = nil
@@ -112,11 +104,7 @@ module Samagotchi
 
     # @param event [Hash] the owner's next event
     # @return [Array<Hash>] what the participant gets for it, in order
-    def event(event) = project(event).map(&:event)
-
-    # #event's outputs with what the frame cutter writes beside each (Out).
-    # @return [Array<Out>]
-    def project(event)
+    def event(event)
       return [] unless event.is_a?(Hash)
 
       seq = Web::ParticipantView.field(event, :event_seq)
@@ -131,32 +119,23 @@ module Samagotchi
         @withheld = true if @in_key || @dropped_key
         @held = +""
         @dropped = nil
-        return [own(shown)]
+        return [out(shown)]
       end
       if STATE_FRAMES.include?(shown["type"])
         go_blind
-        return [own(shown)]
+        return [out(shown)]
       end
 
       boundary = TURN_BOUNDARY.include?(shown["type"])
-      return [own(shown)] unless boundary || FLUSH_BEFORE.include?(shown["type"])
+      return [out(shown)] unless boundary || FLUSH_BEFORE.include?(shown["type"])
 
-      out = flush
-      return out + [own(shown)] unless boundary
+      held = flush
+      return held + [out(shown)] unless boundary
 
       @in_key = @dropped_key = false
       resync = @withheld
       @blind = @withheld = false
-      out + [own(shown)] + (resync ? [Out.new(RESYNC.dup, false, nil)] : [])
-    end
-
-    # An input lost unread (a frame over its size, not UTF-8, not JSON):
-    # it may have been the turn's text, so blind to the next boundary and
-    # the turn re-read at its end. Nothing to send for it.
-    # @return [Array] none
-    def lost!
-      go_blind(dropped: true)
-      []
+      held + [out(shown)] + (resync ? [RESYNC.dup] : [])
     end
 
     # One finished turn's conversation items as the participant sees them
@@ -184,14 +163,9 @@ module Samagotchi
 
     private
 
-    def own(shown) = out(shown, own: true)
-
     # +shown+ (ParticipantView's, string keys) as an output event:
     # symbol-keyed, its type a symbol, the owner's event_seq taken out.
-    def out(shown, own:)
-      seq = shown["event_seq"]
-      Out.new(symbolized(shown.except("event_seq")), own, seq)
-    end
+    def out(shown) = symbolized(shown.except("event_seq"))
 
     # Symbol keys all through; an event's own type a symbol too.
     def symbolized(value, top: true)
@@ -207,10 +181,9 @@ module Samagotchi
 
     # Blind from here to the next turn boundary: the held line and a hard
     # cut's state go unsent (what streamed before is unknown, or the reader
-    # re-reads at a reset). +dropped+: an input went unread, which may have
-    # been the turn's text.
-    def go_blind(dropped: false)
-      @withheld = true if dropped || !@held.empty?
+    # re-reads at a reset).
+    def go_blind
+      @withheld = true unless @held.empty?
       @blind = true
       @held = +""
       @held_iteration = nil
@@ -234,7 +207,7 @@ module Samagotchi
       text = @held[0..cut]
       @held = @held[(cut + 1)..]
       lines = lines_of(text)
-      lines.empty? ? [] : [own(shown.merge("text" => lines))]
+      lines.empty? ? [] : [out(shown.merge("text" => lines))]
     end
 
     # MAX_HELD * 4 held with no safe cut (one unbroken run, mostly): the
@@ -250,7 +223,7 @@ module Samagotchi
       dropping = @held[text.size..]
       @held = +""
       @held << undropped(dropping)
-      [own(shown.merge("text" => "#{lines_of(text)}#{Redact::MARK}"))]
+      [out(shown.merge("text" => "#{lines_of(text)}#{Redact::MARK}"))]
     end
 
     # The last newline (past MAX_HELD, the last space) the held text may
@@ -318,8 +291,7 @@ module Samagotchi
       @held = +""
       return [] if text.empty?
 
-      [out({ "type" => "generation_chunk", "text" => text, **(@held_iteration ? { "iteration" => @held_iteration } : {}) },
-           own: false)]
+      [out({ "type" => "generation_chunk", "text" => text, **(@held_iteration ? { "iteration" => @held_iteration } : {}) })]
     end
 
     # +text+ redacted (each run of lines as one, so a secret over a line

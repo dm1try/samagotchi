@@ -115,8 +115,8 @@ test("every stream event type has its handler", () => {
     "generation_started", "guardrail_warning", "hook_notice", "input_merged", "llm_context_edited", "merged_input", "objectives_updated",
     "participants_changed", "pending_input_merged", "plugin_init_finished", "plugin_init_started", "plugin_init_wait", "prompt_restored",
     "question_answered", "question_cancelled", "question_relay", "question_requested", "recap_ready", "reminder_injected",
-    "reset", "side_usage", "steer_cut", "tool_call_completed", "tool_call_started", "turn_canceled", "turn_completed",
-    "turn_dequeued", "turn_enqueued", "turn_failed", "turn_started", "used_memories_updated", "verdict_recorded",
+    "reset", "side_usage", "snapshot", "steer_cut", "tool_call_completed", "tool_call_started", "turn_canceled", "turn_completed",
+    "turn_dequeued", "turn_enqueued", "turn_failed", "turn_settled", "turn_started", "used_memories_updated", "verdict_recorded",
     "working_set_updated",
   ]);
 });
@@ -636,6 +636,13 @@ test("reset still resyncs for a viewer without context chips", () => {
   const { page, deps } = fakePage();
   createStreamHandlers({ ...deps, contextChips: null }).reset();
   assert.deepEqual(page.names(), ["resync"]);
+});
+
+test("a participant's audience: a settled turn and a no-cursor join's snapshot re-read the show", () => {
+  const { page, handlers } = fakePage();
+  handlers.turn_settled({ type: "turn_settled", turn_id: "t1" });
+  handlers.snapshot({ snapshot: { items: [], event_seq: 3 } });
+  assert.deepEqual(page.names(), ["resync", "resync"]);
 });
 
 test("question_requested: a question's refs go on its step before the card draws (the asking slot pairs them); none, no call", () => {

@@ -113,11 +113,14 @@ module Samagotchi
       # @param owner_turn [#call] -> the Bridge's copy of its turn state
       #   ({current_turn:, queued:, pending_question:, continue_offer:}), a
       #   registration's +seed+ reads it
-      def bind(event_log:, messages:, stopped:, owner_turn: -> { {} })
+      # @param running_turn [#call] -> the running turn's owner events since
+      #   its turn_started ([] for none), read under the owner's log's lock
+      def bind(event_log:, messages:, stopped:, owner_turn: -> { {} }, running_turn: -> { [] })
         @event_log = event_log
         @messages = messages
         @stopped = stopped
         @owner_turn = owner_turn
+        @running_turn = running_turn
         self
       end
 
@@ -145,7 +148,7 @@ module Samagotchi
 
           audience = Audience.new(registration: registration, viewer: registration.per_viewer ? viewer : nil,
                                   event_log: @event_log, messages: @messages, stopped: @stopped,
-                                  owner_turn: @owner_turn,
+                                  owner_turn: @owner_turn, running_turn: @running_turn,
                                   poll_interval: @poll_interval, feed_capacity: @feed_capacity,
                                   on_detach: ->(gone, struck_out) { detached(id, gone, struck_out) })
           started = Degrade.call(:bridge, "audience_attach_failed", audience: registration.name) { audience.start }

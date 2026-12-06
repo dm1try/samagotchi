@@ -25,6 +25,13 @@ module Samagotchi
     # again. Chi web's answer only: the worker refuses such a participant's
     # turns as "revoked" (TOKEN_ENDED).
     TOKEN_OUTDATED = "this link is from an older chi — ask the owner for a new link"
+    # 503 no_audience: the session's worker serves no participant audience
+    # (an older worker, or one whose audience refused this viewer): chi web
+    # never falls back to the owner's stream or snapshot.
+    NO_AUDIENCE = "this session can't show you its live view: ask the session's owner to restart it"
+    # 502 bridge_error: the worker refused a participant's live view any
+    # other way (its own error, never its detail).
+    LIVE_VIEW_FAILED = "this session's live view failed: reload the page to try again"
     # 403 not_permitted: a route, a command or a shell line only the owner may use.
     NOT_PERMITTED = "a participant can't do that: only the session's owner can"
     # 429 too_many_turns: their running turn and its queue are full.

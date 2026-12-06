@@ -14,6 +14,21 @@ module Samagotchi
     # +kind+ :owner or :participant: the role it holds, and otherwise only
     # for words on screen and the grant (never an allow/deny decision);
     # +grant+ what admitted a participant (nil for the owner).
+    # The audience a non-owner reads from the session's worker
+    # (docs/internals/audiences.md): its +name+ (the Bridge's route segment)
+    # and +viewer+ (the grant's id). chi web builds every audience request
+    # from it, never from the page's query.
+    AudienceRef = Data.define(:name, :viewer) do
+      # The audience each grant role reads (its name a Roles::BY_NAME key).
+      const_set(:BY_ROLE, { "participant" => "participant" }.freeze)
+
+      # The ref for +grant+, nil when its role names no audience.
+      def self.for(grant)
+        name = grant && AudienceRef::BY_ROLE[grant.role.to_s]
+        name && new(name: name, viewer: grant.id.to_s)
+      end
+    end
+
     Principal = Data.define(:kind, :grant) do
       def owner? = kind == :owner
 
@@ -31,6 +46,11 @@ module Samagotchi
       # so an owner's turn, its input file and its session stay as they
       # were; any other principal's names it through its grant.
       def author = owner? ? nil : grant.author
+
+      # What this principal reads of a session's live view: nil for the
+      # owner (the session's own stream and snapshot), else its grant's
+      # AudienceRef (nil for a grant whose role names no audience: refused).
+      def audience = owner? ? nil : AudienceRef.for(grant)
     end
 
     Principal::OWNER = Principal.new(kind: :owner, grant: nil)

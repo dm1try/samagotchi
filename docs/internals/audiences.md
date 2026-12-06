@@ -7,8 +7,8 @@ epoch, ring and fold). Code: `lib/samagotchi/bridge/audiences.rb` (the registry 
 `bridge/audience_routes.rb` (the routes, mixed into `Bridge`). The owner's stream, routes and bytes don't change
 (spec/bridge/audience_seam_spec.rb checks that the bytes are identical).
 
-Status: the seam is built, and every worker registers one audience, the **participant audience** (below). chi web
-does not read audiences yet (P2): it still serves participants through its own filter. With nothing registered a
+Status: the seam is built, and every worker registers one audience, the **participant audience** (below), which
+chi web serves participants from (chi web's side, below). With nothing registered a
 Bridge pays nothing: no subscriber on the owner's log, no thread, no `audiences` key in bridge.json. With an audience
 registered but nobody asking, it pays nothing either: instances attach at a viewer's first ask, never ahead of one
 (a backfill of the whole history no reader asked for would cost the owner's CPU), and the idle tick only detaches.
@@ -97,7 +97,11 @@ owner event log ──notify (under its lock)──► the owner's observers and
 - **Attach** (`Audiences#attach`, idempotent). The instance subscribes the feed and takes the messages in one hold of
   the owner's log, so no event falls between the two. Its thread **backfills** every finished turn
   (`TurnRanges.of`, `turn_items`, then the gate and `fold.settle`) before its first event, then opens `ready`. A turn
-  running at attach streams blind and is settled at its end. After the backfill comes the **seed**: the
+  running at attach is taken from the owner's ring in the same hold that subscribes the feed: its events since the
+  last `turn_started` (`Bridge#audience_running_turn`, `RingBuffer#since_last`; none when a turn end follows it) go
+  into the feed first, so the projector watches the turn from its start (a key block begun before the attach is
+  still withheld). When the ring no longer holds that start, the turn streams blind and is settled at its end. A
+  raise there degrades (`audience_running_turn_failed`) to blind. A poison's new generation takes no ring slice. After the backfill comes the **seed**: the
   registration's `seed` gets the Bridge's copy of its turn state (`Bridge#audience_owner_turn`: `current_turn`,
   `queued`, `pending_question`, `continue_offer`, each a copy under the accumulator's or the desk's own lock, never the
   owner's log's), on the instance's thread, after the feed subscribed; its value goes through the gate
@@ -181,7 +185,7 @@ re-read on rotation).
   whole-conversation read gives, turn by turn. The projector's `RESYNC` reset is dropped by the gate.
 - **Fold** (`ParticipantFold`): `items` are the finished turns only, each settled from its own messages (a merged
   line of any person and a hard-cut line come back whole). `state` is `{status, waiting, current_turn, replay,
-  queued}`: the running turn's start fields (`blind: true` when joined after its start), its events since its start
+  queued}`: the running turn's start fields (`blind: true` when joined after a start the ring no longer held), its events since its start
   (≤ 2000, else blind), and the viewer's own queued entries. A snapshot and a stream's join read both, so a page never
   draws the running turn twice.
 - **Seed** (`ParticipantAudience.seed`): through `ParticipantView` (`current_turn` without its text, tools or
@@ -190,6 +194,25 @@ re-read on rotation).
 - **`turn_settled`** fires only when the settled items differ from what streamed as a page draws them
   (`ParticipantFold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the
   merged-line turn and the hard-cut turn. A settle costs about 0.25 ms per turn there.
+
+## chi web's side
+
+chi web picks the audience from the principal's grant (`Web::Principal#audience`, `AudienceRef::BY_ROLE`), never
+the page's query, and asks only a worker whose bridge.json lists it (`WorkerLink::Live#audiences`).
+
+- **The stream** (`GET /api/sessions/:id/stream`, `Web::ParticipantReview#open_participant_stream`): the audience's
+  stream as bytes (`BridgeClient.audience_path`, `#open_stream(path:)`, `StreamOpen.classify_audience`), only a
+  `<seq>-<epoch>` cursor passed on. A worker without the audience is 503 `no_audience`; any other refusal 502 with no
+  Bridge detail. The proxy re-checks the grant after each wait (`BridgeClient#read_stream`), so a revoke or the
+  expiry ends the body within a poll.
+- **The show** (`Web::ParticipantShow#participant_reads`): the audience's snapshot and the owner's `state`, never
+  the owner's `/snapshot` (docs/internals/participants.md, The main page's show). Its `last_event_id` is the
+  audience's cursor, which the page's stream opens from and reconnects from (`session_sync.js streamDropped`).
+- **The page** re-reads the show at a `turn_settled` and at a no-cursor join's `snapshot` frame. It never pulls the
+  turn sink, so `unknown_turn` never reaches it.
+
+A participant-side failure never reaches the owner: spec/web/participant_audience_stream_spec.rb has the fold raise
+and checks the owner's stream and show stay whole while the participant gets a 5xx with no detail.
 
 ## Testing
 

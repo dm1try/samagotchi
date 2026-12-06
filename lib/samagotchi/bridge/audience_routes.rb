@@ -4,6 +4,8 @@ require "uri"
 require_relative "../degrade"
 require_relative "../log"
 require_relative "audiences"
+require_relative "event_id"
+require_relative "../events"
 
 module Samagotchi
   class Bridge
@@ -33,7 +35,20 @@ module Samagotchi
       # itself: they are replaced, never changed in place) and #stopped?.
       def bind_audiences(audiences)
         (audiences || Audiences.new).bind(event_log: @event_log, messages: -> { @engine.session&.messages },
-                                          stopped: method(:stopped?), owner_turn: method(:audience_owner_turn))
+                                          stopped: method(:stopped?), owner_turn: method(:audience_owner_turn),
+                                          running_turn: method(:audience_running_turn))
+      end
+
+      # The running turn's owner events from the ring, its turn_started
+      # first: what a first attach mid-turn feeds its instance before live
+      # events (read under the owner's log's lock, Audience#start). [] when
+      # no turn runs or the ring no longer holds its start (the instance
+      # joins blind).
+      def audience_running_turn
+        events = @ring.since_last { |data| data.is_a?(Hash) && data[:type].to_s == "turn_started" } or return []
+        ends = Events::TURN_END.map(&:to_s)
+        events = events.map { |entry| entry[:data] }
+        events.any? { |event| ends.include?(event[:type].to_s) } ? [] : events
       end
 
       # The Bridge's copy of its turn state, for a registration's seed (read
@@ -111,7 +126,7 @@ module Samagotchi
 
       NO_AUDIENCE = { error: "no_audience" }.freeze
       # A stream's cursor on an audience route: its own <seq>-<epoch>, nothing else.
-      AUDIENCE_CURSOR = /\A\d+-[0-9A-Za-z]+\z/
+      AUDIENCE_CURSOR = EventId::WITH_EPOCH
 
       def serve_audience_stream(io, audience, cursor, holds_worker)
         serve = -> { audience.serve(io, cursor: cursor, heartbeat_interval: @heartbeat_interval, session_id: @session_id) }
