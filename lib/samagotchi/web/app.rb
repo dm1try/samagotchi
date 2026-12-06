@@ -287,13 +287,12 @@ module Samagotchi
 
       # The routes, first match wins: a handler takes the request and the
       # path's captures (the session id, an image's name). The fourth column
-      # is who may use the route (ROUTE_PERMISSIONS, checked against the
-      # request's Principal): :owner, or :participant for one a participant
-      # may use too, its handler answering them as theirs (the participant
-      # page, the trimmed info, the filtered show; docs/internals/
-      # participants.md). A :session route runs in #session_route: an
-      # ArgumentError is its unknown session.
-      ROUTE_PERMISSIONS = %i[owner participant].freeze
+      # is the privilege the route needs (Web::Privileges, checked by the
+      # request's Principal#permits?): :owner, which only the owner holds,
+      # or :participant, which a participant holds too, its handler
+      # answering them as theirs (the participant page, the trimmed info,
+      # the filtered show; docs/internals/participants.md). A :session
+      # route runs in #session_route: an ArgumentError is its unknown session.
       ROUTES = [
         ["GET", %r{\A/(?:index\.html)?\z}, :serve_index, :participant],
         ["GET", %r{\A/api/sessions\z}, :handle_list, :owner],
