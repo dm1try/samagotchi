@@ -26,7 +26,7 @@ function fakePage({ read = async () => ({ messages: [] }) } = {}) {
   const store = createSessionStore({ initial: emptySessionState() });
   const historyEl = document.createElement("div");
   const emptyEl = document.createElement("div");
-  const page = { calls, stopping: null, streams: [], read, names: () => calls.map((c) => c[0]) };
+  const page = { calls, stopping: null, streams: [], read, place: null, names: () => calls.map((c) => c[0]) };
   const proxy = (prefix) => new Proxy({}, { get: (_, name) => rec(`${prefix}.${String(name)}`) });
   const liveTurn = { running: false, forget: rec("liveTurn.forget") };
   const deps = {
@@ -51,6 +51,8 @@ function fakePage({ read = async () => ({ messages: [] }) } = {}) {
       leaveSession: () => page.calls.push(["leaveSession", store.selected]),
       renderSessionView: rec("renderSessionView"),
       endTurnView: rec("endTurnView"),
+      // The reader's place (session_view.js capturePlace): +page.place+.
+      capturePlace: () => { calls.push(["capturePlace"]); return page.place; },
     },
     page: {
       clearNotice: rec("clearNotice"), setSessionHash: rec("setSessionHash"), setTurnRunning: rec("setTurnRunning"),
@@ -348,4 +350,47 @@ test("a plain resync does not refresh the context chips", async () => {
   store.update({ selected: "s1" });
   await sync.resync();
   assert.equal(count(page, "contextChips.refresh"), 0);
+});
+
+// The reader's place across a re-read (reader_place.js): taken as the read
+// lands, before the reset, and handed to the render. A stream reset's resync is
+// the same call.
+test("a resync (a stream reset's) re-renders with the reader's place taken as its read lands", async () => {
+  const { page, sync, store } = fakePage({ read: async () => ({ messages: [], last_event_seq: 2 }) });
+  store.update({ selected: "s1" });
+  page.place = { role: "answer", turnId: "t4", offset: -30 };
+  await sync.resync();
+  const names = page.names();
+  assert.ok(names.indexOf("getSession") < names.indexOf("capturePlace"), "after the read");
+  assert.ok(names.indexOf("capturePlace") < names.indexOf("liveTurn.forget"), "before the reset");
+  assert.deepEqual(page.calls.find((c) => c[0] === "renderSessionView")[2], { kept: [], place: page.place });
+  assert.equal(count(page, "getSession"), 1);
+});
+
+test("workerGone ending a turn takes the place before its end line scrolls, and its re-read keeps it", async () => {
+  const { page, sync, store, liveTurn } = fakePage({ read: async () => ({ messages: [] }) });
+  store.update({ selected: "s1" });
+  liveTurn.running = true;
+  page.stopping = "s1";
+  const place = { role: "prompt", turnId: "t2", offset: 12 };
+  page.place = place;
+  sync.workerGone("s1");
+  const names = page.names();
+  assert.ok(names.indexOf("capturePlace") < names.indexOf("endTurnView"), "before the end line");
+  // The end line scrolled: what the view would say now is the bottom.
+  page.place = null;
+  await settle();
+  assert.ok(page.calls.find((c) => c[0] === "renderSessionView")[2].place === place);
+});
+
+test("a failed re-read's retry keeps the place it was handed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { page, sync, store } = fakePage({ read: async () => { throw Object.assign(new Error("offline"), { status: 0 }); } });
+  store.update({ selected: "s1" });
+  const place = { role: "drawn", turnId: "t1", offset: 0 };
+  await sync.resync({ place });
+  page.read = async () => ({ messages: [] });
+  t.mock.timers.tick(STREAM_RETRY_MS);
+  await settle();
+  assert.ok(page.calls.find((c) => c[0] === "renderSessionView")[2].place === place);
 });

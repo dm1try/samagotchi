@@ -1,0 +1,154 @@
+import "./dom_shim.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { capturePlace, keepPlace, restorePlace, stopKeeping } from "../../../lib/samagotchi/web/public/reader_place.js";
+
+// A history with a layout of its own (happy-dom has none): rows stacked in
+// order, +h+ px each, a hidden one 0 px with no client rects; the viewport
+// 500 px high at 100 px from the page's top; scrollTop clamped as a browser's.
+const VIEW = 500;
+function history(rows) {
+  const h = document.createElement("div");
+  let top = 0;
+  const total = () => [...h.children].reduce((sum, c) => sum + (c.hiddenRow ? 0 : c.rowH), 0);
+  Object.defineProperties(h, {
+    scrollTop: { get: () => top, set: (v) => { top = Math.max(0, Math.min(v, total() - VIEW)); }, configurable: true },
+    scrollHeight: { get: total, configurable: true },
+    clientHeight: { get: () => VIEW, configurable: true },
+  });
+  h.getBoundingClientRect = () => ({ top: 100, bottom: 100 + VIEW });
+  fill(h, rows);
+  return h;
+}
+// Replaces the rows (a re-render): [attrs, height, hidden].
+function fill(h, rows) {
+  h.replaceChildren(...rows.map(([attrs, height, hidden = false]) => {
+    const el = document.createElement("div");
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    el.rowH = height;
+    el.hiddenRow = hidden;
+    el.getClientRects = () => (el.hiddenRow ? [] : [{}]);
+    el.getBoundingClientRect = () => {
+      let y = 0;
+      for (const c of h.children) {
+        if (c === el) break;
+        if (!c.hiddenRow) y += c.rowH;
+      }
+      const t = 100 + y - h.scrollTop;
+      return { top: t, bottom: t + (el.hiddenRow ? 0 : el.rowH) };
+    };
+    return el;
+  }));
+}
+// A turn: its prompt, its drawn block, its answer.
+const turn = (id, { block = 300, hidden = false } = {}) => [
+  [{ "data-turn-id": id, "data-drawn": id }, 60],
+  [{ "data-drawn": id }, block, hidden],
+  [{ "data-answer-turn": id, "data-drawn": id }, 200],
+];
+const turns = (n, opts = {}) => Array.from({ length: n }, (_, i) => turn(`t${i}`, opts[`t${i}`])).flat();
+// Where an element sits under the viewport's top.
+const offsetOf = (h, sel) => h.querySelector(sel).getBoundingClientRect().top - 100;
+
+test("at the bottom there is no place; nor in a history with nothing keyed", () => {
+  const h = history(turns(10));
+  h.scrollTop = h.scrollHeight;
+  assert.ok(capturePlace(h) === null);
+  const plain = history([[{}, 2000]]);
+  plain.scrollTop = 300;
+  assert.ok(capturePlace(plain) === null);
+});
+
+test("mid-history the place is the keyed element at the viewport's top: turn, role, offset", () => {
+  const h = history(turns(10));
+  // t4: its prompt at 2240, its block at 2300, its answer at 2600.
+  h.scrollTop = 2340; // inside t4's block: measured at the turn's first drawn piece, its prompt
+  assert.deepEqual(capturePlace(h), { role: "drawn", turnId: "t4", offset: -100 });
+  h.scrollTop = 2650; // inside t4's answer
+  assert.deepEqual(capturePlace(h), { role: "answer", turnId: "t4", offset: -50 });
+});
+
+test("a restore puts the turn back at its offset after taller or shorter content above", () => {
+  const h = history(turns(10));
+  h.scrollTop = 560 * 5 + 20;
+  const place = capturePlace(h);
+  assert.deepEqual(place, { role: "prompt", turnId: "t5", offset: -20 });
+  fill(h, turns(10, { t1: { block: 900 } }));
+  assert.equal(restorePlace(h, place), true);
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
+  fill(h, turns(10, { t1: { block: 10 } }));
+  restorePlace(h, place);
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
+});
+
+test("a hidden anchor gives way to the turn's next rendered element; a missing turn to the bottom", () => {
+  const h = history(turns(10));
+  h.scrollTop = 560 * 3 + 100;
+  const place = capturePlace(h);
+  assert.equal(place.role, "drawn");
+  // The first drawn piece is the prompt (it carries data-drawn too): the anchor.
+  assert.equal(place.turnId, "t3");
+  fill(h, turns(10).filter((row) => row[0]["data-turn-id"] !== "t3"));
+  // The prompt gone: the turn's block, its next rendered drawn piece.
+  assert.equal(restorePlace(h, place), true);
+  assert.equal(offsetOf(h, '[data-drawn="t3"]'), place.offset);
+
+  // The prompt hidden (a fold): the turn's next rendered element, its block.
+  const prompt = { role: "prompt", turnId: "t3", offset: 10 };
+  fill(h, turns(10).map((row) => (row[0]["data-turn-id"] === "t3" ? [row[0], row[1], true] : row)));
+  assert.equal(restorePlace(h, prompt), true);
+  const hidden = h.querySelector('[data-turn-id="t3"]');
+  assert.ok(hidden.getClientRects().length === 0);
+  assert.equal(hidden.nextElementSibling.getBoundingClientRect().top - 100, 10);
+
+  // A turn no longer there: the bottom.
+  h.scrollTop = 0;
+  assert.equal(restorePlace(h, { role: "prompt", turnId: "t99", offset: 0 }), false);
+  assert.equal(h.scrollTop, h.scrollHeight - VIEW);
+});
+
+test("the settle window keeps the place each frame and stops at the reader's first input", () => {
+  const h = history(turns(10));
+  document.body.appendChild(h);
+  h.scrollTop = 560 * 5 + 20;
+  const place = capturePlace(h);
+  const frames = [];
+  let clock = 0;
+  keepPlace(h, place, { raf: (fn) => frames.push(fn), now: () => clock });
+  const frame = () => frames.shift()?.();
+  // Something follows to the end (a clamped scrollTop read as "at the end").
+  h.scrollTop = h.scrollHeight;
+  frame();
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
+  // Content lands above: the reader stays with the turn.
+  fill(h, turns(10, { t0: { block: 800 } }));
+  frame();
+  assert.equal(offsetOf(h, '[data-turn-id="t5"]'), -20);
+  // The reader scrolls: the window ends, nothing moves them back.
+  document.dispatchEvent(new window.Event("wheel"));
+  h.scrollTop = 100;
+  frame();
+  assert.equal(h.scrollTop, 100);
+  assert.equal(frames.length, 0);
+  h.remove();
+});
+
+test("the settle window ends after its time, and a new one or stopKeeping ends the last", () => {
+  const h = history(turns(10));
+  h.scrollTop = 560 * 5 + 20;
+  const place = capturePlace(h);
+  const frames = [];
+  let clock = 0;
+  keepPlace(h, place, { ms: 100, raf: (fn) => frames.push(fn), now: () => clock });
+  clock = 100;
+  h.scrollTop = 0;
+  frames.shift()();
+  assert.equal(h.scrollTop, 0, "past its time: left alone");
+  assert.equal(frames.length, 0);
+
+  keepPlace(h, place, { raf: (fn) => frames.push(fn), now: () => 0 });
+  stopKeeping(h);
+  h.scrollTop = 0;
+  frames.shift()();
+  assert.equal(h.scrollTop, 0);
+});
