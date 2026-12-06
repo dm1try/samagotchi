@@ -22,7 +22,14 @@ module Samagotchi
     #
     # Facts (SessionChain::Links, Successor, SessionChain, SessionProtection,
     # Schedules) take one as +snapshot:+ and never make one: without it they
-    # list for themselves, as they always did.
+    # list for themselves, as they always did. The subtree helpers
+    # (SessionManager.children_of, .descendant_ids, DelegateRule#plan,
+    # ChildMove.plan, SessionContinue.open_children) make one when given nil,
+    # as .fleet did before.
+    #
+    # #session and #listed are the read API for later callers (a web-hub-fed
+    # snapshot, the resolve SendCommand and the web share): no lib caller
+    # asks them yet, kept on purpose.
     class Snapshot
       # @return [Array<Session>] Session.list's summaries, updated_at desc
       attr_reader :sessions

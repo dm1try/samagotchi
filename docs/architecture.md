@@ -257,8 +257,10 @@ It is not true yet. Today's known exceptions, all inside one class cycle:
   its `#fleet` (`SessionManager::Fleet`: one session's subtree, a `SessionRow` built only for the children it asks
   for) and its `#links` (`SessionChain::Links` over the same listing). The facts (`Links`, `Successor`,
   `SessionChain`, `SessionProtection`, `Schedules`) take it as `snapshot:` and never make one: without it they list
-  for themselves, without the repair. The freshness rule is in Snapshot's class comment. Only the full lists
-  (`session_rows`) build every session's row.
+  for themselves, without the repair. The subtree helpers (`children_of`, `descendant_ids`, `DelegateRule#plan`,
+  `ChildMove.plan`, `SessionContinue.open_children`) make one when given none, as `.fleet` did. A chain delete's
+  delegates' protection check, after its owner-lock settle wait, takes none. The freshness rule is in Snapshot's
+  class comment. Only the full lists (`session_rows`) build every session's row.
 - `Schedules` is one class for the file's facts and the tick: the chain walker (`Links#anchor_heads`) and the
   protection check (`SessionProtection`) build a whole `Schedules` behind a deferred `require`.
 - Chain delete and the manager's removal call each other (`delete_session` takes `SessionChain::Delete`, which
