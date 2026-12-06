@@ -28,7 +28,15 @@ module Samagotchi
 
       def initialize
         @in_key = false
+        # The last text's unfinished last line (already sent): the next
+        # text's first line is judged joined to it, so a BEGIN or END line
+        # split over two texts (a card or a thinking part between them
+        # starts a new text part) is still seen as the line it is.
+        @partial = +""
       end
+
+      # Longer than any BEGIN or END line: what of an unfinished line is kept.
+      PARTIAL_WINDOW = 200
 
       # +text+ with the head of every orphan private key block withheld: an
       # END line whose BEGIN is not in +text+ (the block opened in a text this
@@ -66,24 +74,30 @@ module Samagotchi
       # of the text (fail closed within the turn only).
       def reset!
         @in_key = false
+        @partial = +""
       end
 
       # +text+ with every open block withheld: a BEGIN line that opens a
       # block comes out as +mark+ (its own line), the block's body and its
       # END line go missing, the text after the END line stays. Redaction
-      # of what stays is the caller's. The state carries to the next call.
+      # of what stays is the caller's. The state carries to the next call,
+      # with the last text's unfinished line (@partial): a BEGIN line cut
+      # over two texts opens its block at its second half (the first half,
+      # a header fragment, went out with its text).
       def call(text, mark = Redact::MARK)
         out = +""
         text.each_line do |line|
+          whole = @partial + line
           if @in_key
-            @in_key = opens_key?(line) if PEM_END.match?(line)
-          elsif opens_key?(line)
+            @in_key = opens_key?(whole) if PEM_END.match?(whole)
+          elsif opens_key?(whole)
             out << mark
             out << "\n" if line.end_with?("\n")
             @in_key = true
           else
             out << line
           end
+          @partial = line.end_with?("\n") ? +"" : (whole[-PARTIAL_WINDOW..] || whole)
         end
         out
       end

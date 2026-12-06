@@ -138,6 +138,36 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(chunks).to eq(["Here:\n[redacted]\n", "done"])
   end
 
+  # A card (or a settle, thinking, a steer) mid-generation starts a new text
+  # part, which can cut the BEGIN line itself in two: neither half is a
+  # BEGIN line alone. The guard judges a text's first line joined to the
+  # last text's unfinished one, so the block's body is withheld still —
+  # in the join's replay and in a finished turn's drawing.
+  def split_begin_parts
+    [{ "kind" => "text", "text" => "Here:\n-----BEGIN RSA PRIV", "iteration" => 1 },
+     { "kind" => "card", "id" => "c1", "event" => { "type" => "card", "id" => "c1", "title" => "A NOTE" } },
+     { "kind" => "text", "text" => "ATE KEY-----\nQUJDREstd\n-----END RSA PRIVATE KEY-----\ndone", "iteration" => 1 }]
+  end
+
+  it "withholds a key block whose BEGIN line a card split over two text parts, in the replay" do
+    snapshot["snapshot"]["current_turn"]["parts"] = split_begin_parts
+    body = read(issued.token).last
+    text = body["replay"].select { |event| event["type"] == "generation_chunk" }.sum("") { |event| event["text"] }
+    expect(text).to end_with("[redacted]\ndone")
+    expect(JSON.generate(body)).not_to include("QUJD")
+  end
+
+  it "withholds a key block whose BEGIN line a card split over two text parts, in a finished turn's drawing" do
+    line = Struct.new(:turn_id, :drawing, :end).new("t9", { "turn_id" => "t9", "prompt" => "key?", "parts" => split_begin_parts }, {})
+    messages = [{ "role" => "user", "content" => "key?", "turn_id" => "t9", "drawn" => "t9" }]
+    viewer = Samagotchi::Redact::Viewer.new(author: author, cwd: root)
+    field = app.send(:participant_drawings_field, [line], messages, viewer)
+    events = field[:turn_drawings]["t9"][:events]
+    text = events.select { |event| event["type"] == "generation_chunk" }.sum("") { |event| event["text"] }
+    expect(text).to end_with("[redacted]\ndone")
+    expect(JSON.generate(field)).not_to include("QUJD")
+  end
+
   # MED 5: a private key block the model split over a turn's two assistant
   # messages (a tool call between them) is withheld across them in the show's
   # conversation: each message is redacted on its own, and the second half
