@@ -12,10 +12,10 @@ module Samagotchi
     # is left with its whole subtree; every other node under the session (no
     # running node between it and the session) is deleted.
     #
-    # One listing per plan: the sessions are read once (SessionManager.fleet,
-    # archived ones and test runs too, no rows) and the tree is walked in
-    # memory. A caller with a shared snapshot can pass +fleet+ to reuse it
-    # across plans.
+    # One listing per plan: the sessions are read once (a
+    # SessionManager.snapshot's fleet, archived ones and test runs too, no
+    # rows) and the tree is walked in memory. A caller passes its stretch's
+    # +snapshot+ to reuse it across plans.
     class DelegateRule
       # What the rule does with a session's delegates: +delete+ (deepest
       # first, before the session) and +leave+ (running, with their whole
@@ -25,8 +25,8 @@ module Samagotchi
       # @param except [Array<String>] the session's children left out with
       #   their subtrees (the ones a chain link's undo gives back)
       # @return [Plan]
-      def plan(id, state_dir:, except: [], fleet: nil)
-        fleet ||= SessionManager.fleet(state_dir: state_dir)
+      def plan(id, state_dir:, except: [], snapshot: nil)
+        fleet = (snapshot || SessionManager.snapshot(state_dir: state_dir)).fleet
         delete = []
         leave = []
         queue = [id]

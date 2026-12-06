@@ -4,7 +4,9 @@ require_relative "../session"
 require_relative "../session_inbox"
 require_relative "../session_row"
 require_relative "../worker_link"
+require_relative "../session_chain/links"
 require_relative "fleet"
+require_relative "snapshot"
 
 module Samagotchi
   class SessionManager
@@ -75,47 +77,52 @@ module Samagotchi
       def session_summaries(**filters) = session_rows(**filters).map(&:to_summary_h)
 
       # Every session's row, archived ones and test runs too, unfiltered.
-      # A question about one session's subtree takes a .fleet instead (no
-      # row for the sessions outside it).
+      # A question about one session's subtree takes a .snapshot's fleet
+      # instead (no row for the sessions outside it).
       # @return [Array<SessionRow>]
       def fleet_rows(state_dir: nil) = session_rows(state_dir: state_dir, include_tests: true, include_archived: true)
 
       # One listing of every session, archived ones and test runs too, newest
-      # first, for the questions about one session's subtree (.children_of,
-      # .descendant_ids, DelegateRule, ChildMove, a continue's check): the
-      # tree walked from the summaries, a row built only for the children
-      # asked for. A caller holds one only within a stretch with no write and
-      # no wait, and never a filtered listing in its place (an unarchive walks
-      # archived delegates).
-      # @return [Fleet]
-      def fleet(state_dir: nil)
+      # first, after an interrupted continue's repair: the one an operation's
+      # stretch asks every question of (Snapshot: its freshness rule, its
+      # views). Its fleet builds rows as .session_rows does; its links walk
+      # the chains over the same listing.
+      # @return [Snapshot]
+      def snapshot(state_dir: nil)
         sd = state_dir || Session.default_state_dir
         SessionContinue.repair_interrupted(state_dir: sd)
         roots = {}
         budgets = SessionRow.budgets
-        Fleet.new(Session.list(state_dir: sd, sort: "updated_at", order: "desc", include_archived: true),
-                  row: ->(session) { session_row(session, sd, roots: roots, budgets: budgets) })
+        Snapshot.new(Session.list(state_dir: sd, sort: "updated_at", order: "desc", include_archived: true),
+                     row: ->(session) { session_row(session, sd, roots: roots, budgets: budgets) },
+                     links: ->(sessions) { SessionChain::Links.new(state_dir: sd, sessions: sessions) })
       end
+
+      # A fresh .snapshot's fleet: the subtree questions (.children_of,
+      # .descendant_ids, DelegateRule, ChildMove) of a caller with no
+      # snapshot of its own.
+      # @return [Fleet]
+      def fleet(state_dir: nil) = snapshot(state_dir: state_dir).fleet
 
       # The sessions delegated by +parent_id+ (the `delegate` tool), newest
       # first, as .session_rows. A running one (busy) counts against
       # session.max_children. Archived ones too.
-      # @param fleet [Fleet, nil] a .fleet to reuse (nil: lists the summaries
-      #   and builds rows only for the children; DelegateRelay polls this
-      #   every 2 s)
+      # @param snapshot [Snapshot, nil] this stretch's snapshot (nil: lists
+      #   the summaries and builds rows only for the children; DelegateRelay
+      #   polls this every 2 s)
       # @return [Array<SessionRow>]
-      def children_of(parent_id, state_dir: nil, fleet: nil)
+      def children_of(parent_id, state_dir: nil, snapshot: nil)
         return [] if parent_id.to_s.empty?
 
-        (fleet || self.fleet(state_dir: state_dir)).children(parent_id)
+        (snapshot&.fleet || fleet(state_dir: state_dir)).children(parent_id)
       end
 
       # Children, their children, …: a delegated session doesn't delegate
       # further today, a plugin's fork may. The walk doesn't enter +except+.
-      # One listing (.fleet, no rows) for the whole walk unless +fleet+ is
-      # given: a session made while it walks is not seen.
-      def descendant_ids(id, state_dir, except: [], fleet: nil)
-        (fleet || self.fleet(state_dir: state_dir)).descendant_ids(id, except: except)
+      # One listing (no rows) for the whole walk: +snapshot+'s, this
+      # stretch's, else a fresh one; a session made while it walks is not seen.
+      def descendant_ids(id, state_dir, except: [], snapshot: nil)
+        (snapshot&.fleet || fleet(state_dir: state_dir)).descendant_ids(id, except: except)
       end
 
       private def folder_path(path)

@@ -269,15 +269,15 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Samagotchi::Session).to have_received(:list).once
     end
 
-    it "lists nothing with +fleet+ given, and walks around +except+" do
+    it "lists nothing with +snapshot+ given, and walks around +except+" do
       root = child_of
       kept = child_of(root)
       left = child_of(root)
       child_of(left)
-      fleet = described_class.fleet(state_dir: tmpdir)
+      snapshot = described_class.snapshot(state_dir: tmpdir)
       allow(Samagotchi::Session).to receive(:list).and_call_original
 
-      expect(described_class.descendant_ids(root.id, tmpdir, except: [left.id], fleet: fleet)).to eq([kept.id])
+      expect(described_class.descendant_ids(root.id, tmpdir, except: [left.id], snapshot: snapshot)).to eq([kept.id])
       expect(Samagotchi::Session).not_to have_received(:list)
     end
 
@@ -315,7 +315,8 @@ RSpec.describe Samagotchi::SessionManager do
       allow(Samagotchi::SessionRow).to receive(:build).and_call_original
       allow(Samagotchi::Session).to receive(:list).and_call_original
 
-      fleet = described_class.fleet(state_dir: tmpdir)
+      snapshot = described_class.snapshot(state_dir: tmpdir)
+      fleet = snapshot.fleet
 
       expect(fleet.children_ids(root.id)).to eq([newer.id, older.id])
       expect(fleet.descendant_ids(root.id)).to eq([newer.id, older.id, grandchild.id])
@@ -324,7 +325,7 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Samagotchi::SessionRow).not_to have_received(:build)
 
       expect(fleet.children(root.id)).to eq(expected)
-      expect(described_class.children_of(root.id, state_dir: tmpdir, fleet: fleet)).to eq(expected)
+      expect(described_class.children_of(root.id, state_dir: tmpdir, snapshot: snapshot)).to eq(expected)
       expect(Samagotchi::SessionRow).to have_received(:build).twice
       expect(Samagotchi::Session).to have_received(:list).once
     end

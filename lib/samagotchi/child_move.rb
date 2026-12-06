@@ -54,16 +54,17 @@ module Samagotchi
 
     # @param open [Array<SessionContinue::OpenChild>] the previous link's open
     #   nodes, at any depth (SessionContinue.open_children)
-    # @param fleet [SessionManager::Fleet, nil] a SessionManager.fleet to
-    #   plan from (nil lists once); rows are built for +prev_id+'s children only
+    # @param snapshot [SessionManager::Snapshot, nil] this stretch's
+    #   snapshot to plan from (nil: one made); rows are built for +prev_id+'s
+    #   children only
     # @return [Plan]
-    def plan(prev_id, open:, state_dir:, fleet: nil)
-      fleet ||= SessionManager.fleet(state_dir: state_dir)
+    def plan(prev_id, open:, state_dir:, snapshot: nil)
+      snapshot ||= SessionManager.snapshot(state_dir: state_dir)
       open_ids = open.map(&:id)
       move = []
       refuse = []
-      SessionManager.children_of(prev_id, state_dir: state_dir, fleet: fleet).each do |row|
-        subtree = [row.id, *SessionManager.descendant_ids(row.id, state_dir, fleet: fleet)]
+      SessionManager.children_of(prev_id, state_dir: state_dir, snapshot: snapshot).each do |row|
+        subtree = [row.id, *SessionManager.descendant_ids(row.id, state_dir, snapshot: snapshot)]
         next if (subtree & open_ids).empty?
 
         if row.archived

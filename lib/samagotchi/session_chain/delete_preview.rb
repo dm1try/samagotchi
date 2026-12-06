@@ -33,19 +33,19 @@ module Samagotchi
         def call(id, state_dir:)
           state_dir ||= Session.default_state_dir
           links = Links.new(state_dir: state_dir)
-          fleet = SessionManager.fleet(state_dir: state_dir)
-          this = Delete.link_plan(id, state_dir: state_dir, links: links, fleet: fleet)
-          return { chained: false, session_id: id, link: link_json(this, links, nil, 0, state_dir, fleet: fleet) } unless Delete.chained?(id, links)
+          snapshot = SessionManager.snapshot(state_dir: state_dir)
+          this = Delete.link_plan(id, state_dir: state_dir, links: links, snapshot: snapshot)
+          return { chained: false, session_id: id, link: link_json(this, links, nil, 0, state_dir, snapshot: snapshot) } unless Delete.chained?(id, links)
 
-          whole = Delete.chain_plan(id, state_dir: state_dir, links: links, fleet: fleet)
+          whole = Delete.chain_plan(id, state_dir: state_dir, links: links, snapshot: snapshot)
           at = whole.links.index(id) || 0
           { chained: true, session_id: id, position: at + 1, size: whole.links.size, cut_off: whole.cut_off,
-            link: link_json(this, links, whole, at, state_dir, fleet: fleet), chain: chain_json(whole, state_dir) }
+            link: link_json(this, links, whole, at, state_dir, snapshot: snapshot), chain: chain_json(whole, state_dir) }
         end
 
         # +whole+ nil: a session in no chain (no link before or after it).
-        def link_json(plan, links, whole, at, state_dir, fleet:)
-          { digest: Delete.digest(plan), previous_id: plan.previous, moved: moved_count(plan, state_dir, fleet: fleet), notes: plan.notes, unarchived: plan.revive.size,
+        def link_json(plan, links, whole, at, state_dir, snapshot:)
+          { digest: Delete.digest(plan), previous_id: plan.previous, moved: moved_count(plan, state_dir, snapshot: snapshot), notes: plan.notes, unarchived: plan.revive.size,
             deletes: plan.delegates.delete.size, left_running: plan.delegates.leave.size,
             earlier: at, next_id: whole && links.next_of(plan.id), later: whole ? whole.links.size - at - 1 : 0,
             delegates: delegates_json(plan.delegates.delete, plan.delegates.leave, state_dir),
@@ -80,8 +80,8 @@ module Samagotchi
 
         # The sessions that go back with the undo: each moved delegate and
         # its own subtree (they come back with it).
-        def moved_count(plan, state_dir, fleet:)
-          plan.moved.sum { |child| 1 + SessionManager.descendant_ids(child, state_dir, fleet: fleet).size }
+        def moved_count(plan, state_dir, snapshot:)
+          plan.moved.sum { |child| 1 + SessionManager.descendant_ids(child, state_dir, snapshot: snapshot).size }
         end
 
         def chain_json(plan, state_dir)

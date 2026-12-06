@@ -1435,7 +1435,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       kids.each { |kid| make(prompt: "g", parent_id: kid.id, delegate: true) }
       checks = []
       allow(described_class).to receive(:check!).and_wrap_original do |original, *args, **opts|
-        original.call(*args, **opts).tap { |checked| checks << checked.fleet }
+        original.call(*args, **opts).tap { |checked| checks << checked.snapshot }
       end
 
       count = listings { continue(previous.id) }

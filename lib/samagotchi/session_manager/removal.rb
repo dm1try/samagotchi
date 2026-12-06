@@ -182,12 +182,12 @@ module Samagotchi
       #   (after the workers let go, or the wait ran out: their own waiters
       #   then record the stop from the flag on disk), before the marker; a
       #   stop with +only+ refuses there on a task it wasn't given
-      # @param fleet [Fleet, nil] #archivable!'s
+      # @param snapshot [Snapshot, nil] #archivable!'s
       def archive_session(id_or_prefix, state_dir: nil, wait: 5, except: [], running_tasks: RunningTasks::Policy::IGNORE,
-                          fleet: nil)
+                          snapshot: nil)
         sd = state_dir || Session.default_state_dir
         id = archive_target(id_or_prefix, sd)
-        tree, owners = archivable!(id, sd, except: except, fleet: fleet)
+        tree, owners = archivable!(id, sd, except: except, snapshot: snapshot)
         RunningTasks.check!(tree, state_dir: sd, policy: running_tasks) do |listing|
           ArchiveRefused.new(id, :tasks_running, tasks: listing, sessions: tree.size)
         end
@@ -243,14 +243,15 @@ module Samagotchi
       # (OwnerLock.settled): the owners read are the session's as it is after
       # the conversion, never the migration as a worker to stop. Public for
       # SessionContinue, which checks before its recap wait.
-      # @param fleet [Fleet, nil] a .fleet to walk, only one listed with
-      #   nothing written or waited for since (a continue's check!); nil lists
+      # @param snapshot [Snapshot, nil] this stretch's snapshot to walk (a
+      #   continue's check!: nothing written or waited for since); nil makes one
       # @return [Array(Array<String>, Hash)] the ids, and id => OwnerLock::Owner or nil
       # @raise [ArchiveRefused, OwnedByTUI]
-      def archivable!(id, state_dir, except: [], fleet: nil)
+      def archivable!(id, state_dir, except: [], snapshot: nil)
         raise ArchiveRefused.new(id, :scratch) if Session.load(id, state_dir: state_dir).scratch
 
-        tree = [id, *descendant_ids(id, state_dir, except: except, fleet: fleet)]
+        snapshot ||= self.snapshot(state_dir: state_dir)
+        tree = [id, *descendant_ids(id, state_dir, except: except, snapshot: snapshot)]
         presences = tree.to_h do |sid|
           [sid, WorkerPresence.read(sid, state_dir: state_dir, owner: session_owner_settled(sid, state_dir: state_dir))]
         end

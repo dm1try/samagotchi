@@ -616,13 +616,13 @@ RSpec.describe Samagotchi::SessionChain::Delete do
       make(parent: b)
       c = continue(b.id)
       links = Samagotchi::SessionChain::Links.new(state_dir: tmpdir)
-      allow(manager).to receive(:fleet).and_call_original
+      allow(manager).to receive(:snapshot).and_call_original
       allow(Samagotchi::SessionRow).to receive(:build).and_call_original
 
       plan = described_class.chain_plan(c.id, state_dir: tmpdir, links: links)
 
       expect(plan.links.size).to eq(3)
-      expect(manager).to have_received(:fleet).once
+      expect(manager).to have_received(:snapshot).once
       expect(Samagotchi::SessionRow).not_to have_received(:build)
     end
 
