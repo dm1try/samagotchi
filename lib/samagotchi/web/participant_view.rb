@@ -24,7 +24,7 @@ module Samagotchi
     # #timing).
     #
     # Every read a participant reaches goes through here: the stream's
-    # events (#event, ParticipantStreamFilter), the review route's
+    # events (#event, ParticipantProjector), the review route's
     # conversation (#messages) and turn in progress (#current_turn). Each
     # is an allowlist that builds a new hash from named fields, so a field
     # added to an event later never reaches a participant until it is
@@ -106,7 +106,7 @@ module Samagotchi
       # @param event [Hash] a client event (ClientEvent's shape; string keys
       #   from the stream's JSON)
       # @param own_enqueued [#include?] the enqueued ids of the viewer's own
-      #   turns (a :turn_dequeued names no author; ParticipantStreamFilter's)
+      #   turns (a :turn_dequeued names no author; ParticipantProjector's)
       # @return [Hash, nil] what a participant gets, string keys; nil: nothing
       def event(event, viewer, own_enqueued: [])
         return nil unless event.is_a?(Hash)

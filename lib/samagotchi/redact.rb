@@ -51,7 +51,7 @@ module Samagotchi
     ].freeze
     # A text that ends where one of VALUES' values (or a private key's
     # BEGIN line) would go on: a stream cut there would send the value
-    # on its own, unredacted (ParticipantStreamFilter never cuts there).
+    # on its own, unredacted (ParticipantProjector never cuts there).
     OPEN_VALUE = /(?:\b(?:Authorization|X-Chi-Bridge):\s*(?:(?:Bearer|Basic|Token)\s*)?|[A-Za-z0-9_-]*?(?:token|api[_-]?key|access[_-]?key|secret|password|passwd)["']?\s*(?:[=:]\s*["']?)?|-----BEGIN [A-Z0-9 ]*)\z/i
 
     module_function

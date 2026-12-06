@@ -1,0 +1,54 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# What ParticipantProjector costs per reply chunk (the audience streams
+# plan's P0 spike d): numbers only, no verdict. The worst case is a held line
+# with no safe cut: #safe_cut scans back over every candidate (each a secret
+# span check and an OPEN_VALUE match) on every chunk, until MAX_HELD * 4
+# (1600 characters) forces the hard cut. In the plan that runs on the
+# audience's own thread, off the owner's lock.
+#
+#   script/participant-projector-cost [--chunk N] [--turns N]
+
+require "optparse"
+require_relative "../lib/samagotchi/participant_projector"
+
+chunk_size = 8
+turns = 20
+OptionParser.new do |opts|
+  opts.on("--chunk N", Integer, "characters per chunk (8)") { |n| chunk_size = n }
+  opts.on("--turns N", Integer, "turns per case (20)") { |n| turns = n }
+end.parse!
+
+viewer = Samagotchi::Redact::Viewer.new(author: "p:abc", cwd: "/work/proj", home: "/home/owner",
+                                        secrets: %w[t0ken-t0ken-t0ken-t0ken-t0ken-t0ken-t0ken cookie-value-0123456789])
+limit = Samagotchi::ParticipantProjector::MAX_HELD * 4
+cases = {
+  "short lines (baseline)" => "Here is a short line of the reply.\n" * 60,
+  "prose, no newline" => "lorem ipsum dolor sit amet " * 80,
+  "one unbroken run (hard cut)" => "x" * (limit + 200),
+  "every cut an open value" => "token " * ((limit + 200) / 6)
+}
+
+def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+puts "case                             chunks    mean us     p99 us     max us  held max"
+cases.each do |name, text|
+  times = []
+  held = 0
+  turns.times do
+    projector = Samagotchi::ParticipantProjector.new(viewer, blind: false)
+    projector.event({ "type" => "turn_started", "turn_id" => "t" })
+    text.chars.each_slice(chunk_size) do |chars|
+      event = { "type" => "generation_chunk", "text" => chars.join, "iteration" => 1 }
+      start = clock
+      projector.event(event)
+      times << ((clock - start) * 1_000_000)
+      held = [held, projector.instance_variable_get(:@held).size].max
+    end
+    projector.event({ "type" => "turn_completed", "turn_id" => "t" })
+  end
+  sorted = times.sort
+  puts format("%-30s %8d %10.1f %10.1f %10.1f %9d", name, times.size, times.sum / times.size, sorted[(sorted.size * 0.99).floor - 1],
+              sorted.last, held)
+end

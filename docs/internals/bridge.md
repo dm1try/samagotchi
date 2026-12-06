@@ -712,6 +712,6 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 is served by `GET /api/sessions/:id/output`). It opens the Bridge before answering and gives the one opened socket to
 `App#proxy_stream_body` / `ProxyStreamBody`, which closes it when the body or hijacked client ends. The owner's stream
 is a byte pipe; the body gives it the request's frame filter (`App#stream_filter`: nil for the owner; for a participant, a `Web::ParticipantStreamFilter`, which cuts the Bridge's chunks into frames and writes each again
-from `Web::ParticipantView.event`'s allowlist, dropping every other event; only `from_seq` and `snapshot` reach the
+from its `ParticipantProjector`'s events (`Web::ParticipantView.event`'s allowlist and more), dropping every other event; only `from_seq` and `snapshot` reach the
 Bridge; [internals/participants.md](participants.md#what-a-participant-sees)). Resume/ring-buffer state is **in-memory**, per worker: a cursor from
 an earlier worker gets the `reset` snapshot, not a replay.

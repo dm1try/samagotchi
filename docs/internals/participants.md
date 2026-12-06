@@ -515,10 +515,17 @@ fields: a field added to an event later reaches nobody until it is named there.
   `GET …/context` is owner-only; `hook_notice` too, so a `/model` switch's line, `ModelSwitchMark`, never reaches them,
   live or, with `cards: []`, on a reload: a participant sees no model). `spec/web/participant_view_spec.rb` scans every `type: :name` chi emits and
   every handler of the web's stream, and fails until a new one is named in `EVENTS` or `DROPPED`.
-- **The frames** (`Web::ParticipantStreamFilter`). The Bridge's chunks are cut into frames (`\r?\n\r?\n`, a partial
-  one kept for the next chunk, one over 1 MiB dropped to its end); each frame's JSON goes through `.event` and is
-  written again (`id:` the Bridge's cursor when it looks like one, `event:` the filtered type); a comment is a
-  `: ping`; anything that doesn't parse is dropped. The reply's text goes out by whole lines, so a secret the model
+- **The frames** (`Web::ParticipantStreamFilter`, a frame cutter around `ParticipantProjector`). The Bridge's chunks
+  are cut into frames (`\r?\n\r?\n`, a partial one kept for the next chunk, one over 1 MiB dropped to its end); a
+  comment is a `: ping`; each frame's JSON goes to the stream's projector and its events are written again (the
+  input's own with `id:` the Bridge's cursor when it looks like one, a flushed line and the re-read with none;
+  `event:` the filtered type); a frame that doesn't parse is lost to it (`#lost!`). **`ParticipantProjector`**
+  (`lib/samagotchi/participant_projector.rb`, the participant audience's projector in the audience streams plan) holds
+  everything below: pure, no I/O, one per stream, `#event(ev) → [events]` (each through `.event`; symbol-keyed, the
+  owner's `event_seq` taken out and kept as `#state`'s `source_seq`; the cutter puts it back after the type, where
+  `.event` had it, from `#project`'s `Out#seq`), `#turn_items` (one finished turn's `.messages`) and `#state` (its
+  flags, never the held text). `spec/web/participant_stream_golden_spec.rb` pins the bytes of a recorded session
+  (`spec/support/participant_stream_session.rb`) from every cursor. The reply's text goes out by whole lines, so a secret the model
   streams over two chunks is redacted as one, and a private key block is withheld from its BEGIN line to its END
   line (or, left open, to the turn's end). **Blind**: a stream that joins from a cursor (the page streams from the
   show it just read) gets the Bridge's replay of what came after it, and may start inside a block whose BEGIN line
@@ -528,7 +535,7 @@ fields: a field added to an event later reaches nobody until it is named there.
   unsent, and the next turn boundary (`turn_started`, `turn_completed`, `turn_canceled`, `turn_failed`) clears it.
   A replay that holds the turn's `turn_started` (a cold stream on a ring that never evicted) or a join between
   turns watches the turn from its start, as live. A turn whose text the filter withheld (or a frame it dropped)
-  ends with a bare `reset` after the boundary frame (`RESYNC`): the page's reset handler re-reads the session
+  ends with a bare `reset` after the boundary frame (`RESYNC`, the projector's `{type: :reset}` event): the page's reset handler re-reads the session
   (`resync`), and the finished answer is drawn from the show's guarded `.messages`; a turn-end read alone would
   not draw it (`applyFinalAnswer` replaces only a bubble that already shows the answer). Withheld text never goes
   out on the stream later. Known gap: a Bridge `reset` frame over 1 MiB is itself dropped (the filter goes blind,
@@ -583,7 +590,8 @@ verdicts' (`fresh_running`, `session.verify_unavailable`).
   `.event`) and `queued` (the viewer's own entries, `.queued_entry`). The replay and the drawings go through
   `ParticipantView.event` one event at a time, and a private key block a tool row or a notice split over two text
   events would otherwise reach the participant in its second half (no BEGIN line in it): they are withheld across
-  the events (`KeyGuard`, a block left open withheld to the turn's end), as the stream withholds it. The
+  the events (`KeyGuard`, a block left open withheld to the turn's end), as the stream withholds it (not through
+  `ParticipantProjector`: no line holding, so their text can differ from the stream's, a hard cut's run for one). The
   conversation (`.messages`) withholds a block a turn split over its assistant messages the same way (a turn's
   opening resets it), and `.reply` — a wait's or ask's answer, one text — withholds the head of an END line whose
   BEGIN it never saw (`KeyGuard.withhold_orphan_heads`). A PGP block ("PGP PRIVATE KEY BLOCK") is a private key
