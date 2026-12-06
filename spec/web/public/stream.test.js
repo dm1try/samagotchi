@@ -21,6 +21,10 @@ class FakeEventSource {
   fireError() {
     if (typeof this.onerror === "function") this.onerror();
   }
+  // The response's headers came (200): the browser's open event.
+  open() {
+    if (typeof this.onopen === "function") this.onopen();
+  }
   close() {
     this.closed = true;
   }
@@ -323,4 +327,57 @@ test("a reset resyncs and the stream reopens from the snapshot's id, without ano
   ]);
   assert.equal(connects[0].closed, true);
   assert.equal(connects[1].closed, false);
+});
+
+// The handle's cursor (P2): where a dropped stream picks up. Seeded only with
+// a real event id (`<seq>-<epoch>`): a plain seq can't be told from another
+// worker's, and the woken worker's guessed 0 is no cursor at all.
+const opened = (fromSeq, handlers = {}, opts = {}) => {
+  let es;
+  const handle = openStream("abc", fromSeq, handlers, {
+    EventSourceImpl: class extends FakeEventSource { constructor(url) { super(url); es = this; } }, ...opts,
+  });
+  return { handle, es: () => es };
+};
+
+test("the handle's lastEventId starts at a real event id it opened from, else none", () => {
+  assert.equal(opened("40-1a2b3c4d").handle.lastEventId, "40-1a2b3c4d");
+  assert.ok(opened(40).handle.lastEventId === null);
+  assert.ok(opened(0).handle.lastEventId === null);
+  assert.ok(opened(undefined).handle.lastEventId === null);
+});
+
+test("each handled event moves lastEventId; an event with no id leaves it", () => {
+  const { handle, es } = opened("4-e1", { turn_started: () => {}, generation_chunk: () => {} });
+  es().dispatch("turn_started", { data: "{}", lastEventId: "5-e1" });
+  assert.equal(handle.lastEventId, "5-e1");
+  es().dispatch("generation_chunk", { data: "{}", lastEventId: "" });
+  assert.equal(handle.lastEventId, "5-e1");
+  es().dispatch("generation_chunk", { data: "{}", lastEventId: "7-e1" });
+  assert.equal(handle.lastEventId, "7-e1");
+});
+
+test("opened: on the open event or the first event; false again once closed", () => {
+  const first = opened("4-e1");
+  assert.equal(first.handle.opened, false);
+  first.es().open();
+  assert.equal(first.handle.opened, true);
+  first.handle.close();
+  assert.equal(first.handle.opened, false);
+
+  const second = opened("4-e1", { turn_started: () => {} });
+  second.es().dispatch("turn_started", { data: "{}" });
+  assert.equal(second.handle.opened, true);
+});
+
+test("a stream that opened and dropped with no event is closed (onStreamClosed), not a refusal", () => {
+  const seen = [];
+  const { handle, es } = opened("4-e1", {}, { onStreamClosed: () => seen.push("closed"), onStreamError: () => seen.push("error") });
+  es().open();
+  es().fireError();
+  es().fireError();
+  assert.deepEqual(seen, ["closed"]);
+  assert.equal(es().closed, true);
+  assert.equal(handle.live, false);
+  assert.equal(handle.eventReceived, false);
 });

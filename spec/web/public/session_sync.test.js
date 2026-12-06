@@ -17,7 +17,7 @@ function deferred() {
 
 // The page around the sync, every hook recording its name and arguments
 // (+calls+); +read(id)+ answers getSession.
-function fakePage({ read = async () => ({ messages: [] }) } = {}) {
+function fakePage({ read = async () => ({ messages: [] }), viewerKind = "owner", now = () => Date.now() } = {}) {
   const calls = [];
   const rec = (name, ret) => (...args) => {
     calls.push([name, ...args]);
@@ -37,11 +37,14 @@ function fakePage({ read = async () => ({ messages: [] }) } = {}) {
     },
     openStream: (id, fromSeq, handlers, opts) => {
       calls.push(["openStream", id, fromSeq]);
-      const control = { live: false, close: rec("stream.close"), opts };
+      // A handle as data.js makes one: +opened+ once it opened, the last
+      // handled event's id (+lastEventId+), +eventReceived+.
+      const control = { live: false, opened: false, eventReceived: false, lastEventId: null, close: rec("stream.close"), opts };
       page.streams.push(control);
       return control;
     },
-    liveTurn,
+    liveTurn, now,
+    viewer: { kind: () => viewerKind },
     turnDom: proxy("turnDom"),
     questionCards: proxy("questionCards"),
     contextChips: { load: rec("contextChips.load"), refresh: rec("contextChips.refresh") },
@@ -255,6 +258,7 @@ test("hasStream is a stream object (also while it connects), streamLive its deli
   assert.equal(sync.hasStream(), true);
   assert.equal(sync.streamLive(), false);
   page.streams[0].live = true;
+  page.streams[0].opened = true;
   assert.equal(sync.streamLive(), true);
 });
 
@@ -274,6 +278,7 @@ test("workerGone of a stream that had opened resyncs at once; one that never ope
   const { page, sync, store } = fakePage();
   store.update({ selected: "s1" });
   sync.startStream("s1", 3);
+  page.streams[0].eventReceived = true; // no cursor to retry from: the re-read
   page.streams[0].opts.onStreamClosed();
   assert.equal(sync.hasStream(), false);
   assert.equal(count(page, "getSession"), 1);
@@ -393,4 +398,122 @@ test("a failed re-read's retry keeps the place it was handed", async (t) => {
   t.mock.timers.tick(STREAM_RETRY_MS);
   await settle();
   assert.ok(page.calls.find((c) => c[0] === "renderSessionView")[2].place === place);
+});
+
+// A stream that had opened and dropped (a network blip, a phone back from
+// sleep) reconnects from the last event it handled: no re-read, the page as
+// it is (P2). A cursor another worker can't replay gets a reset frame, whose
+// handler re-reads (stream_handlers.js).
+function dropped(page, { cursor = "9-e1", events = false } = {}) {
+  const handle = page.streams.at(-1);
+  Object.assign(handle, { opened: true, eventReceived: events, lastEventId: cursor });
+  handle.opts.onStreamClosed();
+  return handle;
+}
+
+test("an opened stream's drop reconnects from its last event id: no re-read, the worker kept", () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1", current: { bridgeUp: true, owner: "worker" } });
+  sync.startStream("s1", "4-e1");
+  dropped(page, { cursor: "9-e1", events: true });
+  assert.deepEqual(page.calls.filter((c) => c[0] === "openStream").at(-1), ["openStream", "s1", "9-e1"]);
+  assert.equal(count(page, "getSession"), 0);
+  assert.equal(store.current.bridgeUp, true);
+  assert.equal(store.current.owner, "worker");
+  assert.equal(store.current.streamSeq, "9-e1");
+  assert.equal(count(page, "liveTurn.forget"), 0, "the turn on view stays");
+  assert.equal(count(page, "contextChips.refresh"), 0);
+  // While it connects the stream isn't live: the stage says reconnecting.
+  assert.equal(sync.hasStream(), true);
+  assert.equal(sync.streamLive(), false);
+  page.streams.at(-1).opened = true;
+  assert.equal(sync.streamLive(), true);
+});
+
+test("a quiet stream that opened and dropped retries too (it used to wait STREAM_RETRY_MS)", () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  dropped(page, { cursor: "4-e1", events: false });
+  assert.equal(count(page, "openStream"), 2);
+  assert.equal(count(page, "getSession"), 0);
+});
+
+test("a retry refused before it opened (no worker, a stale secret, no network) re-reads at once", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  dropped(page, { events: true });
+  page.streams.at(-1).opts.onStreamError();
+  assert.equal(count(page, "getSession"), 1);
+  assert.equal(store.current.bridgeUp, false);
+  await settle();
+});
+
+test("a retry that drops again with nothing in between gives up: the re-read, after STREAM_RETRY_MS", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  dropped(page, { events: true });
+  dropped(page, { events: false });
+  assert.equal(count(page, "openStream"), 2, "no second retry");
+  assert.equal(count(page, "getSession"), 0);
+  t.mock.timers.tick(STREAM_RETRY_MS);
+  assert.equal(count(page, "getSession"), 1);
+  await settle();
+});
+
+// session_sync.js STREAM_HELD_MS: 10 s.
+test("a retry that handled an event, or stayed open 10 s, earns the next drop a retry", () => {
+  let clock = 1_000;
+  const { page, sync, store } = fakePage({ now: () => clock });
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  dropped(page, { events: true });
+  dropped(page, { cursor: "12-e1", events: true });
+  assert.deepEqual(page.calls.filter((c) => c[0] === "openStream").at(-1), ["openStream", "s1", "12-e1"]);
+  clock += 10_000;
+  dropped(page, { cursor: "12-e1", events: false });
+  assert.equal(count(page, "openStream"), 4);
+  assert.equal(count(page, "getSession"), 0);
+});
+
+test("a participant's dropped stream re-reads as before (its filter holds a chunk's tail: no resume)", async () => {
+  const { page, sync, store } = fakePage({ viewerKind: "participant" });
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  dropped(page, { events: true });
+  assert.equal(count(page, "openStream"), 1);
+  assert.equal(count(page, "getSession"), 1);
+  await settle();
+});
+
+test("a drop with no cursor (an older server's plain seq) re-reads as before", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", 4);
+  dropped(page, { cursor: null, events: true });
+  assert.equal(count(page, "openStream"), 1);
+  assert.equal(count(page, "getSession"), 1);
+  await settle();
+});
+
+test("a drop seen after another session opened does nothing", () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", "4-e1");
+  store.update({ selected: "s2" });
+  dropped(page, { events: true });
+  assert.equal(count(page, "openStream"), 1);
+  assert.equal(count(page, "getSession"), 0);
+});
+
+test("streamLive reads an older cached handle's live when it has no opened", () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.startStream("s1", 0);
+  delete page.streams[0].opened;
+  page.streams[0].live = true;
+  assert.equal(sync.streamLive(), true);
 });
