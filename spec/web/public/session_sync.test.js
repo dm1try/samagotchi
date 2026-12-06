@@ -517,3 +517,18 @@ test("streamLive reads an older cached handle's live when it has no opened", () 
   page.streams[0].live = true;
   assert.equal(sync.streamLive(), true);
 });
+
+test("a retry's give-up during a running turn waits without ending the turn", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { page, sync, store, liveTurn } = fakePage();
+  store.update({ selected: "s1" });
+  liveTurn.running = true;
+  sync.startStream("s1", "4-e1");
+  dropped(page, { events: true });
+  dropped(page, { events: false });
+  assert.equal(count(page, "endTurnView"), 0, "the turn still runs as far as the page knows");
+  assert.equal(count(page, "setLiveStatus"), 0);
+  t.mock.timers.tick(STREAM_RETRY_MS);
+  assert.equal(count(page, "getSession"), 1);
+  await settle();
+});

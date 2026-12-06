@@ -3366,6 +3366,7 @@ test("on a phone the page keeps clear of the notch, the status bar and the home 
 // reconnect (followSelectedSession) and retryResync look at the stream's
 // handle being live, which a retry's is while it connects (session_sync.js).
 test("a dropped stream picks up where it left off: no re-read, the reader's place kept, the next turn streams", async ({ page, script, chi }) => {
+  test.setTimeout(60_000); // five turns
   const proxy = await startCutProxy(Number(new URL(chi.baseURL).port));
   try {
     await page.setViewportSize({ width: 900, height: 560 });
