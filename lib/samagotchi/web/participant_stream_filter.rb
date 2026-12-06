@@ -17,10 +17,19 @@ module Samagotchi
     # The reply's text is sent by whole lines: a secret the model streams
     # over two chunks is redacted as one (Redact sees the line), and a
     # private key block is withheld from its BEGIN line to its END line (a
-    # block left open, to the turn's end: TURN_BOUNDARY). A stream that
-    # resumes from a cursor may start inside a block whose BEGIN streamed
-    # before the cursor: chi web seeds the filter with the block's state at
-    # that cursor (#initialize's +in_key+), so the rest of it is withheld.
+    # block left open, to the turn's end: TURN_BOUNDARY).
+    #
+    # Blind: where the filter cannot know whether the text is inside a
+    # private key block (its BEGIN line may have streamed before this
+    # stream saw it), it withholds every reply chunk until the next turn
+    # boundary, then watches again. It starts blind (a stream joins from a
+    # cursor, or a replay that may begin mid-turn), and goes blind at a
+    # snapshot or reset frame and at a frame it drops unread (oversized,
+    # not UTF-8, not JSON). A replay that holds the turn's turn_started is
+    # clear from there, as a live turn is. A turn whose text it withheld
+    # ends with a bare `reset` after the boundary frame (RESYNC): the page
+    # re-reads the session (its reset handler) and draws the turn's answer
+    # from the show's guarded reads; the withheld text never goes out here.
     # The rest of a line waits for its end, a boundary (a tool call, the
     # turn's end, the owner's question) or MAX_HELD characters (then up to
     # its last space). A cut never splits a secret: never inside what
@@ -42,9 +51,9 @@ module Samagotchi
       MAX_HELD = 400
       # The events before which the held text goes out.
       FLUSH_BEFORE = %w[tool_call_started turn_completed turn_canceled turn_failed question_requested continue_offered].freeze
-      # The frames that carry the session's state (a snapshot, or a reset that
-      # stands in for one): the stream seeds its private key block state from
-      # them (#state_frame), never from a memo of the show's cursor.
+      # The frames that stand for the session's state (a join's snapshot, a
+      # reset): what streamed before them is unknown here, so the filter goes
+      # blind (the frame itself goes on, bare).
       STATE_FRAMES = %w[snapshot reset].freeze
       # A turn's start and end: a private key block the reply left open is
       # withheld to here (fail closed within the turn), not to the stream's
@@ -52,6 +61,8 @@ module Samagotchi
       TURN_BOUNDARY = %w[turn_started turn_completed turn_canceled turn_failed].freeze
       PEM_BEGIN = KeyGuard::PEM_BEGIN
       PEM_END = KeyGuard::PEM_END
+      # After a turn whose text a blind filter withheld: the page re-reads.
+      RESYNC = "event: reset\r\ndata: {\"type\":\"reset\"}\r\n\r\n"
 
       # The enqueued ids of the viewer's own turns: those whose
       # :turn_enqueued this stream sent them as theirs, and any +known+
@@ -74,7 +85,9 @@ module Samagotchi
 
       # @param own_enqueued [#call, nil] (enqueued_id) -> whether the viewer
       #   sent that turn, for one this stream didn't see queued
-      def initialize(viewer, own_enqueued: nil)
+      # @param blind [Boolean] start blind (chi web's streams always do; a
+      #   spec of the line logic may start watching)
+      def initialize(viewer, own_enqueued: nil, blind: true)
         @viewer = viewer
         @own = OwnEnqueued.new(own_enqueued)
         @buffer = +""
@@ -86,6 +99,10 @@ module Samagotchi
         # of what it dropped, and whether that holds a key's BEGIN line.
         @dropped = nil
         @dropped_key = false
+        @blind = blind
+        # Whether a blind stretch withheld (or dropped) anything: RESYNC at
+        # its end.
+        @withheld = false
       end
 
       # @param chunk [String] the Bridge's next read
@@ -105,6 +122,7 @@ module Samagotchi
         if @buffer.bytesize > MAX_FRAME_BYTES
           @buffer = +""
           @skipping = true
+          go_blind(dropped: true)
         end
         out
       end
@@ -113,7 +131,7 @@ module Samagotchi
 
       def rewrite(frame)
         text = frame.dup.force_encoding(Encoding::UTF_8)
-        return "" unless text.valid_encoding?
+        return go_blind(dropped: true) unless text.valid_encoding?
 
         lines = text.split(/\r?\n/)
         return PING if lines.all? { |line| line.start_with?(":") }
@@ -125,7 +143,7 @@ module Samagotchi
           elsif line.start_with?("data:") then data << line.delete_prefix("data:").delete_prefix(" ")
           end
         end
-        event = parse(data.join("\n")) or return ""
+        event = parse(data.join("\n")) or return go_blind(dropped: true)
         shown = ParticipantView.event(event, @viewer, own_enqueued: @own) or return ""
         @own.add(shown["enqueued_id"]) if shown["type"] == "turn_enqueued" && shown["enqueued_id"]
         id = nil unless id && EVENT_ID.match?(id)
@@ -136,70 +154,41 @@ module Samagotchi
           @dropped = nil
           return frame(id, shown)
         end
-        return state_frame(event, shown, id) if STATE_FRAMES.include?(shown["type"])
+        return go_blind + frame(id, shown) if STATE_FRAMES.include?(shown["type"])
 
         boundary = TURN_BOUNDARY.include?(shown["type"])
         return frame(id, shown) unless boundary || FLUSH_BEFORE.include?(shown["type"])
 
         out = flush
-        @in_key = @dropped_key = false if boundary
-        out + frame(id, shown)
+        return out + frame(id, shown) unless boundary
+
+        @in_key = @dropped_key = false
+        resync = @withheld
+        @blind = @withheld = false
+        out + frame(id, shown) + (resync ? RESYNC : "")
       end
 
-      # A snapshot or reset frame: the stream's state boundary. Seed the
-      # private key block state from the frame's snapshot — its
-      # current_turn's text, taken under the event-log lock at the frame's
-      # seq — so a stream that starts (or re-syncs) inside a key block, whose
-      # BEGIN line streamed before this point, still withholds the rest of it.
-      # The held line is stale against the snapshot (the page re-reads at a
-      # reset), so it is dropped, not flushed. A frame with no snapshot
-      # payload leaves the state unknown: fail closed (withhold to the block's
-      # END line or the turn's end).
-      def state_frame(event, shown, id)
+      # Blind from here to the next turn boundary: the held line and a hard
+      # cut's state go unsent (what streamed before is unknown, or the page
+      # re-reads at a reset). +dropped+: a frame went unread, which may have
+      # been the turn's text. Returns "" (nothing to send for it).
+      def go_blind(dropped: false)
+        @withheld = true if dropped || !@held.empty?
+        @blind = true
         @held = +""
         @held_iteration = nil
         @dropped = nil
         @dropped_key = false
-        snapshot = event["snapshot"]
-        if snapshot.is_a?(Hash)
-          text = turn_text(snapshot["current_turn"])
-          guard = KeyGuard.new
-          guard.call(text)
-          @in_key = guard.in_key?
-          # The snapshot may cut a line in half (a BEGIN line mid-write): hold
-          # its unfinished tail so the next chunk completes it and it is
-          # withheld as the line it is.
-          @held << unfinished_line(text)
-        else
-          @in_key = true
-        end
-        frame(id, shown)
-      end
-
-      # A turn snapshot's current_turn reply text so far: its text parts in
-      # order (string keys, as the wire), thinking never.
-      def turn_text(turn)
-        return "" unless turn.is_a?(Hash)
-
-        text = +""
-        Array(turn["parts"]).each do |part|
-          next unless part.is_a?(Hash) && part["kind"] == "text"
-
-          text << part["text"].to_s
-        end
-        text
-      end
-
-      # The text after the last newline — the unfinished line — "" when the
-      # text ends at a line boundary.
-      def unfinished_line(text)
-        return "" if text.empty? || text.end_with?("\n")
-
-        text[((text.rindex("\n") || -1) + 1)..]
+        ""
       end
 
       # A reply chunk: its text joins the held line; the whole lines go out.
       def chunk(event, shown, id)
+        if @blind
+          @withheld = true
+          return ""
+        end
+
         @held_iteration = shown["iteration"]
         @held << undropped(event["text"].to_s)
         cut = safe_cut

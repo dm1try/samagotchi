@@ -151,10 +151,8 @@ module Samagotchi
       end
 
       # A filtered stream's frame filter (App#stream_filter), for the
-      # session +id+. The filter seeds its private key block state from the
-      # stream's own snapshot/reset frames (#state_frame), not from a memo of
-      # the show's cursor: chi web joins every stream that resumes from a
-      # cursor with a snapshot frame (ParticipantReview#participant_stream_query).
+      # session +id+. It starts blind (ParticipantStreamFilter): a stream
+      # joins wherever its cursor is, maybe inside a private key block.
       def participant_stream_filter(req, id)
         session = @session_class.load(id, state_dir: default_state_dir)
         grant = principal(req).grant
@@ -162,42 +160,12 @@ module Samagotchi
         ParticipantStreamFilter.new(participant_viewer(req, session), own_enqueued: own)
       end
 
-      # The participant's stream query for the Bridge. A stream that resumes
-      # from a cursor (a real event id or seq, not the cold start) is joined
-      # with a snapshot frame instead of a replay: the Bridge would replay
-      # from the cursor, skipping the events before it — and a private key
-      # block's BEGIN line — and the stream seeds its key state from the
-      # snapshot frame's current_turn. A cold stream keeps its cursor and
-      # join (the Bridge replays from the start, or resets when the ring has
-      # evicted). Never client_id or raw.
+      # A filtered stream's query: only its cursor and its join.
       def participant_stream_query(req)
-        return "?snapshot=1" if participant_stream_cursor?(req)
-
         pairs = URI.decode_www_form(req.query_string.to_s).select { |key, _| STREAM_KEYS.include?(key) }
         pairs.empty? ? "" : "?#{URI.encode_www_form(pairs)}"
       rescue ArgumentError
         ""
-      end
-
-      # Whether the stream resumes from a cursor: a Last-Event-ID, or a
-      # from_seq that is not the cold start ("0" or absent).
-      def participant_stream_cursor?(req)
-        return true if req.env["HTTP_LAST_EVENT_ID"].to_s != ""
-
-        from = req.GET["from_seq"].to_s
-        !from.empty? && from != "0"
-      end
-
-      # The Bridge's stream open arguments for a request (App#handle_stream):
-      # the query and the cursor to pass. A participant's cursor never reaches
-      # the Bridge: chi web joins a stream that resumes from one with a
-      # snapshot frame (the filter seeds its private key block state from it,
-      # ParticipantStreamFilter#state_frame), and a cold stream has none to
-      # pass. The owner's stream is the Bridge's bytes unchanged.
-      def stream_open_args(req)
-        return [participant_stream_query(req), nil] if participant_view?(req)
-
-        [stream_query(req), req.env["HTTP_LAST_EVENT_ID"]]
       end
     end
   end

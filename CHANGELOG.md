@@ -20,10 +20,11 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
-- A participant stream that resumes from a cursor inside a private key block (a page reload or a reconnect mid-turn)
-  no longer sends the rest of the block: such a stream joins from a snapshot of the session and seeds its key-block
-  state from it, and every read a participant makes — the conversation, the join's replay, a finished turn's
-  drawing, a wait's reply — withholds a key block split over several texts as one.
+- A participant's page opened (or re-read) mid-turn could be sent part of a private key block. Their stream now
+  withholds the reply's text wherever it can't tell (a join mid-turn, a reset, a frame it couldn't read) until the
+  turn ends, and the page then reads the finished answer; every read a participant makes — the conversation, the
+  join's replay, a finished turn's drawing, a wait's reply — withholds a key block split over several texts as one,
+  a PGP private key block included.
 - A background task could be marked `process_ended_without_exit_code` although its shell had written an exit code: a
   refresh reading the `exit_code` file between the writer creating it and filling it in saw it empty. Both writers (the
   shell's EXIT trap and chi's waiter) now write the code through a temp file and a rename, so a reader sees the whole

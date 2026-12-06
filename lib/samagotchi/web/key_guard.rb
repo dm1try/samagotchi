@@ -11,11 +11,8 @@ module Samagotchi
     # withheld as one.
     #
     # The stream filter withholds a block it watches open (from its BEGIN
-    # line), and is seeded at the stream's start from its own snapshot/reset
-    # frame: a stream that resumes from a cursor joins with a snapshot frame
-    # whose current_turn says whether the turn's text is already inside a
-    # block, so the rest of that block is withheld even though the BEGIN
-    # streamed before the stream. The guard is for the reads that cannot
+    # line), and withholds all reply text where it cannot watch (blind, to
+    # the turn's boundary). The guard is for the reads that cannot
     # watch a block open: the show's per-event reads (the join's replay, a
     # finished turn's drawing) redact each event on its own, where a block
     # split over two text events reaches the participant in its second half

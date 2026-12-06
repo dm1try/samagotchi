@@ -82,23 +82,14 @@ RSpec.describe Samagotchi::Web::App, "stream filter" do
       theirs = app.send(:stream_filter, request.call(Samagotchi::Web::Principal.new(kind: :participant, grant: grant)), session.id)
       expect(theirs).to be_a(Samagotchi::Web::ParticipantStreamFilter)
       expect(theirs.call(frame)).to include(%("mine":true))
+      # It starts blind: a reply chunk before any turn boundary is withheld.
+      blind = app.send(:stream_filter, request.call(Samagotchi::Web::Principal.new(kind: :participant, grant: grant)), session.id)
+      expect(blind.call(%(id: 2\r\ndata: {"type":"generation_chunk","text":"KEYBODY\\n"}\r\n\r\n))).to eq("")
     end
 
-    # A stream that resumes from a cursor joins with a snapshot frame (the
-    # filter seeds its key state from it; the Bridge must not replay from the
-    # cursor, which would skip a key block's BEGIN line). A cold stream keeps
-    # its cursor and join. Either way never client_id or raw.
-    it "joins a resumed participant stream with a snapshot, and a cold one with only its cursor and join — never client_id or raw" do
-      resumed = Rack::Request.new(Rack::MockRequest.env_for("/x?from_seq=4&client_id=tui:1&raw=1&snapshot=1&as=x"))
-      expect(app.send(:participant_stream_query, resumed)).to eq("?snapshot=1")
-
-      last_id = Rack::Request.new(Rack::MockRequest.env_for("/x?client_id=tui:1&raw=1&as=x"))
-      last_id.env["HTTP_LAST_EVENT_ID"] = "4-ep"
-      expect(app.send(:participant_stream_query, last_id)).to eq("?snapshot=1")
-
-      cold = Rack::Request.new(Rack::MockRequest.env_for("/x?from_seq=0&client_id=tui:1&raw=1&as=x"))
-      expect(app.send(:participant_stream_query, cold)).to eq("?from_seq=0")
-      expect(app.send(:participant_stream_query, Rack::Request.new(Rack::MockRequest.env_for("/x?client_id=tui:1&raw=1")))).to eq("")
+    it "passes a filtered stream only its cursor and join, never client_id or raw" do
+      env = Rack::MockRequest.env_for("/x?from_seq=4&client_id=tui:1&raw=1&snapshot=1&as=x")
+      expect(app.send(:participant_stream_query, Rack::Request.new(env))).to eq("?from_seq=4&snapshot=1")
     end
   end
 end
