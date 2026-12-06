@@ -15,6 +15,7 @@ require_relative "delivery"
 require_relative "session_inbox"
 require_relative "turn_anchors"
 
+require_relative "bridge/audience_routes"
 require_relative "bridge/block_fix_route"
 require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
@@ -67,6 +68,7 @@ module Samagotchi
   # * Optional at runtime: this module is never loaded unless explicitly
   #   engaged as a transport.
   class Bridge
+    include AudienceRoutes
     include BlockFixRoute
 
     ENGINE_CALLS = {
@@ -162,11 +164,12 @@ module Samagotchi
     # @param on_activity [#call, nil] what the worker is busy with right now
     #   (Worker#activity_snapshot: the same signals WorkerIdleExit#hold reads)
     #   for GET /activity; without one that route answers 501
+    # @param audiences [Audiences, nil] what its audience routes serve (none by default)
     def initialize(engine:, event_log:, turn_state:, question_desk:, steer_cut:, state_dir:, session_id:, bind: DEFAULT_BIND,
                    port: 0, ring_capacity: DEFAULT_RING_CAPACITY,
                    heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, input_format: nil, on_input: nil,
                    on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
-                   on_holds: nil, on_holds_stop: nil, on_activity: nil)
+                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil)
       @engine = engine
       @event_log = event_log
       @turn_state = turn_state
@@ -219,6 +222,7 @@ module Samagotchi
       # leaves once its terminal's has gone: Worker#scratch_unattended?).
       @streams_served = 0
       @last_client_activity_at = monotonic_now
+      @audiences = bind_audiences(audiences)
     end
 
     # The secret never shows in an inspect (a log line, an error's message).
@@ -335,6 +339,8 @@ module Samagotchi
         nil
       end
       wake_acceptor
+      # Their writers close, so their streams end with the others.
+      @audiences.stop_all
       @capture_handle&.unsubscribe
       @accumulator_handle&.unsubscribe
       @drawings_handle&.unsubscribe
@@ -616,9 +622,10 @@ module Samagotchi
         method = request[:method].to_s.upcase
         headers = request[:headers]
         route = route_for(method, request[:path])
+        audience = AUDIENCE_PATH.match(request[:path].to_s)
         # Every request but a stream gets its answer before #stop kills this
         # thread; a stream never ends on its own.
-        Thread.current[:bridge_answering] = route&.first != :stream
+        Thread.current[:bridge_answering] = audience ? audience[3] != "stream" : route&.first != :stream
 
         if request[:too_large]
           write_json(io, 413, { "Connection" => "close" }, { error: "too_large", detail: "request body over #{MAX_BODY_BYTES} bytes" })
@@ -641,6 +648,9 @@ module Samagotchi
         # From here on a client of this worker (it named the secret): only its
         # requests keep the worker from its idle exit, never a refused one's
         # (an older chi web's polls, a scan through a forward).
+        elsif audience
+          serve_audience(io, method, audience, headers, request[:query])
+          break if audience[3] == "stream"
         elsif route.nil?
           note_client_activity
           write_json(io, 404, { "Allow" => "GET, POST" },
@@ -697,23 +707,7 @@ module Samagotchi
         heartbeat_interval: @heartbeat_interval,
         raw: raw
       )
-      @mutex.synchronize do
-        @open_streams += 1
-        @streams_served += 1
-        @streams_by_client[client_id] += 1 if client_id
-      end
-      begin
-        writer.serve!(io)
-      ensure
-        @mutex.synchronize do
-          @open_streams -= 1
-          if client_id
-            @streams_by_client[client_id] -= 1
-            @streams_by_client.delete(client_id) unless @streams_by_client[client_id].positive?
-          end
-        end
-        note_client_activity
-      end
+      counting_stream(client_id) { writer.serve!(io) }
     end
 
     # Never takes the event log: the lock order is events, then @mutex.
@@ -1822,7 +1816,7 @@ module Samagotchi
       WorkerSidecar.new(port: @port, bind: @bind, session_id: @session_id, started_at: Time.now.iso8601(3),
                         version: Samagotchi::VERSION, input_format: @input_format, features: FEATURES,
                         epoch: @epoch, secret: @secret, pid: Process.pid,
-                        protocol: WorkerLink::PROTOCOL).write(session_dir)
+                        protocol: WorkerLink::PROTOCOL, audiences: @audiences.to_sidecar).write(session_dir)
     rescue StandardError => e
       Log.warn(:bridge, "sidecar_write_failed", echo: "Bridge: failed to write #{WorkerSidecar::FILE}: #{e.class}: #{e.message}", error: e.class.name)
     end
