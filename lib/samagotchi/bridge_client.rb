@@ -408,8 +408,8 @@ module Samagotchi
 
     # Read a successful stream opened by #open_stream.
     # @param opened [StreamOpen::Opened]
-    # @param running [#call, nil] checked before every read and every
-    #   STREAM_POLL seconds of silence
+    # @param running [#call, nil] checked before every read (after its
+    #   wait too) and every STREAM_POLL seconds of silence
     def read_stream(opened, running: nil)
       sock = opened.sock
       begin
@@ -417,6 +417,9 @@ module Samagotchi
           if running
             break unless running.call
             next unless sock.wait_readable(STREAM_POLL)
+            # Asked again before the read: a participant's grant revoked
+            # while it waited gets nothing that came after.
+            break unless running.call
           end
           yield sock.readpartial(4096)
         rescue IOError, Errno::ECONNRESET, Errno::ECONNREFUSED # EOFError is an IOError
