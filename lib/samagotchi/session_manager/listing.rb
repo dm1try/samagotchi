@@ -108,8 +108,7 @@ module Samagotchi
       # first, as .session_rows. A running one (busy) counts against
       # session.max_children. Archived ones too.
       # @param snapshot [Snapshot, nil] this stretch's snapshot (nil: lists
-      #   the summaries and builds rows only for the children; DelegateRelay
-      #   polls this every 2 s)
+      #   the summaries and builds rows only for the children)
       # @return [Array<SessionRow>]
       def children_of(parent_id, state_dir: nil, snapshot: nil)
         return [] if parent_id.to_s.empty?

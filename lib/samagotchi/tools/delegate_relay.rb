@@ -26,8 +26,9 @@ module Samagotchi
       # How often the card's watch looks at the child.
       WATCH_EVERY = 0.5
 
-      # How often a wait looks at the parent's other children (a full
-      # session listing) for approvals to relay.
+      # How often a wait looks at the parent's other children for approvals
+      # to relay. A look reads the children's own session files; the listing
+      # of the children behind it is re-made every Others::RE_LIST_AFTER.
       OTHERS_EVERY = 2.0
 
       # What happened to one relayed approval.
@@ -218,9 +219,21 @@ module Samagotchi
       # Each outcome is kept for that child's next DelegateWait result
       # (DelegateWait.relayed_outcomes). Every question is relayed once per
       # wait.
+      #
+      # The listing of every session behind the children is the costly part
+      # (a busy machine saves hundreds), so the set is listed once per
+      # RE_LIST_AFTER and kept; the looks between listings read only the
+      # children's own session files, so a question that appears between two
+      # of them is relayed at the next look. A child made during the wait is
+      # seen at the next re-listing; one deleted since drops out on its own
+      # (a failed load reads as no question).
       class Others
-        # The kinds of question a relay may carry (DelegateRelay.relay? decides).
-        KINDS = [Guardrails::Approval::KIND, HOOK_KIND].freeze
+        # How often the parent's children are re-listed, in seconds. The set
+        # cannot grow through the delegate tool or /fork while the parent's
+        # turn is blocked in the wait (both run between turns), but an
+        # anytime command (/btw keep) forks a child mid-turn; this bounds
+        # how long a wait keeps a set it no longer has.
+        RE_LIST_AFTER = 20.0
 
         # @param parent_id [String]
         # @param except [String] the child waited on (its own approvals come
@@ -235,6 +248,8 @@ module Samagotchi
           @every = every
           @done = {}
           @next_at = 0.0
+          @children = nil
+          @relist_at = 0.0
         end
 
         # Relay the oldest waiting approval of another child, if any (a
@@ -261,23 +276,46 @@ module Samagotchi
         # @return [Array<Array(String, PendingQuestion)>] [child id, pending question],
         #   oldest question first
         def waiting
-          rows = SessionManager.children_of(@parent_id, state_dir: @state_dir).select do |row|
-            row.id != @except && KINDS.include?(row.waiting.to_s) && !@done[row.waiting_id.to_s]
-          end
-          rows.filter_map do |row|
-            child = Session.load(row.id, state_dir: @state_dir)
-            pending = child.pending_question
-            next nil unless pending && pending.id.to_s == row.waiting_id.to_s
-            next nil unless DelegateRelay.relayable?(@relay, pending, strategy: Guardrails::ParentPolicy.for_session(child),
-                                                                      child_id: row.id)
-
-            [row.id, pending]
-          rescue ArgumentError
-            nil
-          end.sort_by { |_, pending| pending.created_at.to_s }
+          refresh_children!
+          @children.filter_map { |child_id| pending_of(child_id) }.sort_by { |_, pending| pending.created_at.to_s }
         end
 
         private
+
+        # The parent's children's ids (newest first), listed once per
+        # RE_LIST_AFTER: SessionManager.fleet is the one full listing (every
+        # session's file); the looks between listings ask each child's own
+        # file instead (#pending_of).
+        def refresh_children!
+          now = monotonic
+          return if @children && now < @relist_at
+
+          @children = SessionManager.fleet(state_dir: @state_dir).children_ids(@parent_id)
+          @relist_at = now + RE_LIST_AFTER
+        end
+
+        # A child's pending question the relay may carry: nil when it is the
+        # child waited on, its worker is gone (a question a dead worker saved
+        # waits for no one), it has none with an id, its id is already
+        # relayed in this wait, or the question is not the parent's to answer
+        # (DelegateRelay.relay?). The read takes no messages: the question
+        # and the strategy are session fields, and a long delegate's
+        # conversation can be megabytes.
+        def pending_of(child_id)
+          return nil if child_id == @except
+          return nil unless WorkerLink.resolve(Session.session_dir(child_id, state_dir: @state_dir),
+                                               unlink: false).worker_owned?
+
+          child = Session.load(child_id, state_dir: @state_dir, messages: false)
+          pending = child.pending_question
+          return nil unless pending&.id && !@done[pending.id.to_s]
+          return nil unless DelegateRelay.relayable?(@relay, pending, strategy: Guardrails::ParentPolicy.for_session(child),
+                                                                    child_id: child_id)
+
+          [child_id, pending]
+        rescue ArgumentError
+          nil
+        end
 
         def monotonic = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end

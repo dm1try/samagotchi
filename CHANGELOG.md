@@ -13,6 +13,8 @@ and commands may change between minor versions. How releases are made:
 - Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
   only the session's own delegates' state, not every session's, and list the sessions once per step, not once per
   question.
+- A parent waiting on delegates uses much less CPU while it waits: relaying the other children's approval questions
+  reads only those children's own session files at every poll, instead of listing every session on the machine.
 - Web: a long turn's live card stays smooth past a hundred tool calls, and in a long conversation the composer growing
   or a toast showing no longer restyles the whole history.
 - Web: a dropped session stream picks up where it left off instead of redrawing the conversation, and a redraw

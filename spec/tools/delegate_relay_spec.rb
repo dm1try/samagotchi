@@ -377,6 +377,86 @@ RSpec.describe Samagotchi::Tools::DelegateWait, "approval relay" do
     end
   end
 
+  # The cost of the look at the other children: the listing of every
+  # session is made once per RE_LIST_AFTER (the first look's), and the
+  # looks between read the children's own session files — so a question
+  # that appears between two looks is relayed at the next look, and a
+  # child made during the wait is seen at the next re-listing.
+  describe "the other children's listing (cost)" do
+    let(:outcomes) { [] }
+    let(:others) do
+      Samagotchi::Tools::DelegateRelay::Others.new(parent_id: parent.id, except: child.id, relay: relay,
+                                                   state_dir: tmpdir,
+                                                   on_outcome: ->(id, outcome) { outcomes << [id, outcome] }, every: 0)
+    end
+
+    before do
+      @listings = 0
+      allow(Samagotchi::SessionManager).to receive(:fleet).and_wrap_original do |original, **opts|
+        @listings += 1
+        original.call(**opts)
+      end
+    end
+
+    it "polls and counts without re-listing until RE_LIST_AFTER has passed" do
+      make(parent_id: parent.id, prompt: "lint it", status: "running", owner: true)
+      5.times { others.poll }
+      expect(@listings).to eq(1)
+
+      expect(others.count).to eq(0)
+      expect(@listings).to eq(1)
+    end
+
+    it "relays at the next poll a question that appeared between polls" do
+      other = make(parent_id: parent.id, prompt: "lint it", status: "running", owner: true)
+      others.poll
+      expect(outcomes).to be_empty
+
+      update(other, pending_question: approval.merge(id: "o1"))
+      user_answers("Deny", 2)
+      client.on_answered = -> { update(other, pending_question: nil) }
+      others.poll
+
+      expect(outcomes.map(&:first)).to eq([other.id])
+      expect(outcomes.first.last.line).to end_with("→ denied")
+      expect(relay.cards.size).to eq(1)
+      expect(@listings).to eq(1) # the look read the child's own file
+    end
+
+    it "reads a child's session without its messages" do
+      other = make(parent_id: parent.id, prompt: "lint it", status: "running", owner: true)
+      # Messages on the child: a read that took them would parse them here.
+      s = Samagotchi::Session.load(other.id, state_dir: tmpdir)
+      s.messages = [{ role: "user", content: "lint it" }, { role: "model", content: "done" }]
+      s.save(state_dir: tmpdir)
+      calls = []
+      allow(Samagotchi::Session).to receive(:load).and_wrap_original do |original, *args, **opts|
+        calls << opts
+        original.call(*args, **opts)
+      end
+
+      others.poll
+
+      expect(calls).not_to be_empty
+      expect(calls.map { |opts| opts[:messages] }).to all(be(false))
+    end
+
+    it "sees a child made during the wait at the next re-listing" do
+      stub_const("Samagotchi::Tools::DelegateRelay::Others::RE_LIST_AFTER", -1.0)
+      others.poll
+      expect(outcomes).to be_empty
+
+      later = make(parent_id: parent.id, prompt: "btw keep", status: "running", owner: true)
+      update(later, pending_question: approval.merge(id: "n1"))
+      user_answers("Deny", 2)
+      others.poll
+
+      expect(@listings).to eq(2)
+      expect(relay.cards.map { |c| c[:relay][:child_id] }).to eq([later.id])
+      expect(outcomes.map(&:first)).to eq([later.id])
+    end
+  end
+
   # P4: a hook's question the parent can't usefully answer under the
   # child's strategy goes to the parent's user; one it can comes back to the
   # model as before.
