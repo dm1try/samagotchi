@@ -44,6 +44,15 @@ module Samagotchi
         end
       end
 
+      # The buffered events from the last one whose data the block takes,
+      # copied as #events_in_range does; nil when none is buffered.
+      def since_last
+        @mutex.synchronize do
+          at = @events.rindex { |e| yield(e[:data]) }
+          at && @events[at..].map { |e| e.dup }
+        end
+      end
+
       # @return [Integer, nil] the lowest seq buffered so far.
       def oldest_seq
         @mutex.synchronize { @events.first&.[](:seq) }

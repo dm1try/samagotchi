@@ -677,28 +677,22 @@ RSpec.describe "a participant red-teaming a session" do
     end
 
     # A participant stream that joins mid-turn (the page opens while a turn
-    # runs) attaches the audience then: a stream starting inside a private
-    # key block never sees that block's BEGIN line. The audience joins the
-    # turn blind: every reply chunk to the turn's end is withheld, inside a
-    # block or not (the turn's settle draws it from its messages). Nothing
-    # withheld goes out later.
-    {
-      "inside a private key block" => "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n",
-      "outside any key block" => "Here is the plan.\n"
-    }.each do |where, before_join|
-      it "can't read the rest of a turn a stream joins mid-turn, #{where}" do
-        observer = engine.event_log
-        observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
-        observer.notify({ type: :generation_chunk, text: before_join, iteration: 1 })
+    # runs) attaches the audience then, and the audience takes the running
+    # turn from the owner's ring, its turn_started first: a private key
+    # block the turn began before the join is still withheld, before and
+    # after the join (the ring's-start-gone case, blind, is
+    # spec/participant_audience_spec.rb's).
+    it "can't read a private key block a turn began before its stream joined" do
+      observer = engine.event_log
+      observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
+      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl\n", iteration: 1 })
 
-        out = participant_stream("turn_completed") do
-          observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n", iteration: 1 })
-          observer.notify({ type: :turn_completed, turn_id: "t1" })
-        end
-        types = out.scan(/^event: (.*)\r$/).flatten
-        expect(types).to eq(%w[snapshot turn_completed])
-        %w[bnNzaC1rZXk AAAA after].each { |leak| expect(out).not_to include(leak), leak }
+      out = participant_stream("turn_completed") do
+        observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n", iteration: 1 })
+        observer.notify({ type: :turn_completed, turn_id: "t1" })
       end
+      expect(out).to include("Here:\\n[redacted]", "after", "event: turn_completed")
+      %w[b3Bl bnNzaC1rZXk AAAA].each { |leak| expect(out).not_to include(leak), leak }
     end
 
     # A stream that joins before the turn starts watches it from its

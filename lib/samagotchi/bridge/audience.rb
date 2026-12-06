@@ -95,14 +95,17 @@ module Samagotchi
       # @param on_detach [#call] (instance, struck_out) once it detached
       # @param owner_turn [#call] -> the Bridge's copy of its turn state (the
       #   registration's +seed+ reads it)
+      # @param running_turn [#call] -> the running turn's owner events since
+      #   its turn_started, [] for none (Bridge#audience_running_turn)
       def initialize(registration:, viewer:, event_log:, messages:, stopped:, poll_interval:, on_detach:,
-                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY, owner_turn: -> { {} })
+                     feed_capacity: AudienceFeed::DEFAULT_CAPACITY, owner_turn: -> { {} }, running_turn: -> { [] })
         @registration = registration
         @viewer = viewer
         @event_log = event_log
         @messages = messages
         @stopped = stopped
         @owner_turn = owner_turn
+        @running_turn = running_turn
         @poll_interval = poll_interval
         @on_detach = on_detach
         @feed = AudienceFeed.new(interest: registration.interest, messages: messages, capacity: feed_capacity)
@@ -115,14 +118,18 @@ module Samagotchi
 
       # Attach: subscribe the feed and take the session's messages in one
       # hold of the owner's log (nothing between the two), then the thread
-      # backfills the finished turns and goes live. A turn running now is
-      # settled at its end.
+      # backfills the finished turns and goes live. A turn running now goes
+      # into the feed first, from its turn_started, as the owner's ring
+      # holds it (one slice, in the same hold): the projector sees it from
+      # its start. Without its start in the ring it streams blind. Either
+      # way it is settled at its end.
       # @return [self, nil] nil when it was detached meanwhile
       def start
         generation = new_generation
         @projector = @registration.projector.call(@viewer)
         messages = @event_log.synchronize do
           @feed_handle = @event_log.subscribe(observer: @feed)
+          running_turn.each { |event| @feed.call(event) }
           @messages.call
         end
         # Detached meanwhile (a Bridge stopping): its feed goes again.
@@ -144,6 +151,14 @@ module Samagotchi
       end
 
       def closed? = @mutex.synchronize { @closed }
+
+      # The running turn's owner events (none when its read fails: blind).
+      def running_turn
+        Array(@running_turn.call)
+      rescue StandardError => e
+        Degrade.note(:bridge, "audience_running_turn_failed", e, audience: @registration.name)
+        []
+      end
 
       # The current generation once its backfill is in, nil when closed or
       # not ready within +timeout+ (a poisoning meanwhile: the next one's).
