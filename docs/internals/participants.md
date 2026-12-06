@@ -194,7 +194,8 @@ Then `#route`, for each matching `ROUTES` row:
 
 1. A participant on a `/api/sessions/:id…` route whose id isn't their grant's session gets **404 `not_found`**, the
    same answer as a session that doesn't exist, before the permission check: they can't learn which sessions exist.
-2. A route whose permission the principal lacks (`Principal#permits?`) gets **403 `not_permitted`**, worded for the
+2. A route whose privilege the principal lacks (the row's `:owner` or `:participant`, `Principal#permits?` against
+   `Principal#privileges`: [web-frontend.md](web-frontend.md#privileges)) gets **403 `not_permitted`**, worded for the
    role: "a participant can't do that: only the session's owner can".
 
 `spec/web/participant_gate_spec.rb` walks `ROUTES`: every `:owner` row answers a participant 403, and every session
@@ -589,8 +590,8 @@ verdicts' (`fresh_running`, `session.verify_unavailable`).
   block in all of these (`Redact::PRIVATE_KEY` and `KeyGuard` allow the " BLOCK").
 - `session`: id, participant title, status (idle when a worker says running with no turn), `bridge_up`,
   `worker_features`, `verdicts` (filtered, as the review's) and `verify_unavailable`.
-- `viewer`: `Web::Viewer`'s kind, id, name, `can` (`Viewer::PARTICIPANT_CAPABILITIES`: `send`, `stop_own_turn`,
-  `steer_own_turn`, `revise_own_turn`, and of the owner's `working_set` and `images`), `client_id` (`participant:<grant id>`, which chi web gives their
+- `viewer`: `Web::Viewer`'s kind, id, name, `can` (`Viewer::PARTICIPANT_CAPABILITIES`, `Privileges::PARTICIPANT`'s page names: `send`, `stop_own_turn`,
+  `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set` and `images`), `client_id` (`participant:<grant id>`, which chi web gives their
   turns), their `participant_kind`, `mode`, `cap_reached` and `usage`, `session_stopped`, and
   `waiting_for_owner` (the kind the session waits on, the review read's rule: the running turn's question, a
   Continue offer, a question between turns; nil when nothing).

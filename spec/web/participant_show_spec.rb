@@ -210,7 +210,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
                               "can" => Samagotchi::Web::Viewer::PARTICIPANT_CAPABILITIES, "mode" => "pair",
                               "cap_reached" => false, "session_stopped" => false)
     expect(viewer["usage"]).to include("spent" => 0.0, "cap" => 2.0, "queued" => 1, "queue_limit" => 3)
-    expect(viewer["can"] & Samagotchi::Web::Viewer::CAPABILITIES).to eq(%w[working_set images])
+    expect(viewer["can"]).not_to include("sessions", "prompt_history", "revise", "stop_any_turn", "steer_any_turn")
   end
 
   it "says what the session waits for the owner on: the running turn's approval, a Continue offer, a question between turns" do

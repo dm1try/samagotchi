@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../client_id"
+require_relative "privileges"
 
 module Samagotchi
   module Web
@@ -14,7 +15,8 @@ module Samagotchi
     # (App#index_data_attributes, #body_data) and from a show's +viewer+.
     #
     # +kind+ "owner" | "participant"; +id+ and +name+ a participant's grant's
-    # (nil for the owner); +can+ the frozen list of capability names.
+    # (nil for the owner); +can+ the frozen list of capability names: the
+    # principal's privileges a page reads (Privileges.page_names).
     Viewer = Data.define(:kind, :id, :name, :can) do
       # @param principal [Principal] the request's
       # @return [Viewer] the owner's with every capability; a participant's
@@ -23,7 +25,7 @@ module Samagotchi
         return Viewer::OWNER if principal.owner?
 
         grant = principal.grant
-        new(kind: "participant", id: grant.id, name: grant.name, can: Viewer::PARTICIPANT_CAPABILITIES)
+        new(kind: "participant", id: grant.id, name: grant.name, can: Privileges.page_names(principal.privileges))
       end
 
       def owner? = kind == "owner"
@@ -43,16 +45,16 @@ module Samagotchi
       def to_h = { kind: kind, id: id, name: name, can: can, **(owner? ? {} : { client_id: client_id }) }
     end
 
-    # The capabilities the main page gates by, each named for what the
-    # owner does with it (the page's controls and calls behind each one:
-    # docs/internals/web-frontend.md, The viewer).
-    Viewer::CAPABILITIES = %w[
-      sessions models prompt_history push context working_set working_set_items participants_admin rename images
-      session_controls revise answer_cards render block_renderers stop_any_turn steer_any_turn pages
-    ].freeze
+    # The capabilities the main page gates by: the owner's, every registered
+    # privilege but the routes' two (Web::Privileges), each named for what
+    # the owner does with it (the page's controls and calls behind each one:
+    # docs/internals/web-frontend.md, The viewer). The owner holds the
+    # participant's own names too (each "any" implies its "own"; +send+);
+    # the page ORs each pair, so they change nothing on the owner's page.
+    Viewer::CAPABILITIES = Privileges.page_names(Privileges::OWNER)
 
-    # A participant's capabilities: names of their own (the owner's are
-    # CAPABILITIES), each one a participant route serves. +send+: their
+    # A participant's capabilities (Privileges::PARTICIPANT's page names):
+    # names of their own, each one a participant route serves. +send+: their
     # composer (POST …/turn); +stop_own_turn+: the stage's Stop turn on a
     # turn they started (POST …/cancel with its turn_id); +steer_own_turn+:
     # a message sent while their own turn runs goes in at its next step
@@ -66,9 +68,7 @@ module Samagotchi
     # …/working_set, the project's files only) and +images+ (POST …/images
     # within their cap and quota; GET …/images/<name> only for an image
     # they uploaded; their turn takes only those: ParticipantImages).
-    Viewer::PARTICIPANT_CAPABILITIES = %w[
-      send stop_own_turn steer_own_turn revise_own_turn own_prompt_history working_set images
-    ].freeze
+    Viewer::PARTICIPANT_CAPABILITIES = Privileges.page_names(Privileges::PARTICIPANT)
 
     Viewer::OWNER = Viewer.new(kind: "owner", id: nil, name: nil, can: Viewer::CAPABILITIES)
   end

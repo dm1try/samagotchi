@@ -37,7 +37,7 @@ RSpec.describe Samagotchi::Web::Viewer do
     expect(viewer).not_to be_owner
     expect(viewer.to_h).to eq(kind: "participant", id: "p_0123abcd", name: "Alex",
                               can: described_class::PARTICIPANT_CAPABILITIES, client_id: "participant:p_0123abcd")
-    expect(described_class::CAPABILITIES.select { |name| viewer.can?(name) }).to eq(%w[working_set images])
+    expect(viewer.can).not_to include("sessions", "prompt_history", "revise", "stop_any_turn", "steer_any_turn")
     expect(described_class::PARTICIPANT_CAPABILITIES).to all(satisfy { |name| viewer.can?(name) })
   end
 
@@ -57,14 +57,26 @@ RSpec.describe Samagotchi::Web::Viewer do
   it "gives a participant ↑ over their own prompts: own_prompt_history, never the owner's machine-wide prompt_history" do
     expect(described_class::PARTICIPANT_CAPABILITIES).to include("own_prompt_history")
     expect(described_class::PARTICIPANT_CAPABILITIES).not_to include("prompt_history")
-    expect(described_class::CAPABILITIES).not_to include("own_prompt_history")
   end
 
-  it "names each capability once, in the page's words (lower snake case); a participant's are none of the owner's" do
+  it "gives the owner every registered privilege a page reads: today's page list, then the participant's own names" do
+    expect(described_class::CAPABILITIES).to eq(%w[
+      sessions models prompt_history push context working_set working_set_items participants_admin rename images
+      session_controls revise answer_cards render block_renderers stop_any_turn steer_any_turn pages
+      send stop_own_turn steer_own_turn revise_own_turn own_prompt_history
+    ])
+    expect(described_class::PARTICIPANT_CAPABILITIES).to eq(%w[
+      send stop_own_turn steer_own_turn revise_own_turn own_prompt_history working_set images
+    ])
+    expect(described_class::PARTICIPANT_CAPABILITIES - described_class::CAPABILITIES).to be_empty
+  end
+
+  it "names each capability once, in the page's words (lower snake case), never a route's privilege" do
     all = described_class::CAPABILITIES | described_class::PARTICIPANT_CAPABILITIES
     expect(described_class::PARTICIPANT_CAPABILITIES).to eq(described_class::PARTICIPANT_CAPABILITIES.uniq)
     expect(described_class::CAPABILITIES).to eq(described_class::CAPABILITIES.uniq)
     expect(all).to all(match(/\A[a-z]+(_[a-z]+)*\z/))
+    expect(all).not_to include("owner", "participant")
   end
 end
 

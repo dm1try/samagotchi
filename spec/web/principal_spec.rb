@@ -15,10 +15,16 @@ RSpec.describe Samagotchi::Web::Principal do
   describe "the owner" do
     subject(:owner) { described_class::OWNER }
 
-    it "is the owner and may use every route" do
+    it "is the owner and may use every route: it holds every registered privilege" do
       expect(owner).to be_owner
+      expect(owner.privileges).to eq(Samagotchi::Web::Privileges::OWNER)
       expect(owner.permits?(:owner)).to be(true)
       expect(owner.permits?(:participant)).to be(true)
+      expect(Samagotchi::Web::Privileges::REGISTRY.map(&:name)).to all(satisfy { |name| owner.permits?(name) })
+    end
+
+    it "refuses to check a privilege no one registered" do
+      expect { owner.permits?(:admin) }.to raise_error(Samagotchi::Web::Privileges::Unknown)
     end
 
     it "authors no turn (nil: an owner's turn carries no author)" do
@@ -31,10 +37,18 @@ RSpec.describe Samagotchi::Web::Principal do
 
     let(:grant) { Struct.new(:author).new("p:p_0123abcd") }
 
-    it "may use only a :participant route" do
+    it "may use only a :participant route: it holds a participant's privileges" do
       expect(other).not_to be_owner
+      expect(other.privileges).to eq(Samagotchi::Web::Privileges::PARTICIPANT)
       expect(other.permits?(:participant)).to be(true)
       expect(other.permits?(:owner)).to be(false)
+    end
+
+    it "holds nothing as any other kind" do
+      nobody = described_class.new(kind: :visitor, grant: grant)
+      expect(nobody.privileges).to be_empty
+      expect(nobody.permits?(:participant)).to be(false)
+      expect(nobody.permits?(:owner)).to be(false)
     end
 
     it "authors its turns through its grant" do
@@ -66,14 +80,15 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
   end
 
   describe "the route table" do
-    it "gives every route a permission, and a route without one fails here" do
+    it "gives every route a registered privilege, and a route without one fails here" do
       rows = described_class.const_get(:ROUTES)
-      permissions = described_class.const_get(:ROUTE_PERMISSIONS)
+      names = Samagotchi::Web::Privileges::REGISTRY.map(&:name)
       expect(rows).not_to be_empty
       rows.each do |row|
         verb, pattern, handler, permission, kind, *rest = row
         label = "#{verb} #{pattern.source} (#{handler})"
-        expect(permissions).to include(permission), "#{label} has no permission (one of #{permissions.inspect})"
+        expect(permission).to be_a(Symbol), "#{label} has no permission"
+        expect(names).to include(permission.to_s), "#{label}: #{permission.inspect} is no registered privilege"
         expect([nil, :session]).to include(kind), "#{label}: #{kind.inspect} is not a route kind"
         expect(rest).to be_empty, "#{label} has extra columns: #{rest.inspect}"
       end
@@ -86,6 +101,38 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
                                              :handle_dequeue_turn, :handle_resolve, :handle_wait_prepare, :handle_wait, :handle_token,
                                              :handle_verify_fresh, :handle_cancel, :handle_working_set, :handle_image_upload,
                                              :handle_image, :handle_prompt_history)
+    end
+  end
+
+  # The permission column read as privileges permits the owner and a
+  # participant exactly what the old rule (owner? || :participant) did: the
+  # owner every route, a participant only a :participant one. A principal
+  # of any other kind (none is built today; no principal at all is a 401
+  # before ROUTES) now holds nothing, where the old rule let it through a
+  # :participant row. Written out here, not derived from the registry.
+  describe "the route table read as privileges" do
+    let(:grant) { Struct.new(:author).new("p:p_0123abcd") }
+    let(:principals) do
+      { owner: Samagotchi::Web::Principal::OWNER,
+        participant: Samagotchi::Web::Principal.new(kind: :participant, grant: grant),
+        nobody: Samagotchi::Web::Principal.new(kind: :visitor, grant: nil) }
+    end
+
+    def rule(who, permission)
+      case who
+      when :owner then true
+      when :participant then permission == :participant
+      else false
+      end
+    end
+
+    it "permits each row to the owner and a participant exactly as the old rule did, and to nobody else" do
+      described_class.const_get(:ROUTES).each do |verb, pattern, handler, permission|
+        principals.each do |who, principal|
+          expect(principal.permits?(permission)).to eq(rule(who, permission)),
+                                                    "#{verb} #{pattern.source} (#{handler}) for #{who}"
+        end
+      end
     end
   end
 

@@ -341,7 +341,7 @@ redraw only it feeds, not a store field).
 
 Who looks at the main page and what they may do there is the **viewer** (`viewer.js`), chi web's `Web::Viewer`
 (`lib/samagotchi/web/viewer.rb`: `Viewer.for(principal)` is the one place that decides it; the owner gets every
-capability). chi web stamps it on `<body>` (`data-viewer-kind`, `data-viewer-can`: the names, space-separated;
+capability). Its `can` is the principal's privileges a page reads ([Privileges](#privileges)). chi web stamps it on `<body>` (`data-viewer-kind`, `data-viewer-can`: the names, space-separated;
 `App#index_data_attributes`), and the owner's session show carries it as `viewer` next to `capabilities`. app.js
 makes one `viewer` from the body at boot; `setCapabilities` passes a show's `viewer` to `viewer.update` (it narrows
 the stamp, never widens it: the boot's controls were made from the stamp) and `forgetSession`'s
@@ -373,16 +373,16 @@ gates are boot-time: a show's narrower `viewer` changes what `viewer.can` answer
 | `images` | `#attachBtn`, `#attachInput`; paste and drop toast `IMAGES_NOT_HERE` | `POST …/images` |
 | `session_controls` | `#infoContinueBtn`, `#infoArchiveBtn`, `#infoStopBtn`, `#infoDeleteBtn`, `#infoMoreBtn` (the ⋯ sheet), the ⚙ chip and panel, the `/` list, the stage's task stop, the working set's drop/undrop | `POST …/command` (`composer.js`: without it a `/` or `!` line goes as a turn, and the worker decides), `…/stop`, `…/holds*`, `…/tasks/:id/stop`, `…/reload_check`, continue → (`POST /api/sessions`) |
 | `revise` | the answers' Revise (`revise_stack.js`) | (a Revise goes with `POST …/turn`) |
-| `revise_own_turn` (a participant's) | Revise on the answers to their own messages (`participant_revise.js`, `revise_stack.js mayRevise`); the stacks for everyone | (`POST …/turn` with `revises`, checked by chi web) |
+| `revise_own_turn` (a participant's; the owner's through `revise`) | Revise on the answers to their own messages (`participant_revise.js`, `revise_stack.js mayRevise`); the stacks for everyone | (`POST …/turn` with `revises`, checked by chi web) |
 | `answer_cards` | question, approval and continue cards (`question_cards.js`), System 1's "wrong" | `…/answer`, `…/question/dismiss`, `…/guardrails/wrong` |
 | `render` | | `POST /api/render` (`markdown_place.js`: step texts, a question's kept reply) |
 | `block_renderers` | a bundle's drawn blocks (the core `chi-ui` drawer stays) | `/api/block_renderers*` |
 | `stop_any_turn` | the stage's Stop turn (`onCancel`) | `POST …/cancel` |
-| `steer_any_turn` | none: the delivery line reads a participant's own `steer_own_turn` instead (`viewerTurn`) | |
+| `steer_any_turn` | none (nor `steer_own_turn`: a participant's delivery line goes by the worker's `participant_steer`, `viewerTurn`) | |
 | `pages` | the pages pill (`#pagesBtn`), the Pages list (`#pagesList`, `pages_list.js`), the page view (`#pageView`, `page_view.js`), the `#/p/` link handler (`page_links.js`), all made by `pages_wiring.js`; without it `#/pages` and a `#/p/…` hash are no view | `GET /api/pages` (once at boot, then when the list, All sessions or a page opens, after a Delete, on the hub's `pages` event and a reconnect's snapshot), `GET /api/pages/:name` (a page opened), `POST …/run` (Refresh), `DELETE /api/pages/:name` |
 
 A participant's `can` (`Viewer::PARTICIPANT_CAPABILITIES`, in their show's `viewer` and on `<body>`) names
-capabilities of their own, not the owner's: `send` (the composer), `stop_own_turn` (Stop turn on a turn they
+capabilities of their own (the owner holds them too, through `implies` and `send`: [Privileges](#privileges)): `send` (the composer), `stop_own_turn` (Stop turn on a turn they
 started, `POST …/cancel` with its `turn_id`), `steer_own_turn` (a message during their own turn goes in at its next
 step, on a worker with `participant_steer`), `revise_own_turn` (Revise on the answer to their own message),
 `own_prompt_history` (↑/↓ over their own messages in this session, redacted: `GET …/prompt_history` through
@@ -405,6 +405,34 @@ by the page at all: `/api/sessions/summaries`, `…/output`, `…/notes`, `…/w
 `…/stats`, `…/children/counts`, `…/turns/:id/records`, `/api/participants`. `viewer_boot.test.js` pins the table:
 with every capability today's calls and controls, with none no owner call and no owner control, each one alone,
 and a participant's (their show, the working set and their stream, nothing else).
+
+### Privileges
+
+`Web::Privileges` (`lib/samagotchi/web/privileges.rb`) is the one registry of named privileges, each `{name,
+implies, page}`; an unregistered name raises `Privileges::Unknown`. Holding one holds what it `implies`
+(`Privileges.closure`): explicit pairs, never a naming rule.
+
+| Privilege | Implies | Who holds it |
+|---|---|---|
+| `sessions`, `models`, `push`, `context`, `working_set_items`, `participants_admin`, `rename`, `session_controls`, `answer_cards`, `render`, `block_renderers`, `pages` | | the owner |
+| `stop_any_turn` | `stop_own_turn` | the owner |
+| `steer_any_turn` | `steer_own_turn` | the owner |
+| `revise` | `revise_own_turn` | the owner |
+| `prompt_history` | `own_prompt_history` | the owner |
+| `send` (no owner twin), `stop_own_turn`, `steer_own_turn`, `revise_own_turn`, `own_prompt_history`, `working_set`, `images` | | the owner and a participant |
+| `owner` (route only, `page: false`) | | the owner |
+| `participant` (route only, `page: false`) | | the owner and a participant |
+
+The owner's set (`Privileges::OWNER`) is every registered privilege, explicitly; a participant's is
+`Privileges::PARTICIPANT`; any other principal holds none (`Principal#privileges`). `App::ROUTES`' fourth column
+names the privilege a route needs and `Principal#permits?(name)` checks the set: `:owner` rows only the owner holds,
+`:participant` rows a participant holds too. `Viewer#can` is `Privileges.page_names` of the set (never the two
+route privileges): the owner's list is today's capabilities then `send` and the four own names, which change nothing
+on the owner's page (each any/own pair is ORed: Stop turn, the Revise stacks, ↑ history; a participant's Revise
+rule is by `viewer.kind`; `viewer_boot.test.js` boots both lists). The owner holding `own_prompt_history` doesn't
+open `GET …/prompt_history` to them: its handler answers the owner 403 (`ParticipantHistory`; their list is
+`/api/history`). Neither steer name has a reader yet: a participant's delivery line goes by their own turn and the
+worker's `participant_steer` (`participant_main.js deliveryTurn`), not by `can`.
 
 ## The participant's page
 

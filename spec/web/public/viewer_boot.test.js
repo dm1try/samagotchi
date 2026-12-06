@@ -11,9 +11,13 @@ import { fileURLToPath } from "node:url";
 
 const BOOT = fileURLToPath(new URL("./page_boot.js", import.meta.url));
 const SID = "11111111-1111-4111-8111-111111111111";
-// Web::Viewer::CAPABILITIES (spec/web/viewer_spec.rb pins the server's list).
+// The owner's page capabilities before privileges (Web::Privileges): the
+// gate sweep below drops one at a time from these.
 const ALL = ["sessions", "models", "prompt_history", "push", "context", "working_set", "working_set_items", "participants_admin", "rename", "images",
   "session_controls", "revise", "answer_cards", "render", "block_renderers", "stop_any_turn", "steer_any_turn", "pages"];
+// What the owner holds besides (each "any" implies its "own"; send): together,
+// Web::Viewer::CAPABILITIES (spec/web/viewer_spec.rb pins the server's list).
+const OWN = ["send", "stop_own_turn", "steer_own_turn", "revise_own_turn", "own_prompt_history"];
 
 function boot(viewer) {
   const out = execFileSync(process.execPath, [BOOT, JSON.stringify(viewer)], { encoding: "utf8", timeout: 60_000 });
@@ -49,6 +53,14 @@ test("every capability: today's calls and controls", () => {
     // The model's name is a button only with the models list (unit: info_bar_model.test.js).
     modelSwitch: "absent",
   });
+});
+
+test("the owner's whole list: the participant's own names change no call, stream or control", () => {
+  const today = boot({ kind: "owner", can: ALL });
+  const owner = boot({ kind: "owner", can: [...ALL, ...OWN] });
+  assert.deepEqual(owner.requests, today.requests);
+  assert.deepEqual(owner.streams, today.streams);
+  assert.deepEqual(owner.controls, today.controls);
 });
 
 test("no capability: no owner route is called and no owner control is drawn", () => {
