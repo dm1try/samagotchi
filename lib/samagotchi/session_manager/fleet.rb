@@ -3,14 +3,14 @@
 module Samagotchi
   class SessionManager
     # One listing of every session (archived ones and test runs too, newest
-    # first: SessionManager.fleet) for the questions about one session's
-    # subtree: a continue's check, an archive's tree, a delete's plan, the
-    # delete sheet. The tree is walked from the summaries alone (parent_id,
-    # parent.json's override applied by Session.list); a SessionRow (owner
-    # lock, worker link, SessionRow.build: the costly part) is built only for
-    # the children asked for (#children), once each, as .session_rows builds
-    # it. Held only within a stretch with no write and no wait, as a listing
-    # is (rows carry owner, link and busy as read when built).
+    # first: a SessionManager::Snapshot's #fleet) for the questions about one
+    # session's subtree: a continue's check, an archive's tree, a delete's
+    # plan, the delete sheet. The tree is walked from the summaries alone
+    # (parent_id, parent.json's override applied by Session.list); a
+    # SessionRow (owner lock, worker link, SessionRow.build: the costly part)
+    # is built only for the children asked for (#children), once each, as
+    # .session_rows builds it. Held only as its Snapshot is (its freshness
+    # rule; rows carry owner, link and busy as read when built).
     class Fleet
       # @param sessions [Array<Session>] Session.list's, newest first
       # @param row [#call] a Session to its SessionRow (ListingPart's session_row)

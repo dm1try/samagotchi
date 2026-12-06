@@ -182,12 +182,12 @@ module Samagotchi
       #   (after the workers let go, or the wait ran out: their own waiters
       #   then record the stop from the flag on disk), before the marker; a
       #   stop with +only+ refuses there on a task it wasn't given
-      # @param fleet [Fleet, nil] #archivable!'s
+      # @param snapshot [Snapshot, nil] #archivable!'s
       def archive_session(id_or_prefix, state_dir: nil, wait: 5, except: [], running_tasks: RunningTasks::Policy::IGNORE,
-                          fleet: nil)
+                          snapshot: nil)
         sd = state_dir || Session.default_state_dir
         id = archive_target(id_or_prefix, sd)
-        tree, owners = archivable!(id, sd, except: except, fleet: fleet)
+        tree, owners = archivable!(id, sd, except: except, snapshot: snapshot)
         RunningTasks.check!(tree, state_dir: sd, policy: running_tasks) do |listing|
           ArchiveRefused.new(id, :tasks_running, tasks: listing, sessions: tree.size)
         end
@@ -243,14 +243,15 @@ module Samagotchi
       # (OwnerLock.settled): the owners read are the session's as it is after
       # the conversion, never the migration as a worker to stop. Public for
       # SessionContinue, which checks before its recap wait.
-      # @param fleet [Fleet, nil] a .fleet to walk, only one listed with
-      #   nothing written or waited for since (a continue's check!); nil lists
+      # @param snapshot [Snapshot, nil] this stretch's snapshot to walk (a
+      #   continue's check!: nothing written or waited for since); nil makes one
       # @return [Array(Array<String>, Hash)] the ids, and id => OwnerLock::Owner or nil
       # @raise [ArchiveRefused, OwnedByTUI]
-      def archivable!(id, state_dir, except: [], fleet: nil)
+      def archivable!(id, state_dir, except: [], snapshot: nil)
         raise ArchiveRefused.new(id, :scratch) if Session.load(id, state_dir: state_dir).scratch
 
-        tree = [id, *descendant_ids(id, state_dir, except: except, fleet: fleet)]
+        snapshot ||= self.snapshot(state_dir: state_dir)
+        tree = [id, *descendant_ids(id, state_dir, except: except, snapshot: snapshot)]
         presences = tree.to_h do |sid|
           [sid, WorkerPresence.read(sid, state_dir: state_dir, owner: session_owner_settled(sid, state_dir: state_dir))]
         end
@@ -476,8 +477,13 @@ module Samagotchi
       # and lose the links after it), or with +chain+ the chain +id+ is in
       # (:chain_scheduled). A protector's store that doesn't read refuses it
       # too (:protection_unreadable, its words); any other raise raises here.
-      def refuse_protected!(id, state_dir, chain: false)
-        hold = chain ? SessionProtection.chain_hold(id, state_dir: state_dir) : SessionProtection.hold(id, state_dir: state_dir)
+      # +snapshot+: the caller's stretch's, passed on (nil: none is made).
+      def refuse_protected!(id, state_dir, chain: false, snapshot: nil)
+        hold = if chain
+                 SessionProtection.chain_hold(id, state_dir: state_dir, snapshot: snapshot)
+               else
+                 SessionProtection.hold(id, state_dir: state_dir, snapshot: snapshot)
+               end
         raise DeleteRefused.new(id, hold.reason, schedule_id: hold.ref) if hold
       rescue SessionProtection::Unreadable => e
         raise DeleteRefused.new(id, :protection_unreadable, message: e.message)
@@ -488,9 +494,10 @@ module Samagotchi
       # order, its own checks between, raising what #refuse_protected! raises
       # for that id. A store that doesn't read refuses whichever id is checked
       # first, as there; any other raise raises here, before any id.
+      # +snapshot+: the caller's stretch's, passed on (nil: none is made).
       # @return [Proc] id → nil, or raises DeleteRefused
-      def protection_check(ids, state_dir)
-        holds = SessionProtection.holds(ids, state_dir: state_dir)
+      def protection_check(ids, state_dir, snapshot: nil)
+        holds = SessionProtection.holds(ids, state_dir: state_dir, snapshot: snapshot)
         lambda do |id|
           hold = holds[id]
           raise DeleteRefused.new(id, hold.reason, schedule_id: hold.ref) if hold

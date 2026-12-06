@@ -146,6 +146,20 @@ RSpec.describe Samagotchi::SessionProtection do
         expect(described_class.chain_hold(between.id, state_dir: sessions_dir)).to have_attributes(reason: :chain_scheduled)
       end
 
+      it "lists no session with a snapshot given, its sessions walked: the batch, a link's and a chain's hold" do
+        ids = [other, target, head, anchor].map(&:id)
+        each = described_class.holds(ids, state_dir: sessions_dir)
+        snapshot = Samagotchi::SessionManager.snapshot(state_dir: sessions_dir)
+
+        count = listings do
+          expect(described_class.holds(ids, state_dir: sessions_dir, snapshot: snapshot)).to eq(each)
+          expect(described_class.hold(target.id, state_dir: sessions_dir, snapshot: snapshot)&.ref).to eq(entry.id)
+          expect(described_class.chain_hold(head.id, state_dir: sessions_dir, snapshot: snapshot)&.ref).to eq(entry.id)
+        end
+
+        expect(count).to eq(0)
+      end
+
       it "lists no session for a batch of anchors and heads" do
         expect(listings { described_class.holds([anchor.id, head.id], state_dir: sessions_dir) }).to eq(0)
       end
@@ -178,9 +192,9 @@ RSpec.describe Samagotchi::SessionProtection do
     let(:failing) do
       Class.new do
         def protected_ids = raise("failed")
-        def hold(_id) = raise("failed")
-        def chain_hold(_id) = raise("failed")
-        def holds(_ids) = raise("failed")
+        def hold(_id, snapshot: nil) = raise("failed")
+        def chain_hold(_id, snapshot: nil) = raise("failed")
+        def holds(_ids, snapshot: nil) = raise("failed")
       end.new
     end
 

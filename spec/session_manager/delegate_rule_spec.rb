@@ -79,12 +79,12 @@ RSpec.describe Samagotchi::SessionManager::DelegateRule do
     running = make(parent: link)
     own(running.id)
     make(parent: make(parent: running))
-    allow(manager).to receive(:fleet).and_call_original
+    allow(manager).to receive(:snapshot).and_call_original
     allow(Samagotchi::SessionRow).to receive(:build).and_call_original
 
     manager::DELEGATES.plan(link.id, state_dir: tmpdir)
 
-    expect(manager).to have_received(:fleet).once
+    expect(manager).to have_received(:snapshot).once
     expect(Samagotchi::SessionRow).not_to have_received(:build)
   end
 end

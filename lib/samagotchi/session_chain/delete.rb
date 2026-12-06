@@ -58,16 +58,17 @@ module Samagotchi
 
       # @param undo [Boolean] the caller undoes a newest link's continue
       #   (revive_previous)
-      # @param fleet [SessionManager::Fleet, nil] the listing to plan from
-      #   (nil: one SessionManager.fleet for the plan)
+      # @param snapshot [SessionManager::Snapshot] this stretch's: its links
+      #   and its fleet are the plan's one listing
       # @return [LinkPlan]
-      def link_plan(id, state_dir:, links:, undo: true, fleet: nil)
+      def link_plan(id, state_dir:, snapshot:, undo: true)
+        links = snapshot.links
         previous = links.continues(id)
         previous = nil unless undo && previous && revivable?(id, previous, links)
-        fleet ||= SessionManager.fleet(state_dir: state_dir)
-        moved = previous ? moved_ids(id, previous, state_dir, fleet: fleet) : []
+        moved = previous ? moved_ids(id, previous, state_dir, snapshot: snapshot) : []
         LinkPlan.new(id: id, previous: previous, revive: previous ? revive_ids(id, previous, state_dir) : [],
-                     moved: moved, delegates: SessionManager::DELEGATES.plan(id, state_dir: state_dir, except: moved, fleet: fleet),
+                     moved: moved, delegates: SessionManager::DELEGATES.plan(id, state_dir: state_dir, except: moved,
+                                                                                 snapshot: snapshot),
                      notes: previous ? NoteMove.returnable(from: id, moved: [], state_dir: state_dir).size : 0)
       end
 
@@ -76,14 +77,14 @@ module Samagotchi
       # link's SessionManager::DELEGATES plan, and whether a gap cut earlier links off.
       ChainPlan = Data.define(:id, :links, :delegates, :cut_off)
 
-      # @param fleet [SessionManager::Fleet, nil] the listing every link's
-      #   plan walks (nil: one SessionManager.fleet for the chain)
+      # @param snapshot [SessionManager::Snapshot] this stretch's: the chain's
+      #   walk and every link's plan
       # @return [ChainPlan]
-      def chain_plan(id, state_dir:, links:, fleet: nil)
+      def chain_plan(id, state_dir:, snapshot:)
+        links = snapshot.links
         ids = links.live_links(id)
-        fleet ||= SessionManager.fleet(state_dir: state_dir)
         ChainPlan.new(id: id, links: ids,
-                      delegates: ids.to_h { |link| [link, SessionManager::DELEGATES.plan(link, state_dir: state_dir, fleet: fleet)] },
+                      delegates: ids.to_h { |link| [link, SessionManager::DELEGATES.plan(link, state_dir: state_dir, snapshot: snapshot)] },
                       cut_off: links.gone?(links.chain(id).first))
       end
 
@@ -114,8 +115,10 @@ module Samagotchi
       # would come back and the delegates that go with it, taken in sorted
       # order before anything (the stop included) and held to the end: no
       # continue of either starts meanwhile, and an arrival is refused as
-      # "being deleted". The plan is made again under them; an id it adds
-      # (late) is taken then, within the same LOCK_WAIT.
+      # "being deleted". The plan is made again under them, from a fresh
+      # snapshot; an id it adds (late) is taken then, within the same
+      # LOCK_WAIT. check_link! is given no snapshot (it runs after the late
+      # locks: its protection fact lists for itself, only with a schedule).
       # @return [Hash] {id:, removed:, stopped:, unarchived:, moved_back:,
       #   deleted: (its delegates deleted and it), left_running:}
       # @raise [SessionManager::DeleteRefused] :continuing or
@@ -130,18 +133,22 @@ module Samagotchi
       def link(id, state_dir:, stop:, wait:, revive_previous:, expect: nil,
                running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
         ends_at = monotonic + LOCK_WAIT
-        links = Links.new(state_dir: state_dir)
-        following = links.next_of(id)
-        first = link_plan(id, state_dir: state_dir, links: links, undo: revive_previous)
+        # This stretch's snapshot, until the locks.
+        before = SessionManager.snapshot(state_dir: state_dir)
+        following = before.links.next_of(id)
+        first = link_plan(id, state_dir: state_dir, snapshot: before, undo: revive_previous)
         under_locks(plan_ids(first), state_dir, ends_at) do
           raise Session::NotFound, id unless on_disk?(id, state_dir)
+
+          # The locks taken: a fresh one.
+          locked = SessionManager.snapshot(state_dir: state_dir)
           # Continued while the delete waited: it is no longer the link the
           # caller meant (a newest link would now be a middle one).
-          if following.nil? && (successor = Links.new(state_dir: state_dir).next_of(id))
+          if following.nil? && (successor = locked.links.next_of(id))
             raise SessionManager::DeleteRefused.new(id, :continuing, message: SessionChain::Continued.new(id, successor).message)
           end
 
-          plan = link_plan(id, state_dir: state_dir, links: Links.new(state_dir: state_dir), undo: revive_previous)
+          plan = link_plan(id, state_dir: state_dir, snapshot: locked, undo: revive_previous)
           under_locks(plan_ids(plan), state_dir, ends_at) do
             delete_link(plan, state_dir: state_dir, stop: stop, wait: wait, expect: expect, running_tasks: running_tasks)
           end
@@ -194,12 +201,13 @@ module Samagotchi
       # delegate that would go; a moved delegate that can't go back; a
       # delegate that would go in a one-turn run; a storage migration holding
       # the link's owner lock; with REFUSE, a background task the link or such
-      # a delegate started that still runs.
+      # a delegate started that still runs. +snapshot+: the sheet's (nil:
+      # the delete's, which makes none here).
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
-      def check_link!(plan, state_dir, running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
+      def check_link!(plan, state_dir, running_tasks: SessionManager::RunningTasks::Policy::IGNORE, snapshot: nil)
         refuse_migrating!(plan.id, state_dir)
         # One protection read for the link and its delegates, checked in order.
-        protection = SessionManager.protection_check([plan.id, *plan.delegates.delete], state_dir)
+        protection = SessionManager.protection_check([plan.id, *plan.delegates.delete], state_dir, snapshot: snapshot)
         protection.call(plan.id)
         refuse_unmovable!(plan.id, plan.moved, state_dir)
         precheck!(plan.delegates.delete, state_dir, protection: protection)
@@ -279,12 +287,12 @@ module Samagotchi
       # goes: a schedule's target, anchor or head (the refusal names that
       # delegate), a one-turn run, id by id. The schedules are read once for
       # the batch (+protection+, a SessionManager.protection_check covering
-      # +ids+, else made here).
+      # +ids+, else made here, over +snapshot+ when given).
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
-      def precheck!(ids, state_dir, protection: nil)
+      def precheck!(ids, state_dir, protection: nil, snapshot: nil)
         return if ids.empty?
 
-        protection ||= SessionManager.protection_check(ids, state_dir)
+        protection ||= SessionManager.protection_check(ids, state_dir, snapshot: snapshot)
         ids.each do |sid|
           begin
             protection.call(sid)
@@ -345,8 +353,8 @@ module Samagotchi
       # one rewrote parent.json's from), else +id+'s children whose
       # parent.json says they came from +previous+.
       # @return [Array<String>]
-      def moved_ids(id, previous, state_dir, fleet:)
-        children = fleet.children_ids(id)
+      def moved_ids(id, previous, state_dir, snapshot:)
+        children = snapshot.fleet.children_ids(id)
         record = ContinuedFrom.read(id, state_dir: state_dir)
         return record.moved_ids & children if record&.previous_id == previous
 
@@ -405,28 +413,31 @@ module Samagotchi
       # @return also tasks_stopped:, tasks_not_stopped:, tasks_ended:
       def chain(id, state_dir:, stop:, wait:, expect: nil, running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
         ends_at = monotonic + LOCK_WAIT
-        first = checked_chain_plan(id, state_dir, Links.new(state_dir: state_dir), stop: stop, expect: expect,
-                                                                                    running_tasks: running_tasks)
+        first = checked_chain_plan(id, state_dir, SessionManager.snapshot(state_dir: state_dir), stop: stop, expect: expect,
+                                                                                                 running_tasks: running_tasks)
         under_locks(plan_ids(first), state_dir, ends_at) do
           raise Session::NotFound, id unless Session.exist?(id, state_dir: state_dir)
 
-          # Made and checked again under the locks (a wait may have changed
-          # the chain); the late ids are taken within the same LOCK_WAIT.
-          links = Links.new(state_dir: state_dir)
-          plan = checked_chain_plan(id, state_dir, links, stop: stop, expect: expect, running_tasks: running_tasks)
+          # Made and checked again under the locks, from a fresh snapshot (a
+          # wait may have changed the chain); the late ids are taken within
+          # the same LOCK_WAIT.
+          snapshot = SessionManager.snapshot(state_dir: state_dir)
+          plan = checked_chain_plan(id, state_dir, snapshot, stop: stop, expect: expect, running_tasks: running_tasks)
           under_locks(plan_ids(plan), state_dir, ends_at) do
-            delete_chain_locked(plan, links, state_dir, stop: stop, wait: wait, running_tasks: running_tasks)
+            # The plan's own links (read before the deletes on purpose: the
+            # archive flags as they were).
+            delete_chain_locked(plan, snapshot.links, state_dir, stop: stop, wait: wait, running_tasks: running_tasks)
           end
         end
       end
 
       # The chain's plan, its digest matched (+expect+) and every refusal
-      # made (check_chain!).
-      def checked_chain_plan(id, state_dir, links, stop:, expect:, running_tasks:)
-        plan = chain_plan(id, state_dir: state_dir, links: links)
+      # made (check_chain!), over +snapshot+ (this stretch's).
+      def checked_chain_plan(id, state_dir, snapshot, stop:, expect:, running_tasks:)
+        plan = chain_plan(id, state_dir: state_dir, snapshot: snapshot)
         raise SessionManager::DeleteRefused.new(plan.id, :plan_changed) if !expect.nil? && expect != digest(plan)
 
-        check_chain!(plan, state_dir, stop: stop, running_tasks: running_tasks)
+        check_chain!(plan, state_dir, stop: stop, running_tasks: running_tasks, snapshot: snapshot)
         plan
       end
 
@@ -451,10 +462,12 @@ module Samagotchi
       # storage migration holding a link's owner lock, without +stop+ a link
       # with a worker, then every delegate that would go (precheck!: a
       # schedule on one, a one-turn run), then with REFUSE a background task
-      # any of them started that still runs.
+      # any of them started that still runs. +snapshot+: the plan's (the
+      # delete's or the sheet's), the chain hold's walk only (it comes before
+      # any wait).
       # @raise [SessionManager::DeleteRefused, SessionManager::OwnedByTUI]
-      def check_chain!(plan, state_dir, stop:, running_tasks: SessionManager::RunningTasks::Policy::IGNORE)
-        SessionManager.refuse_protected!(plan.id, state_dir, chain: true)
+      def check_chain!(plan, state_dir, stop:, running_tasks: SessionManager::RunningTasks::Policy::IGNORE, snapshot: nil)
+        SessionManager.refuse_protected!(plan.id, state_dir, chain: true, snapshot: snapshot)
 
         plan.links.each do |link|
           # A storage migration's holder is waited out (OwnerLock.settled),
@@ -465,6 +478,9 @@ module Samagotchi
           raise SessionManager::DeleteRefused.new(link, :migrating) if presence.migrating?
           raise SessionManager::DeleteRefused.new(link, :worker_running) if !stop && (presence.owned? || presence.starting?)
         end
+        # No snapshot: the settle above may have waited (OwnerLock.settled,
+        # per link), and a schedule's target may have moved meanwhile. The
+        # protection fact lists for itself, only when a schedule exists.
         precheck!(plan.delegates.values.flat_map(&:delete), state_dir)
         doomed = [*plan.links, *plan.delegates.values.flat_map(&:delete)]
         SessionManager::RunningTasks.check!(doomed, state_dir: state_dir, policy: running_tasks) do |listing|

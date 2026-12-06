@@ -16,7 +16,7 @@ module Samagotchi
     # context push, the hold taken: .of), SessionChain::Sharing (a shared
     # hold that met a transition: Busy.held's in-flight read, then .of
     # without the anchor), SessionContinue's check (.of, no in-flight: it
-    # holds the lock itself),
+    # holds the lock itself; its stretch's snapshot given),
     # follow_guard (.of without the anchor while it holds the lock, as it
     # always asked; .in_flight when it can't), InboxDelivery::Head#continuing
     # and Schedules#continuing_reason (.in_flight alone: their walk already
@@ -25,14 +25,15 @@ module Samagotchi
       def in_flight? = via == :in_flight
 
       # The successor of +id+, or nil: a saved one first (one Session.list,
-      # Links), then, with +anchor+, a pruned anchor's head, then, with
-      # +in_flight+, a continue in flight. No archive check: a caller that
-      # only asks of archived links checks that first (it lists nothing).
+      # Links; +snapshot+'s links when given: an operation's stretch), then,
+      # with +anchor+, a pruned anchor's head, then, with +in_flight+, a
+      # continue in flight. No archive check: a caller that only asks of
+      # archived links checks that first (it lists nothing).
       # @return [Successor, nil]
-      def self.of(id, state_dir:, in_flight: false, anchor: true)
+      def self.of(id, state_dir:, in_flight: false, anchor: true, snapshot: nil)
         return nil unless Session.valid_id?(id)
 
-        links = Links.new(state_dir: state_dir)
+        links = snapshot&.links || Links.new(state_dir: state_dir)
         if (following = links.next_of(id))
           return new(id: following, via: :next)
         end

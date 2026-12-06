@@ -17,6 +17,10 @@ module Samagotchi
   # (Schedules::ProtectionPart: an enabled schedule's anchor, head and
   # resolved target).
   #
+  # #hold, #holds and #chain_hold take +snapshot:+, an operation's
+  # (SessionManager.snapshot: its sessions walked for the chains); nil, the
+  # protector lists for itself when it must. None of them makes one.
+  #
   # Fail-closed: a protector that raises is logged and the error re-raised,
   # never read as "unprotected". The sweep (SessionRetention.sweep_if_due)
   # logs retention_failed and deletes nothing (an Unreadable store:
@@ -66,8 +70,8 @@ module Samagotchi
     end
 
     # @return [Hold, nil] the first protector's hold on a delete of +session_id+
-    def hold(session_id, state_dir:)
-      first_hold(session_id, state_dir) { |protector| protector.hold(session_id) }
+    def hold(session_id, state_dir:, snapshot: nil)
+      first_hold(session_id, state_dir) { |protector| protector.hold(session_id, snapshot: snapshot) }
     end
 
     # #hold of each of +ids+, each protector asked once for the whole batch
@@ -75,18 +79,18 @@ module Samagotchi
     # the first protector's hold wins per id. Fail-closed as #hold: one that
     # raises raises for the batch. No ids asks no protector.
     # @return [Hash{String => Hold}] the held ids only
-    def holds(ids, state_dir:)
+    def holds(ids, state_dir:, snapshot: nil)
       return {} if ids.empty?
 
       PROTECTORS.each_with_object({}) do |(name, build), held|
-        ask(name, build, state_dir) { |protector| protector.holds(ids) }.each { |sid, found| held[sid] ||= found }
+        ask(name, build, state_dir) { |protector| protector.holds(ids, snapshot: snapshot) }.each { |sid, found| held[sid] ||= found }
       end
     end
 
     # @return [Hold, nil] the first protector's hold on a delete of the chain
     #   +session_id+ belongs to
-    def chain_hold(session_id, state_dir:)
-      first_hold(session_id, state_dir) { |protector| protector.chain_hold(session_id) }
+    def chain_hold(session_id, state_dir:, snapshot: nil)
+      first_hold(session_id, state_dir) { |protector| protector.chain_hold(session_id, snapshot: snapshot) }
     end
 
     def first_hold(session_id, state_dir, &question)

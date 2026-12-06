@@ -316,6 +316,20 @@ RSpec.describe Samagotchi::SessionChain::Links do
       expect(links(sessions: rows).next_of(d.id)).to eq(early.id)
     end
 
+    it "gives a fork tied on created_at the lower id, given in any order or listed" do
+      first = link
+      at = clock[0] + 1
+      low, high = [Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: "/w",
+                                                   continues: first.id, now: at),
+                   Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: "/w",
+                                                   continues: first.id, now: at)].sort_by(&:id)
+      [high, low].each { |s| s.save(state_dir: tmpdir) }
+
+      expect(links.next_of(first.id)).to eq(low.id)
+      expect(links(sessions: rows_of(high, low, first)).next_of(first.id)).to eq(low.id)
+      expect(links(sessions: rows_of(first, low, high)).next_of(first.id)).to eq(low.id)
+    end
+
     it "lists nothing and reads no archive marker" do
       first = link(archived: true)
       second = link(continues: first.id)

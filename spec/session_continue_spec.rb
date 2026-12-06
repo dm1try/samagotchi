@@ -1390,8 +1390,8 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
         .to have_attributes(running: 1, unreported: 1)
     end
 
-    # How many times the block lists the sessions (Session.list: the chain's
-    # walk and every SessionManager.fleet).
+    # How many times the block lists the sessions (Session.list: every
+    # SessionManager.snapshot, and a walk with none).
     def listings
       count = 0
       allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **options|
@@ -1402,17 +1402,20 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       count
     end
 
-    it "plans from one session listing whatever the tree (check! lists twice: the chain's walk and the plan's)" do
+    it "checks from one session listing whatever the tree: the chain's walk and the plan share the snapshot" do
       previous = make
       kids = Array.new(3) { |i| make(prompt: "k#{i}", parent_id: previous.id, delegate: true) }
       kids.each { |kid| make(prompt: "g", parent_id: kid.id, delegate: true) }
       Samagotchi::SessionInbox.write_output(dir_of(kids.first.id), "done")
       checked = nil
 
-      count = listings { checked = described_class.send(:check!, load(previous.id), tmpdir) }
+      count = listings do
+        checked = described_class.send(:check!, load(previous.id), tmpdir,
+                                       snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir))
+      end
 
       expect(checked.plan.move).to eq([kids.first.id])
-      expect(count).to eq(2)
+      expect(count).to eq(1)
     end
 
     it "builds rows only for the subtree's children, none for the other sessions" do
@@ -1422,30 +1425,29 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       Array.new(3) { |i| make(prompt: "other #{i}") }
       allow(Samagotchi::SessionRow).to receive(:build).and_call_original
 
-      described_class.send(:check!, load(previous.id), tmpdir)
+      described_class.send(:check!, load(previous.id), tmpdir, snapshot: Samagotchi::SessionManager.snapshot(state_dir: tmpdir))
 
       # The two kids and the grandchild, each once (open_children and
       # ChildMove.plan share the fleet's rows).
       expect(Samagotchi::SessionRow).to have_received(:build).exactly(3).times
     end
 
-    it "lists the sessions again for its check under the lock, never reusing the first check's listing" do
+    it "makes a fresh snapshot for its check under the lock, never reusing the first check's" do
       previous = make
       kids = Array.new(3) { |i| make(prompt: "k#{i}", parent_id: previous.id, delegate: true) }
       kids.each { |kid| make(prompt: "g", parent_id: kid.id, delegate: true) }
       checks = []
       allow(described_class).to receive(:check!).and_wrap_original do |original, *args, **opts|
-        original.call(*args, **opts).tap { |checked| checks << checked.fleet }
+        original.call(*args, **opts).tap { |checked| checks << checked.snapshot }
       end
 
       count = listings { continue(previous.id) }
 
       expect(checks.size).to eq(2)
       expect(checks.first).not_to equal(checks.last)
-      # Each check 2 (the chain's walk, one plan listing); the archive's
-      # check before the wait and the archive under the lock walk their
-      # check's listing: not one listing per delegate.
-      expect(count).to eq(4)
+      # One snapshot before the lock (the check, the archive's first look),
+      # one under it (the check, the archive): not one listing per delegate.
+      expect(count).to eq(2)
     end
 
     it "lists a moved child under the new link even after its live worker saves its stale copy" do

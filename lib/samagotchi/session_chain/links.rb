@@ -11,9 +11,10 @@ module Samagotchi
     # these. Built over one Session.list (archived ones too, created_at asc),
     # made on the first question that needs it, so asking only #archived? of
     # one id lists nothing. A link's successor is the earliest session that
-    # continues it (a fork a hand edit or an old race made keeps the first);
-    # a walk that comes back to a link it passed (a loop a hand-edited file
-    # could make) ends where it would repeat. A walk stops where no listed
+    # continues it (a fork a hand edit or an old race made keeps the first;
+    # at an equal created_at the lower id, given or listed alike); a walk
+    # that comes back to a link it passed (a loop a hand-edited file could
+    # make) ends where it would repeat. A walk stops where no listed
     # session continues the link: past a deleted middle link nothing is
     # reached, with one exception, the pruned anchor (below).
     #
@@ -41,7 +42,8 @@ module Samagotchi
     # The listing is a snapshot: one Links per question, or per tick.
     #
     # Or given (+sessions:+): rows a caller already holds (chi web's session
-    # hub, Web::SessionHub.chain_row, for Schedules.session_marks), so the
+    # hub, Web::SessionHub.chain_row, for Schedules.session_marks; an
+    # operation's SessionManager.snapshot, its #links), so the
     # walks read no session file and no archive marker. A given row answers
     # #session(id) with itself, not a Session: the readers that need a full
     # one (Schedules' busy check and prune) keep a read listing.
@@ -62,7 +64,7 @@ module Samagotchi
       #   nil lists the state dir on the first question that needs it
       def initialize(state_dir:, anchor_heads: nil, sessions: nil)
         @state_dir = state_dir
-        @by_id = sessions && sessions.sort_by { |row| Session.sort_time(row.created_at) }.to_h { |row| [row.id, row] }
+        @by_id = sessions && by_created(sessions)
         @nexts = nil
         @archived = {}
         @anchor_heads = anchor_heads
@@ -194,8 +196,14 @@ module Samagotchi
       end
 
       def by_id
-        @by_id ||= Session.list(state_dir: @state_dir, sort: "created_at", order: "asc", include_archived: true)
-                          .to_h { |session| [session.id, session] }
+        @by_id ||= by_created(Session.list(state_dir: @state_dir, sort: "created_at", order: "asc", include_archived: true))
+      end
+
+      # id → session, the earliest created first, a tie by id: the one order
+      # of a given listing and a listed one, so a fork's successor (the first
+      # in it) never depends on the order the sessions came in.
+      def by_created(sessions)
+        sessions.sort_by { |row| [Session.sort_time(row.created_at), row.id.to_s] }.to_h { |row| [row.id, row] }
       end
 
       # id → the session that continues it: the earliest created.
