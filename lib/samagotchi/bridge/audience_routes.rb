@@ -33,7 +33,16 @@ module Samagotchi
       # itself: they are replaced, never changed in place) and #stopped?.
       def bind_audiences(audiences)
         (audiences || Audiences.new).bind(event_log: @event_log, messages: -> { @engine.session&.messages },
-                                          stopped: method(:stopped?))
+                                          stopped: method(:stopped?), owner_turn: method(:audience_owner_turn))
+      end
+
+      # The Bridge's copy of its turn state, for a registration's seed (read
+      # on an audience instance's thread, never under the owner's log's
+      # lock): the turn in progress, the queue, the question and the
+      # Continue offer, as the owner's snapshot has them.
+      def audience_owner_turn
+        { current_turn: @accumulator.current_turn, queued: @accumulator.queued, pending_question: @question_desk.pending&.to_h,
+          continue_offer: @accumulator.continue_offer }
       end
 
       # A stream counted while it is open: what the idle exit, a scratch
