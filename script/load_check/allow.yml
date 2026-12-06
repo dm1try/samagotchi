@@ -38,6 +38,15 @@
   file: lib/samagotchi/log.rb
   constant: Samagotchi::Config
   reason: config.rb requires config/restart_watch.rb, and nothing else does.
+- rule: 3
+  file: "*"
+  constant: Samagotchi::Session
+  reason: >-
+    session.rb requires session/chain_order.rb (Session.chain_order_key, the
+    one chain order SessionChain::Links#by_created and NoteMove's adoption
+    walk share) and nothing else does; session.rb sits at its FileSize cap,
+    so the key lives in its own file as worker/ and schedules/ split theirs.
+    plugin/context.rb's autoload loads the whole namespace.
 
 # Rule 1: a part naming its host's constants. The host file requires the part,
 # so a require back would be a cycle; the host defines them before any of the
