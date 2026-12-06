@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "participant_view"
+require_relative "key_guard"
 require_relative "viewer"
 require_relative "session_summary"
 require_relative "../bridge/turn_accumulator"
@@ -165,9 +166,32 @@ module Samagotchi
         participant_events(replay_events_for(turn_snapshot, timing), viewer)
       end
 
+      # The join's events (or a finished turn's drawing) through
+      # ParticipantView, a private key block withheld across them: each
+      # event is redacted on its own, and a block split over two text events
+      # (a tool row or a notice between them) would otherwise reach the
+      # participant in its second half, which carries no BEGIN line. The
+      # guard's state starts at the join's first event (its turn_started)
+      # and a turn's end closes any block left open (fail closed within the
+      # turn only).
       def participant_events(events, viewer)
-        Array(events).filter_map { |event| ParticipantView.event(JSON.parse(JSON.generate(event)), viewer) }
+        guard = KeyGuard.new
+        Array(events).filter_map do |event|
+          event = JSON.parse(JSON.generate(event))
+          if event["type"] == "generation_chunk"
+            guarded = guard.call(event["text"].to_s)
+            next nil if guarded.empty?
+
+            event = event.merge("text" => guarded)
+          end
+          guard.reset! if STREAM_KEY_TURN_END.include?(event["type"].to_s)
+          ParticipantView.event(event, viewer)
+        end
       end
+
+      # The events a turn's end: a key block left open at one is withheld to
+      # it (KeyGuard#reset!), as the stream filter's TURN_BOUNDARY withholds.
+      STREAM_KEY_TURN_END = %w[turn_started turn_completed turn_canceled turn_failed].freeze
 
       # The queue as the owner's show lists it, the viewer's own entries only
       # (ParticipantView.queued_entry): another person's entry holds their

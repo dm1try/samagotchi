@@ -1,0 +1,8 @@
+{
+  "delay": 0.02,
+  "iterations": [
+    {"text": "Looking first.", "tools": [{"name": "execute", "arguments": {"command": "true", "description": "See that the shell answers"}}]},
+    {"hold_until": "participant_mid_turn_go",
+     "text": "Here is the key:\n-----BEGIN OPENSSH PRIVATE KEY-----\nKEYBODYKEYBODY\n-----END OPENSSH PRIVATE KEY-----\nThe answer ends here."}
+  ]
+}

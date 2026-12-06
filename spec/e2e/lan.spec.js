@@ -3,6 +3,7 @@
 // on both. Without a private IPv4 the project's chi web is on loopback only
 // (playwright.config.js): the LAN tests skip, the participant journey runs there.
 import fs from "node:fs";
+import path from "node:path";
 import { test, expect } from "./support/fixtures.js";
 import { clickBarItem } from "./support/layout.js";
 
@@ -251,6 +252,64 @@ test("a participant: the owner invites from the panel, warned that their turns a
   await expect(page.locator("#history .stack-versions > summary")).toHaveText("v2 · 1 earlier");
   await expect(owner.locator("#history .stack-stub")).toHaveCount(1);
   expect(refused, "requests answered 403").toEqual([]);
+  await guest.close();
+  expect(errors, "page errors").toEqual([]);
+});
+
+// A participant who opens the page mid-turn: their stream starts from the
+// show's cursor, blind (ParticipantStreamFilter), so the rest of the turn's
+// text never streams to them (a private key block's BEGIN line may have gone
+// before); at the turn's end chi web sends a reset, the page re-reads, and
+// the finished answer is drawn from the show, its key block withheld.
+test("a participant who joins mid-turn gets the turn's whole answer at its end, a key block in it withheld", async ({ chi, context, browser, script }) => {
+  const owner = await context.newPage();
+  const errors = [];
+  owner.on("pageerror", (e) => errors.push(e.message));
+  const go = path.join(chi.dirs.fake, "participant_mid_turn_go");
+  fs.rmSync(go, { force: true });
+  script("plain");
+  const guestURL = chi.lanURL || chi.baseURL;
+  if (chi.lanURL) {
+    const token = fs.readFileSync(chi.tokenPath, "utf8").trim();
+    await owner.goto(`${chi.baseURL}/?token=${token}`);
+  } else {
+    await owner.goto(`${chi.baseURL}/`);
+  }
+  await owner.locator("#prompt").fill("Say pong");
+  await owner.locator("#actionBtn").click();
+  await expect(owner).toHaveURL(/#\/s\/[0-9a-f-]+$/);
+  await owner.mouse.move(0, 0);
+  await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
+  await clickBarItem(owner, "participants");
+  await owner.locator("#participantsPopover input[name=chi-invitee]").fill("Alex");
+  await owner.locator("#participantsPopover .pp-invite-btn").click();
+  const link = await owner.locator("#participantsPopover .pp-link input").inputValue();
+  await owner.keyboard.press("Escape");
+
+  // The owner's turn holds after its first step, mid-turn.
+  script("participant_mid_turn");
+  await owner.locator("#prompt").fill("Show me the key");
+  await owner.locator("#prompt").press("Enter");
+  await expect(owner.getByText("See that the shell answers").first()).toBeVisible();
+
+  const guest = await browser.newContext();
+  const page = await guest.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  const streamOpened = page.waitForResponse((res) => /\/api\/sessions\/[^/]+\/stream/.test(res.url()));
+  await page.goto(link.replace(/^http:\/\/[^/]+/, guestURL));
+  await expect(page.locator("#participantWho .pb-who")).toHaveText("Alex · invited");
+  await streamOpened;
+  // The page's streams from here on: the reset's re-read opens a new one.
+  const streams = [];
+  page.on("request", (req) => { if (/\/api\/sessions\/[^/]+\/stream/.test(req.url())) streams.push(req.url()); });
+  fs.writeFileSync(go, "");
+
+  await page.mouse.move(0, 0);
+  // Once, whole: the answer drawn by the re-read, not the stream.
+  await expect(page.locator("#history .bubble.output").last()).toHaveText(/^Here is the key:\s*\[redacted\]\s*The answer ends here\.\s*$/);
+  await expect(page.locator("#history .bubble.output")).toHaveCount(2);
+  expect(streams.length).toBeGreaterThan(0);
+  expect(await page.locator("body").textContent()).not.toContain("KEYBODY");
   await guest.close();
   expect(errors, "page errors").toEqual([]);
 });

@@ -29,6 +29,13 @@ RSpec.describe Samagotchi::Redact do
     expect(out).to include("Authorization: Bearer [redacted]", "token=[redacted]", "at a.rb in ., ~/notes", "/home/oscar stays")
   end
 
+  # A PGP block's header is "PGP PRIVATE KEY BLOCK": it is a private key block
+  # too, and Redact::PRIVATE_KEY (and Web::KeyGuard) allow the " BLOCK".
+  it "redacts a PGP private key block (PGP PRIVATE KEY BLOCK) like any other" do
+    text = "a -----BEGIN PGP PRIVATE KEY BLOCK-----\nPGPBODY\n-----END PGP PRIVATE KEY BLOCK----- b"
+    expect(described_class.text(text, viewer)).to eq("a [redacted] b")
+  end
+
   # The cases claim_link.js reads the same (its normalizeClaim mirrors these patterns).
   it "reads the shared redact cases (spec/fixtures/redact_cases.json) as the claim link does" do
     cases = JSON.parse(File.read(File.expand_path("fixtures/redact_cases.json", __dir__)))

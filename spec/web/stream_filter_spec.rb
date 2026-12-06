@@ -82,6 +82,9 @@ RSpec.describe Samagotchi::Web::App, "stream filter" do
       theirs = app.send(:stream_filter, request.call(Samagotchi::Web::Principal.new(kind: :participant, grant: grant)), session.id)
       expect(theirs).to be_a(Samagotchi::Web::ParticipantStreamFilter)
       expect(theirs.call(frame)).to include(%("mine":true))
+      # It starts blind: a reply chunk before any turn boundary is withheld.
+      blind = app.send(:stream_filter, request.call(Samagotchi::Web::Principal.new(kind: :participant, grant: grant)), session.id)
+      expect(blind.call(%(id: 2\r\ndata: {"type":"generation_chunk","text":"KEYBODY\\n"}\r\n\r\n))).to eq("")
     end
 
     it "passes a filtered stream only its cursor and join, never client_id or raw" do

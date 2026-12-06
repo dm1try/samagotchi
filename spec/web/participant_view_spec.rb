@@ -386,6 +386,44 @@ RSpec.describe Samagotchi::Web::ParticipantView do
           "participant_mode" => "pair" }
       ])
     end
+
+    # MED 5: a private key block the model split over a turn's two assistant
+    # messages (a tool call between them) is withheld across them: each
+    # message is redacted on its own, and the second half carries no BEGIN
+    # line. The guard carries the block's state across the turn's assistant
+    # messages; the next turn's opening resets it, so a block left open does
+    # not withhold into the next turn.
+    it "withholds a private key block split across a turn's two assistant messages" do
+      list = [
+        { role: "user", content: "show me a key", turn_id: "t1" },
+        { role: "assistant", content: "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
+        { role: "assistant", content: "REUSD\n-----END RSA PRIVATE KEY-----\ndone" },
+        { role: "user", content: "next", turn_id: "t2" },
+        { role: "assistant", content: "A new reply\n" }
+      ]
+      expect(described_class.messages(list, viewer).map { |m| m["content"] }).to eq(
+        ["show me a key", "Here:\n[redacted]\n", "done", "next", "A new reply\n"]
+      )
+    end
+  end
+
+  describe ".reply" do
+    # MED 5: a wait or ask reply carries one text. An END line with no BEGIN
+    # before it means the block opened in a text the reply never saw (split
+    # across steps): withhold that head, fail closed. A whole block is left to
+    # Redact.
+    it "withholds the head of an orphan private key block" do
+      expect(described_class.reply("KEYBODY\n-----END RSA PRIVATE KEY-----\nafter", viewer)).to eq("[redacted]\nafter")
+    end
+
+    it "leaves a whole private key block in the reply to Redact" do
+      expect(described_class.reply("Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD\n-----END RSA PRIVATE KEY-----\nafter", viewer))
+        .to eq("Here:\n[redacted]\nafter")
+    end
+
+    it "withholds an orphan PGP block's head too" do
+      expect(described_class.reply("PGPBDY\n-----END PGP PRIVATE KEY BLOCK-----\nx", viewer)).to eq("[redacted]\nx")
+    end
   end
 
   describe ".messages, a Revise stamp" do
@@ -489,7 +527,9 @@ RSpec.describe Samagotchi::Web::ParticipantView do
 end
 
 RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
-  subject(:filter) { described_class.new(viewer) }
+  # The line logic's examples watch from a turn's start (blind: false); chi
+  # web's streams start blind (the "blind" examples below).
+  subject(:filter) { described_class.new(viewer, blind: false) }
 
   let(:viewer) { Samagotchi::Redact::Viewer.new(author: "p:p_1", cwd: "/p") }
 
@@ -527,13 +567,16 @@ RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
     end
   end
 
+  # A dropped frame may have been the turn's text: the turn's end after it
+  # carries the re-read (RESYNC, the "blind" examples below).
   it "drops a frame that isn't JSON, a forged id line and an oversized frame, and goes on after it" do
+    resync = described_class::RESYNC
     expect(filter.call("data: not json\r\n\r\n")).to eq("")
-    expect(filter.call("id: 1\r\nx\r\ndata: {\"type\":\"turn_completed\"}\r\n\r\n")).to eq(frame("1", { type: "turn_completed" }))
+    expect(filter.call("id: 1\r\nx\r\ndata: {\"type\":\"turn_completed\"}\r\n\r\n")).to eq(frame("1", { type: "turn_completed" }) + resync)
     expect(filter.call("id: <script>\r\ndata: {\"type\":\"turn_completed\"}\r\n\r\n")).not_to include("<script>")
     big = "data: {\"type\":\"generation_chunk\",\"text\":\"#{"x" * (described_class::MAX_FRAME_BYTES + 10)}"
     expect(filter.call(big)).to eq("")
-    expect(filter.call("\"}\r\n\r\n#{frame("9", { type: "turn_completed" })}")).to eq(frame("9", { type: "turn_completed" }))
+    expect(filter.call("\"}\r\n\r\n#{frame("9", { type: "turn_completed" })}")).to eq(frame("9", { type: "turn_completed" }) + resync)
   end
 
   def texts(out) = out.scan(/^data: (.*)\r$/).flatten.map { |json| JSON.parse(json) }.select { |e| e["type"] == "generation_chunk" }.map { |e| e["text"] }.join
@@ -546,7 +589,7 @@ RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
 
   # +text+ streamed in chunks of +size+ characters, then the turn's end: the reply text the participant got.
   def streamed(text, size)
-    stream = described_class.new(viewer)
+    stream = described_class.new(viewer, blind: false)
     out = text.chars.each_slice(size).map { |chars| stream.call(frame("1", { type: "generation_chunk", text: chars.join })) }.join
     texts(out + stream.call(frame("2", { type: "turn_completed" })))
   end
@@ -601,6 +644,134 @@ RSpec.describe Samagotchi::Web::ParticipantStreamFilter do
            frame("6", { type: "generation_chunk", text: "A new reply\n" }),
            frame("7", { type: "turn_completed" })].map { |bytes| filter.call(bytes) }.join
     expect(texts(out)).to eq("A new reply\n")
+  end
+
+  # Blind: where the filter can't know whether the text is inside a key
+  # block (a BEGIN line may have streamed before the stream saw it), every
+  # reply chunk is withheld to the next turn boundary, and a turn whose text
+  # was withheld ends with a bare reset (RESYNC) — the page re-reads the
+  # session and draws the answer from the show's guarded reads.
+  describe "blind" do
+    subject(:stream) { described_class.new(viewer) }
+
+    def events(out) = out.scan(/^data: (.*)\r$/).flatten.map { |json| JSON.parse(json)["type"] }
+
+    # A cursor inside a key block: the Bridge replays the events after it,
+    # so the block's BEGIN line is never seen here.
+    it "withholds a stream that joins from a cursor inside a key block to the turn's end, then re-reads" do
+      out = [frame("5-ep", { type: "generation_chunk", text: "nNzaC1rZXk\nAAAA\n" }),
+             frame("6-ep", { type: "generation_chunk", text: "-----END OPENSSH PRIVATE KEY-----\nafter\n" }),
+             frame("7-ep", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+      expect(texts(out)).to eq("")
+      expect(events(out)).to eq(%w[turn_completed reset])
+      expect(out).to end_with(described_class::RESYNC)
+    end
+
+    it "withholds a stream that joins mid-turn outside any key block the same, and watches the next turn" do
+      out = [frame("5-ep", { type: "generation_chunk", text: "plain reply\n" }),
+             frame("6-ep", { type: "tool_call_started", tool: "read", iteration: 1, call_index: 0 }),
+             frame("7-ep", { type: "generation_chunk", text: "more\n" }),
+             frame("8-ep", { type: "turn_canceled" })].map { |bytes| stream.call(bytes) }.join
+      expect(texts(out)).to eq("")
+      expect(events(out)).to eq(%w[tool_call_started turn_canceled reset])
+      out = [frame("9-ep", { type: "turn_started", prompt: "again" }),
+             frame("10-ep", { type: "generation_chunk", text: "A new reply\n" }),
+             frame("11-ep", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+      expect(texts(out)).to eq("A new reply\n")
+      expect(events(out)).to eq(%w[turn_started generation_chunk turn_completed])
+    end
+
+    # A join between turns withholds nothing: the next turn_started clears
+    # it, and no re-read is asked for.
+    it "sends a turn that starts after the join, with no re-read" do
+      out = [frame("1-ep", { type: "context_status", used: 1 }),
+             frame("2-ep", { type: "turn_started", prompt: "go" }),
+             frame("3-ep", { type: "generation_chunk", text: "Here:\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\n" }),
+             frame("4-ep", { type: "generation_chunk", text: "-----END RSA PRIVATE KEY-----\nafter\n" }),
+             frame("5-ep", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+      expect(texts(out)).to eq("Here:\n[redacted]\nafter\n")
+      expect(out).not_to include("event: reset")
+    end
+
+    # A cold stream (from_seq=0) whose replay holds the turn's turn_started
+    # tracks the key from there, as a live turn.
+    it "tracks a key block normally on a replay that starts at the turn's turn_started" do
+      out = [frame("1-ep", { type: "turn_started", prompt: "go", replayed: true }),
+             frame("2-ep", { type: "generation_chunk", text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl" }),
+             frame("3-ep", { type: "generation_chunk", text: "nNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----\nafter\n" }),
+             frame("4-ep", { type: "turn_completed" })].map { |bytes| stream.call(bytes) }.join
+      expect(texts(out)).to eq("Here:\n[redacted]\nafter\n")
+      expect(out).not_to include("event: reset\r\ndata: {\"type\":\"reset\"}\r\n\r\nevent")
+      expect(events(out)).to eq(%w[turn_started generation_chunk generation_chunk turn_completed])
+    end
+
+    # A reset mid-turn (an overflow, a foreign epoch): what streamed before
+    # it is unknown. The held unfinished line is dropped, not sent (the page
+    # re-reads at the reset), and the rest of the turn is withheld.
+    it "goes blind at a reset mid-turn: the held line unsent, the rest of the turn withheld" do
+      watching = described_class.new(viewer, blind: false)
+      out = [frame("1-ep", { type: "turn_started", prompt: "go" }),
+             frame("2-ep", { type: "generation_chunk", text: "Seen line\nHere: -----BEGIN RSA PRIV" }),
+             frame("3-ep", { type: "reset" }),
+             frame("4-ep", { type: "generation_chunk", text: "ATE KEY-----\nQUJD\n-----END RSA PRIVATE KEY-----\nafter\n" }),
+             frame("5-ep", { type: "turn_completed" })].map { |bytes| watching.call(bytes) }.join
+      expect(texts(out)).to eq("Seen line\n")
+      expect(events(out)).to eq(%w[turn_started generation_chunk reset turn_completed reset])
+      %w[QUJD RSA PRIV after].each { |leak| expect(texts(out)).not_to include(leak), leak }
+    end
+
+    it "goes blind at a snapshot frame too" do
+      watching = described_class.new(viewer, blind: false)
+      out = [frame("1-ep", { type: "snapshot", snapshot: { current_turn: { parts: [{ kind: "text", text: "x" }] } } }),
+             frame("2-ep", { type: "generation_chunk", text: "QUJD\n" }),
+             frame("3-ep", { type: "turn_completed" })].map { |bytes| watching.call(bytes) }.join
+      expect(texts(out)).to eq("")
+      expect(events(out)).to eq(%w[snapshot turn_completed reset])
+    end
+
+    # A frame dropped unread may have been a BEGIN line: blind to the
+    # boundary, and the turn re-read at its end (the dropped text included).
+    # The Bridge's reads come in pieces (16 KiB here), so an oversized frame
+    # is past MAX_FRAME_BYTES before its end arrives.
+    {
+      "oversized" => lambda { |klass|
+        "data: {\"type\":\"generation_chunk\",\"text\":\"#{"-----BEGIN RSA PRIVATE KEY-----\\n" * (klass::MAX_FRAME_BYTES / 30)}\"}\r\n\r\n"
+      },
+      "not JSON" => ->(_klass) { "id: 2-ep\r\nevent: generation_chunk\r\ndata: {\"type\":\"generation_chunk\",\"text\":\"-----BEGIN\r\n\r\n" },
+      "not UTF-8" => ->(_klass) { "id: 2-ep\r\ndata: {\"type\":\"generation_chunk\",\"text\":\"\xFF\"}\r\n\r\n".b }
+    }.each do |kind, bad|
+      it "goes blind after a frame it drops (#{kind}) and re-reads at the turn's end" do
+        watching = described_class.new(viewer, blind: false)
+        out = [frame("1-ep", { type: "turn_started", prompt: "go" }),
+               frame("2-ep", { type: "generation_chunk", text: "Seen\n" }),
+               *bad.call(described_class).b.scan(/.{1,16384}/mn),
+               frame("3-ep", { type: "generation_chunk", text: "QUJD\n-----END RSA PRIVATE KEY-----\nafter\n" }),
+               frame("4-ep", { type: "turn_completed" })].map { |bytes| watching.call(bytes) }.join
+        expect(texts(out)).to eq("Seen\n")
+        expect(events(out)).to eq(%w[turn_started generation_chunk turn_completed reset])
+      end
+    end
+  end
+
+  # A PGP block ("PGP PRIVATE KEY BLOCK") is a private key block too.
+  it "withholds a PGP private key block streamed over several chunks" do
+    out = [frame("1", { type: "turn_started", prompt: "go" }),
+           frame("2", { type: "generation_chunk", text: "-----BEGIN PGP PRIVATE KEY BLOCK-----\nPGPBODY\n" }),
+           frame("3", { type: "generation_chunk", text: "-----END PGP PRIVATE KEY BLOCK-----\nafter\n" }),
+           frame("4", { type: "turn_completed" })].map { |bytes| filter.call(bytes) }.join
+    expect(texts(out)).to eq("[redacted]\nafter\n")
+  end
+
+  # A voided step that opened a key block keeps it open (fail closed): the
+  # restarted text is withheld, so the turn's end asks the page to re-read.
+  it "re-reads at the turn's end when a restarted step's text is withheld behind a voided key block" do
+    out = [frame("1", { type: "turn_started", prompt: "go" }),
+           frame("2", { type: "generation_chunk", text: "-----BEGIN RSA PRIVATE KEY-----\nQUJD\n", iteration: 1 }),
+           frame("3", { type: "generation_retrying", restarted: true, iteration: 1 }),
+           frame("4", { type: "generation_chunk", text: "A fresh answer\n", iteration: 1 }),
+           frame("5", { type: "turn_completed" })].map { |bytes| filter.call(bytes) }.join
+    expect(texts(out)).not_to include("QUJD")
+    expect(out).to end_with(described_class::RESYNC)
   end
 
   it "sends the held rest of a line before a tool row or the turn's end, and drops it at a restarted step" do

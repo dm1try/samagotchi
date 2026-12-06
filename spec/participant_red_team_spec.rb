@@ -551,11 +551,11 @@ RSpec.describe "a participant red-teaming a session" do
                                                          "detail" => Samagotchi::ParticipantMessages::CAP_REACHED }])
     end
 
-    # The participant's stream through chi web, replayed from the start,
-    # up to +marker+; then their link is revoked, which ends the stream
-    # within a poll (App#stream_running).
-    def participant_stream(marker)
-      env = Rack::MockRequest.env_for("/api/sessions/#{session.id}/stream?from_seq=0&raw=1&client_id=tui:1")
+    # The participant's stream through chi web, replayed from +from+ (the
+    # start by default), up to +marker+; then their link is revoked, which
+    # ends the stream within a poll (App#stream_running).
+    def participant_stream(marker, from: 0)
+      env = Rack::MockRequest.env_for("/api/sessions/#{session.id}/stream?from_seq=#{from}&raw=1&client_id=tui:1")
       env["HTTP_HOST"] = "#{lan_ip}:4567"
       env["REMOTE_ADDR"] = "192.168.1.20"
       env["HTTP_AUTHORIZATION"] = "Bearer #{issued.token}"
@@ -659,6 +659,48 @@ RSpec.describe "a participant red-teaming a session" do
       %w[hunter2 abcDEF123 abcdefghijklmnop].each { |leak| expect(out).not_to include(leak), leak }
     end
 
+    # A participant stream that resumes from a cursor (the page streams from
+    # the show it just read) gets the Bridge's replay of the events AFTER
+    # the cursor, so a stream starting inside a private key block never sees
+    # that block's BEGIN line. The filter starts blind: every reply chunk to
+    # the turn's end is withheld, inside a block or not, and the turn's end
+    # is followed by a bare reset (the page re-reads the show's guarded
+    # answer). Nothing withheld goes out later.
+    {
+      "inside a private key block" => "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n",
+      "outside any key block" => "Here is the plan.\n"
+    }.each do |where, before_cursor|
+      it "can't read the rest of a turn a resumed stream starts in, #{where}" do
+        observer = engine.event_log
+        observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
+        observer.notify({ type: :generation_chunk, text: before_cursor, iteration: 1 })
+        cursor = observer.event_count
+        observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter\n", iteration: 1 })
+        observer.notify({ type: :turn_completed, turn_id: "t1" })
+
+        out = participant_stream("turn_completed", from: cursor)
+        types = out.scan(/^event: (.*)\r$/).flatten
+        expect(types).to eq(%w[turn_completed reset])
+        %w[bnNzaC1rZXk AAAA after].each { |leak| expect(out).not_to include(leak), leak }
+      end
+    end
+
+    # A cold connect (from_seq=0): the Bridge replays from the start, so the
+    # stream sees the block's BEGIN line and withholds the block the same.
+    it "can't read the rest of a private key block a cold stream starts inside" do
+      observer = engine.event_log
+      observer.notify({ type: :turn_started, prompt: "show me a key", turn_id: "t1", origin: { client_id: "web:tab" } })
+      observer.notify({ type: :generation_chunk, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\n", iteration: 1 })
+      observer.notify({ type: :generation_chunk, text: "bnNzaC1rZXk\nAAAA\n-----END OPENSSH PRIVATE KEY-----\nafter", iteration: 1 })
+      observer.notify({ type: :turn_completed, turn_id: "t1" })
+
+      out = participant_stream("turn_completed")
+      expect(out).to include("after", "turn_completed")
+      # Watched from its turn_started: nothing withheld, no re-read asked for.
+      expect(out).not_to include("event: reset")
+      %w[bnNzaC1rZXk AAAA].each { |leak| expect(out).not_to include(leak), leak }
+    end
+
     it "can't take back the owner's queued turn" do
       Samagotchi::SessionInbox.write_input(Samagotchi::Session.session_dir(session.id, state_dir: state_dir),
                                            prompt: "owner's", client_id: "web:o", enqueued_id: "owner-eid", delivery: "queue")
@@ -756,6 +798,21 @@ RSpec.describe "a participant red-teaming a session" do
         conversation_leaks.each { |leak| expect(read_body).not_to include(leak), "#{read}: #{leak}" }
         expect(read_body).not_to include(root), read.to_s
       end
+    end
+
+    # The answer a blind stream withheld (a page that joined mid-turn) comes
+    # from this read once the turn ends (the stream's reset): whole, the key
+    # block withheld, the text after it there.
+    it "reads a finished turn's whole answer, a private key block in it withheld" do
+      session.messages.push({ role: "user", content: "show me a key", turn_id: "tk" },
+                            { role: "model", content: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nbnNzaC1rZXk\nAAAA\n" \
+                                                      "-----END OPENSSH PRIVATE KEY-----\nafter\n" })
+      session.save(state_dir: state_dir)
+
+      status, body = get("/api/sessions/#{session.id}")
+      expect(status).to eq(200)
+      expect(JSON.parse(body)["messages"].last["content"]).to eq("Here:\n[redacted]\nafter")
+      %w[bnNzaC1rZXk AAAA].each { |leak| expect(body).not_to include(leak), leak }
     end
 
     it "reads an older chi's review session's title as any session's: never its subjects, a subject's text or a secret" do

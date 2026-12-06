@@ -151,7 +151,8 @@ module Samagotchi
       end
 
       # A filtered stream's frame filter (App#stream_filter), for the
-      # session +id+.
+      # session +id+. It starts blind (ParticipantStreamFilter): a stream
+      # joins wherever its cursor is, maybe inside a private key block.
       def participant_stream_filter(req, id)
         session = @session_class.load(id, state_dir: default_state_dir)
         grant = principal(req).grant
