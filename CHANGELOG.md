@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- Continuing, archiving and deleting a session, and opening the web's delete sheet, are faster with many sessions:
+  they look only at the session's own delegates instead of reading every session's state (a continue ~950 ms → ~400
+  ms, a three-link chain delete ~1.2 s → ~0.3 s with 427 sessions).
+
 ### Fixed
 
 - A background task could be marked `process_ended_without_exit_code` although its shell had written an exit code: a
