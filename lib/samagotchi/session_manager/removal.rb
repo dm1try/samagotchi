@@ -424,11 +424,15 @@ module Samagotchi
         held
       end
 
-      # The session's owner, waited past a storage migration's hold
-      # (OwnerLock.settled): what a delete reads is the session as it is
-      # after the conversion, never the migration as an owner.
+      # The session's owner, waited past a storage migration's hold: a
+      # migrating holder (OwnerLock::MIGRATING) is no worker, so
+      # OwnerLock.settled waits for it to let go and the caller reads the
+      # session as it is after the conversion. The owner is read through
+      # #session_owner (the manager's seam, a stand-in's optional); waiting
+      # only replaces a migrating holder.
       private def session_owner_settled(id, state_dir:)
-        OwnerLock.settled(Session.session_dir(id, state_dir: state_dir))
+        owner = session_owner(id, state_dir: state_dir)
+        owner&.migrating? ? OwnerLock.settled(Session.session_dir(id, state_dir: state_dir)) : owner
       end
 
       # Delete these ids safely, in this order: #delete_session for each (it
