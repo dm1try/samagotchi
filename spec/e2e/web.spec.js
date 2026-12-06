@@ -1190,7 +1190,7 @@ test("archive hides a session from the strip, include archived finds it, unarchi
   // stays, the grip stays as its handle): the history's reserve shrinks, and
   // the choice survives a reload.
   const grip = page.locator("#composeGrip");
-  const dockH = () => page.locator("#center").evaluate((el) => parseFloat(el.style.getPropertyValue("--dock-h")));
+  const dockH = () => page.locator("#history").evaluate((el) => parseFloat(el.style.getPropertyValue("--dock-h")));
   const expandedH = await dockH();
   await expect(grip).toHaveAttribute("aria-expanded", "true");
   const gripMiddle = async () => {

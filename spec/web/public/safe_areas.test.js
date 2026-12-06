@@ -42,3 +42,16 @@ test("safe areas: main pads by them, and the update sheet, the toast and the pic
   // The standalone phone app's ✕ also clears iOS's blurred band under the clock.
   assert.match(HTML, /@media \(display-mode:standalone\) and \(max-width:600px\)\{#lightbox \.pv-close\{top:calc\(var\(--safe-t\) \+ 22px\)\}\}/);
 });
+
+// dock_reserve.js writes --dock-h on #history and --history-sb on #dock: each
+// is registered not inherited (a change restyles that element, not a long
+// history's subtree), its initial value the reader's var() fallback, so a
+// browser that ignores @property lays out the same.
+test("the dock's variables: registered not inherited, initial values equal to their readers' fallbacks", () => {
+  for (const [name, initial, reader] of [["--dock-h", "160px", /body\.has-session #history\{padding-bottom:calc\(var\(--dock-h,160px\)/],
+    ["--history-sb", "0px", /body\.has-session #dock\{[^}]*var\(--history-sb,0px\)/]]) {
+    assert.ok(HTML.includes(`@property ${name}{syntax:"<length>";inherits:false;initial-value:${initial}}`), name);
+    assert.match(HTML, reader);
+  }
+  assert.ok(!HTML.includes("@property --toast-bottom"), "--toast-bottom's fallback is not a constant");
+});

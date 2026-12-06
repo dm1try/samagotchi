@@ -830,6 +830,11 @@ body.no-glass.has-session #center{background:var(--bg);border-color:var(--border
    history narrows its column on the right: --history-sb (dock_reserve.js) moves the dock's right edge with it. */
 body.has-session #dock{position:absolute;left:max(16px,calc((100% - 960px)/2));right:calc(max(16px,calc((100% - 960px)/2)) + var(--history-sb,0px));bottom:var(--dock-bottom,16px);margin:0;z-index:3}
 body.has-session #history{padding-bottom:calc(var(--dock-h,160px) + 16px + var(--dock-bottom,16px))}
+/* --dock-h is written on #history and --history-sb on #dock (dock_reserve.js), each on its reader; registered not
+   inherited, so a change restyles that element alone, not the history's whole subtree. Each initial value is its
+   var() fallback above, so where @property is ignored the variables inherit and the layout is the same. */
+@property --dock-h{syntax:"<length>";inherits:false;initial-value:160px}
+@property --history-sb{syntax:"<length>";inherits:false;initial-value:0px}
 /* A phone's session panel runs edge to edge: its sides, corners and bottom line go (main's 16px side padding is taken
    back), so only the message cards are framed and an answer gets the width. The history, the objectives' strip and the
    card keep 8px sides. It runs to the screen's bottom too (main's bottom padding goes): the history scrolls on under
