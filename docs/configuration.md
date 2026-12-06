@@ -1930,7 +1930,7 @@ its own). The first target is a long session such as a day-long coordinator, whe
 
 ### A recipe for long sessions on frontier models
 
-For a long session on a frontier model (Claude Opus/Sonnet class), turn on both layers with a budget:
+For a long session on a frontier model (Claude Opus class), turn on both layers with a budget:
 `chi --llm-context stale,forget --llm-context-budget 80k` (the same with `/llm-context` in a running session,
 or the web's Context row). It stays opt-in: nothing changes by default.
 
@@ -1943,8 +1943,9 @@ or the web's Context row). It stays opt-in: nothing changes by default.
   score, cost about the same. Cost stays flat because each forget makes the server write its prompt cache again
   from the edit point, so the cache reads saved are paid back in cache writes; it pays off only on longer tasks.
   The gain is room below the context limit, not money.
-- **Models:** smaller models did worse with a stripped-down harness in earlier tests; the recipe is for frontier
-  models. Local models: a later look (there prefill time, not a token price, is the cost).
+- **Models:** smaller models (Sonnet class and below) did worse with a stripped-down harness, in the FreeHand
+  paper and in chi's earlier tests; the recipe is for frontier models. Local models: a later look (there prefill
+  time, not a token price, is the cost).
 
 ## The candidate judge
 
