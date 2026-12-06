@@ -1101,7 +1101,12 @@ RSpec.describe "task tools" do
   describe "the exit code from chi's waiter (a shell that wrote none)" do
     let(:runtime) { Samagotchi::Tools::TaskRuntime }
 
-    def wait_for_file(path, timeout: 10.0) = wait_for("#{path} to exist", timeout: timeout) { File.exist?(path) }
+    # The content, not just the file: a writer that creates then writes (a
+    # chi older than the atomic ones) leaves the file empty for a moment,
+    # and a read in between sees "". Right with or without the fix.
+    def wait_for_code(path, timeout: 10.0)
+      wait_for("#{path} to hold a code", timeout: timeout) { File.exist?(path) && File.size(path).positive? }
+    end
 
     # SpecWaiting's, with this group's longer default (a real shell's exit).
     def wait_for(what, timeout: 10.0, interval: 0.05, **, &) = super
@@ -1110,7 +1115,7 @@ RSpec.describe "task tools" do
       record, = runtime.create_task("kill -TERM $$; sleep 5")
 
       # Never task_wait here: each poll is a refresh.
-      wait_for_file(record.exit_code_path)
+      wait_for_code(record.exit_code_path)
 
       expect(File.read(record.exit_code_path)).to eq("143")
       expect(finished_record(record.id)).to have_attributes(status: "failed", exit_code: 143, stop_reason: nil)
@@ -1275,6 +1280,44 @@ RSpec.describe "task tools" do
 
         expect(runtime.load_record(record.id)).to have_attributes(status: "failed", exit_code: 130)
       end
+    end
+  end
+
+  describe "the exit-code file is written atomically" do
+    let(:runtime) { Samagotchi::Tools::TaskRuntime }
+
+    # Both writers land the code by temp file + rename, so a reader sees the
+    # whole code or no file, never an empty one (the CI flake read the file
+    # between a writer's create and its write). The waiter writes through
+    # AtomicFile, whose concurrent readers are spec'd in spec/atomic_file_spec;
+    # this example proves the shell's trap renames too.
+
+    # Spawns the wrapped command detached, as execute and task_create do.
+    def spawn_wrapped(command, exit_code_path)
+      FileUtils.mkdir_p(File.dirname(exit_code_path))
+      pid = Samagotchi::ProcessGroup.spawn(*Samagotchi::Tools::Shell.argv(runtime.wrapped_shell_command(command, exit_code_path)),
+                                           in: File::NULL, out: File::NULL, err: File::NULL)
+      Process.detach(pid)
+    end
+
+    it "has the trap write via a temp file and rename it onto the path, leaving no temp behind" do
+      blocked = File.expand_path(File.join("blocked", "exit_code"))
+      # A directory where the trap's temp file would be: its printf fails, so
+      # the final file can only ever come from a rename of that temp — with
+      # the temp blocked, none appears (an in-place write would have made one).
+      Dir.mkdir(File.dirname(blocked))
+      Dir.mkdir("#{blocked}.tmp")
+      join!(spawn_wrapped("exit 7", blocked), "the wrapped shell")
+
+      expect(File).not_to exist(blocked)
+      expect(Dir).to exist("#{blocked}.tmp")
+
+      renamed = File.expand_path(File.join("renamed", "exit_code"))
+      join!(spawn_wrapped("exit 7", renamed), "the wrapped shell")
+
+      # The temp is gone and the path holds the code: it was renamed onto it.
+      expect(File.read(renamed)).to eq("7")
+      expect(Dir.glob(File.join(File.dirname(renamed), "*.tmp"))).to be_empty
     end
   end
 

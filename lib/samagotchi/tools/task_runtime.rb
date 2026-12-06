@@ -144,7 +144,11 @@ module Samagotchi
           code = status_code(waiter.value)
           next if code.nil? || record_at(record_path)&.stop_requested_by
 
-          File.write(path, code.to_s) if !File.exist?(path) && Dir.exist?(File.dirname(path))
+          # Atomic (temp file + rename), as the shell's trap writes it
+          # (wrapped_shell_command): a reader sees the whole code or no file,
+          # never an empty one. The !File.exist? rule stands: the shell's
+          # trap runs before this reap, so its code is not overwritten.
+          AtomicFile.write(path, code.to_s) if !File.exist?(path) && Dir.exist?(File.dirname(path))
           found = leftovers_after_exit(record_path, logs, started&.pid)
           settle(record_path, read_exit_code(path) || code, found)
         rescue StandardError => e
@@ -597,8 +601,17 @@ module Samagotchi
       # writes the code instead (record_exit_status: the status, or
       # 128 + the signal); with that chi gone too, the task ends failed with
       # process_ended_without_exit_code.
+      #
+      # Written atomically: to a "<exit_code_path>.tmp" beside it, then
+      # `mv`'d (a rename) onto the path, so a reader sees the whole code or
+      # no file, never an empty one (an in-place write can be read between
+      # its create and its write; record_exit_status writes the same way).
+      # A shell killed between the two leaves the .tmp behind: nothing lists
+      # the files of a task dir (task_list lists its dirs, records name
+      # their files), so it is invisible.
       def wrapped_shell_command(command, exit_code_path)
-        write = %(printf "%s" "$?" > #{Shellwords.escape(exit_code_path)})
+        tmp = "#{exit_code_path}.tmp"
+        write = %(printf "%s" "$?" > #{Shellwords.escape(tmp)} && mv -f #{Shellwords.escape(tmp)} #{Shellwords.escape(exit_code_path)})
         "trap #{Shellwords.escape(write)} EXIT\n#{command}\n"
       end
 
@@ -642,10 +655,20 @@ module Samagotchi
                     finished_at: record.finished_at || timestamp)
       end
 
+      # The code the shell's trap or the waiter wrote, or nil: no file yet,
+      # or one an older chi's in-place write left empty. nil means "not
+      # written", never a code: a refresh finishes the record as
+      # process_ended_without_exit_code (and this process's waiter corrects
+      # it when the code lands), the waiter's settle falls back to its own
+      # status. Both writers now write by rename, so an empty file is only
+      # ever one an older chi left behind.
       def read_exit_code(path)
         return nil if path.to_s.empty? || !File.exist?(path)
 
-        Integer(File.read(path).strip, exception: false)
+        content = File.read(path).strip
+        return nil if content.empty?
+
+        Integer(content, exception: false)
       rescue StandardError => _e
         nil
       end
