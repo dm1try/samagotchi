@@ -22,7 +22,9 @@ module Samagotchi
     end
 
     MARK = "[redacted]"
-    PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)/m
+    # A PGP block's header is "PGP PRIVATE KEY BLOCK", so the type allows an
+    # optional " BLOCK" after "PRIVATE KEY" (Web::KeyGuard's PEM patterns too).
+    PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\z)/m
     PATTERNS = [
       PRIVATE_KEY,
       /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/,

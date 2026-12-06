@@ -212,7 +212,7 @@ row answers another session's id 404, so a new route is covered without a new ex
 | `POST /api/sessions/:id/wait/prepare`, `…/wait` | participant | only for a turn of theirs (`turn`: the enqueued id `POST …/turn` answered; else 403); a wait token (`{token}`) is the owner's: a participant's token wait is 400 `invalid_wait` (`a participant's wait takes a turn, not a token`); `wait/prepare` answers only what that wait needs, `{session_id, baseline: {last_turn}, known_turn, live, last_turn_id}` (`last_turn_id` only when it is their turn), never the owner's cursor, message count, question or running turn; the answer trimmed to `{status, text, turn_id, outcome, cancel_reason}`, the reply's `text` through `ParticipantView.reply` (no thinking or tool call, redacted) and any other text (an error's exception, a failed turn's summary) `ParticipantMessages::TURN_FAILED`; a question or approval their turn raised, or their turn held by the owner's step-limit Continue offer ([Turns](#turns)), is `{status: "waiting_for_owner", detail: "waiting for the session's owner"}` with nothing of it; a revoke or the expiry ends a `wait` already running (401 `token_revoked` / `token_expired`), as it ends their stream |
 | `GET /` | participant | the main page (`index.html`) stamped for them (`App#participant_index_data`: their viewer, the grant's session and its title; [web-frontend.md](web-frontend.md#the-participants-page)); the page reads the rest through the show and the stream below |
 | `POST /api/token` | participant | trade a link's one-time code or a pasted token for the `chi_token` cookie (the token is not left in the page URL) |
-| `GET /api/sessions/:id/stream` | participant | the session's stream through `ParticipantStreamFilter` (only `from_seq` and `snapshot` reach the Bridge); a stream that resumes from a cursor is seeded with the turn's private-key-block state at that cursor (the show read the cursor came from remembers it; a cursor it never read fails closed, [The frames](#what-a-participant-sees)); it ends within a poll of a revoke or the expiry |
+| `GET /api/sessions/:id/stream` | participant | the session's stream through `ParticipantStreamFilter` (only `from_seq` and `snapshot` reach the Bridge, and only for a cold stream: one that resumes from a cursor joins with a `snapshot` frame, whose `current_turn` seeds the filter's private-key-block state — a state frame with no snapshot fails closed, [The frames](#what-a-participant-sees)); it ends within a poll of a revoke or the expiry |
 | `GET /api/sessions/:id/prompt_history` | participant | their own accepted messages in this session for ↑/↓, oldest first, redacted, `{entries}` ([A participant's prompt history](#a-participants-prompt-history)); the owner calling it: a plain 403 (their list is `GET /api/history`, `:owner`) |
 | `GET /api/sessions/:id/working_set` | participant | the working set's project files only (`ParticipantView.working_set`), with `running` |
 | `POST /api/sessions/:id/images` | participant | their upload ([Participant images](#participant-images)): refused at their cap, past their attempts or quota, a bmp/tiff/heic; the reply `{file, name, width, height}` |
@@ -520,12 +520,13 @@ fields: a field added to an event later reaches nobody until it is named there.
   `: ping`; anything that doesn't parse is dropped. The reply's text goes out by whole lines, so a secret the model
   streams over two chunks is redacted as one, and a private key block is withheld from its BEGIN line to its END
   line (or, left open, to the turn's end). A stream that resumes from a cursor may start inside a block whose BEGIN
-  line streamed before it (the Bridge replays after the cursor), and the filter never sees that BEGIN: chi web seeds
-  the filter with the block's state at the cursor — whether the turn's text then ended inside one, as the show read
-  the cursor came from remembers it (`ParticipantShow#remember_stream_key_state`,
-  `ParticipantReview#stream_key_seed?`) — and a cursor no remembered read matches, or a `?snapshot=1` join, fails
-  closed (the filter withholds to the block's END line or the turn's end); a cold stream replays from the start or
-  gets a reset, and needs no seed. The rest of a line waits for its end, a tool call, the turn's end or the owner's question (or 400
+  line streamed before it, and the filter never sees that BEGIN: chi web never passes such a cursor on
+  (`ParticipantReview#stream_open_args`) — the stream joins with a `snapshot` frame, taken under the event-log lock
+  at its seq, and the filter seeds itself from it (`#state_frame`): whether the snapshot's `current_turn` text ends
+  inside a block, and the snapshot's unfinished last line — held, so a BEGIN line the snapshot cut in half is
+  completed by the next chunk and withheld as the line it is. A state frame with no snapshot payload leaves the
+  state unknown: fail closed (withhold to the block's END line or the turn's end). A cold stream replays from the
+  start or gets a reset, and watches a BEGIN open. The rest of a line waits for its end, a tool call, the turn's end or the owner's question (or 400
   characters: then it is cut at its last space that splits no secret, never inside what `Redact` would redact
   and never after a key word whose value is still to come, `Redact::OPEN_VALUE`; past 1600 with no such space,
   the line's last unbroken run and the rest of that line go out as one `[redacted]`). The owner's stream never
@@ -576,9 +577,11 @@ verdicts' (`fresh_running`, `session.verify_unavailable`).
   `.event`) and `queued` (the viewer's own entries, `.queued_entry`). The replay and the drawings go through
   `ParticipantView.event` one event at a time, and a private key block a tool row or a notice split over two text
   events would otherwise reach the participant in its second half (no BEGIN line in it): they are withheld across
-  the events (`KeyGuard`, a block left open withheld to the turn's end), as the stream withholds it. The show also
-  remembers whether the running turn's text then ended inside a block, at the `last_event_id` it sends: the
-  participant's stream resumes from that cursor and is seeded with it ([What a participant sees](#what-a-participant-sees), The frames).
+  the events (`KeyGuard`, a block left open withheld to the turn's end), as the stream withholds it. The
+  conversation (`.messages`) withholds a block a turn split over its assistant messages the same way (a turn's
+  opening resets it), and `.reply` — a wait's or ask's answer, one text — withholds the head of an END line whose
+  BEGIN it never saw (`KeyGuard.withhold_orphan_heads`). A PGP block ("PGP PRIVATE KEY BLOCK") is a private key
+  block in all of these (`Redact::PRIVATE_KEY` and `KeyGuard` allow the " BLOCK").
 - `session`: id, participant title, status (idle when a worker says running with no turn), `bridge_up`,
   `worker_features`, `verdicts` (filtered, as the review's) and `verify_unavailable`.
 - `viewer`: `Web::Viewer`'s kind, id, name, `can` (`Viewer::PARTICIPANT_CAPABILITIES`: `send`, `stop_own_turn`,

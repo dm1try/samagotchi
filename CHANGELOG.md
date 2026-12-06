@@ -21,9 +21,9 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - A participant stream that resumes from a cursor inside a private key block (a page reload or a reconnect mid-turn)
-  no longer sends the rest of the block: the stream is seeded with the block's state at the cursor it resumes from,
-  and the show's per-event reads (the join's replay, a finished turn's drawing) withhold a key block split over
-  several events.
+  no longer sends the rest of the block: such a stream joins from a snapshot of the session and seeds its key-block
+  state from it, and every read a participant makes — the conversation, the join's replay, a finished turn's
+  drawing, a wait's reply — withholds a key block split over several texts as one.
 - A background task could be marked `process_ended_without_exit_code` although its shell had written an exit code: a
   refresh reading the `exit_code` file between the writer creating it and filling it in saw it empty. Both writers (the
   shell's EXIT trap and chi's waiter) now write the code through a temp file and a rename, so a reader sees the whole
