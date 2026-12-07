@@ -2,17 +2,18 @@
 
 require "spec_helper"
 require "json"
-require "samagotchi/participant_projector"
+require_relative "support/participant_chain"
 
-# The projector's line, key-block and blind logic (what the participant
-# audience streams; docs/internals/participants.md, What a participant
-# sees), event by event: ported from chi web's former frame filter, whose
-# frame-level cases (chunk splits, pings, ids, frames that don't parse) went
-# with it: the audience's events reach the projector as values.
-RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" do
+# The line, key-block and blind logic of what the participant audience
+# streams (docs/internals/participants.md, What a participant sees), event by
+# event: the participant's projector, then core's text guard
+# (Bridge::AudienceTextGuard). Ported from chi web's former frame filter,
+# whose frame-level cases (chunk splits, pings, ids, frames that don't parse)
+# went with it: the audience's events reach the projector as values.
+RSpec.describe "a participant's stream: lines, key blocks and blind" do
   # The line logic's examples watch from a turn's start (blind: false); an
   # audience's projector starts blind (the "blind" examples below).
-  subject(:projector) { described_class.new(viewer, blind: false) }
+  subject(:projector) { ParticipantChain.new(viewer, blind: false) }
 
   let(:viewer) { Samagotchi::Redact::Viewer.new(author: "p:p_1", cwd: "/p") }
 
@@ -22,8 +23,8 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
 
   def types(out) = out.map { |e| e[:type].to_s }
 
-  it "names a dequeued turn the viewer's own once it sent its enqueue as theirs, or the caller says it is" do
-    known = described_class.new(viewer, own_enqueued: ->(id) { id == "old" })
+  it "names a dequeued turn the viewer's own once it sent its enqueue as theirs, or the attach's turn state says it is" do
+    known = ParticipantChain.new(viewer, own_enqueued: ["old"])
     out = feed(known, { type: "turn_enqueued", enqueued_id: "e1", client_id: "participant:p_1", prompt: "go", author: "p:p_1" },
                { type: "turn_dequeued", enqueued_id: "e1", client_id: "participant:p_1" },
                { type: "turn_dequeued", enqueued_id: "old" }, { type: "turn_dequeued", enqueued_id: "someone-else" })
@@ -52,7 +53,7 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
 
   # +text+ streamed in chunks of +size+ characters, then the turn's end: the reply text the participant got.
   def streamed(text, size)
-    watching = described_class.new(viewer, blind: false)
+    watching = ParticipantChain.new(viewer, blind: false)
     chunks = text.chars.each_slice(size).map { |chars| { type: "generation_chunk", text: chars.join } }
     texts(feed(watching, *chunks, { type: "turn_completed" }))
   end
@@ -115,14 +116,14 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
   end
 
   # A voided step that opened a key block keeps it open (fail closed): the
-  # restarted text is withheld, so the turn's end asks for a re-read.
-  it "re-reads at the turn's end when a restarted step's text is withheld behind a voided key block" do
+  # restarted text is withheld to the turn's end (its settle tells the reader).
+  it "withholds a restarted step's text behind a voided key block to the turn's end" do
     out = feed(projector, { type: "turn_started", prompt: "go" },
                { type: "generation_chunk", text: "-----BEGIN RSA PRIVATE KEY-----\nQUJD\n", iteration: 1 },
                { type: "generation_retrying", restarted: true, iteration: 1 },
                { type: "generation_chunk", text: "A fresh answer\n", iteration: 1 }, { type: "turn_completed" })
     expect(texts(out)).not_to include("QUJD")
-    expect(out.last).to eq(described_class::RESYNC)
+    expect(types(out).last).to eq("turn_completed")
   end
 
   it "sends the held rest of a line before a tool row or the turn's end, and drops it at a restarted step" do
@@ -139,16 +140,16 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
 
   # Blind: where the projector can't know whether the text is inside a key
   # block (a BEGIN line may have streamed before it saw it), every reply
-  # chunk is withheld to the next turn boundary, and a turn whose text was
-  # withheld ends with a bare reset (RESYNC).
+  # chunk is withheld to the next turn boundary (the turn's settle tells the
+  # reader).
   describe "blind" do
-    subject(:joined) { described_class.new(viewer) }
+    subject(:joined) { ParticipantChain.new(viewer) }
 
-    it "withholds a turn joined inside a key block to the turn's end, then asks for a re-read" do
+    it "withholds a turn joined inside a key block to the turn's end" do
       out = feed(joined, { type: "generation_chunk", text: "nNzaC1rZXk\nAAAA\n" },
                  { type: "generation_chunk", text: "-----END OPENSSH PRIVATE KEY-----\nafter\n" }, { type: "turn_completed" })
       expect(texts(out)).to eq("")
-      expect(types(out)).to eq(%w[turn_completed reset])
+      expect(types(out)).to eq(%w[turn_completed])
     end
 
     it "withholds a turn joined outside any key block the same, and watches the next turn" do
@@ -156,14 +157,14 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
                  { type: "tool_call_started", tool: "read", iteration: 1, call_index: 0 },
                  { type: "generation_chunk", text: "more\n" }, { type: "turn_canceled" })
       expect(texts(out)).to eq("")
-      expect(types(out)).to eq(%w[tool_call_started turn_canceled reset])
+      expect(types(out)).to eq(%w[tool_call_started turn_canceled])
       out = feed(joined, { type: "turn_started", prompt: "again" }, { type: "generation_chunk", text: "A new reply\n" },
                  { type: "turn_completed" })
       expect(texts(out)).to eq("A new reply\n")
       expect(types(out)).to eq(%w[turn_started generation_chunk turn_completed])
     end
 
-    it "sends a turn that starts after the join, with no re-read" do
+    it "sends a turn that starts after the join" do
       out = feed(joined, { type: "context_status", used: 1 }, { type: "turn_started", prompt: "go" },
                  { type: "generation_chunk", text: "Here:\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\n" },
                  { type: "generation_chunk", text: "-----END RSA PRIVATE KEY-----\nafter\n" }, { type: "turn_completed" })
@@ -177,7 +178,7 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
                  { type: "generation_chunk", text: "ATE KEY-----\nQUJD\n-----END RSA PRIVATE KEY-----\nafter\n" },
                  { type: "turn_completed" })
       expect(texts(out)).to eq("Seen line\n")
-      expect(types(out)).to eq(%w[turn_started generation_chunk reset turn_completed reset])
+      expect(types(out)).to eq(%w[turn_started generation_chunk reset turn_completed])
       %w[QUJD RSA PRIV after].each { |leak| expect(texts(out)).not_to include(leak), leak }
     end
 
@@ -185,7 +186,7 @@ RSpec.describe Samagotchi::ParticipantProjector, "lines, key blocks and blind" d
       out = feed(projector, { type: "snapshot", snapshot: { current_turn: { parts: [{ kind: "text", text: "x" }] } } },
                  { type: "generation_chunk", text: "QUJD\n" }, { type: "turn_completed" })
       expect(texts(out)).to eq("")
-      expect(types(out)).to eq(%w[snapshot turn_completed reset])
+      expect(types(out)).to eq(%w[snapshot turn_completed])
     end
   end
 end

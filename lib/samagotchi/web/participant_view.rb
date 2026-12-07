@@ -6,7 +6,6 @@ require_relative "../turn_anchors"
 require_relative "../redact"
 require_relative "../file_ref"
 require_relative "../image_store"
-require_relative "key_guard"
 require_relative "non_owner_reads"
 
 module Samagotchi
@@ -21,8 +20,9 @@ module Samagotchi
     # cost, tokens per model, host paths. Numbers they read: the context's
     # fill, the speed (#context_status, #generation_completed).
     #
-    # The participant audience's projection, run in the worker: the
-    # stream's events (#event, ParticipantProjector), a turn's
+    # The participant audience's input filter, run in the worker
+    # (ParticipantInput, core's, in front of its projector): the
+    # stream's events (#event), a turn's
     # conversation (#messages), the turn in progress (#current_turn), the
     # queue (#queued_entry) and a finished turn's drawing (#drawing_start,
     # #drawing_end). chi web calls none of it: the whole values it hands a
@@ -32,7 +32,9 @@ module Samagotchi
     # added to an event later never reaches a participant until it is
     # named here, and an event type not named is dropped. Every string
     # that goes out passes Redact (lib/samagotchi/redact.rb: secret shapes, the owner's token, the
-    # home folder), defence in depth only: the allowlist is the control.
+    # home folder), defence in depth only: the allowlist is the control. The
+    # reply's text is the exception: it goes on as it came, for the
+    # audience's text guard (Bridge::AudienceTextGuard), which redacts it.
     # Pure: no I/O; keys of what comes in may be strings (JSON) or symbols.
     module ParticipantView
       # A turn's participant_mode values the view passes on: "pair", and an
@@ -108,7 +110,7 @@ module Samagotchi
       # @param event [Hash] a client event (ClientEvent's shape; string keys
       #   from the stream's JSON)
       # @param own_enqueued [#include?] the enqueued ids of the viewer's own
-      #   turns (a :turn_dequeued names no author; ParticipantProjector's)
+      #   turns (a :turn_dequeued names no author; ParticipantInput's)
       # @return [Hash, nil] what a participant gets, string keys; nil: nothing
       def event(event, viewer, own_enqueued: [])
         return nil unless event.is_a?(Hash)
@@ -116,6 +118,11 @@ module Samagotchi
         type = field(event, :type).to_s
         method = EVENTS[type] or return nil
         out = method == :turn_dequeued ? turn_dequeued(event, viewer, own_enqueued) : send(method, event, viewer)
+        # The reply's text goes on as it came: the audience's text guard
+        # (Bridge::AudienceTextGuard) holds it by lines and redacts it; a
+        # Redact here would take a key's BEGIN line from the guard's sight.
+        return out if method == :generation_chunk
+
         out && Redact.deep(out, viewer)
       end
 
@@ -345,44 +352,25 @@ module Samagotchi
       #   author_name, mine, automatic, images, at} and {role: "assistant",
       #   content, tools: [{tool, path}], at}; no notes, steers, automatic
       #   input or empty-answer markers, but a wake turn's start as an
-      #   automatic turn (#wake_start). html is added by the caller, from
-      #   this (redacted) content.
+      #   automatic turn (#wake_start). A reply's content as it came: the
+      #   audience's text guard (Bridge::AudienceTextGuard#items) withholds a
+      #   private key block split over a turn's replies (a tool call between
+      #   two text parts) and redacts it; every other field redacted here.
       def messages(shown, viewer, automatic: [])
-        # A private key block the model split over a turn's messages (a tool
-        # call between two text parts) is withheld across them: each message
-        # is redacted on its own, and the second half carries no BEGIN line.
-        # The guard carries the block's state across the turn's assistant
-        # messages; a turn's opening resets it, so a block left open in the
-        # turn before is withheld to here, not into this turn (fail closed
-        # within a turn only).
-        guard = KeyGuard.new
         Array(shown).filter_map do |message|
           next unless message.is_a?(Hash)
 
-          guard.reset! if turn_open?(message)
-          out = case field(message, :role).to_s
-                when "user" then user_message(message, viewer, automatic)
-                when "assistant" then assistant_message(message, viewer)
-                when "note" then wake_start(message)
-                end
-          next nil unless out
-
-          out = out.merge("content" => guard.call(out["content"].to_s)) if field(message, :role).to_s == "assistant"
-          out && Redact.deep(out, viewer)
+          case field(message, :role).to_s
+          when "user" then user_message(message, viewer, automatic)&.then { |out| Redact.deep(out, viewer) }
+          when "assistant" then assistant_message(message, viewer)&.then { |out| redact_but_content(out, viewer) }
+          when "note" then wake_start(message)&.then { |out| Redact.deep(out, viewer) }
+          end
         end
       end
 
-      # Whether +message+ opens a turn (a prompt, or a wake turn's start):
-      # the messages guard's key-block state resets here. A merged line goes
-      # into the turn it is merged into, so it does not reset.
-      def turn_open?(message)
-        role = field(message, :role).to_s
-        return false unless %w[user note].include?(role)
-        return false if field(message, :merged)
-
-        return true if role == "note" && field(message, :turn_start) == true
-
-        !field(message, :turn_id).to_s.empty?
+      # +out+ redacted but its content, in its key order.
+      def redact_but_content(out, viewer)
+        out.to_h { |key, value| [key, key == "content" ? value : Redact.deep(value, viewer)] }
       end
 
       # A user message a participant sees: a turn's prompt (it has the

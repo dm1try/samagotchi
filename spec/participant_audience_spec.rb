@@ -16,6 +16,7 @@ require "samagotchi/participants_watch"
 require "samagotchi/participant_audience"
 require "samagotchi/audience_view_store"
 require_relative "support/participant_stream_session"
+require_relative "support/participant_chain"
 
 # The participant audience in the worker (ParticipantAudience; docs/internals/
 # audiences.md), against a real Bridge over TCP: the worker-side gate for the
@@ -371,10 +372,10 @@ RSpec.describe "the participant audience" do
     end
 
     def show_items(messages)
-      viewer = Samagotchi::ParticipantAudience.viewer(grant.id, cwd: audience_cwd, secrets: -> { [owner_secret] })
+      viewer = Samagotchi::ParticipantInput.viewer(grant.id, cwd: audience_cwd, secrets: -> { [owner_secret] })
       automatic = Samagotchi::ParticipantTurns.automatic_ids([], messages: messages)
-      Samagotchi::ParticipantProjector.new(viewer).turn_items(Samagotchi::ParticipantTurns.display(messages, cwd: audience_cwd),
-                                                              automatic: automatic)
+      ParticipantChain.new(viewer).turn_items(Samagotchi::ParticipantTurns.display(messages, cwd: audience_cwd),
+                                              automatic: automatic)
     end
 
     # The owner's events, each end with the messages up to its kept range.
@@ -440,7 +441,11 @@ RSpec.describe "the participant audience" do
         session.messages = [system, { role: "user", content: "second", turn_id: "turn-second" }, { role: "model", content: "again" }]
         log.notify({ type: :turn_completed, turn_id: "turn-second", kept_from: 1, kept_to: 3 })
       end
-      wait_for("the rollback in the view") { !JSON.generate(get("snapshot", grant.id).last).include?("FIRST-ANSWER") }
+      # Settled: the second turn in the view (before any settle it holds no FIRST-ANSWER either).
+      wait_for("the rollback in the view") do
+        body = JSON.generate(get("snapshot", grant.id).last)
+        !body.include?("FIRST-ANSWER") && body.include?("again")
+      end
       view = get("snapshot", grant.id).last
       expect(view["items"].map { |item| item["content"] }).to eq(%w[second again])
       expect(JSON.generate(view)).not_to include("NOTHING-KEPT")
@@ -457,7 +462,7 @@ RSpec.describe "the participant audience" do
       "joined mid-turn with the seed failing" => :seed_fails
     }.each do |how, mode|
       it "shows an automatic turn's prompt to nobody, #{how}" do
-        allow(Samagotchi::ParticipantAudience).to receive(:seed).and_raise("boom") if mode == :seed_fails
+        allow(Samagotchi::ParticipantInput).to receive(:seed).and_raise("boom") if mode == :seed_fails
         start
         start_event = { type: :turn_started, turn_id: "t-auto", prompt: "AUTOMATIC-PROMPT", origin: { client_id: "automatic:reminder" } }
         expect(get("snapshot", grant.id).first).to eq(200) if %i[live poison].include?(mode)
@@ -644,6 +649,10 @@ RSpec.describe "the participant audience" do
       token = "chi-web-token-#{"z" * 30}"
       Samagotchi::Web::Token.write(Samagotchi::Web::Token.path, token)
       expect(registration.secrets.call).to eq([token, Samagotchi::Web::Token.loopback_cookie(token)])
+      # Core's input filter in front of its projector, the session's folder for core's Redact after it.
+      expect(registration.filter.call(grant.id)).to be_a(Samagotchi::ParticipantInput)
+      expect(registration.projector.call(grant.id)).to be_a(Samagotchi::ParticipantProjector)
+      expect(registration.cwd).to eq(session.working_directory)
     end
   end
 
@@ -684,7 +693,7 @@ RSpec.describe "the participant audience" do
       "the display raises" => [:degrade, -> { allow(Samagotchi::ParticipantTurns).to receive(:display) { hit! } }],
       "the settle raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantFold).to receive(:settle) { hit! } }],
       "the gate raises" => [:poison, -> { allow_any_instance_of(Samagotchi::Bridge::AudienceGate).to receive(:event) { hit! } }],
-      "the seed raises" => [:degrade, -> { allow(Samagotchi::ParticipantAudience).to receive(:seed) { hit! } }]
+      "the seed raises" => [:degrade, -> { allow(Samagotchi::ParticipantInput).to receive(:seed) { hit! } }]
     }.each do |what, (cost, failure)|
       it "keeps the owner's turn, stream and Bridge whole when #{what}; the audience only #{cost == :poison ? "poisons" : "degrades"}" do
         want = begin

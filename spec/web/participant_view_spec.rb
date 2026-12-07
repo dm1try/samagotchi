@@ -2,6 +2,7 @@
 
 require "json"
 require "samagotchi/web/participant_view"
+require "samagotchi/bridge/audience_text_guard"
 
 RSpec.describe Samagotchi::Web::ParticipantView do
   let(:viewer) { Samagotchi::Redact::Viewer.new(author: "p:p_1", cwd: "/home/o/proj", home: "/home/o", secrets: ["OWNERTOKEN123"]) }
@@ -375,7 +376,8 @@ RSpec.describe Samagotchi::Web::ParticipantView do
     end
 
     # MED 5: a private key block the model split over a turn's two assistant
-    # messages (a tool call between them) is withheld across them: each
+    # messages (a tool call between them) is withheld across them, by core's
+    # text guard after this (Bridge::AudienceTextGuard#items): each
     # message is redacted on its own, and the second half carries no BEGIN
     # line. The guard carries the block's state across the turn's assistant
     # messages; the next turn's opening resets it, so a block left open does
@@ -388,7 +390,8 @@ RSpec.describe Samagotchi::Web::ParticipantView do
         { role: "user", content: "next", turn_id: "t2" },
         { role: "assistant", content: "A new reply\n" }
       ]
-      expect(described_class.messages(list, viewer).map { |m| m["content"] }).to eq(
+      guard = Samagotchi::Bridge::AudienceTextGuard.new(viewer: -> { viewer })
+      expect(guard.items(described_class.messages(list, viewer)).map { |m| m["content"] }).to eq(
         ["show me a key", "Here:\n[redacted]\n", "done", "next", "A new reply\n"]
       )
     end

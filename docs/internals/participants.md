@@ -528,10 +528,13 @@ verdict card, the working set, a model message's visible raw text, a project pat
   every handler of the web's stream, and fails until a new one is named in `EVENTS` or `DROPPED`.
 - **The frames** (the participant audience, [audiences.md](audiences.md#the-participant-audience)). chi web proxies
   their audience's stream as bytes (`Web::ParticipantReview#open_participant_stream`, the owner's `ProxyStreamBody`);
-  the projection runs in the worker, one instance per grant: **`ParticipantProjector`**
-  (`lib/samagotchi/participant_projector.rb`: pure, no I/O, `#event(ev) → [events]` (each through `.event`),
-  `#turn_items` (one finished turn's `.messages`) and `#state` (its flags, never the held text)), then the
-  audience's gate (`AudienceGate`: the outputs' types, `Redact.deep` with chi web's token and cookie, a size cap).
+  the projection runs in the worker, one instance per grant, through the audience's core stages
+  ([audiences.md](audiences.md#the-core-stages)): core's input filter **`ParticipantInput`**
+  (`lib/samagotchi/participant_input.rb`: each event through `.event`, one finished turn's `.messages`, the drawings,
+  the attach's seed), the participant's projector **`ParticipantProjector`** (symbol keys, no owner `event_seq`), then
+  core's text guard (`Bridge::AudienceTextGuard`: the line holding and key blocks below), never-list
+  (`Bridge::AudienceNeverList`) and gate (`AudienceGate`: the outputs' types, `Redact.deep` with chi web's token and
+  cookie and the session's folder, a size cap).
   The stream's cursor is the audience's own `<seq>-<epoch>` (the show gives it), never the owner's.
   `spec/web/participant_stream_golden_spec.rb` pins the bytes chi web sends of a recorded session
   (`spec/support/participant_stream_session.rb`) from every audience cursor. The reply's text goes out by whole
@@ -639,11 +642,14 @@ a participant in this release, so it is `[]`; nothing on their page reads it yet
   phase, `generation: {thinking_only, age}`, the delivery line's clock), `replay` (the join's events through
   `.event`) and `queued` (the viewer's own entries, `.queued_entry`). The drawings go through
   `ParticipantView.event` one event at a time (in the worker, `ParticipantDrawings.events`), and a private key block a tool row or a notice split over two text
-  events would otherwise reach the participant in its second half (no BEGIN line in it): they are withheld across
-  the events (`KeyGuard`, a block left open withheld to the turn's end), as the stream withholds it (not through
-  `ParticipantProjector`: no line holding, so their text can differ from the stream's, a hard cut's run for one). The
-  conversation (`.messages`) withholds a block a turn split over its assistant messages the same way (a turn's
-  opening resets it), and `.reply` — a wait's or ask's answer, one text — withholds the head of an END line whose
+  events would otherwise reach the participant in its second half (no BEGIN line in it): core's text guard withholds
+  it across the events (`AudienceTextGuard#drawing`, `KeyGuard`, a block left open withheld to the turn's end), as the
+  stream withholds it (no line holding, so their text can differ from the stream's, a hard cut's run for one). The
+  conversation (`.messages`) passes a reply's content as it came, and the guard withholds a block a turn split over its
+  assistant messages the same way (`AudienceTextGuard#items`; a turn's opening resets it). `.event` and `.messages`
+  redact every other field; the reply's text only after the guard (a `Redact` first would take a BEGIN line with the
+  rest of its text, and the block's second half would carry no BEGIN for the guard to see). `.reply` — a wait's or
+  ask's answer, one text — withholds the head of an END line whose
   BEGIN it never saw (`KeyGuard.withhold_orphan_heads`). A PGP block ("PGP PRIVATE KEY BLOCK") is a private key
   block in all of these (`Redact::PRIVATE_KEY` and `KeyGuard` allow the " BLOCK").
 - `session`: id, participant title, status (idle when a worker says running with no turn), `bridge_up`,

@@ -33,10 +33,13 @@ module Samagotchi
       # @param outputs [Set<String>] the event types it lets through
       # @param secrets [#call] -> [String] literals never shown (the owner's)
       # @param audience [String] its name, for the log
-      def initialize(outputs:, secrets:, audience:)
+      # @param cwd [String, nil] the session's folder: paths in it shown
+      #   relative (Redact.within), as the audience's own Redact shows them
+      def initialize(outputs:, secrets:, audience:, cwd: nil)
         @outputs = outputs
         @secrets = secrets
         @audience = audience
+        @cwd = cwd
       end
 
       # @param event [Hash] a projector's output event
@@ -84,9 +87,10 @@ module Samagotchi
 
       private
 
-      # The owner's secrets as of now (the token may have rotated).
+      # The owner's secrets as of now (the token may have rotated), and the
+      # session's folder.
       def viewer
-        Redact::Viewer.new(secrets: Array(@secrets.call))
+        Redact::Viewer.new(cwd: @cwd, secrets: Array(@secrets.call))
       end
 
       def fits?(value, max, event, **fields)

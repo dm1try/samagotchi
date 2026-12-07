@@ -193,7 +193,8 @@ RSpec.describe "Bridge audiences" do
       start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: slow) }))
       log = @engine.event_log
       log.notify(type: :turn_started, turn_id: "t1", prompt: "running")
-      log.notify(type: :generation_chunk, iteration: 1, text: "so far")
+      # A whole line: core's text guard lets it go at once (a part line waits for its end).
+      log.notify(type: :generation_chunk, iteration: 1, text: "so far\n")
 
       status, snap = get("snapshot")
       expect(status).to eq(200)
@@ -510,6 +511,41 @@ RSpec.describe "Bridge audiences" do
       expect(Samagotchi::Degrade).not_to have_received(:note).with(:bridge, "audience_poisoned", any_args)
     end
 
+    # Core's never-list wraps whatever projector is registered: one that
+    # puts the owner's cost, model and tool arguments into its events, items
+    # and drawings gets none of them to the stream, the snapshot, the turn
+    # sink or the view on disk (persist).
+    it "takes the owner-only fields a projector emits out of its events, items, drawings and the view it persists" do
+      leaky = Class.new(drawing_projector) do
+        def event(event) = super.map { |out| out.merge(cost_usd: 0.42, model: "OWNER-MODEL") }
+
+        def turn_items(messages) = super.map { |item| item.merge(arguments: { "cmd" => "OWNER-ARGS" }) }
+
+        def turn_drawing(messages, range, items)
+          super.transform_values { |turn| turn.merge(total_tokens: { "input" => 77_777 }, events: turn[:events].map { |e| e.merge(thinking: "OWNER-THOUGHT") }) }
+        end
+      end
+      sink = Queue.new
+      persist = ->(_viewer, items, drawings) { sink << JSON.generate([items, drawings]) }
+      start_bridge(drawing_registration(leaky.new, persist: persist), messages: history(%w[t1 first one]))
+      live = stream
+      live.wait_frames(1)
+      owner_turn("t2", prompt: "second", reply: "two\n")
+      live.wait_frames(5)
+      wait_for("t2's drawing") { get("snapshot").last["drawings"]&.key?("t2") }
+      persisted = []
+      wait_for("t2 persisted") do
+        persisted << sink.pop until sink.empty?
+        persisted.last.to_s.include?("second")
+      end
+      bodies = [live.raw, JSON.generate(get("snapshot").last), JSON.generate(get("turn", turn_id: "t2").last), *persisted]
+      bodies.each do |body|
+        expect(body).not_to include("OWNER-MODEL", "0.42", "OWNER-ARGS", "77777", "OWNER-THOUGHT")
+        expect(body).not_to match(/"(cost_usd|model|arguments|total_tokens|thinking)"/)
+      end
+      expect(get("snapshot").last.dig("drawings", "t2", "events")).to eq([{ "type" => "turn_started", "prompt" => "second" }])
+    end
+
     it "keeps the snapshot as it was for an audience that draws nothing: no drawings key, persist gets {}" do
       sink = Queue.new
       start_bridge(ToyAudience.registration(persist: ->(_viewer, _items, drawings) { sink << drawings }),
@@ -531,6 +567,32 @@ RSpec.describe "Bridge audiences" do
       @engine.event_log.notify(type: :toy_note, text: "x")
       note = live.wait_frames(2).last
       expect(note.data).to include("type" => "toy_note", "text" => "x", "event_seq" => first.data.dig("snapshot", "event_seq") + 1)
+    end
+
+    # Core's text guard wraps whatever projector is registered: the toy's
+    # passes every chunk on as it is, and still the stream, the turn sink
+    # and the snapshot get no private key block split over its texts.
+    it "streams and settles no private key block the projector passed on, split over chunks and messages" do
+      start_bridge(ToyAudience.registration)
+      live = stream
+      live.wait_frames(1)
+      log = @engine.event_log
+      log.notify(type: :turn_started, turn_id: "t1", prompt: "key?")
+      log.notify(type: :generation_chunk, iteration: 1, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl")
+      log.notify(type: :generation_chunk, iteration: 1, text: "bnNz\n-----END OPENSSH PRIVATE KEY-----\nafter\n")
+      log.synchronize do
+        from = @session.messages.size
+        @session.messages = @session.messages + [{ role: "user", content: "key?", turn_id: "t1" },
+                                                 { role: "assistant", content: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl" },
+                                                 { role: "assistant", content: "bnNz\n-----END OPENSSH PRIVATE KEY-----\nafter" }]
+        log.notify(type: :turn_completed, turn_id: "t1", kept_from: from, kept_to: @session.messages.size)
+      end
+      frames = live.wait_frames(6)
+      expect(frames.map(&:event)).to eq(%w[snapshot turn_started generation_chunk generation_chunk turn_completed turn_settled])
+      expect(frames.select { |f| f.event == "generation_chunk" }.sum("") { |f| f.data["text"] }).to eq("Here:\n[redacted]\nafter\n")
+      wait_for("t1 settled") { settled?("t1", ["key?", "Here:\n[redacted]\n", "after"]) }
+      bodies = [live.raw, JSON.generate(get("snapshot").last), JSON.generate(get("turn", turn_id: "t1").last)]
+      bodies.each { |body| expect(body).not_to include("b3Bl", "bnNz") }
     end
 
     it "replays from a cursor of its epoch, and resets a cursor behind the ring" do
@@ -570,6 +632,53 @@ RSpec.describe "Bridge audiences" do
       end
       expect(bytes.first).to eq(bytes.last)
       expect(bytes.first).to include("id: 4-EPOCH")
+    end
+  end
+
+  # Core's input filter (Registration#filter, AudiencePipeline): the
+  # projector is given only what it passed of the owner's events, a turn's
+  # messages and the turn state; the text guard still sees the owner's
+  # boundaries of the events it drops.
+  describe "the input filter" do
+    let(:filter_class) do
+      Class.new do
+        def event(event) = event["type"] == "toy_secret" ? nil : event.except("owner_field")
+
+        def turn_items(messages) = messages.reject { |m| (m[:role] || m["role"]).to_s == "system" }
+
+        def turn_drawing(messages, _range, _items) = messages
+
+        def seed(owner) = { status: owner.is_a?(Hash) && owner[:current_turn] ? "running" : "idle" }
+      end
+    end
+
+    it "gives the projector only the events, turn messages and seed it passed" do
+      projector = ToyAudience::Projector.new
+      seeded = []
+      filter = filter_class.new
+      registration = ToyAudience.registration(projector: -> { projector })
+                                .with(filter: ->(_viewer) { filter }, seed: ->(_viewer, value) { seeded << value and value })
+      start_bridge(registration, messages: [{ role: "system", content: "OWNER-SYSTEM" }, *history(%w[t1 first one])])
+      expect(get("snapshot").last["items"].map { |item| item["content"] }).to eq(%w[first one])
+      expect(seeded).to eq([{ status: "idle" }])
+      @engine.event_log.notify(type: :toy_secret, text: "OWNER-ONLY")
+      @engine.event_log.notify(type: :toy_note, text: "shown", owner_field: "OWNER-FIELD")
+      wait_for("the note") { projector.seen.any? { |event| event["type"] == "toy_note" } }
+      expect(JSON.generate(projector.seen)).not_to include("OWNER-ONLY", "OWNER-FIELD")
+    end
+
+    it "flushes a held line at an owner boundary the filter drops" do
+      dropping = Class.new(filter_class) do
+        def event(event) = event["type"] == "tool_call_started" ? nil : super
+      end
+      start_bridge(ToyAudience.registration.with(filter: ->(_viewer) { dropping.new }))
+      live = stream
+      live.wait_frames(1)
+      @engine.event_log.notify(type: :turn_started, turn_id: "t1")
+      @engine.event_log.notify(type: :generation_chunk, iteration: 1, text: "Let me look")
+      @engine.event_log.notify(type: :tool_call_started, iteration: 1, call_index: 0)
+      frames = live.wait_frames(3)
+      expect(frames.last.data).to include("type" => "generation_chunk", "text" => "Let me look")
     end
   end
 
@@ -705,8 +814,11 @@ RSpec.describe "Bridge audiences" do
     it "ignores ?raw=1" do
       live = stream(raw: "1")
       live.wait_frames(1)
-      @engine.event_log.notify(type: :generation_chunk, iteration: 1, text: "t", payload: { "usage" => {} })
-      expect(live.wait_frames(2).last.data).not_to have_key("payload")
+      # From a turn's start: core's text guard withholds a chunk it can't
+      # place, and holds a line to its end.
+      @engine.event_log.notify(type: :turn_started, turn_id: "t1")
+      @engine.event_log.notify(type: :generation_chunk, iteration: 1, text: "t\n", payload: { "usage" => {} })
+      expect(live.wait_frames(3).last.data).to include("type" => "generation_chunk").and(satisfy { |data| !data.key?("payload") })
     end
 
     it "answers an older Bridge's 404 not_found for the request today's routes don't take" do

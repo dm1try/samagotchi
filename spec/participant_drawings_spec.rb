@@ -5,13 +5,14 @@ require "tmpdir"
 require "samagotchi/participant_drawings"
 require "samagotchi/redact"
 require "samagotchi/bridge/turn_ranges"
+require "samagotchi/bridge/audience_text_guard"
 
 # A participant's finished-turn drawings, made in the worker
 # (ParticipantAudience's projector, docs/internals/audiences.md): the
 # session's drawing lines (Bridge::TurnDrawings.cover over the visible
 # messages) each unfolded into its events as the participant may read
-# them (ParticipantView.event, a private key block withheld across a
-# turn's text parts), its start's prompt the turn's own items' and its
+# them (ParticipantView.event; core's text guard after it withholds a
+# private key block across a turn's text parts), its start's prompt the turn's own items' and its
 # end filtered.
 RSpec.describe Samagotchi::ParticipantDrawings do
   let(:root) { File.realpath(Dir.mktmpdir("participant-drawings")) }
@@ -36,9 +37,11 @@ RSpec.describe Samagotchi::ParticipantDrawings do
      { "kind" => "text", "text" => "ATE KEY-----\nQUJDREstd\n-----END RSA PRIVATE KEY-----\ndone", "iteration" => 1 }]
   end
 
+  # The key guard is core's, after the drawing (Bridge::AudienceTextGuard#drawing).
   it "withholds a key block whose BEGIN line a card split over two text parts" do
-    drawings = described_class.for_range([line("t9", split_begin_parts)], range("t9", 1, 3),
-                                         [{ role: "user", content: "key?", turn_id: "t9" }], viewer)
+    drawings = Samagotchi::Bridge::AudienceTextGuard.new(viewer: -> { viewer })
+                                                    .drawing(described_class.for_range([line("t9", split_begin_parts)], range("t9", 1, 3),
+                                                                                       [{ role: "user", content: "key?", turn_id: "t9" }], viewer))
     events = drawings["t9"][:events]
     text = events.select { |event| event["type"] == "generation_chunk" }.sum("") { |event| event["text"] }
     expect(text).to end_with("[redacted]\ndone")

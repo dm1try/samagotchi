@@ -8,6 +8,7 @@ require "samagotchi/participant_projector"
 require "samagotchi/bridge/turn_ranges"
 require "samagotchi/web/app"
 require_relative "support/participant_stream_session"
+require_relative "support/participant_chain"
 
 # The worker-side display (ParticipantTurns, the participant audience's
 # turn reads) against chi web's: a turn's items read from that turn's own
@@ -28,7 +29,7 @@ RSpec.describe Samagotchi::ParticipantTurns do
   end
 
   def items(shown, automatic: [])
-    Samagotchi::ParticipantProjector.new(viewer).turn_items(shown, automatic: automatic)
+    ParticipantChain.new(viewer).turn_items(shown, automatic: automatic)
   end
 
   # Each range's items from its own messages (read from its opening when

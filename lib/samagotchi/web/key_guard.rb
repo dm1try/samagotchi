@@ -10,16 +10,16 @@ module Samagotchi
     # next, so a block streamed over chunks, replayed events or reads stays
     # withheld as one.
     #
-    # ParticipantProjector withholds a block it watches open (from its BEGIN
-    # line), and withholds all reply text where it cannot watch (blind, to
-    # the turn's boundary). The guard is for the reads that cannot
-    # watch a block open: the show's per-event reads (the join's replay, a
-    # finished turn's drawing) redact each event on its own, where a block
-    # split over two text events reaches the participant in its second half
-    # (no BEGIN line in it), and a single-text read (a wait or ask reply)
-    # that holds an END line with no BEGIN before it cannot see the block's
-    # start either. The projector's own line logic stays its own; the two shapes
-    # are shared (its PEM_BEGIN / PEM_END are these).
+    # An audience's text guard (Bridge::AudienceTextGuard) withholds a
+    # block it watches open in the stream by its own line logic (from its
+    # BEGIN line; all reply text where it cannot watch, to the turn's
+    # boundary) and uses this guard across a finished turn's texts: its
+    # items (a block split over two assistant items) and its drawing (over
+    # two text events, a tool row or a notice between them), where the
+    # second half carries no BEGIN line. A single-text read (a wait or ask
+    # reply) that holds an END line with no BEGIN before it cannot see the
+    # block's start either (#withhold_orphan_heads). The shapes are shared
+    # (the text guard's PEM_BEGIN / PEM_END are these).
     class KeyGuard
       # A PGP block's header is "PGP PRIVATE KEY BLOCK", so the type allows an
       # optional " BLOCK" after "PRIVATE KEY" (Redact::PRIVATE_KEY too).
