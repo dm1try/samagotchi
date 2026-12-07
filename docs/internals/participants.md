@@ -617,7 +617,15 @@ A blind join's replay starts with a `turn_started` made from `current_turn`. `?t
 the show (the audience's items, else the view's: the last answer, or `?turn_id=`'s; the status as the show's);
 `?timing=1` reads the owner's `state` through `NonOwnerReads.timing` (numbers only).
 `spec/web/participant_show_spec.rb` holds its parity: no key the owner's lacks but the
-verdicts' (`fresh_running`, `session.verify_unavailable`).
+verdicts' (`fresh_running`, `session.verify_unavailable`) and `panels`.
+
+`panels` is the bundles' declared `participant_bar` panels whose `visible_to` their role holds
+(`Web::PluginPanelRows`, `Panels.visible` over the principal's `permits?`;
+[plugins.md](../plugins.md#panels)): read from the installed bundles' kept manifests, never the session or the
+worker, so it is there with no worker too. Rows `{key: "panel:<bundle>/<name>", bundle, name, slot, label, title,
+blocks: [{type: "text", text}]}`, the text the plain line the manifest declared. `Roles::BUNDLE` lists no privilege for
+a participant in this release, so it is `[]`; nothing on their page reads it yet. The owner's `session_bar` panels ride
+`GET …/context`'s `panels` instead (the who-block `{type: "participants"}`, a text block `{type: "text", html}`).
 
 - `messages` as the review read's (a turn's opening with its Revise stamp, `revises: {turn_id}`, and a Verify
   turn's `verify: true`, a boolean, never the quote; `turn_completed` carries both too), stamped `drawn` (the turn whose drawing draws them); `turn_drawings` the

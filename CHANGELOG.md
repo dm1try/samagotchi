@@ -39,6 +39,12 @@ and commands may change between minor versions. How releases are made:
 - knowledge: its catalog tools (`knowledge_add`, `knowledge_list`, `knowledge_remove`) declare the bundle privilege
   `knowledge.manage` in place of `participant: :deny` (0.3.3, re-sha'd, `requires_chi_next`: the keyword needs the
   next chi, so an older chi keeps loading its current copy until `chi update`).
+- Bundles (experimental): a manifest's `panels:` declares what chi web's bars show of the bundle: a `session_bar`
+  panel in the owner's info bar (a label, a title, markdown text, or core's participants list) and a
+  `participant_bar` line a participant sees when their role holds its `visible_to: <bundle>.<action>`. chi web serves
+  them from the installed manifests with no plugin loaded (`GET …/context`'s `panels` for the owner, a participant's
+  session read's `panels`); nothing on the page draws them yet, so nothing you see changes. `chi bundle check` lists
+  each panel and who sees it, and the test kit's `bundle.panels(seen_by:)` gives what a role sees.
 
 ### Fixed
 

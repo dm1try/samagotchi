@@ -1958,6 +1958,46 @@ pages: [schedules.rb]             # scripts: keys named NAME.rb: the page NAME
   schedules bundle is the example (`lib/samagotchi/bundles/schedules/`); the reflect bundle
   (`lib/samagotchi/bundles/reflect/`) is a second, with `settings:` its page reads through `runtime.settings`.
 
+## Panels
+
+**Experimental**: the shape may still change. A bundle can declare what chi web's bars show of it, under `panels:`
+in its manifest. chi web reads them from the installed manifest and runs no plugin, so they show on every session at
+once after an install or upgrade, with no worker; uninstalling the bundle removes them. Nothing on the page draws them
+yet: this release serves them (the page comes in a later one).
+
+```yaml
+# manifest.yml of a bundle named participants
+panels:
+  - name: share
+    slot: session_bar            # the owner's info bar (phone: the ⋯ menu)
+    label: participants          # the chip's words when no block lends them
+    title: Participants
+    blocks:
+      - participants             # core's who-block: the participants list, Invite, Cap, Revoke
+  - name: rules
+    slot: participant_bar        # a participant's bar
+    visible_to: participants.view
+    blocks:
+      - text: chi acts under the owner's rules
+```
+
+- At most 3 panels. `name` follows a chip's rules (lowercase letters, digits and `-`, at most 40), once each.
+- `slot` is `session_bar` or `participant_bar`. `label` (at most 40) and `title` (at most 200) are one line each.
+- `blocks`: 1 to 6, each `text:` (markdown, at most 4000 characters, rendered as a card's body) or `participants`
+  (core's who-block, at most once, `session_bar` only). chi draws the who-block, never the bundle: it lists, caps and
+  revokes participants and makes the invite link. A `session_bar` panel without it needs a `label`.
+- A `participant_bar` panel is one `text:` block of one plain line (at most 80, served as written: no markdown) and
+  needs `visible_to`.
+- `visible_to` names one bundle privilege, `<this bundle>.<action>` (the shape `chi.tool(privilege:)` takes; another
+  bundle's is a manifest error). Without it only the owner sees the panel. A participant sees a panel only when their
+  role holds the privilege (`Web::Roles::BUNDLE`; no role but the owner holds one in this release), and the who-block
+  only with the owner's `participants_admin`.
+- A bad `panels:` is a manifest error at install and in `chi bundle check`; an installed bundle's bad key reads as no
+  panels. `chi bundle check` lists each panel and who sees it (`panel share (session_bar; seen by: owner)`) and each
+  privilege `visible_to` names (`privilege participants.view (held by: owner)`). In the test kit
+  `bundle.panels(seen_by: :owner)` (or `:participant`) gives the panels that role sees.
+- An older chi ignores the key (`unknown-key`); the release that reads it is its `requires_chi` floor.
+
 ## Stable for bundles
 
 Bundles normally use only `chi.*` and `ctx`; the constants, helpers and manifest
@@ -2010,8 +2050,8 @@ that calls it, or for a real external bundle that does. No method on the chance 
 7. **The manifest schema**: the manifest's keys and shapes, as [A bundle with a plugin](#a-bundle-with-a-plugin)
    and [bundles.md](bundles.md) document them — `name`, `version`, `scope`, `description`, `files`, `hooks`,
    `trust_level`, `plugin`, `requires_chi`, `requires_chi_next` (shipped bundles only: the release tooling
-   reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `context_group`, `block_renderers`, `pages`, `includes`,
-   `session_settings`, `settings`. Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
+   reads it, chi doesn't), `needs`, `scripts`, `context_providers`, `context_group`, `block_renderers`, `pages`, `panels`
+   (**experimental**: [Panels](#panels)), `includes`, `session_settings`, `settings`. Those are `BundleManifest::KEYS`; `BundleManifest::SINCE` is the chi release each
    key or shape first worked in, and the docs don't copy it — the code is its truth.
    - A key keeps its meaning. A new key gets a `SINCE` entry and a CHANGELOG line, and an older chi says
      it ignores it (`unknown-key`).
