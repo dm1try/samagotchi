@@ -283,6 +283,9 @@ ptest("participant_main: their limit closes the composer; a stopped session's re
   const closed = document.querySelector("#participantClosed");
   assert.equal(closed.hidden, true);
   assert.equal(main.refused({ code: "too_many_turns" }), false);
+  // Sharing off (no participants bundle, 503 no_audience): not a closing code; send_turn.js toasts the server's words.
+  assert.equal(main.refused({ code: "no_audience", status: 503, body: { detail: "sharing is off on this session owner's chi" } }), false);
+  assert.equal(closed.hidden, true);
   assert.equal(main.refused({ code: "session_stopped", body: { detail: "the session is stopped; only its owner's message starts it again" } }), true);
   assert.equal(composer.hidden, true);
   assert.match(closed.textContent, /^The session is stopped; only its owner's message starts it again\./);
