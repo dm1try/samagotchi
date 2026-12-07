@@ -66,6 +66,50 @@ RSpec.describe Samagotchi::Web::Roles do
     expect(described_class.privileges(:visitor)).to eq([])
   end
 
+  # The one check Principal#permits? goes through: a core name against the
+  # role's list, a dotted name (<bundle>.<action>, a bundle privilege)
+  # against BUNDLE — the owner holds every one, a role only what it lists.
+  describe ".holds?" do
+    it "holds a core name when the role's list has it: the owner every one, a participant its own, none else" do
+      expect(described_class.holds?(:owner, "sessions")).to be(true)
+      expect(described_class.holds?(:owner, :view_session)).to be(true)
+      expect(described_class.holds?(:participant, "send")).to be(true)
+      expect(described_class.holds?(:participant, :view_session)).to be(true)
+      expect(described_class.holds?(:participant, "sessions")).to be(false)
+      expect(described_class.holds?(:participant, "participants_admin")).to be(false)
+      expect(described_class.holds?(:visitor, "sessions")).to be(false)
+    end
+
+    it "raises for a core name no one registered, every role alike" do
+      %i[owner participant visitor].each do |role|
+        expect { described_class.holds?(role, "nope") }.to raise_error(Samagotchi::Web::Privileges::Unknown)
+      end
+    end
+
+    it "ships no bundle privileges: the owner holds every dotted name, no other role one" do
+      expect(described_class::BUNDLE).to eq({})
+      expect(described_class::BUNDLE).to be_frozen
+      expect(described_class.holds?(:owner, "knowledge.manage")).to be(true)
+      expect(described_class.holds?(:participant, "knowledge.manage")).to be(false)
+      expect(described_class.holds?(:visitor, "knowledge.manage")).to be(false)
+    end
+
+    it "holds a bundle privilege for a role that lists it, and only that one; the owner holds every one" do
+      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[knowledge.manage] }.freeze)
+      expect(described_class.holds?(:owner, "knowledge.manage")).to be(true)
+      expect(described_class.holds?(:participant, "knowledge.manage")).to be(true)
+      expect(described_class.holds?(:participant, "knowledge.other")).to be(false)
+      expect(described_class.holds?(:visitor, "knowledge.manage")).to be(false)
+    end
+
+    it "takes a dotted name of no bundle shape as a core one: it raises, and holds nothing" do
+      ["Knowledge.manage", "knowledge.foo bar", "a.b.c", "x.", ".y", "knowledge."].each do |name|
+        expect { described_class.holds?(:owner, name) }.to raise_error(Samagotchi::Web::Privileges::Unknown), name
+        expect { described_class.holds?(:participant, name) }.to raise_error(Samagotchi::Web::Privileges::Unknown), name
+      end
+    end
+  end
+
   it "lists for a page every privilege but the route-only actions" do
     route_only = privileges::REGISTRY.reject(&:page).map(&:name)
     expect(route_only).to eq(%w[view_session update mcp ask inspect_session peers])

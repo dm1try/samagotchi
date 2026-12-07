@@ -434,7 +434,8 @@ naming rule. No role is registered as a privilege: `owner` and `participant` are
 
 Any other principal holds none. `Principal#privileges` reads its role (`Roles.privileges(kind)`); `Principal#kind`
 is otherwise only for words on screen and the grant, never an allow/deny decision. `App::ROUTES`' fourth column names
-the action a route performs and `Principal#permits?(name)` checks the role's set; no owner-only row names an action
+the action a route performs and `Principal#permits?(name)` checks it through `Roles.holds?` (the one check, below: a
+core name against the role's set, a dotted one against `Roles::BUNDLE`); no owner-only row names an action
 the participant role holds (`working_set/item` and `/part` are `working_set_items`, `/ask` is `ask`). A handler that
 answers any-or-own asks the "any" privilege (`…/cancel` and `…/turn/:id/dequeue`: `stop_any_turn`, else the caller's
 own turn only; `POST …/wait {token}`: `ask`). `principal_spec` freezes the rows each role reaches; `viewer_spec`
@@ -446,6 +447,18 @@ turn's `mine`, which only a participant's stream carries. `viewer_turn.js` holds
 one a gate row or a reason it has no boot reader), boots both lists, and flips the kind alone to the same page. The owner holding `own_prompt_history` doesn't open `GET …/prompt_history`
 to them: its handler answers 403 to a principal with no grant (`ParticipantHistory`; the owner's list is
 `/api/history`).
+
+**Bundle privileges** live outside the registry: a dotted name, `<bundle>.<action>` (`Roles::BUNDLE_NAME`'s shape),
+that a bundle declares — `chi.tool(privilege:)` today, a panel's `visible_to:` from the next one on. `Roles::BUNDLE`
+is the one list saying which non-owner roles hold them; it is empty in this release (only the owner holds a bundle
+privilege — the participants bundle's `participants.view` comes with its UI), and a name no role's list has grants
+nothing: it fails closed. `Roles.holds?(role, name)` is the one check `Principal#permits?` goes through: a dotted
+name is held by the owner always and by another role only when `BUNDLE[role]` lists it; any other name keeps
+`Privileges.fetch`, so an unregistered core name still raises `Unknown` and a dotted name never does. A bundle may
+name only `<its own name>.<action>` — checked where one is named (`Api#tool`, and the manifest's parse from the next
+release on); a tool carrying one keeps its owner on a participant's pair turn ([plugins](../plugins.md#privilege-a-bundle-privilege),
+[guardrails](../guardrails.md#a-participants-pair-boundary)). The registry and the frozen lists above are unchanged:
+a bundle privilege is never in `Privileges::REGISTRY`, and `Viewer#can` never reads one.
 
 ## The participant's page
 
