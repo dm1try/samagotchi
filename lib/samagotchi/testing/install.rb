@@ -30,9 +30,11 @@ module Samagotchi
       end
 
       # What a bundle registered (#registered): commands, tools (names),
-      # hooks per event, inits (labels), toolkits, tool sources and peers
-      # (names, chi.peer).
-      Registered = Data.define(:commands, :tools, :hooks, :inits, :toolkits, :tool_sources, :peers, :prompt_sections)
+      # hooks per event, inits (labels), toolkits, tool sources, peers
+      # (names, chi.peer), prompt sections and audiences (names,
+      # chi.audience).
+      Registered = Data.define(:commands, :tools, :hooks, :inits, :toolkits, :tool_sources, :peers, :prompt_sections,
+                               :audiences)
       # A command: its mid_turn policy and its selection-bar labels (chi.annotation).
       Command = Data.define(:name, :mid_turn, :labels)
       # A hook on an event: the bundle, the hook (the plugin's label) and its priority.
@@ -100,7 +102,8 @@ module Samagotchi
           toolkits: Array(registries.toolkits).map(&:name),
           tool_sources: registries.tool_index.sources.map(&:label),
           peers: registries.peer_registry&.names || [],
-          prompt_sections: registries.prompt_sections.names(name)
+          prompt_sections: registries.prompt_sections.names(name),
+          audiences: registries.audiences&.names || []
         )
       end
 

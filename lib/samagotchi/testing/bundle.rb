@@ -92,7 +92,8 @@ module Samagotchi
         def shipped(name, **) = load(File.join(SHIPPED_DIR, name.to_s), **)
 
         # Registries as an Engine's start: chi's built-in commands and
-        # tools, empty services, toolkits, tool index and peer registry;
+        # tools, empty services, toolkits, tool index, peer registry and
+        # audiences;
         # +fields+ set the rest (hooks:, context_for:, init: ...) or replace
         # these. Bundle#build_registries and Install's load both start here.
         # @api private
@@ -101,11 +102,12 @@ module Samagotchi
           # Here, not at the kit's load: the kit stays under its file budget
           # (spec/samagotchi/testing/sandbox_spec.rb).
           require_relative "../peer_registry"
+          require_relative "../bridge/audience_contract"
           Plugin::Registries.new(
             commands: SessionCommandCatalog.register_builtins(Commands::Registry.new), tools: Tools::Builtins.registry,
             services: Plugin::Services.new, stage_tools: ->(*) {}, toolkits: [], tool_index: Tools::ToolIndex.new,
             peer_registry: PeerRegistry.new, prompt_sections: Plugin::PromptSections.new,
-            judgments: SystemOne::Judgments.new, **fields
+            judgments: SystemOne::Judgments.new, audiences: Bridge::AudienceContract::Declared.new, **fields
           )
         end
       end
@@ -395,6 +397,21 @@ module Samagotchi
       def panels(seen_by:)
         require_relative "../web/roles"
         Panels.visible(@manifest.panels, holds: ->(name) { Web::Roles.holds?(seen_by, name) })
+      end
+
+      # What +role+ (:participant) sees through the audience this bundle
+      # declared for it (chi.audience): a Testing::Audience (#sees, #probe)
+      # with core's input filter and stages around the bundle's projector.
+      # Loaded here, not with the kit (sandbox_spec's file budget).
+      # @raise [ArgumentError] no role of that name, or the bundle declared
+      #   no audience for it
+      # @return [Testing::Audience]
+      def audience(role, **)
+        require_relative "audience"
+        name = Web::AudienceRef::BY_ROLE[role.to_s] or raise ArgumentError, "no role #{role} reads an audience"
+        declaration = @registries.audiences&.fetch(name) or raise ArgumentError, "#{@name} declares no #{name} audience"
+
+        Audience.new(declaration, **)
       end
 
       # Every ctx.sign_in flow, oldest first (Plugin::SignIn: #title,

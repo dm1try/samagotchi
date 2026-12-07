@@ -107,6 +107,7 @@ module Samagotchi
       end
     end
 
+    # Pipeline-only: returns raw reply text, never call outside Bridge::AudiencePipeline.
     # The drawings of the lines within +range+ (a TurnRanges range: a
     # Continue's steps are in their turn's), by each line's turn id.
     # @param items [Array<Hash>] the turn's items (gated): its prompt

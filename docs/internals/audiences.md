@@ -211,13 +211,49 @@ A failure answers 500 `{error: "audience_error"}` and is logged (`audience_route
 counts its requests as client activity (`note_client_activity`). The stream counts feed `open_streams`,
 `streams_served`, the idle exit, a scratch worker and a schedule's busy check. With `false`, none of these apply.
 
+## The plugin seam (`chi.audience`)
+
+A bundle draws an audience with `chi.audience(name, contract:, interest:, outputs:, projector:, fold:, seed:)`
+(docs/plugins.md; experimental). It gives only the presentation: the projector, the fold and the seed. The rest is
+core's, so a bundle can't widen what an audience gets:
+
+- **The contract** (`Bridge::AudienceContract`, `bridge/audience_contract.rb`, light: no Bridge): `VERSION` (1),
+  `INTEREST` (the owner event types a projector may read), `OUTPUTS` (the types it may emit: those the page draws)
+  and `REPLY_TEXT` (where the text guard reads a reply's text: a `generation_chunk`'s `text`, an assistant item's
+  `content`, a drawing's chunk `text`; reply text anywhere else gets only the gate's `Redact`, which can't see a key
+  block split over two texts). A declaration's lists must be subsets, its `contract` equal: else a load error
+  naming the bundle (`Declaration.build`), so that declaration is never registered. While core keeps its own
+  participant audience, `Worker#audiences` serves that one in its place (below); once it is gone (P5.3), bridge.json
+  wouldn't list the audience and chi web would refuse its readers as for an older worker.
+  spec/bridge/audience_contract_spec.rb pins the lists; a change to one, or to a listed owner event's shape, bumps
+  `VERSION` with the shipped bundle.
+- **The role** (`AudienceRoles`, `audience_roles.rb`): the audience's name must be one a role reads
+  (`Web::AudienceRef::BY_ROLE`, the inverse), and that role must have a core input filter (`AudienceRoles::FILTERS`):
+  else a load error. A bundle passes no role and no who-field (`filter:`, `secrets:`, `persist:`… are unknown
+  keywords). `AudienceRoles.registration(declaration, env)` builds the `Registration`: the bundle's three
+  factories, and for its role the viewers, `active`, `viewer_valid`, the input filter, `persist`,
+  `holds_worker`, plus the session's `secrets` and `cwd` (`Env`: what the worker gives).
+- **Where they live**: `Plugin::Api#audience` stages a checked `Declaration`; at commit it goes into the Engine's
+  `audience_declarations` (`AudienceContract::Declared`: another bundle's name is a load error, the same bundle again
+  replaces its own). `Worker#audiences` registers each with core's who-fields; core's participant audience
+  (`ParticipantAudience.declaration`, made through `chi.audience` as a bundle's) is added when no loaded bundle
+  declared `participant` (and with plugins off). One that fails to register is one log line
+  (`audience_register_failed`) and leaves the others.
+- **The harness** (`Samagotchi::Testing::Audience`, `Bundle#audience(role)`): the same registration and
+  `AudiencePipeline` with no Bridge, the owner's events through `ClientEvent` and a JSON round trip as an instance
+  takes them, and `#probe` (`Testing::AudienceProbes`: key blocks over chunks and over a turn's replies, the
+  owner's secret over chunks, a tool's arguments and output, each with text it must show).
+  spec/samagotchi/testing/audience_spec.rb runs it on the participant audience and on rogue projectors. It covers
+  no drawings, mid-turn join or poison (the Bridge-level specs do).
+
 ## The participant audience
 
-`lib/samagotchi/participant_audience.rb` (`ParticipantAudience`), registered by `Worker#audiences`: name
-`participant`, version 1, one instance per grant id (`p_<hex8>`, `VIEWER_RE` == `Grants::ID_RE`), role
-`:participant` (opaque), `holds_worker: true`. Its viewers and `active` are a worker-owned `ParticipantsWatch`
-(`participants.json`, stat-cached). Its secrets are chi web's token and loopback cookie (`Web::Token::Source`,
-re-read on rotation).
+`lib/samagotchi/participant_audience.rb` (`ParticipantAudience`): registered through the plugin seam
+(`ParticipantAudience.register(chi)`, the participants bundle's plugin body to be) by `Worker#audiences`: name
+`participant`, contract 1 (bridge.json's version), one instance per grant id (`p_<hex8>`,
+`AudienceRoles::PARTICIPANT_VIEWER` == `Grants::ID_RE`), role `:participant` (core's), `holds_worker: true`. Its
+viewers and `active` are a worker-owned `ParticipantsWatch` (`participants.json`, stat-cached). Its secrets are chi
+web's token and loopback cookie (`Web::Token::Source`, re-read on rotation).
 
 - **Input filter** (`ParticipantInput`, core's): each owner event through `ParticipantView.event` (the allowlist;
   the reply's text unredacted, for the text guard). A `turn_started` of the viewer's own turn also carries its

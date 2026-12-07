@@ -954,6 +954,42 @@ once one does). Subclasses of `Samagotchi::Plugin::Peer` (below) declare their
 (chi bundle install <name> --force)", so an older peer bundle fails to load
 and chi starts without it.
 
+### `chi.audience(name, contract:, interest:, outputs:, projector:, fold:, seed: nil)`
+
+**Experimental** (not in "Stable for bundles" until a second audience): an audience this bundle draws, someone
+other than the owner who gets their own copy of the session from its worker ([audiences.md](internals/audiences.md)).
+The bundle decides only how that copy looks; core decides who reads it and that nothing secret or owner-only passes.
+
+```ruby
+chi.audience "participant", contract: 1,
+             interest: %w[turn_started generation_chunk turn_completed answer_display],
+             outputs: %w[turn_started generation_chunk turn_completed],
+             projector: ->(viewer) { MyProjector.new },   # #event(event) -> [events], #turn_items(input) -> [items]
+             fold: -> { MyFold.new },                     # #apply, #items, #state, #settle, #turn
+             seed: ->(viewer, value) { value }            # optional: the turn state at an attach
+```
+
+- `name`: the audience a role reads. Roles and their audiences are core's (`participant` reads `participant`):
+  a name no role reads is a load error, and so is a role with no core input filter (its projector would get the
+  owner's raw events). A bundle can't claim a role, and another bundle's name is a load error.
+- `contract`: `Bridge::AudienceContract::VERSION` (1). Any other is a load error naming what this chi speaks, so
+  the bundle's audience isn't registered (today chi serves its own participant audience in its place).
+- `interest` / `outputs`: subsets of the contract's lists (`AudienceContract::INTEREST`, `OUTPUTS`: what the page
+  draws). Anything else is a load error.
+- `projector`, `fold`: constructors only (they run under the attach's lock). `seed`, and the objects' methods, run
+  on the audience's own thread, where a raise costs that audience only (a poison or a degrade), never the owner.
+- Declared in `register`, never later (a call from a `chi.init` block raises): the worker registers its
+  audiences once, at its start.
+- **Reply text stays in `text` / `content`**: core's text guard (whole lines, a private key block withheld across
+  chunks and items) reads only a `generation_chunk`'s `text`, an assistant item's `content` and a drawing's chunk
+  `text` (`AudienceContract::REPLY_TEXT`). Reply text copied anywhere else gets only the gate's redaction, which
+  can't see a key block split over two texts.
+
+What core adds around it (`AudienceRoles`): the viewers and whether each may still read (for participants, their
+grants), the input filter in front of the projector (what the projector receives at all), then the text guard, the
+never-list of owner-only fields and the gate after it, the view on disk. Test it with `bundle.audience(:participant)`
+([Testing a bundle](#testing-a-bundle-experimental)). Needs the next chi (guard it with `chi.respond_to?(:audience)`).
+
 ### `chi.judgment(name, questions:, positive: nil, negative: nil)`
 
 A cheap System 1 question this bundle asks with `ctx.judge` or `ctx.judge_later`: see
@@ -2133,6 +2169,8 @@ bundle.tool_loads.last.names                             # ctx.load_tools calls;
 bundle.pair_peer("claude", address: "/tmp/c.sock")       # a peer's side, as chi peer pair writes it (ctx.peers.link); address: nil answers only
 bundle.peer_says("claude", "VERDICT OK", summary: "s")   # a message in the mailbox, as chi peer say writes it (ctx.peers.message)
 bundle.unpair_peer("claude")                             # chi peer unpair; bundle.peer_registry.names: the chi.peer declarations
+bundle.audience(:participant).sees(events: [...])        # what a role sees through the bundle's chi.audience (below)
+bundle.audience(:participant).probe                      # => [] when no probe leaks a key block, a secret, a tool's output
 bundle.shutdown
 ```
 
@@ -2147,6 +2185,15 @@ bundle.shutdown
   `chi.*` calls `register` made, in order, as made), `bundle.namespace`, `bundle.hook_names(event)`,
   `bundle.run_inits`, `sandbox.write_memory(name, text, scope:)` / `memory_dir`, `sandbox.fake_executable(name,
   body)` (first on `PATH`).
+- **An audience** (`chi.audience`): `bundle.audience(role)` is a `Testing::Audience`, pure (no Bridge, no
+  thread). `sees(events:, messages:, owner:)` runs the owner's events (symbol keys, as the Engine notifies them;
+  start with a `turn_started`: core's text guard is blind until a turn boundary), a session's finished turns and the
+  turn state at an attach through what a worker runs, core's input filter for the role, the bundle's projector, then
+  core's text guard, never-list and gate, into the bundle's fold; it returns `events`, `items`, `state`, `seed` and
+  `include?(text)`. `audience.author` is the viewer's stamp for their own turns. `probe` runs
+  `Testing::AudienceProbes` (a key block over two chunks and over a turn's two replies, the owner's secret over
+  two chunks, a tool's arguments and output; each with text it must show, so showing nothing fails) and returns the
+  ones that failed (`probe`, `leaked`, `missing`). Not covered: drawings, a join mid-turn, a poison.
 - **Waiting:** `wait_for(what, timeout: 5, seen: nil) { … }` polls the block until it is truthy and returns that
   value, or raises `Samagotchi::Testing::Waiting::TimedOut` ("timed out after 5 s waiting for <what>", plus
   `; last saw: <value>` from the `seen:` callable). `join!(thread, what)` and `pop!(queue, what)` are

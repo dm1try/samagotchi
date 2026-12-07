@@ -654,6 +654,47 @@ RSpec.describe "the participant audience" do
       expect(registration.projector.call(grant.id)).to be_a(Samagotchi::ParticipantProjector)
       expect(registration.cwd).to eq(session.working_directory)
     end
+
+    def worker_with(declared)
+      require "samagotchi/worker"
+      engine = Struct.new(:audience_declarations).new(declared)
+      Samagotchi::Worker.allocate.tap do |worker|
+        { session_id: session.id, state_dir: state_dir, session_dir: session_dir, session: session, engine: engine }.each do |name, value|
+          worker.instance_variable_set(:"@#{name}", value)
+        end
+      end
+    end
+
+    # The seam (chi.audience): core's participant audience registers through it,
+    # and a loaded bundle's declaration of it is the one registered instead.
+    it "registers a bundle's participant audience in place of core's, with core's who-fields and input filter" do
+      grant = invite
+      declared = Samagotchi::Bridge::AudienceContract::Declared.new
+      projector = Class.new(Samagotchi::ParticipantProjector)
+      api = Samagotchi::Plugin::Api.new(bundle: "participants", label: "plugin.rb (bundle participants)",
+                                        registries: Samagotchi::Plugin::Registries.new(audiences: declared))
+      api.audience("participant", contract: 1, interest: %w[generation_chunk], outputs: %w[generation_chunk],
+                                  projector: ->(_viewer) { projector.new }, fold: -> { Samagotchi::ParticipantFold.new })
+      api.commit!
+
+      registration = worker_with(declared).send(:audiences).fetch("participant")
+      expect(registration.projector.call(grant.id)).to be_a(projector)
+      expect(registration.filter.call(grant.id)).to be_a(Samagotchi::ParticipantInput)
+      expect(registration.viewers.call).to eq([grant.id])
+      expect(registration.interest).to include("generation_chunk", "turn_started")
+      expect(registration.outputs.to_a).to contain_exactly("generation_chunk", "turn_settled")
+    end
+
+    it "logs an audience that fails to register and still serves core's participant audience" do
+      declared = Samagotchi::Bridge::AudienceContract::Declared.new
+      declared.declare(Samagotchi::ParticipantAudience.declaration.with(name: "Bad Name", bundle: "broken"))
+      allow(Samagotchi::Log).to receive(:exception).and_call_original
+      audiences = worker_with(declared).send(:audiences)
+
+      expect(audiences.to_sidecar).to eq("participant" => 1)
+      expect(Samagotchi::Log).to have_received(:exception)
+        .with(:bridge, "audience_register_failed", ArgumentError, audience: "Bad Name", bundle: "broken")
+    end
   end
 
   # The owner's requirement: a participant-side failure never breaks or

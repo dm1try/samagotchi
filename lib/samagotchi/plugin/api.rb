@@ -86,7 +86,7 @@ module Samagotchi
         "chi.tool(participant:)" => "0.196.0",
         "ctx.chips" => "0.196.0",
         "ctx.sessions.waiting_schedules" => "0.201.0"
-        # Unreleased: "chi.tool(privilege:)".
+        # Unreleased: "chi.tool(privilege:)", "chi.audience".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
@@ -112,6 +112,7 @@ module Samagotchi
         @toolkits = []
         @prompt_sections = []
         @peers = []
+        @audiences = []
         @judgments = []
         @tool_source = nil
         @committed = false
@@ -480,6 +481,36 @@ module Samagotchi
         nil
       end
 
+      # An audience this bundle draws (docs/plugins.md, Audiences;
+      # experimental): how its copy of the session looks, never who reads it
+      # or what is safe. +name+ is the audience a role reads
+      # (Web::AudienceRef::BY_ROLE, core's: a name no role reads, or whose
+      # role has no core input filter, is a load error); +contract+
+      # Bridge::AudienceContract::VERSION; +interest+ and +outputs+ subsets
+      # of the contract's lists; +projector+ ->(viewer) { obj } (#event,
+      # #turn_items, optional #turn_drawing and #seed), +fold+ -> { obj },
+      # +seed+ nil or ->(viewer, value) { Hash } (Bridge::Audiences::
+      # Registration's). Core adds the who-fields, the input filter, the
+      # text guard, the never-list and the gate (AudienceRoles); the
+      # worker registers it with its Bridge at its start.
+      def audience(name, contract:, interest:, outputs:, projector:, fold:, seed: nil)
+        raise ArgumentError, "this chi has no audiences (plugins: false)" unless @registries.audiences
+        # The worker registers audiences once, at its start.
+        raise ArgumentError, "audience #{name} (bundle #{@bundle}): declare it in register, not later" if @committed
+
+        # Here, not at load: the testing kit's file budget.
+        require_relative "../bridge/audience_contract"
+        require_relative "../audience_roles"
+        declaration = Bridge::AudienceContract::Declaration.build(
+          bundle: @bundle, name: name, role: AudienceRoles.role_for!(name, bundle: @bundle), contract: contract,
+          interest: interest, outputs: outputs, projector: projector, fold: fold, seed: seed
+        )
+        raise ArgumentError, "audience #{declaration.name} is declared twice" if @audiences.any? { |item| item.name == declaration.name }
+
+        @audiences << @registries.audiences.check!(declaration)
+        nil
+      end
+
       # A cheap question this bundle asks System 1 (docs/plugins.md,
       # Judgments): ctx.judge and ctx.judge_later ask it, and each ask saves a
       # run. Off until the user sets its mode in config.yml's
@@ -510,6 +541,7 @@ module Samagotchi
       def commit!
         check_annotations!
         @peers.each { |name| @registries.peer_registry.check!(name, bundle: @bundle) }
+        @audiences.each { |declaration| @registries.audiences.check!(declaration) }
         context = @context
         @commands.each do |cmd|
           block = cmd[:block]
@@ -548,6 +580,7 @@ module Samagotchi
         end
         @registries.tool_index.add(@tool_source) if @tool_source
         @peers.each { |name| @registries.peer_registry.declare(name, bundle: @bundle) }
+        @audiences.each { |declaration| @registries.audiences.declare(declaration) }
         @judgments.each { |declaration| @registries.judgments.declare(declaration) }
         @committed = true
       end
@@ -566,7 +599,7 @@ module Samagotchi
       def counts = { commands: @commands.size, annotations: @annotations.size, tools: @tools.size, hooks: @hooks.size,
                      services: @services.size, inits: @inits.size, toolkits: @toolkits.size,
                      prompt_sections: @prompt_sections.size,
-                     tool_sources: @tool_source ? 1 : 0, peers: @peers.size,
+                     tool_sources: @tool_source ? 1 : 0, peers: @peers.size, audiences: @audiences.size,
                      judgments: @judgments.size }
 
       # Each annotation's command is one #command staged.

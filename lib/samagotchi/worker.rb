@@ -452,18 +452,22 @@ module Samagotchi
       nil
     end
 
-    # The audiences its Bridge serves (docs/internals/audiences.md): the
-    # participant audience, its viewers the session's active participants
-    # (a ParticipantsWatch of its own, read at an ask and by an attached
-    # instance; nothing for a session nobody asks about). Its code runs on each
-    # instance's own thread; chi web does not read it yet. nil (the
-    # Bridge's empty registry) when building it fails.
+    # The audiences its Bridge serves (docs/internals/audiences.md): those
+    # the loaded bundles declared (chi.audience) and, when none of them is
+    # the participant audience, core's (ParticipantAudience, through the
+    # same seam), each with core's who-fields for its role (AudienceRoles):
+    # a participant's viewers are the session's active participants (a
+    # ParticipantsWatch of its own, read at an ask and by an attached
+    # instance; nothing for a session nobody asks about). Its code runs on
+    # each instance's own thread. One that fails to register is one log
+    # line and leaves the others; nil (the Bridge's empty registry) when
+    # building the rest fails.
     def audiences
       require_relative "participant_audience"
       require_relative "web/token"
       watch = ParticipantsWatch.new(session_id: -> { @session_id }, state_dir: -> { @state_dir })
       token = Web::Token::Source.new(Web::Token.path)
-      Bridge::Audiences.new.register(ParticipantAudience.registration(
+      env = AudienceRoles::Env.new(
         watch: watch, cwd: @session.working_directory,
         secrets: lambda {
           current = token.current
@@ -473,10 +477,26 @@ module Samagotchi
         first_turn_id: lambda {
           @session.parent_id.to_s.empty? ? nil : ParticipantTurns.first_turn_id(@session.messages)
         }
-      ))
+      )
+      registry = Bridge::Audiences.new
+      declared_audiences.each do |declaration|
+        registry.register(AudienceRoles.registration(declaration, env))
+      rescue StandardError => e
+        Log.exception(:bridge, "audience_register_failed", e, audience: declaration.name, bundle: declaration.bundle)
+      end
+      registry
     rescue StandardError, LoadError => e
       Log.exception(:bridge, "audiences_failed", e)
       nil
+    end
+
+    # The loaded bundles' audiences, and core's participant audience when
+    # none of them declared it.
+    def declared_audiences
+      declared = @engine&.audience_declarations&.all || []
+      return declared if declared.any? { |declaration| declaration.name == ParticipantAudience::NAME }
+
+      declared + [ParticipantAudience.declaration]
     end
 
     def config_idle_exit_minutes
