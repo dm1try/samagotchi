@@ -207,6 +207,11 @@ test("the kind flips alone: a participant's page (their list, the grant's stamp)
   sameWithEitherKind({ can: PARTICIPANT, pinned: true, mine: true });
 });
 
+test("the kind flips alone on the crossed stamps no principal gets (the owner's list pinned, a participant's unpinned)", () => {
+  sameWithEitherKind({ can: OWNER, pinned: true });
+  sameWithEitherKind({ can: PARTICIPANT, pinned: false });
+});
+
 test("a page hash: the owner with pages reads that page and nothing of a session; without pages, no page call", () => {
   const owner = boot({ kind: "owner", can: ALL, hash: "#/p/usage" });
   assert.ok(owner.requests.includes("GET /api/pages/usage"), owner.requests.join(", "));
