@@ -96,7 +96,7 @@ RSpec.describe Samagotchi::Plugin::ToolSpec do
 
     # The pair boundary reads the entry's participant:: a tool that declares
     # a bundle privilege is kept for the owner, as participant: :deny is
-    # (no role but the owner holds one: Web::Roles::BUNDLE is empty).
+    # (knowledge.manage: no role but the owner holds it).
     it "keeps the entry's participant: :deny, and participant: :allow is as absent beside it" do
       privileged = described_class.build("t", "t", privilege: "knowledge.manage") { "ok" }
       expect(privileged.participant).to eq(:allow) # what was declared
