@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "monitor"
+require_relative "failure_run"
 require_relative "log"
 require_relative "background_thread"
 
@@ -117,8 +118,19 @@ module Samagotchi
     end
 
     def run_loop
+      failures = FailureRun.new(area: :idle, event: "scheduler_crashed")
       until @stopped
-        tick
+        begin
+          tick
+          failures.ok!
+        rescue StandardError => e
+          unless @stopped
+            failures.failed!(e) do |error|
+              Log.exception(:idle, "scheduler_crashed", error,
+                            echo: "[IdleScheduler] scheduler thread crashed: #{error.class}: #{error.message}")
+            end
+          end
+        end
         @wake.pop(timeout: @interval)
       end
     rescue StandardError => e

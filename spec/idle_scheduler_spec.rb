@@ -225,18 +225,36 @@ RSpec.describe Samagotchi::IdleScheduler do
       FileUtils.remove_entry(dir)
     end
 
-    it "logs a crash of its thread as an ERROR with the backtrace" do
+    it "keeps polling after an unexpected tick failure and logs when it recovers" do
       dir = Dir.mktmpdir("samagotchi-log")
       path = File.join(dir, "chi.log")
       Samagotchi::Log.configure(path: path)
-      allow(scheduler).to receive(:tick).and_raise(TypeError, "bad")
+      scheduler = described_class.new(jobs: jobs, interval: 0.01)
+      ticks = Queue.new
+      count = 0
+      allow(scheduler).to receive(:tick) do
+        count += 1
+        ticks << count
+        raise TypeError, "bad" if count == 1
+      end
 
-      expect { scheduler.send(:run_loop) }.to output(/scheduler thread crashed: TypeError: bad/).to_stderr
+      expect do
+        scheduler.start
+        pop!(ticks, "the failed tick")
+        pop!(ticks, "the recovered tick")
+        scheduler.stop
+      end.to output(/scheduler thread crashed: TypeError: bad/).to_stderr
 
-      record = File.open(path) { |io| Samagotchi::LogLine.each_record(io).first }
-      expect(record.to_h).to include(level: "ERROR", tag: "idle", event: "scheduler_crashed")
-      expect(record.payload).not_to be_empty
+      records = File.open(path) do |io|
+        Samagotchi::LogLine.each_record(io).select { |record| record.event.start_with?("scheduler_crashed") }
+      end
+      expect(records.map { |record| [record.event, record.level] }).to eq([
+        %w[scheduler_crashed ERROR], %w[scheduler_crashed_recovered INFO]
+      ])
+      expect(records.first.payload).not_to be_empty
+      expect(records.last.fields).to include("failures" => "1")
     ensure
+      scheduler&.stop
       FileUtils.remove_entry(dir)
     end
 
