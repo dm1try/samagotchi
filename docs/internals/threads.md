@@ -55,6 +55,14 @@ BackgroundThread.log_snapshot(:worker, "threads_at_hard_exit", frames: 3) # one 
 `mcp-call:<id>`, `signal:<NAME>`). The names threads had before the helper stay byte-identical: `context-poller`,
 `IdleScheduler::THREAD_NAME`, `audience:<name>`, `chi-sign-in`, `task_exit_status`.
 
+**The loops started with `start`** (`kind: :loop`, so each ends in a `loop_ended` or `loop_died` record under its
+area): in a worker `context-poller` (`context`), `idle_scheduler` (`idle`), `bridge-accept`, `audience:<name>`,
+`relay-watch` (`bridge`), `scratch-watch` (`worker`) and a bundle's `chi-sign-in` (`plugins`); in chi web
+`session-hub`, `update-check`, `auto-update` and `push-sender` (`web`); in the attached terminal `log-tail`
+(`attached`) and `bridge-events` (`bridge`, a `BridgeClient#follow` stream). Each site keeps its own stop, join, kill,
+priority and `report_on_exception`. The terminal's `activity-ticker` (`attached`) is a `:one_shot`: it lives as long as
+one activity slot and ends each turn, so a loop record would be noise in `chi -v`.
+
 ## The snapshot
 
 `snapshot(now:, frames: 3)` is for debugging and never on a hot path. It covers **all** of `Thread.list`, the raw

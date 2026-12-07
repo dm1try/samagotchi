@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "monitor"
+require_relative "../background_thread"
 require_relative "formatting"
 require_relative "../output_formatter"
 require_relative "../turn_tally"
@@ -234,7 +235,8 @@ module Samagotchi
         return unless @tick_interval
         return if @ticker&.alive?
 
-        @ticker = Thread.new do
+        # A one-shot, not a loop: it lives as long as one activity slot and ends each turn (no loop_ended noise in chi -v).
+        @ticker = BackgroundThread.start("activity-ticker", area: :attached, kind: :one_shot, report_on_exception: false) do
           loop do
             sleep(@tick_interval)
             break unless tick
@@ -242,7 +244,6 @@ module Samagotchi
         rescue StandardError
           nil
         end
-        @ticker.report_on_exception = false
       end
 
       def status_text

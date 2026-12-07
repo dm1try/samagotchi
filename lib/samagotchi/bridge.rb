@@ -295,8 +295,7 @@ module Samagotchi
       # #stop and #close_intake wake the acceptor through it: closing the
       # listen socket doesn't cut a select on it short on Linux.
       @wake_reader, @wake_writer = IO.pipe
-      @accept_thread = Thread.new { accept_loop }
-      @accept_thread.report_on_exception = false
+      @accept_thread = BackgroundThread.start("bridge-accept", area: :bridge, kind: :loop, report_on_exception: false) { accept_loop }
       write_sidecar
       self
     rescue StandardError => e

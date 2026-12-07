@@ -8,6 +8,7 @@ require_relative "../session"
 require_relative "../session_manager"
 require_relative "../session_continue"
 require_relative "../schedules"
+require_relative "../background_thread"
 require_relative "../bridge_client"
 require_relative "../worker_link"
 require_relative "../worker_presence"
@@ -177,7 +178,7 @@ module Samagotchi
         return self if @thread&.alive?
 
         @stopped = false
-        @thread = Thread.new { run_loop }
+        @thread = BackgroundThread.start("session-hub", area: :web, kind: :loop) { run_loop }
         self
       end
 

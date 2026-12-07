@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../background_thread"
 require_relative "../bridge_client"
 require_relative "../client_id"
 require_relative "../degrade"
@@ -37,12 +38,12 @@ module Samagotchi
       # cancelled as a stop cancels it; the idle pass then leaves
       # (:scratch_left) and the session is deleted.
       def start_scratch_watch
-        Thread.new do
+        BackgroundThread.start("scratch-watch", area: :worker, kind: :loop, report_on_exception: false) do
           loop do
             sleep(@poll_interval)
             Degrade.call(:worker, "scratch_watch_failed") { cancel_unattended_turn }
           end
-        end.tap { |thread| thread.report_on_exception = false }
+        end
       end
 
       def cancel_unattended_turn

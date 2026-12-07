@@ -2,6 +2,7 @@
 
 require_relative "worker_link"
 require_relative "log"
+require_relative "background_thread"
 
 module Samagotchi
   # A child's look at its parent while its question is relayed there: when
@@ -21,7 +22,7 @@ module Samagotchi
     # @return [Thread]
     def start(question_desk:, question_id:, relay_id:, parent_dir:, interval: INTERVAL,
               live: -> { WorkerLink.resolve(parent_dir, unlink: false).live? })
-      Thread.new do
+      BackgroundThread.start("relay-watch", area: :bridge, kind: :loop, report_on_exception: false) do
         loop do
           sleep(interval)
           break unless relayed?(question_desk.pending, question_id, relay_id)
@@ -33,7 +34,7 @@ module Samagotchi
         end
       rescue StandardError => e
         Log.warn(:bridge, "relay_watch_failed", error: e.class.name, message: e.message)
-      end.tap { |thread| thread.report_on_exception = false }
+      end
     end
 
     def relayed?(pending, question_id, relay_id)

@@ -2,6 +2,7 @@
 
 require "monitor"
 require_relative "log"
+require_relative "background_thread"
 
 module Samagotchi
   # Shared background poller for idle subsystems (currently: IdleReminders
@@ -44,8 +45,7 @@ module Samagotchi
     def start
       return self if running? || @jobs.empty?
 
-      @thread = Thread.new { run_loop }
-      @thread.name = THREAD_NAME
+      @thread = BackgroundThread.start(THREAD_NAME, area: :idle, kind: :loop) { run_loop }
       self
     end
 
@@ -61,9 +61,10 @@ module Samagotchi
     # itself, and a later joining stop (Engine#shutdown, the worker's
     # teardown) still joins it. From the scheduler's own thread (a job's
     # tick) it never joins. A thread that died of an error #run_loop doesn't
-    # rescue (a SystemStackError, a job's `exit`) is logged here, not raised
-    # again by the join into the caller (Engine#shutdown would skip the rest
-    # of its teardown: plugin tasks, MCP servers).
+    # rescue (a SystemStackError, a job's `exit`) is not raised again by the
+    # join into the caller (Engine#shutdown would skip the rest of its
+    # teardown: plugin tasks, MCP servers); BackgroundThread logged it as
+    # loop_died (not an exit or a signal).
     def stop(join: true)
       @stopped = true
       @wake << :stop
@@ -107,12 +108,11 @@ module Samagotchi
     # The thread joined within STOP_JOIN_SECONDS (truthy) or not (nil).
     def join_thread(thread)
       thread.join(STOP_JOIN_SECONDS)
-    rescue Exception => e # rubocop:disable Lint/RescueException -- the thread's own death, re-raised by join
+    rescue Exception # rubocop:disable Lint/RescueException -- the thread's own death, re-raised by join
       # A status of nil: the thread ended with this exception. Anything else
       # (an interrupt of the caller's own while it waited) is the caller's.
       raise unless thread.status.nil?
 
-      Log.exception(:idle, "scheduler_died", e, echo: "[IdleScheduler] scheduler thread died: #{e.class}: #{e.message}")
       thread
     end
 

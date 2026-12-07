@@ -3,6 +3,7 @@
 require "io/wait"
 require "socket"
 require "uri"
+require_relative "../background_thread"
 require_relative "../log"
 
 module Samagotchi
@@ -277,10 +278,7 @@ module Samagotchi
         # @param on_tick [#call] called each TICK (and after each wake-up)
         # @param on_failed [#call, nil] its loop failed: the port is closed
         def start(on_request:, on_tick:, on_failed: nil)
-          @thread = Thread.new do
-            Thread.current.name = "chi-sign-in"
-            serve(on_request, on_tick, on_failed)
-          end
+          @thread = BackgroundThread.start("chi-sign-in", area: :plugins, kind: :loop) { serve(on_request, on_tick, on_failed) }
         end
 
         def closed? = @closed

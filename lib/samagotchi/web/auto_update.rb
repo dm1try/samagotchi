@@ -2,6 +2,7 @@
 
 require "rubygems/version"
 require "time"
+require_relative "../background_thread"
 require_relative "../config"
 require_relative "../installed_versions"
 require_relative "../log"
@@ -111,7 +112,7 @@ module Samagotchi
         return self if @thread&.alive?
 
         @stopped = false
-        @thread = Thread.new { run_loop }
+        @thread = BackgroundThread.start("auto-update", area: :web, kind: :loop) { run_loop }
         self
       end
 
