@@ -39,7 +39,9 @@ cursor from another epoch, or one behind the ring), never an event in the log.
 | `persist` | `false` (none), or `->(viewer, items, drawings) {}`: a copy of the fold's `items` and `drawings` (`{}` for a fold without them), taken under the audience log's lock and handed over outside it on the instance's thread, after each **complete** backfill, once the feed is drained (the ring slice and the events since the attach go first, so an ask answered as the backfill ends never waits on a disk write; on an idle session that is the next `poll_interval`, about 1 s after the attach; a backfill a detach cut short, or a generation a poisoning replaced, hands over nothing) and after **every** settle (a turn that kept what streamed included). A raise is one `Degrade` line (`audience_persist_failed`) and never touches the live view (no poison). A slow or hanging one holds the instance's thread: the owner never waits on it, but its feed may overflow (a poison, then a strike-out) and `Bridge#stop` waits up to 1 s for it. |
 | `holds_worker` | Whether its streams and requests count as the owner's do (below). |
 | `sinks` | Some of `%i[stream snapshot turn]`. |
-| `seed` | `nil`, or `->(viewer, owner) { Hash }`: what the session is doing as an instance attaches (below). |
+| `seed` | `nil`, or `->(viewer, owner) { Hash }`: what the session is doing as an instance attaches (below); with a `filter`, `owner` is what the filter made of it. |
+| `filter` | `nil`, or `->(viewer) { obj }`: core's input filter (below), a constructor only, built with the projector. |
+| `cwd` | The session's folder (`nil`: none): the text guard's and the gate's `Redact` show paths in it relative. |
 
 The registry is `Audiences#register` / `#fetch` / `#to_sidecar`. The Worker passes it in as
 `Bridge.new(audiences:)`; the default is an empty registry. `Audiences.new(poll_interval:, feed_capacity:)` defaults
@@ -57,13 +59,46 @@ items. Its Hash goes through the gate (`AudienceGate#drawing`: redacted, ≤ 4 M
 frame) and `persist` gets them. A raise is one `Degrade` line (`audience_turn_drawing_failed`) and that turn has no
 drawing, never a poison. A turn that kept what streamed (no range, no items) is drawn by none.
 
+## The core stages
+
+Whatever projector is registered, `Bridge::AudiencePipeline` (`bridge/audience_pipeline.rb`, one per generation, pure:
+no Bridge, no thread, no lock) runs it between core's stages, so the projector decides how the audience's copy looks
+and core decides that nothing secret or owner-only passes:
+
+1. **Input filter** (the registration's `filter`, core's: the participant audience's is `ParticipantInput`). The
+   projector gets only what it passed: `#event(event)` (nil: the projector gets nothing for that owner event),
+   `#turn_items(messages)`, `#turn_drawing(messages, range, items)` (what the projector's `turn_drawing` gets in place of
+   `messages`) and `#seed(owner)` (what the registration's `seed` gets). Without one (the toy), the inputs as they are.
+2. **Projector** (the registration's).
+3. **Text guard** (`Bridge::AudienceTextGuard`): the reply's text, which reaches it unredacted (a `generation_chunk`'s
+   `text`, an assistant item's `content`, a drawing's chunk `text`): in the stream, held by whole lines (a secret over
+   two chunks redacted as one) and a private key block withheld from its BEGIN line to its END line (left open, to the
+   turn's end); blind (every chunk withheld) from the attach to the first turn boundary, and from a `snapshot` or
+   `reset`. Its boundaries are the **owner's** event types (a held line goes out before a tool call, the turn's end,
+   a question; the key state resets at a turn's start or end), whatever the filter or the projector made of them. A
+   turn's items and a drawing's events have a key block withheld across their texts (`Web::KeyGuard`, a turn's
+   opening resetting it). It redacts what it lets go (`Redact` with the session's folder and the owner's secrets).
+   The reply's text must reach it unredacted: a `Redact` first would take a BEGIN line with the rest of its text
+   (`Redact::PRIVATE_KEY` runs to the text's end), and the block's second half would carry no BEGIN for it to see.
+4. **Never-list** (`Bridge::AudienceNeverList`): owner-only fields (cost, model, tokens, thinking, tool arguments and
+   output, prompt parts…, `KEYS`) taken out by exact name at any depth of every event, item, drawing and seed. A
+   projector's bug, never the audience's end: one `audience_owner_field_stripped` log line per field and instance.
+5. **Gate** (`AudienceGate`, below).
+
+So the fold, the snapshot, the turn sink and the view on disk hold only what passed all five. A raise in any stage is
+a poison (an event) or a degrade (a turn's items, its drawing, the seed), as before. spec/bridge/audience_pipeline_spec.rb
+runs the stages with the toy's pass-through projector; spec/bridge/audience_seam_spec.rb checks a key block and
+owner-only fields the toy emits never reach a stream, snapshot, turn sink or `persist`, and a filter's drops.
+
 ## How events flow
 
 ```
 owner event log ──notify (under its lock)──► the owner's observers and writers (unchanged)
         └─► AudienceFeed (one per instance: a type check and a push, on the turn's thread)
                  ▼  the instance's thread (pop with a timeout)
-            ClientEvent.project → JSON round trip → projector#event
+            ClientEvent.project → JSON round trip → filter#event → projector#event
+                 ▼
+            AudienceTextGuard (by the owner's event type) → AudienceNeverList
                  ▼
             AudienceGate: type in outputs (else drop), owner event_seq/event_id removed,
                           Redact.deep with the secrets, ≤ 256 KB as JSON (else drop + degrade)
@@ -184,25 +219,28 @@ counts its requests as client activity (`note_client_activity`). The stream coun
 (`participants.json`, stat-cached). Its secrets are chi web's token and loopback cookie (`Web::Token::Source`,
 re-read on rotation).
 
-- **Projector** (`ParticipantAudience::Projector`): `ParticipantProjector` over the owner's events (built on first
-  use, on the instance's thread). A `turn_started` of the viewer's own turn also carries its `enqueued_id` (the fold's
-  queue lets it go); a turn no person sent is remembered as automatic. `turn_items(messages)` builds the turn's
-  display in the worker (`ParticipantTurns.display`: `NonOwnerReads.visible_raw` and
+- **Input filter** (`ParticipantInput`, core's): each owner event through `ParticipantView.event` (the allowlist;
+  the reply's text unredacted, for the text guard). A `turn_started` of the viewer's own turn also carries its
+  `enqueued_id` (the fold's queue lets it go); a turn no person sent is remembered as automatic; the viewer's own
+  enqueued ids (from their `turn_enqueued`s and the seed) name their `turn_dequeued`. `turn_items(messages)` builds
+  the turn's display in the worker (`ParticipantTurns.display`: `NonOwnerReads.visible_raw` and
   `MessageDisplay#messages_for_display(parts: true, markdown: false)` on a bare holder) and the automatic ids
   (`ParticipantTurns.automatic_ids`: a prompt whose saved `client_id` is no person's, the Engine's own rule for a
   record's `automatic`, so a turn's own messages tell it after a poison or a failed seed too; the analytics'
-  records; the live ones; a delegate child's first turn), then
-  `ParticipantProjector#turn_items`. spec/participant_turns_spec.rb checks it gives what chi web's
-  whole-conversation read gives, turn by turn. The projector's `RESYNC` reset is dropped by the gate.
+  records; the live ones; a delegate child's first turn), then `ParticipantView.messages` (the replies' content
+  unredacted, for the text guard). spec/participant_turns_spec.rb checks it gives what chi web's whole-conversation
+  read gives, turn by turn.
+- **Projector** (`ParticipantProjector`): the filtered input as the fold reads it: symbol keys, a symbol type, no
+  owner `event_seq`. Core's text guard, never-list and gate come after it.
 - **Fold** (`ParticipantFold`): `items` are the finished turns only, each settled from its own messages (a merged
   line of any person and a hard-cut line come back whole). `state` is `{status, waiting, current_turn, replay,
   queued}`: the running turn's start fields (`blind: true` when joined after a start the ring no longer held), its events since its start
   (≤ 2000, else blind), and the viewer's own queued entries. A snapshot and a stream's join read both, so a page never
   draws the running turn twice.
-- **Seed** (`ParticipantAudience.seed`): through `ParticipantView` (`current_turn` without its text, tools or
+- **Seed** (`ParticipantInput.seed`, the filter's; the registration's `seed` passes it on): through `ParticipantView` (`current_turn` without its text, tools or
   generation; `queued_entry`; the waiting kind), plus the viewer's queued and running enqueued ids (a later
   `turn_dequeued` of theirs keeps its id) and the running turn's id when automatic.
-- **Drawings** (`ParticipantAudience::Projector#turn_drawing`, `ParticipantDrawings`): each finished turn's drawing
+- **Drawings** (`ParticipantInput#turn_drawing`, `ParticipantDrawings`; the projector passes them on): each finished turn's drawing
   as chi web drew it from the session's files before, read by the instance's `ParticipantDrawings::Reader`. The
   backfill reads `turn_drawings.jsonl` whole once (not cached) and covers every turn (`.cover` over
   `ParticipantTurns.visible` of the messages, no timing records, no cards: a turn with no line is made from its
@@ -210,7 +248,7 @@ re-read on rotation).
   line is read again next time, a file that shrank from the start) plus the last few lines read before (a turn that
   ended between the attach and the backfill's read), and covers only its turn (`TurnDrawings.cover_range`, its
   messages made visible), so a settle costs its turn, not the session. The lines within the turn's range are each
-  unfolded (`TurnAccumulator.replay_events`, no cards) through `ParticipantView.event` with the key guard, its
+  unfolded (`TurnAccumulator.replay_events`, no cards) through `ParticipantView.event` (the key guard after, core's text guard), its
   start's prompt the turn's own items', its end `.drawing_end`, by the line's turn id. The line of a turn that just
   ended is on disk before the audience sees its end (`TurnDrawings#append` is the accumulator's hook, subscribed at the
   Bridge's start, before any feed). Cost on the longest drawing file at hand (151 lines, 720 KB, 838 messages; M5
@@ -262,9 +300,12 @@ and checks the owner's stream and show stay whole while the participant gets a 5
 
 `spec/bridge/audience_seam_spec.rb` runs the seam against a real Bridge over TCP with the toy audience
 (`spec/support/toy_audience.rb`). The toy's projector keeps every event, its fold is the event list, and its
-`turn_items` leaves redaction to the gate. The seam spec covers attach and backfill, settle and the answer display,
+`turn_items` leaves redaction to core's stages. The seam spec covers attach and backfill, settle and the answer display,
 replay and reset, poison and strike-out, refusals, revoke, `holds_worker` both ways, `#stop`, a slow client, pay
-nothing, and the owner's bytes. `spec/bridge/audience_feed_spec.rb` covers the feed, and
+nothing, the owner's bytes, and core's stages around the toy (a key block and owner-only fields it passes on, an
+input filter). The toy's stream passes the text guard too: its reply chunks come by whole lines, from a turn's start.
+spec/bridge/audience_pipeline_spec.rb, audience_never_list_spec.rb and audience_gate_spec.rb run the stages alone
+(spec/support/participant_chain.rb is the participant's, before the never-list and the gate). `spec/bridge/audience_feed_spec.rb` covers the feed, and
 `spec/bridge/sse_writer_close_spec.rb` covers `SSEWriter#close!` and `project:`.
 
 spec/participant_audience_spec.rb is the participant audience's gate, against a real Bridge: the red team's stream
