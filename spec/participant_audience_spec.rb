@@ -441,7 +441,11 @@ RSpec.describe "the participant audience" do
         session.messages = [system, { role: "user", content: "second", turn_id: "turn-second" }, { role: "model", content: "again" }]
         log.notify({ type: :turn_completed, turn_id: "turn-second", kept_from: 1, kept_to: 3 })
       end
-      wait_for("the rollback in the view") { !JSON.generate(get("snapshot", grant.id).last).include?("FIRST-ANSWER") }
+      # Settled: the second turn in the view (before any settle it holds no FIRST-ANSWER either).
+      wait_for("the rollback in the view") do
+        body = JSON.generate(get("snapshot", grant.id).last)
+        !body.include?("FIRST-ANSWER") && body.include?("again")
+      end
       view = get("snapshot", grant.id).last
       expect(view["items"].map { |item| item["content"] }).to eq(%w[second again])
       expect(JSON.generate(view)).not_to include("NOTHING-KEPT")
