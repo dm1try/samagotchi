@@ -485,7 +485,8 @@ module Samagotchi
           end
         end
         { "init" => registered.inits, "toolkit" => registered.toolkits, "tool source" => registered.tool_sources,
-          "peer" => registered.peers, "prompt section" => registered.prompt_sections }.each do |what, names|
+          "peer" => registered.peers, "prompt section" => registered.prompt_sections,
+          "audience" => registered.audiences }.each do |what, names|
           names.each { |name| add(:info, :registered, plugin, "#{what} #{name}") }
         end
       end

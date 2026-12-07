@@ -2,6 +2,7 @@
 
 require "time"
 require_relative "../answer_display"
+require_relative "../bridge/audience_contract"
 require_relative "../bundle_settings_check"
 require_relative "../cache_confirm"
 require_relative "../client_id"
@@ -15,10 +16,15 @@ module Samagotchi
   class Engine
     # The Engine as the plugins' host: loading them (Plugin::Registries), their
     # init tasks and staged tool sets (PluginTasks), Plugin::Host's view of
-    # the session, ctx.messages and ctx.http's cancel. Writes nothing of its
-    # own; reads @plugin_tasks, @extension_load, @hook_routes, @tools,
+    # the session, ctx.messages and ctx.http's cancel. Writes only
+    # @audience_declarations (at load); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
+      # @return [Bridge::AudienceContract::Declared, nil] the audiences the
+      #   loaded bundles draw (chi.audience; Worker#audiences); nil when no
+      #   plugin loaded
+      attr_reader :audience_declarations
+
       # Add a plugin's init task (Plugin::Api#init at commit); it starts with
       # #start_init_tasks!.
       def add_init_task(bundle:, label:, plugin_label:, provides_tools:, quiet:, timeout:, failed: nil, &)
@@ -68,6 +74,7 @@ module Samagotchi
           toolkits: @toolkit_binding.plugin_kits,
           tool_index: @tool_index,
           peer_registry: @peer_registry,
+          audiences: (@audience_declarations = Bridge::AudienceContract::Declared.new),
           prompt_sections: @prompt_sections,
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,

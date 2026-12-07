@@ -12,7 +12,7 @@ module Samagotchi
     # (#declarations), for a spec of what #register declares as written.
     class RecordingApi < Plugin::Api
       DECLARATIONS = %i[command annotation tool on service init toolkit tool_source peer prompt_section
-                        judgment].freeze
+                        judgment audience].freeze
 
       # @return [Array<Declaration>]
       def declarations = (@declarations ||= [])
