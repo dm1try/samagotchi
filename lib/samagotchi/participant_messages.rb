@@ -34,7 +34,7 @@ module Samagotchi
     # their audience's read failed (live_read failed).
     LIVE_VIEW_FAILED = "this session's live view failed: reload the page to try again"
     # The show's bar line with no worker running and their view on disk
-    # (ParticipantViewStore): the conversation as of their last attached
+    # (AudienceViewStore): the conversation as of their last attached
     # worker, whatever happened since. Said on every disk read.
     LAST_VISIT = "You see this session as it was on your last visit."
     # The show's bar line with no worker running and no view on disk (an

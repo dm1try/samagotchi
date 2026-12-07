@@ -3,7 +3,7 @@
 require "json"
 require_relative "../grants"
 require_relative "principal"
-require_relative "participant_view"
+require_relative "non_owner_reads"
 require_relative "../archive_store"
 require_relative "../client_id"
 require_relative "../delivery"
@@ -13,6 +13,7 @@ require_relative "../parent_report"
 require_relative "../participant_messages"
 require_relative "../worker_link"
 require_relative "../participant_revise"
+require_relative "../revise_anchor"
 require_relative "../participants"
 require_relative "../session"
 require_relative "../turn_checkpoint"
@@ -552,7 +553,7 @@ module Samagotchi
       end
 
       # The wait's answer as a participant reads it: their reply through
-      # ParticipantView.reply (as the stream and the review show it), any
+      # NonOwnerReads.reply (as the stream and the review show it), any
       # other text (an error's exception, a failed turn's summary) the fixed
       # TURN_FAILED.
       def participant_wait_json(result, viewer)
@@ -561,7 +562,7 @@ module Samagotchi
         end
 
         text = result[:text]&.dup&.force_encoding(Encoding::UTF_8)&.scrub
-        text = result.status == :done ? ParticipantView.reply(text, viewer) : ParticipantMessages::TURN_FAILED if text
+        text = result.status == :done ? NonOwnerReads.reply(text, viewer) : ParticipantMessages::TURN_FAILED if text
         { status: result.status.to_s, text: text, turn_id: result[:turn_id], outcome: result[:outcome],
           cancel_reason: result[:cancel_reason] }.compact
       end

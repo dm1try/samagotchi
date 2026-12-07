@@ -14,7 +14,7 @@ require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/participants_watch"
 require "samagotchi/participant_audience"
-require "samagotchi/participant_view_store"
+require "samagotchi/audience_view_store"
 require_relative "support/participant_stream_session"
 
 # The participant audience in the worker (ParticipantAudience; docs/internals/
@@ -420,7 +420,7 @@ RSpec.describe "the participant audience" do
         prompts.each do |item|
           expect(view.dig("drawings", item["turn_id"], "events", 0)).to include("type" => "turn_started", "prompt" => item["content"]), name
         end
-        wait_for("the drawings on disk") { Samagotchi::ParticipantViewStore.read(session_dir, grant.id)&.drawings == view["drawings"] }
+        wait_for("the drawings on disk") { Samagotchi::AudienceViewStore.read(session_dir, "participant", grant.id)&.drawings == view["drawings"] }
       end
     end
 
@@ -550,11 +550,11 @@ RSpec.describe "the participant audience" do
     end
   end
 
-  # The view on disk (ParticipantViewStore): the fold's finished turns,
+  # The view on disk (AudienceViewStore): the fold's finished turns,
   # written whole after the attach's backfill and each settle, one copy per
   # grant in the session's folder; what chi web shows with no worker.
   describe "the view on disk" do
-    def view(grant_id) = Samagotchi::ParticipantViewStore.read(session_dir, grant_id)
+    def view(grant_id) = Samagotchi::AudienceViewStore.read(session_dir, "participant", grant_id)
 
     def view_contents(grant_id) = view(grant_id)&.items&.map { |item| item["content"] }
 
@@ -748,7 +748,7 @@ RSpec.describe "the participant audience" do
 
         release = Queue.new
         writes = Queue.new
-        allow(Samagotchi::ParticipantViewStore).to receive(:write) do
+        allow(Samagotchi::AudienceViewStore).to receive(:write) do
           writes << true
           write.call(release)
         end

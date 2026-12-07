@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "../output_formatter"
-require_relative "../model_markup"
 require_relative "../speaker"
 require_relative "../turn_origin"
 require_relative "../turn_anchors"
@@ -9,6 +7,7 @@ require_relative "../redact"
 require_relative "../file_ref"
 require_relative "../image_store"
 require_relative "key_guard"
+require_relative "non_owner_reads"
 
 module Samagotchi
   module Web
@@ -20,12 +19,15 @@ module Samagotchi
     # notes, plugin steers, automatic input, other cards, commands,
     # questions' internals, memories, the working set's memories and URLs,
     # cost, tokens per model, host paths. Numbers they read: the context's
-    # fill, the speed, the turn times (#context_status, #generation_completed,
-    # #timing).
+    # fill, the speed (#context_status, #generation_completed).
     #
-    # Every read a participant reaches goes through here: the stream's
-    # events (#event, ParticipantProjector), the review route's
-    # conversation (#messages) and turn in progress (#current_turn). Each
+    # The participant audience's projection, run in the worker: the
+    # stream's events (#event, ParticipantProjector), a turn's
+    # conversation (#messages), the turn in progress (#current_turn), the
+    # queue (#queued_entry) and a finished turn's drawing (#drawing_start,
+    # #drawing_end). chi web calls none of it: the whole values it hands a
+    # participant (the timing, verdicts, working set, a wait's reply) are
+    # Web::NonOwnerReads, which this reads too. Each
     # is an allowlist that builds a new hash from named fields, so a field
     # added to an event later never reaches a participant until it is
     # named here, and an event type not named is dropped. Every string
@@ -45,7 +47,7 @@ module Samagotchi
         "turn_canceled" => :turn_ended,
         "turn_failed" => :turn_ended,
         # A Verify fresh child's verdict landing on its card: the card's
-        # fields only (#verdict_record).
+        # fields only (NonOwnerReads.verdict_record).
         "verdict_recorded" => :verdict_recorded,
         "generation_chunk" => :generation_chunk,
         # A generation's end: its decode speed only (the composer's tok/s).
@@ -213,7 +215,7 @@ module Samagotchi
 
       def turn_ended(event, viewer)
         out = { "type" => field(event, :type).to_s, **id_fields(event) }
-        verdict = verdict_record(field(event, :verdict), viewer)
+        verdict = NonOwnerReads.verdict_record(field(event, :verdict), viewer)
         out["verdict"] = verdict if verdict
         # The turn a completed Revise turn revised (as on its prompt), and
         # whether it was a Verify turn (no Revise on its answer): a boolean,
@@ -224,36 +226,8 @@ module Samagotchi
         out
       end
 
-      def verdicts(records, viewer)
-        Array(records).filter_map { |record| verdict_record(record, viewer) }
-      end
-
-      def verdict_record(raw, viewer)
-        return unless raw.is_a?(Hash)
-
-        anchor = VerifyAnchor.from(field(raw, :anchor))
-        verdict = field(raw, :verdict).to_s
-        reason = field(raw, :reason)
-        check_turn_id = field(raw, :check_turn_id)
-        by = field(raw, :by)
-        return unless anchor && %w[confirmed refuted unclear].include?(verdict) && reason.is_a?(String)
-        return unless check_turn_id.is_a?(String) && !check_turn_id.empty?
-        return unless by.nil? || by.is_a?(String)
-
-        out = {
-          "anchor" => { "turn_id" => anchor.turn_id, "quote" => anchor.quote },
-          "verdict" => verdict, "reason" => reason, "by" => by,
-          "check_turn_id" => check_turn_id
-        }
-        # A Verify fresh verdict: which verdict it checked again (never the
-        # child's id: a participant can't open that session).
-        of = field(raw, :of)
-        out.merge!("fresh" => true, "of" => of) if field(raw, :fresh) == true && of.is_a?(String) && !of.empty?
-        Redact.deep(out, viewer)
-      end
-
       def verdict_recorded(event, viewer)
-        verdict = verdict_record(field(event, :verdict), viewer) or return nil
+        verdict = NonOwnerReads.verdict_record(field(event, :verdict), viewer) or return nil
         { "type" => "verdict_recorded", "verdict" => verdict }
       end
 
@@ -295,7 +269,7 @@ module Samagotchi
         out = { "type" => "context_status", **iteration(event) }
         if event.key?("usage") || event.key?(:usage)
           usage = field(event, :usage)
-          out["usage"] = usage.is_a?(Hash) ? pick(usage, CONTEXT_USAGE_KEYS) : nil
+          out["usage"] = usage.is_a?(Hash) ? NonOwnerReads.pick(usage, CONTEXT_USAGE_KEYS) : nil
         end
         bucket = field(event, :bucket)
         out["bucket"] = bucket if bucket.is_a?(String) && bucket.match?(/\A(?:under|\d+plus)\d*\z/)
@@ -307,39 +281,7 @@ module Samagotchi
       end
 
       def working_set_updated(event, viewer)
-        { "type" => "working_set_updated", **seq(event), **working_set(event, viewer) }
-      end
-
-      # The working set's states and ops a participant's item may carry
-      # (WorkingSet::Item).
-      WORKING_SET_STATES = %w[live stale forgotten dropped].freeze
-      WORKING_SET_OPS = %w[read edit].freeze
-
-      # A working set (WorkingSet::Snapshot#to_h: the event's and GET
-      # …/working_set's) as a participant may read it: the file items inside
-      # the project, each key made project-relative, with its state, tokens,
-      # ops, count and pinned; +at+ (the page keeps the newer). Never a
-      # memory or URL item, a path outside the project, +first_id+,
-      # +has_drop+ or the pending +adds+.
-      def working_set(set, viewer)
-        items = Array(field(set, :items)).filter_map { |item| working_set_item(item, viewer) }
-        at = field(set, :at)
-        { "items" => items, **(at.is_a?(Integer) ? { "at" => at } : {}) }
-      end
-
-      def working_set_item(item, viewer)
-        return nil unless item.is_a?(Hash) && field(item, :kind).to_s == FileRef::KIND
-
-        key = project_path(field(item, :key), viewer.cwd, home: viewer.home) or return nil
-        state = field(item, :state).to_s
-        out = { "kind" => FileRef::KIND, "key" => key, "state" => WORKING_SET_STATES.include?(state) ? state : "live",
-                "ops" => Array(field(item, :ops)).map(&:to_s).select { |op| WORKING_SET_OPS.include?(op) }.uniq,
-                "pinned" => field(item, :pinned) == true }
-        %i[tokens count].each do |name|
-          value = field(item, name)
-          out[name.to_s] = value if value.is_a?(Integer) && value >= 0
-        end
-        out
+        { "type" => "working_set_updated", **seq(event), **NonOwnerReads.working_set(event, viewer) }
       end
 
       # A dropped stream asked again: its text so far is void when restarted.
@@ -606,57 +548,6 @@ module Samagotchi
 
       DELIVERIES = %w[queue next_step].freeze
 
-      # A turn record's fields a participant reads: its id and times (the
-      # turn time) and its speed. Never its cost, tokens, model, author,
-      # cancel reason or failure.
-      TURN_RECORD_KEYS = %w[id started_at completed_at duration_ms decode_tps tps_source].freeze
-      # The running turn's (SessionMetrics#active_turn_snapshot).
-      ACTIVE_TURN_KEYS = %w[id started_at duration_ms].freeze
-
-      # The show's timing (SessionShow#timing_from) as a participant may
-      # read it: the session's clock, each turn's duration and speed, the
-      # running turn's start, and the context's fill (its token counts).
-      # Never tool_records (guardrail judgment ids, System 1 labels),
-      # active_tools, tokens, model_segments (cost per model), memory_index
-      # (memory names) or side (side requests' cost).
-      def timing(payload)
-        return nil unless payload.is_a?(Hash)
-
-        records = Array(field(payload, :turn_records)).filter_map { |record| pick(record, TURN_RECORD_KEYS) }
-        context = field(payload, :context)
-        {
-          "started_at" => string_or_nil(field(payload, :started_at)),
-          "last_activity_at" => string_or_nil(field(payload, :last_activity_at)),
-          "session_duration_ms" => number_or_nil(field(payload, :session_duration_ms)),
-          "turn_records" => records,
-          "tool_records" => [],
-          "turn_count" => number_or_nil(field(payload, :turn_count)),
-          "active_turn" => pick(field(payload, :active_turn), ACTIVE_TURN_KEYS),
-          "active_tools" => [],
-          "context" => pick(context, %w[used_tokens window_tokens]),
-          "tokens" => nil,
-          "model_segments" => [],
-          "memory_index" => nil,
-          "side" => nil
-        }
-      end
-
-      # +keys+ of +hash+ whose values are plain (a string or a number), nil
-      # for a hash with none.
-      def pick(hash, keys)
-        return nil unless hash.is_a?(Hash)
-
-        out = keys.each_with_object({}) do |key, kept|
-          value = field(hash, key.to_sym)
-          kept[key] = value if value.is_a?(String) || (value.is_a?(Numeric) && value.to_f.finite?)
-        end
-        out.empty? ? nil : out
-      end
-
-      def string_or_nil(value) = value.is_a?(String) ? value : nil
-
-      def number_or_nil(value) = value.is_a?(Numeric) && value.to_f.finite? ? value : nil
-
       # A tool row: the tool's name, and for a file tool the path relative
       # to the session's folder when it is inside it. Never its arguments.
       # The row's +ref+ is the owner's shape (FileRef#to_h: kind, path, the
@@ -664,7 +555,7 @@ module Samagotchi
       def tool_row(tool, ref, viewer)
         row = { "tool" => tool.to_s }
         path = ref.is_a?(Hash) ? field(ref, :path) : nil
-        relative = project_path(path, viewer.cwd, home: viewer.home)
+        relative = NonOwnerReads.project_path(path, viewer.cwd, home: viewer.home)
         return row unless relative
 
         file = { "kind" => FileRef::KIND, "path" => relative }
@@ -673,23 +564,6 @@ module Samagotchi
           file[key.to_s] = value if value.is_a?(Integer) && value.positive?
         end
         row.merge("ref" => file)
-      end
-
-      # +path+ relative to +cwd+ when it is inside it, else nil. None when
-      # the session's folder is the home folder or / (everything would be
-      # "inside": chi's own state and config, other projects).
-      def project_path(path, cwd, home: nil)
-        return nil unless path.is_a?(String) && cwd.is_a?(String) && !cwd.empty?
-
-        root = File.expand_path(cwd)
-        return nil if root == "/" || (home && root == File.expand_path(home.to_s))
-
-        full = File.expand_path(path, root)
-        return nil unless full.start_with?("#{root}/")
-
-        full.delete_prefix("#{root}/")
-      rescue ArgumentError
-        nil
       end
 
       # A turn's author as a participant sees it: the participant's id and
@@ -737,51 +611,7 @@ module Samagotchi
         out
       end
 
-      # Markup a reply may hold whole (closed): kept for the tool rows read
-      # from it (MessageParts) and stripped by the display.
-      CLOSED_BLOCKS = Regexp.union(OutputFormatter::QWEN_THINK_RE, OutputFormatter::QWEN_TOOL_CALL_RE,
-                                   OutputFormatter::GEMMA_TOOL_CALL_RE, OutputFormatter::GEMMA_THOUGHT_RE)
-      # A close with no open before it: what came before was thinking (the
-      # raw loop saves prefill + response).
-      BARE_CLOSES = [ModelMarkup::THINK_CLOSE, "<channel|>"].freeze
-      # An open with no close after it (a cut-off thought, a tool call the
-      # loop recovered): everything from it on is the model's own.
-      OPENS = [ModelMarkup::THINK_OPEN, ModelMarkup::TOOL_CALL_OPEN, "<|tool_call>", "<|channel>",
-               "<|tool_response>", ModelMarkup::TOOL_RESPONSE_OPEN, "<|think|>"].freeze
-
-      # A saved model message's raw content as a participant may read it:
-      # closed blocks kept (the display strips them, its tool rows come from
-      # them), anything before a bare close and from an unclosed open on
-      # dropped, which the display's strip would only untag (leaving the
-      # thinking or the tool call's arguments as text).
-      def visible_raw(text)
-        held = []
-        out = text.to_s.gsub(CLOSED_BLOCKS) do |block|
-          held << block
-          "\u0000#{held.size - 1}\u0000"
-        end
-        close = BARE_CLOSES.filter_map { |marker| (at = out.rindex(marker)) && (at + marker.size) }.max
-        out = out[close..] if close
-        cut = OPENS.filter_map { |marker| out.index(marker) }.min
-        out = out[0, cut] if cut
-        out.gsub(/\u0000(\d+)\u0000/) { held[Regexp.last_match(1).to_i] }
-      end
-
-      # A turn's saved reply (the reply file a wait reads) as a participant
-      # may read it: no cut-off or closed thinking or tool call, redacted.
-      def reply(text, viewer)
-        # An END line with no BEGIN before it means the block opened in a text
-        # this read never saw (a reply split across messages or steps, so only
-        # its second half is here): withhold that head, fail closed. A block
-        # whole in the text is left to Redact.
-        Redact.text(KeyGuard.withhold_orphan_heads(OutputFormatter.strip_markup(visible_raw(text))), viewer)
-      end
-
-      def field(hash, key)
-        return nil unless hash.is_a?(Hash)
-
-        hash.key?(key) ? hash[key] : hash[key.to_s]
-      end
+      def field(hash, key) = NonOwnerReads.field(hash, key)
     end
   end
 end

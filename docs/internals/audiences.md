@@ -185,7 +185,7 @@ re-read on rotation).
 - **Projector** (`ParticipantAudience::Projector`): `ParticipantProjector` over the owner's events (built on first
   use, on the instance's thread). A `turn_started` of the viewer's own turn also carries its `enqueued_id` (the fold's
   queue lets it go); a turn no person sent is remembered as automatic. `turn_items(messages)` builds the turn's
-  display in the worker (`ParticipantTurns.display`: `ParticipantView.visible_raw` and
+  display in the worker (`ParticipantTurns.display`: `NonOwnerReads.visible_raw` and
   `MessageDisplay#messages_for_display(parts: true, markdown: false)` on a bare holder) and the automatic ids
   (`ParticipantTurns.automatic_ids`: a prompt whose saved `client_id` is no person's, the Engine's own rule for a
   record's `automatic`, so a turn's own messages tell it after a poison or a failed seed too; the analytics'
@@ -217,7 +217,8 @@ re-read on rotation).
 - **`turn_settled`** fires only when the settled items differ from what streamed as a page draws them
   (`ParticipantFold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the
   merged-line turn and the hard-cut turn. A settle costs about 0.25 ms per turn there.
-- **The view on disk** (`persist`: `ParticipantViewStore.write`): the fold's `items` and `drawings` written whole to
+- **The view on disk** (`persist`: `AudienceViewStore.write`, core and generic: `<session dir>/view/<audience>-<viewer>/`,
+  the audience's name and viewer key each checked to one safe path segment): the fold's `items` and `drawings` written whole to
   `<session dir>/view/participant-<grant id>/view.json` (`{v: 1, written_at, items, drawings}`, `AtomicFile`, 0600, its
   folder 0700) after the attach's backfill and after each settle, so it is the viewer's finished turns as of their
   last attached worker: a rollback leaves it at the next settle or attach, as it leaves the live snapshot. Only an
@@ -244,7 +245,7 @@ the page's query, and asks only a worker whose bridge.json lists it (`WorkerLink
   messages (docs/internals/participants.md, The main page's show). `?tail=1` answers from the same reads. Its `last_event_id` is the
   audience's cursor, which the page's stream opens from and reconnects from (`session_sync.js streamDropped`).
 - **Without the audience's snapshot** (no worker, a worker that serves no participant audience, or a read that
-  failed) the show reads the participant's view on disk (`ParticipantViewStore.read`, their grant's) for the
+  failed) the show reads the participant's view on disk (`AudienceViewStore.read`, by the principal's audience: its name and their grant's id) for the
   conversation and its drawings only, never the session file: no cursor, no running turn, `bridge_up` false, and one fixed line
   (`viewer.live_unavailable`; docs/internals/participants.md, The main page's show).
 - **The page** re-reads the show at a `turn_settled` and at a no-cursor join's `snapshot` frame. It never pulls the

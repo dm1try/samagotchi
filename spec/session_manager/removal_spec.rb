@@ -10,7 +10,7 @@ require "samagotchi/session_retention"
 require "samagotchi/schedules"
 require "samagotchi/bridge"
 require "samagotchi/reminder_store"
-require "samagotchi/participant_view_store"
+require "samagotchi/audience_view_store"
 require_relative "../support/session_manager_context"
 require "samagotchi/tools/task_runtime"
 require "support/task_dirs"
@@ -50,7 +50,7 @@ RSpec.describe Samagotchi::SessionManager do
       context.mute("pr-1")
       grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir))
       issued = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Sam", state_dir: state_dir)
-      Samagotchi::ParticipantViewStore.write(session_dir, issued.grant.id, items: [{ "role" => "user", "content" => "hi" }])
+      Samagotchi::AudienceViewStore.write(session_dir, "participant", issued.grant.id, items: [{ "role" => "user", "content" => "hi" }])
       runs_store = Samagotchi::SystemOne::RunsStore.new(File.dirname(state_dir))
       runs = Samagotchi::SystemOne::Runs.new(store: runs_store)
       question = Samagotchi::SystemOne::Question.new(id: "allow", type: :noul, instructions: "Allow?")
@@ -89,10 +89,10 @@ RSpec.describe Samagotchi::SessionManager do
     it "keeps a participant's view on disk through an archive (its grants end) and removes it with the session" do
       grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: tmpdir))
       grant = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Sam", state_dir: tmpdir).grant
-      Samagotchi::ParticipantViewStore.write(session_dir, grant.id, items: [{ "role" => "user", "content" => "hi" }])
+      Samagotchi::AudienceViewStore.write(session_dir, "participant", grant.id, items: [{ "role" => "user", "content" => "hi" }])
 
       described_class.archive_session(session.id, state_dir: tmpdir)
-      expect(Samagotchi::ParticipantViewStore.read(session_dir, grant.id).items).to eq([{ "role" => "user", "content" => "hi" }])
+      expect(Samagotchi::AudienceViewStore.read(session_dir, "participant", grant.id).items).to eq([{ "role" => "user", "content" => "hi" }])
       expect(grants.find(grant.id).state(Time.now)).to eq(:revoked)
 
       described_class.delete_session(session.id, state_dir: tmpdir)

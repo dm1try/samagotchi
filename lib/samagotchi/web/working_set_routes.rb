@@ -7,7 +7,7 @@ require_relative "../llm_context_view"
 require_relative "../session_setting"
 require_relative "../memory_paths"
 require_relative "../worker_link"
-require_relative "participant_view"
+require_relative "non_owner_reads"
 
 module Samagotchi
   module Web
@@ -41,7 +41,7 @@ module Samagotchi
       # turn emitted one, or from an older worker without the field, it is
       # the session's messages, behind that turn's events, and the page
       # keeps theirs (working_set.js newerSnapshot).
-      # A participant's is filtered (ParticipantView.working_set: the
+      # A participant's is filtered (NonOwnerReads.working_set: the
       # project's files only). The owner's also says which "From the start"
       # parts are stale (parts: [{key, state}], WorkingSetPart.states: the
       # source's text now differs from what was sent; no field: none is),
@@ -63,8 +63,8 @@ module Samagotchi
         end
 
         viewer = participant_viewer(req, session)
-        # Redacted as the stream's event is (ParticipantView.event): a file name may hold a secret's shape.
-        shown = Redact.deep(ParticipantView.working_set(set, viewer), viewer)
+        # Redacted as the stream's event is (the participant audience's gate): a file name may hold a secret's shape.
+        shown = Redact.deep(NonOwnerReads.working_set(set, viewer), viewer)
         json_response(200, shown.merge("running" => set[:running] == true))
       end
 

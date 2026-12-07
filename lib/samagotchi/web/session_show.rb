@@ -337,7 +337,7 @@ module Samagotchi
           session_json = session_json.merge(prompt_parts: snapshot["prompt_parts"].is_a?(Array) ? snapshot["prompt_parts"] : saved_prompt_parts(session))
           # The newest context estimate the worker has (a turn in flight: the
           # last request's), so a page opened mid-turn shows the percent at
-          # once. Owner show only: a participant's show is ParticipantView's
+          # once. Owner show only: a participant's show is ParticipantShow's
           # allowlist. A snapshot without the key (an older worker) sends
           # nothing, so its page reads as it always did.
           session_json = session_json.merge(context_status: snapshot["context_status"]) if snapshot.key?("context_status")

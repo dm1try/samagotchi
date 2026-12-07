@@ -213,12 +213,12 @@ Then `#route`, for each matching `ROUTES` row:
 | `POST /api/sessions/:id/turn/:eid/dequeue` | `stop_own_turn` (the owner's `stop_any_turn` takes back any) | their own queued turn back; another's (the owner's included) is 403 `not_permitted` |
 | `POST /api/sessions/:id/verdicts/:check_turn_id/fresh` | `send` | a fresh child to check an unclear verdict, running as the requester under pair rules and counted toward their cap ([Verify fresh](#what-a-participant-sees)) |
 | `GET /api/sessions/resolve?id=` | `view_session` | their session for its id or a prefix of it; anything else 404 as no session (never an ambiguity listing others) |
-| `POST /api/sessions/:id/wait/prepare`, `…/wait` | `send` | only for a turn of theirs (`turn`: the enqueued id `POST …/turn` answered; else 403); a wait token (`{token}`) is the `ask` action's, the owner's: a participant's token wait is 400 `invalid_wait` (`a participant's wait takes a turn, not a token`); `wait/prepare` answers only what that wait needs, `{session_id, baseline: {last_turn}, known_turn, live, last_turn_id}` (`last_turn_id` only when it is their turn), never the owner's cursor, message count, question or running turn; the answer trimmed to `{status, text, turn_id, outcome, cancel_reason}`, the reply's `text` through `ParticipantView.reply` (no thinking or tool call, redacted) and any other text (an error's exception, a failed turn's summary) `ParticipantMessages::TURN_FAILED`; a question or approval their turn raised, or their turn held by the owner's step-limit Continue offer ([Turns](#turns)), is `{status: "waiting_for_owner", detail: "waiting for the session's owner"}` with nothing of it; a revoke or the expiry ends a `wait` already running (401 `token_revoked` / `token_expired`), as it ends their stream |
+| `POST /api/sessions/:id/wait/prepare`, `…/wait` | `send` | only for a turn of theirs (`turn`: the enqueued id `POST …/turn` answered; else 403); a wait token (`{token}`) is the `ask` action's, the owner's: a participant's token wait is 400 `invalid_wait` (`a participant's wait takes a turn, not a token`); `wait/prepare` answers only what that wait needs, `{session_id, baseline: {last_turn}, known_turn, live, last_turn_id}` (`last_turn_id` only when it is their turn), never the owner's cursor, message count, question or running turn; the answer trimmed to `{status, text, turn_id, outcome, cancel_reason}`, the reply's `text` through `NonOwnerReads.reply` (no thinking or tool call, redacted) and any other text (an error's exception, a failed turn's summary) `ParticipantMessages::TURN_FAILED`; a question or approval their turn raised, or their turn held by the owner's step-limit Continue offer ([Turns](#turns)), is `{status: "waiting_for_owner", detail: "waiting for the session's owner"}` with nothing of it; a revoke or the expiry ends a `wait` already running (401 `token_revoked` / `token_expired`), as it ends their stream |
 | `GET /` | `view_session` | the main page (`index.html`) stamped for them (`App#participant_index_data`: their viewer, the grant's session and its title; [web-frontend.md](web-frontend.md#the-participants-page)); the page reads the rest through the show and the stream below |
 | `POST /api/token` | `view_session` | trade a link's one-time code or a pasted token for the `chi_token` cookie (the token is not left in the page URL) |
 | `GET /api/sessions/:id/stream` | `view_session` | their audience's stream on the worker's Bridge (`…/audience/participant/stream?viewer=<grant id>`, the audience picked from the grant, never the page's query; only a `<seq>-<epoch>` cursor, the `Last-Event-ID` or `from_seq`, reaches it; [The frames](#what-a-participant-sees)). A worker without the audience (an older one) is 503 `no_audience` (`ParticipantMessages::NO_AUDIENCE`), any other refusal 502 `bridge_error` with no Bridge detail; it ends within a poll of a revoke or the expiry |
 | `GET /api/sessions/:id/prompt_history` | `own_prompt_history` | their own accepted messages in this session for ↑/↓, oldest first, redacted, `{entries}` ([A participant's prompt history](#a-participants-prompt-history)); the owner calling it: a plain 403, decided by having no grant (their list is `GET /api/history`, `prompt_history`) |
-| `GET /api/sessions/:id/working_set` | `working_set` | the working set's project files only (`ParticipantView.working_set`), with `running` |
+| `GET /api/sessions/:id/working_set` | `working_set` | the working set's project files only (`NonOwnerReads.working_set`), with `running` |
 | `POST /api/sessions/:id/images` | `images` | their upload ([Participant images](#participant-images)): refused at their cap, past their attempts or quota, a bmp/tiff/heic; the reply `{file, name, width, height}` |
 | `GET /api/sessions/:id/images/<name>` | `images` | only an image they uploaded, `Cache-Control: no-store`; any other the 404 a missing file gets |
 | `GET /api/info` | `view_session` | `{app, version, features}` (what `SessionAccess::Remote`'s check needs); not `pid`, `cwd`, `lan`, `installed` |
@@ -489,9 +489,13 @@ Not tool output or arguments, thinking, approvals' and questions' content, memor
 plugin steers, automatic and delegate input, cards, command output, the working set's memories and URLs, cost
 (but their own usage, as their grant's exposure shows it), tokens and cost per model, guardrail judgments,
 host paths or the owner's prompt history (their own messages for ↑ come from their own list, redacted:
-[A participant's prompt history](#a-participants-prompt-history)). Every read a participant reaches goes through one module,
-`Web::ParticipantView` (`lib/samagotchi/web/participant_view.rb`), whose every answer is a new hash built from named
-fields: a field added to an event later reaches nobody until it is named there.
+[A participant's prompt history](#a-participants-prompt-history)). Every read a participant reaches goes through one of two
+modules whose every answer is a new hash built from named fields: a field added to an event later reaches nobody until
+it is named there. `Web::ParticipantView` (`lib/samagotchi/web/participant_view.rb`) is the audience's projection, run
+in the worker (the events, a turn's messages, the running turn, the queue, a turn's drawing); chi web calls none of it.
+`Web::NonOwnerReads` (`lib/samagotchi/web/non_owner_reads.rb`) is the whole values chi web hands a participant itself
+(the show's timing and verdicts, the working set, a wait's reply), and the pieces the projection shares with it (a
+verdict card, the working set, a model message's visible raw text, a project path).
 
 - **Events** (`.event`, the stream). `EVENTS` names the types a participant gets, each rebuilt by its own method:
   `turn_started` (turn id, its wall time `at`, the author and name, `mine` for their own, the prompt only when a person sent the turn:
@@ -592,7 +596,7 @@ nor their drawings"). The working set (`GET …/working_set`), a send and a wait
 `live_read` says which: `ok`; `none` (no worker); `no_audience` (a worker that serves
 no participant audience: an older one); `failed` (a worker that serves it refused or failed the read: its backfill not
 ready in time, the viewer struck out, an error; a 404 from it is `failed` too). Without `ok` the conversation and its
-drawings are their **view on disk** (`ParticipantViewStore.read`, by their grant, never the query: what their audience's fold held
+drawings are their **view on disk** (`AudienceViewStore.read`, by their grant's audience and id, never the query: what their audience's fold held
 at its last write, docs/internals/audiences.md, The participant audience), else empty; never the session file. Nothing
 live is made of it: no cursor, no `current_turn`, `replay` or `queued`, `bridge_up` false. One fixed line says why,
 `viewer.live_unavailable` (the page's bar line; it never disables the composer, so a send still wakes an idle-exited
@@ -609,7 +613,7 @@ stopped session's `status` is "stopped" as for the owner. What a participant see
 
 A blind join's replay starts with a `turn_started` made from `current_turn`. `?tail=1` answers from the same reads as
 the show (the audience's items, else the view's: the last answer, or `?turn_id=`'s; the status as the show's);
-`?timing=1` reads the owner's `state` through `ParticipantView.timing` (numbers only).
+`?timing=1` reads the owner's `state` through `NonOwnerReads.timing` (numbers only).
 `spec/web/participant_show_spec.rb` holds its parity: no key the owner's lacks but the
 verdicts' (`fresh_running`, `session.verify_unavailable`).
 
@@ -652,7 +656,7 @@ The main page's `<body>` for a participant (`App#participant_index_data`): `vers
 `stage-collapsed` (the owner's `web.stage_collapsed`: a layout default, not a secret); nothing of the
 owner's machine (`home`, the folders, `project-*`, `back-*`).
 - **Their usage** (`viewer.usage`, `ParticipantReview#review_usage`, built from named fields by the exposure policy
-  beside `ParticipantView`'s): the fields their grant's exposure shows
+  beside `NonOwnerReads`'): the fields their grant's exposure shows
   ([Grants](#grants)); at `own`, `{spent, cap, queued, queue_limit, expires_at, model}`. `spent` is dollars: the saved
   analytics' count by their author (the cap check's), or the live worker's `spend_by_author` for them when it is more
   (its count holds the saved turns, the running turn's finished generations and the side requests they caused, so a
@@ -768,7 +772,7 @@ owner's machine (`home`, the folders, `project-*`, `back-*`).
     data). The card shows "Verifying fresh…" while the child runs (the summary's `verify_fresh` `{of, child_id}`,
     the review data's `fresh_running`, ids only) and the fresh verdict as a `fresh: ✅ confirmed — …` line on the same
     card. The original stays unclear, so the button stays, as **Verify fresh again**: each press is another paid
-    child (a participant's against their cap). `ParticipantView` passes `fresh` and `of`, never the child's id (a
+    child (a participant's against their cap). `NonOwnerReads.verdict_record` passes `fresh` and `of`, never the child's id (a
     participant can't open it). No push
     for a fresh verdict yet (`Attention` pushes a verdict at a turn's end).
 - **The composer** is the owner's, with what is theirs (`participant_main.js`; [web-frontend.md](web-frontend.md#the-participants-page)):
@@ -891,7 +895,7 @@ invited to has none: its files stay byte for byte as they were.
   none. Written whole (`AtomicFile`) under chi web's `@participant_prompts_mutex`. It goes with the session.
 - **`participants.lock`** (0600, empty): the lock a participant's turn file is counted and written under when no
   worker runs ([Turns](#turns)).
-- **`view/participant-<grant id>/view.json`** (0600, its folder 0700, `ParticipantViewStore`, the worker only, written
+- **`view/participant-<grant id>/view.json`** (0600, its folder 0700, `AudienceViewStore`, the worker only, written
   whole with `AtomicFile`): `{v: 1, written_at, items, drawings}`, the participant audience's finished turns and their
   drawings for that grant as its fold held them after the attach's backfill or the last settle (projected and redacted in the worker);
   what chi web's show reads for that grant when no live view answers ([The main page's show](#the-main-pages-show)).
@@ -1001,8 +1005,8 @@ participant TUI in v1.
 - Owner sessions are unchanged: no sidecar, no audit file, no key in the session JSON until a grant exists.
 - No participant reaches `/command`, `/answer`, `/output` or an image they didn't upload. Their turn's author and client id are stamped
   from the principal, never the body.
-- Everything a participant reads (their stream, the show) is built by `ParticipantView` from named fields;
-  an event type it doesn't name is dropped.
+- Everything a participant reads (their stream, the show) is built from named fields, by `ParticipantView` (the
+  audience's projection, in the worker) or `NonOwnerReads` (what chi web hands them itself); an event type not named is dropped.
 - A participant's message is a turn of its own, or goes into their own running turn at its next step (chi web, the
   Bridge, the inbox), never into anyone else's turn and never a cut, a command or a
   shell line (chi web, the Bridge, the worker), and runs only on a worker with `pair_turns`: the pair boundary denies secrets,
