@@ -161,6 +161,7 @@ module Samagotchi
     def run_command(command, timeout)
       Open3.popen2e(*command) do |stdin, out, wait|
         stdin.close
+        # thread-ok: the child's output, read and joined in this method
         reader = Thread.new { out.read.to_s }
         unless wait.join(timeout)
           begin

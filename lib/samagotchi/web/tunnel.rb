@@ -108,6 +108,7 @@ module Samagotchi
         def call(argv, timeout:, before_timeout: nil)
           Open3.popen3(*argv, pgroup: true) do |stdin, out, err, wait|
             stdin.close
+            # thread-ok: the command's pipes, read and joined in this method
             readers = [out, err].map { |io| Thread.new { io.read }.tap { |t| t.report_on_exception = false } }
             begin
               before_timeout&.call

@@ -409,6 +409,7 @@ module Samagotchi
 
         requesting_thread = Thread.current
         current[:mutex].synchronize { current[:attempt_over] = false }
+        # thread-ok: a per-attempt watchdog (Thread#raise), killed in this method's ensure
         watchdog = Thread.new do
           loop do
             deadline = watch_deadline(current)

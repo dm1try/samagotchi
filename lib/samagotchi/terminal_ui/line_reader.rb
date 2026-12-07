@@ -33,6 +33,7 @@ module Samagotchi
       def start
         # Created masked (threads inherit the mask), so a Reprompt raised
         # before #run is entered waits for the first read too.
+        # thread-ok: the Thread#raise target under handle_interrupt: the TUI's own masked lifecycle
         Thread.handle_interrupt(Reprompt => :never, Stop => :never) { @thread = Thread.new { run } }
         @thread.report_on_exception = false
         self

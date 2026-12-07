@@ -161,6 +161,7 @@ module Samagotchi
       # (docs/internals/pages.md). Plain Process calls, no ProcessGroup, to
       # stay light.
       def arm_deadline(name, timeout, deadline, recording, done)
+        # thread-ok: a page launcher's KILL timer, ended by the launcher's exit
         Thread.new do
           sleep(deadline)
           recording.lock

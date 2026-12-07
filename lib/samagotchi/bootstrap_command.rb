@@ -314,6 +314,7 @@ module Samagotchi
     def test(result, model, key_env)
       done = Queue.new
       waiting = if loading_hint?(result)
+                  # thread-ok: a loading hint, ended and joined before #test returns
                   Thread.new do
                     @stdout.puts("test: waiting for an answer (loading the model?)…") if done.pop(timeout: LOADING_AFTER).nil?
                   end

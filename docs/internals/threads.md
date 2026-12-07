@@ -21,8 +21,8 @@ around its thread (its rescues and log events, its stop flag, wake queue, join t
 
 **The `Samagotchi/RawThread` cop** (`rubocop/cop/samagotchi/raw_thread.rb`, in `rake lint`) flags `Thread.new`
 (`Thread.start`, `Thread.fork`) in core `lib/` without the tag; `lib/samagotchi/bundles/` and specs are not covered.
-`.rubocop.yml` excludes the files that had a raw thread when the cop came: that list only shrinks. A file on it is
-exempt whole, so moving its threads to `start` (or tagging them) takes it off.
+Every core thread is either started with `start` or tagged, so `.rubocop.yml` excludes no core file from the cop:
+a new raw thread is tagged or moved, never excluded.
 
 ## The API
 
@@ -53,7 +53,7 @@ BackgroundThread.log_snapshot(:worker, "threads_at_hard_exit", frames: 3) # one 
   `join` skips the calling thread and, as `Thread#join` does, raises a joined thread's exception.
 
 **Names:** kebab-case "what", plus an optional `:<id>` (`session-hub`, `update-check`, `push-sender`,
-`mcp-call:<id>`, `signal:<NAME>`). The names threads had before the helper stay byte-identical: `context-poller`,
+`mcp-call`, `signal:<NAME>`). The names threads had before the helper stay byte-identical: `context-poller`,
 `IdleScheduler::THREAD_NAME`, `audience:<name>`, `chi-sign-in`, `task_exit_status`.
 
 **The loops started with `start`** (`kind: :loop`, so each ends in a `loop_ended` or `loop_died` record under its
@@ -63,6 +63,17 @@ area): in a worker `context-poller` (`context`), `idle_scheduler` (`idle`), `bri
 (`attached`) and `bridge-events` (`bridge`, a `BridgeClient#follow` stream). Each site keeps its own stop, join, kill,
 priority and `report_on_exception`. The terminal's `activity-ticker` (`attached`) is a `:one_shot`: it lives as long as
 one activity slot and ends each turn, so a loop record would be noise in `chi -v`.
+
+**The one-shots started with `start`** (`kind: :one_shot`: they write no records; a caller that joins or `value`s one
+gets its error as before): in a worker `prompt-warmup`, `model-list:<host>` and `model-relist` (`model`),
+`plugin-init:<task id>` and `anytime-command` (`plugins`), `idle-recap` (`recap`), `side-judgment:<kind>` and
+`side-aside` (`system_one`), `toolkit-warmup` (`toolkit`), `keychain-read` (`config`), `task_exit_status` (`turn`,
+which `TaskRuntime.quiesce!` joins with `BackgroundThread.join`), and `delegate-wake`, `task-stop:<task id>` and
+`signal:<NAME>` (`worker`; `WorkerSignals#fire` starts it inside a trap: `start` takes no lock and writes no log for a
+one-shot); in chi web `session-sweep`, `schedule-tick`, `web-restart`, `open-browser`, `model-lists`,
+`update-install` and `worker-restarts` (`web`); in `chi mcp serve` one `mcp-call` per tool call (`worker`; not named
+after the client's id, which may be any JSON). Each site keeps its own joins, timeouts, kills, lists of threads and
+`report_on_exception`.
 
 ## The snapshot
 

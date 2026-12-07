@@ -218,6 +218,7 @@ module Samagotchi
       def scan_local(ports: LOCAL_PORTS.keys)
         scanner = self.class.new(env: @env, timeout: SCAN_TIMEOUT)
         ports.map do |port|
+          # thread-ok: a port fan-out, each value read before the method returns
           Thread.new { scanner.classify(Candidate.new(root: "http://localhost:#{port}", base: "http://localhost:#{port}/v1", url: false)) }
         end.map(&:value).select(&:reached?)
       end

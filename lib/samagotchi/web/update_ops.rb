@@ -227,6 +227,7 @@ module Samagotchi
       end
 
       def progress_thread(stderr, progress)
+        # thread-ok: the update child's stderr, joined by its caller before the pipes close
         Thread.new do
           Thread.current.report_on_exception = false
           stderr.each_line { |line| progress.call(line.chomp) }

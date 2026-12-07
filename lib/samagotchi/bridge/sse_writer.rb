@@ -173,6 +173,7 @@ module Samagotchi
       def watch_hangup(io)
         return nil unless io.is_a?(IO)
 
+        # thread-ok: a stream's hang-up watch, tracked and ended by its writer
         Thread.new do
           loop do
             case io.read_nonblock(4096, exception: false)
