@@ -365,14 +365,14 @@ test("a participant's turn that wakes the worker streams live from its start", a
   expect(errors, "page errors").toEqual([]);
 });
 
-// A bundle's declared panels (support/bundles/e2e-panels, installed for this
-// test alone: chi web reads them per request, no restart): its who-block
-// panel lends core's Participants chip (the head is its title, its text before
-// core's panel), its text-only panel is a chip and popover of its own. A
-// participant's bar shows a participant_bar panel's words only when their
-// role holds its visible_to (no role but the owner's holds one yet: today's
-// words), and shows the words a show carries in the rules' place.
-test("a bundle's panels: the owner opens the Participants chip its who-block panel lends, invites and sees the link once, and opens its text panel; a participant's bar shows a show's panel words", async ({ chi, context, browser, script }) => {
+// The bundles' declared panels. The participants bundle (installed by
+// startEnv) lends core's Participants chip through its who-block panel (the
+// head its title) and gives a participant's bar its rules line (visible_to
+// participants.view, which their role holds). support/bundles/e2e-panels,
+// installed for this test alone (chi web reads manifests per request, no
+// restart): its text-only panel is a chip and popover of its own, and its
+// participant_bar panel stays the owner's (no role holds e2e-panels.view).
+test("a bundle's panels: the owner opens the Participants chip the participants bundle lends, invites and sees the link once, and opens a text panel; a participant's bar shows the participants bundle's words only", async ({ chi, context, browser, script }) => {
   const bundle = path.join(path.dirname(new URL(import.meta.url).pathname), "support", "bundles", "e2e-panels");
   chiCli(chi, ["bundle", "install", bundle]);
   try {
@@ -403,14 +403,14 @@ test("a bundle's panels: the owner opens the Participants chip its who-block pan
     await owner.keyboard.press("Escape");
     await expect(pop).toBeHidden();
 
-    // The Participants chip, one only, framed by the who-block panel.
+    // The Participants chip, one only, lent by the participants bundle's who-block panel (no text around it).
     const chip = owner.locator("#infoText .participants-chip");
     await expect(chip).toHaveCount(1);
     await expect(chip).toHaveText("participants · invite");
     await clickBarItem(owner, "participants");
     const panel = owner.locator("#participantsPopover");
-    await expect(panel.locator(".ctx-pop-head strong")).toHaveText("People in this session");
-    await expect(panel.locator(".ctx-plugin-body")).toHaveText("Invite with care.");
+    await expect(panel.locator(".ctx-pop-head strong")).toHaveText("Participants");
+    await expect(panel.locator(".ctx-plugin-body")).toHaveCount(0);
     await panel.locator("input[name=chi-invitee]").fill("Alex");
     await panel.locator(".pp-invite-btn").click();
     const link = await panel.locator(".pp-link input").inputValue();
@@ -423,25 +423,15 @@ test("a bundle's panels: the owner opens the Participants chip its who-block pan
     await expect(panel.locator(".pp-link")).toHaveCount(0);
     await owner.keyboard.press("Escape");
 
-    // Alex: the participant_bar panel isn't theirs (its visible_to no role
-    // holds yet): today's words, and no owner panel.
+    // Alex: the participants bundle's line (participants.view, theirs), not
+    // e2e-panels' (e2e-panels.view, no role's), and no owner panel.
     const guest = await browser.newContext();
     const page = await guest.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(link.replace(/^http:\/\/[^/]+/, guestURL));
     const rules = page.locator("#participantBar .pb-rules");
-    await expect(rules).toHaveText("chi acts under the owner's rules");
+    await expect(rules).toHaveText(["chi acts under the owner's rules"]);
     await expect(page.locator(".panel-chip, .participants-chip")).toHaveCount(0);
-    // A show that carries one (as for a role that holds it): its words in that place.
-    await page.route(/\/api\/sessions\/[0-9a-f-]+$/, async (route) => {
-      const res = await route.fetch();
-      const body = await res.json();
-      body.panels = [{ key: "panel:e2e-panels/rules", bundle: "e2e-panels", name: "rules", slot: "participant_bar",
-                       label: null, title: null, blocks: [{ type: "text", text: "the e2e bundle's words" }] }];
-      await route.fulfill({ response: res, json: body });
-    });
-    await page.reload();
-    await expect(rules).toHaveText("the e2e bundle's words");
     await guest.close();
     expect(errors, "page errors").toEqual([]);
   } finally {
