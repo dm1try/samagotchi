@@ -137,7 +137,7 @@ module Samagotchi
     end
 
     # A participant's queued turn the worker refused (WorkerParticipantGate#refuse:
-    # +reason+ revoked or cap_reached) ends its sender's wait: no turn ran,
+    # +reason+ revoked, cap_reached or unavailable) ends its sender's wait: no turn ran,
     # canceled for that reason (ParentReport reads it as refused). Its
     # +author+ (the participant's "p:<id>") says whose wait it is to a chi
     # web restarted since (ParticipantAccess#turn_author).

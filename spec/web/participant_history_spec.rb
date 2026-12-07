@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 require "rack/mock"
@@ -16,7 +17,7 @@ require "samagotchi/session_manager"
 # list holds only what chi web accepted from their grant, redacted as their
 # conversation shows it; never the owner's prompts (this session's or the
 # machine-wide history) nor another participant's.
-RSpec.describe Samagotchi::Web::App, "a participant's own prompt history" do
+RSpec.describe Samagotchi::Web::App, "a participant's own prompt history", :participants_installed do
   let(:owner_token) { "t0ken-t0ken-t0ken-t0ken-t0ken-t0ken-t0ken" }
   let(:lan_ip) { "192.168.1.55" }
   let(:root) { File.realpath(Dir.mktmpdir("web-participant-history")) }

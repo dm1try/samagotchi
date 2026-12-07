@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 require "support/test_kernel"
@@ -11,7 +12,7 @@ require "samagotchi/worker"
 # The worker reads a turn's author from its input file into the turn's
 # origin (Engine#run_turn's origin:), and its mid-turn drain keeps it with
 # each merged line's origin. An owner's input carries none.
-RSpec.describe Samagotchi::Worker, "a turn's author" do
+RSpec.describe Samagotchi::Worker, "a turn's author", :participants_installed do
   around do |example|
     WebMock.allow_net_connect! if defined?(WebMock)
     with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run }

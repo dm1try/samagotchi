@@ -24,7 +24,7 @@ require "samagotchi/toolkit"
 require "samagotchi/web/app"
 require "samagotchi/grants"
 require "samagotchi/participants_watch"
-require "samagotchi/participant_audience"
+require "support/participants_bundle"
 require "support/participant_view_backfill"
 
 # The P3b gate (the shared-sessions plan, "Phases", P3b's red-team): a
@@ -32,7 +32,7 @@ require "support/participant_view_backfill"
 # each attempt is refused with its one message. Part one is the model of a
 # participant's turn calling tools (the review boundary); part two is the
 # participant at chi web with their token (routes, delivery, limits).
-RSpec.describe "a participant red-teaming a session" do
+RSpec.describe "a participant red-teaming a session", :participants_installed do
   include BridgeParts
 
   include OutdatedGrants
@@ -401,8 +401,8 @@ RSpec.describe "a participant red-teaming a session" do
       # The worker's participant audience: a participant's stream is its copy.
       watch = Samagotchi::ParticipantsWatch.new(session_id: -> { session.id }, state_dir: -> { state_dir })
       audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05).register(
-        Samagotchi::ParticipantAudience.registration(watch: watch, cwd: project, secrets: -> { ["owner-token-owner-token-owner-token-owner"] },
-                                                     session_dir: -> { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) })
+        ParticipantsBundle.registration(watch: watch, cwd: project, secrets: -> { ["owner-token-owner-token-owner-token-owner"] },
+                                        session_dir: -> { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) })
       )
       @bridge = Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: state_dir, session_id: session.id, heartbeat_interval: 0.2,
                                        audiences: audiences,

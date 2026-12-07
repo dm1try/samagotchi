@@ -304,7 +304,9 @@ module Samagotchi
       # the drain, the mid-turn stop, the Continue.
       @participant_gate = WorkerParticipantGate.new(engine: @engine, event_log: @event_log, session: @session, session_id: @session_id,
                                                     state_dir: @state_dir, session_dir: @session_dir,
-                                                    hook: Engine::PARTICIPANTS_HOOK)
+                                                    hook: Engine::PARTICIPANTS_HOOK,
+                                                    # Built before the Bridge's audiences (#audiences): asked later.
+                                                    audience_served: method(:participant_audience_served?))
       # Who is in the review as the worker starts: no notice for them
       # (WorkerParticipantGate#watch announces the changes from here on).
       @participant_gate.watch
@@ -453,9 +455,9 @@ module Samagotchi
     end
 
     # The audiences its Bridge serves (docs/internals/audiences.md): those
-    # the loaded bundles declared (chi.audience) and, when none of them is
-    # the participant audience, core's (ParticipantAudience, through the
-    # same seam), each with core's who-fields for its role (AudienceRoles):
+    # the loaded bundles declared (chi.audience; the participant audience is
+    # the participants bundle's: none without it, nor with plugins off),
+    # each with core's who-fields for its role (AudienceRoles):
     # a participant's viewers are the session's active participants (a
     # ParticipantsWatch of its own, read at an ask and by an attached
     # instance; nothing for a session nobody asks about). Its code runs on
@@ -463,7 +465,8 @@ module Samagotchi
     # line and leaves the others; nil (the Bridge's empty registry) when
     # building the rest fails.
     def audiences
-      require_relative "participant_audience"
+      require_relative "audience_roles"
+      require_relative "bridge/audiences"
       require_relative "web/token"
       watch = ParticipantsWatch.new(session_id: -> { @session_id }, state_dir: -> { @state_dir })
       token = Web::Token::Source.new(Web::Token.path)
@@ -479,24 +482,22 @@ module Samagotchi
         }
       )
       registry = Bridge::Audiences.new
-      declared_audiences.each do |declaration|
+      (@engine&.audience_declarations&.all || []).each do |declaration|
         registry.register(AudienceRoles.registration(declaration, env))
       rescue StandardError => e
         Log.exception(:bridge, "audience_register_failed", e, audience: declaration.name, bundle: declaration.bundle)
       end
-      registry
+      @audiences = registry
     rescue StandardError, LoadError => e
       Log.exception(:bridge, "audiences_failed", e)
       nil
     end
 
-    # The loaded bundles' audiences, and core's participant audience when
-    # none of them declared it.
-    def declared_audiences
-      declared = @engine&.audience_declarations&.all || []
-      return declared if declared.any? { |declaration| declaration.name == ParticipantAudience::NAME }
-
-      declared + [ParticipantAudience.declaration]
+    # Whether its Bridge serves the participant audience (#audiences
+    # registered the participants bundle's): WorkerParticipantGate refuses
+    # every participant's turn ("unavailable") while it doesn't.
+    def participant_audience_served?
+      !@audiences&.fetch(Web::AudienceRef::BY_ROLE.fetch("participant")).nil?
     end
 
     def config_idle_exit_minutes

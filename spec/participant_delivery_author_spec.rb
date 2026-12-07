@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "samagotchi/worker_link"
 require "support/worker_fixtures"
 require "support/outdated_grants"
@@ -45,7 +46,7 @@ RSpec.describe "a participant's author on delivery" do
     end
   end
 
-  describe Samagotchi::Worker do
+  describe Samagotchi::Worker, :participants_installed do
     around do |example|
       WebMock.allow_net_connect! if defined?(WebMock)
       with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run }

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 require "rack/mock"
@@ -22,7 +23,7 @@ require_relative "../support/worker_links"
 # step of their own running turn (the worker decides), never a cut, with
 # no shell line, command or image, nothing in the owner's prompt history,
 # and every answer audited.
-RSpec.describe Samagotchi::Web::App, "a participant's turn" do
+RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_installed do
   include WorkerLinks
 
   let(:owner_token) { "t0ken-t0ken-t0ken-t0ken-t0ken-t0ken-t0ken" }

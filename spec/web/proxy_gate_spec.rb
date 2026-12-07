@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 require "rack/mock"
@@ -658,7 +659,7 @@ RSpec.describe Samagotchi::Web::App, "behind an auth proxy" do
                 { "identity" => "sam@pod.test", "ip" => "127.0.0.1", "peer" => "proxy:sam@pod.test" }])
     end
 
-    it "makes the invite link the public one, a one-time code for the grant in the fragment, never the token" do
+    it "makes the invite link the public one, a one-time code for the grant in the fragment, never the token", :participants_installed do
       status, _, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: '{"name":"Sam"}',
                                                                          headers: proxied(owner, [bearer]))
       expect(status).to eq(201)
@@ -670,7 +671,7 @@ RSpec.describe Samagotchi::Web::App, "behind an auth proxy" do
       expect(app.instance_variable_get(:@link_codes).redeem(code)).to eq([:grant, answer["token"]])
     end
 
-    it "invites a participant bound to an identity, and refuses one that isn't an address" do
+    it "invites a participant bound to an identity, and refuses one that isn't an address", :participants_installed do
       path = "/api/sessions/#{session.id}/participants"
       status, _, body = call(path, method: "POST", body: '{"name":"Alex","identity":"Alex@Pod.Test"}',
                                    headers: proxied(owner, [bearer]))

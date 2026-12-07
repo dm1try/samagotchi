@@ -12,7 +12,7 @@ module Samagotchi
   # folder (<session dir>/view/<audience>-<viewer>/view.json; a
   # participant's is view/participant-<grant id>/), removed with the
   # session. The worker writes it whole after each backfill and each settle
-  # (the registration's +persist+: ParticipantAudience's); chi web reads it
+  # (the registration's +persist+: AudienceRoles'); chi web reads it
   # when no worker serves the viewer a live view (Web::ParticipantShow, by
   # the principal's audience). Holds only what the audience's gate let
   # through (projected, redacted). No plugin, no Web: chi web reads it with

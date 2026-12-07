@@ -1,27 +1,27 @@
 # frozen_string_literal: true
 
-module Samagotchi
-  # The participant audience's fold (ParticipantAudience; docs/internals/
-  # audiences.md): what its snapshot and turn sink read, built only from
-  # the audience's own gated events (ParticipantProjector's, through core's
-  # stages: Bridge::AudiencePipeline), each finished turn's settled items
-  # (#settle: ParticipantInput#turn_items then ParticipantProjector#turn_items
-  # over that turn's own messages) and the attach's seed (#seed), never from the
-  # owner's events or snapshot.
-  #
-  # #items: the finished turns' conversation items, the show's shape
-  # (ParticipantView.messages: a turn's prompt, then one assistant item per
-  # step with its text and tool rows); a settled turn's items in place of
-  # what streamed. The running turn is never in them: it is #state's
-  # +current_turn+ (its start's fields; +blind+ when the audience joined it
-  # after its start) and +replay+ (its events since its start, bounded), so
-  # a page never draws it twice. #state also holds the session's +status+,
-  # what it waits for the owner on (+waiting+) and the viewer's own
-  # +queued+ turns. Called from the audience's thread (#apply) and under
-  # its log's lock (the rest).
-  class ParticipantFold
+# The participants bundle's fold (manifest.yml plugin: parts:; plugin.rb
+# registers it): what the participant audience's snapshot and turn sink
+# read, built only from the audience's own gated events (Projector's,
+# through core's stages: the audience pipeline), each finished turn's
+# settled items (#settle: core's input filter's turn items, then
+# Projector#turn_items, over that turn's own messages) and the attach's
+# seed (#seed), never from the owner's events or snapshot. Pure: no I/O,
+# no chi constant (docs/internals/audiences.md, The participant audience).
+#
+# #items: the finished turns' conversation items, the show's shape (a
+# turn's prompt, then one assistant item per step with its text and tool
+# rows); a settled turn's items in place of what streamed. The running
+# turn is never in them: it is #state's +current_turn+ (its start's
+# fields; +blind+ when the audience joined it after its start) and
+# +replay+ (its events since its start, bounded), so a page never draws it
+# twice. #state also holds the session's +status+, what it waits for the
+# owner on (+waiting+) and the viewer's own +queued+ turns. Called from
+# the audience's thread (#apply) and under its log's lock (the rest).
+class Plugin
+  class Fold
     # A turn: +id+ its events' turn id, +key+ the key it was settled under
-    # (Bridge::TurnRanges' id; nil until settled), +user+ its prompt's item,
+    # (core's turn range id; nil until settled), +user+ its prompt's item,
     # +steps+ by iteration, +open+ while it runs, +items+ once settled,
     # +drawing+ its settled drawing ({turn_id => {events:, end:}}; nil for
     # none).
@@ -77,8 +77,8 @@ module Samagotchi
       end
     end
 
-    # What the session was doing as the audience attached (ParticipantAudience
-    # #seed, gated): +status+, +waiting+, the running turn's start fields
+    # What the session was doing as the audience attached (core's seed,
+    # gated): +status+, +waiting+, the running turn's start fields
     # (+current_turn+: blind, its text never seen), the viewer's own
     # +queued+ entries. The events after it (the feed's, which may repeat
     # some of what it holds) override it.
@@ -96,12 +96,12 @@ module Samagotchi
       @turns << Turn.new(current[:turn_id], nil, nil, {}, true, nil)
     end
 
-    # A finished turn's items (ParticipantProjector#turn_items, gated) in
+    # A finished turn's items (Projector#turn_items, gated) in
     # place of what streamed. The turn it settles: the one settled under
     # +key+ before, else the last turn when it is finished and unsettled
     # (a turn's settle comes before the next turn starts), else a new one
     # at the end (a backfill, oldest first). +drawing+: the turn's
-    # drawing (ParticipantDrawings, gated), in place of any before.
+    # drawing (core's, gated), in place of any before.
     def settle(key, items, drawing: nil)
       turn = @turns.find { |candidate| candidate.key == key }
       turn ||= @turns.last if @turns.last && !@turns.last.open && @turns.last.key.nil?
@@ -119,7 +119,7 @@ module Samagotchi
     end
 
     # Keep only the finished turns the session's messages hold (+ids+:
-    # their TurnRanges ids, and the turn being settled): one the owner
+    # their turn range ids, and the turn being settled): one the owner
     # rolled back, or one that kept nothing, leaves the view as it leaves
     # the show. The running turn stays.
     # @return [Array<String>] the keys (or ids) of the turns that left
@@ -139,7 +139,7 @@ module Samagotchi
     end
 
     # What streamed for the turn +key+ would settle (#settle's pick), nil
-    # for none: Bridge::Audience asks it before a settle (#same?).
+    # for none: core's audience asks it before a settle (#same?).
     def streamed_items(key)
       turn = @turns.find { |candidate| candidate.key == key }
       turn ||= @turns.last if @turns.last && !@turns.last.open && @turns.last.key.nil?
@@ -244,7 +244,7 @@ module Samagotchi
       @current = nil
     end
 
-    # The viewer's own queued turn (ParticipantView.queued_entry's shape;
+    # The viewer's own queued turn (core's queued entry's shape;
     # another person's turn_enqueued is bare: no id, nothing kept).
     def enqueue(entry)
       id = entry[:enqueued_id]

@@ -201,8 +201,9 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
         { "name" => name, "version" => "1.0.0", "scope" => "system", "files" => {}, "panels" => panels,
           "requires_chi" => requires_chi }.compact
       ))
+      # force: a shipped name (participants) is installed from this source as --force would.
       Samagotchi::MemoryBundle::Installer.new(source: source_dir, name: name, scope: "system", strict: true,
-                                              chi_version: chi_version).run
+                                              chi_version: chi_version, force: true).run
     end
 
     it "gives the owner the session_bar panels, text rendered, by bundle then name, with no worker" do

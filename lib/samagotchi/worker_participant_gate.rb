@@ -33,6 +33,9 @@ module Samagotchi
     # The reason a pair turn stopped because its participant's link ended
     # (revoked, expired, or the session archived).
     REVOKED_STOP = "%<name>s's link was revoked or expired"
+    # The reason a pair turn stopped because this worker serves no
+    # participant audience (#refusal's "unavailable").
+    UNAVAILABLE_STOP = "%<name>s can't act here: sharing is off on this chi (the participants bundle)"
 
     # @param engine [Engine] #watch's :participants_changed and its metrics' spend
     # @param event_log [SessionObserver] the Engine's event log: announces the
@@ -40,8 +43,13 @@ module Samagotchi
     # @param session [Session] the worker's (its participants source, its
     #   Verify fresh)
     # @param hook [String] the cap notice's hook name (Engine::PARTICIPANTS_HOOK)
-    def initialize(engine:, event_log:, session:, session_id:, state_dir:, session_dir:, hook:)
+    # @param audience_served [#call] -> whether the worker's Bridge serves
+    #   the participant audience (the participants bundle loaded and its
+    #   declaration registered); asked on each participant's ask, never the
+    #   owner's
+    def initialize(engine:, event_log:, session:, session_id:, state_dir:, session_dir:, hook:, audience_served:)
       @engine = engine
+      @audience_served = audience_served
       @event_log = event_log
       @session = session
       @session_id = session_id
@@ -53,7 +61,10 @@ module Samagotchi
     end
 
     # Why the participant +author+ ("p:<id>") may run no more turns, nil
-    # while they may (and for the owner): by ParticipantTurnMode, "revoked"
+    # while they may (and for the owner): "unavailable" while the worker
+    # serves no participant audience (the participants bundle not
+    # installed, plugins off, or its declaration refused: no one shares
+    # here), else by ParticipantTurnMode, "revoked"
     # when participants.json has no current entry of this chi's for them
     # (revoked, expired, never invited, an older chi's invite) or they
     # aren't invited to this (the owner's own Verify fresh child, one not
@@ -62,6 +73,7 @@ module Samagotchi
     # Engine#metrics). The owner hears the cap once per cap (#cap_notice).
     def refusal(author)
       author = Speaker.sender_author(author) or return nil
+      return "unavailable" unless @audience_served.call
 
       entry = entry(author)
       return "revoked" unless ParticipantTurnMode.of(entry: entry, session: @session, now: Time.now) == :pair
@@ -74,17 +86,19 @@ module Samagotchi
     end
 
     # Why a participant's running pair turn stops (Engine#participant_stop,
-    # asked before each of its generations): their link ended (revoked,
-    # expired, the session archived) or their cap reached
-    # (#refusal, which gives the owner the cap notice), else nil.
+    # asked before each of its generations): no participant audience here,
+    # their link ended (revoked, expired, the session archived) or their cap
+    # reached (#refusal, which gives the owner the cap notice), else nil.
     def turn_stop(author)
       reason = refusal(author) or return nil
 
       entry = entry(author)
       name = label(author, entry&.name)
-      return format(REVOKED_STOP, name: name) if reason == "revoked"
-
-      format(CAP_STOP, name: name, cap: cap(entry))
+      case reason
+      when "unavailable" then format(UNAVAILABLE_STOP, name: name)
+      when "revoked" then format(REVOKED_STOP, name: name)
+      else format(CAP_STOP, name: name, cap: cap(entry))
+      end
     end
 
     # A participant's queued turn that may not start (#refusal):

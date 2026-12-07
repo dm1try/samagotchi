@@ -81,6 +81,7 @@ module Samagotchi
     # (Worker#refuse_visitor, Visitor::CAP_REASON).
     REFUSED_LINES = { "revoked" => ParticipantMessages::TOKEN_ENDED,
                       "cap_reached" => ParticipantMessages::CAP_REACHED,
+                      "unavailable" => ParticipantMessages::SHARING_OFF,
                       "max_wakes" => "session.max_wakes turns ran in a row with no message from this session's owner; " \
                                      "it runs again after their next message" }.freeze
 
@@ -137,7 +138,7 @@ module Samagotchi
       case status(result)
       when "failed" then { error_kind: result.error_kind, retryable: result.retryable, kept_steps: result.kept_steps }.compact
       when "canceled" then { cancel_reason: result.cancel_reason, stopped_by: result.stopped_by }.compact
-      # The refusal's code: revoked or cap_reached.
+      # The refusal's code: revoked, cap_reached or unavailable.
       when "refused" then { cancel_reason: result.cancel_reason }
       else {}
       end

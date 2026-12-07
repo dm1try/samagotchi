@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
-require "spec_helper"
-require "samagotchi/participant_fold"
+require "samagotchi/testing/rspec"
 
-# The participant audience's fold: its items are the finished turns, the
+# The participants bundle's fold: its items are the finished turns, the
 # running turn is its state's current_turn and replay, its queue is the
-# viewer's own. The spikes (spec/participant_projector_spike_spec.rb) check
-# it against chi web's show over the recorded session.
-RSpec.describe Samagotchi::ParticipantFold do
-  subject(:fold) { described_class.new }
+# viewer's own. Core's spikes (spec/participant_projector_spike_spec.rb)
+# check it against chi web's show over a recorded session.
+RSpec.describe "The participants bundle's fold", :bundle do
+  subject(:fold) { fold_class.new }
+
+  let(:bundle) { shipped_bundle("participants") }
+  let(:fold_class) { bundle.namespace::Plugin::Fold }
 
   def start(id, **fields) = fold.apply({ type: :turn_started, turn_id: id, prompt: "p #{id}", at: "t", **fields })
   def chunk(text) = fold.apply({ type: :generation_chunk, iteration: 1, text: text })
@@ -100,7 +102,7 @@ RSpec.describe Samagotchi::ParticipantFold do
     expect(fold.turn_ids).to eq(%w[t0 t1])
 
     # A seed taken after the feed subscribed: the turn's own start follows.
-    fresh = described_class.new
+    fresh = fold_class.new
     fresh.seed({ status: "running", current_turn: { turn_id: "t2" } })
     fresh.apply({ type: :turn_started, turn_id: "t2", prompt: "p t2" })
     fresh.apply({ type: :turn_completed, turn_id: "t2" })
@@ -109,7 +111,7 @@ RSpec.describe Samagotchi::ParticipantFold do
 
   it "reads a turn past its replay bound as blind" do
     start("t1")
-    (described_class::MAX_REPLAY + 1).times { chunk("x") }
+    (fold_class::MAX_REPLAY + 1).times { chunk("x") }
     expect(fold.state[:replay]).to eq([])
     expect(fold.state[:current_turn][:blind]).to be(true)
   end

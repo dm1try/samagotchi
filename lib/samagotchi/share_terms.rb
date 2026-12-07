@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "delivery"
+require_relative "installed_bundles"
 require_relative "worker_link"
 
 module Samagotchi
@@ -12,24 +13,47 @@ module Samagotchi
   # live worker predates this chi's invites (Delivery::PARTICIPANT_ROLE_FEATURE,
   # which every worker with pair turns and role participant names): it
   # would refuse every turn of theirs, so no link is issued until it restarts.
-  # One read of the live worker for both.
-  ShareTerms = Data.define(:warning, :refusal) do
+  # One read of the live worker for both. Before it, whether sharing is on
+  # at all on this machine (.installed?: the participants bundle, which
+  # draws the participant audience): without it no link is issued
+  # (NOT_INSTALLED_REFUSAL). +code+ names the refusal (nil with none).
+  ShareTerms = Data.define(:warning, :refusal, :code) do
+    def initialize(warning:, refusal: nil, code: nil) = super
+
     # @param session [Session]
     # @param state_dir [String, nil] the sessions' state dir (nil: the default)
     # @return [ShareTerms]
     def self.of(session, state_dir: nil)
+      return new(warning: self::NOT_INSTALLED_REFUSAL, refusal: self::NOT_INSTALLED_REFUSAL, code: self::NOT_INSTALLED) unless installed?
+
       id = session.id[0, 8]
       features = WorkerLink.live_features(session.id, state_dir: state_dir)
       if features && !features.include?(Delivery::PARTICIPANT_ROLE_FEATURE)
         refusal = format(self::OLDER_WORKER_REFUSAL, id: id)
-        return new(warning: refusal, refusal: refusal)
+        return new(warning: refusal, refusal: refusal, code: self::OLDER_WORKER)
       end
 
       count = session.tool_output_count
       outputs = "#{count} tool output#{"s" unless count == 1} so far"
-      new(warning: format(self::WARNING, id: id, outputs: outputs), refusal: nil)
+      new(warning: format(self::WARNING, id: id, outputs: outputs))
     end
+
+    # Whether sharing is on on this machine: the participants bundle is
+    # installed and chi may use it (one manifest.json read, no worker;
+    # InstalledBundles.standing, as chi web's panels read it). An invite
+    # asks it (.of), and so do chi web's participant send and stop and
+    # chi share ls's line; ls, cap and revoke never wait on it.
+    def self.installed? = InstalledBundles.standing(self::BUNDLE)&.usable? == true
   end
+
+  # The bundle that draws the participant audience.
+  ShareTerms::BUNDLE = "participants"
+  # The refusal's code (409 at chi web's Invite, SessionAccess::BadRequest's
+  # code for chi share) and its words: no participants bundle here.
+  ShareTerms::NOT_INSTALLED = "participants_not_installed"
+  ShareTerms::NOT_INSTALLED_REFUSAL = "Sharing needs the participants bundle: chi bundle install participants"
+  # The code of OLDER_WORKER_REFUSAL.
+  ShareTerms::OLDER_WORKER = "worker_too_old"
 
   # The warning every invite shows: what a participant's turn does in the
   # session and how much its history holds.

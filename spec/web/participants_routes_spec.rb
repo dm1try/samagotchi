@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 require "rack/mock"
@@ -14,7 +15,7 @@ require "samagotchi/analytics_file"
 # The owner's participants routes (GET/POST/DELETE /api/sessions/:id/
 # participants, GET/DELETE /api/participants), and an archive or a delete
 # ending a session's grants.
-RSpec.describe Samagotchi::Web::App, "participants routes" do
+RSpec.describe Samagotchi::Web::App, "participants routes", :participants_installed do
   let(:root) { Dir.mktmpdir("web-participants") }
   let(:state_dir) { File.join(root, "samagotchi", "sessions") }
   let(:grants) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir)) }

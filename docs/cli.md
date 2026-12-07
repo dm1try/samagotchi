@@ -28,7 +28,7 @@
 - `chi answer ID --question QID (--option N|LABEL)... [--text T] [--timeout S] [--format json]` (or `--dismiss`) — answer the question a session waits on (the one `chi send --wait` exited 3 with), then wait and print what comes next as `chi send --wait` does: the reply (0), the next question (3), still running after `--timeout` (4). `--option` is 1-based or the label, repeated on a multi-select question; `--text` is free text, or a Deny's reason; `--dismiss` leaves it unanswered and the model finishes its reply. A question no longer open (the web answered first) isn't answered again: it waits for that turn's reply. An option the question doesn't offer exits 2; a worker that is gone exits 1 (`send the task again: chi send --wait -m "…" ID`). What a parent may pick follows `guardrails.parent_answers`, or the session's own `parent_answers` when stricter (`soft`, the default: a deny, a plain answer, Continue and "Allow once"; `standard`: no allow; `hard`: no Continue either), never a wider scope or an allow on chi's own config; a refused pick exits 1 with what to answer instead (a convention, not a security boundary; see [Guardrails](guardrails.md#answers-from-a-parent-agent))
 - `chi schedule <add|edit|list|show|tick|run-now|enable|disable|cancel>` — durable schedules on this machine: a prompt with a clock that fires out of no worker (cron, systemd, or chi web's hub with `schedule.auto_tick`), as the next link of a session's chain or as a turn in the session itself (see [Scheduling](scheduling.md) and [Durable schedules](#durable-schedules-chi-schedule)). A usage error exits 2, an unknown session or schedule 1; `chi --remote X schedule list` exits 2
 - `chi remote add NAME URL [--token-file F | --token-stdin]`, `chi remote ls`, `chi remote rm NAME` — the other machines whose chi web the session commands reach with `--remote NAME` (see [Remote sessions](#remote-sessions))
-- `chi share ID --name NAME [--identity EMAIL] [--expires 3d] [--cap 2]`, `chi share ls [ID]`, `chi share cap ID P DOLLARS`, `chi share revoke ID [P] | --all` — invite a participant into a session through chi web on the LAN, whose turns act under your guardrails (a link of their own, 7 days, a $2 spending cap), list them, change one's cap, revoke them (see [Participants](#participants))
+- `chi share ID --name NAME [--identity EMAIL] [--expires 3d] [--cap 2]`, `chi share ls [ID]`, `chi share cap ID P DOLLARS`, `chi share revoke ID [P] | --all` — invite a participant into a session through chi web on the LAN, whose turns act under your guardrails (a link of their own, 7 days, a $2 spending cap; needs the participants bundle), list them, change one's cap, revoke them (see [Participants](#participants))
 - `chi mcp serve` — chi as an MCP server on stdio: an MCP host (Claude Code, Codex) drives the sessions with four tools (`chi_sessions`, `chi_ask`, `chi_wait`, `chi_answer`); `claude mcp add chi -- chi mcp serve`. chi web serves the same at `POST /api/mcp` (see [chi as an MCP server](mcp-server.md))
 - `chi --remote NAME send|answer|note|context|peer|sessions|share|mcp …` (or `CHI_REMOTE=NAME`) — those commands on that machine's sessions, through its chi web (see [Remote sessions](#remote-sessions))
 - `chi --remote NAME --attach ID` (`--resume ID`, `--dir DIR [-p TEXT]`) — the attached TUI on a session of that machine (see [Remote sessions](#remote-sessions))
@@ -1950,9 +1950,12 @@ How it works inside (`SessionAccess`, chi web's routes, where each check runs):
 ### Participants
 
 A session's owner can invite **participants** into it through chi web on the LAN (`web.host: lan`), each with a
-link of their own that reaches that one session, whose turns act in it under the owner's guardrails:
+link of their own that reaches that one session, whose turns act in it under the owner's guardrails. Sharing needs
+the **participants bundle** (`chi bundle install participants`; [bundles.md](bundles.md#the-participants-bundle)),
+which no profile installs:
 
 ```sh
+chi bundle install participants   # once per machine
 chi share 3f9a1c2e --name Alex
 # p_7c01d2aa  Alex (reviewer) · session 3f9a1c2e · expires 2026-10-30 14:02 · cap $2.00
 # http://192.168.1.29:4567/?token=chp_…#s=3f9a1c2e-…
@@ -1963,6 +1966,12 @@ chi share revoke 3f9a1c2e       # every link to that session; add a participant 
 chi share revoke --all          # every link to every session
 ```
 
+- Without the participants bundle, `chi share ID --name …` and the panel's Invite refuse ("Sharing needs the
+  participants bundle: chi bundle install participants", exit 1). A link you issued before still opens while it lasts:
+  no live conversation (at most their last view of it) and no turns, but the session's title, status and working-set
+  file names still show; revoke it to end that. `chi share ls`, `cap` and `revoke` still work; `ls` adds that line
+  when it lists an active link. A session already running when you install the bundle
+  serves participants after `chi sessions restart ID`.
 - The link is printed once (with a QR code at a terminal): chi keeps only a digest of its token. Send it to the
   participant; opening it sets their browser's cookie, as the owner's LAN link does. The same link works from the
   command line: its token as `Authorization: Bearer` (a script, another agent, your own second tool; `chi --remote`

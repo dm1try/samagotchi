@@ -8,7 +8,7 @@ require "samagotchi/bridge/turn_ranges"
 require "samagotchi/bridge/audience_text_guard"
 
 # A participant's finished-turn drawings, made in the worker
-# (ParticipantAudience's projector, docs/internals/audiences.md): the
+# (the participant audience's projector, docs/internals/audiences.md): the
 # session's drawing lines (Bridge::TurnDrawings.cover over the visible
 # messages) each unfolded into its events as the participant may read
 # them (ParticipantView.event; core's text guard after it withholds a

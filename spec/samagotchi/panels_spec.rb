@@ -155,7 +155,8 @@ RSpec.describe Samagotchi::Panels do
         "name" => "participants", "version" => "1.0.0", "scope" => "system",
         "files" => { "identity.md" => "sha256:#{Digest::SHA256.hexdigest("# Id\n")}" }, "panels" => [share, rules]
       ))
-      Samagotchi::MemoryBundle::Installer.new(source: src, name: "participants", scope: "system", strict: true).run
+      # Not chi's copy of participants (a shipped name): forced, as --force would.
+      Samagotchi::MemoryBundle::Installer.new(source: src, name: "participants", scope: "system", strict: true, force: true).run
 
       out = File.join(tmpdir, "out")
       Samagotchi::MemoryBundle::Builder.new(scope: "system", name: "participants", out: out).run

@@ -3,6 +3,7 @@
 require "securerandom"
 require "tmpdir"
 require "spec_helper"
+require "support/participants_bundle"
 require "samagotchi/continue_intent"
 require "samagotchi/context_command"
 require "samagotchi/context_sources"
@@ -33,7 +34,7 @@ require_relative "support/transition_holder"
 # (Local#peer_say, #peer_pair, #context_push), send (a turn's seat,
 # InboxDelivery::Hold.under through follow_guard), invite
 # (Participants.invite through Local#invite).
-RSpec.describe "a shared hold meeting a transition" do
+RSpec.describe "a shared hold meeting a transition", :participants_installed do
   include TransitionHolder
 
   let(:tmpdir) { Dir.mktmpdir("sharing") }

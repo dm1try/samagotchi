@@ -555,7 +555,8 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
                      { "name" => "rules", "slot" => "participant_bar", "visible_to" => "participants.view",
                        "blocks" => [{ "text" => "chi acts under the **owner's** rules" }] }]
       ))
-      Samagotchi::MemoryBundle::Installer.new(source: source, name: "participants", scope: "system", strict: true).run
+      # Not chi's copy of participants (a shipped name): forced, as --force would.
+      Samagotchi::MemoryBundle::Installer.new(source: source, name: "participants", scope: "system", strict: true, force: true).run
     end
 
     it "gives a role that holds visible_to the participant_bar panels, the text plain; never a session_bar one" do

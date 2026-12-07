@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "support/worker_fixtures"
 require "support/test_kernel"
 require "tmpdir"
@@ -17,7 +18,7 @@ require "samagotchi/grants"
 # author, the parent's participants.json, their cap counted across the
 # parent), its verdict goes to the parent's inbox, and the parent's worker
 # takes it onto the card without touching its conversation.
-RSpec.describe Samagotchi::Worker, "Verify fresh" do
+RSpec.describe Samagotchi::Worker, "Verify fresh", :participants_installed do
   around do |example|
     WebMock.allow_net_connect! if defined?(WebMock)
     with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run }

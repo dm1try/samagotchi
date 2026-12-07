@@ -16,6 +16,31 @@ owner, and a reverse proxy on the same machine would make every visitor loopback
 participant's wherever it comes from: their link opened on this machine (or on a chi web not on the LAN, whose link
 works on this machine only) is the participant, never the owner.
 
+### Sharing needs the participants bundle
+
+The participant audience is the **participants bundle**'s (`lib/samagotchi/bundles/participants/`, shipped, in no
+profile: `chi bundle install participants`; docs/bundles.md). Everything else on this page stays core: grants, the
+gate, the routes, the input filter, the turns' checks. Not installed (the default on every machine):
+
+- **An invite** is refused before the worker read (`ShareTerms.of`, asked by `chi share` through
+  `SessionAccess::Local` and by chi web's Invite): `ShareTerms.installed?` is
+  `InstalledBundles.standing("participants")&.usable?` (one manifest.json read, no worker), its words
+  `ShareTerms::NOT_INSTALLED_REFUSAL` ("Sharing needs the participants bundle: chi bundle install participants"), code
+  `participants_not_installed`: chi share exits 1, the Invite answers 409, the panel's list carries it as its warning.
+  `chi share ls`, `cap` and `revoke` never ask: an owner can still end old links. `ls` (and the TUI's
+  `/participants`) adds the same line under a table with an active participant, on this machine only.
+- **A worker** without the bundle (or with plugins off, or the bundle's declaration refused) serves no participant
+  audience, and `WorkerParticipantGate#refusal` refuses every participant's turn with `"unavailable"` (asked only for
+  a participant: `Worker#participant_audience_served?`); their wait reads `ParticipantMessages::SHARING_OFF`, the
+  owner's Continue on their offer says sharing is off.
+- **chi web** refuses a participant's send, steer, Revise and Stop at the route (`participant_audience_refusal`;
+  a Verify fresh run as a participant too, spawning no child: `VerifyFreshRoutes`,
+  503 `no_audience`): with no bundle `SHARING_OFF` (no worker is asked or spawned), with a live worker whose
+  bridge.json lists no audience of their role `NO_AUDIENCE` (an older worker, one started before the install).
+  Their show is the no-audience line with a live worker, else their last view on disk, read-only; the show's
+  title, status, verdicts and timing and `GET …/working_set`'s names are still served while the grant lasts
+  (revoke ends them).
+
 ## Grants
 
 A grant (`Grants`, `lib/samagotchi/grants.rb`) binds **one random token** to **one session**, **one
@@ -531,7 +556,7 @@ verdict card, the working set, a model message's visible raw text, a project pat
   the projection runs in the worker, one instance per grant, through the audience's core stages
   ([audiences.md](audiences.md#the-core-stages)): core's input filter **`ParticipantInput`**
   (`lib/samagotchi/participant_input.rb`: each event through `.event`, one finished turn's `.messages`, the drawings,
-  the attach's seed), the participant's projector **`ParticipantProjector`** (symbol keys, no owner `event_seq`), then
+  the attach's seed), the participants bundle's projector (symbol keys, no owner `event_seq`), then
   core's text guard (`Bridge::AudienceTextGuard`: the line holding and key blocks below), never-list
   (`Bridge::AudienceNeverList`) and gate (`AudienceGate`: the outputs' types, `Redact.deep` with chi web's token and
   cookie and the session's folder, a size cap).
@@ -580,12 +605,14 @@ verdict card, the working set, a model message's visible raw text, a project pat
 
 ### The participant audience (worker)
 
-Every worker's Bridge also serves each active participant their own copy of the session (`ParticipantAudience`,
+Every worker with the participants bundle also serves each active participant their own copy of the session (the
+bundle's participant audience,
 `GET /session/:id/audience/participant/{stream,snapshot,turn}?viewer=<grant id>`), projected and gated in the worker:
 the same `ParticipantView` reads, each turn settled from its own messages, the running turn apart. chi web serves a
 participant's stream and show from it, and it keeps each viewer's view on disk (`view/participant-<grant id>/`) for
-the show when no worker serves them. It registers through the plugin seam (`chi.audience`), its who-fields and
-input filter core's (`AudienceRoles`). See docs/internals/audiences.md (The plugin seam, The participant audience).
+the show when no worker serves them. The bundle registers it through the plugin seam (`chi.audience`), its
+who-fields and input filter core's (`AudienceRoles`); without the bundle there is none (Sharing needs the
+participants bundle, above). See docs/internals/audiences.md (The plugin seam, The participant audience).
 
 ### The main page's show
 

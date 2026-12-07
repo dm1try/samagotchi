@@ -5,7 +5,8 @@ require "samagotchi/bridge/audience_contract"
 require "samagotchi/bridge/audience_text_guard"
 require "samagotchi/bridge/audience_gate"
 require "samagotchi/redact"
-require "samagotchi/participant_audience"
+require "support/participants_bundle"
+require "samagotchi/web/participant_view"
 
 # The contract a bundle's audience speaks (Bridge::AudienceContract): its
 # lists are pinned. Changing one, or the shape of a listed owner event,
@@ -23,9 +24,15 @@ RSpec.describe Samagotchi::Bridge::AudienceContract do
     expect(described_class::OUTPUTS & Samagotchi::Bridge::AudienceGate::NEVER).to eq([])
   end
 
-  it "holds the participant audience's lists" do
-    expect(Samagotchi::ParticipantAudience::OUTPUTS - described_class::OUTPUTS).to eq([])
-    expect(Samagotchi::ParticipantAudience::INTEREST - described_class::INTEREST).to eq([])
+  # The participants bundle's lists are the participant page's events
+  # (ParticipantView::EVENTS, core's), all of them.
+  it "holds the participants bundle's lists" do
+    declaration = ParticipantsBundle.declaration
+    page = Samagotchi::Web::ParticipantView::EVENTS.keys - %w[snapshot reset]
+    expect(declaration.outputs).to match_array(page)
+    expect(declaration.outputs - described_class::OUTPUTS).to eq([])
+    expect(declaration.interest).to match_array(page + %w[answer_display])
+    expect(declaration.interest - described_class::INTEREST).to eq([])
   end
 
   # REPLY_TEXT: where core's text guard reads a reply's text. Anywhere else

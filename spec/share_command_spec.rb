@@ -4,6 +4,7 @@ require "json"
 require "stringio"
 require "tmpdir"
 require "spec_helper"
+require "support/participants_bundle"
 require "samagotchi/share_command"
 require "samagotchi/participants"
 require "samagotchi/web/running"
@@ -12,7 +13,7 @@ require_relative "support/remote_backend"
 
 # chi share: invite a participant to review a session, list them, revoke
 # them, on this machine and through chi --remote (RemoteBackend.both).
-RSpec.describe Samagotchi::ShareCommand do
+RSpec.describe Samagotchi::ShareCommand, :participants_installed do
   let(:tmpdir) { Dir.mktmpdir("share") }
   let(:state_dir) { File.join(tmpdir, "samagotchi", "sessions") }
   let(:out) { StringIO.new }
@@ -342,6 +343,35 @@ RSpec.describe Samagotchi::ShareCommand do
       it "says when there are none" do
         expect(run("ls", session.id)).to eq(0)
         expect(out.string).to eq("no participants in #{session.id[0, 8]} (chi share #{session.id[0, 8]} --name NAME invites one)\n")
+      end
+    end
+
+    # R2: an invite needs the participants bundle (ShareTerms); the links
+    # there are still listed, capped and revoked.
+    describe "without the participants bundle" do
+      before { ParticipantsBundle.uninstall! }
+
+      it "refuses an invite in ShareTerms' words (exit 1), issuing no link; ls, cap and revoke still work" do
+        expect(run(session.id[0, 8], "--name", "Alex")).to eq(1)
+        expect(err.string).to eq("chi share: #{Samagotchi::ShareTerms::NOT_INSTALLED_REFUSAL}\n")
+        expect(out.string).to eq("")
+        expect(grants.list).to eq([])
+
+        a = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Alex", state_dir: state_dir)
+        err.truncate(0)
+        err.rewind
+        expect(run("ls", session.id)).to eq(0)
+        expect(out.string).to include("Alex")
+        # This machine's line; a remote's sharing is that machine's to say (its invite refuses).
+        expect(err.string).to eq(backend == :local ? "chi share ls: #{Samagotchi::ShareTerms::NOT_INSTALLED_REFUSAL}\n" : "")
+        expect(run("cap", session.id, a.grant.id, "3")).to eq(0)
+        expect(run("revoke", session.id, a.grant.id)).to eq(0)
+        expect(out.string.lines.last).to eq("#{a.grant.id}  Alex  revoked\n")
+
+        err.truncate(0)
+        err.rewind
+        expect(run("ls", session.id)).to eq(0)
+        expect(err.string).to eq("")
       end
     end
 

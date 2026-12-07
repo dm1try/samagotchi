@@ -222,9 +222,9 @@ core's, so a bundle can't widen what an audience gets:
   and `REPLY_TEXT` (where the text guard reads a reply's text: a `generation_chunk`'s `text`, an assistant item's
   `content`, a drawing's chunk `text`; reply text anywhere else gets only the gate's `Redact`, which can't see a key
   block split over two texts). A declaration's lists must be subsets, its `contract` equal: else a load error
-  naming the bundle (`Declaration.build`), so that declaration is never registered. While core keeps its own
-  participant audience, `Worker#audiences` serves that one in its place (below); once it is gone (P5.3), bridge.json
-  wouldn't list the audience and chi web would refuse its readers as for an older worker.
+  naming the bundle (`Declaration.build`), so that declaration is never registered: bridge.json doesn't list the
+  audience, the worker refuses its role's turns (`WorkerParticipantGate#refusal` "unavailable") and chi web refuses
+  its readers as for an older worker. Core has no audience of its own to fall back on.
   spec/bridge/audience_contract_spec.rb pins the lists; a change to one, or to a listed owner event's shape, bumps
   `VERSION` with the shipped bundle.
 - **The role** (`AudienceRoles`, `audience_roles.rb`): the audience's name must be one a role reads
@@ -235,21 +235,24 @@ core's, so a bundle can't widen what an audience gets:
   `holds_worker`, plus the session's `secrets` and `cwd` (`Env`: what the worker gives).
 - **Where they live**: `Plugin::Api#audience` stages a checked `Declaration`; at commit it goes into the Engine's
   `audience_declarations` (`AudienceContract::Declared`: another bundle's name is a load error, the same bundle again
-  replaces its own). `Worker#audiences` registers each with core's who-fields; core's participant audience
-  (`ParticipantAudience.declaration`, made through `chi.audience` as a bundle's) is added when no loaded bundle
-  declared `participant` (and with plugins off). One that fails to register is one log line
-  (`audience_register_failed`) and leaves the others.
+  replaces its own). `Worker#audiences` registers each with core's who-fields, and only those: without the
+  participants bundle (or with plugins off) a worker serves no participant audience. One that fails to register is
+  one log line (`audience_register_failed`) and leaves the others; `Worker#participant_audience_served?` reads the
+  registry for the participant gate.
 - **The harness** (`Samagotchi::Testing::Audience`, `Bundle#audience(role)`): the same registration and
   `AudiencePipeline` with no Bridge, the owner's events through `ClientEvent` and a JSON round trip as an instance
   takes them, and `#probe` (`Testing::AudienceProbes`: key blocks over chunks and over a turn's replies, the
   owner's secret over chunks, a tool's arguments and output, each with text it must show).
-  spec/samagotchi/testing/audience_spec.rb runs it on the participant audience and on rogue projectors. It covers
+  spec/samagotchi/testing/audience_spec.rb runs it on the participants bundle's audience and on rogue projectors; the
+  bundle's own spec/audience_spec.rb runs every probe through `bundle.audience(:participant)`. It covers
   no drawings, mid-turn join or poison (the Bridge-level specs do).
 
 ## The participant audience
 
-`lib/samagotchi/participant_audience.rb` (`ParticipantAudience`): registered through the plugin seam
-(`ParticipantAudience.register(chi)`, the participants bundle's plugin body to be) by `Worker#audiences`: name
+The participants bundle's (`lib/samagotchi/bundles/participants/`, opt-in: `chi bundle install participants`;
+docs/bundles.md): its `plugin.rb` declares it (`chi.audience "participant"`), its parts `projector.rb` and `fold.rb`
+hold the projector and fold (`Plugin::Projector`, `Plugin::Fold`, in each load's own namespace: nothing in core names
+them); `Worker#audiences` registers it: name
 `participant`, contract 1 (bridge.json's version), one instance per grant id (`p_<hex8>`,
 `AudienceRoles::PARTICIPANT_VIEWER` == `Grants::ID_RE`), role `:participant` (core's), `holds_worker: true`. Its
 viewers and `active` are a worker-owned `ParticipantsWatch` (`participants.json`, stat-cached). Its secrets are chi
@@ -266,9 +269,9 @@ web's token and loopback cookie (`Web::Token::Source`, re-read on rotation).
   records; the live ones; a delegate child's first turn), then `ParticipantView.messages` (the replies' content
   unredacted, for the text guard). spec/participant_turns_spec.rb checks it gives what chi web's whole-conversation
   read gives, turn by turn.
-- **Projector** (`ParticipantProjector`): the filtered input as the fold reads it: symbol keys, a symbol type, no
+- **Projector** (the bundle's `Projector`): the filtered input as the fold reads it: symbol keys, a symbol type, no
   owner `event_seq`. Core's text guard, never-list and gate come after it.
-- **Fold** (`ParticipantFold`): `items` are the finished turns only, each settled from its own messages (a merged
+- **Fold** (the bundle's `Fold`): `items` are the finished turns only, each settled from its own messages (a merged
   line of any person and a hard-cut line come back whole). `state` is `{status, waiting, current_turn, replay,
   queued}`: the running turn's start fields (`blind: true` when joined after a start the ring no longer held), its events since its start
   (≤ 2000, else blind), and the viewer's own queued entries. A snapshot and a stream's join read both, so a page never
@@ -291,7 +294,7 @@ web's token and loopback cookie (`Web::Token::Source`, re-read on rotation).
   Ultra): a backfill's 151 drawings about 50 ms in all (read, cover, projected and gated), 120 KB of drawings in the
   view (a drawing loses its tool output: 64 KB at most of the three sessions measured).
 - **`turn_settled`** fires only when the settled items differ from what streamed as a page draws them
-  (`ParticipantFold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the
+  (`Fold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the
   merged-line turn and the hard-cut turn. A settle costs about 0.25 ms per turn there.
 - **The view on disk** (`persist`: `AudienceViewStore.write`, core and generic: `<session dir>/view/<audience>-<viewer>/`,
   the audience's name and viewer key each checked to one safe path segment): the fold's `items` and `drawings` written whole to
@@ -351,5 +354,6 @@ a poison, with the seed failing); the recorded session from every audience curso
 each turn once, which turns settle); a mid-turn join; the running turn and the viewer's queue; two viewers; a revoke;
 pay nothing; the worker's registration; and failure isolation (the projector, display, settle, gate and seed each
 raising: the owner's turn never waits, its stream's bytes are unchanged, the
-Bridge keeps serving). spec/participant_fold_spec.rb covers the fold, and spec/participant_projector_spike_spec.rb
-compares it with chi web's show.
+Bridge keeps serving), on the bundle's declaration (spec/support/participants_bundle.rb: loaded from the source once
+per process; `:participants_installed` installs it around an example). The bundle's spec/fold_spec.rb covers the fold,
+and spec/participant_projector_spike_spec.rb compares it with chi web's show.

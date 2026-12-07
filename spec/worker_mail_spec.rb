@@ -5,6 +5,7 @@ require "tmpdir"
 require "json"
 require "support/test_kernel"
 require "support/worker_loop_rounds"
+require "support/participants_bundle"
 
 require "samagotchi/engine"
 require "samagotchi/bridge"
@@ -646,8 +647,16 @@ RSpec.describe "the worker's peer mail" do
     end
 
     # Not mail: the one real worker this spec starts also proves the
-    # participant audience is wired (Worker#audiences swallows a failure).
-    it "names the participant audience in its bridge.json" do
+    # participant audience is wired (Worker#audiences swallows a failure):
+    # the participants bundle's, none without it (the suite's default, as
+    # on a new machine: the owner's worker boots and runs as before).
+    it "names no audience in its bridge.json without the participants bundle" do
+      expect(Samagotchi::InstalledBundles.standing("participants")).to be_nil
+      start_worker
+      expect(Samagotchi::WorkerSidecar.read(session_dir).audiences).to eq({})
+    end
+
+    it "names the participant audience in its bridge.json with the participants bundle installed", :participants_installed do
       start_worker
       expect(Samagotchi::WorkerSidecar.read(session_dir).audiences).to eq("participant" => 1)
     end

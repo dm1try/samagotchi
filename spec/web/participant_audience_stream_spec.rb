@@ -14,7 +14,7 @@ require "samagotchi/bridge_client"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/participants_watch"
-require "samagotchi/participant_audience"
+require "support/participants_bundle"
 require "samagotchi/web/app"
 
 # A participant's stream through chi web (App#handle_stream) is the
@@ -76,10 +76,10 @@ RSpec.describe "a participant's stream through chi web (the participant audience
     FileUtils.rm_rf(root)
   end
 
-  def registration(fold: -> { Samagotchi::ParticipantFold.new })
+  def registration(fold: -> { ParticipantsBundle.fold_class.new })
     watch = Samagotchi::ParticipantsWatch.new(session_id: -> { session.id }, state_dir: -> { state_dir }, clock: clock)
-    Samagotchi::ParticipantAudience.registration(watch: watch, cwd: project, secrets: -> { [owner_token] },
-                                                 session_dir: -> { session_dir }).with(fold: fold)
+    ParticipantsBundle.registration(watch: watch, cwd: project, secrets: -> { [owner_token] },
+                                    session_dir: -> { session_dir }).with(fold: fold)
   end
 
   # The worker's Bridge, with the participant audience unless +register+ is false.

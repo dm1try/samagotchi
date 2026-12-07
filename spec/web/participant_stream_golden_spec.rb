@@ -14,7 +14,7 @@ require "samagotchi/bridge"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/participants_watch"
-require "samagotchi/participant_audience"
+require "support/participants_bundle"
 require_relative "../support/participant_stream_session"
 
 # A participant's stream, byte for byte (characterization): a recorded
@@ -68,8 +68,8 @@ RSpec.describe "a participant's stream: a recorded session through the participa
     hold_worker(session_dir)
     watch = Samagotchi::ParticipantsWatch.new(session_id: -> { session.id }, state_dir: -> { state_dir })
     audiences = Samagotchi::Bridge::Audiences.new(poll_interval: 0.05).register(
-      Samagotchi::ParticipantAudience.registration(watch: watch, cwd: ParticipantStreamSession::CWD, secrets: -> { [] },
-                                                   session_dir: -> { session_dir })
+      ParticipantsBundle.registration(watch: watch, cwd: ParticipantStreamSession::CWD, secrets: -> { [] },
+                                      session_dir: -> { session_dir })
     )
     @bridge = Samagotchi::Bridge.new(engine: engine, **bridge_parts(engine), state_dir: state_dir, session_id: session.id,
                                      heartbeat_interval: 30, audiences: audiences).start

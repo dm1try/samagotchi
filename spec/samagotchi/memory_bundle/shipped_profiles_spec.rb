@@ -27,9 +27,10 @@ RSpec.describe "The shipped bundle profiles" do
     expect(metas["core"].includes).to eq(%w[loop-guard check-in guardrails slow-commands agents-md cost-cap work-cap])
   end
 
-  # Bundles no profile installs: they need a service the user runs (web-search: a SearXNG), or
-  # they are a page the user opts into (schedules, reflect).
-  in_no_profile = %w[reflect schedules web-search]
+  # Bundles no profile installs: they need a service the user runs (web-search: a SearXNG),
+  # they are a page the user opts into (schedules, reflect), or they open the owner's
+  # sessions to other people (participants: sharing is the owner's choice).
+  in_no_profile = %w[participants reflect schedules web-search]
 
   it "puts every shipped bundle but the system bundle, the profiles and the ones in no profile in exactly one profile" do
     members = metas.values.flat_map(&:includes)

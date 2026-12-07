@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "support/outdated_grants"
 require "tmpdir"
 require "json"
@@ -16,7 +17,7 @@ require "samagotchi/verify_fresh"
 # POST /api/sessions/:id/verdicts/:check_turn_id/fresh: the owner's and a
 # participant's Verify fresh. A participant's is refused as their turn
 # would be, audited like one, and their child gets their grant's mode.
-RSpec.describe Samagotchi::Web::App, "Verify fresh" do
+RSpec.describe Samagotchi::Web::App, "Verify fresh", :participants_installed do
   include OutdatedGrants
 
   let(:owner_token) { "t0ken-t0ken-t0ken-t0ken-t0ken-t0ken-t0ken" }
@@ -114,6 +115,14 @@ RSpec.describe Samagotchi::Web::App, "Verify fresh" do
     expect(app.call(turn).first).to eq(429)
     expect(audit.last.values_at("status", "reason")).to eq(%w[refused cap_reached])
     expect(spawned.size).to eq(1)
+  end
+
+  # Without the participants bundle the child's worker would refuse the turn: none is spawned.
+  it "refuses a participant's check without the participants bundle (503 no_audience, sharing off), spawning no child" do
+    ParticipantsBundle.uninstall!
+    expect(call).to eq([503, { "error" => "no_audience", "detail" => Samagotchi::ParticipantMessages::SHARING_OFF }])
+    expect(audit.last.values_at("status", "reason")).to eq(%w[refused no_audience])
+    expect(spawned).to eq([])
   end
 
   it "refuses a second check while one runs, an unknown verdict and one that isn't unclear" do

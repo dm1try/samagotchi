@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 require "rack/mock"
@@ -14,7 +15,7 @@ require "samagotchi/bridge"
 # POST /api/sessions/:id/cancel from a participant
 # (ParticipantAccess#participant_cancel): their own running turn only, by
 # its turn_id, which the worker compares under its lock.
-RSpec.describe Samagotchi::Web::App, "a participant stopping a turn" do
+RSpec.describe Samagotchi::Web::App, "a participant stopping a turn", :participants_installed do
   let(:lan_ip) { "192.168.1.55" }
   let(:root) { File.realpath(Dir.mktmpdir("web-participant-cancel")) }
   let(:state_dir) { File.join(root, "samagotchi", "sessions") }

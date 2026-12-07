@@ -38,9 +38,11 @@ RSpec.describe Samagotchi::WorkerParticipantGate do
   let(:event_log) do
     Samagotchi::SessionObserver.new.tap { |log| log.subscribe(observer: ->(event) { announced << event.except(:event_seq) }) }
   end
+  # Whether the worker serves the participant audience (the participants bundle's).
+  let(:served) { [true] }
   let(:gate) do
     described_class.new(engine: engine, event_log: event_log, session: session, session_id: session.id, state_dir: tmpdir,
-                        session_dir: session_dir, hook: "participants")
+                        session_dir: session_dir, hook: "participants", audience_served: -> { served.first })
   end
 
   after { FileUtils.rm_rf(tmpdir) }
@@ -52,6 +54,20 @@ RSpec.describe Samagotchi::WorkerParticipantGate do
   def notices = announced.select { |event| event[:type] == :hook_notice }
 
   describe "#refusal" do
+    # R2b: without the participants bundle (or with its audience refused)
+    # no participant acts here; the owner always does, never asking.
+    it "refuses every participant (unavailable) while the worker serves no participant audience; never asks for the owner" do
+      grant = invite
+      served[0] = false
+      expect(gate.refusal(grant.author)).to eq("unavailable")
+      asked = false
+      owner_gate = described_class.new(engine: engine, event_log: event_log, session: session, session_id: session.id,
+                                       state_dir: tmpdir, session_dir: session_dir, hook: "participants",
+                                       audience_served: -> { asked = true })
+      expect(owner_gate.refusal(nil)).to be_nil
+      expect(asked).to be(false)
+    end
+
     it "lets the owner act (no participant author)" do
       expect(gate.refusal(nil)).to be_nil
       expect(gate.refusal("")).to be_nil
@@ -117,6 +133,12 @@ RSpec.describe Samagotchi::WorkerParticipantGate do
       Samagotchi::Participants.revoke(grants, session_id: session.id, id: grant.id, state_dir: tmpdir)
       expect(gate.turn_stop(grant.author)).to eq("Alex's link was revoked or expired")
       expect(gate.turn_stop(nil)).to be_nil
+    end
+
+    it "stops a turn with sharing's own reason once the worker serves no participant audience" do
+      grant = invite
+      served[0] = false
+      expect(gate.turn_stop(grant.author)).to eq("Alex can't act here: sharing is off on this chi (the participants bundle)")
     end
   end
 

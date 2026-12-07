@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../share_terms"
 require_relative "../delivery"
 require_relative "../worker_link"
 require_relative "../participant_messages"
@@ -40,6 +41,11 @@ module Samagotchi
         by = Speaker.sender_author(field_of(VerifyFresh.original(session.verdicts, of), :by))
         runner = by ? verdict_author_grant(id, by) : clicker
         return author_link_ended(clicker, id, of, by) if by && runner.nil?
+        # A participant's child without the participants bundle: its worker
+        # would refuse the turn ("unavailable"), so none is spawned.
+        if runner && !ShareTerms.installed?
+          return verify_fresh_refused(clicker, of, 503, "no_audience", ParticipantMessages::SHARING_OFF, runner: runner)
+        end
         if runner && runner != clicker && (refused = participant_cap_refusal(runner) ||
                                                    fresh_worker_refusal(session, participant: true))
           return verify_fresh_refused(clicker, of, *refused, runner: runner)

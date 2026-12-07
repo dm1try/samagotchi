@@ -3,6 +3,7 @@
 require_relative "../session"
 require_relative "../session_row"
 require_relative "../session_access"
+require_relative "../share_terms"
 require_relative "../remotes"
 require_relative "../reply_wait"
 require_relative "../pending_question"
@@ -842,7 +843,9 @@ module Samagotchi
             raise SessionManager::RestartRefused.new(sid, reason, version: json["version"], holds: json["holds"],
                                                      pid: json["pid"], via: invocation)
           end
-        when "parent_answers_refused", "parent_continue_refused", "no_vision"
+        # worker_too_old, participants_not_installed: an invite refused
+        # there (ShareTerms), in its words.
+        when "parent_answers_refused", "parent_continue_refused", "no_vision", ShareTerms::OLDER_WORKER, ShareTerms::NOT_INSTALLED
           raise Refused.new(message.to_s, code: error)
         # No model configured there, or --model's host unknown there: what spawn_session raises here (chi send: could not start a session).
         when "invalid_model" then raise ModelProfile::MissingModel, message.to_s
@@ -851,10 +854,8 @@ module Samagotchi
         when "toolkit_refused" then raise Toolkit::Refused, message.to_s
         # The grants store doesn't read there: chi share says what it says here.
         when "grants_unwritable" then raise Grants::Unwritable, message.to_s
-        when /\Ainvalid_/, "missing_fields", "bad_images", "worker_too_old"
-          # invalid_participant: chi share's name or ttl, an archived
-          # session; worker_too_old: an invite to a session whose worker
-          # must restart first
+        when /\Ainvalid_/, "missing_fields", "bad_images"
+          # invalid_participant: chi share's name or ttl, an archived session
           raise BadRequest.new(message.to_s, code: error)
         end
         raise RemoteFailed, "#{@entry.label} answered #{reply.status}#{" #{error}" unless error.empty?}" \

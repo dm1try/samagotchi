@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "support/participants_bundle"
 require "tmpdir"
 require "json"
 
@@ -35,7 +36,7 @@ RSpec.describe "an older chi's review session" do
       .to eq("subjects" => ["plan.md"])
   end
 
-  it "is invited to as any session: the same warning, no refusal" do
+  it "is invited to as any session: the same warning, no refusal", :participants_installed do
     session = Samagotchi::Session.load(write_session, state_dir: state_dir)
     terms = Samagotchi::ShareTerms.of(session, state_dir: state_dir)
     expect(terms.refusal).to be_nil

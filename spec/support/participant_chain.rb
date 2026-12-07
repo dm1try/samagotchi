@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 require "samagotchi/participant_input"
-require "samagotchi/participant_projector"
+require_relative "participants_bundle"
 require "samagotchi/bridge/audience_pipeline"
 require "samagotchi/bridge/audience_text_guard"
 
 # The participant audience's stages before the never-list and the gate as
 # one object, with the calls the specs of a participant's stream and turns
 # make (docs/internals/audiences.md, The core stages): core's input filter
-# (ParticipantInput), ParticipantProjector, then core's text guard
+# (ParticipantInput), the participants bundle's projector, then core's text guard
 # (Bridge::AudienceTextGuard), through Bridge::AudiencePipeline.
 class ParticipantChain
   # @param viewer [Samagotchi::Redact::Viewer]
@@ -18,7 +18,7 @@ class ParticipantChain
   def initialize(viewer, own_enqueued: [], blind: true)
     @input = Samagotchi::ParticipantInput.new(viewer: -> { viewer }, cwd: viewer.cwd, session_dir: -> {})
     @input.seed({ "queued" => own_enqueued.map { |id| { "enqueued_id" => id, "author" => viewer.author } } }) if own_enqueued.any?
-    @projector = Samagotchi::ParticipantProjector.new
+    @projector = ParticipantsBundle.projector_class.new
     @guard = Samagotchi::Bridge::AudienceTextGuard.new(viewer: -> { viewer }, blind: blind)
     @pipeline = Samagotchi::Bridge::AudiencePipeline.new(filter: @input, projector: @projector, guard: @guard)
   end

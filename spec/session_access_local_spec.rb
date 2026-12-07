@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "spec_helper"
+require "support/participants_bundle"
 require "samagotchi/peer_presence"
 require "samagotchi/worker_link"
 require "samagotchi/session_access/local"
@@ -102,7 +103,7 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       end
     end
 
-    it "refuses an invite, no grant issued" do
+    it "refuses an invite, no grant issued", :participants_installed do
       holding_transition(session.id, state_dir: tmpdir) do
         expect { access.invite(session.id, name: "Ann") }
           .to raise_error(Samagotchi::SessionAccess::BadRequest, busy)
