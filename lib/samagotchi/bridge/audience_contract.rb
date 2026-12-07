@@ -7,10 +7,10 @@ module Samagotchi
     # owner event types a projector may read (INTEREST: their shapes as the
     # input filter passes them) and the types it may emit (OUTPUTS: those
     # the page draws). A bundle passes contract: VERSION; any other is a
-    # load error, so its declaration is never registered (while core still
-    # has its own participant audience, Worker#audiences serves that one in
-    # its place; without it, bridge.json wouldn't list the audience and chi
-    # web would refuse its readers as for an older worker). A new
+    # load error, so its declaration is never registered. Worker#audiences
+    # registers the declarations of loaded bundles; without the participants
+    # bundle there is no participant audience in bridge.json, so chi web
+    # refuses participant readers. A new
     # owner event type changes nothing (interest is opt-in, the gate drops
     # what outputs don't list); a changed shape of a listed type, or a
     # change to either list, bumps VERSION and the shipped bundle together

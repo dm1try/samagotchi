@@ -2115,7 +2115,7 @@ each participant a link bound to their account:
 
 ```sh
 chi share 3f9a1c2e --name Alex --identity alex@corp.example
-# p_7c01d2aa  Alex (reviewer) · session 3f9a1c2e · expires … · cap $2.00 · bound to alex@corp.example
+# p_7c01d2aa  Alex (participant) · session 3f9a1c2e · expires … · cap $2.00 · bound to alex@corp.example
 # https://4567.pod.example.com/#code=chc_…&s=3f9a1c2e-…
 ```
 

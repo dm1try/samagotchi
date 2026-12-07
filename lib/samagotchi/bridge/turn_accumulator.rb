@@ -91,10 +91,6 @@ module Samagotchi
         @mutex.synchronize { @turn && { turn_id: @turn[:turn_id] } }
       end
 
-      # Whether the turn in progress is a participant's turn (its author):
-      # anyone else's input queues behind it then (Bridge's POST /turn).
-      def participant_turn? = !participant_author.nil?
-
       # The turn in progress's participant author ("p:<id>"), nil for the
       # owner's or none.
       def participant_author
