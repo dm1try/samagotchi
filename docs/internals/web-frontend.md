@@ -149,6 +149,21 @@ between-turn card is not: live it sits where it arrived, after a reload just bef
 two there (measured: "1 report · Claude ×2 · 3 notes ⚠ 1" live, "Claude ×2 · 2 notes" and "1 report · 1 note ⚠ 1"
 after a reload; the row order drifted the same way before the line).
 
+**How each kind starts** (`history_levels.js`; the e2e fixture checks every direct child of `#history` against
+`LEVELS`):
+
+| Level | What | Why |
+|---|---|---|
+| `quiet` | Notes, hook notices, objectives entries and nudges | Background items fold into their shared row. |
+| `row` | Delegate reports, agent openings and peer answers | Agent messages start behind their own closed row. |
+| `long` | Answers and unsourced typed prompts | They start open; long text gets its own fold row. |
+| `own` | Steps, thinking, recaps, questions/approvals, continue offers and plugin cards | Each has its own disclosure or toggle. |
+| `open` | Steered or sourced user lines; commands; turn-end lines; warnings; empty answers; model marks; live reason bubbles; hints; Verify verdicts | Visible user lines and the parked cases stay open. |
+| `structure` | Timing and time dividers, Revise rows/stubs, fold rows/lines, question slots and objective move lines | These are structure, not conversation messages. |
+
+Text for the user starts open; text for the agent, or between agents, starts closed. A new kind of item: add its row
+to `history_levels.js`; the e2e census fails until you do.
+
 The objectives' strip keeps the list in its own closure (`objectives_strip.js`, seeded by `renderSessionView`, reset by
 `forgetSession`, updated by `objectives_updated`): [objectives.md](objectives.md#the-page).
 
