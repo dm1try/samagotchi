@@ -14,6 +14,8 @@ module Samagotchi
     # flushed. EOF on +input+: running calls finish (each bounded by its
     # slice), then #run returns. Nothing else may write to +output+.
     class Stdio
+      CALLS_WARN_THRESHOLD = 16
+
       # @param protocol [Protocol]
       # @param before_call [#call, nil] run once, before the first
       #   tools/call's thread starts (a load two threads must not race)
@@ -26,6 +28,7 @@ module Samagotchi
         @log = log
         @write_lock = Mutex.new
         @calls = []
+        @calls_warned = false
         @era = nil
         @closed = false
       end
@@ -54,8 +57,14 @@ module Samagotchi
           prepare
           # Finished calls let go of, so a long-lived host's don't pile up.
           @calls.select!(&:alive?)
+          @calls_warned = false if @calls.count(&:alive?) <= CALLS_WARN_THRESHOLD
           # Named without the client's id: it may be any JSON, and Thread#name= refuses some strings.
           @calls << BackgroundThread.start("mcp-call", area: :worker, kind: :one_shot) { write(@protocol.handle(message, era: @era)) }
+          calls = @calls.count(&:alive?)
+          if calls > CALLS_WARN_THRESHOLD && !@calls_warned
+            Log.warn(:worker, "mcp_calls_in_flight", calls: calls)
+            @calls_warned = true
+          end
         else
           write(@protocol.handle(message, era: @era))
         end

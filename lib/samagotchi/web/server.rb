@@ -588,6 +588,7 @@ module Samagotchi
         hub&.stop
         Samagotchi::Log.info(:web, "stop") if app
         restart_thread&.join
+        BackgroundThread.log_left(:web)
       end
 
       class LanListenError < StandardError; end

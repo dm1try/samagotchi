@@ -28,6 +28,7 @@ require_relative "participant_commands"
 require_relative "local_link"
 require_relative "../bridge/turn_accumulator"
 require_relative "../bridge_client"
+require_relative "../background_thread"
 require_relative "../delivery"
 require_relative "../log"
 require_relative "../context_note"
@@ -248,6 +249,7 @@ module Samagotchi
         @view.stop
         @screen.clear_slot(:editor)
         stream&.close
+        BackgroundThread.log_left(:attached)
       end
 
       # One input line (nil: the input ended).

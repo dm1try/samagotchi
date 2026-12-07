@@ -105,6 +105,10 @@ only each group's first thread row (including its frames).
 joins it for at most 1.0 second before invoking the hard exit. This snapshot is best-effort: a blocked or raising
 snapshot cannot hold up the safety exit.
 
+A worker, chi web and the attached terminal write one `threads_left` record at exit when marked threads remain.
+Its `names` and `kinds` fields contain matching bracketed lists; the current thread and `signal:*` one-shots are
+omitted. This best-effort diagnostic does not delay teardown.
+
 A stuck worker's current snapshot is available at `GET /session/:id/threads` (`frames: 3`), which also writes
 `threads_read` (`area: :bridge`). The route requires the Bridge secret and, unlike ordinary reads, does not update
 `last_client_activity_at` or delay idle exit. Older workers answer 404. Read it with the session ID and port and

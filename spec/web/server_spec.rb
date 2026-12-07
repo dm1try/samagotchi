@@ -166,10 +166,12 @@ RSpec.describe Samagotchi::Web::Server do
     Samagotchi::Log.configure(path: File.join(dir, "chi.log"))
     allow(Samagotchi::Web::App).to receive(:new).and_return(double("app"))
     allow(Rackup::Handler::WEBrick).to receive(:run)
+    allow(Samagotchi::BackgroundThread).to receive(:log_left)
 
     expect { described_class.start(port: 4998, hub: hub) }.not_to output.to_stdout
     expect(hub).to have_received(:start).ordered
     expect(hub).to have_received(:stop).ordered
+    expect(Samagotchi::BackgroundThread).to have_received(:log_left).with(:web)
 
     records = File.open(File.join(dir, "chi.log")) { |io| Samagotchi::LogLine.each_record(io).to_a }
     expect(records.map { |r| [r.tag, r.event, r.fields] }).to eq([

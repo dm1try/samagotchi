@@ -85,6 +85,21 @@ module Samagotchi
       threads.select(&:alive?)
     end
 
+    # Log the marked threads still running at a site's exit. Best-effort:
+    # diagnostics must not hold up process or UI teardown.
+    def log_left(area)
+      threads = list.reject { |thread| thread == Thread.current || info(thread).name.start_with?("signal:") }
+      return if threads.empty?
+
+      names_and_kinds = threads.map do |thread|
+        mark = info(thread)
+        [mark.name, mark.kind.to_s]
+      end.sort
+      Log.info(area, "threads_left", names: names_and_kinds.map(&:first), kinds: names_and_kinds.map(&:last))
+    rescue StandardError # degrade-ok: exit diagnostics must never delay teardown
+      nil
+    end
+
     # Every thread of the process (raw ones too: WEBrick's, a Bridge
     # connection's, a pipe reader), grouped by #group_key, the biggest group
     # first. For debugging, never on a hot path: each thread's backtrace is

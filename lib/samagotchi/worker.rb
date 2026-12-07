@@ -11,6 +11,7 @@ require_relative "session"
 require_relative "session_inbox"
 require_relative "turn_origin"
 require_relative "worker_idle_exit"
+require_relative "background_thread"
 require_relative "degrade"
 require_relative "hold_stop"
 require_relative "worker_wakes"
@@ -671,6 +672,7 @@ module Samagotchi
       # The process exits next: a parent wake it rang for (a crash's
       # ring comes just above) must spawn the parent's worker first.
       ChildRing.await_wakes
+      BackgroundThread.log_left(:worker)
     end
 
     def build_engine

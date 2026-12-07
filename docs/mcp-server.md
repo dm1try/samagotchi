@@ -60,6 +60,9 @@ other chi web makes its own tries. Then:
   `question_id`): nothing is sent. The text starts `Question <id> is no longer open …; not answered here.`, then
   says what came next (`answered_here: false` in `structuredContent`).
 
+The stdio server logs a `worker` WARN record, `mcp_calls_in_flight`, when more than 16 calls are running. It reports
+again after the count drops below that threshold and crosses it again; calls are not capped or canceled.
+
 Every result is text plus the same facts, the text included, as `structuredContent` (`status`: `done`, `running`, `waiting_for_answer`,
 `command`, or `error` with `detail`). A refusal, a bad argument and a turn that ended without a reply are results
 with `isError: true` and chi's own words; only an unknown tool is a protocol error.
