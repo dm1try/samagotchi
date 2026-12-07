@@ -107,6 +107,7 @@ module Samagotchi
 
       module_function
 
+      # Pipeline-only: returns raw reply text, never call outside Bridge::AudiencePipeline.
       # @param event [Hash] a client event (ClientEvent's shape; string keys
       #   from the stream's JSON)
       # @param own_enqueued [#include?] the enqueued ids of the viewer's own
@@ -343,6 +344,7 @@ module Samagotchi
         { "type" => field(event, :type).to_s, **seq(event) }
       end
 
+      # Pipeline-only: returns raw reply text, never call outside Bridge::AudiencePipeline.
       # @param shown [Array<Hash>] the owner's display messages
       #   (App#messages_for_display with parts: true)
       # @param automatic [#include?] the ids of turns no person sent (their
