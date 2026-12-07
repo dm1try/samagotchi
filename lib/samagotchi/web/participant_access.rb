@@ -16,6 +16,7 @@ require_relative "../participant_revise"
 require_relative "../revise_anchor"
 require_relative "../participants"
 require_relative "../session"
+require_relative "../share_terms"
 require_relative "../turn_checkpoint"
 require_relative "../turn_origin"
 require_relative "../verify_fresh"
@@ -268,6 +269,11 @@ module Samagotchi
       # server's, never the body's.
       def participant_cancel(req, id)
         parsed = parse_json(request_body(req))
+        if (refused = participant_audience_refusal(req, id))
+          audit_refused(req, principal(req).grant, reason: refused[1])
+          return error_response(*refused)
+        end
+
         turn_id = (parsed["turn_id"] if parsed.is_a?(Hash)).to_s.strip
         return not_permitted_for(req, principal(req)) if turn_id.empty?
 
@@ -330,7 +336,8 @@ module Samagotchi
 
         anchors = TurnAnchors.from_turn_route(body)
         revises = anchors.revises&.turn_id
-        reason = participant_turn_refusal(grant, prompt, body) || participant_revise_refusal(grant, id, anchors)
+        reason = participant_audience_refusal(req, id) || participant_turn_refusal(grant, prompt, body) ||
+                 participant_revise_refusal(grant, id, anchors)
         return participant_turn_refused(grant, prompt, *reason, revises: revises) if reason
 
         reason, images = participant_images_refusal(grant, id, body["images"])
@@ -349,6 +356,23 @@ module Samagotchi
                                                        record: body["history"] != false)
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
+      end
+
+      # [503, no_audience, …] while nothing could take a participant's turn
+      # or stop (R2b): this machine has no participants bundle (sharing is
+      # off: no worker is spawned to refuse it), or the session's live
+      # worker serves no audience of their role (bridge.json: an older
+      # worker, one started before the bundle was installed, or one whose
+      # declaration it refused); nil while one could. A send, a steer and a
+      # Revise come through the turn route, a Stop through the cancel.
+      def participant_audience_refusal(req, id)
+        return [503, "no_audience", ParticipantMessages::SHARING_OFF] unless ShareTerms.installed?
+
+        link = worker_link(id)
+        return nil unless link.live?
+
+        ref = principal(req).audience
+        ref && link.audiences.key?(ref.name) ? nil : [503, "no_audience", ParticipantMessages::NO_AUDIENCE]
       end
 
       # [status, code, detail] for a turn refused before delivery, nil to send it.

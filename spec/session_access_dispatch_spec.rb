@@ -4,6 +4,7 @@ require "stringio"
 require "socket"
 require "tmpdir"
 require "spec_helper"
+require "support/participants_bundle"
 require "samagotchi/session_access/dispatch"
 require_relative "support/remote_backend"
 
@@ -137,6 +138,7 @@ RSpec.describe Samagotchi::SessionAccess::Dispatch do
 
     it "invites on the remote, and words a participant's token on an owner's route once (exit 1)" do
       require "samagotchi/participants"
+      ParticipantsBundle.install! # into this example's config home (the remote's machine)
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: tmpdir).tap { |s| s.save(state_dir: state_dir) }
       FileUtils.mkdir_p(Samagotchi::Session.session_dir(session.id, state_dir: state_dir))
       app = RemoteBackend.app(state_dir: state_dir)

@@ -9,6 +9,7 @@ require_relative "session"
 require_relative "session_access"
 require_relative "session_access/local"
 require_relative "grants"
+require_relative "share_terms"
 require_relative "web/qr"
 
 module Samagotchi
@@ -95,6 +96,10 @@ module Samagotchi
       send(:"run_#{@sub || "invite"}", parsed.options, parsed.args)
     rescue SessionAccess::BadRequest, Grants::BadIdentity => e
       usage_error(e.message)
+    rescue SessionAccess::Refused => e
+      # An invite refused (ShareTerms: no participants bundle, an older worker).
+      error_line("#{command_name}: #{e.message}")
+      CLI::Exit::FAILED
     rescue Grants::Unwritable => e
       error_line("#{command_name}: #{e.message}")
       CLI::Exit::FAILED
@@ -144,8 +149,18 @@ module Samagotchi
         @stdout.puts(id ? "no participants in #{id[0, 8]} (chi share #{id[0, 8]} --name NAME invites one)" : "no participants")
       else
         print_table(rows)
+        warn_sharing_off(rows)
       end
       0
+    end
+
+    # Links still active on a machine without the participants bundle open
+    # nothing (chi share revoke still ends them): said once under the table.
+    # A remote's chi web is that machine's to say (its invite refuses).
+    def warn_sharing_off(rows)
+      return if @access.remote? || rows.none? { |row| row.state == "active" } || ShareTerms.installed?
+
+      error_line("#{command_name}: #{ShareTerms::NOT_INSTALLED_REFUSAL}")
     end
 
     CAP_USAGE = "a cap is dollars, $0 to $#{Grants::MAX_CAP.to_i} (e.g. --cap 5)".freeze

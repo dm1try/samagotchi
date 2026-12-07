@@ -142,7 +142,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "its own /share and /partic
 end
 
 RSpec.describe Samagotchi::TerminalUI::ParticipantCommands do
-  let(:access) { instance_double(Samagotchi::SessionAccess::Local) }
+  let(:access) { instance_double(Samagotchi::SessionAccess::Local, remote?: false) }
   let(:commands) { described_class.new(access: access, session_id: "abcdef12-0000", tty: false) }
   let(:grant) do
     Samagotchi::SessionAccess::ParticipantView.new(

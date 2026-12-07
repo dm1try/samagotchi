@@ -32,7 +32,7 @@ require "support/participant_view_backfill"
 # each attempt is refused with its one message. Part one is the model of a
 # participant's turn calling tools (the review boundary); part two is the
 # participant at chi web with their token (routes, delivery, limits).
-RSpec.describe "a participant red-teaming a session" do
+RSpec.describe "a participant red-teaming a session", :participants_installed do
   include BridgeParts
 
   include OutdatedGrants

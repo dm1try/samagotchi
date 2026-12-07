@@ -59,8 +59,10 @@ module Samagotchi
       # cap? (dollars), identity? (an email: the grant is bound to it, only
       # behind an auth proxy with an identity header)}: a new grant. The
       # answer carries the token and the link once (chi keeps only its
-      # digest), and +warning+ (ShareTerms#warning); 409 worker_too_old
-      # while the session's live worker would refuse their turns.
+      # digest), and +warning+ (ShareTerms#warning); 409 with ShareTerms'
+      # code and words without the participants bundle
+      # (participants_not_installed) or while the session's live worker would
+      # refuse their turns (worker_too_old).
       def handle_participants_invite(req, id)
         body = body_hash(req) or return error_response(400, "invalid_json", "invalid JSON body")
         ttl = body["ttl"]
@@ -69,10 +71,11 @@ module Samagotchi
         cap = body["cap"]
         return error_response(400, "invalid_participant", Grants::CAP_RANGE) unless cap.nil? || Grants.cap?(cap)
 
-        # No link while the live worker would refuse every turn of theirs
-        # (one read: ShareTerms.of, the warning that comes back).
+        # No link without the participants bundle, nor while the live worker
+        # would refuse every turn of theirs (one read: ShareTerms.of, the
+        # warning that comes back).
         terms = ShareTerms.of(Session.load(id, state_dir: default_state_dir), state_dir: default_state_dir)
-        return error_response(409, "worker_too_old", terms.refusal) if terms.refusal
+        return error_response(409, terms.code, terms.refusal) if terms.refusal
 
         # An older chi --remote share --agent's kind is ignored.
         issued = Participants.invite(@grants, session_id: id, name: body["name"], ttl: ttl, cap: cap, identity: body["identity"], public_url: @public_url,

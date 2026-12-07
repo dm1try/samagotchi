@@ -536,9 +536,10 @@ module Samagotchi
       #   session, an identity with no proxy to check it
       def invite(id, name:, ttl: nil, cap: nil, identity: nil)
         public_url = configured_public_url
-        # No link while the live worker would refuse every turn of theirs.
+        # No link without the participants bundle, nor while the live
+        # worker would refuse every turn of theirs.
         terms = ShareTerms.of(Session.load(id, **dir), state_dir: state_dir!)
-        raise BadRequest.new(terms.refusal, code: "worker_too_old") if terms.refusal
+        raise Refused.new(terms.refusal, code: terms.code) if terms.refusal
 
         issued = Participants.invite(grants, session_id: id, name: name, ttl: ttl, cap: cap,
                                              identity: identity, public_url: public_url, state_dir: state_dir!)

@@ -4,6 +4,7 @@ require "json"
 require "stringio"
 require "tmpdir"
 require "spec_helper"
+require "support/participants_bundle"
 require "samagotchi/send_command"
 require "samagotchi/sessions_command"
 require "samagotchi/owner_lock"
@@ -692,7 +693,7 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
     end
   end
 
-  describe "a participant's token (one message per condition)" do
+  describe "a participant's token (one message per condition)", :participants_installed do
     let(:state) { File.join(tmpdir, "samagotchi", "sessions") }
     let(:grants) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state)) }
     let(:session) do
