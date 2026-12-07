@@ -187,6 +187,51 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
     end
   end
 
+  describe "the bundles' declared panels (panels:)" do
+    around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
+
+    let(:app) { described_class.new(state_dir: state_dir, session_class: Samagotchi::Session, bridge_wait_timeout: 0, markdown: true) }
+    let(:share) { { "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] } }
+
+    # Installed as chi installs it, the panels in its kept manifest.yml.
+    def install_panels(name, panels, requires_chi: nil, chi_version: Samagotchi::VERSION)
+      source_dir = File.join(tmpdir, "src-#{name}")
+      FileUtils.mkdir_p(source_dir)
+      File.write(File.join(source_dir, "manifest.yml"), YAML.dump(
+        { "name" => name, "version" => "1.0.0", "scope" => "system", "files" => {}, "panels" => panels,
+          "requires_chi" => requires_chi }.compact
+      ))
+      Samagotchi::MemoryBundle::Installer.new(source: source_dir, name: name, scope: "system", strict: true,
+                                              chi_version: chi_version).run
+    end
+
+    it "gives the owner the session_bar panels, text rendered, by bundle then name, with no worker" do
+      install_panels("participants", [share, { "name" => "rules", "slot" => "participant_bar",
+                                               "visible_to" => "participants.view", "blocks" => [{ "text" => "rules" }] }])
+      install_panels("notes", [{ "name" => "zz", "slot" => "session_bar", "label" => "notes",
+                                 "blocks" => [{ "text" => "**hi**\n\n<script>x</script>" }] },
+                               { "name" => "aa", "slot" => "session_bar", "label" => "a", "blocks" => [{ "text" => "a" }] }])
+
+      status, body = call("/api/sessions/#{session.id}/context")
+
+      expect(status).to eq(200)
+      expect(body["panels"].map { |row| row["key"] }).to eq(%w[panel:notes/aa panel:notes/zz panel:participants/share])
+      expect(body["panels"].last).to eq("key" => "panel:participants/share", "bundle" => "participants", "name" => "share",
+                                        "slot" => "session_bar", "label" => nil, "title" => "Participants",
+                                        "blocks" => [{ "type" => "participants" }])
+      text = body["panels"][1]["blocks"].first
+      expect(text.keys).to eq(%w[type html])
+      expect(text["html"]).to include("<strong>hi</strong>")
+      expect(text["html"]).not_to include("<script>")
+    end
+
+    it "leaves out a bundle this chi can't use, and is an empty list with none" do
+      expect(call("/api/sessions/#{session.id}/context")[1]).to include("panels" => [])
+      install_panels("future", [share], requires_chi: ">= 999.0.0", chi_version: "999.0.0")
+      expect(call("/api/sessions/#{session.id}/context")[1]).to include("panels" => [])
+    end
+  end
+
   describe "POST: a URL through an installed bundle's provider" do
     around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
 

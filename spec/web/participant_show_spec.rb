@@ -10,6 +10,8 @@ require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/analytics_file"
 require "samagotchi/audience_view_store"
+require "samagotchi/memory_bundle/installer"
+require "yaml"
 require_relative "../support/worker_links"
 
 # A participant's GET /api/sessions/:id (Web::ParticipantShow): the main
@@ -87,8 +89,9 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       "event_seq" => 3, "event_id" => "3-aud" }
   end
   # The keys a participant's show may have that the owner's has not: the
-  # viewer's own fields beside Viewer's, and the verdicts'.
-  let(:extra_top) { %w[fresh_running] }
+  # viewer's own fields beside Viewer's, the verdicts', and the panels their
+  # bar shows (the owner's ride GET …/context).
+  let(:extra_top) { %w[fresh_running panels] }
   let(:extra_session) { %w[verify_unavailable] }
 
   before do
@@ -536,5 +539,42 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   it "leaves the owner's show as it was: no client id on the owner's viewer" do
     expect(read(owner_token).last["viewer"]).to eq("kind" => "owner", "id" => nil, "name" => nil,
                                                    "can" => Samagotchi::Web::Viewer::CAPABILITIES)
+  end
+
+  # The bundles' participant_bar panels (panels:): only those whose
+  # visible_to their role holds (Roles::BUNDLE; empty this release, so none).
+  describe "their bar's panels" do
+    around { |example| with_config_home(File.join(root, "config")) { example.run } }
+
+    before do
+      source = File.join(root, "src-participants")
+      FileUtils.mkdir_p(source)
+      File.write(File.join(source, "manifest.yml"), YAML.dump(
+        "name" => "participants", "version" => "1.0.0", "scope" => "system", "files" => {},
+        "panels" => [{ "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] },
+                     { "name" => "rules", "slot" => "participant_bar", "visible_to" => "participants.view",
+                       "blocks" => [{ "text" => "chi acts under the **owner's** rules" }] }]
+      ))
+      Samagotchi::MemoryBundle::Installer.new(source: source, name: "participants", scope: "system", strict: true).run
+    end
+
+    it "gives a role that holds visible_to the participant_bar panels, the text plain; never a session_bar one" do
+      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
+      expect(read(issued.token).last["panels"]).to eq([
+        { "key" => "panel:participants/rules", "bundle" => "participants", "name" => "rules", "slot" => "participant_bar",
+          "label" => nil, "title" => nil, "blocks" => [{ "type" => "text", "text" => "chi acts under the **owner's** rules" }] }
+      ])
+    end
+
+    it "gives a role that doesn't hold it none" do
+      expect(read(issued.token).last["panels"]).to eq([])
+    end
+
+    it "gives a request with no grant no show at all, so no panels" do
+      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
+      status, body = read("chp_not-a-grant-token-at-all")
+      expect(status).not_to eq(200)
+      expect(body).not_to have_key("panels")
+    end
   end
 end

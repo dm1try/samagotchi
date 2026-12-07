@@ -23,8 +23,9 @@ module Samagotchi
     # loaded without its messages, and no drawing file is read. What a
     # participant never gets is there empty or nil (history, commands, cards,
     # recap, the continue offer, the question, the warnings); the only keys
-    # the owner's show lacks are +viewer+'s own and the verdicts' (+fresh_running+,
-    # +session.verify_unavailable+). The light re-reads (?tail=1, ?timing=1,
+    # the owner's show lacks are +viewer+'s own, the verdicts' (+fresh_running+,
+    # +session.verify_unavailable+) and +panels+ (the bundles' participant_bar
+    # panels their role sees, PluginPanelRows; the owner's ride …/context). The light re-reads (?tail=1, ?timing=1,
     # ?cards=1) answer in the owner's shape too, filtered; ?brief=1 is what
     # SessionAccess::Remote#show reads with a participant's token.
     # See docs/internals/participants.md (What a participant sees).
@@ -129,7 +130,8 @@ module Samagotchi
           last_event_seq: reads.audience&.fetch("event_seq", nil),
           last_event_id: reads.audience&.fetch("event_id", nil),
           timing: timing,
-          fresh_running: VerifyFresh.running(reads.id, state_dir: default_state_dir).map { |row| row[:of] }.uniq
+          fresh_running: VerifyFresh.running(reads.id, state_dir: default_state_dir).map { |row| row[:of] }.uniq,
+          panels: plugin_panel_rows(principal(req), slot: "participant_bar")
         })
       end
 
