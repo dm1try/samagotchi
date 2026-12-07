@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "json"
 require "samagotchi/background_thread"
 
 RSpec.describe Samagotchi::BackgroundThread do
@@ -196,6 +197,33 @@ RSpec.describe Samagotchi::BackgroundThread do
       allow(thread).to receive(:inspect).and_return("#<Thread:0x0001 #{described_class::LIB_ROOT}/samagotchi/web/server.rb:40 sleep>")
 
       expect(described_class.group_key(thread)).to eq("web/server.rb:40")
+    end
+  end
+
+  describe ".log_snapshot" do
+    it "writes one structured snapshot record and omits frames when frames is zero" do
+      gate = Queue.new
+      thread = gated(gate, name: "snapshot-log")
+      wait_for("the snapshot thread to wait") { thread.status == "sleep" }
+      logged = nil
+      expect(log).to receive(:info).once do |area, event, payload:, **fields|
+        expect([area, event, fields]).to eq([:worker, "threads_read", {}])
+        logged = JSON.parse(payload)
+      end
+
+      snapshot = described_class.log_snapshot(:worker, "threads_read", frames: 0)
+      group = logged.fetch("groups").find { |entry| entry["group"] == "snapshot-log" }
+      row = group.fetch("threads").find { |entry| entry["name"] == "snapshot-log" }
+
+      expect(logged.fetch("total")).to eq(snapshot.fetch(:total))
+      expect(group).to include("count" => 1, "kinds" => { "one_shot" => 1 })
+      expect(row).to include("status" => "sleep", "kind" => "one_shot", "area" => "worker")
+      expect(row.fetch("age_s")).to be >= 0
+      expect(logged.fetch("groups").flat_map { |entry| entry.fetch("threads") })
+        .to all(satisfy { |entry| !entry.key?("frames") })
+    ensure
+      gate << :go
+      join!(thread, "the snapshot log thread") if thread
     end
   end
 
