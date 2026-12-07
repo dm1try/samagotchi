@@ -36,6 +36,9 @@ and commands may change between minor versions. How releases are made:
   `Roles.holds?`, the one check `Principal#permits?` now goes through: core names behave exactly as before, a
   dotted name is held by the owner always and by no other role this release. `participant: :deny` is replaced by
   `privilege:`: it loads for one release with a warning line naming the replacement, and goes next release.
+- knowledge: its catalog tools (`knowledge_add`, `knowledge_list`, `knowledge_remove`) declare the bundle privilege
+  `knowledge.manage` in place of `participant: :deny` (0.3.3, re-sha'd, `requires_chi_next`: the keyword needs the
+  next chi, so an older chi keeps loading its current copy until `chi update`).
 
 ### Fixed
 

@@ -219,8 +219,9 @@ $XDG_STATE_HOME/samagotchi/plugins/knowledge/      (ctx.data_dir, realpath'd onc
 `ctx.turn_author` set: `knowledge_search` drops the `chi` sources before the query (a `sources:` of only chi ones is
 refused; the age line says they were left out) and refuses `catalog:` (a named catalog spans projects; the participant
 was invited to one session). `open:` refuses (every pointer it reads is chi data). `knowledge_add` /
-`knowledge_list` / `knowledge_remove` are `participant: :deny` (the pair boundary refuses them, no owner ask; the
-handlers have no participant check of their own). A participant's `/` line
+`knowledge_list` / `knowledge_remove` carry the bundle privilege `knowledge.manage`
+(`chi.tool(privilege:)`, in place of the `participant: :deny` it replaces: the pair boundary refuses them on a
+participant's turn, no owner ask; the handlers have no participant check of their own). A participant's `/` line
 is a 403 already, so `/knowledge` is the owner's.
 
 ## The query log

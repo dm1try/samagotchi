@@ -10,8 +10,9 @@
 # knowledge_add, knowledge_list and knowledge_remove only by a kit that adds
 # them (declare: :kit: the coordinator kit). /knowledge [catalog] lists a
 # catalog for the user (owner-only: a participant's / line is refused). A
-# participant's turn may only search (the catalog tools are participant:
-# :deny: the pair boundary refuses them), and never a chi source
+# participant's turn may only search (the catalog tools carry the bundle
+# privilege knowledge.manage, chi.tool(privilege:): the pair boundary
+# refuses them), and never a chi source
 # (memories, sessions, context) nor a named catalog.
 #
 # A source refreshes only when a search (or its own add) finds it older
@@ -167,7 +168,7 @@ class Plugin
                                          } do |args, ctx|
       args["open"].to_s.strip.empty? ? search(args, ctx) : open_pointer(args, ctx)
     end
-    chi.tool ADD, ADD_DESCRIPTION, declare: :kit, participant: :deny, label: "adding a knowledge source",
+    chi.tool ADD, ADD_DESCRIPTION, declare: :kit, privilege: "knowledge.manage", label: "adding a knowledge source",
                                    preview: ->(args) { "#{args["kind"]} #{args["location"]}" },
                                    targets: ->(args) { add_targets(args) },
                                    params: {
@@ -187,12 +188,12 @@ class Plugin
                                    } do |args, ctx|
       add(args, ctx)
     end
-    chi.tool LIST, LIST_DESCRIPTION, declare: :kit, participant: :deny, label: "listing knowledge sources",
+    chi.tool LIST, LIST_DESCRIPTION, declare: :kit, privilege: "knowledge.manage", label: "listing knowledge sources",
                                      params: { kind: { type: "string", description: "Only sources of this kind (folder, github, chi)" },
                                                catalog: CATALOG_PARAM } do |args, ctx|
       list(ctx, catalog: args["catalog"], kind: args["kind"])
     end
-    chi.tool REMOVE, REMOVE_DESCRIPTION, declare: :kit, participant: :deny, label: "removing a knowledge source",
+    chi.tool REMOVE, REMOVE_DESCRIPTION, declare: :kit, privilege: "knowledge.manage", label: "removing a knowledge source",
                                          params: { name: { type: "string", required: true, description: "The source's name" },
                                                    catalog: CATALOG_PARAM } do |args, ctx|
       remove(args, ctx)
