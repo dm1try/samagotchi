@@ -25,6 +25,7 @@ require "samagotchi/web/app"
 require "samagotchi/grants"
 require "samagotchi/participants_watch"
 require "samagotchi/participant_audience"
+require "support/participant_view_backfill"
 
 # The P3b gate (the shared-sessions plan, "Phases", P3b's red-team): a
 # scripted participant tries everything a review turn must not do, and
@@ -771,6 +772,13 @@ RSpec.describe "a participant red-teaming a session" do
     # The read a participant's page makes: the main page's show.
     def reads = { show: get("/api/sessions/#{session.id}") }
 
+    # No worker runs here: the show's conversation is the participant's
+    # view on disk, as their worker wrote it at an attach (the participant
+    # audience's backfill over the saved messages).
+    def view!
+      ParticipantViewBackfill.write(session, issued.grant.id, state_dir: state_dir, secrets: app.send(:owner_secrets))
+    end
+
     it "reads its own usage only: never the owner's, another participant's or the session's spend" do
       other = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Sam", state_dir: state_dir).grant
       dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir)
@@ -788,6 +796,7 @@ RSpec.describe "a participant red-teaming a session" do
     end
 
     it "reads the conversation without an approval, a tool's call or output, thinking, a memory, a steer, a report, the owner's ! output, an automatic prompt or a host path" do
+      view!
       status, body = get("/api/sessions/#{session.id}")
       expect(status).to eq(200)
       review = JSON.parse(body)
@@ -818,6 +827,7 @@ RSpec.describe "a participant red-teaming a session" do
                             { role: "model", content: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nbnNzaC1rZXk\nAAAA\n" \
                                                       "-----END OPENSSH PRIVATE KEY-----\nafter\n" })
       session.save(state_dir: state_dir)
+      view!
 
       status, body = get("/api/sessions/#{session.id}")
       expect(status).to eq(200)
@@ -845,6 +855,7 @@ RSpec.describe "a participant red-teaming a session" do
                             { role: "model", content: "THINKING-TAIL</think>\n\nAnswer." })
       session.parent_id = "0badc0de-0000-4000-8000-000000000000"
       session.save(state_dir: state_dir)
+      view!
       body = get("/api/sessions/#{session.id}").last
       expect(JSON.parse(body)["messages"].map { |m| [m["role"], m["content"], m["automatic"]] })
         .to eq([["user", "", true], ["assistant", "Let me look.", nil], ["user", "q", nil], ["assistant", "Answer.", nil]])
@@ -854,6 +865,7 @@ RSpec.describe "a participant red-teaming a session" do
     end
 
     it "reads the show filtered whatever the query, and only the title, status and participants through brief" do
+      view!
       status, body = get("/api/sessions/#{session.id}?brief=1")
       expect([status, JSON.parse(body)["session"].keys]).to eq([200, %w[id title status participants]])
       expect(body).not_to include("deploy", "Yes.")

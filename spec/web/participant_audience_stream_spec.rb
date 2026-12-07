@@ -247,7 +247,7 @@ RSpec.describe "a participant's stream through chi web (the participant audience
       [status, JSON.parse(body.join)]
     end
 
-    it "reads their audience's snapshot (never the owner's): the finished turns as the file's show has them, the running turn once, the audience's cursor" do
+    it "reads their audience's snapshot (never the owner's): the finished turns as their view on disk keeps them, the running turn once, the audience's cursor" do
       gets = []
       allow_any_instance_of(Samagotchi::BridgeClient).to receive(:get_response).and_wrap_original do |original, path|
         gets << path
@@ -272,14 +272,16 @@ RSpec.describe "a participant's stream through chi web (the participant audience
       expect(live["last_event_id"]).not_to end_with(@bridge.epoch.to_s)
       expect(gets.grep(/\Asnapshot/)).to eq([])
 
-      # The same finished turns from the session file, no worker.
+      # The same finished turns with no worker: the participant's view on
+      # disk, as the worker wrote it at its last settle, with the line saying so.
       @bridge.stop
       @bridge = nil
       _status, file = show
       expect(file["live_read"]).to eq("none")
+      expect(file.dig("viewer", "live_unavailable")).to eq(Samagotchi::ParticipantMessages::LAST_VISIT)
       shown = ->(body) { body["messages"].map { |m| m.slice("role", "content", "turn_id", "drawn") } }
-      expect(shown.call(live)).to eq(shown.call(file).first(4))
-      expect(live["turn_drawings"]&.keys).to eq(file["turn_drawings"]&.keys&.first(2))
+      expect(shown.call(file)).to eq(shown.call(live))
+      expect(file["turn_drawings"]&.keys).to eq(live["turn_drawings"]&.keys)
     end
   end
 

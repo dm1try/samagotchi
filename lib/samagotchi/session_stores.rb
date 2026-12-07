@@ -47,6 +47,11 @@ module Samagotchi
                 continue: "a continue ends the previous link's participants", corpus_dir: SIDE_CAR),
       Store.new(file: "participant_prompts.json", owner: "ParticipantPrompts", removal: :session_files, cross_version: true,
                 continue: "a continue ends the previous link's participants", corpus_dir: SIDE_CAR),
+      # Each participant's view of the session (one folder per grant), the
+      # worker's write; chi web shows it when no worker serves them.
+      Store.new(file: "view/participant-<grant id>/", owner: "ParticipantViewStore", removal: :session_files,
+                cross_version: false, continue: "a continue ends the previous link's participants", corpus_dir: nil,
+                corpus_exception: "participants keep no compatibility (epic r6)"),
       Store.new(file: "runs/", owner: "SystemOne::RunsStore", removal: :system_one_runs, cross_version: true,
                 continue: "saved judgments belong to the previous link", corpus_dir: "system_one"),
       Store.new(file: "context_candidates.jsonl", owner: "ContextCandidatesLog", removal: :context_candidates_log,

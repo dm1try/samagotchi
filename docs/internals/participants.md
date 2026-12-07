@@ -573,9 +573,9 @@ fields: a field added to an event later reaches nobody until it is named there.
 
 Every worker's Bridge also serves each active participant their own copy of the session (`ParticipantAudience`,
 `GET /session/:id/audience/participant/{stream,snapshot,turn}?viewer=<grant id>`), projected and gated in the worker:
-the same `ParticipantView` reads, each turn settled from its own messages, the running turn apart. chi web doesn't use
-it yet (P2 switches the stream and the show over); it keeps the filter and the show described here. See
-docs/internals/audiences.md (The participant audience).
+the same `ParticipantView` reads, each turn settled from its own messages, the running turn apart. chi web serves a
+participant's stream and show from it, and it keeps each viewer's view on disk (`view/participant-<grant id>/`) for
+the show when no worker serves them. See docs/internals/audiences.md (The participant audience).
 
 ### The main page's show
 
@@ -584,10 +584,25 @@ in the owner's shape (`SessionShow#owner_show`'s keys): the one read their page 
 their audience's snapshot (`…/audience/participant/snapshot?viewer=<grant id>`: the finished turns' items, the fold's
 `current_turn`, `replay`, `waiting` and `queued`, its `event_seq` / `event_id`, already filtered in the worker) and
 the owner's `state` (their usage, timing, the status), never the owner's `/snapshot`; each finished turn's drawing
-comes from the session's files. `live_read` says which: `ok`; `none` (no worker: the session file's conversation
-through `ParticipantView`); `no_audience` (a worker that serves them none, an older one: the file's conversation, no
-cursor, and `viewer.live_unavailable`, `ParticipantMessages::NO_AUDIENCE`, the page's bar line); `failed`. A blind
-join's replay starts with a `turn_started` made from `current_turn`. The light re-reads (`?tail=1`, `?timing=1`)
+comes from the session's files. `live_read` says which: `ok`; `none` (no worker); `no_audience` (a worker that serves
+no participant audience: an older one); `failed` (a worker that serves it refused or failed the read: its backfill not
+ready in time, the viewer struck out, an error; a 404 from it is `failed` too). Without `ok` the conversation is
+their **view on disk** (`ParticipantViewStore.read`, by their grant, never the query: what their audience's fold held
+at its last write, docs/internals/audiences.md, The participant audience), else empty; never the session file. Nothing
+live is made of it: no cursor, no `current_turn`, `replay` or `queued`, `bridge_up` false. One fixed line says why,
+`viewer.live_unavailable` (the page's bar line; it never disables the composer, so a send still wakes an idle-exited
+worker): `none` with a view `ParticipantMessages::LAST_VISIT` ("You see this session as it was on your last visit.",
+on every disk read: no stamp compares it with the session), `none` without one `NOT_RUNNING` ("The owner's session
+isn't running: its conversation shows when it runs."), `no_audience` `NO_AUDIENCE`, `failed` `LIVE_VIEW_FAILED`. A
+stopped session's `status` is "stopped" as for the owner. What a participant sees:
+  - invited to a **stopped** session: an empty conversation, "stopped" and the not-running line until the owner runs
+    it; their next read then attaches and the view fills;
+  - a reload while it is **stopped** or **idle-exited**: their last view and the last-visit line (a message of theirs
+    to an idle-exited session wakes the worker as before);
+  - **away** while the owner ran turns, then the owner stopped it: the conversation as of their last visit, with the
+    last-visit line. No worker start refreshes the views of those who visited.
+
+A blind join's replay starts with a `turn_started` made from `current_turn`. The light re-reads (`?tail=1`, `?timing=1`)
 still read the owner's snapshot through `ParticipantView`.
 `spec/web/participant_show_spec.rb` holds its parity: no key the owner's lacks but the
 verdicts' (`fresh_running`, `session.verify_unavailable`).
@@ -868,6 +883,12 @@ invited to has none: its files stay byte for byte as they were.
   none. Written whole (`AtomicFile`) under chi web's `@participant_prompts_mutex`. It goes with the session.
 - **`participants.lock`** (0600, empty): the lock a participant's turn file is counted and written under when no
   worker runs ([Turns](#turns)).
+- **`view/participant-<grant id>/view.json`** (0600, its folder 0700, `ParticipantViewStore`, the worker only, written
+  whole with `AtomicFile`): `{v: 1, written_at, items, drawings}`, the participant audience's finished turns for that
+  grant as its fold held them after the attach's backfill or the last settle (projected and redacted in the worker);
+  what chi web's show reads for that grant when no live view answers ([The main page's show](#the-main-pages-show)).
+  Only a grant whose page attached has one. It goes with the session; an archive leaves it (its grants end), a
+  continue doesn't carry it, a revoke doesn't remove it.
 
 ## Attribution
 

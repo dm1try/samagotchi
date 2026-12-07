@@ -85,11 +85,12 @@ module ToyAudience
 
   # @return [Samagotchi::Bridge::Audiences::Registration]
   def registration(name: "toy", viewers: -> { ["v1"] }, active: ->(_viewer) { true }, projector: -> { Projector.new },
-                   holds_worker: true, interest: :all, outputs: OUTPUTS, secrets: -> { [SECRET] }, per_viewer: true)
+                   holds_worker: true, interest: :all, outputs: OUTPUTS, secrets: -> { [SECRET] }, per_viewer: true,
+                   persist: false)
     Samagotchi::Bridge::Audiences::Registration.new(
       name: name, version: 1, per_viewer: per_viewer, role: :toy, interest: interest, outputs: outputs, viewers: viewers,
       active: active, viewer_valid: ->(viewer) { viewer.match?(/\Av\d+\z/) }, projector: ->(_viewer) { projector.call },
-      fold: -> { Fold.new }, secrets: secrets, persist: false, holds_worker: holds_worker
+      fold: -> { Fold.new }, secrets: secrets, persist: persist, holds_worker: holds_worker
     )
   end
 

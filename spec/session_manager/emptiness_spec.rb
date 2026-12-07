@@ -134,6 +134,16 @@ RSpec.describe Samagotchi::SessionManager do
       expect(empty?).to be true
     end
 
+    it "counts the participants' views (view/) as the skeleton: a copy of the conversation, which is judged on its own" do
+      FileUtils.mkdir_p(File.join(session_dir, "view", "participant-p_0123abcd"))
+      File.write(File.join(session_dir, "view", "participant-p_0123abcd", "view.json"), "{}")
+
+      expect(described_class.empty_session_dir?(session_dir)).to be true
+      FileUtils.rm_rf(File.join(session_dir, "view"))
+      File.write(File.join(session_dir, "view"), "a file")
+      expect(described_class.empty_session_dir?(session_dir)).to be false
+    end
+
     it "counts a messages file (messages-<gen>.jsonl) as the skeleton: its content is the messages' to judge" do
       File.write(File.join(session_dir, "messages-0a1b2c3d.jsonl"), "")
 

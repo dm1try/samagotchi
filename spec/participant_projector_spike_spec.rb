@@ -13,6 +13,7 @@ require "samagotchi/participant_fold"
 require "samagotchi/participant_turns"
 require "samagotchi/bridge/turn_ranges"
 require_relative "support/participant_stream_session"
+require_relative "support/participant_view_backfill"
 
 # The audience streams plan's P0 spikes (a participant audience fed by the
 # worker, its snapshot a fold of its own events), over the recorded session
@@ -56,7 +57,10 @@ RSpec.describe "the participant projector's spikes" do
 
   after { FileUtils.remove_entry(root) }
 
+  # The participant's show with no worker: their view on disk, as the
+  # worker's backfill wrote it from each turn's own messages (ParticipantTurns).
   def show
+    ParticipantViewBackfill.write(session, issued.grant.id, state_dir: state_dir, secrets: app.send(:owner_secrets))
     env = Rack::MockRequest.env_for("/api/sessions/#{session.id}")
     env["HTTP_HOST"] = "#{lan_ip}:4567"
     env["REMOTE_ADDR"] = "192.168.1.20"

@@ -14,6 +14,7 @@ require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/participants_watch"
 require "samagotchi/participant_audience"
+require "samagotchi/participant_view_store"
 require_relative "support/participant_stream_session"
 
 # The participant audience in the worker (ParticipantAudience; docs/internals/
@@ -539,6 +540,77 @@ RSpec.describe "the participant audience" do
     end
   end
 
+  # The view on disk (ParticipantViewStore): the fold's finished turns,
+  # written whole after the attach's backfill and each settle, one copy per
+  # grant in the session's folder; what chi web shows with no worker.
+  describe "the view on disk" do
+    def view(grant_id) = Samagotchi::ParticipantViewStore.read(session_dir, grant_id)
+
+    def view_contents(grant_id) = view(grant_id)&.items&.map { |item| item["content"] }
+
+    def turn(id, prompt, reply, author: nil)
+      log.notify({ type: :turn_started, turn_id: id, prompt: prompt, origin: { client_id: "web:tab" }, **(author ? { author: author } : {}) })
+      log.notify({ type: :generation_chunk, iteration: 1, text: reply })
+      end_turn({ type: :turn_completed, turn_id: id },
+               [{ role: "user", content: prompt, turn_id: id, **(author ? { author: author } : {}) }, { role: "model", content: reply }])
+    end
+
+    it "holds the backfill at attach, gains each turn, and loses a rolled-back one at the next turn's end" do
+      grant = invite
+      system = { role: "system", content: "You are chi." }
+      start(messages: [system, { role: "user", content: "old", turn_id: "t0" }, { role: "model", content: "answer" }])
+      live = stream(grant.id)
+      live.wait_frames(1)
+      wait_for("the backfill on disk") { view_contents(grant.id) == %w[old answer] }
+
+      # A turn whose settle shows what streamed: no turn_settled, on disk still.
+      turn("t1", "next", "fine\n")
+      wait_for("t1 on disk", seen: -> { view(grant.id)&.items }) { view_contents(grant.id) == %w[old answer next fine] }
+      frames_until(live, "turn_completed")
+      expect(live.frames.map(&:event)).not_to include("turn_settled")
+
+      log.synchronize { session.messages = [system] } # the owner's rollback
+      turn("t2", "again", "redo\n")
+      wait_for("the rollback on disk") { view_contents(grant.id) == %w[again redo] }
+      expect(File.stat(File.join(session_dir, "view", "participant-#{grant.id}", "view.json")).mode & 0o777).to eq(0o600)
+    end
+
+    it "keeps one copy per viewer, each with only what is theirs" do
+      ana = invite("Ana")
+      bob = invite("Bob")
+      start
+      expect(get("snapshot", ana.id).first).to eq(200)
+      expect(get("snapshot", bob.id).first).to eq(200)
+      turn("t1", "ANA-ASK", "ok\n", author: ana.author)
+      wait_for("both views hold t1") { [ana.id, bob.id].all? { |id| view_contents(id)&.include?("ANA-ASK") } }
+      expect(Dir.children(File.join(session_dir, "view")).sort).to eq(["participant-#{ana.id}", "participant-#{bob.id}"].sort)
+      expect(view(ana.id).items.first).to include("mine" => true)
+      expect(view(bob.id).items.first).not_to have_key("mine")
+    end
+
+    it "never holds key text: the recorded session's view" do
+      grant = invite("Ana")
+      recorded = ParticipantStreamSession.build(author: grant.author)
+      registration_cwd = ParticipantStreamSession::CWD
+      allow(self).to receive(:audience_cwd).and_return(registration_cwd)
+      start(messages: recorded[:messages].map { |message| message.transform_keys(&:to_sym) })
+      expect(get("snapshot", grant.id).first).to eq(200)
+      wait_for("the view on disk") { view(grant.id) }
+      text = File.read(File.join(session_dir, "view", "participant-#{grant.id}", "view.json"))
+      expect(ParticipantStreamSession::KEY_TEXT.select { |leak| text.include?(leak) }).to eq([])
+      expect(view(grant.id).items).to eq(get("snapshot", grant.id).last["items"])
+    end
+
+    it "writes nothing for a session nobody was invited to, nor for an active grant nobody asked about" do
+      start(messages: [{ role: "user", content: "old", turn_id: "t0" }, { role: "model", content: "answer" }])
+      turn("t1", "next", "fine\n")
+      invite
+      turn("t2", "more", "fine\n")
+      sleep 0.2 # sleep-ok: nothing would write; give a wrong attach the time to
+      expect(File.exist?(File.join(session_dir, "view"))).to be(false)
+    end
+  end
+
   describe "the worker's registration (Worker#audiences)" do
     it "registers the participant audience: its viewers the session's active participants, the owner's chi web token its secrets" do
       require "samagotchi/worker"
@@ -637,6 +709,57 @@ RSpec.describe "the participant audience" do
         else
           expect(get("snapshot", grant.id).last["event_id"].split("-").last).to eq(first["event_id"].split("-").last)
         end
+      end
+    end
+
+    # The owner's rule for the view on disk: its write failing (a full
+    # disk) or hanging (a stuck disk) costs the participant's file only,
+    # never the owner's turn, stream or show, nor the participant's live view.
+    {
+      "raises (a full disk)" => ->(_release) { raise Errno::ENOSPC, "view.json" },
+      "hangs (a stuck disk)" => ->(release) { release.pop(timeout: 10) }
+    }.each do |how, write|
+      it "keeps the owner whole and the participant's stream live when the view's write #{how}" do
+        want = begin
+          start(register: false)
+          running_turn_ends
+          owner_turn("t1")
+          owner_bytes(@bridges.last)
+        ensure
+          @clients.each(&:stop)
+          @bridges.each(&:stop)
+          @clients.clear
+          @bridges.clear
+        end
+
+        release = Queue.new
+        writes = Queue.new
+        allow(Samagotchi::ParticipantViewStore).to receive(:write) do
+          writes << true
+          write.call(release)
+        end
+        grant = invite
+        bridge = start
+        first = nil
+        running_turn_ends do
+          status, first = get("snapshot", grant.id)
+          expect(status).to eq(200)
+        end
+        live = stream(grant.id, cursor: first["event_id"])
+        expect(owner_turn("t1")).to be < 1.0
+        expect(owner_bytes(bridge)).to eq(want)
+        expect(owner_turn("t2")).to be < 1.0
+        expect(http.get("/session/#{session.id}/snapshot").first).to eq(200)
+        wait_for("the view's write tried") { !writes.empty? }
+        unless how.start_with?("hangs")
+          # Its live stream goes on: each turn's frames, same epoch.
+          frames_until(live, "turn_completed")
+          wait_for("t2 in the participant's stream") { live.frames.count { |f| f.event == "turn_completed" } >= 3 }
+          expect(get("snapshot", grant.id).last["event_id"].split("-").last).to eq(first["event_id"].split("-").last)
+        end
+        expect(File.exist?(File.join(session_dir, "view"))).to be(false)
+      ensure
+        release&.close
       end
     end
   end

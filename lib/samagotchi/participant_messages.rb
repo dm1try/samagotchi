@@ -30,8 +30,16 @@ module Samagotchi
     # never falls back to the owner's stream or snapshot.
     NO_AUDIENCE = "this session can't show you its live view: ask the session's owner to restart it"
     # 502 bridge_error: the worker refused a participant's live view any
-    # other way (its own error, never its detail).
+    # other way (its own error, never its detail); the show's bar line when
+    # their audience's read failed (live_read failed).
     LIVE_VIEW_FAILED = "this session's live view failed: reload the page to try again"
+    # The show's bar line with no worker running and their view on disk
+    # (ParticipantViewStore): the conversation as of their last attached
+    # worker, whatever happened since. Said on every disk read.
+    LAST_VISIT = "You see this session as it was on your last visit."
+    # The show's bar line with no worker running and no view on disk (an
+    # invite to a stopped session): nothing to show until the owner runs it.
+    NOT_RUNNING = "The owner's session isn't running: its conversation shows when it runs."
     # 403 not_permitted: a route, a command or a shell line only the owner may use.
     NOT_PERMITTED = "a participant can't do that: only the session's owner can"
     # 429 too_many_turns: their running turn and its queue are full.

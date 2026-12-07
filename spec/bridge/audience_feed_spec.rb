@@ -16,7 +16,9 @@ RSpec.describe Samagotchi::Bridge::AudienceFeed do
     f = feed
     f.call({ type: :generation_chunk, text: "x" })
     f.call({ type: :card, text: "y" })
+    expect(f.empty?).to be(false)
     expect(f.pop(0).event[:type]).to eq(:generation_chunk)
+    expect(f.empty?).to be(true)
     expect(f.pop(0)).to be_nil
   end
 

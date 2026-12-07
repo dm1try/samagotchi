@@ -56,6 +56,13 @@ RSpec.describe Samagotchi::SessionStores do
     expect(stores.map(&:corpus_exception)).to all(include("outside the session's folder"))
   end
 
+  it "registers the participants' views: a folder per grant, removed with the session, not carried, no corpus" do
+    store = described_class::STORES.find { |row| row.owner == "ParticipantViewStore" }
+    expect(store).to have_attributes(file: "view/participant-<grant id>/", removal: :session_files, cross_version: false,
+                                     continue: "a continue ends the previous link's participants", corpus_dir: nil)
+    expect(store.corpus_exception).to eq("participants keep no compatibility (epic r6)")
+  end
+
   it "records System 1's saved runs and the context candidates' record in the corpus, beside the sessions folder" do
     stores = described_class::STORES.select { |store| %w[SystemOne::RunsStore ContextCandidatesLog].include?(store.owner) }
     expect(stores.map { |store| [store.file, store.cross_version, store.corpus_dir] })

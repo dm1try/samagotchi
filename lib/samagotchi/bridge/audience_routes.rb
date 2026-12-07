@@ -42,12 +42,16 @@ module Samagotchi
       # The running turn's owner events from the ring, its turn_started
       # first: what a first attach mid-turn feeds its instance before live
       # events (read under the owner's log's lock, Audience#start). [] when
-      # no turn runs or the ring no longer holds its start (the instance
-      # joins blind).
+      # no turn runs, or the ring no longer holds its start, or its last
+      # turn_started is another turn's (the accumulator's running turn, an
+      # id only: no copy under the lock), and the instance joins blind.
       def audience_running_turn
+        running = @accumulator.running_turn_id or return []
         events = @ring.since_last { |data| data.is_a?(Hash) && data[:type].to_s == "turn_started" } or return []
         ends = Events::TURN_END.map(&:to_s)
         events = events.map { |entry| entry[:data] }
+        return [] unless events.first[:turn_id] == running[:turn_id]
+
         events.any? { |event| ends.include?(event[:type].to_s) } ? [] : events
       end
 
