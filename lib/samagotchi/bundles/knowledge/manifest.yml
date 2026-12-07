@@ -21,12 +21,11 @@ plugin:
     vectors.rb: sha256:0225fd830df75aa0a78b92b3422065fc8e33a9debd4a35fa6cfe78d3fa02831c
     embedder.rb: sha256:e8e7fd78c9cf8478be670b77d769ca592c739081066cc74807359bbe8b4ef894
 # chi.tool(declare:) and ctx.project are new: release:bump raises requires_chi.
-requires_chi: ">= 0.199.0"
+requires_chi: ">= 0.204.0"
 # The catalog tools' owner-only declaration moved from chi.tool(participant: :deny)
 # to chi.tool(privilege: "knowledge.manage"), which needs the next chi (an older
 # one refuses the keyword, a load error): requires_chi_next raises the manifest's
 # requires_chi at the release that ships it, so an older chi cannot load it.
-requires_chi_next: "chi.tool(privilege:)"
 # 0.199.0 brings what the bundle needs: runtime.data_dir (the page's data folder),
 # ctx.speaker (a participant's turns left out of the sessions source) and
 # chi.tool(participant:) (then how the catalog tools were kept for the owner;

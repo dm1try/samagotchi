@@ -26,8 +26,7 @@ panels:
     title: Participants
     blocks:
       - participants
-requires_chi: ">= 0.203.0"
+requires_chi: ">= 0.204.0"
 # chi.audience and panels: are new: release:bump raises requires_chi to the
 # release that ships them, so an older chi (which would refuse the call, a
 # load error, and never draw the panels) never loads it.
-requires_chi_next: "chi.audience, panels:"

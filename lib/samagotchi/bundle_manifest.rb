@@ -147,8 +147,8 @@ module Samagotchi
       "plugin.required" => "0.157.0",
       "plugin.parts" => "0.183.0",
       "pages" => "0.189.0",
-      "context_group" => "0.196.0"
-      # Unreleased: "panels".
+      "context_group" => "0.196.0",
+      "panels" => "0.204.0"
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →

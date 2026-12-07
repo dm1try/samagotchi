@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.204.0] - 2026-12-07
+
 ### Changed
 
 - Sharing a session with participants is now the **participants bundle**, which no profile installs: to keep
@@ -44,9 +46,11 @@ and commands may change between minor versions. How releases are made:
 - `chi.tool` gains `privilege: "<bundle>.<action>"`: a bundle privilege that keeps its tool for the owner on a
   participant's pair turn, exactly as `participant: :deny` did (the pair boundary refuses it before any check or
   ask). A bundle may name only its own `<bundle>.<action>`; another's prefix is a load error. `Web::Roles` gained
-  `BUNDLE` (which non-owner roles hold a bundle privilege; empty in this release: only the owner holds one) and
+  `BUNDLE` (which non-owner roles hold a bundle privilege: a participant holds `participants.view`, which shows them
+  the participants bundle's bar line and nothing else) and
   `Roles.holds?`, the one check `Principal#permits?` now goes through: core names behave exactly as before, a
-  dotted name is held by the owner always and by no other role this release. `participant: :deny` is replaced by
+  dotted name is held by the owner always and by another role only as `BUNDLE` lists. A participant's pair turn still
+  refuses every tool with a privilege. `participant: :deny` is replaced by
   `privilege:`: it loads for one release with a warning line naming the replacement, and goes next release.
 - knowledge: its catalog tools (`knowledge_add`, `knowledge_list`, `knowledge_remove`) declare the bundle privilege
   `knowledge.manage` in place of `participant: :deny` (0.3.3, re-sha'd, `requires_chi_next`: the keyword needs the
@@ -59,6 +63,10 @@ and commands may change between minor versions. How releases are made:
   phone), a panel with the participants list is the Participants chip, a `participant_bar` line goes on the
   participant's bar. `chi bundle check` lists each panel and who sees it, and the test kit's
   `bundle.panels(seen_by:)` gives what a role sees.
+- Bundles (experimental): `chi.audience` lets a bundle give the projector, fold and seed of a role's live view of a
+  session (the participants bundle's is the first). Core keeps the role, the input filter, the reply text guard,
+  the list of owner-only fields and the gate, so a bundle never sees or sends what core withholds. The test kit's
+  `bundle.audience(role)` shows what a role sees through it.
 
 ### Fixed
 
@@ -70,6 +78,9 @@ and commands may change between minor versions. How releases are made:
   refresh reading the `exit_code` file between the writer creating it and filling it in saw it empty. Both writers (the
   shell's EXIT trap and chi's waiter) now write the code through a temp file and a rename, so a reader sees the whole
   code or no file, and a reader treats an empty file an older chi left as "not written yet".
+
+Update with `chi update` (knowledge 0.3.3, the dev profile 0.7.16). To keep sharing, `chi bundle install participants` (0.2.0, new, in no
+profile), then `chi sessions restart ID` for each running session you share.
 
 ## [0.203.0] - 2026-12-06
 
@@ -7504,7 +7515,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.203.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.204.0...HEAD
+[0.204.0]: https://github.com/dm1try/samagotchi/compare/v0.203.0...v0.204.0
 [0.203.0]: https://github.com/dm1try/samagotchi/compare/v0.202.0...v0.203.0
 [0.202.0]: https://github.com/dm1try/samagotchi/compare/v0.201.0...v0.202.0
 [0.201.0]: https://github.com/dm1try/samagotchi/compare/v0.200.0...v0.201.0

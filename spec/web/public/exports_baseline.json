@@ -892,7 +892,6 @@
   ],
   "participant_bar.js": [
     "CLOSING_CODES",
-    "RULES_TEXT",
     "barItems",
     "barTemplate",
     "closedLine",
@@ -1037,6 +1036,20 @@
   "plugin_chip_kind.js": [
     "createPluginChipKind"
   ],
+  "plugin_panel.js": [
+    "BAR_WORDS_MAX",
+    "PANEL_GO",
+    "WHO",
+    "blockTemplate",
+    "createPanelChips",
+    "panelChipsTemplate",
+    "panelPopoverTemplate",
+    "panelTarget",
+    "participantBarWords",
+    "participantsChipFor",
+    "sessionBarPanels",
+    "whoFrame"
+  ],
   "popover_modal.js": [
     "focusBack",
     "holdFocus",
@@ -1103,6 +1116,13 @@
   "read_view.js": [
     "readLines",
     "readLinesTemplate"
+  ],
+  "reader_place.js": [
+    "SETTLE_MS",
+    "capturePlace",
+    "keepPlace",
+    "restorePlace",
+    "stopKeeping"
   ],
   "reasoning_history_chip.js": [
     "CONFIG",
@@ -1771,6 +1791,9 @@
     "ownerLabel",
     "setViewerSelf",
     "viewerSelf"
+  ],
+  "viewer_turn.js": [
+    "createViewerTurn"
   ],
   "views.js": [
     "createViews"
