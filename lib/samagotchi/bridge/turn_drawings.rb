@@ -288,6 +288,24 @@ module Samagotchi
           (real + made).sort_by(&:from)
         end
 
+        # .cover for one turn: the lines of +lines+ that overlap +range+ (a
+        # TurnRanges range of +messages+) and hold (.valid among them), and
+        # the parts of the range none covers made from their messages (no
+        # timing records, tools or cards: a participant's draw). What it
+        # reads of +messages+ is the range's and those lines' ends: a settle
+        # pays for its turn, not the session (ParticipantDrawings::Reader).
+        # @return [Array<Line>] ordered by their range
+        def cover_range(lines, messages, range, session_id: nil, cwd: nil)
+          near = lines.select { |line| overlap?(line, range) }
+          real = Degrade.call(:bridge, "turn_drawings_unreadable", fallback: []) { valid(near, messages) }
+          taken = real.to_set(&:turn_id)
+          made = uncovered([range], real).map do |_i, part|
+            part = part.with(id: "#{part.id}~#{part.from}") if taken.include?(part.id)
+            Synth.memoized(session_id, messages, part, record: nil, tools: [], entries: [], cwd: cwd)
+          end
+          (real + made).sort_by(&:from)
+        end
+
         # The parts of +ranges+ no line of +lines+ (sorted by from, apart)
         # overlaps, as [range index, range]: a range none overlaps whole,
         # and a range one covers in part (a Continue's steps read as the

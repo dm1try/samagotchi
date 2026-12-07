@@ -264,56 +264,100 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     end
   end
 
-  it "stamps each finished turn that has a drawing line with its id, as the file's show does" do
-    line = Struct.new(:turn_id, :drawing, :end).new("t0", { "turn_id" => "t0", "prompt" => "earlier", "parts" => [] }, {})
-    allow(app).to receive(:drawn_lines).and_return([line])
+  # Each finished turn's drawing is the audience's (made in the worker:
+  # ParticipantDrawings, spec/participant_drawings_spec.rb), drawn for each
+  # turn the conversation opens; chi web only stamps the items.
+  # chi web's show and its light re-reads read neither the owner's
+  # conversation (the session's messages file) nor its drawings
+  # (turn_drawings.jsonl) for a participant. Live or stopped, with both
+  # gone and the session's messages unreadable, they are whole: from
+  # their audience, else their view on disk.
+  describe "neither the owner's messages nor their drawings" do
+    let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
+    let(:drawing) do
+      { "t0" => { "events" => [{ "type" => "turn_started", "turn_id" => "t0", "prompt" => "earlier" },
+                               { "type" => "generation_chunk", "text" => "ok", "iteration" => 1 }],
+                  "end" => { "type" => "turn_completed", "turn_id" => "t0" } } }
+    end
+
+    before do
+      session.messages = [{ role: "user", content: "FILE-PROMPT", turn_id: "t0" }, { role: "model", content: "FILE-ANSWER" }]
+      session.save(state_dir: state_dir)
+      owner_files = Dir[File.join(session_dir, "messages-*.jsonl")]
+      expect(owner_files).not_to be_empty # the conversation is in its own file (session.split_messages)
+      drawings_file = File.join(session_dir, "turn_drawings.jsonl")
+      File.write(drawings_file, "#{JSON.generate(v: 1, turn_id: "t0", kind: "completed", from: 0, to: 2, from_digest: "x",
+                                                 to_digest: "y", drawing: { prompt: "FILE-DRAWING" }, end: {})}\n")
+      FileUtils.rm(owner_files + [drawings_file])
+      allow_any_instance_of(Samagotchi::Session).to receive(:messages).and_raise("the owner's messages were read")
+    end
+
+    def whole(body, drawn: true)
+      expect(body["messages"].map { |m| m["content"] }).to eq(%w[earlier ok])
+      expect(body["turn_drawings"]).to eq(drawing) if drawn
+      expect(JSON.generate(body)).not_to include("FILE-PROMPT", "FILE-ANSWER", "FILE-DRAWING")
+    end
+
+    it "live: the show and ?tail from their audience" do
+      audience["drawings"] = drawing
+      status, body = read(issued.token)
+      expect([status, body["live_read"]]).to eq([200, "ok"])
+      whole(body)
+      status, tail = read(issued.token, "?tail=1")
+      expect([status, tail["messages"].map { |m| m["content"] }]).to eq([200, ["ok"]])
+      expect(app).not_to have_received(:bridge_get).with(session.id, "snapshot")
+      light_reads
+    end
+
+    def light_reads
+      status, brief = read(issued.token, "?brief=1")
+      expect([status, brief.dig("session", "id"), brief.dig("session", "title")]).to eq([200, session.id, "plan review"])
+      expect(read(issued.token, "?timing=1").first).to eq(200)
+      expect(read(issued.token, "?cards=1")).to eq([200, { "cards" => [] }])
+    end
+
+    it "stopped: the show and ?tail from their view on disk" do
+      allow(app).to receive(:worker_link).and_return(none_link)
+      Samagotchi::ParticipantViewStore.write(session_dir, issued.grant.id, items: audience["items"], drawings: drawing)
+      status, body = read(issued.token)
+      expect([status, body["live_read"]]).to eq([200, "none"])
+      whole(body)
+      status, tail = read(issued.token, "?tail=1")
+      expect([status, tail["messages"].map { |m| m["content"] }]).to eq([200, ["ok"]])
+      light_reads
+    end
+  end
+
+  it "stamps each finished turn the audience drew with its id, and draws only those" do
+    audience["drawings"] = { "t0" => { "events" => [{ "type" => "turn_started", "turn_id" => "t0", "prompt" => "earlier" }],
+                                       "end" => { "type" => "turn_completed", "turn_id" => "t0" } },
+                             "t-unshown" => { "events" => [], "end" => { "type" => "turn_completed" } } }
     body = read(issued.token).last
     expect(body["messages"].map { |m| m["drawn"] }).to eq(%w[t0 t0])
-    expect(body["turn_drawings"].keys).to eq(["t0"])
+    expect(body["turn_drawings"]).to eq("t0" => audience["drawings"]["t0"])
   end
 
-  # A card mid-generation starts a new text part, which can cut the BEGIN
-  # line itself in two: the guard judges a text's first line joined to the
-  # last text's unfinished one, so a finished turn's drawing withholds the
-  # block's body still.
-  def split_begin_parts
-    [{ "kind" => "text", "text" => "Here:\n-----BEGIN RSA PRIV", "iteration" => 1 },
-     { "kind" => "card", "id" => "c1", "event" => { "type" => "card", "id" => "c1", "title" => "A NOTE" } },
-     { "kind" => "text", "text" => "ATE KEY-----\nQUJDREstd\n-----END RSA PRIVATE KEY-----\ndone", "iteration" => 1 }]
+  it "draws nothing from an audience without drawings (a worker older than them): plain rows" do
+    body = read(issued.token).last
+    expect(body["messages"].map { |m| m["drawn"] }).to eq([nil, nil])
+    expect(body).not_to have_key("turn_drawings")
   end
 
-  it "withholds a key block whose BEGIN line a card split over two text parts, in a finished turn's drawing" do
-    line = Struct.new(:turn_id, :drawing, :end).new("t9", { "turn_id" => "t9", "prompt" => "key?", "parts" => split_begin_parts }, {})
-    messages = [{ "role" => "user", "content" => "key?", "turn_id" => "t9", "drawn" => "t9" }]
-    viewer = Samagotchi::Redact::Viewer.new(author: author, cwd: root)
-    field = app.send(:participant_drawings_field, [line], messages, viewer)
-    events = field[:turn_drawings]["t9"][:events]
-    text = events.select { |event| event["type"] == "generation_chunk" }.sum("") { |event| event["text"] }
-    expect(text).to end_with("[redacted]\ndone")
-    expect(JSON.generate(field)).not_to include("QUJD")
-  end
-
-  # MED 5: a private key block the model split over a turn's two assistant
-  # messages (a tool call between them) is withheld across them: each
-  # message is redacted on its own, and the second half carries no BEGIN
-  # line. The guard carries the block's state across the turn's assistant
-  # messages (ParticipantView.messages), which ?tail=1 still reads the
-  # session file through (no worker); the main show's conversation is the
-  # audience's (ParticipantTurns: spec/participant_audience_spec.rb) or
-  # their view on disk.
-  it "withholds a private key block split across a turn's two assistant messages" do
+  # ?tail=1 answers from the same reads as the show: the audience's
+  # snapshot, else their view on disk; never the session file.
+  it "answers ?tail=1 from their view on disk without a worker, never the session file" do
     allow(app).to receive(:worker_link).and_return(none_link)
-    session.messages = [
-      { role: "user", content: "show me a key", turn_id: "t1" },
-      { role: "model", content: "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
-      { role: "tool_response", content: "TOOL-OUTPUT" },
-      { role: "model", content: "REUSD\n-----END RSA PRIVATE KEY-----\ndone" }
-    ]
+    session.messages = [{ role: "user", content: "FILE-PROMPT", turn_id: "t1" }, { role: "model", content: "FILE-ANSWER" }]
     session.save(state_dir: state_dir)
+    Samagotchi::ParticipantViewStore.write(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), issued.grant.id,
+                                           items: [{ "role" => "user", "content" => "asked", "turn_id" => "v1" },
+                                                   { "role" => "assistant", "content" => "from the view" },
+                                                   { "role" => "user", "content" => "next", "turn_id" => "v2" },
+                                                   { "role" => "assistant", "content" => "latest" }])
     body = read(issued.token, "?tail=1").last
-    expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq([%w[assistant done]])
-    expect(JSON.generate(body)).not_to include("QUJD", "REUSD")
-    expect(JSON.generate(read(issued.token).last)).not_to include("QUJD", "REUSD")
+    expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq([%w[assistant latest]])
+    expect(read(issued.token, "?tail=1&turn_id=v1").last["messages"].map { |m| m["content"] }).to eq(["from the view"])
+    expect(JSON.generate(body)).not_to include("FILE-PROMPT", "FILE-ANSWER")
   end
 
   it "shows a running session as idle in show and tail when there is no current turn" do

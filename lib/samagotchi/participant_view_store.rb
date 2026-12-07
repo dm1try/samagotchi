@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "json"
-require "fileutils"
 require "time"
 require_relative "atomic_file"
 require_relative "degrade"
@@ -22,8 +21,9 @@ module Samagotchi
     # A grant id (Grants::ID_RE, not required here: it brings Grants).
     GRANT_ID_RE = /\Ap_[0-9a-f]{8}\z/
 
-    # What a read gives: the finished turns' items, the turns' drawings
-    # (P3b: {} until then) and when the worker wrote it (an ISO 8601 String).
+    # What a read gives: the finished turns' items, their drawings
+    # ({turn_id => {events:, end:}}: ParticipantDrawings, as the audience's
+    # snapshot has them) and when the worker wrote it (an ISO 8601 String).
     View = Data.define(:items, :drawings, :written_at)
 
     module_function
@@ -44,10 +44,20 @@ module Samagotchi
 
     # Write the view whole (AtomicFile, 0600, its folder 0700). Raises on
     # failure (the caller logs it once): a reader keeps the previous file.
+    # Nothing (nil) once the session's folder is gone: a write still in
+    # flight as the session is deleted never makes it again.
     # @raise [ArgumentError] a grant id of another shape
     def write(session_dir, grant_id, items:, drawings: {})
       folder = dir(session_dir, grant_id) or raise ArgumentError, "grant id #{grant_id.inspect}"
-      FileUtils.mkdir_p(folder, mode: 0o700)
+      # Each folder under the session's own, never the session's itself
+      # (mkdir_p would make it again after a delete).
+      [File.dirname(folder), folder].each do |path|
+        Dir.mkdir(path, 0o700)
+      rescue Errno::EEXIST
+        nil
+      rescue Errno::ENOENT
+        return nil
+      end
       body = JSON.generate({ v: VERSION, written_at: Time.now.utc.iso8601(3), items: items, drawings: drawings })
       AtomicFile.write(File.join(folder, FILE), body, perm: 0o600)
     end

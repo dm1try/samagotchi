@@ -71,6 +71,17 @@ module Samagotchi
         fits?(gated, MAX_EVENT_BYTES, "audience_seed_too_large") ? gated : nil
       end
 
+      # @param value [Hash] a finished turn's drawing (a projector's
+      #   #turn_drawing)
+      # @return [Hash, nil] the drawing the fold takes, nil when it isn't a
+      #   Hash or doesn't fit MAX_TURN_BYTES (a turn's, as its items)
+      def drawing(value)
+        return nil unless value.is_a?(Hash)
+
+        gated = Redact.deep(value, viewer)
+        fits?(gated, MAX_TURN_BYTES, "audience_drawing_too_large") ? gated : nil
+      end
+
       private
 
       # The owner's secrets as of now (the token may have rotated).

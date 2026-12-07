@@ -274,7 +274,7 @@ RSpec.describe "Bridge audiences" do
   describe "persist" do
     def persisting(sink = Queue.new)
       @persisted = sink
-      ->(viewer, items) { sink << [viewer, items.map { |item| item[:content] || item[:type] }, Thread.current.name] }
+      ->(viewer, items, _drawings) { sink << [viewer, items.map { |item| item[:content] || item[:type] }, Thread.current.name] }
     end
 
     def persisted_until(contents)
@@ -354,7 +354,7 @@ RSpec.describe "Bridge audiences" do
       end
 
       calls = Queue.new
-      failing = lambda { |_viewer, _items|
+      failing = lambda { |_viewer, _items, _drawings|
         calls << true
         raise Errno::ENOSPC, "view.json"
       }
@@ -383,7 +383,7 @@ RSpec.describe "Bridge audiences" do
     it "delays only the audience when a persist is slow: the owner's turn and stream go on" do
       # A stuck disk (10 s), let go at the end so no thread outlives the example.
       release = Queue.new
-      slow = ->(_viewer, _items) { release.pop(timeout: 10) }
+      slow = ->(_viewer, _items, _drawings) { release.pop(timeout: 10) }
       start_bridge(ToyAudience.registration(persist: slow))
       expect(get("snapshot").first).to eq(200) # ready before the backfill's persist ends
       owner = toy_client.stream("/session/#{@session.id}/stream?from_seq=0")
@@ -396,6 +396,90 @@ RSpec.describe "Bridge audiences" do
       end
     ensure
       release&.close
+    end
+  end
+
+  # A projector's optional #turn_drawing(messages, range, items): each
+  # finished turn's drawing, gated, kept by the fold beside its items
+  # (#settle(key, items, drawing:)), answered by the snapshot (+drawings+,
+  # the fold's #drawings) and handed to +persist+; a failure there draws
+  # nothing for that turn, never a poison. Without it nothing changes.
+  describe "drawings" do
+    let(:drawing_projector) do
+      Class.new(ToyAudience::Projector) do
+        attr_accessor :fail_on
+
+        def turn_drawing(messages, range, items)
+          raise "boom" if fail_on && fail_on == range.id
+
+          { range.id => { events: [{ type: "turn_started", prompt: items.first[:content] }],
+                          end: { type: "turn_completed", note: "#{ToyAudience::SECRET} #{messages.size}" } } }
+        end
+      end
+    end
+    let(:drawing_fold) do
+      Class.new(ToyAudience::Fold) do
+        def settle(turn_id, items, drawing: nil)
+          super(turn_id, items)
+          (@drawings ||= {})[turn_id] = drawing
+        end
+
+        def drawings = (@drawings || {}).values.compact.reduce({}, :merge)
+      end
+    end
+
+    def drawing_registration(projector, persist: false)
+      fold = drawing_fold
+      ToyAudience.registration(projector: -> { projector }, persist: persist).with(fold: -> { fold.new })
+    end
+
+    it "answers each finished turn's drawing in the snapshot, gated, from the backfill and each settle" do
+      projector = drawing_projector.new
+      start_bridge(drawing_registration(projector), messages: history(%w[t1 first one]))
+      expect(get("snapshot").last["drawings"]).to eq(
+        "t1" => { "events" => [{ "type" => "turn_started", "prompt" => "first" }],
+                  "end" => { "type" => "turn_completed", "note" => "[redacted] 2" } }
+      )
+      owner_turn("t2", prompt: "second", reply: "two")
+      wait_for("t2's drawing") { get("snapshot").last["drawings"]&.key?("t2") }
+      expect(get("snapshot").last.dig("drawings", "t2", "end", "note")).to eq("[redacted] 4")
+    end
+
+    it "hands the drawings to persist beside the items" do
+      sink = Queue.new
+      persist = ->(viewer, items, drawings) { sink << [viewer, items.size, drawings.keys] }
+      start_bridge(drawing_registration(drawing_projector.new, persist: persist), messages: history(%w[t1 first one]))
+      get("snapshot")
+      expect(sink.pop(timeout: 3)).to eq(["v1", 2, ["t1"]])
+      owner_turn("t2", prompt: "second", reply: "two")
+      seen = []
+      wait_for("t2 persisted", seen: -> { seen.last }) do
+        seen << sink.pop until sink.empty?
+        seen.last == ["v1", 4, %w[t1 t2]]
+      end
+    end
+
+    it "draws nothing for a turn whose drawing raises: its items stay, no poison, one degrade line" do
+      projector = drawing_projector.new
+      projector.fail_on = "t2"
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+      start_bridge(drawing_registration(projector), messages: history(%w[t1 first one]))
+      epoch = get("snapshot").last["event_id"].split("-").last
+      owner_turn("t2", prompt: "second", reply: "two")
+      wait_for("t2 settled") { settled?("t2", %w[second two]) }
+      snap = get("snapshot").last
+      expect(snap["drawings"].keys).to eq(["t1"])
+      expect(snap["event_id"].split("-").last).to eq(epoch)
+      expect(Samagotchi::Degrade).to have_received(:note).with(:bridge, "audience_turn_drawing_failed", kind_of(RuntimeError), audience: "toy").once
+      expect(Samagotchi::Degrade).not_to have_received(:note).with(:bridge, "audience_poisoned", any_args)
+    end
+
+    it "keeps the snapshot as it was for an audience that draws nothing: no drawings key, persist gets {}" do
+      sink = Queue.new
+      start_bridge(ToyAudience.registration(persist: ->(_viewer, _items, drawings) { sink << drawings }),
+                   messages: history(%w[t1 first one]))
+      expect(get("snapshot").last).not_to have_key("drawings")
+      expect(sink.pop(timeout: 3)).to eq({})
     end
   end
 

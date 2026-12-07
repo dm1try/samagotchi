@@ -204,8 +204,10 @@ module Samagotchi
         generation = current or return nil
         generation.log.synchronize do
           seq = generation.log.event_count
-          { items: copy(generation.fold.items), state: copy(generation.fold.state), event_seq: seq,
-            event_id: EventId.format(seq, generation.epoch) }
+          body = { items: copy(generation.fold.items), state: copy(generation.fold.state), event_seq: seq,
+                   event_id: EventId.format(seq, generation.epoch) }
+          body[:drawings] = copy(generation.fold.drawings) if generation.fold.respond_to?(:drawings)
+          body
         end
       end
 
@@ -391,12 +393,13 @@ module Samagotchi
         ranges = owed.messages ? TurnRanges.of(owed.messages) : nil
         range = ranges && turn_range(owed, ranges)
         items = turn_items(owed, range)
+        drawing = items && range ? turn_drawing(owed.messages, range, items) : nil
         key = range&.id || owed.turn_id
         generation.log.synchronize do
           fold = generation.fold
           if items
             same = fold.respond_to?(:same?) ? fold.same?(key, items) : fold.turn(key) == items
-            fold.settle(key, items)
+            settle_fold(fold, key, items, drawing)
             generation.log.notify(type: TURN_SETTLED, turn_id: key) unless same
           end
           gone = ranges && fold.respond_to?(:retain) ? Array(fold.retain(ranges.map(&:id))) : []
@@ -418,17 +421,23 @@ module Samagotchi
       end
 
       # The registration's +persist+ (false: none) with a copy of the fold's
-      # finished items, taken under the log's lock and handed over outside
+      # finished items and their drawings ({} for a fold without
+      # #drawings), taken under the log's lock and handed over outside
       # it, on this thread. Only a complete backfill's or a settle's: a
       # backfill a detach cut short (closed) or a generation a poisoning
       # replaced hands over nothing. A raise is one log line (Degrade: one
       # WARN), never a poison: a full disk never strikes out the live view.
+      # A hanging one holds this thread (the owner never waits on it; the
+      # feed may overflow, a poison then).
       def persist(generation)
         persist = @registration.persist or return
         return if closed? || !current.equal?(generation)
 
-        items = generation.log.synchronize { copy(generation.fold.items) }
-        persist.call(@viewer, items)
+        items, drawings = generation.log.synchronize do
+          fold = generation.fold
+          [copy(fold.items), fold.respond_to?(:drawings) ? copy(fold.drawings) : {}]
+        end
+        persist.call(@viewer, items, drawings)
       rescue StandardError => e
         Degrade.note(:bridge, "audience_persist_failed", e, audience: @registration.name)
       end
@@ -471,6 +480,26 @@ module Samagotchi
         @gate.items(items)
       end
 
+      # A finished turn's drawing (the projector's optional
+      # #turn_drawing(messages, range, items): the full messages, its
+      # TurnRanges range, its gated items), gated; nil without one, and on a
+      # failure (one degrade line: the turn draws as plain rows, never a
+      # poison).
+      def turn_drawing(messages, range, items)
+        return nil unless @projector.respond_to?(:turn_drawing)
+
+        Degrade.call(:bridge, "audience_turn_drawing_failed", audience: @registration.name) do
+          @gate.drawing(@projector.turn_drawing(messages, range, items))
+        end
+      end
+
+      # The fold's settle, with the turn's drawing when the projector draws.
+      def settle_fold(fold, key, items, drawing)
+        return fold.settle(key, items) unless @projector.respond_to?(:turn_drawing)
+
+        fold.settle(key, items, drawing: drawing)
+      end
+
       def note_kept(why, owed)
         Log.debug(:bridge, "audience_settle_kept_streamed", audience: @registration.name, why: why, turn_id: owed.turn_id)
         nil
@@ -489,7 +518,9 @@ module Samagotchi
             items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
               @gate.items(@projector.turn_items(turn_slice(list, range.from, range.to, range)))
             end
-            generation.fold.settle(range.id, items) if items && !items.empty?
+            next unless items && !items.empty?
+
+            settle_fold(generation.fold, range.id, items, turn_drawing(list, range, items))
           end
         end
         seed(generation)

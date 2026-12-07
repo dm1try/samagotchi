@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "bridge/audiences"
+require_relative "participant_drawings"
 require_relative "participant_fold"
 require_relative "participant_projector"
 require_relative "participant_turns"
@@ -60,7 +61,7 @@ module Samagotchi
         projector: ->(viewer) { Projector.new(viewer, cwd: cwd, secrets: secrets, session_dir: session_dir, first_turn_id: first_turn_id) },
         fold: -> { ParticipantFold.new },
         seed: ->(viewer, owner) { seed(viewer, owner, cwd: cwd, secrets: secrets) },
-        secrets: secrets, persist: ->(viewer, items) { ParticipantViewStore.write(session_dir.call, viewer, items: items) },
+        secrets: secrets, persist: ->(viewer, items, drawings) { ParticipantViewStore.write(session_dir.call, viewer, items: items, drawings: drawings) },
         holds_worker: true
       )
     end
@@ -158,6 +159,26 @@ module Samagotchi
         projector.turn_items(shown, automatic: automatic_ids(messages))
       end
 
+      # The finished turn +range+'s drawings (ParticipantDrawings) from the
+      # session's drawing lines over +messages+ (all of them), its prompt
+      # from its +items+. A backfill (the first read: every turn of one
+      # messages list) reads the file whole and covers it once; a settle
+      # after it reads only the lines appended since and covers its turn
+      # (ParticipantDrawings::Reader).
+      def turn_drawing(messages, range, items)
+        reader = (@drawings ||= ParticipantDrawings::Reader.new(session_dir: @session_dir.call, cwd: @cwd))
+        if @backfill&.first.equal?(messages)
+          lines = @backfill.last
+        elsif reader.read?
+          @backfill = nil
+          lines = reader.for_range(messages, range)
+        else
+          lines = reader.all(messages)
+          @backfill = [messages, lines]
+        end
+        ParticipantDrawings.for_range(lines, range, items, viewer)
+      end
+
       # The attach's seed (ParticipantAudience.seed, gated): the viewer's
       # queued and running turns' ids, the running turn when automatic.
       def seed(value)
@@ -168,9 +189,11 @@ module Samagotchi
       private
 
       def projector
-        @projector ||= ParticipantProjector.new(ParticipantAudience.viewer(@viewer_id, cwd: @cwd, secrets: @secrets),
-                                                own_enqueued: ->(id) { @own.include?(id) })
+        @projector ||= ParticipantProjector.new(viewer, own_enqueued: ->(id) { @own.include?(id) })
       end
+
+      # The secrets are read now: the token may rotate.
+      def viewer = ParticipantAudience.viewer(@viewer_id, cwd: @cwd, secrets: @secrets)
 
       def remember_automatic(id)
         @automatic << id.to_s if id

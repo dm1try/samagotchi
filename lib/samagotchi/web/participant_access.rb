@@ -236,7 +236,7 @@ module Samagotchi
       # GET /api/sessions/:id for a participant (their grant's session):
       # its title, status and participants, nothing of the conversation.
       def participant_show(id)
-        session = @session_class.load(id, state_dir: default_state_dir)
+        session = participant_session(id)
         json_response(200, { session: { id: session.id, title: participant_title(session), status: session.status,
                                         participants: participant_names(id) } })
       end

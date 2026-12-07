@@ -33,10 +33,10 @@ cursor from another epoch, or one behind the ring), never an event in the log.
 | `viewers` | `-> { [viewer keys] }`: whom it serves now (the seam attaches none of them ahead of an ask). |
 | `active` | `->(viewer) { true/false }`. Cheap: asked on the tick (for attached instances), at every ask, and about once a `poll_interval` by the instance's thread. |
 | `viewer_valid` | `->(viewer) { true/false }`: whether a route's `viewer` has a valid shape. |
-| `projector` | `->(viewer) { obj }`, where `obj#event(event) -> [events]` and `obj#turn_items(messages) -> [items]`. Built anew for each generation. |
-| `fold` | `-> { obj }`, where `obj` has `#apply(event)`, `#items`, `#state` (a Hash), `#settle(turn_id, items)` and `#turn(turn_id)`. It is the only source for the snapshot and the turn sink. |
+| `projector` | `->(viewer) { obj }`, where `obj#event(event) -> [events]` and `obj#turn_items(messages) -> [items]`, and optionally `obj#turn_drawing(messages, range, items) -> Hash` (below). Built anew for each generation. |
+| `fold` | `-> { obj }`, where `obj` has `#apply(event)`, `#items`, `#state` (a Hash), `#settle(turn_id, items)` and `#turn(turn_id)`; with a drawing projector, `#settle(turn_id, items, drawing:)` and `#drawings` (a Hash). It is the only source for the snapshot and the turn sink. |
 | `secrets` | `-> { [String] }`: the owner's literals the gate redacts (the worker injects them; a stub in specs). |
-| `persist` | `false` (none), or `->(viewer, items) {}`: a copy of the fold's `items`, taken under the audience log's lock and handed over outside it on the instance's thread, after each **complete** backfill, once the feed is drained (the ring slice and the events since the attach go first, so an ask answered as the backfill ends never waits on a disk write; on an idle session that is the next `poll_interval`, about 1 s after the attach; a backfill a detach cut short, or a generation a poisoning replaced, hands over nothing) and after **every** settle (a turn that kept what streamed included). A raise is one `Degrade` line (`audience_persist_failed`), never a poison; a slow one delays only the audience. |
+| `persist` | `false` (none), or `->(viewer, items, drawings) {}`: a copy of the fold's `items` and `drawings` (`{}` for a fold without them), taken under the audience log's lock and handed over outside it on the instance's thread, after each **complete** backfill, once the feed is drained (the ring slice and the events since the attach go first, so an ask answered as the backfill ends never waits on a disk write; on an idle session that is the next `poll_interval`, about 1 s after the attach; a backfill a detach cut short, or a generation a poisoning replaced, hands over nothing) and after **every** settle (a turn that kept what streamed included). A raise is one `Degrade` line (`audience_persist_failed`) and never touches the live view (no poison). A slow or hanging one holds the instance's thread: the owner never waits on it, but its feed may overflow (a poison, then a strike-out) and `Bridge#stop` waits up to 1 s for it. |
 | `holds_worker` | Whether its streams and requests count as the owner's do (below). |
 | `sinks` | Some of `%i[stream snapshot turn]`. |
 | `seed` | `nil`, or `->(viewer, owner) { Hash }`: what the session is doing as an instance attaches (below). |
@@ -49,6 +49,13 @@ Optional methods the seam uses when a projector or fold has them: `fold#same?(ke
 what the turn shows: no `turn_settled` then; without it, `fold.turn(key) == items`), `fold#retain(ids)` (after
 each settle, the `TurnRanges` ids the messages hold now: a finished turn they no longer hold, a rolled-back one or one
 that kept nothing, leaves the fold, with a `turn_settled` for it), `fold#seed(value)` and `projector#seed(value)`.
+
+A projector with `#turn_drawing(messages, range, items)` draws each finished turn: after `turn_items` in the backfill
+and in each settle (outside the log's lock there), with the full messages, the turn's `TurnRanges` range and its gated
+items. Its Hash goes through the gate (`AudienceGate#drawing`: redacted, ≤ 4 MB as JSON, the turn's cap) into
+`fold#settle(key, items, drawing:)`; the snapshot answers `drawings` (the fold's `#drawings`, not on a stream's join
+frame) and `persist` gets them. A raise is one `Degrade` line (`audience_turn_drawing_failed`) and that turn has no
+drawing, never a poison. A turn that kept what streamed (no range, no items) is drawn by none.
 
 ## How events flow
 
@@ -145,7 +152,8 @@ before `route_for`. `ROUTES` doesn't name them, so a Bridge older than this answ
   - A cursor of the current epoch replays from the ring; one behind the ring, or from another epoch, gets a `reset`
     frame built the same way.
   - It is not an answering request (`bridge_answering` false), like the owner's stream.
-- `GET …/snapshot?viewer=…` → `{items:, state:, event_seq:, event_id:}`, taken under the audience log's lock.
+- `GET …/snapshot?viewer=…` → `{items:, state:, event_seq:, event_id:}`, and `drawings:` for a fold that has them,
+  taken under the audience log's lock.
 - `GET …/turn?viewer=…&turn_id=…` → `{turn_id:, items:, event_seq:, event_id:}`, or 404 `unknown_turn` when the fold
   has no such turn (not `no_audience`: P2's client must handle it, a turn it named that this generation doesn't hold).
 
@@ -192,19 +200,34 @@ re-read on rotation).
 - **Seed** (`ParticipantAudience.seed`): through `ParticipantView` (`current_turn` without its text, tools or
   generation; `queued_entry`; the waiting kind), plus the viewer's queued and running enqueued ids (a later
   `turn_dequeued` of theirs keeps its id) and the running turn's id when automatic.
+- **Drawings** (`ParticipantAudience::Projector#turn_drawing`, `ParticipantDrawings`): each finished turn's drawing
+  as chi web drew it from the session's files before, read by the instance's `ParticipantDrawings::Reader`. The
+  backfill reads `turn_drawings.jsonl` whole once (not cached) and covers every turn (`.cover` over
+  `ParticipantTurns.visible` of the messages, no timing records, no cards: a turn with no line is made from its
+  messages); each settle after it reads only the bytes appended since the last read (its turn's line; a torn last
+  line is read again next time, a file that shrank from the start) plus the last few lines read before (a turn that
+  ended between the attach and the backfill's read), and covers only its turn (`TurnDrawings.cover_range`, its
+  messages made visible), so a settle costs its turn, not the session. The lines within the turn's range are each
+  unfolded (`TurnAccumulator.replay_events`, no cards) through `ParticipantView.event` with the key guard, its
+  start's prompt the turn's own items', its end `.drawing_end`, by the line's turn id. The line of a turn that just
+  ended is on disk before the audience sees its end (`TurnDrawings#append` is the accumulator's hook, subscribed at the
+  Bridge's start, before any feed). Cost on the longest drawing file at hand (151 lines, 720 KB, 838 messages; M5
+  Ultra): a backfill's 151 drawings about 50 ms in all (read, cover, projected and gated), 120 KB of drawings in the
+  view (a drawing loses its tool output: 64 KB at most of the three sessions measured).
 - **`turn_settled`** fires only when the settled items differ from what streamed as a page draws them
   (`ParticipantFold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the
   merged-line turn and the hard-cut turn. A settle costs about 0.25 ms per turn there.
-- **The view on disk** (`persist`: `ParticipantViewStore.write`): the fold's `items` written whole to
+- **The view on disk** (`persist`: `ParticipantViewStore.write`): the fold's `items` and `drawings` written whole to
   `<session dir>/view/participant-<grant id>/view.json` (`{v: 1, written_at, items, drawings}`, `AtomicFile`, 0600, its
   folder 0700) after the attach's backfill and after each settle, so it is the viewer's finished turns as of their
   last attached worker: a rollback leaves it at the next settle or attach, as it leaves the live snapshot. Only an
   attached viewer's is written (an active grant nobody reads writes nothing, a session nobody was invited to has no
   `view/`), and nothing refreshes it at a worker's start: the view is as of their last visit. It goes with the
   session (`SessionStores`, removal `:session_files`), stays through an archive (whose grants end, so nobody reads it)
-  and isn't carried by a continue. Cost: about 0.2 ms per write for the recorded session (4.5 KB), 0.7 ms for a
-  synthetic 500-turn view (1 MB), plus about 1.6 ms for the copy of its items taken under the audience log's lock
-  (M5 Ultra).
+  and isn't carried by a continue; a write after the session's folder is gone (a delete during a write in flight)
+  writes nothing and makes no folder. Cost, drawings included: about 0.2 ms per write for the recorded session
+  (11 KB), 0.5 ms for a synthetic 500-turn view (430 KB), plus about 3.3 ms for the copy of its items and drawings
+  taken under the audience log's lock (M5 Ultra).
 
 ## chi web's side
 
@@ -216,12 +239,13 @@ the page's query, and asks only a worker whose bridge.json lists it (`WorkerLink
   `<seq>-<epoch>` cursor passed on. A worker without the audience is 503 `no_audience`; any other refusal 502 with no
   Bridge detail. The proxy re-checks the grant after each wait (`BridgeClient#read_stream`), so a revoke or the
   expiry ends the body within a poll.
-- **The show** (`Web::ParticipantShow#participant_reads`): the audience's snapshot and the owner's `state`, never
-  the owner's `/snapshot` (docs/internals/participants.md, The main page's show). Its `last_event_id` is the
+- **The show** (`Web::ParticipantShow#participant_reads`): the audience's snapshot (its items and drawings) and the
+  owner's `state`, never the owner's `/snapshot`, messages or drawing file: the session's json is loaded without its
+  messages (docs/internals/participants.md, The main page's show). `?tail=1` answers from the same reads. Its `last_event_id` is the
   audience's cursor, which the page's stream opens from and reconnects from (`session_sync.js streamDropped`).
 - **Without the audience's snapshot** (no worker, a worker that serves no participant audience, or a read that
   failed) the show reads the participant's view on disk (`ParticipantViewStore.read`, their grant's) for the
-  conversation only, never the session file: no cursor, no running turn, `bridge_up` false, and one fixed line
+  conversation and its drawings only, never the session file: no cursor, no running turn, `bridge_up` false, and one fixed line
   (`viewer.live_unavailable`; docs/internals/participants.md, The main page's show).
 - **The page** re-reads the show at a `turn_settled` and at a no-cursor join's `snapshot` frame. It never pulls the
   turn sink, so `unknown_turn` never reaches it. A participant whose read had no live view re-reads on the hub's

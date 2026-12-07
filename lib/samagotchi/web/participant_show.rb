@@ -2,10 +2,8 @@
 
 require "json"
 require_relative "participant_view"
-require_relative "key_guard"
 require_relative "viewer"
 require_relative "session_summary"
-require_relative "../bridge/turn_accumulator"
 require_relative "../worker_link"
 require_relative "../bridge_client"
 require_relative "../participant_messages"
@@ -19,9 +17,10 @@ module Samagotchi
     # A participant's GET /api/sessions/:id, mixed into App: the main page's
     # session read in the owner's shape (SessionShow#owner_show's keys), made
     # from their audience's snapshot on the worker (the conversation, the
-    # turn in progress, the replay, the queue: filtered there) and, without
-    # one, their view on disk (ParticipantViewStore); each finished turn's
-    # drawing event by event. What a
+    # turn in progress, the replay, the queue, each finished turn's drawing:
+    # filtered there) and, without one, their view on disk
+    # (ParticipantViewStore). Never the owner's files: the session is
+    # loaded without its messages, and no drawing file is read. What a
     # participant never gets is there empty or nil (history, commands, cards,
     # recap, the continue offer, the question, the warnings); the only keys
     # the owner's show lacks are +viewer+'s own and the verdicts' (+fresh_running+,
@@ -38,9 +37,12 @@ module Samagotchi
         return participant_tail_read(req, id) if req.GET["tail"] == "1"
         return participant_timing_read(req, id) if req.GET["timing"] == "1"
 
-        session = @session_class.load(id, state_dir: default_state_dir)
-        participant_main_show(req, participant_reads(req, id, session))
+        participant_main_show(req, participant_reads(req, id, participant_session(id)))
       end
+
+      # The session without its conversation (Session.load messages: false):
+      # what a participant reads of it is their audience's or their view's.
+      def participant_session(id) = @session_class.load(id, state_dir: default_state_dir, messages: false)
 
       # The reads a participant's main show is made of: their audience's
       # snapshot on the worker's Bridge (+audience+: items, state,
@@ -85,9 +87,9 @@ module Samagotchi
       # The owner's show's keys, a participant's values (the class comment):
       # the conversation, the running turn, the cursor, what the session
       # waits for and their own queue from their audience (one read, at its
-      # cursor); without one, their view on disk's conversation. Their usage,
-      # timing and model from the owner's state; each finished turn's
-      # drawing from the session's files.
+      # cursor, the finished turns' drawings); without one, their view on
+      # disk's conversation and drawings. Their usage and timing from the
+      # owner's state.
       def participant_main_show(req, reads)
         session = reads.session
         viewer = participant_viewer(req, session)
@@ -95,16 +97,14 @@ module Samagotchi
         current = fold["current_turn"]
         features = WorkerLink.live_features(session.id, state_dir: default_state_dir)
         timing = participant_timing(reads.id, live_metrics: reads.state && reads.state["metrics"])
-        raw = visible_replies(session.messages)
-        drawn = drawn_lines(reads.id, raw, timing: {}, entries: [], cwd: session.working_directory,
-                                           skip_turn_id: current.is_a?(Hash) ? current["turn_id"] : nil)
-        messages = with_reply_html(participant_messages(reads, drawn))
+        drawings = participant_drawings(reads)
+        messages = with_reply_html(stamp_drawn_turns(participant_items(reads), drawings.keys))
         queued = reads.audience ? Array(fold["queued"]) : nil
         json_response(200, {
           session: participant_session_json(reads, features, viewer, current),
           history: [],
           messages: messages,
-          **participant_drawings_field(drawn, messages, viewer),
+          **participant_drawings_field(drawings, messages),
           failed_turn: nil,
           current_turn: current,
           live_read: reads.live_read,
@@ -133,20 +133,26 @@ module Samagotchi
       end
 
       # The conversation: the audience's finished turns' items, else their
-      # view on disk's (the worker's last write for them), else none; each
-      # turn with a drawing stamped (#stamp_drawn_turns). Never the session
-      # file's messages.
-      def participant_messages(reads, drawn)
-        items = reads.audience ? reads.audience["items"] : reads.view&.items
-        stamp_drawn_turns(Array(items), drawn)
+      # view on disk's (the worker's last write for them), else none. Never
+      # the session file's messages.
+      def participant_items(reads)
+        Array(reads.audience ? reads.audience["items"] : reads.view&.items).grep(Hash)
       end
 
-      # The audience's items with each drawn turn's stamp (drawn: its turn
-      # id), as MessageDisplay stamps the file's: a turn's opening (a
-      # person's prompt, a note that opens it) and its steps, steers and
-      # merged lines; a `!cmd`'s record or a note within no turn keeps none.
-      def stamp_drawn_turns(items, lines)
-        drawn = lines.to_set { |line| line.turn_id.to_s }
+      # The finished turns' drawings ({turn_id => {events:, end:}}), from the
+      # same read as the items; {} without (a worker older than them: plain
+      # rows).
+      def participant_drawings(reads)
+        drawings = reads.audience ? reads.audience["drawings"] : reads.view&.drawings
+        drawings.is_a?(Hash) ? drawings : {}
+      end
+
+      # The items with each drawn turn's stamp (drawn: its turn id), as
+      # MessageDisplay stamps the file's: a turn's opening (a person's
+      # prompt, a note that opens it) and its steps, steers and merged
+      # lines; a `!cmd`'s record or a note within no turn keeps none.
+      def stamp_drawn_turns(items, turn_ids)
+        drawn = turn_ids.to_set(&:to_s)
         turn = nil
         items.map do |item|
           role = item["role"]
@@ -164,10 +170,8 @@ module Samagotchi
       # (filtered) and whether Verify fresh can run.
       def participant_session_json(reads, features, viewer, current)
         session = reads.session
-        turn = reads.audience && { "current_turn" => current }
-        status = SessionSummary.shown_status(session, reads.state, turn, owner: session_owner(session.id))
         dir = Session.session_dir(reads.id, state_dir: default_state_dir)
-        { id: session.id, title: participant_title(session), status: status,
+        { id: session.id, title: participant_title(session), status: participant_status(reads, current),
           bridge_up: !reads.audience.nil?, worker_features: Array(features),
           verdicts: ParticipantView.verdicts(VerifyFresh.verdicts_of(session, dir), viewer),
           verify_unavailable: VerifyAnchor.worker_unavailable?(features) }
@@ -195,6 +199,13 @@ module Samagotchi
         )
       end
 
+      # The session's status as a participant reads it: idle when a worker
+      # says running with no turn in their audience.
+      def participant_status(reads, current)
+        turn = reads.audience && { "current_turn" => current }
+        SessionSummary.shown_status(reads.session, reads.state, turn, owner: session_owner(reads.id))
+      end
+
       # The bar's one line when no live view answers (fixed words, never a
       # Bridge detail; it never disables the composer, so a send still wakes
       # an idle-exited worker).
@@ -208,29 +219,14 @@ module Samagotchi
       end
 
       # {turn_drawings: {turn_id => {events:, end:}}} as the owner's
-      # (SessionShow#turn_drawings_field), each event through
-      # ParticipantView.event (a dropped one is left out) and the end
-      # through ParticipantView.drawing_end. No cards. Its start's prompt is
-      # the filtered messages' (ParticipantView.drawing_start): a turn they
-      # show no person's prompt for (an automatic turn, a wake, a delegate
-      # child's task; a made drawing's start has no origin to say so)
-      # starts with none.
-      def participant_drawings_field(lines, messages, viewer)
+      # (SessionShow#turn_drawings_field), for the stamped turns only: the
+      # audience's drawings, already the participant's (ParticipantDrawings
+      # in the worker: each event filtered, a key block withheld, the
+      # start's prompt the turn's own, no cards).
+      def participant_drawings_field(drawings, messages)
         stamped = messages.to_set { |item| item["drawn"] }
-        shown = lines.select { |line| stamped.include?(line.turn_id) }
-        return {} if shown.empty?
-
-        prompts = messages.each_with_object({}) do |message, by_turn|
-          next unless message["role"] == "user" && message["turn_id"] && !message["automatic"] && !message["merged"]
-
-          by_turn[message["turn_id"]] = message["content"]
-        end
-        { turn_drawings: shown.to_h do |line|
-          turn = Bridge::TurnAccumulator.from_wire(line.drawing)
-          events = participant_events(Bridge::TurnAccumulator.replay_events(turn, cards: false), viewer)
-          events = events.map { |event| ParticipantView.drawing_start(event, prompts[line.turn_id.to_s]) }
-          [line.turn_id, { events: events, end: ParticipantView.drawing_end(line.end || {}, line.turn_id) }]
-        end }
+        shown = drawings.select { |turn_id, _| stamped.include?(turn_id) }
+        shown.empty? ? {} : { turn_drawings: shown }
       end
 
       # The page's join from the audience's fold: the running turn's events
@@ -245,33 +241,6 @@ module Samagotchi
         events + Array(fold["queued"]).map { |entry| { "type" => "turn_enqueued", **entry } }
       end
 
-      # The join's events (or a finished turn's drawing) through
-      # ParticipantView, a private key block withheld across them: each
-      # event is redacted on its own, and a block split over two text events
-      # (a tool row or a notice between them) would otherwise reach the
-      # participant in its second half, which carries no BEGIN line. The
-      # guard's state starts at the join's first event (its turn_started)
-      # and a turn's end closes any block left open (fail closed within the
-      # turn only).
-      def participant_events(events, viewer)
-        guard = KeyGuard.new
-        Array(events).filter_map do |event|
-          event = JSON.parse(JSON.generate(event))
-          if event["type"] == "generation_chunk"
-            guarded = guard.call(event["text"].to_s)
-            next nil if guarded.empty?
-
-            event = event.merge("text" => guarded)
-          end
-          guard.reset! if STREAM_KEY_TURN_END.include?(event["type"].to_s)
-          ParticipantView.event(event, viewer)
-        end
-      end
-
-      # The events a turn's end: a key block left open at one is withheld to
-      # it (KeyGuard#reset!), as ParticipantProjector withholds at a turn boundary.
-      STREAM_KEY_TURN_END = %w[turn_started turn_completed turn_canceled turn_failed].freeze
-
       # ?cards=1: a participant gets no cards.
       def participant_cards_read(id)
         return session_not_found(id) unless session_exists?(id)
@@ -280,20 +249,14 @@ module Samagotchi
       end
 
       # ?tail=1 as the owner's (SessionShow#handle_tail_read): the session's
-      # id and status, the turn's answer through ParticipantView (the last
-      # one, or ?turn_id='s), the timing filtered. Read from the live
-      # snapshot (the messages a participant may read are filtered as the
-      # full show's), else the file.
+      # id and status, the turn's answer (the last one, or ?turn_id='s), the
+      # timing filtered. From the show's reads: their audience's items, else
+      # their view on disk's; never the session file.
       def participant_tail_read(req, id)
-        session = @session_class.load(id, state_dir: default_state_dir)
-        reads = show_reads(id, session)
-        viewer = participant_viewer(req, session)
+        reads = participant_reads(req, id, participant_session(id))
         turn_id = req.GET["turn_id"].to_s.strip
-        raw = visible_replies(reads.raw_messages)
-        shown = messages_for_display(raw, parts: true, cwd: session.working_directory, markdown: false)
-        messages = ParticipantView.messages(shown, viewer)
-        answer = participant_answer(messages, turn_id.empty? ? nil : turn_id)
-        status = SessionSummary.shown_status(session, reads.state, reads.turn_snapshot, owner: session_owner(session.id))
+        answer = participant_answer(participant_items(reads), turn_id.empty? ? nil : turn_id)
+        status = participant_status(reads, reads.audience&.dig("state", "current_turn"))
         json_response(200, {
           tail: true,
           session: { id: id, status: status, used_memory_names: [], prompt_notes: [], prompt_parts: [] },
@@ -314,9 +277,9 @@ module Samagotchi
           return nil unless start
 
           turn = messages.drop(start + 1).take_while { |message| message["role"] != "user" || message["merged"] }
-          return turn.reverse.find { |message| message["role"] == "assistant" && !message["content"].strip.empty? }
+          return turn.reverse.find { |message| message["role"] == "assistant" && !message["content"].to_s.strip.empty? }
         end
-        messages.reverse.find { |message| message["role"] == "assistant" && !message["content"].strip.empty? }
+        messages.reverse.find { |message| message["role"] == "assistant" && !message["content"].to_s.strip.empty? }
       end
 
       # ?timing=1: the whole timing, filtered.

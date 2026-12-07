@@ -584,10 +584,15 @@ in the owner's shape (`SessionShow#owner_show`'s keys): the one read their page 
 their audience's snapshot (`…/audience/participant/snapshot?viewer=<grant id>`: the finished turns' items, the fold's
 `current_turn`, `replay`, `waiting` and `queued`, its `event_seq` / `event_id`, already filtered in the worker) and
 the owner's `state` (their usage, timing, the status), never the owner's `/snapshot`; each finished turn's drawing
-comes from the session's files. `live_read` says which: `ok`; `none` (no worker); `no_audience` (a worker that serves
+is the snapshot's `drawings` too (made in the worker, `ParticipantDrawings`). The show and its light re-reads
+(`?tail=1`, `?timing=1`, `?cards=1`, `?brief=1`) read neither the owner's messages nor their drawing file, live or
+stopped: the session's json is loaded without its messages (`Session.load(messages: false)`; its title, status and
+verdicts are read) and no `turn_drawings.jsonl` is (`spec/web/participant_show_spec.rb`, "neither the owner's messages
+nor their drawings"). The working set (`GET …/working_set`), a send and a wait still load the whole session.
+`live_read` says which: `ok`; `none` (no worker); `no_audience` (a worker that serves
 no participant audience: an older one); `failed` (a worker that serves it refused or failed the read: its backfill not
-ready in time, the viewer struck out, an error; a 404 from it is `failed` too). Without `ok` the conversation is
-their **view on disk** (`ParticipantViewStore.read`, by their grant, never the query: what their audience's fold held
+ready in time, the viewer struck out, an error; a 404 from it is `failed` too). Without `ok` the conversation and its
+drawings are their **view on disk** (`ParticipantViewStore.read`, by their grant, never the query: what their audience's fold held
 at its last write, docs/internals/audiences.md, The participant audience), else empty; never the session file. Nothing
 live is made of it: no cursor, no `current_turn`, `replay` or `queued`, `bridge_up` false. One fixed line says why,
 `viewer.live_unavailable` (the page's bar line; it never disables the composer, so a send still wakes an idle-exited
@@ -602,21 +607,24 @@ stopped session's `status` is "stopped" as for the owner. What a participant see
   - **away** while the owner ran turns, then the owner stopped it: the conversation as of their last visit, with the
     last-visit line. No worker start refreshes the views of those who visited.
 
-A blind join's replay starts with a `turn_started` made from `current_turn`. The light re-reads (`?tail=1`, `?timing=1`)
-still read the owner's snapshot through `ParticipantView`.
+A blind join's replay starts with a `turn_started` made from `current_turn`. `?tail=1` answers from the same reads as
+the show (the audience's items, else the view's: the last answer, or `?turn_id=`'s; the status as the show's);
+`?timing=1` reads the owner's `state` through `ParticipantView.timing` (numbers only).
 `spec/web/participant_show_spec.rb` holds its parity: no key the owner's lacks but the
 verdicts' (`fresh_running`, `session.verify_unavailable`).
 
 - `messages` as the review read's (a turn's opening with its Revise stamp, `revises: {turn_id}`, and a Verify
-  turn's `verify: true`, a boolean, never the quote; `turn_completed` carries both too), stamped `drawn` (the turn whose drawing draws them); `turn_drawings` each
-  finished turn's drawing replayed event by event through `.event` (no cards), its start's prompt the filtered
-  messages' prompt of that turn, else none (an automatic turn, a wake, a delegate child's task: a made drawing's
-  start has no origin to say so), its end `.drawing_end` (type, turn id, duration, kept steps; never a failure's
-  words or a cancel's reason).
+  turn's `verify: true`, a boolean, never the quote; `turn_completed` carries both too), stamped `drawn` (the turn whose drawing draws them); `turn_drawings` the
+  audience's (or the view's) drawings of the stamped turns. The worker makes them (`ParticipantDrawings`, on the
+  audience's thread at each backfill and settle): the session's drawing lines (`TurnDrawings.cover` over the visible
+  messages, no timing records, no cards) each replayed event by event through `.event`, its start's prompt the turn's
+  own items' prompt, else none (an automatic turn, a wake, a delegate child's task: a made drawing's start has no
+  origin to say so), its end `.drawing_end` (type, turn id, duration, kept steps; never a failure's words or a
+  cancel's reason). A worker that makes none (one older than them) has the page draw plain rows.
 - `current_turn` (`.current_turn`: its start, text, tool rows, `waiting_for_owner` and `kind`, and the generation's
   phase, `generation: {thinking_only, age}`, the delivery line's clock), `replay` (the join's events through
-  `.event`) and `queued` (the viewer's own entries, `.queued_entry`). The replay and the drawings go through
-  `ParticipantView.event` one event at a time, and a private key block a tool row or a notice split over two text
+  `.event`) and `queued` (the viewer's own entries, `.queued_entry`). The drawings go through
+  `ParticipantView.event` one event at a time (in the worker, `ParticipantDrawings.events`), and a private key block a tool row or a notice split over two text
   events would otherwise reach the participant in its second half (no BEGIN line in it): they are withheld across
   the events (`KeyGuard`, a block left open withheld to the turn's end), as the stream withholds it (not through
   `ParticipantProjector`: no line holding, so their text can differ from the stream's, a hard cut's run for one). The
@@ -884,8 +892,8 @@ invited to has none: its files stay byte for byte as they were.
 - **`participants.lock`** (0600, empty): the lock a participant's turn file is counted and written under when no
   worker runs ([Turns](#turns)).
 - **`view/participant-<grant id>/view.json`** (0600, its folder 0700, `ParticipantViewStore`, the worker only, written
-  whole with `AtomicFile`): `{v: 1, written_at, items, drawings}`, the participant audience's finished turns for that
-  grant as its fold held them after the attach's backfill or the last settle (projected and redacted in the worker);
+  whole with `AtomicFile`): `{v: 1, written_at, items, drawings}`, the participant audience's finished turns and their
+  drawings for that grant as its fold held them after the attach's backfill or the last settle (projected and redacted in the worker);
   what chi web's show reads for that grant when no live view answers ([The main page's show](#the-main-pages-show)).
   Only a grant whose page attached has one. It goes with the session; an archive leaves it (its grants end), a
   continue doesn't carry it, a revoke doesn't remove it.

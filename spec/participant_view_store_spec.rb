@@ -29,6 +29,20 @@ RSpec.describe Samagotchi::ParticipantViewStore do
     expect(described_class.read(session_dir, "p_99999999")).to be_nil
   end
 
+  it "keeps the drawings it was given beside the items" do
+    drawings = { "t1" => { "events" => [{ "type" => "turn_started", "turn_id" => "t1" }], "end" => { "type" => "turn_completed" } } }
+    described_class.write(session_dir, grant_id, items: items, drawings: drawings)
+    expect(described_class.read(session_dir, grant_id).drawings).to eq(drawings)
+  end
+
+  # A write still in flight as the session is deleted (its folder gone)
+  # never makes the folder again.
+  it "writes nothing, and makes no folder, once the session's folder is gone" do
+    FileUtils.rm_rf(session_dir)
+    expect(described_class.write(session_dir, grant_id, items: items)).to be_nil
+    expect(File.exist?(session_dir)).to be(false)
+  end
+
   it "replaces the view whole" do
     described_class.write(session_dir, grant_id, items: items)
     described_class.write(session_dir, grant_id, items: items.first(1))

@@ -31,14 +31,17 @@ module Samagotchi
       # Boolean } (cheap; asked on the tick, at
       # an ask and by the instance's thread), +viewer_valid+ ->(viewer) {
       # Boolean } (a route's viewer's shape), +projector+ ->(viewer) {
-      # #event(event) -> [events], #turn_items(messages) -> [items] }, +fold+
+      # #event(event) -> [events], #turn_items(messages) -> [items], optional
+      # #turn_drawing(messages, range, items) -> Hash }, +fold+
       # -> { #apply(event), #items, #state, #settle(turn_id, items),
-      # #turn(turn_id) } (#items and #state as plain Hashes/Arrays), +secrets+
+      # #turn(turn_id); with a drawing projector #settle(turn_id, items,
+      # drawing:) and #drawings } (#items, #state and #drawings as plain
+      # Hashes/Arrays), +secrets+
       # -> [String] (the owner's literals the gate redacts), +persist+ false
-      # (none) or ->(viewer, items) { } (the fold's finished items, a copy,
-      # after each complete backfill and each settle: on the instance's
-      # thread, outside its log's lock; a raise is one log line, never a
-      # poison), +holds_worker+ whether its streams count as the owner's do
+      # (none) or ->(viewer, items, drawings) { } (the fold's finished items
+      # and drawings, a copy, after each complete backfill and each settle:
+      # on the instance's thread, outside its log's lock; a raise is one log
+      # line, never a poison), +holds_worker+ whether its streams count as the owner's do
       # (the idle exit, a scratch worker, a schedule's busy check, client
       # activity), +sinks+ the routes it answers, +seed+ nil or ->(viewer,
       # owner) { Hash } (what the session was doing as an instance attached,
