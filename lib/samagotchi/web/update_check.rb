@@ -11,6 +11,7 @@ require_relative "../gem_update"
 require_relative "../installed_gem"
 require_relative "../installed_versions"
 require_relative "../log"
+require_relative "../failure_run"
 require_relative "../paths"
 require_relative "../state_format"
 require_relative "../version"
@@ -174,11 +175,22 @@ module Samagotchi
 
       def run_loop
         wait = FIRST_CHECK
+        failures = FailureRun.new(area: :web, event: "update_check_failed")
         until @stopped
           break if @wakeup.pop(timeout: wait) == :stop
 
-          check
-          wait = next_wait(@clock.call)
+          begin
+            check
+            wait = next_wait(@clock.call)
+            failures.ok! unless @failed
+          rescue StandardError => e
+            unless @stopped
+              failures.failed!(e) do |error|
+                Log.warn(:web, "update_check_failed", error: error.class.name, msg: error.message)
+              end
+              wait = [RETRY, @check_seconds].min
+            end
+          end
         end
       rescue StandardError => e
         Log.warn(:web, "update_check_failed", error: e.class.name, msg: e.message)
