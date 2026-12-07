@@ -542,7 +542,8 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   end
 
   # The bundles' participant_bar panels (panels:): only those whose
-  # visible_to their role holds (Roles::BUNDLE; empty this release, so none).
+  # visible_to their role holds (Roles::BUNDLE: a participant holds
+  # participants.view).
   describe "their bar's panels" do
     around { |example| with_config_home(File.join(root, "config")) { example.run } }
 
@@ -560,7 +561,6 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     end
 
     it "gives a role that holds visible_to the participant_bar panels, the text plain; never a session_bar one" do
-      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
       expect(read(issued.token).last["panels"]).to eq([
         { "key" => "panel:participants/rules", "bundle" => "participants", "name" => "rules", "slot" => "participant_bar",
           "label" => nil, "title" => nil, "blocks" => [{ "type" => "text", "text" => "chi acts under the **owner's** rules" }] }
@@ -568,6 +568,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     end
 
     it "gives a role that doesn't hold it none" do
+      stub_const("Samagotchi::Web::Roles::BUNDLE", {}.freeze)
       expect(read(issued.token).last["panels"]).to eq([])
     end
 

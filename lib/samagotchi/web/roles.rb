@@ -24,14 +24,14 @@ module Samagotchi
       BY_NAME = { owner: OWNER, participant: PARTICIPANT }.freeze
 
       # Bundle privileges: the `<bundle>.<action>` names (dotted,
-      # BUNDLE_NAME) a bundle declares — chi.tool(privilege:), and from the
-      # next release a manifest's visible_to: — and which non-owner roles
-      # hold. Empty in this release: only the owner holds a bundle
-      # privilege (the participants bundle's `participants.view` comes with
-      # its UI). Core privileges are never listed here, and a name in no
-      # role's list grants nothing: it fails closed. See
-      # docs/internals/web-frontend.md (Privileges).
-      BUNDLE = {}.freeze
+      # BUNDLE_NAME) a bundle declares — chi.tool(privilege:) and a
+      # manifest's visible_to: — and which non-owner roles hold. A
+      # participant holds `participants.view` (the participants bundle's
+      # line on their bar); the owner holds every one. Each name is a
+      # shipped bundle's (spec/web/roles_bundle_spec.rb). Core privileges are
+      # never listed here, and a name in no role's list grants nothing: it
+      # fails closed. See docs/internals/web-frontend.md (Privileges).
+      BUNDLE = { participant: %w[participants.view].freeze }.freeze
 
       # A bundle privilege's name: `<bundle>.<action>` — the bundle a plain
       # name (a-z, 0-9 and -, first a-z or 0-9), a dot, then the action (a

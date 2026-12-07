@@ -115,12 +115,12 @@ RSpec.describe Samagotchi::Panels do
       expect(seen(:owner).last.blocks.size).to eq(2)
     end
 
-    it "shows a participant nothing while no role lists the privilege (Roles::BUNDLE is empty)" do
+    it "shows a participant nothing when no role lists the privilege" do
+      stub_const("Samagotchi::Web::Roles::BUNDLE", {}.freeze)
       expect(seen(:participant)).to eq([])
     end
 
-    it "shows a holder only visible_to's panels, without the who-block it lacks participants_admin for" do
-      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
+    it "shows a holder (a participant: Roles::BUNDLE) only visible_to's panels, without the who-block it lacks participants_admin for" do
       expect(seen(:participant).map(&:name)).to eq(%w[rules notes])
       expect(seen(:participant).last.blocks.map(&:kind)).to eq([:text])
     end
