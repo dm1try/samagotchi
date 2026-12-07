@@ -361,7 +361,7 @@ gates are boot-time: a show's narrower `viewer` changes what `viewer.can` answer
 
 | Capability | Controls | Calls |
 |---|---|---|
-| `sessions` | `#newBtn`, `#scope` (and `project_picker.js`), `#topStrip`, `#stripStatus`, `#stripGrip` (`strip_hidden.js`) | `refresh` (`GET /api/sessions`), `openSessionEvents` (`GET /api/events`), `/api/projects` |
+| `sessions` | `#newBtn`, `#scope` (and `project_picker.js`), `#topStrip`, `#stripStatus`, `#stripGrip` (`strip_hidden.js`), All sessions (`views.js canSessions`), `#infoContinueBtn` (with `session_controls`) | `refresh` (`GET /api/sessions`), `openSessionEvents` (`GET /api/events`), `/api/projects`, continue → (`POST /api/sessions`) |
 | `models` | `#modelPick` (never shown without the list) | `startPage.loadModels` (`GET /api/models`) |
 | `prompt_history` | ↑/↓ over the prompt history | `GET /api/history` (`loadHistory`) |
 | `push` | `#notifyBtn` (`notifications.js` not made; the tab title is set directly) | `/api/push*`, presence, the second `/api/events` stream |
@@ -371,14 +371,15 @@ gates are boot-time: a show's narrower `viewer` changes what `viewer.can` answer
 | `participants_admin` | the participants chip and panel, Copy link's participant target (`claimTarget`) | `…/participants*` |
 | `rename` | `#titleRenameBtn` | (`/title` goes as a session command) |
 | `images` | `#attachBtn`, `#attachInput`; paste and drop toast `IMAGES_NOT_HERE` | `POST …/images` |
-| `session_controls` | `#infoContinueBtn`, `#infoArchiveBtn`, `#infoStopBtn`, `#infoDeleteBtn`, `#infoMoreBtn` (the ⋯ sheet), the ⚙ chip and panel, the `/` list, the stage's task stop, the working set's drop/undrop | `POST …/command` (`composer.js`: without it a `/` or `!` line goes as a turn, and the worker decides), `…/stop`, `…/holds*`, `…/tasks/:id/stop`, `…/reload_check`, continue → (`POST /api/sessions`) |
+| `session_controls` | `#infoContinueBtn` (with `sessions`), `#infoArchiveBtn`, `#infoStopBtn`, `#infoDeleteBtn`, `#infoMoreBtn` (the ⋯ sheet), the ⚙ chip and panel, the `/` list, the stage's task stop, the working set's drop/undrop, the worker badge's Restart and the schedule notice's Start (`sessionBar canRestart`; the badge and the notice are drawn from the hub's data, `sessions`) | `POST …/command` (`composer.js`: without it a `/` or `!` line goes as a turn, and the worker decides), `…/stop`, `…/holds*`, `…/tasks/:id/stop`, `…/reload_check`, `…/restart` |
 | `revise` | the answers' Revise (`revise_stack.js`) | (a Revise goes with `POST …/turn`) |
 | `revise_own_turn` (a participant's; the owner's through `revise`) | Revise on the answers to their own messages (`participant_revise.js`, `revise_stack.js mayRevise`); the stacks for everyone | (`POST …/turn` with `revises`, checked by chi web) |
 | `answer_cards` | question, approval and continue cards (`question_cards.js`), System 1's "wrong" | `…/answer`, `…/question/dismiss`, `…/guardrails/wrong` |
 | `render` | | `POST /api/render` (`markdown_place.js`: step texts, a question's kept reply) |
 | `block_renderers` | a bundle's drawn blocks (the core `chi-ui` drawer stays) | `/api/block_renderers*` |
-| `stop_any_turn` | the stage's Stop turn (`onCancel`) | `POST …/cancel` |
-| `steer_any_turn` | none (nor `steer_own_turn`: a participant's delivery line goes by the worker's `participant_steer`, `viewerTurn`) | |
+| `stop_any_turn` | the stage's Stop turn (`onCancel`) on any turn; `stop_own_turn` on the viewer's own (`canCancel`) | `POST …/cancel` |
+| `steer_any_turn` | the running turn's placeholder and delivery line: a message goes in at its next step (`composerMode steers`); without it, `steer_own_turn` on the viewer's own turn and a `participant_steer` worker (`viewer_turn.js`, `delivery_line.js viewerTurn`) | |
+| `send` | the composer (`#composer`, `#composeGrip`, `#deliveryLine`; `handleSendTurn` sends nothing without it) | `POST …/turn` |
 | `pages` | the pages pill (`#pagesBtn`), the Pages list (`#pagesList`, `pages_list.js`), the page view (`#pageView`, `page_view.js`), the `#/p/` link handler (`page_links.js`), all made by `pages_wiring.js`; without it `#/pages` and a `#/p/…` hash are no view | `GET /api/pages` (once at boot, then when the list, All sessions or a page opens, after a Delete, on the hub's `pages` event and a reconnect's snapshot), `GET /api/pages/:name` (a page opened), `POST …/run` (Refresh), `DELETE /api/pages/:name` |
 
 A participant's `can` (`Viewer::PARTICIPANT_CAPABILITIES`, in their show's `viewer` and on `<body>`) names
@@ -395,7 +396,8 @@ thumbsTemplate` draws as a muted "N images" line (`.thumbs-hidden`). `stop_any_t
 stage's Stop turn (`onCancel`); a participant's shows on their own turn only (`stage_view.js canCancel`).
 
 The owner's routes (`App::ROUTES` rows whose action only the owner's role holds) the page never calls without one of the above:
-`/api/update*` and `…/restart` (`version_notices.js`: its versions come only from the hub stream, `sessions`);
+`/api/update*` (`version_notices.js`: `update` is no page privilege; the notices are data present, their versions come
+only from the hub stream, which only `sessions` opens) and `…/restart` (the badge's Restart and the schedule notice's Start, `session_controls`);
 `…/archive`, `…/unarchive`, `DELETE …/:id` (the bar's buttons, `session_controls`; the strip and the all view,
 `sessions`); `POST /api/sessions` from the start page (a participant's page opens the grant's session and never the start
 page); `GET …/images/:file` (a message's image refs; a
@@ -437,18 +439,22 @@ the participant role holds (`working_set/item` and `/part` are `working_set_item
 answers any-or-own asks the "any" privilege (`…/cancel` and `…/turn/:id/dequeue`: `stop_any_turn`, else the caller's
 own turn only; `POST …/wait {token}`: `ask`). `principal_spec` freezes the rows each role reaches; `viewer_spec`
 freezes a participant's `can`. `Viewer#can` is `Privileges.page_names` of the set (never a `page: false` action): the
-owner's list is today's capabilities then `send` and the four own names, which change nothing on the owner's page
-(each any/own pair is ORed: Stop turn, the Revise stacks, ↑ history; a participant's Revise rule is by `viewer.kind`;
-`viewer_boot.test.js` boots both lists). The owner holding `own_prompt_history` doesn't open `GET …/prompt_history`
+owner's list is today's capabilities then `send` and the four own names, which change nothing on the owner's page:
+the page reads each pair "any" first, `can(any) || (can(own) && turnMine())` (Stop turn, the steer, the Revise
+stacks and their rule, ↑ history), so the owner never gets the narrower behaviour; `turnMine()` is data, the running
+turn's `mine`, which only a participant's stream carries. `viewer_turn.js` holds these reads. `viewer_boot.test.js` sweeps every page privilege (each
+one a gate row or a reason it has no boot reader), boots both lists, and flips the kind alone to the same page. The owner holding `own_prompt_history` doesn't open `GET …/prompt_history`
 to them: its handler answers 403 to a principal with no grant (`ParticipantHistory`; the owner's list is
-`/api/history`). Neither steer name has a reader yet: a participant's delivery line goes by their own turn and the
-worker's `participant_steer` (`participant_main.js deliveryTurn`), not by `can`.
+`/api/history`).
 
 ## The participant's page
 
-What is a participant's on the main page is `participant_main.js`, made by app.js only when `viewer.kind()` is
-`participant` (`participant`, null on the owner's page) and wired in a few lines; its pure views are
-`participant_bar.js`. The page stays the owner's model (render once, then patch); the participant's parts only read:
+What is a participant's on the main page is `participant_main.js`, made by app.js only when `<body>` carries the
+grant's `data-session` (`participant`, null on the owner's page) and wired in a few lines; its pure views are
+`participant_bar.js`. The page decides by privileges and data present, never by `viewer.kind()` (words on screen
+only; `viewer.test.js` guards it): a behaviour is `can(any) || (can(own) && turnMine())`, and the grant page's
+facts (the one session, the rows, the title, the closed composer, "link ended") follow the stamp and the show's
+`viewer` id. The page stays the owner's model (render once, then patch); the participant's parts only read:
 
 - **One session.** `<body data-session>` (the grant's) is the session `selectFromHash` opens, whatever the hash
   names (an old `#s=ID` link, a claim link's `#s=…&t=…&q=…`, which `owner_claim.js` still shows); `allViewOpen` is
@@ -465,11 +471,11 @@ What is a participant's on the main page is `participant_main.js`, made by app.j
   spend of the cap, and on a desktop what their turns may do (`RULES_TEXT`). Never the owner's cost, the model,
   memories or a path.
 - **The running turn.** `wrapHandlers` wraps `stream_handlers.js`'s handlers: `turn_started`'s author and `mine`
-  decide Stop turn (`canCancel`) and the delivery line (`deliveryTurn` → `delivery_line.js viewerTurn`: their own
+  decide `turnMine()`, which `viewer_turn.js` reads with `stop_own_turn` for Stop turn (`canCancel`) and with `steer_own_turn` for the delivery line (`deliveryTurn` → `delivery_line.js viewerTurn`: their own
   turn on a `participant_steer` worker takes the message at its next step, Alt+Enter queues; anyone else's queues it
   as their own turn) and the placeholder (`composer_mode.js steers`); `question_requested` / `continue_offered`
   (their `kind` alone) set the stage's waiting look (`stage_owner_wait.js`, through `stage_view.js ownerWait`), no
-  card; a turn's end reads the show again for their usage (the light re-reads carry no viewer).
+  card (without `answer_cards`: `wrapHandlers(…, { waits })`); a turn's end reads the show again for their usage (the light re-reads carry no viewer).
 - **The closed composer** (`#participantClosed`): their cap reached (the show's `cap_reached`, or a send refused
   `cap_reached`: the show read again), a send refused `session_stopped`, or a link that ended (`token_revoked`,
   `token_expired`: a refused send's words, or `linkEnded`, `onAuthLost`'s handler, from a brief read's 401). The
