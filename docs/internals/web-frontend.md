@@ -73,9 +73,10 @@ there by `Web::ParticipantView` ([participants.md](participants.md#what-a-partic
 | **localStorage** (`storage.js` `readStored`/`writeStored`, guarded) | per-browser choices only; a session's view settings per session (`session_prefs.js`) | the module that owns the choice | read at start, a session's view settings again when its view is drawn (see Storage keys) |
 | **SSE** | see Streams | the server | events go into the DOM directly (a participant's through `participant_main.js wrapHandlers` first) |
 
-**The notes rows and the run line** (`agent_runs.js`, the one owner; the notes' words are `quiet_notes.js`'s): text
-written for the user starts open, text agents write to each other starts closed, so a phone shows the prompt and the
-answer, not the background under them. Three levels of the same content (the design: the fold-levels mock-up,
+**The notes rows and the run line** (`agent_runs.js`, the one owner; the notes' words are `quiet_notes.js`'s): the
+prompt and answer start open; background items start closed, including a context note that opens a turn, so a phone
+shows the conversation without the background under it. Three levels of the same content (the design: the
+fold-levels mock-up,
 https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, a row, the full text.
 - A delegate report and a peer's answer in `#history`, finished and keyed (`answer_fold.js answerKey`; a live merged
   report has none until a reload: it stays open with no row and ends a run), get a row before their bubble
@@ -91,7 +92,7 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   `child <id6>` name; "Show the message"), its key `<turn id>:prompt`, a "report" in a run line. A merged agent line
   (`data-source="agent:…"`, no turn id) and an older worker's opening (no mark) look as before.
 - A run is those items and the quiet items (`QUIET`: a `.bubble.hook-notice` but the empty-answer line, a
-  `.bubble.note` that is neither a wake's opening `.turn-start` nor a `.peer-answer`, so objectives lines too, and a
+  `.bubble.note` unless it is a `.peer-answer` (including a wake's opening `.turn-start`), so objectives lines too, and a
   `.bubble.steer-row`) side by side among `#history`'s children; the `.turn-timing` line and an objectives line after
   a block (`.obj-moves`, `.obj-nomove`: they stay on view) pass through it, anything
   else ends it (a typed prompt, an answer, a card, a time divider, another fold's row). A run of quiet items only gets

@@ -2500,10 +2500,23 @@ test("a finished task's wake opens a turn: after a reload an earlier card keeps 
   await turnEnded(page, 1);
   script("task_wake");
   await send(page, "Start a task");
-  await expect(page.locator("#history .bubble.note")).toHaveCount(1);
+  const wakeNote = (p) => p.locator("#history > .bubble.note.turn-start");
+  const checkWakeNoteFold = async (p) => {
+    const note = wakeNote(p);
+    await expect(note).toHaveCount(1);
+    await expect(note).toBeHidden();
+    const row = note.locator("xpath=preceding-sibling::*[1]");
+    await expect(row).toHaveClass(/quiet-notes/);
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+  };
+  await expect(wakeNote(page)).toHaveCount(1);
   await turnEnded(page, 3);
+  await checkWakeNoteFold(page);
   await test.step("the turns read the same after a reload", async () => {
-    await expectSameAfterReload(page, ended(3));
+    await expectSameAfterReload(page, async (p) => {
+      await ended(3)(p);
+      await checkWakeNoteFold(p);
+    });
   });
   const order = () => page.locator("#history > :is(.bubble.user, .plugin-card.warn, .bubble.note.turn-start)").evaluateAll((els) => els.map((el) => (
     el.matches(".plugin-card") ? "card" : el.matches(".note") ? "note" : el.textContent.trim())));

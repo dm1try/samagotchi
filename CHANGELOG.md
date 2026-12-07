@@ -10,6 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- A note that starts a turn (a context change, a finished task) starts folded in the notes row, like other notes.
 - Web: a participant's view loading a long session's history slows the owner's turn less: it runs at a lower
   priority and steps aside after each turn.
 
