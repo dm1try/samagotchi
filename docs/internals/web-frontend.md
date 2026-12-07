@@ -365,10 +365,10 @@ gates are boot-time: a show's narrower `viewer` changes what `viewer.can` answer
 | `models` | `#modelPick` (never shown without the list) | `startPage.loadModels` (`GET /api/models`) |
 | `prompt_history` | ↑/↓ over the prompt history | `GET /api/history` (`loadHistory`) |
 | `push` | `#notifyBtn` (`notifications.js` not made; the tab title is set directly) | `/api/push*`, presence, the second `/api/events` stream |
-| `context` | the context chips (`context_chips.js`), and the bundles' `session_bar` panels its read carries (`plugin_panel.js`) | `…/context*` |
+| `context` | the context chips (`context_chips.js`), and the bundles' `session_bar` panels its read carries (`plugin_panel.js`: the Participants chip too, lent by the participants bundle's who-block panel) | `…/context*` |
 | `working_set` | the stage's working set (`working_set_view.js`) | `GET …/working_set` |
 | `working_set_items` | the list rows' `▸` peek, the reader over the stage, a tool row's `timeline`, the ref menu's "What chi has" (`ws_reader.js createWorkingSetPreview`: not made without it, so `working_set_view.js` gets `peek: null`, `ws_way_in.js` stays off, `installRefClicks` gets `whatChiHas: null`) | `GET …/working_set/item` (on a tap only) |
-| `participants_admin` | the participants chip and panel, Copy link's participant target (`claimTarget`) | `…/participants*` |
+| `participants_admin` | the participants chip and panel (with `context`: the chip needs the who-block panel), Copy link's participant target (`claimTarget`) | `…/participants*` |
 | `rename` | `#titleRenameBtn` | (`/title` goes as a session command) |
 | `images` | `#attachBtn`, `#attachInput`; paste and drop toast `IMAGES_NOT_HERE` | `POST …/images` |
 | `session_controls` | `#infoContinueBtn` (with `sessions`), `#infoArchiveBtn`, `#infoStopBtn`, `#infoDeleteBtn`, `#infoMoreBtn` (the ⋯ sheet), the ⚙ chip and panel, the `/` list, the stage's task stop, the working set's drop/undrop, the worker badge's Restart and the schedule notice's Start (`sessionBar canRestart`; the badge and the notice are drawn from the hub's data, `sessions`) | `POST …/command` (`composer.js`: without it a `/` or `!` line goes as a turn, and the worker decides), `…/stop`, `…/holds*`, `…/tasks/:id/stop`, `…/reload_check`, `…/restart` |
@@ -449,10 +449,10 @@ to them: its handler answers 403 to a principal with no grant (`ParticipantHisto
 `/api/history`).
 
 **Bundle privileges** live outside the registry: a dotted name, `<bundle>.<action>` (`Roles::BUNDLE_NAME`'s shape),
-that a bundle declares — `chi.tool(privilege:)` today, a panel's `visible_to:` from the next one on. `Roles::BUNDLE`
-is the one list saying which non-owner roles hold them; it is empty in this release (only the owner holds a bundle
-privilege — the participants bundle's `participants.view` comes with its UI), and a name no role's list has grants
-nothing: it fails closed. `Roles.holds?(role, name)` is the one check `Principal#permits?` goes through: a dotted
+that a bundle declares — `chi.tool(privilege:)` and a panel's `visible_to:`. `Roles::BUNDLE` is the one list saying
+which non-owner roles hold them: a participant holds the participants bundle's `participants.view` (its bar line);
+each name is a shipped bundle's that declares it (`spec/web/roles_bundle_spec.rb`), and a name no role's list has
+grants nothing: it fails closed. `Roles.holds?(role, name)` is the one check `Principal#permits?` goes through: a dotted
 name is held by the owner always and by another role only when `BUNDLE[role]` lists it; any other name keeps
 `Privileges.fetch`, so an unregistered core name still raises `Unknown` and a dotted name never does. A bundle may
 name only `<its own name>.<action>` — checked where one is named (`Api#tool`, and the manifest's parse from the next
@@ -483,7 +483,7 @@ facts (the one session, the rows, the title, the closed composer, "link ended") 
   redraw (`updateInfoBar` returns early): status, ctx %, the last speed (the turn's time while one runs), their
   spend of the cap, and on a desktop what their turns may do: the show's `panels` words (a bundle's
   `participant_bar` panels their role holds, `plugin_panel.js participantBarWords`; kept across the light re-reads,
-  which carry none), else `RULES_TEXT`. Never the owner's cost, the model, memories or a path.
+  which carry none; none without the participants bundle). Never the owner's cost, the model, memories or a path.
 - **The running turn.** `wrapHandlers` wraps `stream_handlers.js`'s handlers: `turn_started`'s author and `mine`
   decide `turnMine()`, which `viewer_turn.js` reads with `stop_own_turn` for Stop turn (`canCancel`) and with `steer_own_turn` for the delivery line (`deliveryTurn` → `delivery_line.js viewerTurn`: their own
   turn on a `participant_steer` worker takes the message at its next step, Alt+Enter queues; anyone else's queues it
@@ -513,8 +513,9 @@ from a worker: the owner's `session_bar` ones on each `GET …/context` read, wh
 - **The who-block panel** (`participants` block): `createPanelChips#bar(chip)` gives the bar model core's
   Participants chip (`participantsChipFor`) and `whoFrame()` gives `participants_panel.js` its frame (`panelTemplate`'s
   `frame`: the head's word, the text blocks before and after). Same chip element, BAR_ITEMS key, ⋯ row and popover as
-  before. **`WHO_FALLBACK`**: with no who-block panel declared the chip shows all the same (today's, until the
-  participants bundle declares it); the participant bar's twin is `RULES_TEXT`. Both go with that bundle.
+  before. The participants bundle declares it (`share`) and the participant bar's line (`rules`): without that
+  bundle no who-block panel, so no Participants chip, panel or ⋯ row (the list is still read for the author badges),
+  and no bar words. The chip waits for the first `…/context` read.
 - **A text-only `session_bar` panel**: its chip in `.panel-chips` after the Participants chip (one BAR_ITEMS item,
   `panels`, rank 1.5: it folds alone, after toolkit and dir and before every other core chip), a ⋯ row each (`go: "panel=<bundle>/<name>"`, `panelTarget`), and its
   own popover (`#panelPopover`, chip_popover.js' shell) with the title and the blocks as a plugin chip's body. A block

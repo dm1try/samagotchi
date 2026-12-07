@@ -419,14 +419,16 @@ audience). No profile includes it: sharing a session with other people is your c
 not installed until you install it. What a participant can do, and how you invite, cap and revoke them, is in
 [cli.md](cli.md#participants).
 
-- **What it holds.** Only how a participant's copy looks: a `plugin.rb` that declares the audience
-  (`chi.audience "participant"`, [plugins.md](plugins.md)), its projector and its fold. Who may read it, what is
+- **What it holds.** How a participant's copy looks: a `plugin.rb` that declares the audience
+  (`chi.audience "participant"`, [plugins.md](plugins.md)), its projector and its fold; and its `panels:`
+  ([plugins.md](plugins.md#panels)): chi web's Participants chip and panel (`share`, yours only) and the line on a
+  participant's bar (`rules`, "chi acts under the owner's rules"). Who may read it, what is
   filtered out before it and what is redacted after it (keys, your token, owner-only fields) stay chi's, whatever the
   bundle does ([internals/audiences.md](internals/audiences.md)).
-- **Without it** an invite is refused ("Sharing needs the participants bundle: chi bundle install participants"),
-  every participant's turn is refused, and their page has no live conversation (at most their last view); a link
-  still open shows the session's title, status and working-set file names until you revoke it. `chi share ls`, `cap`
-  and `revoke` work either way.
+- **Without it** chi web shows no Participants chip, an invite is refused ("Sharing needs the participants bundle:
+  chi bundle install participants"), every participant's turn is refused, and their page has no live conversation
+  (at most their last view); a link still open shows the session's title, status and working-set file names until
+  you revoke it. `chi share ls`, `cap` and `revoke` work either way.
 - **Installing it later.** A session whose worker was already running serves participants after it restarts
   (`chi sessions restart ID`). `chi update` upgrades it with chi.
 

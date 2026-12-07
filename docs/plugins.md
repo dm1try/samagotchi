@@ -360,8 +360,8 @@ a [participant's](cli.md#participants) pair turn that calls it, by its name or t
 refused by the pair boundary (`PairBoundary::BUNDLE_OWNER`, [guardrails](guardrails.md#a-participants-pair-boundary))
 before any path or command check and before any ask; the registry entry's `participant:` reads `:deny`, and
 `participant: :allow` beside it is as absent. What makes it more than a renamed `:deny`: which non-owner roles hold
-a bundle privilege is core's `Web::Roles::BUNDLE` (empty in this release — only the owner holds one; the
-participants bundle's `participants.view` comes with its UI), one list for the names bundles declare, and a
+a bundle privilege is core's `Web::Roles::BUNDLE` (a participant holds the participants bundle's
+`participants.view`; the owner holds every one), one list for the names bundles declare, and a
 principal's `permits?` answers them ([web frontend](internals/web-frontend.md#privileges)).
 
 A bundle may name only `<its own name>.<action>`: another bundle's prefix is a load error (`tool x: privilege
@@ -2013,7 +2013,7 @@ once after an install or upgrade, with no worker; uninstalling the bundle remove
   (a desktop's, two lines at most).
 
 ```yaml
-# manifest.yml of a bundle named participants
+# the participants bundle's manifest.yml
 panels:
   - name: share
     slot: session_bar            # the owner's info bar (phone: the ⋯ menu)
@@ -2037,11 +2037,11 @@ panels:
   needs `visible_to`.
 - `visible_to` names one bundle privilege, `<this bundle>.<action>` (the shape `chi.tool(privilege:)` takes; another
   bundle's is a manifest error). Without it only the owner sees the panel. A participant sees a panel only when their
-  role holds the privilege (`Web::Roles::BUNDLE`; no role but the owner holds one in this release), and the who-block
+  role holds the privilege (`Web::Roles::BUNDLE`: a participant holds `participants.view` only), and the who-block
   only with the owner's `participants_admin`.
 - A bad `panels:` is a manifest error at install and in `chi bundle check`; an installed bundle's bad key reads as no
   panels. `chi bundle check` lists each panel and who sees it (`panel share (session_bar; seen by: owner)`) and each
-  privilege `visible_to` names (`privilege participants.view (held by: owner)`). In the test kit
+  privilege `visible_to` names (`privilege participants.view (held by: owner, participant)`). In the test kit
   `bundle.panels(seen_by: :owner)` (or `:participant`) gives the panels that role sees.
 - An older chi ignores the key (`unknown-key`); the release that reads it is its `requires_chi` floor.
 
