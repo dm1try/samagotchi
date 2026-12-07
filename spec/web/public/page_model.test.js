@@ -19,10 +19,11 @@ test("the page hash: #/p/NAME, written and read as it is", () => {
   }
 });
 
-test("a page opens for the owner with the capability, never for a participant or without it", () => {
+test("a page opens with the pages privilege alone, whoever looks; never without it", () => {
   assert.equal(openPageName("#/p/usage", { canPages: true }), "usage");
   assert.equal(openPageName("#/p/usage", { canPages: false }), null);
-  assert.equal(openPageName("#/p/usage", { canPages: true, participant: { sessionId: "s" } }), null);
+  // No other input: a pinned page (a participant's) is one without pages.
+  assert.equal(openPageName("#/p/usage", { canPages: true, participant: { sessionId: "s" } }), "usage");
   assert.equal(openPageName("#/sessions", { canPages: true }), null);
 });
 

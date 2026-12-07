@@ -19,11 +19,11 @@ const PAGES = [
 ];
 const texts = (nodes) => [...nodes].map((n) => n.textContent.replace(/\s+/g, " ").trim());
 
-test("the list's hash: #/pages, for the owner with pages only; a page called pages is #/p/pages", () => {
+test("the list's hash: #/pages, with the pages privilege alone; a page called pages is #/p/pages", () => {
   assert.equal(PAGES_HASH, "#/pages");
   assert.equal(pagesListOpen("#/pages", { canPages: true }), true);
   assert.equal(pagesListOpen("#/pages", { canPages: false }), false);
-  assert.equal(pagesListOpen("#/pages", { canPages: true, participant: { sessionId: "x" } }), false);
+  assert.equal(pagesListOpen("#/pages", { canPages: true, participant: { sessionId: "x" } }), true);
   assert.equal(pagesListOpen("#/p/pages", { canPages: true }), false);
   assert.equal(pagesListOpen("#/pages/x", { canPages: true }), false);
 });

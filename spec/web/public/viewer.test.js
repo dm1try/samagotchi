@@ -65,3 +65,21 @@ test("index.html never shows a withheld control, whatever its own display rule",
   const html = readFileSync(new URL("../../../lib/samagotchi/web/public/index.html", import.meta.url), "utf8");
   assert.match(html, /\[data-withheld\]\{display:none!important\}/);
 });
+
+// The page decides by privileges and data present: no module but viewer.js
+// reads the viewer's kind (a show's viewer's included) for anything
+// (docs/internals/web-frontend.md, The viewer). Words on screen read who
+// they are from viewer_self.js (the grant's id), not the kind.
+test("no page module reads a viewer's kind", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const dir = fileURLToPath(new URL("../../../lib/samagotchi/web/public/", import.meta.url));
+  const READS = [/\.kind\(\)/, /viewer\??\.kind\b/, /kind\s*[!=]==?\s*["'](participant|owner)["']/, /viewerKind/];
+  const found = [];
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".js") && name !== "viewer.js")) {
+    readFileSync(`${dir}${file}`, "utf8").split("\n").forEach((line, i) => {
+      if (READS.some((re) => re.test(line))) found.push(`${file}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(found, []);
+});

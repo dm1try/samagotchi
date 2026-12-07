@@ -9,7 +9,7 @@ import { createViews } from "../../../lib/samagotchi/web/public/views.js";
 const ID = "d4c5c3af-a814-48dd-a59c-fffa4bc0b094";
 const OTHER = "0a1b2c3d-1111-2222-3333-444455556666";
 
-function harness({ hash = "", participant = null, selected = null, events = true, pages = undefined, list = false } = {}) {
+function harness({ hash = "", pinnedSession = null, canSessions = true, selected = null, events = true, pages = undefined, list = false } = {}) {
   const calls = [];
   const listeners = {};
   const location = { pathname: "/", search: "?dir=x", hash };
@@ -52,7 +52,7 @@ function harness({ hash = "", participant = null, selected = null, events = true
   const pagesList = list ? { open: () => listCalls.push("open"), close: () => listCalls.push("close") } : null;
   const claims = { pending: (c) => calls.push(["claim.pending", c]), showPending: () => calls.push(["claim.show"]) };
   const views = createViews({
-    win, doc: document, participant, store, lists,
+    win, doc: document, pinnedSession, canSessions, store, lists,
     topStripEl: document.querySelector("#topStrip"),
     pictures: { close: () => calls.push(["pictures.close"]) },
     eventsLive: () => events,
@@ -67,11 +67,12 @@ function harness({ hash = "", participant = null, selected = null, events = true
   return { views, calls, location, listeners, store, lists, pageCalls, listCalls };
 }
 
-test("All sessions is open at #/sessions, never on a participant's page", () => {
+test("All sessions is open at #/sessions, only with the sessions privilege", () => {
   assert.equal(harness({ hash: "#/sessions" }).views.allViewOpen(), true);
   assert.equal(harness({ hash: `#/s/${ID}` }).views.allViewOpen(), false);
-  const participant = { sessionId: ID };
-  assert.equal(harness({ hash: "#/sessions", participant }).views.allViewOpen(), false);
+  assert.equal(harness({ hash: "#/sessions", canSessions: false }).views.allViewOpen(), false);
+  // A pinned page (a participant's) holds no sessions: no All sessions.
+  assert.equal(harness({ hash: "#/sessions", pinnedSession: ID, canSessions: false }).views.allViewOpen(), false);
 });
 
 test("opening pushes the hash; closing then goes back", () => {
@@ -160,12 +161,12 @@ test("a hash change applies the view and selects the session it names", () => {
   assert.deepEqual(calls.filter((c) => c[0] === "select"), [["select", ID]]);
 });
 
-test("the start page's hash with a session open clears it; a participant's page keeps its one session", () => {
+test("the start page's hash with a session open clears it; a pinned page keeps its one session", () => {
   const start = harness({ hash: "#/", selected: ID });
   start.views.selectFromHash();
   assert.ok(start.calls.some((c) => c[0] === "clear"));
 
-  const own = harness({ hash: `#/s/${OTHER}`, participant: { sessionId: ID } });
+  const own = harness({ hash: `#/s/${OTHER}`, pinnedSession: ID, canSessions: false });
   own.views.selectFromHash();
   assert.deepEqual(own.calls.filter((c) => c[0] === "select"), [["select", ID]]);
 });
@@ -185,16 +186,20 @@ test("a page hash opens the page view in place of the session area, and selects 
   assert.deepEqual(pageCalls.at(-1), ["close"]);
 });
 
-test("no page without the capability, and none on a participant's page", () => {
+test("no page without the capability, whatever else the page is", () => {
   const none = harness({ hash: "#/p/usage", pages: null });
   none.views.applyView();
   assert.equal(none.views.pageOpen(), null);
   assert.equal(document.body.classList.contains("page-view"), false);
 
-  const own = harness({ hash: "#/p/usage", participant: { sessionId: ID } });
+  // A pinned page (a participant's): no pages view, so no page.
+  const own = harness({ hash: "#/p/usage", pinnedSession: ID, canSessions: false, pages: null });
   own.views.applyView();
   assert.equal(own.views.pageOpen(), null);
-  assert.deepEqual(own.pageCalls, [["close"]]);
+  // The pages view decides, not the pinned session.
+  const pinned = harness({ hash: "#/p/usage", pinnedSession: ID });
+  pinned.views.applyView();
+  assert.equal(pinned.views.pageOpen(), "usage");
 });
 
 test("while a page is open the session's hash isn't written; a session picked leaves the page for it", () => {
@@ -263,14 +268,17 @@ test("#/pages opens the list in place of the session area, selects nothing, and 
   assert.equal(pressed(), "false");
 });
 
-test("no list without the capability, and none on a participant's page", () => {
+test("no list without the capability, whatever else the page is", () => {
   const none = harness({ hash: "#/pages", list: false });
   none.views.applyView();
   assert.equal(none.views.listOpen(), false);
   assert.equal(document.body.classList.contains("pages-list"), false);
-  const own = harness({ hash: "#/pages", participant: { sessionId: ID }, list: true });
+  const own = harness({ hash: "#/pages", pinnedSession: ID, canSessions: false, list: false });
   own.views.applyView();
   assert.equal(own.views.listOpen(), false);
+  const pinned = harness({ hash: "#/pages", pinnedSession: ID, list: true });
+  pinned.views.applyView();
+  assert.equal(pinned.views.listOpen(), true);
 });
 
 test("the pill: from a session pushes #/pages; on the list already, nothing; a page is pressed too", () => {
@@ -353,7 +361,7 @@ function stack(start, { selected = ID } = {}) {
   const store = { selected, sessions: [], update() {} };
   const lists = { selecting: { on: false }, leaveSelect() {}, chainPop: { close() {} }, familyPop: { close() {} } };
   const views = createViews({
-    win, doc: document, participant: null, store, lists, topStripEl: document.querySelector("#topStrip"),
+    win, doc: document, pinnedSession: null, canSessions: true, store, lists, topStripEl: document.querySelector("#topStrip"),
     pictures: { close() {} }, eventsLive: () => true, refresh() {}, updateSessionTitle() {}, select() {}, clearSelection() {},
     ownerClaim: () => ({}), pages: { open() {}, close() {} }, pagesList: { open() {}, close() {} },
   });
