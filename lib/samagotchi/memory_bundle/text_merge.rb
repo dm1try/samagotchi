@@ -166,6 +166,7 @@ module Samagotchi
         Open3.popen2(env, *command, chdir: dir, err: File::NULL, pgroup: true) do |stdin, stdout, wait|
           stdin.close
           stdout.binmode
+          # thread-ok: git's stdout, read and joined (or killed) in this method
           reader = Thread.new { stdout.read }
           unless wait.join(TIMEOUT)
             stop_group(wait.pid)

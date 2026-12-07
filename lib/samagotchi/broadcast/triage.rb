@@ -119,6 +119,7 @@ module Samagotchi
         ends = clock.call + deadline.to_f
         finished = 0
         threads = Array.new(parallel.to_i.clamp(1, cards.size)) do
+          # thread-ok: a judge fan-out, joined or killed before the method returns
           Thread.new do
             card = nil
             backend = new_backend.call(cancel)

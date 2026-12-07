@@ -284,6 +284,7 @@ module Samagotchi
     def run_mise(child_env, argv, timeout:)
       Open3.popen3(child_env, *argv, pgroup: true, unsetenv_others: true) do |stdin, out, err, wait|
         stdin.close
+        # thread-ok: mise's pipes, read and joined in this method
         readers = [out, err].map { |io| Thread.new { io.read }.tap { |t| t.report_on_exception = false } }
         unless wait.join(timeout)
           kill_group(wait.pid)

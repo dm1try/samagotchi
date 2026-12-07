@@ -4,6 +4,7 @@ require "json"
 require "open3"
 require "rbconfig"
 require_relative "../child_env"
+require_relative "../background_thread"
 require_relative "../chi_home"
 require_relative "../client_id"
 require_relative "../installed_gem"
@@ -87,7 +88,7 @@ module Samagotchi
         return :busy unless claim
 
         @hub.publish_update(state: "running", rows: [], operation: "install", version: version, auto: auto)
-        thread = Thread.new { perform_install(version, auto) }
+        thread = BackgroundThread.start("update-install", area: :web, kind: :one_shot) { perform_install(version, auto) }
         wait ? thread.value : :started
       rescue ThreadError => e
         release
@@ -109,7 +110,9 @@ module Samagotchi
         return :busy unless claim
 
         @hub.publish_update(state: "running", rows: [], operation: "workers", auto: auto) unless quiet
-        thread = Thread.new { perform_worker_restarts(auto, select, quiet) }
+        thread = BackgroundThread.start("worker-restarts", area: :web, kind: :one_shot) do
+          perform_worker_restarts(auto, select, quiet)
+        end
         wait ? thread.value : :started
       rescue ThreadError => e
         release
@@ -224,6 +227,7 @@ module Samagotchi
       end
 
       def progress_thread(stderr, progress)
+        # thread-ok: the update child's stderr, joined by its caller before the pipes close
         Thread.new do
           Thread.current.report_on_exception = false
           stderr.each_line { |line| progress.call(line.chomp) }

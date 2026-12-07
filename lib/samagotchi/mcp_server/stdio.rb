@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../background_thread"
 require_relative "protocol"
 
 module Samagotchi
@@ -53,7 +54,8 @@ module Samagotchi
           prepare
           # Finished calls let go of, so a long-lived host's don't pile up.
           @calls.select!(&:alive?)
-          @calls << Thread.new { write(@protocol.handle(message, era: @era)) }
+          # Named without the client's id: it may be any JSON, and Thread#name= refuses some strings.
+          @calls << BackgroundThread.start("mcp-call", area: :worker, kind: :one_shot) { write(@protocol.handle(message, era: @era)) }
         else
           write(@protocol.handle(message, era: @era))
         end

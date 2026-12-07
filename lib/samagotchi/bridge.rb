@@ -594,6 +594,7 @@ module Samagotchi
             break
           end
 
+        # thread-ok: one per connection, tracked in @connection_threads and counted by open_streams
         Thread.new { handle_connection(client) }.tap do |t|
           t.report_on_exception = false
           # The ended connections' threads go as a new one comes, so a

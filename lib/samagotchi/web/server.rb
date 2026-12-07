@@ -24,6 +24,7 @@ require_relative "update_check"
 require_relative "auto_update"
 require_relative "token"
 require_relative "tunnel"
+require_relative "../background_thread"
 require_relative "../config"
 require_relative "../pages"
 require_relative "../chi_home"
@@ -358,6 +359,7 @@ module Samagotchi
       def self.run_preflight(command, env, timeout)
         Open3.popen2e(env, *command) do |stdin, out, wait_thread|
           stdin.close
+          # thread-ok: the preflight's output, read and joined in this method
           reader = Thread.new { out.read }
           unless wait_thread.join(timeout)
             Process.kill("KILL", wait_thread.pid)
@@ -498,7 +500,7 @@ module Samagotchi
               next :no_wrapper unless reexec_command([])
 
               restart_requested = true
-              restart_thread = Thread.new do
+              restart_thread = BackgroundThread.start("web-restart", area: :web, kind: :one_shot) do
                 sleep 0.2
                 webrick&.shutdown
               end
@@ -551,7 +553,7 @@ module Samagotchi
                           elsif local then local_owner_link(url, codes: owner_codes(state_dir))
                           else url
                           end
-            Thread.new do
+            BackgroundThread.start("open-browser", area: :web, kind: :one_shot) do
               sleep 0.8
               open_url(open_target)
             end

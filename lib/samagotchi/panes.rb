@@ -233,7 +233,9 @@ module Samagotchi
         input.write(stdin) if stdin
         input.close
         # A kill past +seconds+ closes the pipes under the readers: quietly.
+        # thread-ok: the child's stdout, read and joined in this method
         reader = Thread.new { stdout.read }.tap { |thread| thread.report_on_exception = false }
+        # thread-ok: the child's stderr, ended by its EOF or the kill below
         Thread.new { stderr.read }.report_on_exception = false
         unless wait.join(seconds)
           kill(wait.pid)

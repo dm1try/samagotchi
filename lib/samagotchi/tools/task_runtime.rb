@@ -8,6 +8,7 @@ require "securerandom"
 require "shellwords"
 require "time"
 require_relative "../atomic_file"
+require_relative "../background_thread"
 require_relative "../git_env"
 require_relative "../log"
 require_relative "../process_group"
@@ -129,9 +130,9 @@ module Samagotchi
       # thread lives, it is the task's one settler in this process
       # (waiter_for): a refresh here leaves a held record running.
       # The thread is named EXIT_STATUS_THREAD (a spec joins them with
-      # #quiesce! before it removes the tasks' folder) here, before it
-      # returns: named from inside, a thread not yet scheduled was missed by
-      # that join.
+      # #quiesce! before it removes the tasks' folder) by
+      # BackgroundThread.start, before it returns: named from inside, a
+      # thread not yet scheduled was missed by that join.
       # @return [Thread]
       def record_exit_status(waiter, path, task_id:)
         # Absolute now: safe against a later chdir.
@@ -139,7 +140,7 @@ module Samagotchi
         path = File.expand_path(path)
         started = record_at(record_path)
         logs = log_paths(started).map { |log| File.expand_path(log) }
-        thread = Thread.new do
+        thread = BackgroundThread.start(EXIT_STATUS_THREAD, area: :turn, kind: :one_shot) do
           Thread.current.report_on_exception = false
           code = status_code(waiter.value)
           next if code.nil? || record_at(record_path)&.stop_requested_by
@@ -156,7 +157,6 @@ module Samagotchi
         ensure
           forget_waiter(task_id, Thread.current)
         end
-        thread.name = EXIT_STATUS_THREAD
         remember_waiter(task_id, thread, started&.pid, waiter)
         thread
       end
@@ -275,12 +275,7 @@ module Samagotchi
       # itself doesn't call it.
       # @return [Array<Thread>] the ones still alive after +timeout+ (empty
       #   when quiet)
-      def quiesce!(timeout: 5)
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
-        threads = Thread.list.select { |thread| thread.name == EXIT_STATUS_THREAD && thread != Thread.current }
-        threads.each { |thread| thread.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) }
-        threads.select(&:alive?)
-      end
+      def quiesce!(timeout: 5) = BackgroundThread.join(EXIT_STATUS_THREAD, timeout: timeout)
 
       # Reasons a refresh finishes a record with when it read no exit code.
       MISSING_CODE_REASONS = ["process_ended_without_exit_code", NOT_CHIS_PROCESS].freeze

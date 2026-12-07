@@ -13,6 +13,7 @@ require_relative "speaker"
 require_relative "recap_store"
 require_relative "recap_title"
 require_relative "log"
+require_relative "background_thread"
 
 module Samagotchi
   # Idle job for the session-recap feature — polled by the shared
@@ -610,7 +611,7 @@ module Samagotchi
     # no recap this time, and no dead thread's trace on the worker's
     # stderr. A real exit or interrupt goes on as raised.
     def spawn_summarize(client, prompt, asked)
-      Thread.new do
+      BackgroundThread.start("idle-recap", area: :recap, kind: :one_shot) do
         summarize(client, prompt, asked)
       rescue SystemExit, SignalException
         raise

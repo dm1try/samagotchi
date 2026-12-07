@@ -150,6 +150,7 @@ module Samagotchi
         @stderr_was = $stderr
         $stderr = ErrorOutput.new(self)
         # A trap handler can't take the lock: redraw from a thread.
+        # thread-ok: a WINCH redraw from a trap: lives for milliseconds, TUI only
         @winch_was = Signal.trap("WINCH") { Thread.new { redraw } }
         self
       rescue ArgumentError

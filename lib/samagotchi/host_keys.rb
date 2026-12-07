@@ -2,6 +2,7 @@
 
 require "rbconfig"
 require_relative "log"
+require_relative "background_thread"
 
 module Samagotchi
   # Where a host's API key named VAR (its api_key_env:) comes from: the
@@ -54,7 +55,7 @@ module Samagotchi
         lock = Mutex.new
         pid = nil
         late = false
-        worker = Thread.new do
+        worker = BackgroundThread.start("keychain-read", area: :config, kind: :one_shot) do
           Thread.current.report_on_exception = false
           security(name) { |spawned| lock.synchronize { late ? stop(spawned) : pid = spawned } }
         end

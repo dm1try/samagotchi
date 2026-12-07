@@ -2,6 +2,7 @@
 
 require_relative "config"
 require_relative "log"
+require_relative "background_thread"
 
 module Samagotchi
   # The turn-end warm-up (cache.warmup). After a turn, the next turn's prompt
@@ -74,7 +75,7 @@ module Samagotchi
       # Whether the warm-up went to its slot (true) or was skipped: the
       # first value pushed is the answer.
       sent = Queue.new
-      thread = Thread.new do
+      thread = BackgroundThread.start("prompt-warmup", area: :model, kind: :one_shot) do
         Thread.current.report_on_exception = false
         busy = slot.is_a?(Integer) && client.slot_status(slot, model: model) == :busy
         sent << !busy

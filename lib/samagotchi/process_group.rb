@@ -243,6 +243,7 @@ module Samagotchi
         @io = io
         @buffer = String.new(encoding: Encoding::BINARY)
         @over = false
+        # thread-ok: a child's pipe reader, ended by its EOF or a group kill; its PipeReader joins it
         @thread = Thread.new do
           Thread.current.report_on_exception = false
           loop { break unless take(io.readpartial(chunk), cap, keep) }

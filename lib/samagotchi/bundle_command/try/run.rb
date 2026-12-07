@@ -41,6 +41,7 @@ module Samagotchi
               pid = wait.pid
               streams = [stdout, stderr]
               stdin.close
+              # thread-ok: the child's pipes, read and joined in this method
               readers = streams.map { |stream| Thread.new { read_stream(stream) } }
               attach_child(trap_state, pid, wait)
               timed_out = false

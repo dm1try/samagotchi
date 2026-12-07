@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../background_thread"
 require_relative "../log"
 require_relative "../process_group"
 require_relative "../session"
@@ -247,7 +248,7 @@ module Samagotchi
 
       # One task's stop, its outcome into +tally+.
       def stop_thread(task, by, tally)
-        Thread.new do
+        BackgroundThread.start("task-stop:#{task.id}", area: :worker, kind: :one_shot) do
           Thread.current.report_on_exception = false
           record, error = TaskFiles.with_root(task.root) { Tools::TaskRuntime.stop_task(task.id, by: by) }
           if error
