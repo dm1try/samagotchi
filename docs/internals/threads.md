@@ -81,6 +81,10 @@ only when `frames` is greater than zero. Raw threads have no `area` or `age_s`. 
 below the log's 64 KiB payload limit. If a larger snapshot exceeds that limit, the record keeps the group counts and
 only each group's first thread row (including its frames).
 
+`Worker#signal_hard_exit` writes `threads_at_hard_exit` (`area: :worker`, `frames: 3`) on a short-lived thread and
+joins it for at most 1.0 second before invoking the hard exit. This snapshot is best-effort: a blocked or raising
+snapshot cannot hold up the safety exit.
+
 Snapshot records are the source for log readers. If a threads page is wanted later, it should be a chi page over
 these records; there is no chi web debug route.
 
