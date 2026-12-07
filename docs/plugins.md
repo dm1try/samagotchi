@@ -1998,8 +1998,16 @@ pages: [schedules.rb]             # scripts: keys named NAME.rb: the page NAME
 
 **Experimental**: the shape may still change. A bundle can declare what chi web's bars show of it, under `panels:`
 in its manifest. chi web reads them from the installed manifest and runs no plugin, so they show on every session at
-once after an install or upgrade, with no worker; uninstalling the bundle removes them. Nothing on the page draws them
-yet: this release serves them (the page comes in a later one).
+once after an install or upgrade, with no worker; uninstalling the bundle removes them. The page draws them:
+
+- A `session_bar` panel with the `participants` block lends core's Participants chip (the owner's info bar; a phone's
+  ⋯): the same chip and panel, the panel's head its `title` and its `text` blocks around core's list and Invite, in
+  their order. Until a bundle declares one, core draws that chip on its own, as before.
+- A `session_bar` panel without it is a chip of its own (its `label`, its `title` as the tooltip) after the
+  Participants chip, in that chip's look; it folds into ⋯ before it (a row there, as on a phone). A tap opens its
+  title and its `text` blocks as a bundle chip's card body.
+- A `participant_bar` panel's line takes the place of "chi acts under the owner's rules" on the participant's bar
+  (a desktop's, two lines at most).
 
 ```yaml
 # manifest.yml of a bundle named participants

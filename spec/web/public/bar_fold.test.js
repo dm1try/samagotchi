@@ -53,6 +53,17 @@ test("foldPlan: the lowest rank folds first, equal ranks fold together, an empti
   assert.deepEqual(sorted(plan(SOME, full - 200).folded), ["archive", "delete", "dir", "model", "notes", "toolkit"]);
 });
 
+test("foldPlan: a bundle's text panels fold alone, after toolkit and dir: the working set and the participants stay on the row", () => {
+  const keys = [...SOME, "workingSet", "participants", "panels"];
+  const all = plan(keys, 2000);
+  const full = rowWidth(itemsOf(...keys).filter((i) => !all.folded.has(i.key)), { widths: widthsOf(itemsOf(...keys)), spacing: SPACING });
+  // Short of toolkit and dir's room: the panels go next, alone.
+  const p = plan(keys, full - 130);
+  assert.ok(p.folded.has("panels"));
+  assert.ok(!p.folded.has("workingSet") && !p.folded.has("participants") && !p.folded.has("notes"));
+  assert.deepEqual(sorted(plan(keys, full - 1).folded), ["archive", "delete", "dir", "toolkit"]);
+});
+
 test("foldPlan: ⚙ goes compact before it folds; pinned items never fold, the row clips", () => {
   const keys = ["status", "ctx", "more", "settings"];
   // status 50 + 8 + ctx 50, 17 + ⚙ 80, 10 + 10, ⋯ 50 = 275.

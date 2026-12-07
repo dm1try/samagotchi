@@ -7,7 +7,10 @@
 // turn, a question, a participant's finished turn and a revisable
 // answer), EventSource records its URL and never opens. Prints one JSON
 // line: {requests: ["GET /api/…"], streams: ["/api/…"], controls: {name:
-// "absent" | "hidden" | "shown"}, placeholder: the composer's, errors: [...]}.
+// "absent" | "hidden" | "shown"}, placeholder: the composer's, barWords: the
+// participant bar's right-hand lines, errors: [...]}. A bundle declares a
+// text panel on the session bar (GET …/context's panels) and a participant
+// bar line (a grant's show's panels: chi web serves them only there).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
@@ -78,7 +81,13 @@ function participantTurn(id) {
 // of theirs with only their own turns after it (their Revise; the newest
 // opening counts as the running turn's).
 const turns = [participantTurn(REVIEW), ...(args.mine ? [participantTurn(`${REVIEW}-2`)] : [])];
+// A bundle's declared panels (Web::PluginPanelRows' rows).
+const SESSION_PANELS = [{ key: "panel:boot/notes", bundle: "boot", name: "notes", slot: "session_bar", label: "notes", title: "Notes",
+                          blocks: [{ type: "text", html: "<p>Read the notes first.</p>" }] }];
+const BAR_PANELS = [{ key: "panel:boot/rules", bundle: "boot", name: "rules", slot: "participant_bar", label: null, title: null,
+                      blocks: [{ type: "text", text: "the bundle's own words" }] }];
 const show = {
+  ...(pinned ? { panels: BAR_PANELS } : {}),
   session: { id: SID, status: "running", mode: "assist", model_name: "TestModel", working_directory: "/work", created_at: AT,
              updated_at: AT, bridge_up: true, worker_features: ["delivery", "revise", "verify", "task_stop", "participant_steer", "participant_revise"], owner: "worker",
              title: "Fix the install notes", first_preview: "look at a.txt",
@@ -114,7 +123,7 @@ const ANSWERS = [
   [/^\/api\/push$/, () => ({ enabled: false })],
   [/^\/api\/block_renderers$/, () => ({ renderers: [] })],
   [/^\/api\/render$/, () => ({ html: "<p>x</p>" })],
-  [/\/context$/, () => ({ items: [] })],
+  [/\/context$/, () => ({ items: [], panels: SESSION_PANELS })],
   [/\/participants$/, () => ({ participants: [] })],
   [/\/working_set$/, () => ({ items: [] })],
   [/\/prompt_history$/, () => ({ entries: ["mine"] })],
@@ -171,8 +180,11 @@ const CONTROLS = {
   reviseBtn: ".revise-btn", settingsChip: ".settings-chip", pagesBtn: "#pagesBtn", composer: "#composer",
   // The bar's model name as a button (model_switch.js): the owner's, with the models list.
   modelSwitch: "[data-model-switch]",
+  // A bundle's text panel's chip (plugin_panel.js), and core's Participants chip.
+  panelChip: ".panel-chip", participantsChip: ".participants-chip",
 };
 const controls = Object.fromEntries(Object.entries(CONTROLS).map(([name, selector]) => [name, state(selector)]));
 const placeholder = doc.querySelector("#prompt")?.placeholder ?? null;
-process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, placeholder, errors })}\n`);
+const barWords = [...doc.querySelectorAll("#participantBar .pb-rules")].map((el) => el.textContent);
+process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, placeholder, barWords, errors })}\n`);
 process.exit(0);

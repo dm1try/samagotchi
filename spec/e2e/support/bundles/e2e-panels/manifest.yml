@@ -1,0 +1,23 @@
+---
+name: e2e-panels
+version: 0.1.0
+scope: system
+description: "The e2e suite's declared panels: the Participants chip lent by the who-block, a text-only chip, a participant bar line"
+panels:
+  - name: notes
+    slot: session_bar
+    label: e2e notes
+    title: E2E notes
+    blocks:
+      - text: "Ask before you push: **main** is protected."
+  - name: rules
+    slot: participant_bar
+    visible_to: e2e-panels.view
+    blocks:
+      - text: the e2e bundle's words
+  - name: share
+    slot: session_bar
+    title: People in this session
+    blocks:
+      - text: "Invite with care."
+      - participants

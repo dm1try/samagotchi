@@ -59,7 +59,14 @@ test("every capability: today's calls and controls", () => {
     // The model's name is a button only with the models list (unit: info_bar_model.test.js).
     modelSwitch: "absent",
     composer: "shown",
+    // A bundle's declared text panel (GET …/context's panels) and core's Participants chip.
+    panelChip: "shown", participantsChip: "shown",
   });
+});
+
+test("a bundle's participant_bar words: on a grant's page from its show, in the rules' place; never on the owner's", () => {
+  assert.deepEqual(boot({ kind: "participant", can: PARTICIPANT }).barWords, ["the bundle's own words"]);
+  assert.deepEqual(boot({ kind: "owner", can: ALL }).barWords, []);
 });
 
 test("the owner's whole list: the participant's own names change no call, stream or control", () => {
@@ -105,9 +112,10 @@ const GATES = {
   models: { requests: ["GET /api/models"] },
   prompt_history: { requests: ["GET /api/history"], adds: [`GET /api/sessions/${SID}/prompt_history`] },
   push: { requests: ["POST /api/push/presence"] },
-  context: { requests: [`GET /api/sessions/${SID}/context`, `GET /api/sessions/${SID}/peers`] },
+  // The bundles' session_bar panels ride the context read.
+  context: { requests: [`GET /api/sessions/${SID}/context`, `GET /api/sessions/${SID}/peers`], controls: ["panelChip"] },
   working_set: { requests: [`GET /api/sessions/${SID}/working_set`] },
-  participants_admin: { requests: [`GET /api/sessions/${SID}/participants`] },
+  participants_admin: { requests: [`GET /api/sessions/${SID}/participants`], controls: ["participantsChip"] },
   render: { requests: ["POST /api/render"] },
   block_renderers: { requests: ["GET /api/block_renderers"] },
   rename: { controls: ["titleRenameBtn"] },
