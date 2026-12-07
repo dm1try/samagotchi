@@ -202,6 +202,35 @@ RSpec.describe AffectedSpecs::CLI do
     expect(err.string).to eq(NO_RUBY_PICKS + NO_MAP_NOTE)
   end
 
+  it "clears the leftover-thread logs before a --run and sums what the run left into one hint" do
+    write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def spin = 1\n  end\nend\n")
+    write("tmp/thread_leftovers7.log", "./spec/old_spec.rb:1\tstale x9\n")
+    cli = described_class.new(["--run", "--no-map"], out: out, err: err, dir: repo)
+    allow(cli).to receive(:system) do |*, **|
+      expect(File).not_to exist(File.join(repo, "tmp/thread_leftovers7.log"))
+      write("tmp/thread_leftovers.log", "./spec/widget_spec.rb:3\tweb/app.rb:12 x2, session-hub x1\n")
+      write("tmp/thread_leftovers2.log", "./spec/gadget_spec.rb:9\tweb/app.rb:12 x1\n")
+      true
+    end
+
+    expect(cli.run).to eq(0)
+    hint = err.string.lines(chomp: true).grep(/left threads/)
+    expect(hint.size).to eq(1)
+    expect(hint.first).to start_with("affected-specs: timing: 2 examples left threads running (tmp/thread_leftovers*.log): " \
+                                     "web/app.rb:12 x3, session-hub x1; ")
+    expect(hint.first).to include("./spec/widget_spec.rb:3", "./spec/gadget_spec.rb:9")
+    expect(hint.first).not_to include("stale")
+  end
+
+  it "says nothing of threads when the run left none" do
+    write("lib/samagotchi/widget.rb", "module Samagotchi\n  class Widget\n    def spin = 1\n  end\nend\n")
+    cli = described_class.new(["--run", "--no-map"], out: out, err: err, dir: repo)
+    allow(cli).to receive(:system).and_return(true)
+
+    expect(cli.run).to eq(0)
+    expect(err.string).not_to include("left threads")
+  end
+
   it "refuses a negative --cap" do
     status, stdout, stderr = run_cli("--cap", "-1")
 

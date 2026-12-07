@@ -333,7 +333,11 @@ run, CI) and too long on a fast one. The contract a new spec follows:
    (spec/support/task_dirs.rb: a tasks' folder of its own, its tasks stopped and their exit-status recorders joined
    with `TaskRuntime.quiesce!`), a `stop` that joins (`IdleScheduler#stop`), `stop_session_hubs` before removing a
    `Web::SessionHub`'s state dir (spec/support/session_hubs.rb: its retention sweep thread writes there). Never only
-   `Thread#kill`.
+   `Thread#kill`. The suite reports, without failing, the threads an example leaves running: `spec_helper`'s outermost
+   `around` (spec/support/thread_leftovers.rb) writes one line per such example, its threads keyed by name or
+   creation site, to `tmp/thread_leftovers<TEST_ENV_NUMBER>.log` (cleared when the suite starts; Ruby's and gems'
+   own threads left out), and `script/affected-specs --run` sums them into a `timing:` hint
+   ([internals/threads.md](internals/threads.md#in-specs)).
 4. **"Nothing happens" is shown by counting passes** (the worker's loop rounds, spec/support/worker_loop_rounds.rb;
    a class's ticks), not by a pause.
 5. **A wall-clock bound** only as "not the full N s", with at least 5× headroom measured on the slow (x86) laptop.
@@ -385,7 +389,9 @@ whose value is dropped, an example's last line included, `expect(wait_until { �
 example's last line. What the cops can't see, `script/affected-specs` hints at (`timing:`, below).
 One lib cop sits beside them: `Samagotchi/SilentRescue` (a `rescue` of StandardError whose body is only a literal,
 `nil`, `[]`…: use `Degrade`, or tag a right silence `# degrade-ok: why`; docs/internals/engine.md, Degrading). The
-files that had such rescues when it came are excluded in `.rubocop.yml`: that list only shrinks.
+files that had such rescues when it came are excluded in `.rubocop.yml`: that list only shrinks. So is
+`Samagotchi/RawThread` (a `Thread.new` in core lib: use `BackgroundThread.start`, or tag a thread that ends inside its
+method `# thread-ok: why`; [internals/threads.md](internals/threads.md)), with its own shrinking list.
 
 ### File size
 
@@ -460,6 +466,7 @@ any other file requires it, so a spec file run alone still finds its requires. E
 | `task_dirs.rb` | `with_task_dir`: a tasks' folder of its own, every task stopped and its recorders joined after |
 | `test_kernel.rb` | `TestKernel`: `test_kernel` (a real `KernelLoop` to stub `#run` on; its options are `KernelLoop::Services` fields), `attach_services` (swap some of a kernel's services), `run_context` and `test_client` for Engine specs |
 | `thinking_off.rb` | shared context "thinking off": `SAMAGOTCHI_THINKING_LEVEL=off` for the example |
+| `thread_leftovers.rb` | *suite-wide*: `SpecThreadLeftovers`, the report of the threads each example leaves running (`spec_helper`'s outermost `around`; [internals/threads.md](internals/threads.md#in-specs)) |
 | `virtual_terminal.rb` | `VirtualTerminal`: just enough VT100 to check what a Screen leaves on the terminal |
 | `waiting.rb` | *helper*: `SpecWaiting` (`wait_for`, `wait_until`, `join!`, `pop!`, …), the test kit's helpers ([Waiting and time](#waiting-and-time)) |
 | `web_push_receiver.rb` | `WebPushReceiver`: a device's key pair and auth secret, decrypting what chi web pushed (RFC 8291) |
@@ -610,7 +617,8 @@ hint for a hub class (named in too many specs to list) go to stderr, and so do t
 changed spec adds (`git diff -U0` against the base; an untracked spec, all its lines): a `Thread.new`, `.start`,
 `spawn` or `fork` with no `join!`, `wait_for`, `with_task_dir` or `Process.wait` added in the same file, and a
 sub-second `be < 0.x` bound ([Waiting and time](#waiting-and-time), rules 3 and 5). Nothing printed means nothing
-matched.
+matched. After a `--run`, one more `timing:` hint sums the leftover-thread logs the run wrote (the examples that left
+threads running, the biggest groups; rule 3); `--run` deletes the old logs first.
 
 ## When the full suite runs
 

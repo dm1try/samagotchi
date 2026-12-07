@@ -96,6 +96,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - The web frontend (where page state lives, write → redraw, render idioms, stale-answer guards, storage, streams) → `docs/internals/web-frontend.md`
 - Session objectives (`Objectives`, `/objectives`, the note entry, the continue copy, `ObjectivesCheck`, `ObjectivesAudit`) → `docs/internals/objectives.md`
 - Task tools (`task_create`/`task_wait`…) → `docs/internals/background-tasks.md`
+- Background threads (`BackgroundThread`, `# thread-ok:`, the `Samagotchi/RawThread` cop, the snapshot, the spec suite's leftover-thread report) → `docs/internals/threads.md`
 - read/execute limits (size, timeout, hand-over) → `docs/internals/tool-output-limits.md`; allow/ask/deny, approvals, rules → `docs/guardrails.md`
 - System 1, the approval judge (`lib/samagotchi/system_one/`, `GuardrailWiring#request_approval`, `chi guardrails replay`) → `docs/guardrails.md` (System 1)
 - System 1's common layer and saved runs (`SystemOne::Recording`, `Runs`, `RunsStore`, `ApprovalLabel`, `chi judgments`) → `docs/system-one.md`

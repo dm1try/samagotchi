@@ -5,6 +5,7 @@ require "optparse"
 require_relative "git_tree"
 require_relative "map_picks"
 require_relative "picker"
+require_relative "thread_leftovers"
 
 module AffectedSpecs
   # script/affected-specs [RANGE] [--why] [--all] [--cap N] [--run] [--map FILE | --no-map] [--audit FILE]
@@ -178,7 +179,11 @@ module AffectedSpecs
       return 0 unless options[:run] && !ruby.empty?
 
       @out.flush
-      run_specs(ruby.map(&:path), map_picks, options[:jobs] || DEFAULT_JOBS)
+      leftovers = ThreadLeftovers.new(@root)
+      leftovers.clear
+      status = run_specs(ruby.map(&:path), map_picks, options[:jobs] || DEFAULT_JOBS)
+      leftovers.hint&.then { |hint| @err.puts "affected-specs: #{hint}" }
+      status
     end
 
     # [the Ruby picks to show, how many more, the picks this checkout
