@@ -6,7 +6,7 @@ require_relative "participant_drawings"
 require_relative "participant_fold"
 require_relative "participant_projector"
 require_relative "participant_turns"
-require_relative "participant_view_store"
+require_relative "audience_view_store"
 require_relative "redact"
 require_relative "speaker"
 require_relative "turn_origin"
@@ -48,7 +48,7 @@ module Samagotchi
     #   and loopback cookie)
     # @param session_dir [#call] -> the session's folder of files (its
     #   analytics' turn records; each viewer's view on disk,
-    #   ParticipantViewStore, written after the backfill and each settle)
+    #   AudienceViewStore, written after the backfill and each settle)
     # @param first_turn_id [#call] -> a delegate child's first turn id, nil
     #   for any other session
     # @return [Bridge::Audiences::Registration]
@@ -61,7 +61,7 @@ module Samagotchi
         projector: ->(viewer) { Projector.new(viewer, cwd: cwd, secrets: secrets, session_dir: session_dir, first_turn_id: first_turn_id) },
         fold: -> { ParticipantFold.new },
         seed: ->(viewer, owner) { seed(viewer, owner, cwd: cwd, secrets: secrets) },
-        secrets: secrets, persist: ->(viewer, items, drawings) { ParticipantViewStore.write(session_dir.call, viewer, items: items, drawings: drawings) },
+        secrets: secrets, persist: ->(viewer, items, drawings) { AudienceViewStore.write(session_dir.call, NAME, viewer, items: items, drawings: drawings) },
         holds_worker: true
       )
     end

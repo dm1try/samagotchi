@@ -7,7 +7,7 @@ require_relative "session_summary"
 require_relative "../worker_link"
 require_relative "../bridge_client"
 require_relative "../participant_messages"
-require_relative "../participant_view_store"
+require_relative "../audience_view_store"
 require_relative "../verify_anchor"
 require_relative "../verify_fresh"
 require_relative "capabilities"
@@ -19,7 +19,7 @@ module Samagotchi
     # from their audience's snapshot on the worker (the conversation, the
     # turn in progress, the replay, the queue, each finished turn's drawing:
     # filtered there) and, without one, their view on disk
-    # (ParticipantViewStore). Never the owner's files: the session is
+    # (AudienceViewStore). Never the owner's files: the session is
     # loaded without its messages, and no drawing file is read. What a
     # participant never gets is there empty or nil (history, commands, cards,
     # recap, the continue offer, the question, the warnings); the only keys
@@ -49,7 +49,7 @@ module Samagotchi
       # event_seq, event_id; nil without one) and the owner's state (the
       # metrics their usage and timing read), never the owner's snapshot.
       # Without the snapshot, their view on disk (+view+:
-      # ParticipantViewStore, their grant's, never the query's; nil for
+      # AudienceViewStore, their audience's and grant's, never the query's; nil for
       # none), read only for the conversation: nothing live is made of it.
       # +live_read+: "ok", "none" (no worker), "no_audience" (a worker that
       # serves no participant audience: an older one) or "failed" (a worker
@@ -77,11 +77,12 @@ module Samagotchi
                              live_read: live_read, view: audience ? nil : participant_view(req, id))
       end
 
-      # Their view on disk (ParticipantViewStore), by their grant.
-      # @return [ParticipantViewStore::View, nil]
+      # Their view on disk (AudienceViewStore), by their principal's
+      # audience (its name and viewer: their grant's role and id).
+      # @return [AudienceViewStore::View, nil]
       def participant_view(req, id)
         ref = principal(req).audience or return nil
-        ParticipantViewStore.read(Session.session_dir(id, state_dir: default_state_dir), ref.viewer)
+        AudienceViewStore.read(Session.session_dir(id, state_dir: default_state_dir), ref.name, ref.viewer)
       end
 
       # The owner's show's keys, a participant's values (the class comment):

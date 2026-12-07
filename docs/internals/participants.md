@@ -596,7 +596,7 @@ nor their drawings"). The working set (`GET …/working_set`), a send and a wait
 `live_read` says which: `ok`; `none` (no worker); `no_audience` (a worker that serves
 no participant audience: an older one); `failed` (a worker that serves it refused or failed the read: its backfill not
 ready in time, the viewer struck out, an error; a 404 from it is `failed` too). Without `ok` the conversation and its
-drawings are their **view on disk** (`ParticipantViewStore.read`, by their grant, never the query: what their audience's fold held
+drawings are their **view on disk** (`AudienceViewStore.read`, by their grant's audience and id, never the query: what their audience's fold held
 at its last write, docs/internals/audiences.md, The participant audience), else empty; never the session file. Nothing
 live is made of it: no cursor, no `current_turn`, `replay` or `queued`, `bridge_up` false. One fixed line says why,
 `viewer.live_unavailable` (the page's bar line; it never disables the composer, so a send still wakes an idle-exited
@@ -895,7 +895,7 @@ invited to has none: its files stay byte for byte as they were.
   none. Written whole (`AtomicFile`) under chi web's `@participant_prompts_mutex`. It goes with the session.
 - **`participants.lock`** (0600, empty): the lock a participant's turn file is counted and written under when no
   worker runs ([Turns](#turns)).
-- **`view/participant-<grant id>/view.json`** (0600, its folder 0700, `ParticipantViewStore`, the worker only, written
+- **`view/participant-<grant id>/view.json`** (0600, its folder 0700, `AudienceViewStore`, the worker only, written
   whole with `AtomicFile`): `{v: 1, written_at, items, drawings}`, the participant audience's finished turns and their
   drawings for that grant as its fold held them after the attach's backfill or the last settle (projected and redacted in the worker);
   what chi web's show reads for that grant when no live view answers ([The main page's show](#the-main-pages-show)).

@@ -9,7 +9,7 @@ require "samagotchi/web/app"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/analytics_file"
-require "samagotchi/participant_view_store"
+require "samagotchi/audience_view_store"
 require_relative "../support/worker_links"
 
 # A participant's GET /api/sessions/:id (Web::ParticipantShow): the main
@@ -144,7 +144,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   end
 
   # Without their audience's snapshot the show reads their view on disk
-  # (ParticipantViewStore: the worker's last write for their grant), never
+  # (AudienceViewStore: the worker's last write for their grant), never
   # the session file, and says why in one fixed line; it never looks live
   # (no cursor, bridge_up false).
   describe "without their live view: their view on disk" do
@@ -152,7 +152,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     let(:view_items) { [{ "role" => "user", "content" => "seen", "turn_id" => "s0" }, { "role" => "assistant", "content" => "last visit" }] }
 
     def write_view(grant_id = issued.grant.id, items = view_items)
-      Samagotchi::ParticipantViewStore.write(session_dir, grant_id, items: items)
+      Samagotchi::AudienceViewStore.write(session_dir, "participant", grant_id, items: items)
     end
 
     def no_worker = allow(app).to(receive(:worker_link).and_return(none_link))
@@ -217,7 +217,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     it "a garbled or other-version view reads as none: 200, an empty conversation and the not-running line; the owner's show as before" do
       no_worker
       owner_before = read(owner_token)
-      folder = Samagotchi::ParticipantViewStore.dir(session_dir, issued.grant.id)
+      folder = Samagotchi::AudienceViewStore.dir(session_dir, "participant", issued.grant.id)
       FileUtils.mkdir_p(folder)
       ["{\"v\":1,\"items\":[", JSON.generate(v: 2, items: view_items)].each do |garbled|
         File.write(File.join(folder, "view.json"), garbled)
@@ -318,7 +318,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
 
     it "stopped: the show and ?tail from their view on disk" do
       allow(app).to receive(:worker_link).and_return(none_link)
-      Samagotchi::ParticipantViewStore.write(session_dir, issued.grant.id, items: audience["items"], drawings: drawing)
+      Samagotchi::AudienceViewStore.write(session_dir, "participant", issued.grant.id, items: audience["items"], drawings: drawing)
       status, body = read(issued.token)
       expect([status, body["live_read"]]).to eq([200, "none"])
       whole(body)
@@ -349,11 +349,11 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     allow(app).to receive(:worker_link).and_return(none_link)
     session.messages = [{ role: "user", content: "FILE-PROMPT", turn_id: "t1" }, { role: "model", content: "FILE-ANSWER" }]
     session.save(state_dir: state_dir)
-    Samagotchi::ParticipantViewStore.write(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), issued.grant.id,
-                                           items: [{ "role" => "user", "content" => "asked", "turn_id" => "v1" },
-                                                   { "role" => "assistant", "content" => "from the view" },
-                                                   { "role" => "user", "content" => "next", "turn_id" => "v2" },
-                                                   { "role" => "assistant", "content" => "latest" }])
+    Samagotchi::AudienceViewStore.write(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), "participant", issued.grant.id,
+                                        items: [{ "role" => "user", "content" => "asked", "turn_id" => "v1" },
+                                                { "role" => "assistant", "content" => "from the view" },
+                                                { "role" => "user", "content" => "next", "turn_id" => "v2" },
+                                                { "role" => "assistant", "content" => "latest" }])
     body = read(issued.token, "?tail=1").last
     expect(body["messages"].map { |m| [m["role"], m["content"]] }).to eq([%w[assistant latest]])
     expect(read(issued.token, "?tail=1&turn_id=v1").last["messages"].map { |m| m["content"] }).to eq(["from the view"])

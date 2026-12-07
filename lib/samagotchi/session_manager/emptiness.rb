@@ -123,7 +123,7 @@ module Samagotchi
         # save's.
         elsif SessionMessages::GENERATION_NAME.match?(name)
           true
-        # The participants' views (ParticipantViewStore::DIR: a literal, so
+        # The audiences' views (AudienceViewStore::DIR: a literal, so
         # the store stays out of this file's requires): a copy of the
         # conversation, which no_conversation? judges.
         elsif name == "view"
