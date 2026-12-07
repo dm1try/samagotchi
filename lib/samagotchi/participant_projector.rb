@@ -1,85 +1,30 @@
 # frozen_string_literal: true
 
-require_relative "redact"
-require_relative "web/participant_view"
-
 module Samagotchi
-  # What one participant sees of the owner's events, as events (the
-  # participant audience's projector; docs/internals/participants.md, What
-  # a participant sees): pure (no I/O, no plugin), its state its own, one
-  # per audience instance (ParticipantAudience), called from its thread.
+  # The participant audience's projector (docs/internals/audiences.md, The
+  # core stages): what the fold and the stream get of what core's input
+  # filter (ParticipantInput) passed, as the participant's page reads it.
+  # Pure (no I/O), stateless, called from the instance's thread; core's
+  # text guard, never-list and gate come after it (Bridge::AudiencePipeline).
   #
-  # #event takes the owner's next event (string keys from the stream's
-  # JSON, or symbols) and returns the events the participant gets for it,
-  # symbol-keyed, without the owner's event_seq (#state keeps the last as
-  # +source_seq+). Each event is rebuilt by Web::ParticipantView.event (the
-  # allowlist: named fields, Redact). The reply's text goes on as it came:
-  # core's text guard after it (Bridge::AudienceTextGuard) holds it by whole
-  # lines and withholds a private key block, whatever a projector made of it.
-  #
-  # #turn_items is one finished turn's conversation items (Web::ParticipantView
-  # .messages), the replies' text as it came (the text guard's too).
+  # #event: a filtered owner event as the participant's event, symbol-keyed,
+  # its type a symbol, without the owner's event_seq (the audience's log
+  # numbers its own). #turn_items: a finished turn's filtered items,
+  # symbol-keyed. #turn_drawing: its filtered drawings as they are.
   class ParticipantProjector
-    # The enqueued ids of the viewer's own turns: those whose
-    # :turn_enqueued this projector sent them as theirs, and any +known+
-    # names (chi web's record of who sent a turn, ParticipantAccess#own_turn?).
-    class OwnEnqueued
-      MAX_IDS = 1000
+    # @param event [Hash] ParticipantInput#event's (string keys)
+    # @return [Array<Hash>] what the participant gets for it
+    def event(event) = [symbolized(event.except("event_seq"))]
 
-      def initialize(known)
-        @known = known
-        @ids = []
-      end
-
-      def add(id)
-        @ids << id
-        @ids.shift while @ids.size > MAX_IDS
-      end
-
-      def include?(id) = @ids.include?(id) || (!@known.nil? && @known.call(id) == true)
-    end
-
-    # @param viewer [Redact::Viewer] whose view (their author, the
-    #   session's folder, the owner's secrets)
-    # @param own_enqueued [#call, nil] (enqueued_id) -> whether the viewer
-    #   sent that turn, for one this projector didn't see queued
-    def initialize(viewer, own_enqueued: nil)
-      @viewer = viewer
-      @own = OwnEnqueued.new(own_enqueued)
-      @source_seq = nil
-    end
-
-    # @param event [Hash] the owner's next event
-    # @return [Array<Hash>] what the participant gets for it, in order
-    def event(event)
-      return [] unless event.is_a?(Hash)
-
-      seq = Web::ParticipantView.field(event, :event_seq)
-      @source_seq = seq if seq.is_a?(Integer)
-      shown = Web::ParticipantView.event(event, @viewer, own_enqueued: @own) or return []
-      @own.add(shown["enqueued_id"]) if shown["type"] == "turn_enqueued" && shown["enqueued_id"]
-      [out(shown)]
-    end
-
-    # One finished turn's conversation items as the participant sees them
-    # (Web::ParticipantView.messages over the turn's display messages: its
-    # prompt, its replies with their tool rows), symbol-keyed.
-    # @param messages [Array<Hash>] the turn's display messages
-    #   (App#messages_for_display with parts: true)
-    # @param automatic [#include?] ids of turns no person sent
+    # @param items [Array<Hash>] ParticipantInput#turn_items' (string keys)
     # @return [Array<Hash>]
-    def turn_items(messages, automatic: [])
-      Web::ParticipantView.messages(messages, @viewer, automatic: automatic).map { |item| symbolized(item) }
-    end
+    def turn_items(items) = items.map { |item| symbolized(item) }
 
-    # The projector's state as a value: the last owner event_seq it saw.
-    def state = { source_seq: @source_seq }
+    # @param drawings [Hash] ParticipantInput#turn_drawing's
+    # @return [Hash] {turn_id => {events:, end:}}
+    def turn_drawing(drawings, _range, _items) = drawings
 
     private
-
-    # +shown+ (ParticipantView's, string keys) as an output event:
-    # symbol-keyed, its type a symbol, the owner's event_seq taken out.
-    def out(shown) = symbolized(shown.except("event_seq"))
 
     # Symbol keys all through; an event's own type a symbol too.
     def symbolized(value, top: true)

@@ -3,9 +3,10 @@
 module Samagotchi
   # The participant audience's fold (ParticipantAudience; docs/internals/
   # audiences.md): what its snapshot and turn sink read, built only from
-  # the audience's own gated events (ParticipantProjector's), each finished
-  # turn's settled items (#settle: ParticipantProjector#turn_items over that
-  # turn's own messages) and the attach's seed (#seed), never from the
+  # the audience's own gated events (ParticipantProjector's, through core's
+  # stages: Bridge::AudiencePipeline), each finished turn's settled items
+  # (#settle: ParticipantInput#turn_items then ParticipantProjector#turn_items
+  # over that turn's own messages) and the attach's seed (#seed), never from the
   # owner's events or snapshot.
   #
   # #items: the finished turns' conversation items, the show's shape

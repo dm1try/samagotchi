@@ -23,8 +23,8 @@ RSpec.describe "a participant's stream: lines, key blocks and blind" do
 
   def types(out) = out.map { |e| e[:type].to_s }
 
-  it "names a dequeued turn the viewer's own once it sent its enqueue as theirs, or the caller says it is" do
-    known = ParticipantChain.new(viewer, own_enqueued: ->(id) { id == "old" })
+  it "names a dequeued turn the viewer's own once it sent its enqueue as theirs, or the attach's turn state says it is" do
+    known = ParticipantChain.new(viewer, own_enqueued: ["old"])
     out = feed(known, { type: "turn_enqueued", enqueued_id: "e1", client_id: "participant:p_1", prompt: "go", author: "p:p_1" },
                { type: "turn_dequeued", enqueued_id: "e1", client_id: "participant:p_1" },
                { type: "turn_dequeued", enqueued_id: "old" }, { type: "turn_dequeued", enqueued_id: "someone-else" })

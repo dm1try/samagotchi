@@ -20,8 +20,9 @@ module Samagotchi
     # cost, tokens per model, host paths. Numbers they read: the context's
     # fill, the speed (#context_status, #generation_completed).
     #
-    # The participant audience's projection, run in the worker: the
-    # stream's events (#event, ParticipantProjector), a turn's
+    # The participant audience's input filter, run in the worker
+    # (ParticipantInput, core's, in front of its projector): the
+    # stream's events (#event), a turn's
     # conversation (#messages), the turn in progress (#current_turn), the
     # queue (#queued_entry) and a finished turn's drawing (#drawing_start,
     # #drawing_end). chi web calls none of it: the whole values it hands a
@@ -109,7 +110,7 @@ module Samagotchi
       # @param event [Hash] a client event (ClientEvent's shape; string keys
       #   from the stream's JSON)
       # @param own_enqueued [#include?] the enqueued ids of the viewer's own
-      #   turns (a :turn_dequeued names no author; ParticipantProjector's)
+      #   turns (a :turn_dequeued names no author; ParticipantInput's)
       # @return [Hash, nil] what a participant gets, string keys; nil: nothing
       def event(event, viewer, own_enqueued: [])
         return nil unless event.is_a?(Hash)

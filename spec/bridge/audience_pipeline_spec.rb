@@ -65,7 +65,8 @@ RSpec.describe Samagotchi::Bridge::AudiencePipeline do
   end
 
   it "takes an owner-only field out of a seed, and its secrets" do
-    expect(pipeline.seed({ status: "running", model: "OWNER-MODEL", note: "#{ToyAudience::SECRET} in /x/proj/c" }))
+    seeding = described_class.for(registration.with(seed: ->(_viewer, owner) { owner }), "v1", gate: gate)
+    expect(seeding.seed({ status: "running", model: "OWNER-MODEL", note: "#{ToyAudience::SECRET} in /x/proj/c" }))
       .to eq(status: "running", note: "[redacted] in c")
   end
 end

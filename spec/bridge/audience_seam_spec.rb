@@ -634,6 +634,53 @@ RSpec.describe "Bridge audiences" do
     end
   end
 
+  # Core's input filter (Registration#filter, AudiencePipeline): the
+  # projector is given only what it passed of the owner's events, a turn's
+  # messages and the turn state; the text guard still sees the owner's
+  # boundaries of the events it drops.
+  describe "the input filter" do
+    let(:filter_class) do
+      Class.new do
+        def event(event) = event["type"] == "toy_secret" ? nil : event.except("owner_field")
+
+        def turn_items(messages) = messages.reject { |m| (m[:role] || m["role"]).to_s == "system" }
+
+        def turn_drawing(messages, _range, _items) = messages
+
+        def seed(owner) = { status: owner.is_a?(Hash) && owner[:current_turn] ? "running" : "idle" }
+      end
+    end
+
+    it "gives the projector only the events, turn messages and seed it passed" do
+      projector = ToyAudience::Projector.new
+      seeded = []
+      filter = filter_class.new
+      registration = ToyAudience.registration(projector: -> { projector })
+                                .with(filter: ->(_viewer) { filter }, seed: ->(_viewer, value) { seeded << value and value })
+      start_bridge(registration, messages: [{ role: "system", content: "OWNER-SYSTEM" }, *history(%w[t1 first one])])
+      expect(get("snapshot").last["items"].map { |item| item["content"] }).to eq(%w[first one])
+      expect(seeded).to eq([{ status: "idle" }])
+      @engine.event_log.notify(type: :toy_secret, text: "OWNER-ONLY")
+      @engine.event_log.notify(type: :toy_note, text: "shown", owner_field: "OWNER-FIELD")
+      wait_for("the note") { projector.seen.any? { |event| event["type"] == "toy_note" } }
+      expect(JSON.generate(projector.seen)).not_to include("OWNER-ONLY", "OWNER-FIELD")
+    end
+
+    it "flushes a held line at an owner boundary the filter drops" do
+      dropping = Class.new(filter_class) do
+        def event(event) = event["type"] == "tool_call_started" ? nil : super
+      end
+      start_bridge(ToyAudience.registration.with(filter: ->(_viewer) { dropping.new }))
+      live = stream
+      live.wait_frames(1)
+      @engine.event_log.notify(type: :turn_started, turn_id: "t1")
+      @engine.event_log.notify(type: :generation_chunk, iteration: 1, text: "Let me look")
+      @engine.event_log.notify(type: :tool_call_started, iteration: 1, call_index: 0)
+      frames = live.wait_frames(3)
+      expect(frames.last.data).to include("type" => "generation_chunk", "text" => "Let me look")
+    end
+  end
+
   describe "poison" do
     it "starts a new epoch on a projector raise: open streams end, the old cursor resets" do
       boom = ->(event) { raise "toy failure" if event["text"] == "boom" }

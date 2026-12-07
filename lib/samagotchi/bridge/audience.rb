@@ -550,14 +550,15 @@ module Samagotchi
       end
 
       # The registration's seed (nil: none) from the Bridge's copy of its
-      # turn state, taken now (after the feed's subscribe: the events the
-      # feed holds since override it), gated, into the fold; a projector
+      # turn state (through its filter, AudiencePipeline#seed), taken now
+      # (after the feed's subscribe: the events the feed holds since override
+      # it), gated, into the fold; a projector
       # that takes it (#seed) gets it too. A failure seeds nothing.
       def seed(generation)
-        return unless @registration.seed && !closed?
+        return unless @pipeline.seed? && !closed?
 
         value = Degrade.call(:bridge, "audience_seed_failed", audience: @registration.name) do
-          @pipeline.seed(@registration.seed.call(@viewer, @owner_turn.call))
+          @pipeline.seed(@owner_turn.call)
         end
         return unless value
 

@@ -46,13 +46,21 @@ module Samagotchi
       # activity), +sinks+ the routes it answers, +seed+ nil or ->(viewer,
       # owner) { Hash } (what the session was doing as an instance attached,
       # from +owner+, the Bridge's copy of its turn state: run on the
-      # instance's thread, gated, then the fold's #seed), +cwd+ the session's
-      # folder (nil: none): the gate's Redact shows paths in it relative.
+      # instance's thread, gated, then the fold's #seed; with a +filter+,
+      # +owner+ is what the filter made of it), +cwd+ the session's folder
+      # (nil: none): the text guard's and the gate's Redact show paths in it
+      # relative, +filter+ nil or ->(viewer) { #event(event) -> event or nil,
+      # #turn_items(messages) -> input, #turn_drawing(messages, range, items)
+      # -> input, #seed(owner) -> Hash } (core's input filter: what the
+      # projector is given in place of the owner's events, a turn's messages,
+      # its drawing's and the turn state; AudiencePipeline; a constructor
+      # only, called where the projector's factory is).
       Registration = Data.define(:name, :version, :per_viewer, :role, :interest, :outputs, :viewers, :active,
-                                 :viewer_valid, :projector, :fold, :secrets, :persist, :holds_worker, :sinks, :seed, :cwd) do
+                                 :viewer_valid, :projector, :fold, :secrets, :persist, :holds_worker, :sinks, :seed, :cwd,
+                                 :filter) do
         def initialize(name:, version:, role:, viewers:, active:, viewer_valid:, projector:, fold:, per_viewer: true,
                        interest: :all, outputs: [], secrets: -> { [] }, persist: false, holds_worker: true,
-                       sinks: SINKS, seed: nil, cwd: nil)
+                       sinks: SINKS, seed: nil, cwd: nil, filter: nil)
           raise ArgumentError, "audience name #{name.inspect}" unless name.is_a?(String) && WorkerSidecar::AUDIENCE_NAME.match?(name)
           raise ArgumentError, "audience version #{version.inspect}" unless version.is_a?(Integer)
           raise ArgumentError, "audience role #{role.inspect}" unless role.is_a?(Symbol)
@@ -71,7 +79,7 @@ module Samagotchi
                 interest: interest, outputs: (outputs | [Audience::TURN_SETTLED.to_s]).freeze, viewers: viewers,
                 active: active, viewer_valid: viewer_valid, projector: projector, fold: fold, secrets: secrets,
                 persist: persist, holds_worker: holds_worker ? true : false, sinks: sinks.freeze, seed: seed,
-                cwd: cwd&.to_s)
+                cwd: cwd&.to_s, filter: filter)
         end
       end
 
