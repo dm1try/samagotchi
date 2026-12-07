@@ -60,7 +60,7 @@ module Samagotchi
         projector: ->(viewer) { Projector.new(viewer, cwd: cwd, secrets: secrets, session_dir: session_dir, first_turn_id: first_turn_id) },
         fold: -> { ParticipantFold.new },
         seed: ->(viewer, owner) { seed(viewer, owner, cwd: cwd, secrets: secrets) },
-        secrets: secrets, persist: ->(viewer, items) { ParticipantViewStore.write(session_dir.call, viewer, items: items) },
+        secrets: secrets, persist: ->(viewer, items, drawings) { ParticipantViewStore.write(session_dir.call, viewer, items: items, drawings: drawings) },
         holds_worker: true
       )
     end
