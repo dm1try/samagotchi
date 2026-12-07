@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "json"
-require "fileutils"
 require "time"
 require_relative "atomic_file"
 require_relative "degrade"
@@ -50,9 +49,15 @@ module Samagotchi
     # @raise [ArgumentError] a grant id of another shape
     def write(session_dir, grant_id, items:, drawings: {})
       folder = dir(session_dir, grant_id) or raise ArgumentError, "grant id #{grant_id.inspect}"
-      return nil unless File.directory?(session_dir.to_s)
-
-      FileUtils.mkdir_p(folder, mode: 0o700)
+      # Each folder under the session's own, never the session's itself
+      # (mkdir_p would make it again after a delete).
+      [File.dirname(folder), folder].each do |path|
+        Dir.mkdir(path, 0o700)
+      rescue Errno::EEXIST
+        nil
+      rescue Errno::ENOENT
+        return nil
+      end
       body = JSON.generate({ v: VERSION, written_at: Time.now.utc.iso8601(3), items: items, drawings: drawings })
       AtomicFile.write(File.join(folder, FILE), body, perm: 0o600)
     end
