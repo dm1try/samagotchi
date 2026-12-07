@@ -411,6 +411,25 @@ The port is bound to loopback, not the LAN. Under colima, run it from a folder i
 shares only that with its VM by default, and elsewhere SearXNG starts on its own default settings (JSON off).
 `curl 'http://127.0.0.1:8888/search?q=ruby&format=json'` should answer JSON.
 
+## The participants bundle
+
+`chi bundle install participants` turns sharing on for this machine: `chi share` and chi web's Invite issue links
+again, and each session's worker serves every active participant their own live copy of it (the participant
+audience). No profile includes it: sharing a session with other people is your choice, so `chi update` lists it as
+not installed until you install it. What a participant can do, and how you invite, cap and revoke them, is in
+[cli.md](cli.md#participants).
+
+- **What it holds.** Only how a participant's copy looks: a `plugin.rb` that declares the audience
+  (`chi.audience "participant"`, [plugins.md](plugins.md)), its projector and its fold. Who may read it, what is
+  filtered out before it and what is redacted after it (keys, your token, owner-only fields) stay chi's, whatever the
+  bundle does ([internals/audiences.md](internals/audiences.md)).
+- **Without it** an invite is refused ("Sharing needs the participants bundle: chi bundle install participants"),
+  every participant's turn is refused, and their page has no live conversation (at most their last view); a link
+  still open shows the session's title, status and working-set file names until you revoke it. `chi share ls`, `cap`
+  and `revoke` work either way.
+- **Installing it later.** A session whose worker was already running serves participants after it restarts
+  (`chi sessions restart ID`). `chi update` upgrades it with chi.
+
 ## The schedules bundle
 
 `chi bundle install schedules` installs a **Schedules** page (`lib/samagotchi/bundles/schedules/scripts/schedules.rb`):

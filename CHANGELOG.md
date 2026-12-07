@@ -10,6 +10,14 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- Sharing a session with participants is now the **participants bundle**, which no profile installs: to keep
+  sharing, run `chi bundle install participants` (then `chi sessions restart ID` for a session already running).
+  Until you do, `chi share ID --name …` and chi web's Invite refuse with "Sharing needs the participants bundle: chi
+  bundle install participants", your existing links run no turns and show no live conversation (the session's title,
+  status and working-set file names still show until you revoke them), and `chi share ls` says so under its table.
+  `chi share ls`, `cap` and `revoke` still work, so you can end old links without installing it.
+- `chi share` exits 1 (was 2) when it refuses an invite because the session's worker is too old: it is a refusal,
+  not a usage error.
 - Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
   only the session's own delegates' state, not every session's, and list the sessions once per step, not once per
   question.

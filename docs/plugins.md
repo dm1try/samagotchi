@@ -973,7 +973,8 @@ chi.audience "participant", contract: 1,
   a name no role reads is a load error, and so is a role with no core input filter (its projector would get the
   owner's raw events). A bundle can't claim a role, and another bundle's name is a load error.
 - `contract`: `Bridge::AudienceContract::VERSION` (1). Any other is a load error naming what this chi speaks, so
-  the bundle's audience isn't registered (today chi serves its own participant audience in its place).
+  the bundle's audience isn't registered: chi has no audience of its own in its place, so its role's turns are
+  refused until the bundle loads.
 - `interest` / `outputs`: subsets of the contract's lists (`AudienceContract::INTEREST`, `OUTPUTS`: what the page
   draws). Anything else is a load error.
 - `projector`, `fold`: constructors only (they run under the attach's lock). `seed`, and the objects' methods, run
@@ -989,6 +990,8 @@ What core adds around it (`AudienceRoles`): the viewers and whether each may sti
 grants), the input filter in front of the projector (what the projector receives at all), then the text guard, the
 never-list of owner-only fields and the gate after it, the view on disk. Test it with `bundle.audience(:participant)`
 ([Testing a bundle](#testing-a-bundle-experimental)). Needs the next chi (guard it with `chi.respond_to?(:audience)`).
+The shipped participants bundle (`lib/samagotchi/bundles/participants/`, [bundles.md](bundles.md#the-participants-bundle))
+is the one audience today: its `plugin.rb` is the whole declaration.
 
 ### `chi.judgment(name, questions:, positive: nil, negative: nil)`
 
