@@ -573,8 +573,9 @@ message:
   attached context: `list_sessions`, `list_reminders`, `list_schedules`,
   `context_read`. Every built-in tool has its place in
   `PairBoundary::TOOL_CLASSES` (a spec fails on one that hasn't);
-- a plugin tool its bundle declared `participant: :deny` (`PairBoundary::BUNDLE_OWNER`,
-  [plugins](plugins.md#participant-the-owners-only)), by its name or through `call_tool`, before any
+- a plugin tool its bundle declared `participant: :deny` or gave a bundle privilege
+  `privilege: "<bundle>.<action>"` (`PairBoundary::BUNDLE_OWNER`,
+  [plugins](plugins.md#privilege-a-bundle-privilege)), by its name or through `call_tool`, before any
   check or ask; any other plugin's or an MCP server's tool goes on to the path and command checks;
 - `ask_user_question`, with the advice to ask in the reply: nobody on the
   participant's side answers a card.
@@ -618,7 +619,8 @@ them as git, chi, sh, nohup; `ShellLex.program_name`), and so is chi or git
 config in a script's text.
 
 It asks the owner, fresh and once, before a call of a plugin tool not declared
-`participant: :deny`, or of an MCP tool, whose `targets:` name no command or path (`PairBoundary::UNTARGETED`: a browser
+`participant: :deny` nor carrying a bundle `privilege:`, or of an MCP tool, whose `targets:` name no command or path
+(`PairBoundary::UNTARGETED`: a browser
 MCP's navigate, say), since nothing here can tell what it reaches.
 
 And it **asks the owner** before a `write` or `edit` that may land outside the

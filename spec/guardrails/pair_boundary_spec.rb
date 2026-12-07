@@ -6,6 +6,7 @@ require "tmpdir"
 require "fileutils"
 require "samagotchi/guardrails"
 require "samagotchi/guardrail_wiring"
+require "samagotchi/plugin/tool_spec"
 require "samagotchi/session"
 require "samagotchi/web/running"
 require "samagotchi/tools/builtins"
@@ -106,6 +107,28 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     expect(check.call({ name: "catalog_add", args: { "path" => "docs/n.md" } }, turn_author: nil)).to be_allow
     verdict = check.call({ name: "browse", args: {} })
     expect([verdict.ask?, verdict.reason]).to eq([true, described_class::UNTARGETED])
+  end
+
+  # A tool declaring a bundle privilege (chi.tool(privilege:), the
+  # replacement for participant: :deny): its spec's entry_fields carry
+  # participant: :deny, so the same refusal, before any check or ask.
+  it "denies a tool declaring a bundle privilege, as participant: :deny is" do
+    registry = Samagotchi::Tools::Builtins.registry.tap do |r|
+      spec = Samagotchi::Plugin::ToolSpec.build("knowledge_add", "adds a source", privilege: "knowledge.manage") { "ok" }
+      r.register("knowledge_add", source: "knowledge", **spec.entry_fields(nil))
+    end
+    context = Samagotchi::Guardrails::Context.new(cwd: project, git: git)
+    call = { name: "knowledge_add", args: {} }
+    verdict = Samagotchi::Guardrails::Verdict.new(call: call)
+    verdict.context = context
+    verdict.targets = Samagotchi::Guardrails::Targets.for(call, context, registry: registry)
+    checked = boundary.check(verdict)
+
+    expect([checked.deny?, checked.reason, checked.rule]).to eq([true, format(described_class::BUNDLE_OWNER, "knowledge_add"),
+                                                                 described_class::RULE])
+    expect(checked.fresh_ask?).to be(false)
+    owner = boundary(turn_author: nil).check(Samagotchi::Guardrails::Verdict.new(call: call).tap { |v| v.context = context })
+    expect(owner.deny?).to be(false)
   end
 
   def execute(command, **opts) = verdict_for({ name: "execute", content: command }, **opts)

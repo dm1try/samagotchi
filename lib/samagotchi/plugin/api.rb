@@ -86,6 +86,7 @@ module Samagotchi
         "chi.tool(participant:)" => "0.196.0",
         "ctx.chips" => "0.196.0",
         "ctx.sessions.waiting_schedules" => "0.201.0"
+        # Unreleased: "chi.tool(privilege:)".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
@@ -114,6 +115,7 @@ module Samagotchi
         @judgments = []
         @tool_source = nil
         @committed = false
+        @participant_deprecated_warned = false
       end
 
       # The Context the plugin's handlers get, for #register itself: its
@@ -195,8 +197,16 @@ module Samagotchi
       #   that takes two args, (args, tool_id), gets the run's id too (nil
       #   when it has none): the block reads the same one as ctx.tool_id,
       #   so an id made from it is the row's and the handler's alike
-      def tool(name, description, **, &)
-        spec = ToolSpec.build(name, description, **, &)
+      # @param privilege [String, nil] the bundle privilege the tool
+      #   declares, `"<this bundle>.<action>"` (Web::Roles::BUNDLE_NAME's
+      #   shape): a participant's pair turn is refused it (the registry
+      #   entry's participant: is :deny, as participant: :deny's is). Another
+      #   bundle's prefix is a load error. Needs a chi newer than this
+      #   release's.
+      def tool(name, description, privilege: nil, **, &)
+        spec = ToolSpec.build(name, description, privilege: privilege, **, &)
+        check_privilege!(spec)
+        warn_participant_deprecated!(spec)
         if (taken = @registries.tools[spec.name])
           raise ArgumentError, "tool #{spec.name} is already registered (#{taken.source})"
         end
@@ -222,6 +232,10 @@ module Samagotchi
 
         set = ToolSet.new
         yield set
+        set.specs.each do |spec|
+          check_privilege!(spec)
+          warn_participant_deprecated!(spec)
+        end
         if (stage = @registries.stage_tools)
           stage.call(@bundle, set.specs, @context)
         elsif ToolSpec.apply(@registries.tools, @bundle, set.specs, @context)[:changed]
@@ -565,6 +579,35 @@ module Samagotchi
         end
       end
       private :check_annotations!
+
+      # A tool's privilege: must name this bundle's own action
+      # (`<bundle>.<action>`); ToolSpec.build checks the shape, but not the
+      # prefix — it doesn't know the bundle's name. Another bundle's is a
+      # load error (the check runs on every declared tool: #tool and
+      # replace_tools' set alike).
+      def check_privilege!(spec)
+        privilege = spec.privilege
+        return if privilege.nil? || privilege.start_with?("#{@bundle}.")
+
+        raise ArgumentError, "tool #{spec.name}: privilege #{privilege.inspect} must be #{@bundle}.<action>, this bundle's own"
+      end
+      private :check_privilege!
+
+      # participant: :deny is replaced by privilege: (a bundle privilege
+      # keeps the tool for the owner on a participant's pair turn, as :deny
+      # does): it loads for one release with this warning line, and goes
+      # next release (docs/plugins.md). Once per plugin load.
+      def warn_participant_deprecated!(spec)
+        return unless spec.participant == :deny && !@participant_deprecated_warned
+
+        @participant_deprecated_warned = true
+
+        Log.warn(:plugins, "plugin_participant_deprecated", bundle: @bundle,
+                                                            msg: "tool #{spec.name}: participant: :deny is deprecated and goes " \
+                                                                 "next release; declare privilege: \"#{@bundle}.<action>\" instead " \
+                                                                 "(the pair boundary keeps the tool for the owner, as :deny does)")
+      end
+      private :warn_participant_deprecated!
 
       # A checked tool declaration (ToolSpec.build), for bundles: the mcp
       # bundle's token estimate calls it, installed ones included.
