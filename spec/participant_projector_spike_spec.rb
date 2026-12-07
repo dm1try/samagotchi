@@ -15,6 +15,7 @@ require "samagotchi/participant_drawings"
 require "samagotchi/bridge/turn_ranges"
 require_relative "support/participant_stream_session"
 require_relative "support/participant_view_backfill"
+require_relative "support/participant_chain"
 
 # The audience streams plan's P0 spikes (a participant audience fed by the
 # worker, its snapshot a fold of its own events), over the recorded session
@@ -138,7 +139,7 @@ RSpec.describe "the participant projector's spikes" do
   def known_drawing_diffs
     {
       "turn-long" => lambda { |items|
-        run = /^\S{#{Samagotchi::ParticipantProjector::MAX_HELD * 4},}.*$/
+        run = /^\S{#{Samagotchi::Bridge::AudienceTextGuard::MAX_HELD * 4},}.*$/
         items.map { |item| item[:role] == "assistant" ? item.merge(content: item[:content].gsub(run, Samagotchi::Redact::MARK)) : item }
       }
     }
@@ -158,7 +159,7 @@ RSpec.describe "the participant projector's spikes" do
   describe "(b) a fold of the projector's events against today's show" do
     it "gives the show's conversation for every turn but the known differences" do
       body = show
-      fold = drive(Samagotchi::ParticipantProjector.new(viewer), Samagotchi::ParticipantFold.new, events, own_turns)
+      fold = drive(ParticipantChain.new(viewer), Samagotchi::ParticipantFold.new, events, own_turns)
       shown = body[:messages].map { |item| comparable(item) }
       by_turn = ->(items) { items.slice_before { |item| item[:role] == "user" && item[:turn_id] && !item[:merged] }.to_h { |t| [t.first[:turn_id], t] } }
       want = by_turn.call(shown)
@@ -175,10 +176,10 @@ RSpec.describe "the participant projector's spikes" do
     # the running turn's pending question's kind) from the fold's state.
     it "folds the state the show reads: running, and what it waits for the owner on" do
       asked = events.index { |event| event["type"] == "question_requested" }
-      fold = drive(Samagotchi::ParticipantProjector.new(viewer), Samagotchi::ParticipantFold.new, events.first(asked + 1), own_turns)
+      fold = drive(ParticipantChain.new(viewer), Samagotchi::ParticipantFold.new, events.first(asked + 1), own_turns)
       kind = Samagotchi::Web::ParticipantView.waiting_kind(events[asked]["pending_question"])
       expect(fold.state.slice(:status, :waiting)).to eq(status: "running", waiting: kind)
-      fold = drive(Samagotchi::ParticipantProjector.new(viewer), fold, events.first(asked + 2).drop(asked + 1), own_turns)
+      fold = drive(ParticipantChain.new(viewer), fold, events.first(asked + 2).drop(asked + 1), own_turns)
       expect(fold.state.slice(:status, :waiting)).to eq(status: "running", waiting: nil)
     end
 
@@ -204,12 +205,14 @@ RSpec.describe "the participant projector's spikes" do
       drawings = lines.select { |l| opened.include?(l.turn_id) }.to_h do |l|
         [l.turn_id, Samagotchi::ParticipantDrawings.drawing(l, prompts[l.turn_id.to_s], viewer)]
       end
+      # Core's text guard after it, as the audience runs it.
+      drawings = Samagotchi::Bridge::AudienceTextGuard.new(viewer: -> { viewer }).drawing(drawings)
       JSON.parse(JSON.generate(drawings), symbolize_names: true)
     end
 
     it "gives each finished turn's live drawing as the show's, folded the same, but the known differences" do
       drawings = live_drawings(show[:messages])
-      projector = Samagotchi::ParticipantProjector.new(viewer)
+      projector = ParticipantChain.new(viewer)
       per_turn = Hash.new { |hash, key| hash[key] = Samagotchi::ParticipantFold.new }
       current = nil
       events.each do |event|
@@ -250,7 +253,7 @@ RSpec.describe "the participant projector's spikes" do
       expect(ends.keys).to eq(order)
       (0..events.size).each do |attach|
         # Attach: the finished turns backfilled, the rest from a blind projector.
-        projector = Samagotchi::ParticipantProjector.new(viewer)
+        projector = ParticipantChain.new(viewer)
         fold = Samagotchi::ParticipantFold.new
         order.select { |id| ends[id] < attach }.each { |id| fold.settle(id, projector.turn_items(turns[id])) }
         # A turn running at the attach is settled at its end, as every turn.

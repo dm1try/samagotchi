@@ -16,6 +16,7 @@ require "samagotchi/participants_watch"
 require "samagotchi/participant_audience"
 require "samagotchi/audience_view_store"
 require_relative "support/participant_stream_session"
+require_relative "support/participant_chain"
 
 # The participant audience in the worker (ParticipantAudience; docs/internals/
 # audiences.md), against a real Bridge over TCP: the worker-side gate for the
@@ -373,8 +374,8 @@ RSpec.describe "the participant audience" do
     def show_items(messages)
       viewer = Samagotchi::ParticipantAudience.viewer(grant.id, cwd: audience_cwd, secrets: -> { [owner_secret] })
       automatic = Samagotchi::ParticipantTurns.automatic_ids([], messages: messages)
-      Samagotchi::ParticipantProjector.new(viewer).turn_items(Samagotchi::ParticipantTurns.display(messages, cwd: audience_cwd),
-                                                              automatic: automatic)
+      ParticipantChain.new(viewer).turn_items(Samagotchi::ParticipantTurns.display(messages, cwd: audience_cwd),
+                                              automatic: automatic)
     end
 
     # The owner's events, each end with the messages up to its kept range.

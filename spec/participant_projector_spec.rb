@@ -4,9 +4,10 @@ require "spec_helper"
 require "json"
 require "samagotchi/participant_projector"
 require_relative "support/participant_stream_session"
+require_relative "support/participant_chain"
 
-# The projector's own contract; its line, key-block and blind logic is
-# spec/participant_projector_lines_spec.rb's, and the recorded session's
+# The projector's own contract; the line, key-block and blind logic after
+# it (core's text guard) is spec/participant_projector_lines_spec.rb's, and the recorded session's
 # golden through the participant audience
 # (spec/web/participant_stream_golden_spec.rb).
 RSpec.describe Samagotchi::ParticipantProjector do
@@ -33,27 +34,26 @@ RSpec.describe Samagotchi::ParticipantProjector do
     end
   end
 
-  it "ends a turn it joined blind with a reset event after the boundary (RESYNC)" do
-    projector = described_class.new(viewer)
+  it "withholds the text of a turn it joined blind, to the boundary (with core's text guard)" do
+    projector = ParticipantChain.new(viewer)
     expect(projector.event({ "type" => "generation_chunk", "text" => "QUJD\n" })).to eq([])
-    expect(projector.state).to include(blind: true, withheld: true)
+    expect(projector.state).to include(blind: true)
     out = projector.event({ "type" => "turn_completed", "turn_id" => "t1", "event_seq" => 9 })
-    expect(out).to eq([{ type: :turn_completed, turn_id: "t1" }, { type: :reset }])
-    expect(projector.state).to include(blind: false, withheld: false, source_seq: 9)
-    expect(out.last).to eq(described_class::RESYNC)
+    expect(out).to eq([{ type: :turn_completed, turn_id: "t1" }])
+    expect(projector.state).to include(blind: false, source_seq: 9)
   end
 
-  it "goes blind at a reset and says it holds a line, never the line" do
-    projector = described_class.new(viewer, blind: false)
+  it "goes blind at a reset and says it holds a line, never the line (with core's text guard)" do
+    projector = ParticipantChain.new(viewer, blind: false)
     projector.event({ "type" => "turn_started", "turn_id" => "t1" })
     projector.event({ "type" => "generation_chunk", "text" => "half a SECRET-LINE" })
     expect(projector.state).to include(holding: true)
     expect(projector.state.values.map(&:to_s).join).not_to include("SECRET-LINE")
     expect(projector.event({ "type" => "reset" })).to eq([{ type: :reset }])
-    expect(projector.state).to include(blind: true, holding: false, withheld: true)
+    expect(projector.state).to include(blind: true, holding: false)
   end
 
-  it "gives a session's conversation turn by turn as ParticipantView.messages gives it whole" do
+  it "gives a session's conversation turn by turn as it gives it whole (with core's text guard)" do
     messages = [{ "role" => "user", "content" => "a", "turn_id" => "t1" },
                 { "role" => "assistant", "content" => "Here:\n-----BEGIN RSA PRIVATE KEY-----\nQUJD" },
                 { "role" => "assistant", "content" => "REstd\n-----END RSA PRIVATE KEY-----\ndone" },
@@ -61,10 +61,10 @@ RSpec.describe Samagotchi::ParticipantProjector do
                 { "role" => "assistant", "content" => "Begin:\n-----BEGIN EC PRIVATE KEY-----\nMHQC" },
                 { "role" => "user", "content" => "c", "turn_id" => "t3" },
                 { "role" => "assistant", "content" => "plain" }]
-    whole = Samagotchi::Web::ParticipantView.messages(messages, viewer)
+    whole = ParticipantChain.new(viewer).turn_items(messages)
     turns = messages.slice_before { |message| message["turn_id"] }.to_a
-    by_turn = turns.flat_map { |turn| described_class.new(viewer).turn_items(turn) }
-    expect(by_turn).to eq(JSON.parse(JSON.generate(whole), symbolize_names: true))
+    by_turn = turns.flat_map { |turn| ParticipantChain.new(viewer).turn_items(turn) }
+    expect(by_turn).to eq(whole)
     expect(JSON.generate(by_turn)).not_to include("QUJD", "REstd", "MHQC")
   end
 
@@ -110,7 +110,7 @@ RSpec.describe Samagotchi::ParticipantProjector do
     expect(samples.keys + %w[generation_chunk tool_call_started]).to match_array(Samagotchi::Web::ParticipantView::EVENTS.keys)
     samples.each do |type, fields|
       event = { "type" => type, "event_seq" => 7, **fields }
-      out = described_class.new(viewer, blind: false).event(event)
+      out = described_class.new(viewer).event(event)
       shown = Samagotchi::Web::ParticipantView.event(event, viewer)
       expect(shown).not_to be_nil, type
       expect(out.first).to eq(JSON.parse(JSON.generate(shown.except("event_seq")), symbolize_names: true)

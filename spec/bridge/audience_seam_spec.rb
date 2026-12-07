@@ -533,6 +533,32 @@ RSpec.describe "Bridge audiences" do
       expect(note.data).to include("type" => "toy_note", "text" => "x", "event_seq" => first.data.dig("snapshot", "event_seq") + 1)
     end
 
+    # Core's text guard wraps whatever projector is registered: the toy's
+    # passes every chunk on as it is, and still the stream, the turn sink
+    # and the snapshot get no private key block split over its texts.
+    it "streams and settles no private key block the projector passed on, split over chunks and messages" do
+      start_bridge(ToyAudience.registration)
+      live = stream
+      live.wait_frames(1)
+      log = @engine.event_log
+      log.notify(type: :turn_started, turn_id: "t1", prompt: "key?")
+      log.notify(type: :generation_chunk, iteration: 1, text: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl")
+      log.notify(type: :generation_chunk, iteration: 1, text: "bnNz\n-----END OPENSSH PRIVATE KEY-----\nafter\n")
+      log.synchronize do
+        from = @session.messages.size
+        @session.messages = @session.messages + [{ role: "user", content: "key?", turn_id: "t1" },
+                                                 { role: "assistant", content: "Here:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl" },
+                                                 { role: "assistant", content: "bnNz\n-----END OPENSSH PRIVATE KEY-----\nafter" }]
+        log.notify(type: :turn_completed, turn_id: "t1", kept_from: from, kept_to: @session.messages.size)
+      end
+      frames = live.wait_frames(6)
+      expect(frames.map(&:event)).to eq(%w[snapshot turn_started generation_chunk generation_chunk turn_completed turn_settled])
+      expect(frames.select { |f| f.event == "generation_chunk" }.sum("") { |f| f.data["text"] }).to eq("Here:\n[redacted]\nafter\n")
+      wait_for("t1 settled") { settled?("t1", ["key?", "Here:\n[redacted]\n", "after"]) }
+      bodies = [live.raw, JSON.generate(get("snapshot").last), JSON.generate(get("turn", turn_id: "t1").last)]
+      bodies.each { |body| expect(body).not_to include("b3Bl", "bnNz") }
+    end
+
     it "replays from a cursor of its epoch, and resets a cursor behind the ring" do
       start_bridge(ToyAudience.registration)
       epoch = get("snapshot").last["event_id"].split("-").last
@@ -705,8 +731,11 @@ RSpec.describe "Bridge audiences" do
     it "ignores ?raw=1" do
       live = stream(raw: "1")
       live.wait_frames(1)
-      @engine.event_log.notify(type: :generation_chunk, iteration: 1, text: "t", payload: { "usage" => {} })
-      expect(live.wait_frames(2).last.data).not_to have_key("payload")
+      # From a turn's start: core's text guard withholds a chunk it can't
+      # place, and holds a line to its end.
+      @engine.event_log.notify(type: :turn_started, turn_id: "t1")
+      @engine.event_log.notify(type: :generation_chunk, iteration: 1, text: "t\n", payload: { "usage" => {} })
+      expect(live.wait_frames(3).last.data).to include("type" => "generation_chunk").and(satisfy { |data| !data.key?("payload") })
     end
 
     it "answers an older Bridge's 404 not_found for the request today's routes don't take" do

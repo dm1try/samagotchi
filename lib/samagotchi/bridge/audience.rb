@@ -9,6 +9,7 @@ require_relative "../session_observer"
 require_relative "../llm/utf8_scrub"
 require_relative "audience_feed"
 require_relative "audience_gate"
+require_relative "audience_pipeline"
 require_relative "client_event"
 require_relative "event_id"
 require_relative "ring_buffer"
@@ -131,7 +132,7 @@ module Samagotchi
       # @return [self, nil] nil when it was detached meanwhile
       def start
         generation = new_generation
-        @projector = @registration.projector.call(@viewer)
+        @pipeline = AudiencePipeline.for(@registration, @viewer, gate: @gate)
         messages = @event_log.synchronize do
           @feed_handle = @event_log.subscribe(observer: @feed)
           running_turn.each { |event| @feed.call(event) }
@@ -336,7 +337,7 @@ module Samagotchi
         type = event[:type]
         owed_display = @pending
         release_pending(type, item.messages)
-        @projector.event(round_trip(ClientEvent.project(event))).each { |out| emit(@gate.event(out)) }
+        @pipeline.event(round_trip(ClientEvent.project(event))).each { |out| emit(out) }
         if @fold_failed
           failed = @fold_failed
           @fold_failed = nil
@@ -477,11 +478,11 @@ module Samagotchi
         end
 
         items = Degrade.call(:bridge, "audience_turn_items_failed", audience: @registration.name) do
-          @projector.turn_items(turn_slice(owed.messages, owed.from, owed.to, range))
+          @pipeline.turn_items(turn_slice(owed.messages, owed.from, owed.to, range))
         end
         return note_kept("no_items", owed) if items.nil? || items.empty?
 
-        @gate.items(items)
+        items
       end
 
       # A finished turn's drawing (the projector's optional
@@ -490,16 +491,16 @@ module Samagotchi
       # failure (one degrade line: the turn draws as plain rows, never a
       # poison).
       def turn_drawing(messages, range, items)
-        return nil unless @projector.respond_to?(:turn_drawing)
+        return nil unless @pipeline.drawing?
 
         Degrade.call(:bridge, "audience_turn_drawing_failed", audience: @registration.name) do
-          @gate.drawing(@projector.turn_drawing(messages, range, items))
+          @pipeline.turn_drawing(messages, range, items)
         end
       end
 
       # The fold's settle, with the turn's drawing when the projector draws.
       def settle_fold(fold, key, items, drawing)
-        return fold.settle(key, items) unless @projector.respond_to?(:turn_drawing)
+        return fold.settle(key, items) unless @pipeline.drawing?
 
         fold.settle(key, items, drawing: drawing)
       end
@@ -522,7 +523,7 @@ module Samagotchi
             break if closed? # detached meanwhile: no use finishing
 
             items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
-              @gate.items(@projector.turn_items(turn_slice(list, range.from, range.to, range)))
+              @pipeline.turn_items(turn_slice(list, range.from, range.to, range))
             end
             next unless items && !items.empty?
 
@@ -560,7 +561,7 @@ module Samagotchi
         end
         return unless value
 
-        @projector.seed(value) if @projector.respond_to?(:seed)
+        @pipeline.projector.seed(value) if @pipeline.projector.respond_to?(:seed)
         generation.log.synchronize { generation.fold.seed(value) } if generation.fold.respond_to?(:seed)
       end
 
@@ -580,7 +581,7 @@ module Samagotchi
 
         # Everything that may raise comes before the swap: a raise here
         # detaches (#run), which closes the current generation's writers.
-        projector = @registration.projector.call(@viewer)
+        pipeline = AudiencePipeline.for(@registration, @viewer, gate: @gate)
         generation = new_generation
         messages = @event_log.synchronize do
           @feed.reset!
@@ -594,7 +595,7 @@ module Samagotchi
           @generation = generation
           @previous
         end
-        @projector = projector
+        @pipeline = pipeline
         @pending = nil
         @fold_failed = nil
         writers(old).each(&:close!)

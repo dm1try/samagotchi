@@ -13,16 +13,13 @@ module Samagotchi
   # lines and the messages as a participant may read them, no timing
   # records, no cards), each unfolded into its events
   # (TurnAccumulator.replay_events without cards) through
-  # ParticipantView.event, a private key block withheld across a turn's
-  # text parts (KeyGuard), its start's prompt the turn's own items' and its
-  # end through ParticipantView.drawing_end. Runs on an audience
+  # ParticipantView.event (the reply's text as it came: core's text guard,
+  # Bridge::AudienceTextGuard#drawing, withholds a private key block across
+  # a turn's text parts and redacts it), its start's prompt the turn's own
+  # items' and its end through ParticipantView.drawing_end. Runs on an audience
   # instance's thread only; its Bridge and web parts are required on first
   # use (the worker loads them with a participant audience attached).
   module ParticipantDrawings
-    # The events at which a key block left open is withheld to the end
-    # (KeyGuard#reset!), as ParticipantProjector withholds at a turn boundary.
-    TURN_BOUNDARY = %w[turn_started turn_completed turn_canceled turn_failed].freeze
-
     module_function
 
     # The session's drawing lines for one audience instance (its
@@ -133,24 +130,9 @@ module Samagotchi
         end: Web::ParticipantView.drawing_end(line.end || {}, line.turn_id) }
     end
 
-    # Each event through ParticipantView.event (a dropped one left out), a
-    # private key block withheld across them: each event is redacted on its
-    # own, and a block split over two text events (a tool row or a notice
-    # between them) would otherwise show in its second half, which carries
-    # no BEGIN line. A turn's boundary closes any block left open.
+    # Each event through ParticipantView.event (a dropped one left out).
     def events(events, viewer)
-      guard = Web::KeyGuard.new
-      Array(events).filter_map do |event|
-        event = JSON.parse(JSON.generate(event))
-        if event["type"] == "generation_chunk"
-          guarded = guard.call(event["text"].to_s)
-          next nil if guarded.empty?
-
-          event = event.merge("text" => guarded)
-        end
-        guard.reset! if TURN_BOUNDARY.include?(event["type"].to_s)
-        Web::ParticipantView.event(event, viewer)
-      end
+      Array(events).filter_map { |event| Web::ParticipantView.event(JSON.parse(JSON.generate(event)), viewer) }
     end
 
     # The person's prompt of each turn in +items+ (no automatic turn's, no
@@ -175,7 +157,6 @@ module Samagotchi
       require_relative "bridge/turn_drawings"
       require_relative "bridge/turn_ranges"
       require_relative "bridge/turn_accumulator"
-      require_relative "web/key_guard"
       require_relative "web/participant_view"
       @loaded = true
     end
