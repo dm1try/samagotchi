@@ -2250,7 +2250,7 @@ RSpec.describe Samagotchi::Bridge do
     it "backs off after an accept failure, retries, and logs recovery" do
       log = File.join(Dir.mktmpdir, "chi.log")
       Samagotchi::Log.configure(path: log, level: :debug)
-      stub_const("#{described_class}::ACCEPT_BACKOFF_SECONDS", 0.01)
+      stub_const("#{described_class}::AcceptLoop::ACCEPT_BACKOFF_SECONDS", 0.01)
       start_bridge
       server = @bridge.instance_variable_get(:@server)
       accepts = 0
@@ -2279,7 +2279,7 @@ RSpec.describe Samagotchi::Bridge do
     end
 
     it "backs off on repeated EMFILE errors and stop wakes the back-off wait" do
-      stub_const("#{described_class}::ACCEPT_BACKOFF_SECONDS", 0.1)
+      stub_const("#{described_class}::AcceptLoop::ACCEPT_BACKOFF_SECONDS", 0.1)
       start_bridge
       server = @bridge.instance_variable_get(:@server)
       wake_reader = @bridge.instance_variable_get(:@wake_reader)

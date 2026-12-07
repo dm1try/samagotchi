@@ -6,6 +6,8 @@ require_relative "../log"
 module Samagotchi
   class Bridge
     module AcceptLoop
+      ACCEPT_BACKOFF_SECONDS = 0.5
+
       private
 
       def accept_loop
@@ -49,7 +51,7 @@ module Samagotchi
             break
           rescue StandardError => e
             failures.failed!(e) { |error| Log.exception(:bridge, "accept_loop_failed", error) } unless stopped?
-            rs, = IO.select([@wake_reader], nil, nil, Bridge::ACCEPT_BACKOFF_SECONDS)
+            rs, = IO.select([@wake_reader], nil, nil, ACCEPT_BACKOFF_SECONDS)
             break if rs&.include?(@wake_reader)
           end
         end

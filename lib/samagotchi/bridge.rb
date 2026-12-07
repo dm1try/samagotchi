@@ -100,7 +100,6 @@ module Samagotchi
     DEFAULT_BIND = "127.0.0.1"
     DEFAULT_RING_CAPACITY = 256
     DEFAULT_HEARTBEAT_INTERVAL = 15.0
-    ACCEPT_BACKOFF_SECONDS = 0.5
     # Cancel reasons a client may name (the web sends user, an attached TUI
     # ctrl_c, a session stop session_stopped: SessionManager.stop_session);
     # anything else is :manual, so client input never mints symbols.
