@@ -22,8 +22,9 @@ module Samagotchi
     # A grant id (Grants::ID_RE, not required here: it brings Grants).
     GRANT_ID_RE = /\Ap_[0-9a-f]{8}\z/
 
-    # What a read gives: the finished turns' items, the turns' drawings
-    # (P3b: {} until then) and when the worker wrote it (an ISO 8601 String).
+    # What a read gives: the finished turns' items, their drawings
+    # ({turn_id => {events:, end:}}: ParticipantDrawings, as the audience's
+    # snapshot has them) and when the worker wrote it (an ISO 8601 String).
     View = Data.define(:items, :drawings, :written_at)
 
     module_function

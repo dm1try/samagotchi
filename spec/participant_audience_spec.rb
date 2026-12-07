@@ -244,6 +244,8 @@ RSpec.describe "the participant audience" do
       end
       snapshot = get("snapshot", grant.id).last
       expect(leaks(JSON.generate(snapshot))).to eq([])
+      # Its drawings too (the key-block turns' among them): no key text.
+      expect(snapshot["drawings"].keys).to include("turn-key-chunks", "turn-key-texts", "turn-key-open", "turn-begin-split")
       prompts = snapshot["items"].select { |item| item["role"] == "user" && item["turn_id"] && !item["merged"] }.map { |item| item["turn_id"] }
       expect(prompts).to eq(prompts.uniq)
       expect(snapshot["state"]).to include("status" => "idle", "current_turn" => nil)
@@ -410,7 +412,15 @@ RSpec.describe "the participant audience" do
         start(messages: messages[0...first_from])
         expect(get("snapshot", grant.id).first).to eq(200)
         feed_scenario(data["events"], messages)
-        expect(comparable(settled_view(data["events"])["items"])).to eq(comparable(show_items(messages))), name
+        view = settled_view(data["events"])
+        expect(comparable(view["items"])).to eq(comparable(show_items(messages))), name
+        # Each turn a person's prompt opens has its drawing, made in the
+        # worker (its start's prompt the item's), and the view on disk has the same.
+        prompts = view["items"].select { |item| item["role"] == "user" && item["turn_id"] && !item["merged"] && !item["automatic"] }
+        prompts.each do |item|
+          expect(view.dig("drawings", item["turn_id"], "events", 0)).to include("type" => "turn_started", "prompt" => item["content"]), name
+        end
+        wait_for("the drawings on disk") { Samagotchi::ParticipantViewStore.read(session_dir, grant.id)&.drawings == view["drawings"] }
       end
     end
 
@@ -598,7 +608,11 @@ RSpec.describe "the participant audience" do
       wait_for("the view on disk") { view(grant.id) }
       text = File.read(File.join(session_dir, "view", "participant-#{grant.id}", "view.json"))
       expect(ParticipantStreamSession::KEY_TEXT.select { |leak| text.include?(leak) }).to eq([])
-      expect(view(grant.id).items).to eq(get("snapshot", grant.id).last["items"])
+      snapshot = get("snapshot", grant.id).last
+      expect(view(grant.id).items).to eq(snapshot["items"])
+      # Every turn drawn (no drawing file: each made from its messages), as in the view.
+      expect(snapshot["drawings"].size).to be >= 13
+      expect(view(grant.id).drawings).to eq(snapshot["drawings"])
     end
 
     it "writes nothing for a session nobody was invited to, nor for an active grant nobody asked about" do

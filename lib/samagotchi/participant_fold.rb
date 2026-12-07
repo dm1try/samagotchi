@@ -21,8 +21,10 @@ module Samagotchi
   class ParticipantFold
     # A turn: +id+ its events' turn id, +key+ the key it was settled under
     # (Bridge::TurnRanges' id; nil until settled), +user+ its prompt's item,
-    # +steps+ by iteration, +open+ while it runs, +items+ once settled.
-    Turn = Struct.new(:id, :key, :user, :steps, :open, :items)
+    # +steps+ by iteration, +open+ while it runs, +items+ once settled,
+    # +drawing+ its settled drawing ({turn_id => {events:, end:}}; nil for
+    # none).
+    Turn = Struct.new(:id, :key, :user, :steps, :open, :items, :drawing)
 
     TURN_ENDS = %i[turn_completed turn_canceled turn_failed].freeze
     WAITING_CLEARED = %i[question_answered question_cancelled continue_resolved].freeze
@@ -97,13 +99,22 @@ module Samagotchi
     # place of what streamed. The turn it settles: the one settled under
     # +key+ before, else the last turn when it is finished and unsettled
     # (a turn's settle comes before the next turn starts), else a new one
-    # at the end (a backfill, oldest first).
-    def settle(key, items)
+    # at the end (a backfill, oldest first). +drawing+: the turn's
+    # drawing (ParticipantDrawings, gated), in place of any before.
+    def settle(key, items, drawing: nil)
       turn = @turns.find { |candidate| candidate.key == key }
       turn ||= @turns.last if @turns.last && !@turns.last.open && @turns.last.key.nil?
       turn ||= Turn.new(nil, nil, nil, {}, false, nil).tap { |fresh| @turns << fresh }
       turn.key = key
       turn.items = items
+      turn.drawing = drawing
+    end
+
+    # The finished turns' drawings, merged ({turn_id => {events:, end:}}):
+    # what the show draws each finished turn from (a turn without one
+    # draws as plain rows).
+    def drawings
+      @turns.each_with_object({}) { |turn, out| out.merge!(turn.drawing) if !turn.open && turn.drawing.is_a?(Hash) }
     end
 
     # Keep only the finished turns the session's messages hold (+ids+:

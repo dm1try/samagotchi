@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "bridge/audiences"
+require_relative "participant_drawings"
 require_relative "participant_fold"
 require_relative "participant_projector"
 require_relative "participant_turns"
@@ -158,6 +159,17 @@ module Samagotchi
         projector.turn_items(shown, automatic: automatic_ids(messages))
       end
 
+      # The finished turn +range+'s drawings (ParticipantDrawings) from the
+      # session's drawing lines over +messages+ (all of them), its prompt
+      # from its +items+. The lines are made once per messages list: a
+      # backfill asks for every turn of one.
+      def turn_drawing(messages, range, items)
+        unless @lines && @lines[0].equal?(messages)
+          @lines = [messages, ParticipantDrawings.lines(@session_dir.call, messages, cwd: @cwd)]
+        end
+        ParticipantDrawings.for_range(@lines[1], range, items, viewer)
+      end
+
       # The attach's seed (ParticipantAudience.seed, gated): the viewer's
       # queued and running turns' ids, the running turn when automatic.
       def seed(value)
@@ -168,9 +180,11 @@ module Samagotchi
       private
 
       def projector
-        @projector ||= ParticipantProjector.new(ParticipantAudience.viewer(@viewer_id, cwd: @cwd, secrets: @secrets),
-                                                own_enqueued: ->(id) { @own.include?(id) })
+        @projector ||= ParticipantProjector.new(viewer, own_enqueued: ->(id) { @own.include?(id) })
       end
+
+      # The secrets are read now: the token may rotate.
+      def viewer = ParticipantAudience.viewer(@viewer_id, cwd: @cwd, secrets: @secrets)
 
       def remember_automatic(id)
         @automatic << id.to_s if id

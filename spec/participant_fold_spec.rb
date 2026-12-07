@@ -54,6 +54,22 @@ RSpec.describe Samagotchi::ParticipantFold do
     expect(fold.turn_ids).to eq(%w[t1 t1~5])
   end
 
+  it "keeps each settled turn's drawing beside its items: the finished turns' drawings, merged; a turn that leaves takes its own" do
+    fold.settle("t0", [{ role: "user", content: "zero", turn_id: "t0" }], drawing: { "t0" => { events: [], end: { type: "turn_completed" } } })
+    start("t1")
+    finish("t1")
+    fold.settle("t1", [{ role: "user", content: "p t1", turn_id: "t1" }],
+                drawing: { "t1" => { events: [{ "type" => "turn_started" }], end: {} }, "t1~3" => { events: [], end: {} } })
+    start("t2")
+    expect(fold.drawings.keys).to eq(%w[t0 t1 t1~3])
+    fold.settle("t1", [{ role: "user", content: "p t1", turn_id: "t1" }], drawing: nil)
+    expect(fold.drawings.keys).to eq(["t0"])
+    fold.settle("t1", [{ role: "user", content: "p t1", turn_id: "t1" }], drawing: { "t1" => { events: [], end: {} } })
+    expect(fold.retain(%w[t1])).to eq(["t0"])
+    expect(fold.drawings.keys).to eq(["t1"])
+    expect(fold.dup.drawings).to eq(fold.drawings)
+  end
+
   it "keeps the viewer's own queue: queued, taken back, merged or started" do
     %w[e1 e2 e3].each { |id| fold.apply({ type: :turn_enqueued, enqueued_id: id, prompt: id, author: "p:abc", client_id: "c" }) }
     fold.apply({ type: :turn_enqueued }) # another person's: bare
