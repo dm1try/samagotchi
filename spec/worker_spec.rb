@@ -47,6 +47,41 @@ RSpec.describe Samagotchi::Worker do
     end
   end
 
+  describe "#teardown thread diagnostics" do
+    def teardown_worker
+      worker = described_class.allocate
+      worker.instance_variable_set(:@context_poller, double(stop: nil))
+      worker.instance_variable_set(:@engine, double(shutdown: nil))
+      worker.instance_variable_set(:@bridge, double(stop: nil))
+      allow(worker).to receive(:drop_queued_commands)
+      allow(worker).to receive(:mark_leaving)
+      allow(Samagotchi::ChildRing).to receive(:await_wakes)
+      worker
+    end
+
+    it "logs remaining marked threads once after the bridge and child wakes stop" do
+      gate = Queue.new
+      leaked = Samagotchi::BackgroundThread.start("leaked-loop", area: :worker, kind: :loop) { gate.pop }
+      signal = Samagotchi::BackgroundThread.start("signal:TERM", area: :worker, kind: :one_shot) { gate.pop }
+      wait_for("the teardown threads to start") { leaked.status == "sleep" && signal.status == "sleep" }
+
+      expect(Samagotchi::ChildRing).to receive(:await_wakes).ordered
+      expect(Samagotchi::Log).to receive(:info).with(
+        :worker, "threads_left", names: ["leaked-loop"], kinds: ["loop"]
+      ).ordered
+
+      teardown_worker.send(:teardown)
+    ensure
+      [leaked, signal].compact.each { |thread| thread.kill; thread.join }
+    end
+
+    it "writes no thread diagnostic when no marked thread remains" do
+      expect(Samagotchi::Log).not_to receive(:info).with(:worker, "threads_left", anything)
+
+      teardown_worker.send(:teardown)
+    end
+  end
+
   describe Samagotchi::Worker::Waker do
     let(:waker) { described_class.new }
 
