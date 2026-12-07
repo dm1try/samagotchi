@@ -94,6 +94,16 @@ export const test = base.extend({
   page: async ({ page, chi, workingSet, stageCheck }, use) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      const start = () => {
+        if (window.__chiHistoryLevelsPromise || !document.querySelector("#history")) return;
+        observer.disconnect();
+        window.__chiHistoryLevelsPromise = import("/assets/history_levels.js");
+      };
+      const observer = new MutationObserver(start);
+      observer.observe(document, { childList: true, subtree: true });
+      start();
+    });
     const waitingWarnings = [];
     if (stageCheck) {
       page.on("console", (m) => { if (m.type() === "warning" && m.text().startsWith("stage: waiting")) waitingWarnings.push(m.text()); });
@@ -103,8 +113,24 @@ export const test = base.extend({
     expect(errors, "page errors").toEqual([]);
     expect(waitingWarnings, "the stage's waiting cards as data agree with the cards drawn").toEqual([]);
     if (stageCheck && !page.isClosed()) expect(await stageDrift(page), "the stage's waiting cards as data agree with its slots, and its stage shows its running turn").toEqual([]);
+    if (!page.isClosed()) {
+      const unlisted = await historyUnlisted(page);
+      if (unlisted) {
+        expect(unlisted, `unlisted #history child classes: ${unlisted.join(", ")}; add a row to history_levels.js LEVELS `
+          + "(docs/internals/web-frontend.md, How each kind starts)").toEqual([]);
+      }
+    }
   },
 });
+
+async function historyUnlisted(page) {
+  return page.evaluate(async () => {
+    const history = document.querySelector("#history");
+    if (!history) return null;
+    const { unlisted } = await (window.__chiHistoryLevelsPromise || import("/assets/history_levels.js"));
+    return unlisted(history);
+  });
+}
 
 // The stage's drift (fixtures' stageCheck): the keys the registry holds with no
 // waiting card in the stage's extras or tail, the waiting cards there with no

@@ -94,6 +94,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - The web's working set (stamps, `WorkingSet`, `:working_set_updated`, the overlay) → `docs/internals/working-set.md`
 - Session lifecycle markers, writers, and open windows → `docs/internals/session-lifecycle.md`
 - The web frontend (where page state lives, write → redraw, render idioms, stale-answer guards, storage, streams) → `docs/internals/web-frontend.md`
+- A new conversation kind (a bubble, note or sender opening: whether it starts open or folded; `history_levels.js`) → `docs/internals/web-frontend.md` (How each kind starts)
 - Session objectives (`Objectives`, `/objectives`, the note entry, the continue copy, `ObjectivesCheck`, `ObjectivesAudit`) → `docs/internals/objectives.md`
 - Task tools (`task_create`/`task_wait`…) → `docs/internals/background-tasks.md`
 - Background threads (`BackgroundThread`, `# thread-ok:`, the `Samagotchi/RawThread` cop, the snapshot, the spec suite's leftover-thread report) → `docs/internals/threads.md`

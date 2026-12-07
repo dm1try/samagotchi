@@ -30,6 +30,7 @@ module Samagotchi
     OBJECTIVES_FRAME = "[#{OBJECTIVES_HEADER}, set by the user. What the user wants this session to achieve; " \
                        "replaces any earlier list. Keep work on it. Say when something falls outside it. " \
                        "Don't change it yourself.]".freeze
+    # New note headers fold as notes; see docs/internals/web-frontend.md, How each kind starts.
     HEADERS = [HEADER, TASK_HEADER, OBJECTIVES_HEADER].freeze
 
     FRAME_HEAD = /\A\[(?:#{HEADERS.map { |h| Regexp.escape(h) }.join("|")})[^\n]*\n/

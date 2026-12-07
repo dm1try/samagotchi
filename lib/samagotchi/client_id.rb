@@ -111,6 +111,7 @@ module Samagotchi
 
     # Every id chi makes: an allowlist. Delegates, plugins, reminders,
     # context changes and any id chi doesn't know (UNKNOWN) are no human's.
+    # For a new sender's opening level, see docs/internals/web-frontend.md, How each kind starts; Speaker.agent_sender? uses prefixes today.
     ROWS = [
       Sender.new(match: WEB_PREFIX, **person, label: "web"),
       Sender.new(match: WEB_RESTART, **person, label: "web"),
