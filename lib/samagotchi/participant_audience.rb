@@ -161,13 +161,22 @@ module Samagotchi
 
       # The finished turn +range+'s drawings (ParticipantDrawings) from the
       # session's drawing lines over +messages+ (all of them), its prompt
-      # from its +items+. The lines are made once per messages list: a
-      # backfill asks for every turn of one.
+      # from its +items+. A backfill (the first read: every turn of one
+      # messages list) reads the file whole and covers it once; a settle
+      # after it reads only the lines appended since and covers its turn
+      # (ParticipantDrawings::Reader).
       def turn_drawing(messages, range, items)
-        unless @lines && @lines[0].equal?(messages)
-          @lines = [messages, ParticipantDrawings.lines(@session_dir.call, messages, cwd: @cwd)]
+        reader = (@drawings ||= ParticipantDrawings::Reader.new(session_dir: @session_dir.call, cwd: @cwd))
+        if @backfill&.first.equal?(messages)
+          lines = @backfill.last
+        elsif reader.read?
+          @backfill = nil
+          lines = reader.for_range(messages, range)
+        else
+          lines = reader.all(messages)
+          @backfill = [messages, lines]
         end
-        ParticipantDrawings.for_range(@lines[1], range, items, viewer)
+        ParticipantDrawings.for_range(lines, range, items, viewer)
       end
 
       # The attach's seed (ParticipantAudience.seed, gated): the viewer's

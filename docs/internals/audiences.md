@@ -201,15 +201,18 @@ re-read on rotation).
   generation; `queued_entry`; the waiting kind), plus the viewer's queued and running enqueued ids (a later
   `turn_dequeued` of theirs keeps its id) and the running turn's id when automatic.
 - **Drawings** (`ParticipantAudience::Projector#turn_drawing`, `ParticipantDrawings`): each finished turn's drawing
-  as chi web drew it from the session's files before: the drawing lines (`Bridge::TurnDrawings.read` of the
-  session's folder, cached by its size and mtime, then `.cover` over `ParticipantTurns.visible` of the messages, no
-  timing records, no cards: a turn with no line is made from its messages) once per messages list (a backfill asks
-  for every turn of one), the lines within the turn's range each unfolded (`TurnAccumulator.replay_events`, no
-  cards) through `ParticipantView.event` with the key guard, its start's prompt the turn's own items', its end
-  `.drawing_end`, by the line's turn id. The line of a turn that just ended is on disk before the audience sees its
-  end (`TurnDrawings#append` is the accumulator's hook, subscribed at the Bridge's start, before any feed). Cost on
-  the longest drawing file at hand (151 lines, 720 KB, 838 messages; M5 Ultra): about 6 ms per settle to read the
-  file again and cover, a backfill's 151 drawings about 45 ms in all (projected and gated), 120 KB of drawings in the
+  as chi web drew it from the session's files before, read by the instance's `ParticipantDrawings::Reader`. The
+  backfill reads `turn_drawings.jsonl` whole once (not cached) and covers every turn (`.cover` over
+  `ParticipantTurns.visible` of the messages, no timing records, no cards: a turn with no line is made from its
+  messages); each settle after it reads only the bytes appended since the last read (its turn's line; a torn last
+  line is read again next time, a file that shrank from the start) plus the last few lines read before (a turn that
+  ended between the attach and the backfill's read), and covers only its turn (`TurnDrawings.cover_range`, its
+  messages made visible), so a settle costs its turn, not the session. The lines within the turn's range are each
+  unfolded (`TurnAccumulator.replay_events`, no cards) through `ParticipantView.event` with the key guard, its
+  start's prompt the turn's own items', its end `.drawing_end`, by the line's turn id. The line of a turn that just
+  ended is on disk before the audience sees its end (`TurnDrawings#append` is the accumulator's hook, subscribed at the
+  Bridge's start, before any feed). Cost on the longest drawing file at hand (151 lines, 720 KB, 838 messages; M5
+  Ultra): a backfill's 151 drawings about 50 ms in all (read, cover, projected and gated), 120 KB of drawings in the
   view (a drawing loses its tool output: 64 KB at most of the three sessions measured).
 - **`turn_settled`** fires only when the settled items differ from what streamed as a page draws them
   (`ParticipantFold#same?`): on the recorded session (spec/support/participant_stream_session.rb) 2 of 13 turns, the

@@ -25,20 +25,88 @@ module Samagotchi
 
     module_function
 
-    # The lines every finished turn of +messages+ draws from: the session
-    # folder's file's (cached by its size and mtime), the turns no line
-    # covers made from their messages. A file that can't be read gives no
-    # lines (every turn made); a cover that fails gives none (plain rows).
-    # @param session_dir [String] the session's folder
-    # @param messages [Array<Hash>] the session's messages (all of them:
-    #   the lines name their indices)
-    # @return [Array<Bridge::TurnDrawings::Line>]
-    def lines(session_dir, messages, cwd:)
-      load_parts
-      file = Degrade.call(:bridge, "participant_drawings_unreadable", fallback: []) { Bridge::TurnDrawings.read(session_dir.to_s) }
-      Degrade.call(:bridge, "participant_drawings_uncovered", fallback: []) do
-        Bridge::TurnDrawings.cover(file, ParticipantTurns.visible(messages), timing: {}, entries: [],
-                                                                             session_id: File.basename(session_dir.to_s), cwd: cwd)
+    # The session's drawing lines for one audience instance (its
+    # projector's): a backfill reads the whole file once (#all), each settle
+    # after it only what was appended since (#for_range: its turn's line,
+    # read from the offset the last read ended at) and covers only its
+    # turn. Nothing parsed is kept but the last few lines (a turn that
+    # ended between the attach and the backfill's read has its line among
+    # them). A file that can't be read gives no lines (every turn made from
+    # its messages); a cover that fails gives none (plain rows).
+    class Reader
+      # The lines a settle looks at besides the new ones.
+      RECENT = 4
+
+      # @param session_dir [String] the session's folder
+      def initialize(session_dir:, cwd:)
+        ParticipantDrawings.load_parts
+        @dir = session_dir.to_s
+        @cwd = cwd
+        @offset = nil
+        @recent = []
+      end
+
+      # Whether the file was read once (a backfill's, or a first settle's).
+      def read? = !@offset.nil?
+
+      # Every finished turn's lines of +messages+ (all of them: the lines
+      # name their indices).
+      # @return [Array<Bridge::TurnDrawings::Line>]
+      def all(messages)
+        @offset = 0
+        lines = read_new
+        @recent = lines.last(RECENT)
+        Degrade.call(:bridge, "participant_drawings_uncovered", fallback: []) do
+          Bridge::TurnDrawings.cover(lines, ParticipantTurns.visible(messages), timing: {}, entries: [], session_id: session_id,
+                                                                                cwd: @cwd)
+        end
+      end
+
+      # The lines of the turn +range+ of +messages+: the lines appended
+      # since the last read and the last few before, covered over that turn
+      # only (its messages and those lines' ends made visible).
+      # @return [Array<Bridge::TurnDrawings::Line>]
+      def for_range(messages, range)
+        return all(messages) unless read?
+
+        candidates = @recent + read_new
+        @recent = candidates.last(RECENT)
+        near = candidates.select { |line| line.from < range.to && range.from < line.to }
+        Degrade.call(:bridge, "participant_drawings_uncovered", fallback: []) do
+          Bridge::TurnDrawings.cover_range(near, window(messages, range, near), range, session_id: session_id, cwd: @cwd)
+        end
+      end
+
+      private
+
+      def session_id = File.basename(@dir)
+
+      # The lines appended since the last read (complete lines only: a torn
+      # last one is read again next time); from the start when the file
+      # shrank (written again).
+      def read_new
+        File.open(File.join(@dir, Bridge::TurnDrawings::FILE), "rb") do |file|
+          size = file.size
+          @offset = 0 if size < @offset
+          chunk = size > @offset ? file.pread(size - @offset, @offset) : +""
+          cut = chunk.rindex("\n")
+          complete = cut ? chunk.byteslice(0, cut + 1) : +""
+          @offset += complete.bytesize
+          Bridge::TurnDrawings.parse(complete)
+        end
+      rescue SystemCallError, IOError => e
+        Degrade.note(:bridge, "participant_drawings_unreadable", e) unless e.is_a?(Errno::ENOENT)
+        []
+      end
+
+      # +messages+ with the part a turn's cover reads made visible
+      # (ParticipantTurns.visible): the range, its opening and the lines'.
+      def window(messages, range, near)
+        lo = [range.from, range.opening, *near.map(&:from)].compact.min
+        list = Array(messages).dup
+        hi = [range.to, *near.map(&:to)].max.clamp(0, list.size)
+        list[lo...hi] = ParticipantTurns.visible(list[lo...hi] || [])
+        list
       end
     end
 
@@ -100,6 +168,7 @@ module Samagotchi
 
     def field(hash, key) = hash.key?(key) ? hash[key] : hash[key.to_s]
 
+    # The Bridge and web parts, on first use.
     def load_parts
       return if defined?(@loaded)
 

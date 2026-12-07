@@ -64,11 +64,71 @@ RSpec.describe Samagotchi::ParticipantDrawings do
     expect(drawings["t1"][:events].first).not_to have_key("prompt")
   end
 
-  it "covers the session's messages from its drawing file, a turn without a line made from its messages" do
-    messages = [{ role: "system", content: "s" }, { role: "user", content: "hi", turn_id: "t1" },
-                { role: "model", content: "hello" }]
-    lines = described_class.lines(root, messages, cwd: root)
-    expect(lines.map(&:turn_id)).to eq(["t1"])
-    expect(described_class.lines(File.join(root, "missing"), messages, cwd: root).map(&:turn_id)).to eq(["t1"])
+  describe Samagotchi::ParticipantDrawings::Reader do
+    let(:file) { File.join(root, "turn_drawings.jsonl") }
+    let(:reader) { described_class.new(session_dir: root, cwd: root) }
+
+    def turn(i) = [{ role: "user", content: "ask #{i}", turn_id: "t#{i}" }, { role: "model", content: "answer #{i}" }]
+
+    def messages(count) = [{ role: "system", content: "s" }] + (1..count).flat_map { |i| turn(i) }
+
+    # A turn's line as the Bridge writes it (its range, its ends' digests).
+    def line_for(list, i)
+      from = (2 * i) - 1
+      Samagotchi::Bridge::TurnDrawings::Line.new(
+        v: 1, turn_id: "t#{i}", kind: "completed", from: from, to: from + 2,
+        from_digest: Samagotchi::Bridge::TurnDrawings.digest(list[from]),
+        to_digest: Samagotchi::Bridge::TurnDrawings.digest(list[from + 1]),
+        drawing: { "turn_id" => "t#{i}", "prompt" => "ask #{i}", "parts" => [{ "kind" => "text", "text" => "LINE #{i}", "iteration" => 1 }] },
+        end: { "type" => "turn_completed" }
+      )
+    end
+
+    def append(*lines) = File.open(file, "a") { |f| lines.each { |line| f.write("#{JSON.generate(line.to_h)}\n") } }
+
+    def range(list, i) = Samagotchi::Bridge::TurnRanges.of(list).find { |r| r.id == "t#{i}" }
+
+    it "covers the whole file at a backfill, a turn without a line made from its messages" do
+      list = messages(3)
+      append(line_for(list, 1), line_for(list, 3))
+      lines = reader.all(list)
+      expect(lines.map(&:turn_id)).to eq(%w[t1 t2 t3])
+      expect(lines.values_at(0, 2).map { |line| line.drawing.dig("parts", 0, "text") }).to eq(["LINE 1", "LINE 3"])
+      expect(JSON.generate(lines[1].drawing)).not_to include("LINE")
+      expect(described_class.new(session_dir: File.join(root, "missing"), cwd: root).all(list).map(&:turn_id)).to eq(%w[t1 t2 t3])
+    end
+
+    # LOW1: a settle reads its turn's line, never the whole file again,
+    # and makes visible only its turn's messages.
+    it "reads at a settle only the lines appended since, and covers only its turn" do
+      list = messages(200)
+      append(*(1..200).map { |i| line_for(list, i) })
+      reader.all(list)
+      list = messages(201)
+      added = line_for(list, 201)
+      append(added)
+      allow(Samagotchi::Bridge::TurnDrawings).to receive(:parse).and_call_original
+      allow(Samagotchi::Bridge::TurnDrawings).to receive(:read).and_call_original
+      allow(Samagotchi::Bridge::TurnDrawings).to receive(:cover).and_call_original
+      allow(Samagotchi::ParticipantTurns).to receive(:visible).and_call_original
+      lines = reader.for_range(list, range(list, 201))
+      expect(lines.map(&:turn_id)).to eq(["t201"])
+      expect(lines.first.drawing.dig("parts", 0, "text")).to eq("LINE 201")
+      expect(Samagotchi::Bridge::TurnDrawings).to have_received(:parse).once.with(satisfy { |text| text.bytesize == "#{JSON.generate(added.to_h)}\n".bytesize })
+      expect(Samagotchi::Bridge::TurnDrawings).not_to have_received(:read)
+      expect(Samagotchi::Bridge::TurnDrawings).not_to have_received(:cover)
+      expect(Samagotchi::ParticipantTurns).to have_received(:visible).once.with(satisfy { |part| part.size == 2 })
+    end
+
+    it "finds a turn's line the backfill already read (it ended between the attach and that read), and makes one with none" do
+      list = messages(2)
+      append(line_for(list, 1), line_for(list, 2))
+      reader.all(messages(1))
+      expect(reader.for_range(list, range(list, 2)).first.drawing.dig("parts", 0, "text")).to eq("LINE 2")
+      list = messages(3)
+      made = reader.for_range(list, range(list, 3))
+      expect(made.map(&:turn_id)).to eq(["t3"])
+      expect(JSON.generate(made.first.drawing)).not_to include("LINE")
+    end
   end
 end
