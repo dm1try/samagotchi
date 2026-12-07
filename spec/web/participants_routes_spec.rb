@@ -154,9 +154,9 @@ RSpec.describe Samagotchi::Web::App, "participants routes", :participants_instal
     # A 0.203.0 worker runs pair turns but reads an entry without its "mode"
     # as an older chi's: it would refuse the new participant's turns and
     # tell the owner their link ended. Inviting waits for a restart.
-    it "issues no grant while the live worker predates role participant (pair_turns alone); issues once it names it" do
-      live = lambda do |features|
-        sidecar = Samagotchi::WorkerSidecar.new(port: 1, session_id: session.id, features: features)
+    it "issues no grant until the live worker names both the participant role and audience" do
+      live = lambda do |features, audiences: {}|
+        sidecar = Samagotchi::WorkerSidecar.new(port: 1, session_id: session.id, features: features, audiences: audiences)
         allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(Samagotchi::WorkerLink::Live.new(sidecar: sidecar))
       end
       live.call(%w[delivery review_turns pair_turns participant_client_id])
@@ -165,8 +165,14 @@ RSpec.describe Samagotchi::Web::App, "participants routes", :participants_instal
       expect(older["detail"]).to include("restart the session first")
       expect(grants.list).to eq([])
 
-      live.call(Samagotchi::Bridge::FEATURES)
-      expect(Samagotchi::Bridge::FEATURES).to include(Samagotchi::Delivery::PARTICIPANT_ROLE_FEATURE)
+      current_features = [Samagotchi::Delivery::PARTICIPANT_ROLE_FEATURE]
+      live.call(current_features)
+      status, unserved = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
+      expect([status, unserved["error"]]).to eq([409, "audience_not_served"])
+      expect(unserved["detail"]).to include("chi sessions restart #{session.id[0, 8]}")
+      expect(grants.list).to eq([])
+
+      live.call(current_features, audiences: { "participant" => 1 })
       status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
       expect(status).to eq(201)
       expect(grants.lookup(body["token"]).role).to eq("participant")

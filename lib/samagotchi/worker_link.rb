@@ -146,6 +146,21 @@ module Samagotchi
     # --new's, a delegate child's).
     def did_not_start = "its worker did not start"
 
+    # The live worker for +session_id+, nil without one or when its sidecar
+    # cannot be read. The returned link keeps its features and audiences
+    # together from this one sidecar read.
+    # @param state_dir [String, nil] the sessions' state dir (nil: the default)
+    # @return [Live, nil]
+    def live(session_id, state_dir: nil)
+      return nil if session_id.to_s.empty?
+
+      dir = SessionPaths.session_dir(session_id, state_dir: state_dir || SessionPaths.default_state_dir)
+      link = resolve(dir, unlink: false)
+      link.live? ? link : nil
+    rescue StandardError # degrade-ok: an unreadable sidecar reads as no live worker (the callers' fallback)
+      nil
+    end
+
     # @param session_dir [String]
     # @param unlink [Boolean] remove a Stale sidecar (the clients that would
     #   talk to it; never one a worker may be writing); false is a read-only
@@ -175,13 +190,7 @@ module Samagotchi
     # @param state_dir [String, nil] the sessions' state dir (nil: the default)
     # @return [Array<String>, nil]
     def live_features(session_id, state_dir: nil)
-      return nil if session_id.to_s.empty?
-
-      dir = SessionPaths.session_dir(session_id, state_dir: state_dir || SessionPaths.default_state_dir)
-      link = resolve(dir, unlink: false)
-      link.live? ? link.features : nil
-    rescue StandardError # degrade-ok: an unreadable sidecar reads as no live worker (the callers' fallback)
-      nil
+      live(session_id, state_dir: state_dir)&.features
     end
 
     # @return [BridgeClient, nil] a client for the session's Live worker

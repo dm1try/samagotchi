@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- chi share and chi web refuse invites when a live worker doesn't serve participants; restart it after
+  installing the participants bundle.
+
 ## [0.204.0] - 2026-12-07
 
 ### Changed

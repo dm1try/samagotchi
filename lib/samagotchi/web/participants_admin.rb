@@ -61,8 +61,9 @@ module Samagotchi
       # answer carries the token and the link once (chi keeps only its
       # digest), and +warning+ (ShareTerms#warning); 409 with ShareTerms'
       # code and words without the participants bundle
-      # (participants_not_installed) or while the session's live worker would
-      # refuse their turns (worker_too_old).
+      # (participants_not_installed), while the live worker is too old
+      # (worker_too_old), or when it does not serve the participant audience
+      # (audience_not_served).
       def handle_participants_invite(req, id)
         body = body_hash(req) or return error_response(400, "invalid_json", "invalid JSON body")
         ttl = body["ttl"]
