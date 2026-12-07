@@ -185,7 +185,7 @@ re-read on rotation).
 - **Projector** (`ParticipantAudience::Projector`): `ParticipantProjector` over the owner's events (built on first
   use, on the instance's thread). A `turn_started` of the viewer's own turn also carries its `enqueued_id` (the fold's
   queue lets it go); a turn no person sent is remembered as automatic. `turn_items(messages)` builds the turn's
-  display in the worker (`ParticipantTurns.display`: `ParticipantView.visible_raw` and
+  display in the worker (`ParticipantTurns.display`: `NonOwnerReads.visible_raw` and
   `MessageDisplay#messages_for_display(parts: true, markdown: false)` on a bare holder) and the automatic ids
   (`ParticipantTurns.automatic_ids`: a prompt whose saved `client_id` is no person's, the Engine's own rule for a
   record's `automatic`, so a turn's own messages tell it after a poison or a failed seed too; the analytics'

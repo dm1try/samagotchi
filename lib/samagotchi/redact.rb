@@ -3,7 +3,7 @@
 module Samagotchi
   # Secret shapes and host paths out of what a participant gets (the
   # session's folder as relative paths, home as ~). Defence in depth: the
-  # allowlist (Web::ParticipantView) is the control; this catches a key the
+  # allowlists (Web::ParticipantView, Web::NonOwnerReads) are the control; this catches a key the
   # model quoted in a reply, or one in a prompt. Also how the Engine reads a
   # Verify quote and ObjectivesCheck a text: as a participant's page shows it.
   # Pure, stdlib only: core files use it without loading chi web.

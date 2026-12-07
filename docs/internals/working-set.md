@@ -651,7 +651,7 @@ The carrier is chi web's `GET …/working_set` alone: `handle_working_set` adds 
 three sources answered (the running turn's set, an idle worker's, a build from the file), from the parts the part
 route reads (`#prompt_source`: the live snapshot frame's, else the file's), so a stopped session, a live idle worker
 and an older (0.183.0) worker all get them. No field means none stale. No event field, no worker change; a
-participant's answer never has it (`ParticipantView.working_set` rebuilds `{items, at}`). The page asks the GET each
+participant's answer never has it (`NonOwnerReads.working_set` rebuilds `{items, at}`). The page asks the GET each
 time the list opens. A `:working_set_updated` event carries no parts: the page keeps the session's last GET's states on
 the event's set (`working_set_view.js takeServer`), and a GET an event overtook still gives its parts. The page asks
 the GET again when the session's parts are rebuilt (their heads or digests change, `sessionChanged`) and at a turn's

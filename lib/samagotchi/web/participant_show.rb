@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
-require_relative "participant_view"
+require_relative "non_owner_reads"
 require_relative "viewer"
 require_relative "session_summary"
 require_relative "../worker_link"
@@ -173,7 +173,7 @@ module Samagotchi
         dir = Session.session_dir(reads.id, state_dir: default_state_dir)
         { id: session.id, title: participant_title(session), status: participant_status(reads, current),
           bridge_up: !reads.audience.nil?, worker_features: Array(features),
-          verdicts: ParticipantView.verdicts(VerifyFresh.verdicts_of(session, dir), viewer),
+          verdicts: NonOwnerReads.verdicts(VerifyFresh.verdicts_of(session, dir), viewer),
           verify_unavailable: VerifyAnchor.worker_unavailable?(features) }
       end
 
@@ -291,9 +291,9 @@ module Samagotchi
       end
 
       # The show's timing (SessionShow#timing_payload) as a participant may
-      # read it (ParticipantView.timing: durations and speeds only).
+      # read it (NonOwnerReads.timing: durations and speeds only).
       def participant_timing(id, live_metrics:)
-        ParticipantView.timing(timing_payload(id, live_metrics: live_metrics))
+        NonOwnerReads.timing(timing_payload(id, live_metrics: live_metrics))
       end
     end
   end

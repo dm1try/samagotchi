@@ -3,10 +3,10 @@
 require "json"
 require "samagotchi/redact"
 require "samagotchi/web/link_codes"
-require "samagotchi/web/participant_view"
+require "samagotchi/web/non_owner_reads"
 
 # What a participant gets of every string (secret shapes, the owner's token,
-# the session's folder and home): Web::ParticipantView's defence in depth,
+# the session's folder and home): the participant allowlists' defence in depth,
 # and how the Engine reads a Verify quote.
 RSpec.describe Samagotchi::Redact do
   let(:viewer) { described_class::Viewer.new(author: "p:p_1", cwd: "/home/o/proj", home: "/home/o", secrets: ["OWNERTOKEN123"]) }
@@ -48,7 +48,7 @@ RSpec.describe Samagotchi::Redact do
     text = "Send Bob https://pod/#code=#{code}&s=abc, and curl -H 'X-Chi-Bridge: 0123456789abcdef0123' there"
     out = described_class.text(text, viewer)
     expect(out).to eq("Send Bob https://pod/#code=[redacted]&s=abc, and curl -H 'X-Chi-Bridge: [redacted]' there")
-    expect(Samagotchi::Web::ParticipantView.reply("Bob's link: https://pod/#code=#{code}&s=abc", viewer))
+    expect(Samagotchi::Web::NonOwnerReads.reply("Bob's link: https://pod/#code=#{code}&s=abc", viewer))
       .to eq("Bob's link: https://pod/#code=[redacted]&s=abc")
     expect(Samagotchi::Web::LinkCodes.code?(code)).to be(true)
   end

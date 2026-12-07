@@ -21,7 +21,7 @@ module Samagotchi
       def self.instance
         @instance ||= begin
           require_relative "web/message_display"
-          require_relative "web/participant_view"
+          require_relative "web/non_owner_reads"
           new.extend(Web::MessageDisplay)
         end
       end
@@ -38,7 +38,7 @@ module Samagotchi
     end
 
     # The saved messages with each model message's content as a participant
-    # may read it (ParticipantView.visible_raw: no cut-off thought or tool
+    # may read it (Web::NonOwnerReads.visible_raw: no cut-off thought or tool
     # call left as text).
     def visible(messages)
       Array(messages).map do |message|
@@ -46,7 +46,7 @@ module Samagotchi
 
         key = message.key?(:content) ? :content : "content"
         content = message[key]
-        content.is_a?(String) ? message.merge(key => Web::ParticipantView.visible_raw(content)) : message
+        content.is_a?(String) ? message.merge(key => Web::NonOwnerReads.visible_raw(content)) : message
       end
     end
 

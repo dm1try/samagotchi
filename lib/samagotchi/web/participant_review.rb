@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "participant_view"
+require_relative "../redact"
 require_relative "token"
 require_relative "../bridge/event_id"
 require_relative "../bridge_client"
@@ -15,7 +15,7 @@ module Samagotchi
   module Web
     # What a participant reads, mixed into App: the reads their main page's
     # show is made of (ParticipantShow: the viewer, their usage, the
-    # messages as they may read them), each through ParticipantView, and
+    # messages as they may read them), each through NonOwnerReads, and
     # their stream: the worker's participant audience. See
     # docs/internals/participants.md (What a participant sees).
     module ParticipantReview
