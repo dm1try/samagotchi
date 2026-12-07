@@ -156,6 +156,41 @@ RSpec.describe "Bridge audiences" do
       expect(settled?("t2", %w[second two])).to be(true)
     end
 
+    it "skips a backfilled turn whose settle raises and keeps backfilling the remaining turns" do
+      fold = Class.new(ToyAudience::Fold) do
+        def settle(turn_id, items)
+          raise "one bad old turn" if turn_id == "t1"
+
+          super
+        end
+      end
+      registration = ToyAudience.registration.with(fold: -> { fold.new })
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+      start_bridge(registration, messages: history(%w[t1 first one], %w[t2 second two]))
+
+      status, snapshot = get("snapshot")
+
+      expect(status).to eq(200)
+      expect(snapshot["items"].map { |item| item["content"] }).to eq(%w[second two])
+      expect(Samagotchi::Degrade).to have_received(:note)
+        .with(:bridge, "audience_settle_failed", kind_of(RuntimeError), audience: "toy").once
+    end
+
+    it "strikes out when a backfill failure escapes and refuses another attach" do
+      backfills = 0
+      allow_any_instance_of(Samagotchi::Bridge::Audience).to receive(:backfill).and_wrap_original do |original, *args, **kwargs|
+        backfills += 1
+        original.call(*args, **kwargs)
+        raise "backfill escaped"
+      end
+      bridge = start_bridge(ToyAudience.registration, messages: history(%w[t1 first one]))
+      get("snapshot")
+      wait_for("the escaped backfill detaches") { bridge.audiences.instance("toy", "v1").nil? }
+
+      expect(get("snapshot")).to eq([404, { "error" => "no_audience" }])
+      expect(backfills).to eq(1)
+    end
+
     it "attaches on an ask mid-turn: the running turn is settled at its end" do
       start_bridge(ToyAudience.registration)
       @engine.event_log.notify(type: :turn_started, turn_id: "t1", prompt: "running")
@@ -279,6 +314,25 @@ RSpec.describe "Bridge audiences" do
       state = get("snapshot").last["state"]
       expect(state["seeded"]).to eq("status" => "running", "note" => "seeded [redacted]")
       expect(seen.pop).to eq(["v1", "audience:toy", %i[continue_offer current_turn pending_question queued]])
+    end
+
+    it "degrades projector and fold seed failures without failing the attach" do
+      projector = Class.new(ToyAudience::Projector) do
+        def seed(_value) = raise("projector seed failed")
+      end
+      fold = Class.new(ToyAudience::Fold) do
+        def seed(_value) = raise("fold seed failed")
+      end
+      registration = ToyAudience.registration(projector: -> { projector.new })
+                                  .with(seed: ->(*) { { status: "idle" } }, fold: -> { fold.new })
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+      start_bridge(registration)
+
+      expect(get("snapshot").first).to eq(200)
+      expect(Samagotchi::Degrade).to have_received(:note)
+        .with(:bridge, "audience_projector_seed_failed", kind_of(RuntimeError), audience: "toy").once
+      expect(Samagotchi::Degrade).to have_received(:note)
+        .with(:bridge, "audience_fold_seed_failed", kind_of(RuntimeError), audience: "toy").once
     end
 
     it "keeps a turn's streamed items when its end names no kept range" do
