@@ -387,6 +387,16 @@ module Samagotchi
       # How many chip changes were written (the same chip again writes none).
       def chip_writes = @recorder.chips.writes
 
+      # The manifest's panels (panels:, Panels::Panel) a role sees, as chi
+      # web serves them: Panels.visible over Web::Roles.holds? (+seen_by+
+      # :owner or :participant). Web::Roles loads here, not with the kit
+      # (sandbox_spec's file budget).
+      # @return [Array<Panels::Panel>]
+      def panels(seen_by:)
+        require_relative "../web/roles"
+        Panels.visible(@manifest.panels, holds: ->(name) { Web::Roles.holds?(seen_by, name) })
+      end
+
       # Every ctx.sign_in flow, oldest first (Plugin::SignIn: #title,
       # #address the block built, #redirect_uri, #card_id, #outcome). The kit
       # opens no port.

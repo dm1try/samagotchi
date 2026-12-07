@@ -86,6 +86,7 @@ module Samagotchi
           missing = check_files(manifest)
           check_source_tree(manifest, missing) unless @installed
           check_keys(manifest)
+          check_panels(manifest)
           check_requires_chi(manifest)
           check_trust(manifest) unless @installed
           check_clash(manifest)
@@ -192,6 +193,26 @@ module Samagotchi
             "#{manifest.requires_chi ? "requires_chi #{manifest.requires_chi.inspect} admits chi #{bound}," : "no requires_chi,"} " \
             "but the manifest uses #{key_label(key)}, which needs chi #{version}",
             line: manifest_line(key.split(".").first), fix: "requires_chi: \">= #{version}\"")
+      end
+
+      # What the manifest's panels: declare (Panels): who sees each panel
+      # and who holds each privilege it names, as chi web decides it
+      # (Panels.visible over Web::Roles.holds?, per role). Info only: the
+      # parse already refused a bad one.
+      def check_panels(manifest)
+        return if manifest.panels.empty?
+
+        require_relative "../web/roles"
+        roles = Web::Roles::BY_NAME.keys
+        line = manifest_line("panels")
+        manifest.panels.each do |panel|
+          seen = roles.reject { |role| Panels.visible([panel], holds: ->(name) { Web::Roles.holds?(role, name) }).empty? }
+          add(:info, :panel, "manifest.yml", "panel #{panel.name} (#{panel.slot}; seen by: #{seen.join(", ")})", line: line)
+        end
+        manifest.panels.filter_map(&:visible_to).uniq.each do |name|
+          held = roles.select { |role| Web::Roles.holds?(role, name) }
+          add(:info, :privilege, "manifest.yml", "privilege #{name} (held by: #{held.join(", ")})", line: line)
+        end
       end
 
       # How to name a SINCE key in a message: a shape is not a key on its own.

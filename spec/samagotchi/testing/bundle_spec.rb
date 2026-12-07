@@ -6,6 +6,7 @@ require "tmpdir"
 require "fileutils"
 require "yaml"
 require "samagotchi/testing"
+require "samagotchi/web/roles"
 
 # Samagotchi::Testing::Bundle: a bundle loaded through chi's own loaders,
 # fired and called through its registries, with the edges recorded.
@@ -60,6 +61,29 @@ RSpec.describe Samagotchi::Testing::Bundle do
   end
 
   def load(**) = described_class.load(dir, **).tap { |bundle| loaded << bundle }
+
+  # A manifest's panels: as chi web serves them to a role (Panels.visible
+  # over Web::Roles.holds?), no plugin needed.
+  describe "#panels(seen_by:)" do
+    before do
+      File.write(File.join(dir, "manifest.yml"), YAML.dump(
+        "name" => "kit-test", "version" => "1.0.0", "files" => {},
+        "panels" => [{ "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] },
+                     { "name" => "rules", "slot" => "participant_bar", "visible_to" => "kit-test.view",
+                       "blocks" => [{ "text" => "chi acts under the owner's rules" }] }]
+      ))
+    end
+
+    it "gives the owner every panel, a participant those visible_to lets them see" do
+      bundle = load
+      expect(bundle.panels(seen_by: :owner).map(&:name)).to eq(%w[share rules])
+      expect(bundle.panels(seen_by: :participant)).to eq([])
+      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[kit-test.view] }.freeze)
+      expect(bundle.panels(seen_by: :participant).map(&:to_h))
+        .to eq([{ "name" => "rules", "slot" => "participant_bar", "visible_to" => "kit-test.view",
+                  "blocks" => [{ "text" => "chi acts under the owner's rules" }] }])
+    end
+  end
 
   it "loads the plugin through chi's loader, with chi's built-ins registered beside it" do
     write_bundle(plugin: plugin)

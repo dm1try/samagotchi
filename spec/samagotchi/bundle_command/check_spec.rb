@@ -8,6 +8,7 @@ require "tmpdir"
 require "samagotchi/bundle_command"
 require "samagotchi/bundle_command/check"
 require "samagotchi/testing"
+require "samagotchi/web/roles"
 
 # `chi bundle check`: one finding per line, the exit status, --fix, and a
 # sandboxed install (nothing of the user's read for writing, nothing written).
@@ -51,6 +52,31 @@ RSpec.describe Samagotchi::BundleCommand::Check do
       "info tests #{dir}: no tests (fix: chi bundle new NAME writes one to copy)",
       "ok: 0 errors, 0 warnings (#{dir})"
     ])
+    expect(@status).to eq(0)
+  end
+
+  it "panel / privilege: an info line per declared panel (who sees it) and per privilege it names (who holds it)" do
+    edit("manifest.yml") do |text|
+      text.sub("name: check-clean", "name: participants") + <<~YAML
+        panels:
+          - name: share
+            slot: session_bar
+            title: Participants
+            blocks: [participants]
+          - name: rules
+            slot: participant_bar
+            visible_to: participants.view
+            blocks:
+              - text: chi acts under the owner's rules
+      YAML
+    end
+    line = File.readlines(manifest).index { |l| l.start_with?("panels:") } + 1
+    stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
+    expect(findings(:info)).to include(
+      "info panel manifest.yml:#{line}: panel share (session_bar; seen by: owner)",
+      "info panel manifest.yml:#{line}: panel rules (participant_bar; seen by: owner, participant)",
+      "info privilege manifest.yml:#{line}: privilege participants.view (held by: owner, participant)"
+    )
     expect(@status).to eq(0)
   end
 

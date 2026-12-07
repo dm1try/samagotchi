@@ -79,6 +79,7 @@ require_relative "participant_review"
 require_relative "participant_show"
 require_relative "message_display"
 require_relative "plugin_chip_rows"
+require_relative "plugin_panel_rows"
 require_relative "session_show"
 require_relative "session_create"
 require_relative "ask_create"
@@ -123,6 +124,7 @@ module Samagotchi
       include ParticipantShow
       include MessageDisplay
       include PluginChipRows
+      include PluginPanelRows
       include SessionShow
       include SessionCreate
       include AskCreate
@@ -1435,7 +1437,8 @@ module Samagotchi
       # source as it was added too, its command included (#context_row), and
       # a project's source a session's own of its name shadows, marked
       # shadowed, and the session's candidates with their status. +chips+:
-      # the bundles' own chips (PluginChipRows).
+      # the bundles' own chips (PluginChipRows); +panels+: their declared
+      # session_bar panels the principal sees (PluginPanelRows).
       def handle_context_list(req, id)
         session = @session_class.load(id, state_dir: default_state_dir)
         own = ContextSources.session_location(id, state_dir: default_state_dir)
@@ -1443,7 +1446,8 @@ module Samagotchi
         full = truthy_param?(req.GET["full"])
         labels = context_group_labels
         rows = attached_context(session, shadowed: full).map { |attached| context_row(attached, own, subs, full: full, labels: labels) }
-        body = { session_id: id, sources: rows, can_add_url: ContextProviders.any?, chips: plugin_chip_rows(id) }
+        body = { session_id: id, sources: rows, can_add_url: ContextProviders.any?, chips: plugin_chip_rows(id),
+                 panels: plugin_panel_rows(principal(req), slot: "session_bar") }
         # The candidates too, for chi context ls (no UI shows them yet).
         if full
           body[:candidates] = ContextCandidates.with_status(id, project_root: session.project_root, project_id: session.project_id,

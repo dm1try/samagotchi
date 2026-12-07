@@ -244,7 +244,8 @@ the page's query, and asks only a worker whose bridge.json lists it (`WorkerLink
   expiry ends the body within a poll.
 - **The show** (`Web::ParticipantShow#participant_reads`): the audience's snapshot (its items and drawings) and the
   owner's `state`, never the owner's `/snapshot`, messages or drawing file: the session's json is loaded without its
-  messages (docs/internals/participants.md, The main page's show). `?tail=1` answers from the same reads. Its `last_event_id` is the
+  messages (docs/internals/participants.md, The main page's show). `?tail=1` answers from the same reads. Its `panels`
+  (the bundles' participant_bar panels their role sees) come from the installed manifests, not the audience. Its `last_event_id` is the
   audience's cursor, which the page's stream opens from and reconnects from (`session_sync.js streamDropped`).
 - **Without the audience's snapshot** (no worker, a worker that serves no participant audience, or a read that
   failed) the show reads the participant's view on disk (`AudienceViewStore.read`, by the principal's audience: its name and their grant's id) for the
