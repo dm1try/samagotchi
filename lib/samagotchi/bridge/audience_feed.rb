@@ -77,6 +77,11 @@ module Samagotchi
         @mutex.synchronize { @items.empty? }
       end
 
+      # @return [Integer] how many items wait
+      def size
+        @mutex.synchronize { @items.size }
+      end
+
       # Wakes a #pop now (the instance is closing).
       def wake!
         @mutex.synchronize { @cv.broadcast }
