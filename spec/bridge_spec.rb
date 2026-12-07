@@ -2247,6 +2247,102 @@ RSpec.describe Samagotchi::Bridge do
       expect(File.exist?(log) ? File.read(log) : "").not_to include("accept_loop_failed")
     end
 
+    it "backs off after an accept failure, retries, and logs recovery" do
+      log = File.join(Dir.mktmpdir, "chi.log")
+      Samagotchi::Log.configure(path: log, level: :debug)
+      stub_const("#{described_class}::ACCEPT_BACKOFF_SECONDS", 0.01)
+      start_bridge
+      server = @bridge.instance_variable_get(:@server)
+      accepts = 0
+      allow(server).to receive(:accept).and_wrap_original do |original|
+        accepts += 1
+        raise Errno::EMFILE, "too many files" if accepts == 1
+
+        original.call
+      end
+      client = TCPSocket.new("127.0.0.1", @bridge_port)
+
+      wait_for("the connection accepted after EMFILE") do
+        accepts >= 2 && @bridge.instance_variable_get(:@connection_threads).any?(&:alive?)
+      end
+      @bridge.stop
+
+      records = File.open(log) do |io|
+        Samagotchi::LogLine.each_record(io).select { |record| record.event.start_with?("accept_loop_failed") }
+      end
+      expect(records.map { |record| [record.event, record.level] }).to eq([
+        %w[accept_loop_failed ERROR], %w[accept_loop_failed_recovered INFO]
+      ])
+      expect(records.last.fields).to include("failures" => "1")
+    ensure
+      client&.close
+    end
+
+    it "backs off on repeated EMFILE errors and stop wakes the back-off wait" do
+      stub_const("#{described_class}::ACCEPT_BACKOFF_SECONDS", 0.1)
+      start_bridge
+      server = @bridge.instance_variable_get(:@server)
+      wake_reader = @bridge.instance_variable_get(:@wake_reader)
+      accepts = Queue.new
+      backoffs = Queue.new
+      accept_count = 0
+      allow(server).to receive(:accept) do
+        accept_count += 1
+        accepts << true
+        raise Errno::EMFILE, "too many files"
+      end
+      allow(IO).to receive(:select).and_wrap_original do |original, *args|
+        backoffs << args[3] if args.first == [wake_reader]
+        original.call(*args)
+      end
+      client = TCPSocket.new("127.0.0.1", @bridge_port)
+
+      pop!(accepts, "the failed accept")
+      expect(pop!(backoffs, "the accept back-off")).to eq(0.1)
+      @bridge.stop
+
+      expect(accept_count).to eq(1)
+      expect(@bridge.instance_variable_get(:@accept_thread)).not_to be_alive
+    ensure
+      client&.close
+    end
+
+    it "logs a select-time EBADF and ends the accept loop" do
+      log = File.join(Dir.mktmpdir, "chi.log")
+      Samagotchi::Log.configure(path: log)
+      allow(IO).to receive(:select).and_raise(Errno::EBADF, "closed stream")
+      start_bridge
+      thread = @bridge.instance_variable_get(:@accept_thread)
+      join!(thread, "the EBADF accept loop")
+
+      record = File.open(log) { |io| Samagotchi::LogLine.each_record(io).find { |entry| entry.event == "accept_loop_failed" } }
+      expect(record.to_h).to include(level: "ERROR", tag: "bridge")
+      expect(record.fields).to include("error" => "Errno::EBADF")
+    end
+
+    it "closes an accepted client when its connection thread cannot start" do
+      start_bridge
+      accept_thread = @bridge.instance_variable_get(:@accept_thread)
+      server = @bridge.instance_variable_get(:@server)
+      accepted = Queue.new
+      allow(server).to receive(:accept).and_wrap_original do |original|
+        original.call.tap { |io| accepted << io }
+      end
+      allow(Thread).to receive(:new).and_wrap_original do |original, *args, &block|
+        raise ThreadError, "too many threads" if Thread.current == accept_thread
+
+        original.call(*args, &block)
+      end
+      client = TCPSocket.new("127.0.0.1", @bridge_port)
+      accepted_client = pop!(accepted, "the accepted client")
+
+      wait_for("the failed client's socket to close") { accepted_client.closed? }
+      expect(accept_thread).to be_alive
+    ensure
+      @bridge&.stop
+      client&.close
+    end
+
     it "answers a request that fails in its handler with 500 and logs it, with the backtrace" do
       log = File.join(Dir.mktmpdir, "chi.log")
       Samagotchi::Log.configure(path: log)

@@ -16,6 +16,7 @@ require_relative "session_inbox"
 require_relative "turn_anchors"
 
 require_relative "bridge/audience_routes"
+require_relative "bridge/accept_loop"
 require_relative "bridge/block_fix_route"
 require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
@@ -70,6 +71,7 @@ module Samagotchi
   #   engaged as a transport.
   class Bridge
     include AudienceRoutes
+    include AcceptLoop
     include BlockFixRoute
 
     ENGINE_CALLS = {
@@ -98,6 +100,7 @@ module Samagotchi
     DEFAULT_BIND = "127.0.0.1"
     DEFAULT_RING_CAPACITY = 256
     DEFAULT_HEARTBEAT_INTERVAL = 15.0
+    ACCEPT_BACKOFF_SECONDS = 0.5
     # Cancel reasons a client may name (the web sends user, an attached TUI
     # ctrl_c, a session stop session_stopped: SessionManager.stop_session);
     # anything else is :manual, so client input never mints symbols.
@@ -572,41 +575,6 @@ module Samagotchi
       @wake_writer&.write_nonblock(".", exception: false)
     rescue IOError
       nil # closed by an earlier #stop
-    end
-
-    def accept_loop
-      loop do
-        break if stopped? || @server.closed?
-
-        begin
-          rs, = IO.select([@server, @wake_reader], nil, nil, 0.5)
-        rescue IOError
-          break
-        end
-
-        next unless rs
-        break if rs.include?(@wake_reader)
-
-        client =
-          begin
-            @server.accept
-          rescue IOError, Errno::EBADF
-            break
-          end
-
-        # thread-ok: one per connection, tracked in @connection_threads and counted by open_streams
-        Thread.new { handle_connection(client) }.tap do |t|
-          t.report_on_exception = false
-          # The ended connections' threads go as a new one comes, so a
-          # long-lived worker's list holds its open connections only. A new
-          # Array: #await_answers and #stop may be walking the old one.
-          @connection_threads = @connection_threads.select(&:alive?) << t
-        end
-      end
-    rescue StandardError => e
-      # No accept loop, no bridge: every client of this worker loses it.
-      # (#stop closing the server ends the loop the same way: not a failure.)
-      Log.exception(:bridge, "accept_loop_failed", e) unless stopped?
     end
 
     # One thread per connection. Short-lived endpoints (POST / state) answer
