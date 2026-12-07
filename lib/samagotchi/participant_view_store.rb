@@ -45,9 +45,13 @@ module Samagotchi
 
     # Write the view whole (AtomicFile, 0600, its folder 0700). Raises on
     # failure (the caller logs it once): a reader keeps the previous file.
+    # Nothing (nil) once the session's folder is gone: a write still in
+    # flight as the session is deleted never makes it again.
     # @raise [ArgumentError] a grant id of another shape
     def write(session_dir, grant_id, items:, drawings: {})
       folder = dir(session_dir, grant_id) or raise ArgumentError, "grant id #{grant_id.inspect}"
+      return nil unless File.directory?(session_dir.to_s)
+
       FileUtils.mkdir_p(folder, mode: 0o700)
       body = JSON.generate({ v: VERSION, written_at: Time.now.utc.iso8601(3), items: items, drawings: drawings })
       AtomicFile.write(File.join(folder, FILE), body, perm: 0o600)
