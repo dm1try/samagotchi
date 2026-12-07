@@ -584,7 +584,8 @@ Every worker's Bridge also serves each active participant their own copy of the 
 `GET /session/:id/audience/participant/{stream,snapshot,turn}?viewer=<grant id>`), projected and gated in the worker:
 the same `ParticipantView` reads, each turn settled from its own messages, the running turn apart. chi web serves a
 participant's stream and show from it, and it keeps each viewer's view on disk (`view/participant-<grant id>/`) for
-the show when no worker serves them. See docs/internals/audiences.md (The participant audience).
+the show when no worker serves them. It registers through the plugin seam (`chi.audience`), its who-fields and
+input filter core's (`AudienceRoles`). See docs/internals/audiences.md (The plugin seam, The participant audience).
 
 ### The main page's show
 
