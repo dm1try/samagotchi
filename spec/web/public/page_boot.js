@@ -10,7 +10,8 @@
 // "absent" | "hidden" | "shown"}, placeholder: the composer's, barWords: the
 // participant bar's right-hand lines, errors: [...]}. A bundle declares a
 // text panel on the session bar (GET …/context's panels) and a participant
-// bar line (a grant's show's panels: chi web serves them only there).
+// bar line (a grant's show's panels: chi web serves them only there); the
+// participants bundle's who-block panel lends the Participants chip.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
@@ -83,7 +84,10 @@ function participantTurn(id) {
 const turns = [participantTurn(REVIEW), ...(args.mine ? [participantTurn(`${REVIEW}-2`)] : [])];
 // A bundle's declared panels (Web::PluginPanelRows' rows).
 const SESSION_PANELS = [{ key: "panel:boot/notes", bundle: "boot", name: "notes", slot: "session_bar", label: "notes", title: "Notes",
-                          blocks: [{ type: "text", html: "<p>Read the notes first.</p>" }] }];
+                          blocks: [{ type: "text", html: "<p>Read the notes first.</p>" }] },
+                        // The participants bundle's who-block panel: it lends core's Participants chip.
+                        { key: "panel:participants/share", bundle: "participants", name: "share", slot: "session_bar",
+                          label: "participants", title: "Participants", blocks: [{ type: "participants" }] }];
 const BAR_PANELS = [{ key: "panel:boot/rules", bundle: "boot", name: "rules", slot: "participant_bar", label: null, title: null,
                       blocks: [{ type: "text", text: "the bundle's own words" }] }];
 const show = {

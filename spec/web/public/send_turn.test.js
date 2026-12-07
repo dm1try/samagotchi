@@ -462,6 +462,17 @@ test("errors: anything else is a sticky toast; the line stays in the composer", 
   assert.equal(h.promptEl.value, "hello");
 });
 
+// A participant's send with the owner's participants bundle not installed: chi web's 503 no_audience (sharing off).
+// No special UI: the server's words in the sticky toast, the line kept for when the owner turns sharing back on.
+test("errors: a participant's send refused as no_audience (503, sharing off) toasts the server's words; the line stays", async () => {
+  const words = "sharing is off on this session owner's chi: ask them to turn it back on";
+  const off = Object.assign(new Error(words), { status: 503, code: "no_audience", body: { error: "no_audience", detail: words } });
+  const h = harness({ sendTurn: async () => { throw off; } });
+  await h.send();
+  assert.deepEqual(h.toasts.map((t) => [t.text, t.options.sticky]), [[`Can't send: ${words}`, true]]);
+  assert.equal(h.promptEl.value, "hello");
+});
+
 // An unattended update restarts chi web under an open page: for a few seconds a request fails (the connection
 // is refused, or a proxy answers its bare 502). The page keeps its draft; a Send then must fail where the owner
 // sees it, with the text still in the composer so the same Send works once chi web is back.

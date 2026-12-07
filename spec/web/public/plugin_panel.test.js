@@ -1,6 +1,6 @@
 // The bundles' declared panels on chi web's bars (plugin_panel.js): the who-block panel lends core's Participants chip
 // and frames its panel, a text-only one is a chip and popover of its own (and a ⋯ row), a participant_bar one is the
-// participant bar's words; with no panel declared, today's chip and words (the fallback until B4).
+// participant bar's words; with none declared (the participants bundle not installed), no chip, no ⋯ row, no words.
 import { htmlOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -33,10 +33,11 @@ const RULES = { key: "panel:participants/rules", bundle: "participants", name: "
                 label: null, title: null, blocks: [{ type: "text", text: "chi acts under <b>the owner's</b> rules" }] };
 const CHIP = chipModel([], Date.now());
 
-test("the who-block panel lends core's Participants chip; with no panel declared the chip stays (the fallback); none without the list", () => {
+test("the who-block panel lends core's Participants chip; none with no who-block panel declared; none without the list", () => {
   assert.equal(participantsChipFor([SHARE, NOTES], CHIP), CHIP);
-  assert.equal(participantsChipFor([], CHIP), CHIP, "no panel: today's chip");
-  assert.equal(participantsChipFor(undefined, CHIP), CHIP, "an older chi web: no panels key");
+  assert.equal(participantsChipFor([], CHIP), null, "no who-block panel (the participants bundle not installed): no chip");
+  assert.equal(participantsChipFor([NOTES], CHIP), null, "a text-only panel lends no chip");
+  assert.equal(participantsChipFor(undefined, CHIP), null, "…/context not read yet: no chip");
   assert.equal(participantsChipFor([SHARE], null), null, "the list not read (or no participants_admin): no chip");
   const { who, texts } = sessionBarPanels([SHARE, NOTES, RULES]);
   assert.equal(who, SHARE);
@@ -110,13 +111,30 @@ test("the info bar: the text panel's chips after the Participants chip in the re
   assert.equal(panelTarget("participants"), null);
 });
 
+// The owner's screen without the participants bundle: …/context's panels [] (spec/web/participants_not_installed_spec.rb),
+// the participants list read all the same (participants_admin): no chip, no ⋯ row, no relations group for it.
+test("without the participants bundle: no Participants chip in the bar, no Participants row in ⋯", () => {
+  const chips = createPanelChips({ el: document.createElement("div"), session: () => "s1" });
+  chips.read({ panels: [] });
+  const bar = { id: "s1", status: "idle", model: { text: "m", title: "m" }, ctx: { text: "ctx 1%", tip: "" }, chain: {},
+                dir: "/p", memories: [], ...chips.bar(CHIP) };
+  assert.equal(bar.participants, null);
+  const el = elOf(infoBarHtml(bar));
+  assert.ok(el.querySelector(".participants-chip") === null);
+  assert.ok(el.querySelector(".bar-group.relations") === null);
+  assert.deepEqual(moreRows(bar).filter((row) => row.key === "participants"), []);
+  chips.close();
+  document.getElementById("panelPopover")?.remove();
+});
+
 test("createPanelChips: a context read's panels redraw the bar once per change; a chip opens its popover; a panel gone closes it", () => {
   const el = document.createElement("div");
   document.body.appendChild(el);
   let changes = 0;
   const chips = createPanelChips({ el, session: () => "s1", onChange: () => { changes += 1; } });
-  assert.deepEqual(chips.bar(CHIP), { participants: CHIP, panels: [] });
+  assert.deepEqual(chips.bar(CHIP), { participants: null, panels: [] }, "…/context not read yet: no chip");
   chips.read({ panels: [SHARE, NOTES] });
+  assert.equal(chips.bar(CHIP).participants, CHIP);
   chips.read({ panels: [SHARE, NOTES] });
   assert.equal(changes, 1);
   assert.equal(chips.whoFrame().title, "People here");
@@ -131,6 +149,7 @@ test("createPanelChips: a context read's panels redraw the bar once per change; 
   assert.equal(pop.hidden, true, "its panel gone (an uninstall): closed");
   chips.read({});
   assert.equal(chips.whoFrame(), null);
+  assert.equal(chips.bar(CHIP).participants, null, "uninstalled: the chip goes");
   assert.equal(changes, 3);
   chips.close();
   el.remove();

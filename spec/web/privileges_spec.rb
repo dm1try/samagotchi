@@ -86,9 +86,11 @@ RSpec.describe Samagotchi::Web::Roles do
       end
     end
 
-    it "ships no bundle privileges: the owner holds every dotted name, no other role one" do
-      expect(described_class::BUNDLE).to eq({})
+    it "ships participants.view for a participant only: the owner holds every dotted name, no other role another" do
+      expect(described_class::BUNDLE).to eq({ participant: %w[participants.view] })
       expect(described_class::BUNDLE).to be_frozen
+      expect(described_class.holds?(:participant, "participants.view")).to be(true)
+      expect(described_class.holds?(:visitor, "participants.view")).to be(false)
       expect(described_class.holds?(:owner, "knowledge.manage")).to be(true)
       expect(described_class.holds?(:participant, "knowledge.manage")).to be(false)
       expect(described_class.holds?(:visitor, "knowledge.manage")).to be(false)

@@ -16,6 +16,10 @@ and commands may change between minor versions. How releases are made:
   bundle install participants", your existing links run no turns and show no live conversation (the session's title,
   status and working-set file names still show until you revoke them), and `chi share ls` says so under its table.
   `chi share ls`, `cap` and `revoke` still work, so you can end old links without installing it.
+- Web: the Participants chip and panel (⋯'s Participants row on a phone) and the line on a participant's bar
+  ("chi acts under the owner's rules") are the participants bundle's own panels: with it installed nothing you see
+  changes; without it chi web shows no Participants chip, and a participant's send is refused with "sharing is off
+  on this session owner's chi" where a refused send always shows.
 - `chi share` exits 1 (was 2) when it refuses an invite because the session's worker is too old: it is a refusal,
   not a usage error.
 - Continuing, archiving and deleting a session, and the web's delete sheet, are faster with many sessions: they read
@@ -51,8 +55,10 @@ and commands may change between minor versions. How releases are made:
   panel in the owner's info bar (a label, a title, markdown text, or core's participants list) and a
   `participant_bar` line a participant sees when their role holds its `visible_to: <bundle>.<action>`. chi web serves
   them from the installed manifests with no plugin loaded (`GET …/context`'s `panels` for the owner, a participant's
-  session read's `panels`); nothing on the page draws them yet, so nothing you see changes. `chi bundle check` lists
-  each panel and who sees it, and the test kit's `bundle.panels(seen_by:)` gives what a role sees.
+  session read's `panels`) and the page draws them: a text panel is a chip and popover of its own (a ⋯ row on a
+  phone), a panel with the participants list is the Participants chip, a `participant_bar` line goes on the
+  participant's bar. `chi bundle check` lists each panel and who sees it, and the test kit's
+  `bundle.panels(seen_by:)` gives what a role sees.
 
 ### Fixed
 

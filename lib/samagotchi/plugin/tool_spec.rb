@@ -202,10 +202,10 @@ module Samagotchi
 
       # The registry entry's participant:: a tool that declares a bundle
       # privilege is kept for the owner on a participant's pair turn, as
-      # participant: :deny is (no role but the owner holds a bundle
-      # privilege in this release: Web::Roles::BUNDLE is empty), and
-      # participant: :allow beside it is as absent; what the bundle declared
-      # otherwise.
+      # participant: :deny is (whatever Web::Roles::BUNDLE gives a
+      # participant: no shipped tool names a privilege a participant holds),
+      # and participant: :allow beside it is as absent; what the bundle
+      # declared otherwise.
       def participant_stance = privilege ? :deny : participant
 
       # A plugin's args → value lambda (+fn+) as call → value: it gets the
