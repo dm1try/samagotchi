@@ -25,11 +25,13 @@ module BridgeParts
   # The desk's lambdas are inert: no session, no interface, no controller.
   # @param clock [#call] the turn state's and the steer cut's clock
   # @return [Hash{Symbol => Object}] event_log:, turn_state:, question_desk:,
-  #   steer_cut:
+  #   steer_cut:, audience_declarations: (none: no plugin loaded, so the
+  #   worker serves core's participant audience)
   def idle_engine_parts(clock: -> { 0.0 })
     desk = Samagotchi::QuestionDesk.new(session: -> {}, state_dir: -> {}, emit: ->(_) {},
                                         cancel_controller: -> {}, interface: -> {}, user_input: ->(_) {})
     { event_log: Samagotchi::SessionObserver.new, turn_state: Samagotchi::TurnState.new(clock: clock),
-      question_desk: desk, steer_cut: Samagotchi::SteerCut.new(clock: clock, controller: -> {}, cut_after: -> { 0.0 }) }
+      question_desk: desk, steer_cut: Samagotchi::SteerCut.new(clock: clock, controller: -> {}, cut_after: -> { 0.0 }),
+      audience_declarations: nil }
   end
 end
