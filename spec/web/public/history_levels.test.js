@@ -16,7 +16,7 @@ const {
   emptyAnswerTemplate, elementOf, noteBubbleTemplate, steerRowTemplate, userBubbleTemplate,
 } = await import("../../../lib/samagotchi/web/public/turn_html.js");
 const {
-  endBubbleTemplate, guardrailWarningTemplate, hookNoticeTemplate, outputBubbleTemplate, recapTemplate,
+  endBubbleTemplate, guardrailWarningTemplate, hintTemplate, hookNoticeTemplate, outputBubbleTemplate, recapTemplate,
 } = await import("../../../lib/samagotchi/web/public/bubbles.js");
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -69,6 +69,8 @@ test("page templates start each listed conversation kind at its intended level",
     ["open", elementOf(guardrailWarningTemplate("refused"))],
     ["open", elementOf(emptyAnswerTemplate({}))],
     ["open", hookNoticeTemplate({ line: "model switched", cls: "model-mark" })],
+    ["open", elementOf(hintTemplate("Loading…"))],
+    ["open", Object.assign(document.createElement("aside"), { className: "verify-verdict confirmed" })],
     ["open", Object.assign(document.createElement("div"), { className: "bubble said pending" })],
     ["open", Object.assign(document.createElement("div"), { className: "bubble command" })],
     ["structure", Object.assign(document.createElement("div"), { className: "time-gap open" })],
