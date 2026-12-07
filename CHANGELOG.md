@@ -18,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 
 - chi share and chi web refuse invites when a live worker doesn't serve participants; restart it after
   installing the participants bundle.
+- Background loops (attached context polling, idle jobs, a worker's connection listener, chi web's update check) keep
+  running after an unexpected error instead of stopping until a restart.
 
 ## [0.204.0] - 2026-12-07
 
