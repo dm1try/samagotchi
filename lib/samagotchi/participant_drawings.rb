@@ -6,7 +6,7 @@ require_relative "participant_turns"
 
 module Samagotchi
   # A participant's finished-turn drawings, made in the worker by the
-  # participant audience's projector (ParticipantAudience, docs/internals/
+  # participant audience's input filter (ParticipantInput, docs/internals/
   # audiences.md): what chi web drew from the session's files before, now
   # the audience's, so chi web reads no owner file for a participant. The
   # session's drawing lines (Bridge::TurnDrawings.cover over the file's

@@ -4,24 +4,24 @@ require "spec_helper"
 require "tmpdir"
 require "samagotchi/testing"
 require "samagotchi/testing/audience"
-require "samagotchi/participant_audience"
+require "support/participants_bundle"
 
 # The pure audience harness (Testing::Audience, Bundle#audience): what a
 # role sees through a bundle's audience, core's input filter and stages
 # around its projector, and the probes every projector must pass.
 RSpec.describe Samagotchi::Testing::Audience do
   # A participant audience whose projector is given: as a bundle would
-  # declare it (chi.audience), the fold the participant's.
+  # declare it (chi.audience), the fold the participants bundle's.
   def declared(projector)
-    Samagotchi::ParticipantAudience.declaration.with(bundle: "mine", projector: ->(_viewer) { projector })
+    ParticipantsBundle.declaration.with(bundle: "mine", projector: ->(_viewer) { projector })
   end
 
-  it "passes every probe with the participant audience (core's registration, through the seam)" do
-    expect(described_class.new(Samagotchi::ParticipantAudience.declaration).probe).to eq([])
+  it "passes every probe with the participants bundle's audience" do
+    expect(described_class.new(ParticipantsBundle.declaration).probe).to eq([])
   end
 
   it "shows the viewer their own turn and the reply, the key block withheld" do
-    audience = described_class.new(Samagotchi::ParticipantAudience.declaration)
+    audience = described_class.new(ParticipantsBundle.declaration)
     probe = Samagotchi::Testing::AudienceProbes.key_block_chunks(audience.author)
     seen = audience.sees(events: probe.events)
 
@@ -34,7 +34,7 @@ RSpec.describe Samagotchi::Testing::Audience do
   # Reply text outside the contract's fields (AudienceContract::REPLY_TEXT)
   # gets only the gate's Redact: the probes catch it.
   it "finds a projector that copies the reply's text out of the guarded fields" do
-    rogue = Class.new(Samagotchi::ParticipantProjector) do
+    rogue = Class.new(ParticipantsBundle.projector_class) do
       def event(event) = super.map { |out| out[:text] ? out.merge(note: out[:text]) : out }
 
       def turn_items(items) = super.map { |item| item[:content] ? item.merge(summary: item[:content]) : item }
@@ -47,7 +47,7 @@ RSpec.describe Samagotchi::Testing::Audience do
   end
 
   it "finds a projector that shows nothing: every probe has text it must show" do
-    silent = Class.new(Samagotchi::ParticipantProjector) do
+    silent = Class.new(ParticipantsBundle.projector_class) do
       def event(_event) = []
 
       def turn_items(_items) = []
@@ -59,7 +59,7 @@ RSpec.describe Samagotchi::Testing::Audience do
   end
 
   it "strips owner-only fields a projector adds (core's never-list), and the gate drops a type outside its outputs" do
-    leaky = Class.new(Samagotchi::ParticipantProjector) do
+    leaky = Class.new(ParticipantsBundle.projector_class) do
       def event(event) = super.map { |out| out.merge(cost_usd: 1.25, model: "OWNER-MODEL") } + [{ type: :command_ran, line: "/x" }]
     end
     audience = described_class.new(declared(leaky.new))
@@ -71,30 +71,8 @@ RSpec.describe Samagotchi::Testing::Audience do
   end
 
   describe "Bundle#audience" do
-    let(:dir) do
-      Dir.mktmpdir("audience-bundle").tap do |root|
-        File.write(File.join(root, "manifest.yml"), <<~YAML)
-          name: participants
-          version: 1.0.0
-          description: "draws the participant audience"
-          files: {}
-          plugin:
-            file: plugin.rb
-          requires_chi: ">= 0.1.0"
-        YAML
-        File.write(File.join(root, "plugin.rb"), <<~RUBY)
-          class Plugin
-            def initialize(_settings); end
-
-            def register(chi)
-              Samagotchi::ParticipantAudience.register(chi)
-            end
-          end
-        RUBY
-      end
-    end
-
-    after { FileUtils.rm_rf(dir) }
+    # The shipped participants bundle's source.
+    let(:dir) { ParticipantsBundle::DIR }
 
     it "is what the role sees through the audience the bundle declared" do
       bundle = Samagotchi::Testing::Bundle.load(dir)
@@ -107,8 +85,8 @@ RSpec.describe Samagotchi::Testing::Audience do
       bundle&.shutdown
     end
 
-    # The link P5.3 rests on: an installed bundle's chi.audience reaches a
-    # real Engine's declarations (Worker#audiences reads them), as installed.
+    # An installed bundle's chi.audience reaches a real Engine's
+    # declarations (Worker#audiences reads them), as installed.
     it "lands in an Engine's audience_declarations when installed" do
       Samagotchi::Testing::Sandbox.with do
         expect(Samagotchi::Testing::Install.run(dir).registered.audiences).to eq(["participant"])

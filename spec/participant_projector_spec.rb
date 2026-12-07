@@ -2,17 +2,17 @@
 
 require "spec_helper"
 require "json"
-require "samagotchi/participant_projector"
+require_relative "support/participants_bundle"
 require_relative "support/participant_stream_session"
 require_relative "support/participant_chain"
 require "samagotchi/bridge/audience_never_list"
 
 # The participant's stages before the never-list and the gate (core's input
-# filter, ParticipantProjector, core's text guard: ParticipantChain); the
+# filter, the participants bundle's projector, core's text guard: ParticipantChain); the
 # line, key-block and blind logic is spec/participant_projector_lines_spec.rb's, and the recorded session's
 # golden through the participant audience
 # (spec/web/participant_stream_golden_spec.rb).
-RSpec.describe Samagotchi::ParticipantProjector do
+RSpec.describe "the participant audience's stages before the never-list (ParticipantChain)" do
   let(:viewer) { ParticipantStreamSession.viewer }
   let(:session) { ParticipantStreamSession.build }
 
@@ -84,7 +84,7 @@ RSpec.describe Samagotchi::ParticipantProjector do
     expect(JSON.generate(items)).not_to include("SECRET-PROMPT")
     whole = Samagotchi::Web::ParticipantView.messages(messages, viewer, automatic: automatic)
     expect(items).to eq(JSON.parse(JSON.generate(whole), symbolize_names: true))
-    expect(described_class.new.turn_items(whole)).to eq(items)
+    expect(ParticipantsBundle.projector_class.new.turn_items(whole)).to eq(items)
     expect(projector.turn_items(messages.first(2)).first).to include(content: "remind me SECRET-PROMPT", turn_id: "t1")
   end
 

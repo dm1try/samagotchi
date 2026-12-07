@@ -5,7 +5,7 @@ require_relative "client_id"
 
 module Samagotchi
   # One finished turn's display messages as the worker builds them for the
-  # participant audience (ParticipantAudience, docs/internals/audiences.md):
+  # participant audience (the participants bundle's, docs/internals/audiences.md):
   # the visible messages (#visible) through MessageDisplay#messages_for_display
   # with parts: true, markdown: false (the owner's show's display), built
   # from that turn's own saved messages, and the ids of its

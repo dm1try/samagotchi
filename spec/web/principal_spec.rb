@@ -7,7 +7,7 @@ require "rack/mock"
 
 require "samagotchi/web/app"
 require "samagotchi/web/principal"
-require "samagotchi/participant_audience"
+require "support/participants_bundle"
 
 # Who a chi web request is (App#principal_for), and the action column
 # of the route table it is checked against. A participant's grants and gate
@@ -87,8 +87,8 @@ RSpec.describe Samagotchi::Web::Principal do
 
     it "names only audiences a registered role serves (every audience's role is a Roles::BY_NAME key)" do
       expect(Samagotchi::Web::AudienceRef::BY_ROLE.values).to all(satisfy { |name| Samagotchi::Web::Roles::BY_NAME.key?(name.to_sym) })
-      expect(Samagotchi::Web::AudienceRef::BY_ROLE["participant"]).to eq(Samagotchi::ParticipantAudience::NAME)
-      expect(Samagotchi::ParticipantAudience::ROLE).to eq(:participant)
+      expect(Samagotchi::Web::AudienceRef::BY_ROLE["participant"]).to eq(ParticipantsBundle.declaration.name)
+      expect(ParticipantsBundle.declaration.role).to eq(:participant)
     end
   end
 end

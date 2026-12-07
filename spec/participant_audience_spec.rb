@@ -13,13 +13,14 @@ require "samagotchi/bridge"
 require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/participants_watch"
-require "samagotchi/participant_audience"
+require "samagotchi/participant_input"
 require "samagotchi/audience_view_store"
 require_relative "support/participant_stream_session"
 require_relative "support/participant_chain"
+require_relative "support/participants_bundle"
 
-# The participant audience in the worker (ParticipantAudience; docs/internals/
-# audiences.md), against a real Bridge over TCP: the worker-side gate for the
+# The participant audience in the worker (the participants bundle's,
+# ParticipantsBundle; docs/internals/audiences.md), against a real Bridge over TCP: the worker-side gate for the
 # audience itself. What chi web's participant stream may not leak (the
 # red team's stream fixtures, spec/participant_red_team_spec.rb) never
 # reaches its stream, snapshot or turn sink; a page joining mid-turn sees
@@ -70,8 +71,8 @@ RSpec.describe "the participant audience" do
 
   def registration
     watch = Samagotchi::ParticipantsWatch.new(session_id: -> { session.id }, state_dir: -> { state_dir })
-    Samagotchi::ParticipantAudience.registration(watch: watch, cwd: audience_cwd, secrets: -> { [owner_secret] },
-                                                 session_dir: -> { session_dir })
+    ParticipantsBundle.registration(watch: watch, cwd: audience_cwd, secrets: -> { [owner_secret] },
+                                    session_dir: -> { session_dir })
   end
 
   # A Bridge on a real Engine with the participant audience registered;
@@ -474,7 +475,7 @@ RSpec.describe "the participant audience" do
                   { role: "model", content: "Reminded.\n" }])
         if mode == :poison
           old = get("snapshot", grant.id).last["event_id"]
-          allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event).and_raise("boom")
+          allow_any_instance_of(ParticipantsBundle.projector_class).to receive(:event).and_raise("boom")
           log.notify({ type: :context_status, usage: { estimated_pct: 1 } })
           wait_for("a new epoch") { get("snapshot", grant.id).last["event_id"].split("-").last != old.split("-").last }
         end
@@ -631,27 +632,27 @@ RSpec.describe "the participant audience" do
   end
 
   describe "the worker's registration (Worker#audiences)" do
-    it "registers the participant audience: its viewers the session's active participants, the owner's chi web token its secrets" do
-      require "samagotchi/worker"
+    # The bundle's declaration, as a worker that loaded it has it.
+    def bundle_declared
+      Samagotchi::Bridge::AudienceContract::Declared.new.tap { |declared| declared.declare(ParticipantsBundle.declaration) }
+    end
+
+    it "registers the participants bundle's audience: its viewers the session's active participants, the owner's chi web token its secrets" do
       grant = invite
-      worker = Samagotchi::Worker.allocate
-      { session_id: session.id, state_dir: state_dir, session_dir: session_dir, session: session }.each do |name, value|
-        worker.instance_variable_set(:"@#{name}", value)
-      end
-      audiences = worker.send(:audiences)
+      audiences = worker_with(bundle_declared).send(:audiences)
       expect(audiences.to_sidecar).to eq("participant" => 1)
       registration = audiences.fetch("participant")
       expect(registration.role).to eq(:participant)
       expect(registration.viewers.call).to eq([grant.id])
       expect(registration.active.call(grant.id)).to be(true)
       expect(registration.viewer_valid.call(grant.id)).to be(true)
-      expect(Samagotchi::ParticipantAudience::VIEWER_RE).to eq(Samagotchi::Grants::ID_RE)
+      expect(Samagotchi::AudienceRoles::PARTICIPANT_VIEWER).to eq(Samagotchi::Grants::ID_RE)
       token = "chi-web-token-#{"z" * 30}"
       Samagotchi::Web::Token.write(Samagotchi::Web::Token.path, token)
       expect(registration.secrets.call).to eq([token, Samagotchi::Web::Token.loopback_cookie(token)])
       # Core's input filter in front of its projector, the session's folder for core's Redact after it.
       expect(registration.filter.call(grant.id)).to be_a(Samagotchi::ParticipantInput)
-      expect(registration.projector.call(grant.id)).to be_a(Samagotchi::ParticipantProjector)
+      expect(registration.projector.call(grant.id)).to be_a(ParticipantsBundle.projector_class)
       expect(registration.cwd).to eq(session.working_directory)
     end
 
@@ -665,16 +666,15 @@ RSpec.describe "the participant audience" do
       end
     end
 
-    # The seam (chi.audience): core's participant audience registers through it,
-    # and a loaded bundle's declaration of it is the one registered instead.
-    it "registers a bundle's participant audience in place of core's, with core's who-fields and input filter" do
+    # The seam (chi.audience): whichever bundle declared it, with core's who-fields.
+    it "registers a bundle's participant audience with core's who-fields and input filter" do
       grant = invite
       declared = Samagotchi::Bridge::AudienceContract::Declared.new
-      projector = Class.new(Samagotchi::ParticipantProjector)
+      projector = Class.new(ParticipantsBundle.projector_class)
       api = Samagotchi::Plugin::Api.new(bundle: "participants", label: "plugin.rb (bundle participants)",
                                         registries: Samagotchi::Plugin::Registries.new(audiences: declared))
       api.audience("participant", contract: 1, interest: %w[generation_chunk], outputs: %w[generation_chunk],
-                                  projector: ->(_viewer) { projector.new }, fold: -> { Samagotchi::ParticipantFold.new })
+                                  projector: ->(_viewer) { projector.new }, fold: -> { ParticipantsBundle.fold_class.new })
       api.commit!
 
       registration = worker_with(declared).send(:audiences).fetch("participant")
@@ -685,9 +685,14 @@ RSpec.describe "the participant audience" do
       expect(registration.outputs.to_a).to contain_exactly("generation_chunk", "turn_settled")
     end
 
-    it "logs an audience that fails to register and still serves core's participant audience" do
-      declared = Samagotchi::Bridge::AudienceContract::Declared.new
-      declared.declare(Samagotchi::ParticipantAudience.declaration.with(name: "Bad Name", bundle: "broken"))
+    it "serves no participant audience without the participants bundle, nor with plugins off" do
+      expect(worker_with(Samagotchi::Bridge::AudienceContract::Declared.new).send(:audiences).to_sidecar).to eq({})
+      expect(worker_with(nil).send(:audiences).to_sidecar).to eq({})
+    end
+
+    it "logs an audience that fails to register and still serves the others" do
+      declared = bundle_declared
+      declared.declare(ParticipantsBundle.declaration.with(name: "Bad Name", bundle: "broken"))
       allow(Samagotchi::Log).to receive(:exception).and_call_original
       audiences = worker_with(declared).send(:audiences)
 
@@ -730,9 +735,9 @@ RSpec.describe "the participant audience" do
     # Each failure, and what it costs the audience: a poison (a new epoch, or
     # detached after three) or a degrade (the turn keeps what streamed; no seed).
     {
-      "the projector raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantProjector).to receive(:event) { hit! } }],
+      "the projector raises" => [:poison, -> { allow_any_instance_of(ParticipantsBundle.projector_class).to receive(:event) { hit! } }],
       "the display raises" => [:degrade, -> { allow(Samagotchi::ParticipantTurns).to receive(:display) { hit! } }],
-      "the settle raises" => [:poison, -> { allow_any_instance_of(Samagotchi::ParticipantFold).to receive(:settle) { hit! } }],
+      "the settle raises" => [:poison, -> { allow_any_instance_of(ParticipantsBundle.fold_class).to receive(:settle) { hit! } }],
       "the gate raises" => [:poison, -> { allow_any_instance_of(Samagotchi::Bridge::AudienceGate).to receive(:event) { hit! } }],
       "the seed raises" => [:degrade, -> { allow(Samagotchi::ParticipantInput).to receive(:seed) { hit! } }]
     }.each do |what, (cost, failure)|
