@@ -193,7 +193,8 @@ RSpec.describe "Bridge audiences" do
       start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: slow) }))
       log = @engine.event_log
       log.notify(type: :turn_started, turn_id: "t1", prompt: "running")
-      log.notify(type: :generation_chunk, iteration: 1, text: "so far")
+      # A whole line: core's text guard lets it go at once (a part line waits for its end).
+      log.notify(type: :generation_chunk, iteration: 1, text: "so far\n")
 
       status, snap = get("snapshot")
       expect(status).to eq(200)
