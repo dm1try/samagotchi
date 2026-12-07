@@ -10,8 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- Web: a participant's view loading on a long session no longer slows the owner's turn; it steps aside between
-  turns.
+- Web: a participant's view loading a long session's history slows the owner's turn less: it runs at a lower
+  priority and steps aside after each turn.
 
 ### Fixed
 
