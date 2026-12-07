@@ -253,6 +253,7 @@ const fullBar = {
   toolkit: { summary: null, defaultKit: null },
   notes: { text: "notes 1", title: "deepseek" }, memories: ["a"], workingSet: null,
   participants: { text: "1 participant", count: 1, present: false, title: "Participants: x" },
+  panels: [{ id: "b/notes", text: "notes", title: "Notes", bundle: "b" }, { id: "b/rules", text: "rules", title: "Rules", bundle: "b" }],
   dir: "/p", ctx: { text: "ctx 8%", tip: "t" }, speed: { text: "42 tok/s", tip: "s", empty: false }, clock: "5s",
   worker: { badge: { text: "chi 0.1", title: "older", restart: true }, busy: false },
 };
@@ -262,7 +263,7 @@ test("BAR_ITEMS: one item per key, each with a rank and a phone place", () => {
   const keys = BAR_ITEMS.map((item) => item.key);
   assert.equal(new Set(keys).size, keys.length);
   for (const item of BAR_ITEMS) {
-    assert.ok(item.rank === "pinned" || item.rank === "menu" || Number.isInteger(item.rank), item.key);
+    assert.ok(item.rank === "pinned" || item.rank === "menu" || Number.isFinite(item.rank), item.key);
     assert.ok(["row", "menu"].includes(item.phone), item.key);
   }
   assert.deepEqual(BAR_ITEMS.filter((item) => item.compact).map((item) => item.key), ["settings"]);

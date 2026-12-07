@@ -99,10 +99,11 @@ test("the actions follow the buttons' rules", () => {
 });
 
 // The sheet's order is BAR_ITEMS' menuOrder: today's rows, with the three a
-// fold adds (id, ⚙, earlier links deleted) in their places.
+// fold adds (id, ⚙, earlier links deleted) in their places; the bundles'
+// text panels (a row each) after the participants.
 test("the rows' and the actions' order, from BAR_ITEMS", () => {
-  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "memories", "participants", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
-  assert.deepEqual(ROW_KEYS.filter((k) => !["id", "settings", "pruned"].includes(k)),
+  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "memories", "participants", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
+  assert.deepEqual(ROW_KEYS.filter((k) => !["id", "settings", "pruned", "panels"].includes(k)),
                    ["model", "toolkit", "workingSet", "memories", "participants", "prev", "next", "parent", "delegates", "notes", "worker"]);
   assert.deepEqual(ACTION_KEYS, ["continue", "archive", "stop", "delete"]);
 });

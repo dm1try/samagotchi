@@ -93,7 +93,13 @@ ptest("labels: the owner's prompt reads \"owner\" to a participant, their echo c
 ptest("the bottom row: status, ctx, speed idle or the turn's time running, their spend of the cap, what their turns may do", () => {
   const idle = barItems({ status: "idle", ctxPct: 18, speed: { decode_tps: 42 }, usage: ALEX.usage, mode: "pair" });
   assert.deepEqual(idle.items.map((i) => i.text), ["idle", "ctx 18%", "42 tok/s", "$0.42 of $2.00 used"]);
-  assert.equal(idle.rules, "chi acts under the owner's rules");
+  assert.deepEqual(idle.rules, ["chi acts under the owner's rules"]);
+  // A bundle's participant_bar words (plugin_panel.js participantBarWords) take RULES_TEXT's place.
+  const worded = barItems({ status: "idle", mode: "pair", words: ["ask the owner first", "be kind"] });
+  assert.deepEqual(worded.rules, ["ask the owner first", "be kind"]);
+  assert.deepEqual([...html(barTemplate(worded)).querySelectorAll(".pb-rules")].map((el) => el.textContent), ["ask the owner first", "be kind"]);
+  assert.deepEqual(barItems({ status: "idle", mode: "pair", words: [] }).rules, ["chi acts under the owner's rules"]);
+  assert.deepEqual(barItems({ status: "idle" }).rules, []);
   const running = barItems({ status: "running", ctxPct: 19, turnMs: 14_000, usage: ALEX.usage, mode: "pair" });
   assert.deepEqual(running.items.map((i) => i.key), ["status", "ctx", "time", "spent"]);
   // Their exposure hides the spend: no pill. No cap: the spend alone.
@@ -245,6 +251,29 @@ ptest("participant_main: the top row, the bottom row in the info line's place, t
   assert.equal(document.querySelector("#infoText").hidden, true);
   assert.match(document.querySelector("#participantBar").textContent, /idle.*ctx 18%.*42 tok\/s.*\$0\.42 of \$2\.00 used/s);
   assert.equal(main.title(), "Fix the install notes");
+});
+
+ptest("participant_main: a show's bundle panels give the bottom row its words; a show without panels keeps them; none: RULES_TEXT", async () => {
+  const words = (main) => {
+    main.drawBar();
+    return [...document.querySelectorAll("#participantBar .pb-rules")].map((el) => el.textContent);
+  };
+  const rules = (text) => [{ key: "panel:b/rules", bundle: "b", name: "rules", slot: "participant_bar", blocks: [{ type: "text", text }] }];
+  let next = { viewer: ALEX, panels: rules("from the re-read") };
+  const { main } = page({ read: async () => next });
+  main.shown(ALEX);
+  assert.deepEqual(words(main), ["chi acts under the owner's rules"]);
+  main.shown(ALEX, { panels: rules("the bundle's words") });
+  assert.deepEqual(words(main), ["the bundle's words"]);
+  main.shown(ALEX);
+  assert.deepEqual(words(main), ["the bundle's words"], "a light re-read carries no panels");
+  main.wrapHandlers({}).turn_completed({ turn_id: "t1" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(words(main), ["from the re-read"]);
+  next = { viewer: ALEX, panels: [] };
+  main.wrapHandlers({}).turn_completed({ turn_id: "t2" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(words(main), ["chi acts under the owner's rules"], "the bundle uninstalled: today's words");
 });
 
 ptest("participant_main: their limit closes the composer; a stopped session's refusal shows the server's words until a turn starts", async () => {

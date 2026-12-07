@@ -1483,6 +1483,7 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 #infoBar[data-folded~="model"] .meta .model-name,
 #infoBar[data-folded~="delegates"] .meta .children-chip,
 #infoBar[data-folded~="participants"] .meta .participants-chip,
+#infoBar[data-folded~="panels"] .meta .panel-chips,
 #infoBar[data-folded~="workingSet"] .meta .ws-chip,
 #infoBar[data-folded~="memories"] .meta .mem-chip,
 #infoBar[data-folded~="notes"] .meta .notes-chip,
@@ -1605,14 +1606,15 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
 .ctx-popover.peer-pop .ctx-pop-actions .ctx-pop-detach{color:var(--danger-text)}
 .ctx-popover{position:fixed;z-index:60;max-height:min(60vh,520px);overflow:auto;padding:12px 14px;border-radius:12px;background:var(--bg-panel);color:var(--text-2);border:1px solid var(--border-strong);box-shadow:var(--toast-shadow);font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:6px}
 .ctx-popover[hidden]{display:none}
-/* The participants chip (info bar) and its panel (participants_panel.js). */
-#infoBar .meta .participants-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid transparent;cursor:pointer;font-family:inherit;font-weight:400;white-space:nowrap}
-#infoBar .meta .participants-chip[aria-expanded="true"]{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}@media(hover:hover){#infoBar .meta .participants-chip:hover{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}}
+/* The participants chip (info bar) and its panel (participants_panel.js); a bundle's text panel's chip and popover (plugin_panel.js) look the same. */
+#infoBar .meta :is(.participants-chip,.panel-chip){display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid transparent;cursor:pointer;font-family:inherit;font-weight:400;white-space:nowrap}
+#infoBar .meta :is(.participants-chip,.panel-chip)[aria-expanded="true"]{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}@media(hover:hover){#infoBar .meta :is(.participants-chip,.panel-chip):hover{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}}
 #infoBar .meta .participants-chip.none{color:var(--text-muted);background:transparent;border-color:var(--border)}
 #infoBar .meta .participants-chip.none .pc-dot{display:none}
 .participants-chip .pc-dot{width:7px;height:7px;border-radius:50%;background:var(--text-faint)}
 .participants-chip.present .pc-dot{background:var(--ok)}
-.participants-popover .ctx-pop-head strong{font-family:inherit}
+.participants-popover .ctx-pop-head strong,.panel-popover .ctx-pop-head strong{font-family:inherit}
+#infoBar .meta .panel-chips{display:flex;gap:8px;align-items:center}
 .pp-list{list-style:none;display:flex;flex-direction:column;gap:8px;margin:2px 0}
 .pp-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 8px;border-radius:8px;background:var(--bg-inset);border-left:3px solid var(--author-color)}
 .pp-row.ended{opacity:.7}

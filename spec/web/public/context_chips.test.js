@@ -858,3 +858,18 @@ test("showText keeps the caller's focus for both a lone source and a grouped sou
     c.done();
   }
 });
+
+test("onRead: each read's answer whole (its panels, plugin_panel.js), and {} when the session closes", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const reads = [];
+  const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {}, setInterval() {}, confirm: () => true };
+  const panels = [{ key: "panel:b/notes", slot: "session_bar", blocks: [] }];
+  const ctl = createContextChips({ el, api: { list: async () => ({ sources: [], panels }), show: async () => ({}), detach: async () => {} },
+                                   onRead: (data) => reads.push(data.panels ?? null), win });
+  await ctl.load("s1");
+  ctl.clear();
+  assert.deepEqual(reads, [panels, null]);
+  el.remove();
+  document.getElementById("contextPopover")?.remove();
+});
