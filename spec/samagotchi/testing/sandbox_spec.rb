@@ -140,8 +140,11 @@ RSpec.describe Samagotchi::Testing::Sandbox do
   #  TurnFlow, ImageStore and ModelProfile read), plus a one-file margin (under 312: up to 311).
   #  At 311 since served-model Phase 2 (2026-11-29): the margin is used up; the next file needs a
   #  split or a lazy require, as SystemOne::HttpBackend's ConfigFile::SERVED_WORD and IdleTarget's
-  #  HostRegistry#served? avoid served_ref.rb.)
-  it "requires no Engine with the kit, in under 312 chi files" do
+  #  HostRegistry#served? avoid served_ref.rb. 312 with BackgroundThread (background_thread.rb, the
+  #  shared helper every long-lived loop starts through since bg-threads P1, 2026-12-07; requires
+  #  log.rb and stdlib json, with log.rb already loaded by the kit). Budget 313 plus a one-file
+  #  margin (under 314: up to 313).
+  it "requires no Engine with the kit, in under 314 chi files" do
     lib = File.expand_path("../../../lib", __dir__)
     script = 'lib = ARGV.fetch(0); require "samagotchi/testing"; ' \
              'print [$LOADED_FEATURES.count { |f| f.start_with?(lib + "/samagotchi/") }, ' \
@@ -150,6 +153,6 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     expect(status).to be_success, err
     count, engine = out.split
     expect(engine).to eq("nil")
-    expect(Integer(count)).to be < 312
+    expect(Integer(count)).to be < 314
   end
 end
