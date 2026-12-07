@@ -2,6 +2,7 @@
 
 require "monitor"
 require_relative "log"
+require_relative "background_thread"
 
 module Samagotchi
   # Shared background poller for idle subsystems (currently: IdleReminders
@@ -44,8 +45,7 @@ module Samagotchi
     def start
       return self if running? || @jobs.empty?
 
-      @thread = Thread.new { run_loop }
-      @thread.name = THREAD_NAME
+      @thread = BackgroundThread.start(THREAD_NAME, area: :idle, kind: :loop) { run_loop }
       self
     end
 

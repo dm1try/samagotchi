@@ -3,6 +3,7 @@
 require_relative "config"
 require_relative "context_fetch"
 require_relative "context_sources"
+require_relative "background_thread"
 require_relative "log"
 
 module Samagotchi
@@ -40,10 +41,7 @@ module Samagotchi
     end
 
     def start
-      @thread ||= Thread.new do
-        Thread.current.name = "context-poller"
-        run
-      end
+      @thread ||= BackgroundThread.start("context-poller", area: :context, kind: :loop) { run }
       self
     end
 

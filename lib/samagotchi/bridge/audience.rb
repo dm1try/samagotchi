@@ -3,6 +3,7 @@
 require "json"
 require "securerandom"
 require_relative "../degrade"
+require_relative "../background_thread"
 require_relative "../events"
 require_relative "../log"
 require_relative "../session_observer"
@@ -148,11 +149,9 @@ module Samagotchi
           return nil
         end
 
-        @thread = Thread.new { run(generation, messages) }
-        @thread.name = "audience:#{@registration.name}"
-        # Below the owner's threads: its backfill shares their GVL and yields between turns.
-        @thread.priority = -3
-        @thread.report_on_exception = false
+        # Below the owner's threads (priority -3): its backfill shares their GVL and yields between turns.
+        @thread = BackgroundThread.start("audience:#{@registration.name}", area: :bridge, kind: :loop,
+                                         priority: -3, report_on_exception: false) { run(generation, messages) }
         self
       end
 
