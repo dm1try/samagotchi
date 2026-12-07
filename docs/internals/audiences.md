@@ -107,7 +107,9 @@ owner event log ──notify (under its lock)──► the owner's observers and
   running at attach is taken from the owner's ring in the same hold that subscribes the feed: its events since the
   last `turn_started` (`Bridge#audience_running_turn`, `RingBuffer#since_last`; none when a turn end follows it) go
   into the feed first, so the projector watches the turn from its start (a key block begun before the attach is
-  still withheld). When the ring no longer holds that start, the turn streams blind and is settled at its end. A
+  still withheld). What the feed holds at the seed (that slice, any event since the attach) is handled after the
+  seed and before `ready` opens, so a first read mid-turn holds the turn so far at its seq (never a blind start the
+  stream then starts again; the read waits for that projection, within `READY_SECONDS`). When the ring no longer holds that start, the turn streams blind and is settled at its end. A
   raise there degrades (`audience_running_turn_failed`) to blind, and so does a slice whose `turn_started` isn't the
   running turn's (`TurnAccumulator#running_turn_id`, an id read without a copy). A poison's new generation takes no ring slice. After the backfill comes the **seed**: the
   registration's `seed` gets the Bridge's copy of its turn state (`Bridge#audience_owner_turn`: `current_turn`,

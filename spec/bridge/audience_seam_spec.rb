@@ -183,6 +183,42 @@ RSpec.describe "Bridge audiences" do
       expect(bridge.send(:audience_running_turn)).to eq([])
     end
 
+    # The e2e flake of 2026-12-07 (lan.spec.js "joins mid-turn"): a first
+    # read mid-turn answered between the backfill and the ring slice's
+    # handling got a running turn with nothing of it yet at seq 0, then
+    # its start again on the stream. The slice is handled before the
+    # instance is ready: the first read holds the turn so far.
+    it "answers a first read mid-turn with the running turn so far: the ring slice is handled before it is ready" do
+      slow = ->(event) { sleep 0.3 if event["type"].to_s == "generation_chunk" } # sleep-ok: a slow projector
+      start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: slow) }))
+      log = @engine.event_log
+      log.notify(type: :turn_started, turn_id: "t1", prompt: "running")
+      log.notify(type: :generation_chunk, iteration: 1, text: "so far")
+
+      status, snap = get("snapshot")
+      expect(status).to eq(200)
+      expect(snap["event_seq"]).to eq(2)
+      expect(snap["items"].map { |item| item["type"] }).to eq(%w[turn_started generation_chunk])
+    end
+
+    # The same for a turn that starts after the attach and before the seed
+    # (no ring slice): what the feed holds at the seed goes in first too.
+    it "answers a first read with a turn that started between the attach and the seed" do
+      slow = ->(event) { sleep 0.3 if event["type"].to_s == "turn_started" } # sleep-ok: a slow projector
+      seed = lambda { |_viewer, _owner|
+        @engine.event_log.notify(type: :turn_started, turn_id: "t1", prompt: "late")
+        { status: "running" }
+      }
+      fold = Class.new(ToyAudience::Fold) { def seed(_value) = nil }
+      registration = ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: slow) })
+      start_bridge(registration.with(seed: seed, fold: -> { fold.new }))
+
+      status, snap = get("snapshot")
+      expect(status).to eq(200)
+      expect(snap["event_seq"]).to eq(1)
+      expect(snap["items"].map { |item| item["type"] }).to eq(%w[turn_started])
+    end
+
     it "takes the ring slice of a running turn without a turn id (an older start)" do
       bridge = start_bridge(ToyAudience.registration)
       @engine.event_log.notify(type: :turn_started, prompt: "unnamed")

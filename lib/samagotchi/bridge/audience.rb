@@ -123,7 +123,10 @@ module Samagotchi
       # into the feed first, from its turn_started, as the owner's ring
       # holds it (one slice, in the same hold): the projector sees it from
       # its start. Without its start in the ring it streams blind. Either
-      # way it is settled at its end.
+      # way it is settled at its end. What the feed holds at the seed (the
+      # slice, and any event since) is handled before the instance is
+      # ready (#backfill), so a first read mid-turn gets the turn so far,
+      # never a blind start the stream then starts again.
       # @return [self, nil] nil when it was detached meanwhile
       def start
         generation = new_generation
@@ -295,7 +298,7 @@ module Samagotchi
       end
 
       def run(generation, messages)
-        backfill(generation, messages)
+        backfill(generation, messages, held: true)
         @persist_owed = true
         last_check = monotonic
         loop do
@@ -508,8 +511,10 @@ module Samagotchi
       # The finished turns in +messages+ settled into the fold, oldest
       # first, then the generation is ready.
       # Then the registration's seed (what the session is doing now), after
-      # the finished turns: a running turn comes after them.
-      def backfill(generation, messages)
+      # the finished turns: a running turn comes after them; then, when
+      # +held+ (an attach's), what the feed holds now (the running turn's
+      # ring slice, the events since), which overrides the seed.
+      def backfill(generation, messages, held: false)
         list = Array(messages)
         generation.log.synchronize do
           TurnRanges.of(list).each do |range|
@@ -524,8 +529,22 @@ module Samagotchi
           end
         end
         seed(generation)
+        take_held if held
       ensure
         generation.ready.open!
+      end
+
+      # The feed's items held now, handled as the loop would; a gap is the
+      # loop's to poison, a raise is poisoned here.
+      def take_held
+        @feed.size.times do
+          break if closed? || @feed.gap?
+
+          item = @feed.pop(0) or break
+          handle(item)
+        end
+      rescue StandardError => e
+        poison(e)
       end
 
       # The registration's seed (nil: none) from the Bridge's copy of its
