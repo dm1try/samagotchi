@@ -133,11 +133,30 @@ RSpec.describe "Bridge audiences" do
       expect(get("snapshot").first).to eq(200)
       expect(observers).to eq(before + 1)
       expect(audience_threads.size).to eq(1)
-      expect(audience_threads.first.priority).to eq(-1)
+      expect(audience_threads.first.priority).to eq(-3)
     end
   end
 
   describe "attach, backfill, settle" do
+    it "yields between finished turns, including one skipped by the projector" do
+      projector = Class.new(ToyAudience::Projector) do
+        def turn_items(messages)
+          return [] if messages.first[:content] == "skip"
+
+          super
+        end
+      end
+      turns = [%w[t1 first one], %w[t2 skip this], %w[t3 third three]]
+      allow(Thread).to receive(:pass).and_call_original
+      start_bridge(ToyAudience.registration(projector: -> { projector.new }), messages: history(*turns))
+
+      status, snapshot = get("snapshot")
+
+      expect(status).to eq(200)
+      expect(snapshot["items"].map { |item| item["content"] }).to eq(%w[first one third three])
+      expect(Thread).to have_received(:pass).at_least(turns.size).times
+    end
+
     it "backfills the finished turns at attach and settles each turn at its end" do
       bridge = start_bridge(ToyAudience.registration, messages: history(%w[t1 first one]))
 
