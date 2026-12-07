@@ -142,6 +142,10 @@ test("a viewer without session_controls: the badge, no Restart drawn; without Co
   // The shared badge (version_notices.js reads it too) is not changed.
   assert.equal(workerBadgeFor(ID, state, { served: "1.0.0", installed: null }).restart, true);
   assert.equal(sessionBar(args({ canContinue: false })).buttons.continue.shown, false);
+  // The schedule notice's Start on a stopped session: the restart route too.
+  const stopped = [{ id: ID, schedule_marks: [{ id: "s1", kind: "stopped", name: "nightly" }] }];
+  assert.ok(sessionBar(args({ sessions: stopped })).bar.notice.lines.some((line) => line.start));
+  assert.ok(sessionBar(args({ sessions: stopped, canRestart: false })).bar.notice.lines.every((line) => !line.start));
   assert.equal(sessionBar(args()).buttons.continue.shown, true);
 });
 
