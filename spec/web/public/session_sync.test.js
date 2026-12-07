@@ -198,7 +198,7 @@ const UNLIVE_REREAD_MS = 10_000;
 test("a participant without a live view re-reads at most every 10 s, or when the status or the bridge changes", async () => {
   let clock = 1_000;
   const unlive = (liveRead, status = "idle") => async () => ({
-    messages: [], live_read: liveRead, viewer: { kind: "participant" }, session: { status, bridge_up: false },
+    messages: [], live_read: liveRead, viewer: { kind: "participant", id: "p_0123abcd" }, session: { status, bridge_up: false },
   });
   const { page, sync, store } = fakePage({ read: unlive("no_audience"), now: () => clock });
   store.update({ selected: "s1" });
@@ -223,7 +223,7 @@ test("a participant without a live view re-reads at most every 10 s, or when the
 test("a participant whose session had no worker re-reads at once when one comes up, then as the owner does once live", async () => {
   let clock = 1_000;
   const { page, sync, store } = fakePage({
-    read: async () => ({ messages: [], live_read: "none", viewer: { kind: "participant" }, session: { status: "idle", bridge_up: false } }),
+    read: async () => ({ messages: [], live_read: "none", viewer: { kind: "participant", id: "p_0123abcd" }, session: { status: "idle", bridge_up: false } }),
     now: () => clock,
   });
   store.update({ selected: "s1" });
@@ -232,7 +232,7 @@ test("a participant whose session had no worker re-reads at once when one comes 
   await settle();
   assert.equal(count(page, "getSession"), 2, "the worker woke: at once");
   // Now live (an owner's read, or a participant's with their view): every bridge_up event re-reads as before.
-  page.read = async () => ({ messages: [], live_read: "ok", viewer: { kind: "participant" }, session: { status: "idle", bridge_up: true } });
+  page.read = async () => ({ messages: [], live_read: "ok", viewer: { kind: "participant", id: "p_0123abcd" }, session: { status: "idle", bridge_up: true } });
   sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
   await settle();
   assert.equal(count(page, "getSession"), 2, "still the no-worker read's 10 s");

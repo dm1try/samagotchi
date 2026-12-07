@@ -133,6 +133,22 @@ test("an older worker's badge (with its Restart's busy state); none for a curren
   assert.equal(workerBadgeFor(null, state, { served: "1.0.0", installed: null }), null);
 });
 
+test("a viewer without session_controls: the badge, no Restart drawn; without Continue's privileges, no Continue (nor its ⋯ row)", () => {
+  const state = { ...emptySessionState(), owner: "worker", workerVersion: "0.9.0", workerCompat: "restart_suggested",
+                  workerFeatures: ["restart"] };
+  const { bar } = sessionBar(args({ state, canRestart: false }));
+  assert.equal(bar.worker.badge.restart, false);
+  assert.ok(bar.worker.badge.text);
+  // The shared badge (version_notices.js reads it too) is not changed.
+  assert.equal(workerBadgeFor(ID, state, { served: "1.0.0", installed: null }).restart, true);
+  assert.equal(sessionBar(args({ canContinue: false })).buttons.continue.shown, false);
+  // The schedule notice's Start on a stopped session: the restart route too.
+  const stopped = [{ id: ID, schedule_marks: [{ id: "s1", kind: "stopped", name: "nightly" }] }];
+  assert.ok(sessionBar(args({ sessions: stopped })).bar.notice.lines.some((line) => line.start));
+  assert.ok(sessionBar(args({ sessions: stopped, canRestart: false })).bar.notice.lines.every((line) => !line.start));
+  assert.equal(sessionBar(args()).buttons.continue.shown, true);
+});
+
 test("the session clock while a turn runs; ctx and speed from the timing's tokens", () => {
   const state = {
     ...emptySessionState(),

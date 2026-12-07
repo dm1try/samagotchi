@@ -1,12 +1,13 @@
 // The main page booted whole (index.html + app.js) in happy-dom, for
 // viewer_boot.test.js: run as its own process (`node page_boot.js JSON`,
-// JSON {can: [...], kind, hash}: the hash it boots at, #/s/SID by default), since app.js is the page's top-level module and
+// JSON {can: [...], kind, hash, pinned, mine}: the hash it boots at, #/s/SID by default; +pinned+ the
+// grant's session stamp, a participant's by default; +mine+ the running turn is the pinned viewer's own), since app.js is the page's top-level module and
 // would leave its globals, listeners and timers in the suite's one process.
 // chi web is faked: fetch answers by route (the session show has a running
 // turn, a question, a participant's finished turn and a revisable
 // answer), EventSource records its URL and never opens. Prints one JSON
 // line: {requests: ["GET /api/…"], streams: ["/api/…"], controls: {name:
-// "absent" | "hidden" | "shown"}, errors: [...]}.
+// "absent" | "hidden" | "shown"}, placeholder: the composer's, errors: [...]}.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
@@ -29,8 +30,10 @@ window.document.write(html);
 const body = window.document.body;
 const stamp = { "data-version": "0.0.0", "data-annotate-presets": "[]", "data-working-set": "1", "data-reload-check": "1",
                 "data-viewer-kind": args.kind || "owner", "data-viewer-can": (args.can || []).join(" ") };
-// A participant's page opens their grant's session (App#participant_index_data).
-if (args.kind === "participant") Object.assign(stamp, { "data-session": SID, "data-session-title": "Fix the install notes" });
+// A participant's page opens their grant's session (App#participant_index_data):
+// the stamp is data, apart from the kind (the kind-flip test sets each alone).
+const pinned = args.pinned ?? args.kind === "participant";
+if (pinned) Object.assign(stamp, { "data-session": SID, "data-session-title": "Fix the install notes" });
 for (const [key, value] of Object.entries(stamp)) body.setAttribute(key, value);
 
 // The page's globals: happy-dom's window's, where the process has none.
@@ -60,28 +63,41 @@ const AT = "2026-11-13T12:00:00Z";
 // holds a fenced block a bundle's renderer would draw.
 const scenario = JSON.parse(readFileSync(fileURLToPath(new URL("../../shared/turn_drawings/tools_answer.json", import.meta.url)), "utf8")).show;
 const REVIEW = "turn-participant";
-const reviewed = (value) => JSON.parse(JSON.stringify(value).replaceAll("turn-tools", REVIEW));
-const reviewMessages = reviewed(scenario.messages).map((m, i) => (i === 0
-  ? { ...m, author: "p:p_0123abcd", author_name: "Alex", participant_mode: "pair" }
-  : m.content === "It says alpha, beta." ? { ...m, content: "It says:\n\n```mermaid\ngraph TD; A-->B\n```",
-                                             html: '<p>It says:</p><pre data-lang="mermaid"><code>graph TD; A--&gt;B</code></pre>' } : m));
-const reviewDrawing = reviewed(scenario.turn_drawings["turn-tools"]);
-reviewDrawing.events.at(-1).text = "It says:\n\n```mermaid\ngraph TD; A-->B\n```";
+const reviewed = (value, id = REVIEW) => JSON.parse(JSON.stringify(value).replaceAll("turn-tools", id));
+// A participant's turn as +id+: their prompt, and an answer with a fenced block.
+function participantTurn(id) {
+  const messages = reviewed(scenario.messages, id).map((m, i) => (i === 0
+    ? { ...m, author: "p:p_0123abcd", author_name: "Alex", participant_mode: "pair" }
+    : m.content === "It says alpha, beta." ? { ...m, content: "It says:\n\n```mermaid\ngraph TD; A-->B\n```",
+                                               html: '<p>It says:</p><pre data-lang="mermaid"><code>graph TD; A--&gt;B</code></pre>' } : m));
+  const drawing = reviewed(scenario.turn_drawings["turn-tools"], id);
+  drawing.events.at(-1).text = "It says:\n\n```mermaid\ngraph TD; A-->B\n```";
+  return { messages, drawings: { [id]: drawing } };
+}
+// +mine+: a second turn of theirs after it, so the first is an ended answer
+// of theirs with only their own turns after it (their Revise; the newest
+// opening counts as the running turn's).
+const turns = [participantTurn(REVIEW), ...(args.mine ? [participantTurn(`${REVIEW}-2`)] : [])];
 const show = {
   session: { id: SID, status: "running", mode: "assist", model_name: "TestModel", working_directory: "/work", created_at: AT,
-             updated_at: AT, bridge_up: true, worker_features: ["delivery", "revise", "verify", "task_stop"], owner: "worker",
+             updated_at: AT, bridge_up: true, worker_features: ["delivery", "revise", "verify", "task_stop", "participant_steer", "participant_revise"], owner: "worker",
              title: "Fix the install notes", first_preview: "look at a.txt",
              thinking: { level: "high", source: "session", own: "high" } },
-  messages: [...scenario.messages, ...reviewMessages],
-  turn_drawings: { ...scenario.turn_drawings, [REVIEW]: reviewDrawing },
+  messages: [...scenario.messages, ...turns.flatMap((t) => t.messages)],
+  turn_drawings: Object.assign({ ...scenario.turn_drawings }, ...turns.map((t) => t.drawings)),
   current_turn: { turn_id: "t3", prompt: "Now the changelog", status: "running", pending_question: null },
-  replay: [{ type: "turn_started", turn_id: "t3", prompt: "Now the changelog", origin: null }],
+  // +mine+: the running turn is the pinned viewer's (an audience stream's turn_started).
+  replay: [{ type: "turn_started", turn_id: "t3", prompt: "Now the changelog", origin: null,
+             ...(args.mine ? { author: "p:p_0123abcd", author_name: "Alex", mine: true } : {}) }],
   queued: [], queued_commands: [], cards: [], init_tasks: [], history: [],
   commands: [{ name: "/help", description: "Help" }, { name: "/model", description: "Model" }],
   pending_question: { id: "q1", status: "pending", question: "Which file?", options: ["README.md", "CHANGELOG.md"] },
   continue_offer: null, recap: null, saved_recap: null,
   capabilities: { display: true, editor: false }, editor_url: null,
-  viewer: { kind: args.kind || "owner", id: null, name: null, can: args.can || [] },
+  // A grant's show names who they are (id, name, client id, usage); the owner's none.
+  viewer: { kind: args.kind || "owner", can: args.can || [],
+            ...(pinned ? { id: "p_0123abcd", name: "Alex", client_id: "participant:p_0123abcd", mode: "pair",
+                           usage: { spent: 0.1, cap: 2, expires_at: "2026-11-20T12:00:00Z" } } : { id: null, name: null }) },
   last_event_seq: 1, last_event_id: "1-1",
   timing: { turn_records: [], tool_records: [], turn_count: 2, active_turn: { id: "t3", started_at: AT }, active_tools: [] },
 };
@@ -152,10 +168,11 @@ const CONTROLS = {
   infoMoreBtn: "#infoMoreBtn", infoStopBtn: "#infoStopBtn", infoContinueBtn: "#infoContinueBtn",
   infoArchiveBtn: "#infoArchiveBtn", infoDeleteBtn: "#infoDeleteBtn",
   stopTurn: ".ts-cancel", questionCard: ".bubble.question, details.question",
-  reviseBtn: ".revise-btn", settingsChip: ".settings-chip", pagesBtn: "#pagesBtn",
+  reviseBtn: ".revise-btn", settingsChip: ".settings-chip", pagesBtn: "#pagesBtn", composer: "#composer",
   // The bar's model name as a button (model_switch.js): the owner's, with the models list.
   modelSwitch: "[data-model-switch]",
 };
 const controls = Object.fromEntries(Object.entries(CONTROLS).map(([name, selector]) => [name, state(selector)]));
-process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, errors })}\n`);
+const placeholder = doc.querySelector("#prompt")?.placeholder ?? null;
+process.stdout.write(`${JSON.stringify({ requests: [...new Set(requests)].sort(), streams: [...new Set(streams)].sort(), controls, placeholder, errors })}\n`);
 process.exit(0);

@@ -51,6 +51,11 @@ ptest("viewer_self: a participant's show names them; the owner's (or none) clear
   setViewerSelf({ kind: "owner", can: [] });
   assert.equal(viewerSelf(), null);
   assert.equal(ownerLabel(), null);
+  // Who they are is the grant's id (data), not the kind's word.
+  setViewerSelf({ id: "p_0123abcd", name: "Alex", client_id: "participant:p_0123abcd" });
+  assert.equal(viewerSelf()?.author, "p:p_0123abcd");
+  setViewerSelf({ kind: "owner", id: null });
+  assert.equal(viewerSelf(), null);
   assert.equal(isViewerClient("participant:p_0123abcd"), false);
 });
 
@@ -172,7 +177,7 @@ function page({ running = false, read = async () => ({ viewer: ALEX }), probe, o
   return { main, state, stage, touched };
 }
 
-ptest("participant_main: their turn's start shows Stop turn and steers; the owner's doesn't; a wait names its kind, no card", () => {
+ptest("participant_main: their turn's start is theirs (turnMine) and steers; the owner's doesn't; a wait names its kind, no card", () => {
   const { main, state, stage } = page();
   const calls = [];
   const handlers = main.wrapHandlers({
@@ -184,7 +189,7 @@ ptest("participant_main: their turn's start shows Stop turn and steers; the owne
   main.shown(ALEX);
   state.running = true;
   handlers.turn_started({ turn_id: "t1", author: "p:p_0123abcd", author_name: "Alex", mine: true });
-  assert.equal(main.canCancel(), true);
+  assert.equal(main.turnMine(), true);
   assert.deepEqual(main.deliveryTurn(), { own: true, steer: true, by: null });
   handlers.question_requested({ kind: "approval" });
   assert.equal(main.ownerWait(), "approval");
@@ -196,13 +201,39 @@ ptest("participant_main: their turn's start shows Stop turn and steers; the owne
   handlers.turn_completed({ turn_id: "t1" });
   state.running = false;
   assert.equal(main.ownerWait(), null);
-  assert.equal(main.canCancel(), false);
+  assert.equal(main.turnMine(), false);
   state.running = true;
   handlers.turn_started({ turn_id: "t2" });
-  assert.equal(main.canCancel(), false);
+  assert.equal(main.turnMine(), false);
   assert.deepEqual(main.deliveryTurn(), { own: false, steer: false, by: null });
   // The owner's cards are never drawn from a participant's events.
   assert.deepEqual(calls, [["started", "t1"], ["completed"], ["started", "t2"]]);
+});
+
+ptest("participant_main: wrapHandlers({waits: false}) leaves the waits to the page's own handlers (a viewer that answers cards)", () => {
+  const { main, state } = page();
+  const calls = [];
+  const handlers = main.wrapHandlers({
+    question_requested: () => calls.push("question"), continue_offered: () => calls.push("continue"),
+    question_answered: () => calls.push("answered"),
+  }, { waits: false });
+  main.shown(ALEX);
+  state.running = true;
+  handlers.turn_started({ turn_id: "t1" });
+  handlers.question_requested({ kind: "approval" });
+  handlers.continue_offered({ kind: "continue" });
+  handlers.question_answered({});
+  assert.deepEqual(calls, ["question", "continue", "answered"]);
+  assert.equal(main.ownerWait(), null);
+});
+
+ptest("participant_main: a show's viewer is theirs by its id (data), not its kind; one with no id is ignored", () => {
+  const { main } = page();
+  main.shown({ kind: "owner", can: [] });
+  assert.equal(viewerSelf(), null);
+  const { kind: _kind, ...plain } = ALEX;
+  main.shown(plain);
+  assert.equal(viewerSelf()?.author, "p:p_0123abcd");
 });
 
 ptest("participant_main: the top row, the bottom row in the info line's place, the title chi web gave", () => {
