@@ -123,6 +123,29 @@ RSpec.describe Samagotchi::ContextPoller do
     expect(own.snapshot("hang")).to have_attributes(error: nil, checked_at: nil)
   end
 
+  it "keeps polling after an unexpected failure and logs when it recovers" do
+    log = File.join(tmpdir, "chi.log")
+    Samagotchi::Log.configure(path: log, level: :debug, stderr: false)
+    attempts = Queue.new
+    count = 0
+    allow(poller).to receive(:poll) do
+      count += 1
+      attempts << count
+      raise IOError, "source listing failed" if count == 1
+    end
+
+    poller.start
+    pop!(attempts, "the failed poll")
+    pop!(attempts, "the recovered poll")
+    poller.stop
+
+    records = File.open(log) { |io| Samagotchi::LogLine.each_record(io).select { |record| record.event.start_with?("poller_crashed") } }
+    expect(records.map { |record| [record.event, record.level] }).to eq([
+      %w[poller_crashed ERROR], %w[poller_crashed_recovered INFO]
+    ])
+    expect(records.last.fields).to include("failures" => "1")
+  end
+
   # R4 (part 1 review): stop ends an in-flight fetch's whole group before
   # it returns (the cancel the fetch polls, not a thread kill).
   it "leaves no process of a running fetch's group once stop returns" do

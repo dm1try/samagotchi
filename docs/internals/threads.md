@@ -64,6 +64,22 @@ area): in a worker `context-poller` (`context`), `idle_scheduler` (`idle`), `bri
 priority and `report_on_exception`. The terminal's `activity-ticker` (`attached`) is a `:one_shot`: it lives as long as
 one activity slot and ends each turn, so a loop record would be noise in `chi -v`.
 
+## Unexpected pass failures
+
+The context poller, idle scheduler, Bridge accept loop and chi web update check recover from an unexpected
+`StandardError` in a pass. The first failure in a run keeps the loop's existing event and level; crash records keep
+their backtrace, while the update check remains WARN without one. Further failures in that run are DEBUG records. The
+first pass that completes successfully writes INFO `<event>_recovered` with `failures: N`. Each loop then uses its
+stop-aware wait before another pass; the update check caps a failed pass's retry at the smaller of RETRY and its
+configured check interval. The accept loop waits on its wake pipe, so `#stop` and `#close_intake` still end it
+promptly. A failure in a wait itself still ends the loop through its outer rescue. This is separate from per-item
+rescues such as `poll_failed` and `tick_failed`. The update check's own `check` rescue remains per-check: it logs its
+WARN and retry state, and is not counted as an outer loop failure.
+
+Not every loop retries: `BridgeClient`'s `EventStream` has no per-pass rescue, so an unexpected failure ends it as
+`loop_died`. A `relay-watch` ends with its individual relayed question, and the bundle's `chi-sign-in` server is
+short-lived; their failure does not strand a process-lifetime loop.
+
 **The one-shots started with `start`** (`kind: :one_shot`: they write no records; a caller that joins or `value`s one
 gets its error as before): in a worker `prompt-warmup`, `model-list:<host>` and `model-relist` (`model`),
 `plugin-init:<task id>` and `anytime-command` (`plugins`), `idle-recap` (`recap`), `side-judgment:<kind>` and

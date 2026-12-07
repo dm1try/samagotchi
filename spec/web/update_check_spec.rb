@@ -139,6 +139,62 @@ RSpec.describe Samagotchi::Web::UpdateCheck do
     join!(thread, "restored update-check thread")
   end
 
+  it "keeps its loop after outer failures and recovers only after a successful check" do
+    log = File.join(root, "chi.log")
+    Samagotchi::Log.configure(path: log, level: :debug, stderr: false)
+    clock_calls = Queue.new
+    wait_calls = Queue.new
+    fetch_count = 0
+    count = 0
+    clock = lambda do
+      count += 1
+      clock_calls << count
+      raise IOError, "clock failed" if count == 2
+
+      Time.utc(2026, 10, 27, 12) + (count > 2 ? 2 * 3600 : 0)
+    end
+    run_fetcher = lambda do
+      fetch_count += 1
+      raise IOError, "network failed" if fetch_count == 2
+
+      releases
+    end
+    update_check = checker(clock: clock, check_hours: 1, fetcher: run_fetcher)
+    wakeup = update_check.instance_variable_get(:@wakeup)
+    allow(wakeup).to receive(:pop).and_wrap_original do |original, *args, **kwargs|
+      wait_calls << kwargs.fetch(:timeout)
+      original.call(*args, **kwargs)
+    end
+    update_check.start
+
+    expect(pop!(wait_calls, "the initial update-check wait")).to eq(described_class::FIRST_CHECK)
+    wakeup << :check
+    expect(pop!(clock_calls, "the check clock")).to eq(1)
+    expect(pop!(clock_calls, "the failed outer clock")).to eq(2)
+    expect(pop!(wait_calls, "the outer-failure retry wait")).to eq(described_class::RETRY)
+    wakeup << :check
+    expect(pop!(clock_calls, "the failed check clock")).to eq(3)
+    expect(pop!(clock_calls, "the check's next-wait clock")).to eq(4)
+    expect(pop!(wait_calls, "the check-failure retry wait")).to eq(described_class::RETRY)
+    expect(File.open(log) { |io| Samagotchi::LogLine.each_record(io).to_a })
+      .not_to include(an_object_having_attributes(event: "update_check_failed_recovered"))
+    wakeup << :check
+    expect(pop!(clock_calls, "the recovered check clock")).to eq(5)
+    expect(pop!(clock_calls, "the next wait after recovery")).to eq(6)
+    expect(pop!(wait_calls, "the next check wait")).to eq(3600)
+    update_check.stop
+
+    records = File.open(log) do |io|
+      Samagotchi::LogLine.each_record(io).select { |record| record.event.start_with?("update_check_failed") }
+    end
+    expect(records.map { |record| [record.event, record.level] }).to eq([
+      %w[update_check_failed WARN], %w[update_check_failed WARN], %w[update_check_failed_recovered INFO]
+    ])
+    expect(records.last.fields).to include("failures" => "1")
+  ensure
+    update_check&.stop
+  end
+
   it "with update.auto: install checks though update.notify is off, and tells the page nothing of it" do
     update_check = checker(enabled: false, auto: true)
 
