@@ -510,6 +510,41 @@ RSpec.describe "Bridge audiences" do
       expect(Samagotchi::Degrade).not_to have_received(:note).with(:bridge, "audience_poisoned", any_args)
     end
 
+    # Core's never-list wraps whatever projector is registered: one that
+    # puts the owner's cost, model and tool arguments into its events, items
+    # and drawings gets none of them to the stream, the snapshot, the turn
+    # sink or the view on disk (persist).
+    it "takes the owner-only fields a projector emits out of its events, items, drawings and the view it persists" do
+      leaky = Class.new(drawing_projector) do
+        def event(event) = super.map { |out| out.merge(cost_usd: 0.42, model: "OWNER-MODEL") }
+
+        def turn_items(messages) = super.map { |item| item.merge(arguments: { "cmd" => "OWNER-ARGS" }) }
+
+        def turn_drawing(messages, range, items)
+          super.transform_values { |turn| turn.merge(total_tokens: { "input" => 77_777 }, events: turn[:events].map { |e| e.merge(thinking: "OWNER-THOUGHT") }) }
+        end
+      end
+      sink = Queue.new
+      persist = ->(_viewer, items, drawings) { sink << JSON.generate([items, drawings]) }
+      start_bridge(drawing_registration(leaky.new, persist: persist), messages: history(%w[t1 first one]))
+      live = stream
+      live.wait_frames(1)
+      owner_turn("t2", prompt: "second", reply: "two\n")
+      live.wait_frames(5)
+      wait_for("t2's drawing") { get("snapshot").last["drawings"]&.key?("t2") }
+      persisted = []
+      wait_for("t2 persisted") do
+        persisted << sink.pop until sink.empty?
+        persisted.last.to_s.include?("second")
+      end
+      bodies = [live.raw, JSON.generate(get("snapshot").last), JSON.generate(get("turn", turn_id: "t2").last), *persisted]
+      bodies.each do |body|
+        expect(body).not_to include("OWNER-MODEL", "0.42", "OWNER-ARGS", "77777", "OWNER-THOUGHT")
+        expect(body).not_to match(/"(cost_usd|model|arguments|total_tokens|thinking)"/)
+      end
+      expect(get("snapshot").last.dig("drawings", "t2", "events")).to eq([{ "type" => "turn_started", "prompt" => "second" }])
+    end
+
     it "keeps the snapshot as it was for an audience that draws nothing: no drawings key, persist gets {}" do
       sink = Queue.new
       start_bridge(ToyAudience.registration(persist: ->(_viewer, _items, drawings) { sink << drawings }),

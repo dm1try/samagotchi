@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
 require_relative "../redact"
+require_relative "audience_never_list"
 require_relative "audience_text_guard"
 
 module Samagotchi
   class Bridge
     # One audience instance's stages, in order (docs/internals/audiences.md,
     # The core stages): the registration's projector, then core's text guard
-    # (AudienceTextGuard) and the gate (AudienceGate). Whatever projector is
+    # (AudienceTextGuard), never-list (AudienceNeverList) and gate
+    # (AudienceGate). Whatever projector is
     # registered, its output passes core's stages: it decides how the
     # audience's copy looks, core decides that nothing secret passes. Pure:
     # no Bridge, no thread, no lock; one per generation (built where its
@@ -25,14 +27,17 @@ module Samagotchi
         cwd = registration.cwd
         new(projector: registration.projector.call(viewer),
             guard: AudienceTextGuard.new(viewer: -> { Redact::Viewer.new(cwd: cwd, secrets: Array(secrets.call)) }),
-            gate: gate)
+            never: AudienceNeverList.new(audience: registration.name), gate: gate)
       end
 
+      # @param never [AudienceNeverList, nil] nil: none (a spec of what
+      #   comes before it)
       # @param gate [AudienceGate, nil] nil: none (a spec of what comes
       #   before it)
-      def initialize(projector:, guard:, gate: nil)
+      def initialize(projector:, guard:, never: nil, gate: nil)
         @projector = projector
         @guard = guard
+        @never = never
         @gate = gate
       end
 
@@ -40,7 +45,7 @@ module Samagotchi
       #   keys from a JSON round trip)
       # @return [Array<Hash>] the events the audience's log takes
       def event(owner)
-        outputs = @guard.event(owner, Array(@projector.event(owner)))
+        outputs = @guard.event(owner, Array(@projector.event(owner))).map { |out| never(out) }
         @gate ? outputs.filter_map { |out| @gate.event(out) } : outputs
       end
 
@@ -51,7 +56,7 @@ module Samagotchi
         items = @projector.turn_items(messages)
         return items unless items.is_a?(Array) && !items.empty?
 
-        guarded = @guard.items(items)
+        guarded = never(@guard.items(items))
         @gate ? @gate.items(guarded) : guarded
       end
 
@@ -62,9 +67,21 @@ module Samagotchi
       # +range+, its gated +items+).
       # @return [Hash, nil]
       def turn_drawing(messages, range, items)
-        guarded = @guard.drawing(@projector.turn_drawing(messages, range, items))
+        guarded = never(@guard.drawing(@projector.turn_drawing(messages, range, items)))
         @gate ? @gate.drawing(guarded) : guarded
       end
+
+      # The registration's seed value (what the session was doing as the
+      # instance attached).
+      # @return [Hash, nil]
+      def seed(value)
+        value = never(value)
+        @gate ? @gate.value(value) : value
+      end
+
+      private
+
+      def never(value) = @never ? @never.strip(value) : value
     end
   end
 end

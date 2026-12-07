@@ -63,4 +63,9 @@ RSpec.describe Samagotchi::Bridge::AudiencePipeline do
     expect(events.select { |e| e["type"] == "generation_chunk" }.sum("") { |e| e["text"] }).to eq("Here:\n-----BEGIN RSA PRIV[redacted]\ndoneQUJD\n")
     expect(events.map { |e| e["type"] }).to eq(%w[generation_chunk tool_call_started generation_chunk generation_chunk turn_completed])
   end
+
+  it "takes an owner-only field out of a seed, and its secrets" do
+    expect(pipeline.seed({ status: "running", model: "OWNER-MODEL", note: "#{ToyAudience::SECRET} in /x/proj/c" }))
+      .to eq(status: "running", note: "[redacted] in c")
+  end
 end

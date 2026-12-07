@@ -5,6 +5,7 @@ require "json"
 require "samagotchi/participant_projector"
 require_relative "support/participant_stream_session"
 require_relative "support/participant_chain"
+require "samagotchi/bridge/audience_never_list"
 
 # The projector's own contract; the line, key-block and blind logic after
 # it (core's text guard) is spec/participant_projector_lines_spec.rb's, and the recorded session's
@@ -97,7 +98,8 @@ RSpec.describe Samagotchi::ParticipantProjector do
                                              "reason" => "r", "check_turn_id" => "t2" } },
       "generation_completed" => { "iteration" => 1, "speed" => { "decode_tps" => 40.0, "source" => "server" } },
       "context_status" => { "usage" => { "estimated_pct" => 3.0 }, "bucket" => "under20" },
-      "working_set_updated" => { "items" => [{ "kind" => "file", "key" => "/work/proj/a.rb" }], "at" => 5 },
+      "working_set_updated" => { "items" => [{ "kind" => "file", "key" => "/work/proj/a.rb", "tokens" => 300, "count" => 2 }],
+                                 "at" => 5 },
       "generation_retrying" => { "iteration" => 1 },
       "tool_call_completed" => { "iteration" => 1, "call_index" => 0, "activity" => { "status" => "ok" } },
       "turn_enqueued" => own.merge("prompt" => "mine"), "turn_dequeued" => { "enqueued_id" => "e1" },
@@ -115,6 +117,8 @@ RSpec.describe Samagotchi::ParticipantProjector do
       expect(shown).not_to be_nil, type
       expect(out.first).to eq(JSON.parse(JSON.generate(shown.except("event_seq")), symbolize_names: true)
                                   .merge(type: type.to_sym)), type
+      # Core's never-list takes nothing a participant reads.
+      expect(Samagotchi::Bridge::AudienceNeverList.new(audience: "participant").strip(out.first)).to eq(out.first), type
     end
   end
 end

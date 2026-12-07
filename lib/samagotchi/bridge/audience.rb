@@ -557,7 +557,7 @@ module Samagotchi
         return unless @registration.seed && !closed?
 
         value = Degrade.call(:bridge, "audience_seed_failed", audience: @registration.name) do
-          @gate.value(@registration.seed.call(@viewer, @owner_turn.call))
+          @pipeline.seed(@registration.seed.call(@viewer, @owner_turn.call))
         end
         return unless value
 
