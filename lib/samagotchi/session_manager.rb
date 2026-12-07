@@ -68,8 +68,8 @@ require_relative "task_transcript"
 module Samagotchi
   # SessionManager coordinates background session processes.
   #
-  # Each session runs in its own forked Ruby process, communicating via
-  # file-based IPC in the session directory.
+  # Each session runs in its own Ruby process, started with Process.spawn
+  # (SpawnPart), communicating via file-based IPC in the session directory.
   #
   # The session itself (messages + metadata) is always saved by Session at
   # <sessions dir>/<session_id>.json, for foreground chats too. A sibling

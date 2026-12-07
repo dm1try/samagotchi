@@ -1,0 +1,88 @@
+# Background threads
+
+chi runs many threads besides a turn's: a worker's Bridge accept loop and audiences, the context poller, the idle
+scheduler, chi web's session hub and update check, task exit-status recorders, pipe readers, watchdogs.
+`Samagotchi::BackgroundThread` (`lib/samagotchi/background_thread.rb`) is the one way to start those that can outlive
+the method starting them, so a process can say which threads it has, of what kind, since when, and where each one is.
+It **observes and never supervises**: it does no stops, no restarts and no rescue-and-continue. What a site does
+around its thread (its rescues and log events, its stop flag, wake queue, join timeouts and kills) stays with the site.
+
+## The rule
+
+- A thread that can **outlive the method that starts it** (a loop, a one-shot whose caller returns first) starts with
+  `BackgroundThread.start`.
+- A thread that lives and dies **inside one method call** stays a plain `Thread.new` tagged `# thread-ok: why` on its
+  line or the line above. These are a child's pipe readers (ended by its EOF or a kill, joined in the same method),
+  per-call watchdogs and timers, and fan-outs the same method joins or kills. Four more kinds stay raw for their own
+  reasons: a spawn inside a `Signal.trap` handler that lives for milliseconds (the TUI's WINCH redraw), the target of a
+  `Thread#raise` (the TUI's `LineReader`), and the Bridge's per-connection threads (high churn, already tracked by the
+  Bridge and counted by `open_streams`).
+- Shipped bundles keep their raw threads: the helper is core-only, not exposed through `ctx` or as a plugin API.
+
+**The `Samagotchi/RawThread` cop** (`rubocop/cop/samagotchi/raw_thread.rb`, in `rake lint`) flags `Thread.new`
+(`Thread.start`, `Thread.fork`) in core `lib/` without the tag; `lib/samagotchi/bundles/` and specs are not covered.
+`.rubocop.yml` excludes the files that had a raw thread when the cop came: that list only shrinks. A file on it is
+exempt whole, so moving its threads to `start` (or tagging them) takes it off.
+
+## The API
+
+```ruby
+thread = BackgroundThread.start("session-hub", area: :web, kind: :loop) { run_loop }
+BackgroundThread.start("audience:#{name}", area: :bridge, kind: :loop, priority: -3, report_on_exception: false) { run }
+BackgroundThread.info(thread)                        # => Info(name:, kind:, area:, started_at:) or nil for a raw thread
+BackgroundThread.list(name: "task_exit_status")      # the live marked threads, by exact name (all without name:)
+BackgroundThread.join("task_exit_status", timeout: 5) # joins them, one shared deadline; returns the ones still alive
+BackgroundThread.snapshot(frames: 3)                 # every thread of the process, grouped (below)
+```
+
+- **`start(name, area:, kind:, report_on_exception: nil, priority: nil) { … }`** returns the real `Thread`. Before it
+  returns, the thread is marked (a thread variable holding its `Info`), named, and has the priority and
+  `report_on_exception` given, whether or not its body has run yet: a caller or a spec that reads them right after
+  `start` sees them. It raises `ArgumentError` for a `kind` not in `KINDS` (`:loop`, `:one_shot`) and for an `area`
+  not in `LogLine::TAGS` (outside strict mode Log drops a record with an unknown tag, so every record the thread wrote
+  would go missing). A `ThreadError` from `Thread.new` propagates as is. Inside, the thread sets its own name again
+  (macOS names a native thread only from itself; Linux cuts native names to 15 bytes, the Ruby name stays whole).
+- **How a thread ends, in the debug log:** a `:loop` whose block returns writes INFO `loop_ended` (`thread=<name>`);
+  one whose block raises writes ERROR `loop_died` (`Log.exception`, with the backtrace) and raises on, so `join` and
+  `value` still see the error. A `:one_shot` writes nothing: its caller gets its error through `value`/`join`, and
+  some use that as their return channel. An exit, a signal and a `Thread#kill` write nothing.
+- **`list` and `join`** filter `Thread.list` by the mark. There is no registry: no lock (it works inside a
+  `Signal.trap` handler and under a site's own mutex), nothing to prune, and a forked child sees only its own threads.
+  `join` skips the calling thread and, as `Thread#join` does, raises a joined thread's exception.
+
+**Names:** kebab-case "what", plus an optional `:<id>` (`session-hub`, `update-check`, `push-sender`,
+`mcp-call:<id>`, `signal:<NAME>`). The names threads had before the helper stay byte-identical: `context-poller`,
+`IdleScheduler::THREAD_NAME`, `audience:<name>`, `chi-sign-in`, `task_exit_status`.
+
+## The snapshot
+
+`snapshot(now:, frames: 3)` is for debugging and never on a hot path. It covers **all** of `Thread.list`, the raw
+threads too (WEBrick's, a Bridge connection's, a pipe reader), and answers
+`{ total:, groups: [{ group:, count:, kinds:, threads: [...] }] }`, the biggest group first, with no cap.
+
+- **The group** (`group_key`) is a thread's name up to its first `:` (`audience:toy` goes under `audience`); for an
+  unnamed thread its creation site, read from `Thread#inspect` (`bridge.rb:597`, `web/server.rb:40`: a path under
+  `lib/samagotchi` relative to it, any other its basename); `main` for the main thread; `unknown` for a thread with
+  neither (a `Process::Waiter`).
+- **`kinds`** counts the group's `loop`, `one_shot` and `raw` threads.
+- **Each thread** has `name`, `status`, `kind`, for a marked one `area` and `age_s`, and with `frames:` above 0 its
+  top `frames` backtrace lines as `path:line`. `frames: 0` reads no backtraces.
+
+**Cost**, measured with 200 sleeping threads 20 frames deep (Ruby 3.3.14 and 4.0.7 alike, Apple silicon): a median
+0.4 ms (1.4 ms at worst) with `frames: 3`, 0.15 ms with `frames: 0`; the answer is about 27 KB of JSON with frames.
+
+Planned, not built yet: a worker's Bridge route and chi web's `/api/debug/threads` that answer the snapshot (the
+Bridge one answered before `note_client_activity`, so a debug read doesn't hold off the idle exit), a compact
+snapshot logged just before a worker's hard exit, and a `threads_left` record of the marked threads still alive at
+the end of a worker's teardown, chi web's stop and the TUI's exit.
+
+## In specs
+
+The suite reports, and never fails on, the threads an example leaves running: `spec_helper`'s outermost `around`
+(`spec/support/thread_leftovers.rb`) takes `Thread.list` before the example and after it and its own `after` hooks,
+and writes one line per example that left threads, keyed as the snapshot keys its groups, to
+`tmp/thread_leftovers<TEST_ENV_NUMBER>.log` (one file per `parallel_rspec` process, cleared when the suite starts).
+Ruby's and the gems' own lazy threads (Timeout's, WEBrick's) and `Process::Waiter` threads are left out. It never
+joins, kills or waits: the common path is two `Thread.list` calls. `script/affected-specs --run` deletes the files
+before its run and sums them into one `timing:` hint after it. A spec still stops and waits for what it starts
+([testing.md](../testing.md#waiting-and-time), rule 3); the report shows where one doesn't.

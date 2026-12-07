@@ -41,7 +41,7 @@ module Samagotchi
     # Calls no other part. Meant to be loaded through
     # samagotchi/session_manager.
     module WorkerCommandPart
-      # Build the opts hash passed to Process.spawn for a forked worker. The
+      # Build the opts hash passed to Process.spawn for a spawned worker. The
       # child inherits this process's ENV and reads config.yml itself (as it
       # is when the worker starts); opts[:env] adds to it (merged, not
       # replaced) what it can't read there: this `chi`'s CLI settings
