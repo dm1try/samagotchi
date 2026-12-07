@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- Web: a participant's view loading a long session's history slows the owner's turn less: it runs at a lower
+  priority and steps aside after each turn.
+
 ### Fixed
 
 - chi share and chi web refuse invites when a live worker doesn't serve participants; restart it after

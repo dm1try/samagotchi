@@ -150,8 +150,8 @@ module Samagotchi
 
         @thread = Thread.new { run(generation, messages) }
         @thread.name = "audience:#{@registration.name}"
-        # Below the owner's threads: its backfill shares the GVL with them.
-        @thread.priority = -1
+        # Below the owner's threads: its backfill shares their GVL and yields between turns.
+        @thread.priority = -3
         @thread.report_on_exception = false
         self
       end
@@ -522,13 +522,17 @@ module Samagotchi
           TurnRanges.of(list).each do |range|
             break if closed? # detached meanwhile: no use finishing
 
-            items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
-              @pipeline.turn_items(turn_slice(list, range.from, range.to, range))
-            end
-            next unless items && !items.empty?
-
-            Degrade.call(:bridge, "audience_settle_failed", audience: @registration.name) do
-              settle_fold(generation.fold, range.id, items, turn_drawing(list, range, items))
+            begin
+              items = Degrade.call(:bridge, "audience_backfill_failed", audience: @registration.name) do
+                @pipeline.turn_items(turn_slice(list, range.from, range.to, range))
+              end
+              if items && !items.empty?
+                Degrade.call(:bridge, "audience_settle_failed", audience: @registration.name) do
+                  settle_fold(generation.fold, range.id, items, turn_drawing(list, range, items))
+                end
+              end
+            ensure
+              Thread.pass
             end
           end
         end
