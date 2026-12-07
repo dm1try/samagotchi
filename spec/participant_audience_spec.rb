@@ -690,6 +690,17 @@ RSpec.describe "the participant audience" do
       expect(worker_with(nil).send(:audiences).to_sidecar).to eq({})
     end
 
+    # WorkerParticipantGate's audience_served (R2b): a participant's turns
+    # are refused ("unavailable") until the bundle's audience is registered.
+    it "says whether it serves the participant audience, false before its audiences are built" do
+      without = worker_with(Samagotchi::Bridge::AudienceContract::Declared.new)
+      expect(without.send(:participant_audience_served?)).to be(false)
+      without.send(:audiences)
+      expect(without.send(:participant_audience_served?)).to be(false)
+      with = worker_with(bundle_declared).tap { |worker| worker.send(:audiences) }
+      expect(with.send(:participant_audience_served?)).to be(true)
+    end
+
     it "logs an audience that fails to register and still serves the others" do
       declared = bundle_declared
       declared.declare(ParticipantsBundle.declaration.with(name: "Bad Name", bundle: "broken"))

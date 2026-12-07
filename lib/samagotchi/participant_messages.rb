@@ -29,6 +29,11 @@ module Samagotchi
     # (an older worker, or one whose audience refused this viewer): chi web
     # never falls back to the owner's stream or snapshot.
     NO_AUDIENCE = "this session can't show you its live view: ask the session's owner to restart it"
+    # 503 no_audience, sharing off: the owner's chi has no participants
+    # bundle (chi web's participant send and stop with it not installed),
+    # and the worker's cancel_reason "unavailable" (a worker without the
+    # participant audience refuses their turns: WorkerParticipantGate).
+    SHARING_OFF = "sharing is off on this session owner's chi: ask them to turn it back on"
     # 502 bridge_error: the worker refused a participant's live view any
     # other way (its own error, never its detail); the show's bar line when
     # their audience's read failed (live_read failed).
