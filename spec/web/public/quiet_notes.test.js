@@ -41,10 +41,10 @@ const hidden = (h) => [...h.querySelectorAll(`:scope > .${HIDDEN_CLASS}`)];
 const words = (row) => [...row.querySelectorAll("span")].map((s) => s.textContent).join(" ");
 
 test("the closed list: background lines, notes, objectives and a nudge fold; what someone says doesn't, and ends a stretch", () => {
-  const folds = fragment(LINE("a: x") + LINE("b: x", true) + NOTE() + OBJECTIVES + STEER);
+  const folds = fragment(LINE("a: x") + LINE("b: x", true) + NOTE()
+    + '<div class="bubble note turn-start"><div class="note-line">note from context todo</div></div>' + OBJECTIVES + STEER);
   for (const el of folds) assert.ok(el.matches(QUIET), el.className);
   const stays = [
-    '<div class="bubble note turn-start" data-opening-id="T2"><div class="note-line">note from context todo</div></div>',
     '<div class="bubble note peer-answer"><div class="note-text">VERDICT OK</div></div>',
     '<div class="bubble hook-notice empty-answer">no answer: the model returned nothing</div>',
     '<div class="plugin-card">card</div>',
@@ -213,19 +213,20 @@ test("an item that arrives with ts-arrive and is hidden loses it; its new row ta
   assert.ok(rows(h)[0].classList.contains("ts-arrive"));
 });
 
-test("an item that stops folding (it opens a turn now) is shown again and its row goes", async () => {
+test("a note that becomes a peer answer stops folding and its row goes", async () => {
   const h = history(ANSWER + NOTE());
   installAgentRuns({ historyEl: h });
   const note = h.querySelector(".note");
-  note.classList.add("turn-start");
+  note.classList.add("peer-answer");
   h.appendChild(document.createElement("div"));
   await tick();
   assert.equal(rows(h).length, 0);
   assert.ok(!note.classList.contains(HIDDEN_CLASS));
 });
 
-test("revealQuiet opens the row over a hidden item; a shown item is left as it is", () => {
-  const h = history(ANSWER + LINE("a: 1") + NOTE());
+test("revealQuiet opens the row over a hidden wake note; a shown item is left as it is", () => {
+  const h = history(ANSWER + LINE("a: 1")
+    + '<div class="bubble note turn-start"><div class="note-line">note from context</div><div class="note-text">n</div></div>');
   installAgentRuns({ historyEl: h });
   const note = h.querySelector(".note .note-text");
   revealQuiet(note);
