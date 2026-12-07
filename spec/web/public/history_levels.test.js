@@ -10,6 +10,7 @@ for (const k of ["MutationObserver", "localStorage"]) {
 const { LEVELS, levelOf, unlisted } = await import("../../../lib/samagotchi/web/public/history_levels.js");
 const { FOLD_PREFIX, installAnswerFold } = await import("../../../lib/samagotchi/web/public/answer_fold.js");
 const { installAgentRuns } = await import("../../../lib/samagotchi/web/public/agent_runs.js");
+const { createQuestionCards } = await import("../../../lib/samagotchi/web/public/question_cards.js");
 const { cardClass, cardTemplate } = await import("../../../lib/samagotchi/web/public/card.js");
 const { html } = await import("../../../lib/samagotchi/web/public/vendor/lit-html.js");
 const {
@@ -46,6 +47,17 @@ test("the levels table is frozen and every row has a level and reason", () => {
 });
 
 test("page templates start each listed conversation kind at its intended level", async () => {
+  const continueHistory = history();
+  const questionCards = createQuestionCards({
+    sessionId: () => "history-levels", clientId: "web:me", place: (card) => continueHistory.append(card),
+    isNearBottom: () => false, scrollToEnd() {}, removeHintIfEmpty() {},
+    api: { sendCommand: async () => ({}) },
+  });
+  questionCards.renderContinue({});
+  const pendingContinue = continueHistory.firstElementChild.cloneNode(true);
+  questionCards.resolveContinue({ decision: "resume", client_id: "web:me" });
+  const resolvedContinue = continueHistory.firstElementChild;
+
   const peer = noteBubbleTemplate({
     content: "[PEER MESSAGE from Claude]\nReview text\n[END PEER MESSAGE]",
     label: "note from claude",
@@ -65,6 +77,8 @@ test("page templates start each listed conversation kind at its intended level",
     ["long", userBubbleTemplate({ content: "typed prompt", turn_id: "T4" })],
     ["long", outputBubbleTemplate("answer")],
     ["own", recapTemplate("recap")],
+    ["own", pendingContinue],
+    ["own", resolvedContinue],
     ["own", plugin],
     ["open", userBubbleTemplate({ content: "steered", source: "web:tab", turn_id: "T5" }, { state: "steered" })],
     ["open", elementOf(endBubbleTemplate("stopped", { stopped: true }))],
@@ -88,6 +102,7 @@ test("page templates start each listed conversation kind at its intended level",
     const el = sample?.nodeType === 1 ? sample : elementOf(sample);
     assert.equal(levelOf(el), level, el.className);
   }
+  continueHistory.remove();
 
   const h = history();
   const answer = elementOf(outputBubbleTemplate(lines));
