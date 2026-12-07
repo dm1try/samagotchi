@@ -20,10 +20,11 @@ RSpec.describe Samagotchi::ParticipantTurns do
 
   def symbolized(messages) = messages.map { |message| message.transform_keys(&:to_sym) }
 
-  # chi web's read (ParticipantReview#visible_replies, then
-  # MessageDisplay#messages_for_display), the whole conversation at once.
+  # chi web's display (MessageDisplay#messages_for_display, as the owner's
+  # show reads it) of the visible messages (ParticipantTurns.visible), the
+  # whole conversation at once: what each turn read alone must give.
   def web_display(messages)
-    app.send(:messages_for_display, app.send(:visible_replies, messages), parts: true, cwd: cwd, markdown: false)
+    app.send(:messages_for_display, Samagotchi::ParticipantTurns.visible(messages), parts: true, cwd: cwd, markdown: false)
   end
 
   def items(shown, automatic: [])

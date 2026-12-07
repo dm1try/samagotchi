@@ -11,6 +11,7 @@ require "samagotchi/participants"
 require "samagotchi/participant_projector"
 require "samagotchi/participant_fold"
 require "samagotchi/participant_turns"
+require "samagotchi/participant_drawings"
 require "samagotchi/bridge/turn_ranges"
 require_relative "support/participant_stream_session"
 require_relative "support/participant_view_backfill"
@@ -73,7 +74,7 @@ RSpec.describe "the participant projector's spikes" do
   # The show's conversation display messages split by turn (a prompt with
   # its turn id opens one), as the worker would clone them at a boundary.
   def turn_messages
-    raw = app.send(:visible_replies, session.messages)
+    raw = Samagotchi::ParticipantTurns.visible(session.messages)
     shown = app.send(:messages_for_display, raw, parts: true, cwd: session.working_directory, markdown: false)
     shown.slice_before { |message| message[:role] == "user" && message[:turn_id] && !message[:merged] }
          .select { |turn| turn.first[:turn_id] }.to_h { |turn| [turn.first[:turn_id].to_s, turn] }
@@ -182,10 +183,11 @@ RSpec.describe "the participant projector's spikes" do
     end
 
     # The drawings a live session's lines hold (TurnAccumulator's fold of
-    # the turn, Bridge::TurnDrawings#append), through the participant show's
-    # read of them (ParticipantShow#participant_drawings_field): the
-    # recorded session has no lines on disk (the show above makes its
-    # drawings from the messages).
+    # the turn, Bridge::TurnDrawings#append), as the participant audience
+    # draws them (ParticipantDrawings.drawing, each turn's prompt the
+    # show's), for the turns the show's prompts open: the recorded session
+    # has no lines on disk (the show above makes its drawings from the
+    # messages).
     def live_drawings(messages)
       lines = []
       line = Struct.new(:turn_id, :drawing, :end)
@@ -196,9 +198,13 @@ RSpec.describe "the participant projector's spikes" do
         event = JSON.parse(JSON.generate(event), symbolize_names: true)
         accumulator.call(event.merge(type: event[:type].to_sym))
       end
-      stamped = messages.map { |item| item[:role] == "user" && item[:turn_id] ? item.merge(drawn: item[:turn_id]) : item }
-      stamped = JSON.parse(JSON.generate(stamped))
-      JSON.parse(JSON.generate(app.send(:participant_drawings_field, lines, stamped, viewer)[:turn_drawings]), symbolize_names: true)
+      shown = JSON.parse(JSON.generate(messages))
+      opened = shown.filter_map { |item| item["turn_id"] if item["role"] == "user" && item["turn_id"] }
+      prompts = Samagotchi::ParticipantDrawings.prompts(shown)
+      drawings = lines.select { |l| opened.include?(l.turn_id) }.to_h do |l|
+        [l.turn_id, Samagotchi::ParticipantDrawings.drawing(l, prompts[l.turn_id.to_s], viewer)]
+      end
+      JSON.parse(JSON.generate(drawings), symbolize_names: true)
     end
 
     it "gives each finished turn's live drawing as the show's, folded the same, but the known differences" do

@@ -71,19 +71,6 @@ module Samagotchi
         [token, @lan && Token.loopback_cookie(token)].compact
       end
 
-      # The saved messages with each model message's content as a
-      # participant may read it (ParticipantView.visible_raw: no cut-off
-      # thought or tool call left as text).
-      def visible_replies(raw)
-        Array(raw).map do |message|
-          next message unless message.is_a?(Hash) && %w[model assistant].include?((message[:role] || message["role"]).to_s)
-
-          key = message.key?(:content) ? :content : "content"
-          content = message[key]
-          content.is_a?(String) ? message.merge(key => ParticipantView.visible_raw(content)) : message
-        end
-      end
-
       # Who is reading: a participant (their id, name, whether they may
       # comment: not once their cap is reached, their grant's mode, and
       # their +usage+ as their grant's exposure shows it). +state+ the live

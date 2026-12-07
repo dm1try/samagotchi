@@ -6,9 +6,9 @@ require_relative "client_id"
 module Samagotchi
   # One finished turn's display messages as the worker builds them for the
   # participant audience (ParticipantAudience, docs/internals/audiences.md):
-  # what chi web's participant show reads (ParticipantReview#visible_replies
-  # then MessageDisplay#messages_for_display with parts: true, markdown:
-  # false), built from that turn's own saved messages, and the ids of its
+  # the visible messages (#visible) through MessageDisplay#messages_for_display
+  # with parts: true, markdown: false (the owner's show's display), built
+  # from that turn's own saved messages, and the ids of its
   # turns no person sent (the turn records marked automatic, the live ones,
   # a delegate child's first turn). Runs on an audience instance's thread only. Its web
   # parts are required on first use (the worker loads them only with a
@@ -38,7 +38,8 @@ module Samagotchi
     end
 
     # The saved messages with each model message's content as a participant
-    # may read it (ParticipantReview#visible_replies).
+    # may read it (ParticipantView.visible_raw: no cut-off thought or tool
+    # call left as text).
     def visible(messages)
       Array(messages).map do |message|
         next message unless message.is_a?(Hash) && MODEL_ROLES.include?((message[:role] || message["role"]).to_s)
