@@ -4,6 +4,7 @@ require_relative "config"
 require_relative "context_fetch"
 require_relative "context_sources"
 require_relative "background_thread"
+require_relative "failure_run"
 require_relative "log"
 
 module Samagotchi
@@ -76,9 +77,15 @@ module Samagotchi
 
     def run
       first = true
+      failures = FailureRun.new(area: :context, event: "poller_crashed")
       until @stopping
-        poll(first: first)
-        first = false
+        begin
+          poll(first: first)
+          first = false
+          failures.ok!
+        rescue StandardError => e
+          failures.failed!(e) { |error| Log.exception(:context, "poller_crashed", error) } unless @stopping
+        end
         @queue.pop(timeout: @tick)
       end
     rescue StandardError => e
