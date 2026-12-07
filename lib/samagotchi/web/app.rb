@@ -11,6 +11,7 @@ require "rack"
 require "rack/request"
 
 require_relative "../analytics_file"
+require_relative "../background_thread"
 require_relative "../client_id"
 require_relative "../degrade"
 require_relative "../delivery"
@@ -1316,8 +1317,9 @@ module Samagotchi
       def await_model_lists(registry)
         thread = @models_mutex.synchronize do
           unless @models_thread&.alive?
-            @models_thread = Thread.new { registry.list_all_models(force: false) }
-            @models_thread.report_on_exception = false
+            @models_thread = BackgroundThread.start("model-lists", area: :web, kind: :one_shot, report_on_exception: false) do
+              registry.list_all_models(force: false)
+            end
           end
           @models_thread
         end

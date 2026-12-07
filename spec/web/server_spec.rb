@@ -754,7 +754,7 @@ RSpec.describe Samagotchi::Web::Server do
         allow(Rackup::Handler::WEBrick).to receive(:run) { |_app, opts| opts[:StartCallback].call }
         opened = nil
         allow(described_class).to receive(:open_url) { |target| opened = target }
-        allow(Thread).to receive(:new).and_yield
+        allow(Samagotchi::BackgroundThread).to receive(:start).and_yield
         allow(described_class).to receive(:sleep)
 
         out = nil

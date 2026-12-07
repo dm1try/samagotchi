@@ -231,7 +231,7 @@ module Samagotchi
         @monitor.synchronize do
           return if @stopped || @sweep_thread&.alive?
 
-          @sweep_thread = Thread.new { sweep }
+          @sweep_thread = BackgroundThread.start("session-sweep", area: :web, kind: :one_shot) { sweep }
         end
         nil
       end
@@ -408,7 +408,7 @@ module Samagotchi
           else
             @next_schedule_tick = now + (Samagotchi::Schedules.tick_interval_minutes * 60)
             @schedule_tick_in_flight = true
-            @schedule_tick_thread = Thread.new { run_schedule_tick }
+            @schedule_tick_thread = BackgroundThread.start("schedule-tick", area: :web, kind: :one_shot) { run_schedule_tick }
           end
         end
       rescue StandardError => e
