@@ -109,7 +109,8 @@ module Samagotchi
         @poll_interval = poll_interval
         @on_detach = on_detach
         @feed = AudienceFeed.new(interest: registration.interest, messages: messages, capacity: feed_capacity)
-        @gate = AudienceGate.new(outputs: registration.outputs, secrets: registration.secrets, audience: registration.name)
+        @gate = AudienceGate.new(outputs: registration.outputs, secrets: registration.secrets, audience: registration.name,
+                                 cwd: registration.cwd)
         @mutex = Mutex.new
         @closed = false
         @strikes = []

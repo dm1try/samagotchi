@@ -62,7 +62,7 @@ module Samagotchi
         fold: -> { ParticipantFold.new },
         seed: ->(viewer, owner) { seed(viewer, owner, cwd: cwd, secrets: secrets) },
         secrets: secrets, persist: ->(viewer, items, drawings) { AudienceViewStore.write(session_dir.call, NAME, viewer, items: items, drawings: drawings) },
-        holds_worker: true
+        holds_worker: true, cwd: cwd
       )
     end
 
