@@ -44,9 +44,10 @@ BackgroundThread.log_snapshot(:worker, "threads_at_hard_exit", frames: 3) # one 
   would go missing). A `ThreadError` from `Thread.new` propagates as is. Inside, the thread sets its own name again
   (macOS names a native thread only from itself; Linux cuts native names to 15 bytes, the Ruby name stays whole).
 - **How a thread ends, in the debug log:** a `:loop` whose block returns writes INFO `loop_ended` (`thread=<name>`);
-  one whose block raises writes ERROR `loop_died` (`Log.exception`, with the backtrace) and raises on, so `join` and
-  `value` still see the error. A `:one_shot` writes nothing: its caller gets its error through `value`/`join`, and
-  some use that as their return channel. An exit, a signal and a `Thread#kill` write nothing.
+  one whose block raises or calls `exit` writes ERROR `loop_died` (`Log.exception`, with the backtrace) and raises
+  on, so `join` and `value` still see the error. A `SignalException` and a `Thread#kill` write nothing. A
+  `:one_shot` writes nothing: its caller gets its error through `value`/`join`, and some use that as their return
+  channel.
 - **`list` and `join`** filter `Thread.list` by the mark. There is no registry: no lock (it works inside a
   `Signal.trap` handler and under a site's own mutex), nothing to prune, and a forked child sees only its own threads.
   `join` skips the calling thread and, as `Thread#join` does, raises a joined thread's exception.
