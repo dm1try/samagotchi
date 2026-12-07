@@ -166,16 +166,18 @@ RSpec.describe Samagotchi::IdleScheduler do
 
     # Engine#shutdown calls #stop first: a raise here would skip the rest of
     # its teardown (plugin tasks, MCP servers).
-    it "logs a thread that died of a non-StandardError instead of raising it again from the join" do
+    it "doesn't raise a thread's non-StandardError death again from the join (BackgroundThread logged it)" do
       fatal = Class.new(Exception) # rubocop:disable Lint/InheritException -- what run_loop doesn't rescue
       report = Thread.report_on_exception
       Thread.report_on_exception = false
       allow(job_a).to receive(:tick).and_raise(fatal, "deep")
+      allow(Samagotchi::Log).to receive(:exception).and_call_original
       scheduler = described_class.new(jobs: jobs, interval: 60).start
       thread = scheduler.instance_variable_get(:@thread)
       wait_for("the scheduler's thread to die") { !thread.alive? }
 
-      expect { expect(scheduler.stop).to be_nil }.to output(/scheduler thread died: .*deep/).to_stderr
+      expect { expect(scheduler.stop).to be_nil }.not_to output.to_stderr
+      expect(Samagotchi::Log).to have_received(:exception).with(:idle, "loop_died", an_instance_of(fatal), thread: described_class::THREAD_NAME).once
     ensure
       Thread.report_on_exception = report
     end
