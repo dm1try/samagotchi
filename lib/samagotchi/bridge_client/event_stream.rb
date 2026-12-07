@@ -2,6 +2,7 @@
 
 require "json"
 require "uri"
+require_relative "../background_thread"
 require_relative "../bridge_secret"
 require_relative "sse_parser"
 require_relative "stream_open"
@@ -90,7 +91,7 @@ module Samagotchi
 
       # @return [self]
       def start
-        @thread = Thread.new { run }
+        @thread = BackgroundThread.start("bridge-events", area: :bridge, kind: :loop) { run }
         self
       end
 

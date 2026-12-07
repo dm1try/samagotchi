@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../background_thread"
 require_relative "../log"
 require_relative "../log_line"
 require_relative "../degrade"
@@ -37,8 +38,7 @@ module Samagotchi
       # @return [self]
       def start
         open_at(:end)
-        @thread = Thread.new { follow }
-        @thread.report_on_exception = false
+        @thread = BackgroundThread.start("log-tail", area: :attached, kind: :loop, report_on_exception: false) { follow }
         self
       end
 

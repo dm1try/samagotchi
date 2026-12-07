@@ -4,6 +4,7 @@ require "json"
 require "uri"
 require "time"
 require_relative "attention"
+require_relative "../../background_thread"
 require_relative "../../log"
 require_relative "../../installed_bundles/file_standing"
 
@@ -162,7 +163,7 @@ module Samagotchi
         def start(hub, sender: true)
           @handle, summaries = hub.subscribe(self, snapshot: true)
           seed(summaries)
-          @thread = Thread.new { run } if sender
+          @thread = BackgroundThread.start("push-sender", area: :web, kind: :loop) { run } if sender
           self
         end
 

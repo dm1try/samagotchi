@@ -4,6 +4,7 @@ require "fileutils"
 require "json"
 require "time"
 require_relative "../atomic_file"
+require_relative "../background_thread"
 require_relative "../chi_home"
 require_relative "../config"
 require_relative "../gem_update"
@@ -86,7 +87,7 @@ module Samagotchi
 
         @stopped = false
         @hub.update_available(available: @notify ? still_newer(@state[:available]) : nil, blocked: @blocked)
-        @thread = Thread.new { run_loop }
+        @thread = BackgroundThread.start("update-check", area: :web, kind: :loop) { run_loop }
         self
       end
 
