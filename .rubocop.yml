@@ -634,7 +634,6 @@ Samagotchi/RawThread:
     - lib/samagotchi/project_env.rb
     - lib/samagotchi/terminal_ui/line_reader.rb
     - lib/samagotchi/terminal_ui/screen.rb
-    - lib/samagotchi/tools/task_runtime.rb
     - lib/samagotchi/web/app.rb
     - lib/samagotchi/web/server.rb
     - lib/samagotchi/web/session_hub.rb
