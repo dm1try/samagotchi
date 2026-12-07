@@ -117,6 +117,9 @@ require "samagotchi/bundle_needs"
 # Loaded here so the before hook below always pins the history stamps' wall
 # clock (MessageTime.now) to SpecStamps::MESSAGE_TIME.
 require "samagotchi/message_time"
+# The leftover-thread report (config.around below). After the env above:
+# it loads Log, which reads SAMAGOTCHI_LOG_STRICT as it loads.
+require_relative "support/thread_leftovers"
 # The suite's temp homes go at exit with rm_rf: a late thread or a child
 # still writing (a tmp file renamed away mid-walk) must not turn the cleanup
 # into an Errno::ENOENT that fails a green run.
@@ -295,6 +298,19 @@ RSpec.configure do |config|
       allow(Samagotchi::BundleNeeds).to receive(:found?).and_call_original
       allow(Samagotchi::BundleNeeds).to receive(:found?).with("rg", any_args).and_return(true)
     end
+  end
+
+  # The threads an example leaves running, reported and never failed
+  # (spec/support/thread_leftovers.rb): one line per example in
+  # tmp/thread_leftovers<TEST_ENV_NUMBER>.log, read by script/affected-specs
+  # --run. The outermost around, so the example's own after hooks and the
+  # other arounds have run when it looks; it doesn't join, kill or wait.
+  config.before(:suite) { SpecThreadLeftovers.clear }
+  config.around do |example|
+    before = Thread.list
+    example.run
+  ensure
+    SpecThreadLeftovers.report(example.location, before)
   end
 
   # An exit escaping an example fails it loudly. RSpec rescues everything but
