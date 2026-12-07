@@ -29,6 +29,16 @@ and commands may change between minor versions. How releases are made:
 - Participant links made before this release stop working: invite again. Whoever opens an old link reads "This link
   is from an older chi — ask the owner for a new link." Turns an older chi's participants ran read-only stay
   read-only to the model in a saved session.
+- `chi.tool` gains `privilege: "<bundle>.<action>"`: a bundle privilege that keeps its tool for the owner on a
+  participant's pair turn, exactly as `participant: :deny` did (the pair boundary refuses it before any check or
+  ask). A bundle may name only its own `<bundle>.<action>`; another's prefix is a load error. `Web::Roles` gained
+  `BUNDLE` (which non-owner roles hold a bundle privilege; empty in this release: only the owner holds one) and
+  `Roles.holds?`, the one check `Principal#permits?` now goes through: core names behave exactly as before, a
+  dotted name is held by the owner always and by no other role this release. `participant: :deny` is replaced by
+  `privilege:`: it loads for one release with a warning line naming the replacement, and goes next release.
+- knowledge: its catalog tools (`knowledge_add`, `knowledge_list`, `knowledge_remove`) declare the bundle privilege
+  `knowledge.manage` in place of `participant: :deny` (0.3.3, re-sha'd, `requires_chi_next`: the keyword needs the
+  next chi, so an older chi keeps loading its current copy until `chi update`).
 
 ### Fixed
 

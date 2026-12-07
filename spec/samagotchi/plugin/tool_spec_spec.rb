@@ -78,4 +78,46 @@ RSpec.describe Samagotchi::Plugin::ToolSpec do
       expect(entry.participant).to eq(:deny)
     end
   end
+
+  describe "privilege:" do
+    it "is nil unless declared, and read as a Hash field too" do
+      expect(described_class.build("t", "t") { "ok" }.privilege).to be_nil
+      spec = described_class.build("t", "t", privilege: "knowledge.manage") { "ok" }
+      expect(spec.privilege).to eq("knowledge.manage")
+      expect(spec[:privilege]).to eq("knowledge.manage")
+    end
+
+    it "refuses a name that is not <bundle>.<action> (Roles::BUNDLE_NAME's shape), at load" do
+      ["knowledge", "Knowledge.manage", "a.b.c", "x.", ".y", "", :sym, "knowledge.foo bar"].each do |value|
+        expect { described_class.build("t", "t", privilege: value) { "ok" } }
+          .to raise_error(ArgumentError, "tool t: privilege must be <bundle>.<action> (got #{value.to_s.inspect})"), value.inspect
+      end
+    end
+
+    # The pair boundary reads the entry's participant:: a tool that declares
+    # a bundle privilege is kept for the owner, as participant: :deny is
+    # (no role but the owner holds one: Web::Roles::BUNDLE is empty).
+    it "keeps the entry's participant: :deny, and participant: :allow is as absent beside it" do
+      privileged = described_class.build("t", "t", privilege: "knowledge.manage") { "ok" }
+      expect(privileged.participant).to eq(:allow) # what was declared
+      expect(privileged.entry_fields(nil)[:participant]).to eq(:deny) # what the boundary reads
+      both = described_class.build("t", "t", privilege: "knowledge.manage", participant: :allow) { "ok" }
+      expect(both.entry_fields(nil)[:participant]).to eq(:deny)
+      # No privilege: what the bundle declared, as today.
+      expect(described_class.build("t", "t") { "ok" }.entry_fields(nil)[:participant]).to eq(:allow)
+      expect(described_class.build("t", "t", participant: :deny) { "ok" }.entry_fields(nil)[:participant]).to eq(:deny)
+    end
+
+    # Like participant:, it never reaches the prompt: swapped in place.
+    it "is swapped in place by .apply, not a change" do
+      registry = Samagotchi::Tools::Registry.new
+      described_class.apply(registry, "notes", [described_class.build("t", "t") { "ok" }], nil)
+      entry = registry["t"]
+      result = described_class.apply(registry, "notes",
+                                     [described_class.build("t", "t", privilege: "notes.manage") { "ok" }], nil)
+      expect(result).to eq({ changed: false, skipped: [] })
+      expect(registry["t"]).to equal(entry)
+      expect(entry.participant).to eq(:deny)
+    end
+  end
 end

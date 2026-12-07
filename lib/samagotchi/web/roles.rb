@@ -23,10 +23,38 @@ module Samagotchi
 
       BY_NAME = { owner: OWNER, participant: PARTICIPANT }.freeze
 
+      # Bundle privileges: the `<bundle>.<action>` names (dotted,
+      # BUNDLE_NAME) a bundle declares — chi.tool(privilege:), and from the
+      # next release a manifest's visible_to: — and which non-owner roles
+      # hold. Empty in this release: only the owner holds a bundle
+      # privilege (the participants bundle's `participants.view` comes with
+      # its UI). Core privileges are never listed here, and a name in no
+      # role's list grants nothing: it fails closed. See
+      # docs/internals/web-frontend.md (Privileges).
+      BUNDLE = {}.freeze
+
+      # A bundle privilege's name: `<bundle>.<action>` — the bundle a plain
+      # name (a-z, 0-9 and -, first a-z or 0-9), a dot, then the action (a
+      # lowercase word, at most 32).
+      BUNDLE_NAME = /\A[a-z0-9][a-z0-9-]*\.[a-z][a-z0-9_]{0,31}\z/
+
       # The privileges of the role named +name+ (a Symbol); none for a name
       # no role has.
       # @return [Array<String>] frozen
       def self.privileges(name) = BY_NAME.fetch(name, NONE)
+
+      # Whether +role+ (a Symbol, as Principal#kind) holds +name+ (a String
+      # or Symbol): the one check Principal#permits? goes through. A dotted
+      # name (BUNDLE_NAME) is a bundle privilege: the owner holds every one,
+      # another role only what BUNDLE[role] lists. Any other name is a core
+      # privilege, held when the role's list has it; an unregistered name
+      # raises Privileges::Unknown, as the check always did.
+      def self.holds?(role, name)
+        name = name.to_s
+        return role == :owner || Array(BUNDLE[role]).include?(name) if name.match?(BUNDLE_NAME)
+
+        privileges(role).include?(Privileges.fetch(name).name)
+      end
     end
   end
 end

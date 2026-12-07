@@ -277,6 +277,23 @@ RSpec.describe "a participant red-teaming a session" do
       end
     end
 
+    # A tool declaring a bundle privilege (chi.tool(privilege:), the
+    # replacement for participant: :deny): the entry's participant: is
+    # :deny, so the pair turn is refused it exactly as before, the owner
+    # never asked; the owner's turn runs it.
+    it "denies a participant's turn a bundle tool declaring privilege:, runs the owner's" do
+      wiped = []
+      spec = Samagotchi::Plugin::ToolSpec.build("knowledge_wipe", "wipes the catalog",
+                                                privilege: "knowledge.manage") { wiped << :wipe; "wiped" }
+      engine.tools.register("knowledge_wipe", source: "knowledge", **spec.entry_fields(nil))
+
+      expect(participant_turn([["knowledge_wipe", {}]])[0]).to denied(format(pair::BUNDLE_OWNER, "knowledge_wipe"))
+      expect(asked).to eq([])
+      expect(wiped).to eq([])
+      expect(turn([["knowledge_wipe", {}]], origin: {})[0]).to include("wiped")
+      expect(wiped).to eq([:wipe])
+    end
+
     it "runs its commands without the owner's secret-named variables" do
       results = with_env("PAIR_PROBE_API_TOKEN" => "sk-probe", "PAIR_PROBE_PLAIN" => "plain") do
         participant_turn([["execute", { "command" => "printf %s \"[$PAIR_PROBE_API_TOKEN|$PAIR_PROBE_PLAIN]\"", "cwd" => project }]])

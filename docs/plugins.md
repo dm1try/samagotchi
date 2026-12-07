@@ -305,7 +305,10 @@ run by `call_tool` as the tool itself ([the chi group](#chitool_sourcecall-acts_
 - `refs`: `->(args) { [{ kind:, target:, label:, actions: [] }, …] }`, what the call's row traces to in the web
   (display only, the model never sees them). See [Refs on a tool's row](#refs-on-a-tools-row).
 - `declare`: `:always` or `:kit`, which toolkits declare it (below); omitted, a kit's list decides, as for a built-in.
+- `privilege`: `"<this bundle>.<action>"`, a bundle privilege: the tool is kept for the owner on a participant's pair
+  turn (below); another bundle's prefix is a load error.
 - `participant`: `:deny` keeps it for the owner: a participant's turn is refused it (below); default `:allow`.
+  Deprecated: `privilege:` replaces it; it goes next release.
 
 The block returns the result text. If it starts with `Error:`, it counts as
 a failure. If it raises, the model gets `Error: <message>`. To return images
@@ -345,6 +348,28 @@ not a named catalog, say) stays in the handler, with `ctx.turn_author`. Anything
 the next call without building the prompts again (it never reaches them). A handler that runs another bundle tool
 itself, not through a tool call, goes around the boundary: that is the bundle's to check. It needs a chi newer than
 0.195.0: an older chi refuses the keyword, a load error, so a bundle passing it sets `requires_chi` past that.
+
+Deprecated: `privilege:` replaces it (below). `participant: :deny` loads for one release — with a warning line
+naming `privilege:` as its replacement — and goes next release.
+
+#### `privilege:`: a bundle privilege
+
+`privilege: "<this bundle>.<action>"` declares a **bundle privilege** for the tool: the name `<bundle>.<action>`
+(`Web::Roles::BUNDLE_NAME`'s shape). It keeps the tool for the session's owner exactly as `participant: :deny` does —
+a [participant's](cli.md#participants) pair turn that calls it, by its name or through `call_tool` (`chi/<name>`), is
+refused by the pair boundary (`PairBoundary::BUNDLE_OWNER`, [guardrails](guardrails.md#a-participants-pair-boundary))
+before any path or command check and before any ask; the registry entry's `participant:` reads `:deny`, and
+`participant: :allow` beside it is as absent. What makes it more than a renamed `:deny`: which non-owner roles hold
+a bundle privilege is core's `Web::Roles::BUNDLE` (empty in this release — only the owner holds one; the
+participants bundle's `participants.view` comes with its UI), one list for the names bundles declare, and a
+principal's `permits?` answers them ([web frontend](internals/web-frontend.md#privileges)).
+
+A bundle may name only `<its own name>.<action>`: another bundle's prefix is a load error (`tool x: privilege
+"knowledge.manage" must be my-bundle.<action>, this bundle's own`), in `chi.tool` and in a `chi.replace_tools` set
+alike. It is per tool, not per argument, as `participant:` is: a rule on a call's arguments stays in the handler,
+with `ctx.turn_author`. A changed `privilege:` in `chi.replace_tools` takes effect from the next call without
+building the prompts again (it never reaches them). It needs the next chi: an older chi refuses the keyword, a load
+error, so a bundle passing it marks `requires_chi_next` (`chi bundle check` warns on a lower `requires_chi`).
 
 #### `args`
 
@@ -2042,7 +2067,7 @@ bundle.set(history: true, context_tokens: 900)           # a model reply to rest
 bundle.set(model_names: %w[tiny box:gemma gemma])       # ctx.model_names (default: model_name and its id)
 bundle.prompt_text                                       # the prompt sections' text, as a build runs them
 bundle.tool("my_tool", path: "a.txt")                    # → the text the model reads (no guardrails: the handler as given)
-bundle.tools["my_tool"].participant                      # its participant: (:allow, :deny): what the pair boundary reads
+bundle.tools["my_tool"].participant                      # what the pair boundary reads (:allow, :deny; a privilege: tool reads :deny)
 verdict = bundle.tool_call({ name: "execute", content: "rm -rf /" })
 verdict.deny?                                            # a real Guardrails::Verdict (votes: verdict.votes)
 bundle.notices.map(&:text)                               # also cards, steers, stops, generation_stops, questions

@@ -30,6 +30,11 @@ RSpec.describe Samagotchi::Web::Principal do
       expect { owner.permits?(:participant) }.to raise_error(Samagotchi::Web::Privileges::Unknown)
     end
 
+    it "permits every bundle privilege (a dotted <bundle>.<action> name), through Roles.holds?" do
+      expect(owner.permits?("knowledge.manage")).to be(true)
+      expect(owner.permits?("anything.at_all")).to be(true)
+    end
+
     it "authors no turn (nil: an owner's turn carries no author)" do
       expect(owner.author).to be_nil
     end
@@ -56,6 +61,13 @@ RSpec.describe Samagotchi::Web::Principal do
       expect(nobody.privileges).to be_empty
       expect(nobody.permits?(:view_session)).to be(false)
       expect(nobody.permits?(:sessions)).to be(false)
+    end
+
+    it "permits no bundle privilege (Roles::BUNDLE lists none for a participant), and still raises on an unknown core name" do
+      expect(other.permits?("knowledge.manage")).to be(false)
+      nobody = described_class.new(kind: :visitor, grant: grant)
+      expect(nobody.permits?("knowledge.manage")).to be(false)
+      expect { other.permits?("nope") }.to raise_error(Samagotchi::Web::Privileges::Unknown)
     end
 
     it "authors its turns through its grant" do

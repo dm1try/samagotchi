@@ -38,9 +38,12 @@ module Samagotchi
       def privileges = Roles.privileges(kind)
 
       # Whether this principal holds the privilege +name+ (the action a
-      # ROUTES row performs, or a handler's any-or-own choice). An
-      # unregistered name raises Privileges::Unknown.
-      def permits?(name) = privileges.include?(Privileges.fetch(name).name)
+      # ROUTES row performs, a handler's any-or-own choice, or a bundle
+      # privilege — a dotted `<bundle>.<action>` name, held by the owner
+      # always and by another role only what Roles::BUNDLE lists it): the one
+      # check is Roles.holds?. An unregistered core name raises
+      # Privileges::Unknown; a dotted name never does.
+      def permits?(name) = Roles.holds?(kind, name)
 
       # The author a turn this principal sends carries: nil for the owner,
       # so an owner's turn, its input file and its session stay as they

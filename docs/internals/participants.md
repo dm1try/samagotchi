@@ -233,7 +233,8 @@ A participant's turn acts with the session's tools under the owner's guardrails,
 once only, and `Guardrails::PairBoundary` denies secrets, chi itself and chi web on loopback, background and
 scheduled jobs, the environment and credential printers, git config writes (reads only) and git's hooks,
 owner-voiced tools, the owner's task outputs, the owner's other sessions, reminders and schedules and the
-attached context (`PairBoundary::TOOL_CLASSES`), a bundle tool declared `participant: :deny`, and the model's own
+attached context (`PairBoundary::TOOL_CLASSES`), a bundle tool declared `participant: :deny` or carrying a bundle
+privilege `privilege:`, and the model's own
 question, and asks before a command that makes
 a link and before a write that may land outside the project, failing closed (a global install or a user config write
 that names no path, `Guardrails::ImplicitWriters`, and a script read from stdin count; a session at or above home has
@@ -400,7 +401,8 @@ doesn't refuse it; that check's `wait/prepare` without a turn would be 403 `not_
 queued, as `--turn T` does.
 
 **The tool calls.** `Guardrails::PairBoundary` sits in the participant boundary's seat; a bundle tool declared
-`chi.tool …, participant: :deny` is refused there before any check or ask (`Targets#participant`, read from the
+`chi.tool …, participant: :deny` — or carrying a bundle privilege, `chi.tool …, privilege: "<bundle>.<action>"`, its
+replacement — is refused there before any check or ask (`Targets#participant`, read from the
 registered entry; `call_tool(chi/<name>)` is unwrapped to the tool's own name first). The owner's checks and rules
 decide the rest, as for the owner's turns ([guardrails](../guardrails.md#a-participants-pair-boundary)). It judges a path every way it resolves
 (`PathResolve.reals`: a `..` after a symlinked folder climbs out of its target, as the read opens it;

@@ -251,8 +251,11 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(out.lines.last).to include("chi sources left out (a participant's turn)")
       expect(search("SSO", sources: ["chi-memories"])).to eq("Error: chi sources are not searched on a participant's turn")
       expect(search("SSO", catalog: "daily-review")).to start_with("Error: named catalogs are the owner's")
-      # The pair boundary refuses them (participant: :deny) before any ask;
-      # bundle.tool runs a handler as given, so the declaration is the check.
+      # They carry the bundle privilege knowledge.manage
+      # (chi.tool(privilege:), replacing participant: :deny), so the pair
+      # boundary refuses them before any ask (the entry's participant: is
+      # :deny); bundle.tool runs a handler as given, so the declaration is
+      # the check.
       %w[knowledge_add knowledge_list knowledge_remove].each do |tool|
         expect(bundle.tools[tool].participant).to eq(:deny), tool
       end
