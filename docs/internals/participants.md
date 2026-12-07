@@ -628,7 +628,8 @@ verdicts' (`fresh_running`, `session.verify_unavailable`) and `panels`.
 [plugins.md](../plugins.md#panels)): read from the installed bundles' kept manifests, never the session or the
 worker, so it is there with no worker too. Rows `{key: "panel:<bundle>/<name>", bundle, name, slot, label, title,
 blocks: [{type: "text", text}]}`, the text the plain line the manifest declared. `Roles::BUNDLE` lists no privilege for
-a participant in this release, so it is `[]`; nothing on their page reads it yet. The owner's `session_bar` panels ride
+a participant in this release, so it is `[]`; their page draws its lines in the bar's rules place (`participant_main.js`,
+[web-frontend.md](web-frontend.md#the-bundles-panels)). The owner's `session_bar` panels ride
 `GET …/context`'s `panels` instead (the who-block `{type: "participants"}`, a text block `{type: "text", html}`).
 
 - `messages` as the review read's (a turn's opening with its Revise stamp, `revises: {turn_id}`, and a Verify
