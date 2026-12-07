@@ -2,6 +2,7 @@
 
 require_relative "cancellation_controller"
 require_relative "log"
+require_relative "background_thread"
 require_relative "plugin/tool_spec"
 
 module Samagotchi
@@ -81,8 +82,8 @@ module Samagotchi
 
           task.state = :starting
           task.started_at = @clock.call
-          task.thread = Thread.new { run(task) }
-          task.thread.report_on_exception = false
+          task.thread = BackgroundThread.start("plugin-init:#{task.id}", area: :plugins, kind: :one_shot,
+                                               report_on_exception: false) { run(task) }
         end
       end
       nil

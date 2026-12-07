@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../background_thread"
 require_relative "../config"
 require_relative "../log"
 require_relative "../side_judgments"
@@ -130,7 +131,7 @@ module Samagotchi
         return unless client
 
         project = File.basename(session.project_root.to_s)
-        @warmup_thread = Thread.new do
+        @warmup_thread = BackgroundThread.start("toolkit-warmup", area: :toolkit, kind: :one_shot) do
           ToolkitSuggest.warm(client: client, default: default, kits: kits, project: project)
         end
       rescue StandardError => e

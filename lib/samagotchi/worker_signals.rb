@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "background_thread"
+
 module Samagotchi
   # TERM, HUP and INT in a worker process: the running turn stops as a Stop
   # does (reason :signal), is saved, and the worker leaves (Worker#run
@@ -73,7 +75,8 @@ module Samagotchi
       count = @count
       return nil unless handler
 
-      Thread.new { handler.call(name, count) }
+      # Trap-safe: BackgroundThread.start takes no lock and writes no log for a one-shot.
+      BackgroundThread.start("signal:#{name}", area: :worker, kind: :one_shot) { handler.call(name, count) }
     end
 
     def hard_exit = @hard_exit.call

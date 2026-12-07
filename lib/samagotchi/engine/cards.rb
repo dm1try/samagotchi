@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../background_thread"
 require_relative "../event_routes"
 require_relative "../plugin/card"
 
@@ -82,7 +83,7 @@ module Samagotchi
       # for, so its command_ran is announced before the process leaves.
       # @return [Thread]
       def spawn_anytime(&)
-        thread = Thread.new(&)
+        thread = BackgroundThread.start("anytime-command", area: :plugins, kind: :one_shot, &)
         @lifecycle_mutex.synchronize do
           @anytime_threads.select!(&:alive?)
           @anytime_threads << thread

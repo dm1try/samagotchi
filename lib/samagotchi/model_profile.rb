@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "log"
+require_relative "background_thread"
 require_relative "model_markup"
 require_relative "failure_line"
 module Samagotchi
@@ -328,7 +329,7 @@ module Samagotchi
         # Not .current: the caller's hosts, and a fresh listing is the point.
         registry = Samagotchi::HostRegistry.new(hosts_config: hosts, env: relist_env)
         answer = nil
-        thread = Thread.new { answer = registry.list_models(host_name) }
+        thread = BackgroundThread.start("model-relist", area: :model, kind: :one_shot) { answer = registry.list_models(host_name) }
         thread.join(RE_LIST_TIMEOUT_SECONDS)
         answer
       end

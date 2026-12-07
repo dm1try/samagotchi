@@ -3,6 +3,7 @@
 require_relative "config"
 require_relative "host_address"
 require_relative "log"
+require_relative "background_thread"
 require_relative "model_ref"
 require_relative "client"
 require_relative "model_list_store"
@@ -501,7 +502,7 @@ module Samagotchi
         fresh = !force && fresh_list(name, entry)
         next results_mutex.synchronize { results[name] = fresh } if fresh
 
-        Thread.new do
+        BackgroundThread.start("model-list:#{name}", area: :model, kind: :one_shot) do
           begin
             models = list_models_for(entry)
             data = HostListing.new(host: entry.host, port: entry.port, models: models, error: nil)

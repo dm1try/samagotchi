@@ -9,6 +9,7 @@ require_relative "reply_wait"
 require_relative "steer"
 require_relative "turn_origin"
 require_relative "log"
+require_relative "background_thread"
 require_relative "config"
 require_relative "tools/delegate_wait"
 require_relative "tools/delegate_cursor"
@@ -95,7 +96,7 @@ module Samagotchi
       return ->(id) { wake.call(id).then { :woken } } if wake
 
       lambda do |id|
-        thread = Thread.new do
+        thread = BackgroundThread.start("delegate-wake", area: :worker, kind: :one_shot) do
           SessionManager.start_for_inbox(id, state_dir: state_dir, event: :delegate_woke_parent)
         rescue StandardError => e
           Log.warn(:worker, "delegate_wake_failed", parent: id[0, 8], error: e.class.name, msg: e.message)

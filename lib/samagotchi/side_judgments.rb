@@ -2,6 +2,7 @@
 
 require_relative "llm/errors"
 require_relative "log"
+require_relative "background_thread"
 require_relative "system_one/log"
 
 module Samagotchi
@@ -39,7 +40,9 @@ module Samagotchi
       @mutex.synchronize do
         return nil if @threads[kind.to_sym]&.alive?
 
-        @threads[kind.to_sym] = Thread.new { run(warn, finish, &block) }
+        @threads[kind.to_sym] = BackgroundThread.start("side-judgment:#{kind}", area: :system_one, kind: :one_shot) do
+          run(warn, finish, &block)
+        end
       end
     end
 
@@ -49,7 +52,9 @@ module Samagotchi
     def aside(warn:, &block)
       @mutex.synchronize do
         @asides.select!(&:alive?)
-        Thread.new { run(warn, nil, &block) }.tap { |thread| @asides << thread }
+        thread = BackgroundThread.start("side-aside", area: :system_one, kind: :one_shot) { run(warn, nil, &block) }
+        @asides << thread
+        thread
       end
     end
 
