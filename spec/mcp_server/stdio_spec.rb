@@ -96,6 +96,25 @@ RSpec.describe Samagotchi::McpServer::Stdio do
     expect(server.value).to eq(0)
   end
 
+  it "warns once above 16 in-flight calls, then warns again after the count drops below the threshold" do
+    stdio = described_class.new(protocol, input: StringIO.new, output: StringIO.new)
+    calls = stdio.instance_variable_get(:@calls)
+    expect(Samagotchi::Log).to receive(:warn).with(:worker, "mcp_calls_in_flight", calls: 17).twice
+
+    17.times { |id| stdio.send(:dispatch, line(id, "tools/call", { name: "hold" })) }
+    wait_for("the first 17 MCP calls") { calls.count(&:alive?) == 17 }
+
+    17.times { release << :go }
+    wait_for("the first MCP calls to finish") { calls.none?(&:alive?) }
+
+    stdio.send(:dispatch, line(18, "tools/call", { name: "hold" }))
+    16.times { |id| stdio.send(:dispatch, line(id + 19, "tools/call", { name: "hold" })) }
+    wait_for("the second 17 MCP calls") { calls.count(&:alive?) == 17 }
+  ensure
+    64.times { release << :go }
+    calls&.each(&:join)
+  end
+
   it "answers unparseable text with -32700 and goes on" do
     out = run("{nope\n#{line(2, "ping")}")
     expect(out.map { |a| a.dig("error", "code") || a["result"] }).to eq([-32_700, {}])
