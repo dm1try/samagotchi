@@ -170,7 +170,9 @@ no line for (an older worker's, one from before drawings, a dropped one) gets on
   leaves a drawn turn's own rows and cards to its drawing (`cards_place.js`). Every supported worker (0.161.0 and
   later) lists `TurnDrawings::FEATURE` in its sidecar; the show no longer asks. The stamps walk the lines with one
   cursor and the unfold reads a Set of stamped ids, so a long session's show is linear in its turns; a made-up line
-  is memoized per range (`Synth.memoized`), so a show after a turn end makes no old turn again. What each step did
+  is memoized per range (`Synth.memoized`), so a show after a turn end makes no old turn again. A participant's show
+  reads none of this: their drawings are their audience's, made in the worker from the same file
+  (`ParticipantDrawings`, docs/internals/audiences.md). What each step did
   as message parts (`MessageParts`, `parts: true`) is the participant review's only (`ParticipantReview`, frozen on
   its message model). The read also says how the snapshot read went, as `live_read`: `ok` (a live worker's snapshot
   came), `none` (no worker owns the session) or `failed` (a live worker's Bridge answered with no snapshot). The

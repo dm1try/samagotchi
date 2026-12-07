@@ -427,6 +427,8 @@ module Samagotchi
       # backfill a detach cut short (closed) or a generation a poisoning
       # replaced hands over nothing. A raise is one log line (Degrade: one
       # WARN), never a poison: a full disk never strikes out the live view.
+      # A hanging one holds this thread (the owner never waits on it; the
+      # feed may overflow, a poison then).
       def persist(generation)
         persist = @registration.persist or return
         return if closed? || !current.equal?(generation)
