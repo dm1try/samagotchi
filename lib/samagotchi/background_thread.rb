@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require_relative "log"
 
 module Samagotchi
@@ -95,6 +96,20 @@ module Samagotchi
         { group: group, count: members.size, kinds: rows.map { |row| row[:kind] }.tally, threads: rows }
       end
       { total: threads.size, groups: groups.sort_by { |group| [-group[:count], group[:group]] } }
+    end
+
+    # Write one JSON-payload record and return the snapshot it represents.
+    # When the full snapshot would exceed Log's payload limit, retain each
+    # group's count and first thread only so the record stays readable.
+    def log_snapshot(area, event, frames: 3, **fields)
+      result = snapshot(frames: frames)
+      payload = JSON.generate(result)
+      if payload.bytesize > Log::MAX_PAYLOAD_BYTES
+        compact = result.merge(groups: result[:groups].map { |group| group.merge(threads: group[:threads].first(1)) })
+        payload = JSON.generate(compact)
+      end
+      Log.info(area, event, payload: payload, **fields)
+      result
     end
 
     # A thread's group: its name's prefix before ":" ("audience:toy" is

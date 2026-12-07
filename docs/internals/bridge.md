@@ -516,6 +516,7 @@ The Bridge exposes:
 - `GET  /session/:id/state` — `session_state_snapshot` (JSON), read under the event lock so its `event_seq`/`event_id` match the state.
 - `GET  /session/:id/stats` — `Engine#stats_snapshot` for attached `/stats`: the metrics, with the context window and prompt profile asked from the server before the first turn.
 - `GET  /session/:id/activity` — `Worker#activity_snapshot`: `{session_id, turn_running, input_pending, awaiting_continue, open_streams, reminders, tasks_holding}` — what a `chi schedule tick` asks a live worker before it fires (the tick runs out of process and cannot read a worker's memory). Read-only and small (under 300 bytes). `501 activity_unavailable` when this Bridge was built without an `on_activity:` step; the worker advertises it in `Bridge::FEATURES` (`activity`). See [scheduling.md](../scheduling.md).
+- `GET  /session/:id/threads` — the worker's `BackgroundThread.snapshot(frames: 3)`, with one `threads_read` log record. It requires the Bridge secret but does not update `last_client_activity_at` or delay idle exit; an older worker answers 404.
 - `GET  /session/:id/holds` — the reminders, watched tasks and delegate children the user can stop;
   `200 {session_id, holds}` or `501 holds_unavailable`.
 - `GET  /session/:id/snapshot` — the snapshot frame's content as one request (the web server renders

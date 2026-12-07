@@ -2,6 +2,7 @@
 
 require_relative "../log"
 require_relative "../session"
+require_relative "../background_thread"
 
 module Samagotchi
   class Worker
@@ -27,6 +28,7 @@ module Samagotchi
       # After the grace ran out and the signal was raised: the process ends
       # this much later at the latest (a teardown that hangs).
       SIGNAL_HARD_EXIT = 10.0
+      HARD_EXIT_SNAPSHOT_SECONDS = 1.0
 
       private
 
@@ -74,6 +76,15 @@ module Samagotchi
       # The process ends SIGNAL_HARD_EXIT from now at the latest.
       def signal_hard_exit
         sleep(@signal_hard_exit)
+        snapshot_thread = Thread.new do # thread-ok: bounded best-effort hard-exit diagnostics
+          Thread.current.report_on_exception = false
+          begin
+            BackgroundThread.log_snapshot(:worker, "threads_at_hard_exit", frames: 3)
+          rescue Exception # rubocop:disable Lint/RescueException -- diagnostics must never prevent the hard exit
+            nil
+          end
+        end
+        snapshot_thread.join(HARD_EXIT_SNAPSHOT_SECONDS)
         @signals.hard_exit
       end
 

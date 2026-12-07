@@ -37,6 +37,7 @@ require_relative "turn_origin"
 require_relative "participants"
 require_relative "image_store"
 require_relative "log"
+require_relative "background_thread"
 require_relative "proxy_trace"
 require_relative "version"
 require_relative "worker_sidecar"
@@ -663,7 +664,7 @@ module Samagotchi
                                     client_id: stream_client_id(request[:query]), raw: raw_requested?(request[:query]))
           break # SSE owns the connection until the client disconnects.
         else
-          note_client_activity
+          note_client_activity unless route.first == :handle_threads
           payload, status, body = dispatch(route.first, route.last, request[:body], request[:query])
           write_json(io, status, payload, body)
         end
@@ -824,7 +825,7 @@ module Samagotchi
       %w[POST exit] => :handle_exit_request,
       %w[GET holds] => :handle_holds,
       %w[POST holds/stop] => :handle_holds_stop,
-      %w[GET activity] => :handle_activity,
+      %w[GET activity] => :handle_activity, %w[GET threads] => :handle_threads,
       %w[POST recap] => :handle_recap,
       %w[POST relay] => :handle_relay,
       %w[POST relay/status] => :handle_relay_status,
@@ -1261,6 +1262,8 @@ module Samagotchi
 
       [{}, 200, { session_id: @session_id, **@on_activity.call }]
     end
+
+    def handle_threads(_session_id, _body = nil) = [{}, 200, BackgroundThread.log_snapshot(:bridge, "threads_read", frames: 3)]
 
     # Queue a turn for this session through its file IPC (the worker polls
     # its input dir). Returns [headers, status, body]. Only this bridge's own

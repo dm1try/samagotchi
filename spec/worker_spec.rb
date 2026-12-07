@@ -909,6 +909,77 @@ RSpec.describe Samagotchi::Worker do
 
       def saved = Samagotchi::Session.load(session.id, state_dir: tmpdir)
 
+      it "writes a thread snapshot immediately before the hard exit" do
+        order = []
+        hard_exit_signals = Samagotchi::WorkerSignals.new(hard_exit: -> { order << :hard_exit })
+        worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                     signals: hard_exit_signals, signal_grace: [0, 0, 0])
+        expect(Samagotchi::Log).to(receive(:info).with(
+          :worker, "threads_at_hard_exit", payload: kind_of(String)
+        ).once { order << :snapshot_record })
+
+        worker.send(:signal_hard_exit)
+
+        expect(order).to eq(%i[snapshot_record hard_exit])
+      end
+
+      it "does not hard-exit when its thread is killed during the delay" do
+        order = []
+        hard_exit_signals = Samagotchi::WorkerSignals.new(hard_exit: -> { order << :hard_exit })
+        worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                     signals: hard_exit_signals, signal_grace: [0, 0, 0])
+        sleeping = Queue.new
+        allow(worker).to receive(:sleep) { sleeping << true; Queue.new.pop }
+        hard_exit_thread = Thread.new { worker.send(:signal_hard_exit) }
+        hard_exit_thread.report_on_exception = false
+        pop!(sleeping, "the hard-exit delay")
+
+        hard_exit_thread.kill
+        hard_exit_thread.join
+
+        expect(order).to be_empty
+      ensure
+        hard_exit_thread&.kill
+        hard_exit_thread&.join
+      end
+
+      it "reaches the hard exit when the thread snapshot blocks" do
+        stub_const("Samagotchi::Worker::SignalGracePart::HARD_EXIT_SNAPSHOT_SECONDS", 0.02)
+        order = []
+        hard_exit_signals = Samagotchi::WorkerSignals.new(hard_exit: -> { order << :hard_exit })
+        worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                     signals: hard_exit_signals, signal_grace: [0, 0, 0])
+        gate = Queue.new
+        snapshot_threads = Queue.new
+        allow(Samagotchi::BackgroundThread).to receive(:log_snapshot) do
+          snapshot_threads << Thread.current
+          gate.pop
+        end
+        hard_exit_thread = Thread.new { worker.send(:signal_hard_exit) }
+        hard_exit_thread.report_on_exception = false
+        snapshot_thread = pop!(snapshot_threads, "the blocked thread snapshot")
+
+        wait_for("the hard exit during the blocked thread snapshot", timeout: 1) do
+          order == [:hard_exit]
+        end
+      ensure
+        gate << true
+        join!(snapshot_thread, "the thread snapshot") if snapshot_thread
+        join!(hard_exit_thread, "the hard exit") if hard_exit_thread
+      end
+
+      it "reaches the hard exit when the thread snapshot raises" do
+        order = []
+        hard_exit_signals = Samagotchi::WorkerSignals.new(hard_exit: -> { order << :hard_exit })
+        worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                     signals: hard_exit_signals, signal_grace: [0, 0, 0])
+        allow(Samagotchi::BackgroundThread).to receive(:log_snapshot).and_raise(RuntimeError, "snapshot failed")
+
+        worker.send(:signal_hard_exit)
+
+        expect(order).to eq([:hard_exit])
+      end
+
       # What the worker's thread died of (RSpec's raise_error never rescues
       # a SignalException).
       # The after hook's join would raise it again: the thread is done with.

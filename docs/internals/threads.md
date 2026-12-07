@@ -33,6 +33,7 @@ BackgroundThread.info(thread)                        # => Info(name:, kind:, are
 BackgroundThread.list(name: "task_exit_status")      # the live marked threads, by exact name (all without name:)
 BackgroundThread.join("task_exit_status", timeout: 5) # joins them, one shared deadline; returns the ones still alive
 BackgroundThread.snapshot(frames: 3)                 # every thread of the process, grouped (below)
+BackgroundThread.log_snapshot(:worker, "threads_at_hard_exit", frames: 3) # one JSON-payload log record
 ```
 
 - **`start(name, area:, kind:, report_on_exception: nil, priority: nil) { … }`** returns the real `Thread`. Before it
@@ -71,10 +72,31 @@ threads too (WEBrick's, a Bridge connection's, a pipe reader), and answers
 **Cost**, measured with 200 sleeping threads 20 frames deep (Ruby 3.3.14 and 4.0.7 alike, Apple silicon): a median
 0.4 ms (1.4 ms at worst) with `frames: 3`, 0.15 ms with `frames: 0`; the answer is about 27 KB of JSON with frames.
 
-Planned, not built yet: a worker's Bridge route and chi web's `/api/debug/threads` that answer the snapshot (the
-Bridge one answered before `note_client_activity`, so a debug read doesn't hold off the idle exit), a compact
-snapshot logged just before a worker's hard exit, and a `threads_left` record of the marked threads still alive at
-the end of a worker's teardown, chi web's stop and the TUI's exit.
+## Snapshot records
+
+`log_snapshot(area, event, frames: 3, **fields)` writes one `Log.info` record whose payload is JSON, and returns the
+same snapshot. Its stable shape is `total` and `groups`; each group has `group`, `count`, `kinds`, and `threads`.
+Each thread row has `name`, `status`, and `kind`; marked rows also have `area` and `age_s`, and rows have `frames`
+only when `frames` is greater than zero. Raw threads have no `area` or `age_s`. A 200-thread snapshot is about 27 KB,
+below the log's 64 KiB payload limit. If a larger snapshot exceeds that limit, the record keeps the group counts and
+only each group's first thread row (including its frames).
+
+`Worker#signal_hard_exit` writes `threads_at_hard_exit` (`area: :worker`, `frames: 3`) on a short-lived thread and
+joins it for at most 1.0 second before invoking the hard exit. This snapshot is best-effort: a blocked or raising
+snapshot cannot hold up the safety exit.
+
+A stuck worker's current snapshot is available at `GET /session/:id/threads` (`frames: 3`), which also writes
+`threads_read` (`area: :bridge`). The route requires the Bridge secret and, unlike ordinary reads, does not update
+`last_client_activity_at` or delay idle exit. Older workers answer 404. Read it with the session ID and port and
+secret from that session's `bridge.json`:
+
+```sh
+curl -H "X-Chi-Bridge: $(jq -r .secret bridge.json)" \
+  "http://127.0.0.1:$(jq -r .port bridge.json)/session/SESSION_ID/threads"
+```
+
+Snapshot records are the source for log readers. If a threads page is wanted later, it should be a chi page over
+these records; there is no chi web debug route.
 
 ## In specs
 
