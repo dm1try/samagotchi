@@ -41,6 +41,8 @@ test("the levels table is frozen and every row has a level and reason", () => {
       assert.doesNotMatch(row.why, /todo/i);
     }
   }
+  assert.match(LEVELS.find((row) => row.level === "long").why, /parked 2026-12-07/);
+  assert.match(LEVELS.find((row) => row.selector.includes(".bubble.user.steered")).why, /parked 2026-12-07/);
 });
 
 test("page templates start each listed conversation kind at its intended level", async () => {

@@ -156,9 +156,9 @@ after a reload; the row order drifted the same way before the line).
 |---|---|---|
 | `quiet` | Notes, hook notices, objectives entries and nudges | Background items fold into their shared row. |
 | `row` | Delegate reports, agent openings and peer answers | Agent messages start behind their own closed row. |
-| `long` | Answers and unsourced typed prompts | They start open; long text gets its own fold row. |
+| `long` | Answers and unsourced typed prompts | They start open; long text gets its own fold row; child briefs and helper `chi send` stay parked (2026-12-07). |
 | `own` | Steps, thinking, recaps, questions/approvals, continue offers and plugin cards | Each has its own disclosure or toggle. |
-| `open` | Steered or sourced user lines; commands; turn-end lines; warnings; empty answers; model marks; live reason bubbles; hints; Verify verdicts | Visible user lines and the parked cases stay open. |
+| `open` | Steered or sourced user lines; commands; turn-end lines; warnings; empty answers; model marks; live reason bubbles; hints; Verify verdicts | Visible user lines stay open; both the running-turn and sourced-line choices were parked (2026-12-07). |
 | `structure` | Timing and time dividers, Revise rows/stubs, fold rows/lines, question slots and objective move lines | These are structure, not conversation messages. |
 
 Text for the user starts open; text for the agent, or between agents, starts closed. A new kind of item: add its row
