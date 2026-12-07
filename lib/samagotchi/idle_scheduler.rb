@@ -64,7 +64,7 @@ module Samagotchi
     # rescue (a SystemStackError, a job's `exit`) is not raised again by the
     # join into the caller (Engine#shutdown would skip the rest of its
     # teardown: plugin tasks, MCP servers); BackgroundThread logged it as
-    # loop_died (not an exit or a signal).
+    # loop_died (including an exit, but not a signal).
     def stop(join: true)
       @stopped = true
       @wake << :stop

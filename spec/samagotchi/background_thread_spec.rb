@@ -105,12 +105,33 @@ RSpec.describe Samagotchi::BackgroundThread do
 
   # Run on the example's own thread: a thread's escaping SystemExit is
   # raised again in the main thread, which would end the rspec run.
-  it "raises an exit or a signal on with no record" do
+  it "records a loop's exit as loop_died and raises it on" do
     name = Thread.current.name
     body = described_class.method(:run)
 
     expect { body.call("spec-exit", :loop, :worker, -> { exit 3 }) }.to raise_error(SystemExit)
+    expect(log).not_to have_received(:info).with(:worker, "loop_ended", anything)
+    expect(log).to have_received(:exception).once.with(:worker, "loop_died", an_instance_of(SystemExit), thread: "spec-exit")
+  ensure
+    Thread.current.name = name
+  end
+
+  it "raises a loop's signal on without a record" do
+    name = Thread.current.name
+    body = described_class.method(:run)
+
     expect { body.call("spec-signal", :loop, :worker, -> { raise SignalException, "TERM" }) }.to raise_error(SignalException)
+    expect(log).not_to have_received(:info).with(:worker, "loop_ended", anything)
+    expect(log).not_to have_received(:exception)
+  ensure
+    Thread.current.name = name
+  end
+
+  it "raises a one-shot's exit on without a record" do
+    name = Thread.current.name
+    body = described_class.method(:run)
+
+    expect { body.call("spec-exit", :one_shot, :worker, -> { exit 3 }) }.to raise_error(SystemExit)
     expect(log).not_to have_received(:info).with(:worker, "loop_ended", anything)
     expect(log).not_to have_received(:exception)
   ensure

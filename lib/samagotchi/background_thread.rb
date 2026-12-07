@@ -40,9 +40,10 @@ module Samagotchi
     # the thread has run yet. A ThreadError from Thread.new propagates as is.
     #
     # kind: :loop — a block that returns writes INFO `loop_ended`, one that
-    # raises writes ERROR `loop_died` (Log.exception) and raises on. A
-    # one-shot writes nothing: its caller gets its error from value/join. An
-    # exit, a signal or a Thread#kill writes nothing either.
+    # raises writes ERROR `loop_died` (Log.exception) and raises on. A loop's
+    # SystemExit is logged the same way, then raised on; a SignalException or
+    # Thread#kill writes nothing. A one-shot writes nothing: its caller gets
+    # its error from value/join.
     # @return [Thread]
     def start(name, area:, kind:, report_on_exception: nil, priority: nil, &block)
       raise ArgumentError, "BackgroundThread.start needs a block" unless block
@@ -161,7 +162,10 @@ module Samagotchi
       result = block.call
       Log.info(area, "loop_ended", thread: name) if kind == :loop
       result
-    rescue SystemExit, SignalException
+    rescue SystemExit => e
+      Log.exception(area, "loop_died", e, thread: name) if kind == :loop
+      raise
+    rescue SignalException
       raise
     rescue Exception => e # rubocop:disable Lint/RescueException -- a loop's death of any kind is recorded, then raised on
       Log.exception(area, "loop_died", e, thread: name) if kind == :loop
