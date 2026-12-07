@@ -448,6 +448,7 @@ RSpec.describe Samagotchi::BundleManifest do
         "context_group" => "PRs",
         "block_renderers" => [{ "lang" => "mermaid", "load" => ["draw.js"] }],
         "pages" => [],
+        "panels" => [],
         "session_settings" => ["cap"],
         "settings" => ["greeting"]
       })
@@ -488,6 +489,44 @@ RSpec.describe Samagotchi::BundleManifest do
                                 pages: ["schedules.rb"])
           expect(described_class.read(dir: dir).pages).to eq(["schedules.rb"])
         end
+      end
+    end
+
+    describe "panels:" do
+      let(:share) { { "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] } }
+
+      it "reads the panels (Panels.parse_list), none when absent" do
+        expect(manifest({ "name" => "participants", "panels" => [share] }).panels.map(&:to_h)).to eq([share])
+        expect(manifest({}).panels).to eq([])
+      end
+
+      it "refuses a bad one, naming the key" do
+        expect { manifest({ "panels" => [share.merge("slot" => "composer")] }) }
+          .to raise_error(described_class::ValidationError, /\Apanels: share: slot must be/)
+        expect { manifest({ "panels" => [share.merge("visible_to" => "other.view")] }) }
+          .to raise_error(described_class::ValidationError, /visible_to must be test-bundle.<action>/)
+      end
+
+      it "reads a bad one tolerantly as none, with its problem, and keeps the rest" do
+        kept, problems = described_class.tolerant(path: write_manifest({ "panels" => "share", "needs" => ["gh"] }))
+        expect(kept.panels).to eq([])
+        expect(problems).to eq("panels" => "panels: must be a list of mappings")
+        expect(kept.needs.map { |need| need[:command] }).to eq(["gh"])
+      end
+
+      it "writes them back" do
+        Dir.mktmpdir do |dir|
+          panels = manifest({ "panels" => [share] }).panels
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {}, panels: panels)
+          expect(described_class.read(dir: dir).panels).to eq(panels)
+          described_class.write(dir: dir, name: "b", version: "1.0.0", files: {})
+          expect(YAML.load_file(File.join(dir, "manifest.yml"))).not_to have_key("panels")
+        end
+      end
+
+      it "names its floor once released (an Unreleased comment until then)" do
+        floor = manifest({ "panels" => [share] }).floor_keys
+        expect(floor).to eq(described_class::SINCE.key?("panels") ? { "panels" => described_class::SINCE["panels"] } : {})
       end
     end
 

@@ -142,6 +142,20 @@ RSpec.describe Samagotchi::InstalledBundles::Manifest do
       expect(bad.problems["pages"]).to eq("pages: gone.rb isn't under scripts:")
     end
 
+    it "reads panels: from the kept manifest only: the record never mirrors it" do
+      yml = "name: b\nversion: 1.0.0\npanels:\n  - {name: notes, slot: session_bar, label: notes, blocks: [{text: hi}]}\n"
+      kept = kept_bundle(recorded, yml).manifest
+      expect(kept).to have_attributes(origin: :kept, problems: {})
+      expect(kept.panels.map(&:name)).to eq(["notes"])
+      expect(kept).to be_panels
+      # The cached value is shared: the panel's own blocks are frozen too.
+      expect(kept.panels.first.blocks).to be_frozen
+      expect(kept_bundle(recorded.merge("panels" => [{ "name" => "notes" }]), nil).manifest).to have_attributes(origin: :record, panels: [])
+      bad = kept_bundle(recorded, "name: b\nversion: 1.0.0\npanels: notes\n").manifest
+      expect(bad.panels).to eq([])
+      expect(bad.problems["panels"]).to eq("panels: must be a list of mappings")
+    end
+
     it "reads context_group: from the kept manifest only: a record's mirror, or a kept file that changed, has none" do
       yml = "name: b\nversion: 1.0.0\ncontext_group: PRs\n"
       recorded = { "version" => "1.0.0" }

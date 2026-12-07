@@ -50,7 +50,7 @@ module Samagotchi
           scripts: copies(bundle.scripts, provenance.scripts_dir, File.join(dir, "scripts")),
           requires_chi: manifest.requires_chi, needs: manifest.needs,
           context_providers: manifest.context_providers, context_group: manifest.context_group, block_renderers: manifest.block_renderers,
-          pages: manifest.pages,
+          pages: manifest.pages, panels: manifest.panels,
           session_settings: manifest.session_settings, session_setting_types: manifest.session_setting_types,
           settings: manifest.settings, setting_types: manifest.setting_types
         )

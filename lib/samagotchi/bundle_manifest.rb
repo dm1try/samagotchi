@@ -9,6 +9,7 @@ require_relative "version"
 
 module Samagotchi
   autoload :BlockRenderers, File.expand_path("block_renderers", __dir__)
+  autoload :Panels, File.expand_path("panels", __dir__)
 
   # Parses and validates a bundle manifest.yml.
   #
@@ -57,6 +58,11 @@ module Samagotchi
   #   pages: [schedules.rb]  # optional — page scripts (docs/pages.md), each a
   #                          #   scripts: key named NAME.rb: the page NAME
   #                          #   (Pages::Bundled)
+  #   panels:                # optional, experimental — what chi web's bars
+  #     - name: share        #   show of the bundle, served with no plugin
+  #       slot: session_bar  #   loaded (Panels; docs/plugins.md, Panels)
+  #       title: Participants
+  #       blocks: [participants]
   #   session_settings: [cap] # optional — the settings a session may set
   #                          #   (chi --set cost-cap.cap=3), read by the
   #                          #   plugin from ctx.settings at call time;
@@ -116,7 +122,7 @@ module Samagotchi
     # here is one this chi ignores: #unknown_keys, which `chi bundle check`
     # and the Installer say.
     KEYS = %w[name version scope description files hooks trust_level plugin requires_chi requires_chi_next needs
-              scripts context_providers context_group block_renderers pages includes session_settings settings].freeze
+              scripts context_providers context_group block_renderers pages panels includes session_settings settings].freeze
 
     # The first chi release that reads each manifest key or shape (from git:
     # the first tag whose manifest.rb reads it), for `chi bundle check`'s
@@ -142,12 +148,13 @@ module Samagotchi
       "plugin.parts" => "0.183.0",
       "pages" => "0.189.0",
       "context_group" => "0.196.0"
+      # Unreleased: "panels".
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
     # the description a mapping gave, for the files that have one.
     attr_reader :name, :version, :scope, :description, :files, :file_descriptions, :trust_level, :plugin, :requires_chi, :needs, :includes,
-                :scripts, :context_providers, :context_group, :block_renderers, :pages, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
+                :scripts, :context_providers, :context_group, :block_renderers, :pages, :panels, :session_settings, :session_setting_types, :settings, :setting_types, :unknown_keys
 
     def initialize(path:)
       @path = path
@@ -180,6 +187,7 @@ module Samagotchi
       @context_group = self.class.parse_context_group(raw["context_group"])
       @block_renderers = parse_block_renderers(raw["block_renderers"])
       @pages = parse_pages(raw["pages"])
+      @panels = parse_panels(raw["panels"])
       @includes = parse_includes(raw["includes"])
       @session_settings = self.class.parse_session_settings(raw["session_settings"])
       @session_setting_types = self.class.parse_session_setting_types(raw["session_settings"])
@@ -212,7 +220,7 @@ module Samagotchi
     #   name, version (never checked: identity is the record's), scope;
     #   files and their descriptions, scripts, plugin (hooks: is ignored,
     #   HooksRetired); needs, context_providers, context_group; block_renderers and pages
-    #   (against +fallback_scripts+ when scripts: failed); includes (after
+    #   (against +fallback_scripts+ when scripts: failed); panels; includes (after
     #   what its check reads); session_settings with its types, settings
     #   with theirs (one raw value each, so one problem); requires_chi,
     #   trust_level, description. Then unknown_keys.
@@ -317,6 +325,7 @@ module Samagotchi
       found["context_group"] = SINCE["context_group"] if @context_group && SINCE.key?("context_group")
       found["block_renderers"] = SINCE["block_renderers"] unless @block_renderers.empty?
       found["pages"] = SINCE["pages"] if !@pages.empty? && SINCE.key?("pages")
+      found["panels"] = SINCE["panels"] if !@panels.empty? && SINCE.key?("panels")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
       found["plugin.parts"] = SINCE["plugin.parts"] if @plugin&.dig(:parts) && SINCE.key?("plugin.parts")
       found["session_settings"] = SINCE["session_settings"] unless @session_settings.empty?
@@ -331,7 +340,7 @@ module Samagotchi
     # +file_descriptions+ (name → text) writes those files as mappings.
     def self.write(dir:, name:, version:, files:, scope: nil, description: "", trust_level: nil,
                    plugin: nil, requires_chi: nil, needs: nil, scripts: {}, context_providers: [], context_group: nil, block_renderers: [], file_descriptions: {},
-                   session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [])
+                   session_settings: [], session_setting_types: {}, settings: nil, setting_types: {}, pages: [], panels: [])
       FileUtils.mkdir_p(dir)
       manifest = {
         "name" => name,
@@ -359,6 +368,7 @@ module Samagotchi
       manifest["context_group"] = context_group.to_s if context_group
       manifest["block_renderers"] = block_renderers.map(&:to_h) unless block_renderers.empty?
       manifest["pages"] = pages.map(&:to_s) unless pages.empty?
+      manifest["panels"] = panels.map(&:to_h) unless panels.empty?
       manifest["session_settings"] = session_settings_entry(session_settings, session_setting_types) unless Array(session_settings).empty?
       manifest["settings"] = session_settings_entry(settings, setting_types) unless settings.nil?
       File.write(File.join(dir, "manifest.yml"), YAML.dump(manifest))
@@ -486,6 +496,7 @@ module Samagotchi
       script_names = problems.key?("scripts") ? fallback_scripts.map(&:to_s) : @scripts.keys
       @block_renderers = tolerate(problems, "block_renderers", []) { parse_block_renderers(raw["block_renderers"], script_names) }
       @pages = tolerate(problems, "pages", []) { parse_pages(raw["pages"], script_names) }
+      @panels = tolerate(problems, "panels", []) { parse_panels(raw["panels"]) }
       @includes = tolerate(problems, "includes", []) { parse_includes(raw["includes"]) }
       @session_settings, @session_setting_types = tolerate(problems, "session_settings", [[], {}]) do
         [self.class.parse_session_settings(raw["session_settings"]), self.class.parse_session_setting_types(raw["session_settings"])]
@@ -702,6 +713,18 @@ module Samagotchi
       raise ValidationError, "pages: #{twice.join(", ")} listed more than once" unless twice.empty?
 
       raw
+    end
+
+    # panels: → Array<Panels::Panel> (Panels.parse_list, visible_to checked
+    # against this bundle's name); [] when absent. Panels loads only for a
+    # manifest that has the key (the test kit's file budget).
+    # @raise [ValidationError]
+    def parse_panels(raw)
+      return [] if raw.nil?
+
+      Panels.parse_list(raw, bundle: @name)
+    rescue Panels::Invalid => e
+      raise ValidationError, e.message
     end
 
     # includes: → the names in order, duplicates dropped; [] when absent.

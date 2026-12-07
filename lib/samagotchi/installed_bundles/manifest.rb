@@ -50,6 +50,9 @@ module Samagotchi
     #   pages                       the page scripts (pages:, Pages::Bundled): the
     #                               kept manifest's only, [] from the record (a
     #                               key a later manifest gains is never mirrored)
+    #   panels                      Array<Panels::Panel> (panels:, what chi web's
+    #                               bars show of the bundle): the kept manifest's
+    #                               only, [] from the record, as pages
     #   session_settings, session_setting_types, settings, setting_types
     #                               as Manifest reads them (settings nil when
     #                               the manifest said nothing of them)
@@ -69,7 +72,7 @@ module Samagotchi
     #                               the first chi that read it), {} from the record
     #   origin                      :kept or :record
     class Manifest < Data.define(:name, :version, :requires_chi, :trust_level, :description, :needs,
-                                 :script_names, :context_providers, :context_group, :block_renderers, :pages, :session_settings,
+                                 :script_names, :context_providers, :context_group, :block_renderers, :pages, :panels, :session_settings,
                                  :session_setting_types, :settings, :setting_types, :file_descriptions,
                                  :plugin_required, :plugin_parts, :includes, :unknown_keys, :floor_keys, :problems,
                                  :origin)
@@ -144,6 +147,7 @@ module Samagotchi
             context_group: pick.call("context_group", kept.context_group, mirrored.context_group),
             block_renderers: pick.call("block_renderers", kept.block_renderers, mirrored.block_renderers),
             pages: pick.call("pages", kept.pages, mirrored.pages),
+            panels: pick.call("panels", kept.panels, mirrored.panels),
             session_settings: session.session_settings, session_setting_types: session.session_setting_types,
             settings: settings.settings, setting_types: settings.setting_types,
             file_descriptions: pick.call("files", kept.file_descriptions, mirrored.file_descriptions),
@@ -171,6 +175,7 @@ module Samagotchi
             context_group: nil,
             block_renderers: parsed(problems, "block_renderers", []) { BlockRenderers.parse_list(raw["block_renderers"]) },
             pages: [],
+            panels: [],
             session_settings: list(raw["session_settings"]) || [],
             session_setting_types: types(raw["session_setting_types"]),
             settings: list(raw["settings"]),
@@ -231,6 +236,8 @@ module Samagotchi
       def block_renderers? = !block_renderers.empty?
 
       def pages? = !pages.empty?
+
+      def panels? = !panels.empty?
     end
   end
 end
