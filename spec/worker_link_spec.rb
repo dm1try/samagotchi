@@ -174,6 +174,31 @@ RSpec.describe Samagotchi::WorkerLink do
     end
   end
 
+  describe ".live" do
+    it "returns the Live link from one resolve" do
+      link = Samagotchi::WorkerLink::Live.new(sidecar: Samagotchi::WorkerSidecar.new(port: 5001))
+      expect(described_class).to receive(:resolve).with(File.join("state", "s1"), unlink: false).once.and_return(link)
+
+      expect(described_class.live("s1", state_dir: "state")).to equal(link)
+    end
+
+    it "returns nil for a non-live outcome" do
+      expect(described_class).to receive(:resolve).with(File.join("state", "s1"), unlink: false).once
+        .and_return(Samagotchi::WorkerLink::None.new)
+
+      expect(described_class.live("s1", state_dir: "state")).to be_nil
+    end
+
+    it "gets features through the same live-link read" do
+      link = Samagotchi::WorkerLink::Live.new(
+        sidecar: Samagotchi::WorkerSidecar.new(port: 5001, features: ["participant_role"])
+      )
+      expect(described_class).to receive(:live).with("s1", state_dir: "state").once.and_return(link)
+
+      expect(described_class.live_features("s1", state_dir: "state")).to eq(["participant_role"])
+    end
+  end
+
   describe ".not_live" do
     it "owns the one no-live-worker message with the session id" do
       expect(described_class.not_live("s-1234")).to eq("no live worker for session s-1234")

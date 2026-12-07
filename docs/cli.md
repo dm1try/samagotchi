@@ -1957,7 +1957,7 @@ which no profile installs:
 ```sh
 chi bundle install participants   # once per machine
 chi share 3f9a1c2e --name Alex
-# p_7c01d2aa  Alex (reviewer) · session 3f9a1c2e · expires 2026-10-30 14:02 · cap $2.00
+# p_7c01d2aa  Alex (participant) · session 3f9a1c2e · expires 2026-10-30 14:02 · cap $2.00
 # http://192.168.1.29:4567/?token=chp_…#s=3f9a1c2e-…
 # (shown once: chi keeps only its digest; chi share revoke 3f9a1c2e p_7c01d2aa ends it)
 chi share ls                    # every session's participants (--format json; never a token)

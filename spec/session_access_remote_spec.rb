@@ -521,6 +521,15 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       expect { access.participants("s") }.to raise_error(Samagotchi::Grants::Unwritable, message)
     end
 
+    it "raises the new live-audience refusal as SessionAccess::Refused" do
+      message = "s: this session's worker doesn't serve participants; restart the session"
+      access, = scripted([409, { error: "audience_not_served", detail: message }], info: bound_info)
+
+      expect { access.invite("s", name: "Alex") }.to raise_error(Samagotchi::SessionAccess::Refused, message) do |error|
+        expect(error.code).to eq("audience_not_served")
+      end
+    end
+
     it "reads the identity header from the owner's /api/info, nil without a proxy or from an older chi web" do
       access, = scripted([200, {}], info: bound_info.merge(proxy: { identity_header: "X-Forwarded-Email" }))
       expect(access.identity_header).to eq("X-Forwarded-Email")

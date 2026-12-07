@@ -748,7 +748,13 @@ RSpec.describe "the participant audience" do
     {
       "the projector raises" => [:poison, -> { allow_any_instance_of(ParticipantsBundle.projector_class).to receive(:event) { hit! } }],
       "the display raises" => [:degrade, -> { allow(Samagotchi::ParticipantTurns).to receive(:display) { hit! } }],
-      "the settle raises" => [:poison, -> { allow_any_instance_of(ParticipantsBundle.fold_class).to receive(:settle) { hit! } }],
+      "the settle raises" => [:poison, lambda {
+        calls = 0
+        allow_any_instance_of(ParticipantsBundle.fold_class).to receive(:settle).and_wrap_original do |original, *args, **kwargs|
+          calls += 1
+          calls == 1 ? hit! : original.call(*args, **kwargs)
+        end
+      }],
       "the gate raises" => [:poison, -> { allow_any_instance_of(Samagotchi::Bridge::AudienceGate).to receive(:event) { hit! } }],
       "the seed raises" => [:degrade, -> { allow(Samagotchi::ParticipantInput).to receive(:seed) { hit! } }]
     }.each do |what, (cost, failure)|
@@ -782,9 +788,17 @@ RSpec.describe "the participant audience" do
         expect(http.get("/session/#{session.id}/snapshot").first).to eq(200)
         wait_for("the failure reached") { !@hits.empty? }
         if cost == :poison
-          wait_for("a new epoch or a detach") do
-            now_status, now = get("snapshot", grant.id)
-            now_status == 404 || now["event_id"].split("-").last != first["event_id"].split("-").last
+          if what == "the settle raises"
+            wait_for("a new epoch") do
+              now_status, now = get("snapshot", grant.id)
+              now_status == 200 && now["event_id"].split("-").last != first["event_id"].split("-").last
+            end
+            expect(get("snapshot", grant.id).first).to eq(200)
+          else
+            wait_for("a new epoch or a detach") do
+              now_status, now = get("snapshot", grant.id)
+              now_status == 404 || now["event_id"].split("-").last != first["event_id"].split("-").last
+            end
           end
         else
           expect(get("snapshot", grant.id).last["event_id"].split("-").last).to eq(first["event_id"].split("-").last)

@@ -50,8 +50,8 @@ rule, the bar's name wiring, a pick's registered lines), `model_mark.js` (a `/mo
 | **The main page**: the start page and a session page, the owner's and a participant's | `index.html` → `app.js` | **Render once, then patch.** A session's open (`session_sync.js` `select` → `resync` → `session_view.js` `renderSessionView`) draws the history from `GET /api/sessions/:id`; from then on each stream event changes the DOM in place (`stream_handlers.js`). The DOM *is* the log. The start page is the same app with `store.selected` null. |
 
 A participant's link opens the same page: chi web serves them `index.html` stamped with
-their viewer (The viewer, below), their show and stream are filtered (`Web::ParticipantView`,
-[participants.md](participants.md#what-a-participant-sees)), and what is theirs on the page is
+their viewer (The viewer, below), and their show and stream come from the worker's participant audience, filtered
+there by `Web::ParticipantView` ([participants.md](participants.md#what-a-participant-sees)); what is theirs on the page is
 `participant_main.js` (The participant's page, below). There is no second page: the participant page
 (`participant.html`, `participant.js`, `GET …/review`) was retired in favor of the participant main page.
 

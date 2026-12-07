@@ -843,9 +843,10 @@ module Samagotchi
             raise SessionManager::RestartRefused.new(sid, reason, version: json["version"], holds: json["holds"],
                                                      pid: json["pid"], via: invocation)
           end
-        # worker_too_old, participants_not_installed: an invite refused
+        # worker_too_old, participants_not_installed, audience_not_served: an invite refused
         # there (ShareTerms), in its words.
-        when "parent_answers_refused", "parent_continue_refused", "no_vision", ShareTerms::OLDER_WORKER, ShareTerms::NOT_INSTALLED
+        when "parent_answers_refused", "parent_continue_refused", "no_vision", ShareTerms::OLDER_WORKER,
+             ShareTerms::NOT_INSTALLED, ShareTerms::AUDIENCE_NOT_SERVED
           raise Refused.new(message.to_s, code: error)
         # No model configured there, or --model's host unknown there: what spawn_session raises here (chi send: could not start a session).
         when "invalid_model" then raise ModelProfile::MissingModel, message.to_s

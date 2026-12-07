@@ -327,7 +327,7 @@ module Samagotchi
         end
       rescue StandardError => e
         Log.exception(:bridge, "audience_failed", e)
-        detach(join: false)
+        detach(join: false, struck_out: true)
       end
 
       # One owner event: a settle it releases first, then its outputs, then
@@ -527,7 +527,9 @@ module Samagotchi
             end
             next unless items && !items.empty?
 
-            settle_fold(generation.fold, range.id, items, turn_drawing(list, range, items))
+            Degrade.call(:bridge, "audience_settle_failed", audience: @registration.name) do
+              settle_fold(generation.fold, range.id, items, turn_drawing(list, range, items))
+            end
           end
         end
         seed(generation)
@@ -562,8 +564,16 @@ module Samagotchi
         end
         return unless value
 
-        @pipeline.projector.seed(value) if @pipeline.projector.respond_to?(:seed)
-        generation.log.synchronize { generation.fold.seed(value) } if generation.fold.respond_to?(:seed)
+        if @pipeline.projector.respond_to?(:seed)
+          Degrade.call(:bridge, "audience_projector_seed_failed", audience: @registration.name) do
+            @pipeline.projector.seed(value)
+          end
+        end
+        return unless generation.fold.respond_to?(:seed)
+
+        Degrade.call(:bridge, "audience_fold_seed_failed", audience: @registration.name) do
+          generation.log.synchronize { generation.fold.seed(value) }
+        end
       end
 
       # A gap or a raise: a new generation from a fresh attach point (the

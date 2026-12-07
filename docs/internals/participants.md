@@ -52,8 +52,8 @@ participant** and **one role**, until it expires or is revoked.
   compares it with every grant's digest (`Rack::Utils.secure_compare`).
 - **Participant.** The grant's `id`, `p_<8 hex>`, names the participant: a turn they send is authored
   `"p:<id>"` (`Grant#author`, `Principal#author`). There is no kind: a grant an older chi stored with `kind`
-  (  `human`, `agent`) keeps it in `Grant#extra`, never read. `role` remains `reviewer` in stored grants and JSON;
-  text output labels it `participant`. It is the only stored role in v1. `name` is cleaned to
+  (`human`, `agent`) keeps it in `Grant#extra`, never read. `role` is `participant` in stored grants and JSON,
+  the only stored role in v1. `name` is cleaned to
   one line of at most 64 characters with no brackets (`Grants.clean_name`), so it can't forge the
   `[Review contribution from …]` header.
 - **Lifetime (D8).** 7 days by default (`web.participants.expires`; `chi share --expires Nh|Nd`, 1 hour to 30 days). Revoked by the owner
@@ -518,8 +518,9 @@ plugin steers, automatic and delegate input, cards, command output, the working 
 host paths or the owner's prompt history (their own messages for ↑ come from their own list, redacted:
 [A participant's prompt history](#a-participants-prompt-history)). Every read a participant reaches goes through one of two
 modules whose every answer is a new hash built from named fields: a field added to an event later reaches nobody until
-it is named there. `Web::ParticipantView` (`lib/samagotchi/web/participant_view.rb`) is the audience's projection, run
-in the worker (the events, a turn's messages, the running turn, the queue, a turn's drawing); chi web calls none of it.
+it is named there. `Web::ParticipantView` (`lib/samagotchi/web/participant_view.rb`) is core's allowlist helper for the
+participant input filter and drawings (`ParticipantInput` and `ParticipantDrawings`) in the worker's audience; chi web
+calls none of it.
 `Web::NonOwnerReads` (`lib/samagotchi/web/non_owner_reads.rb`) is the whole values chi web hands a participant itself
 (the show's timing and verdicts, the working set, a wait's reply), and the pieces the projection shares with it (a
 verdict card, the working set, a model message's visible raw text, a project path).
@@ -608,9 +609,10 @@ verdict card, the working set, a model message's visible raw text, a project pat
 Every worker with the participants bundle also serves each active participant their own copy of the session (the
 bundle's participant audience,
 `GET /session/:id/audience/participant/{stream,snapshot,turn}?viewer=<grant id>`), projected and gated in the worker:
-the same `ParticipantView` reads, each turn settled from its own messages, the running turn apart. chi web serves a
-participant's stream and show from it, and it keeps each viewer's view on disk (`view/participant-<grant id>/`) for
-the show when no worker serves them. The bundle registers it through the plugin seam (`chi.audience`), its
+the bundle's `Projector` shapes its copy, and core's `ParticipantInput` and `ParticipantDrawings` use
+`ParticipantView` as their allowlist helper. Each turn is settled from its own messages, the running turn apart.
+chi web serves a participant's stream and show from it, and it keeps each viewer's view on disk
+(`view/participant-<grant id>/`) for the show when no worker serves them. The bundle registers it through the plugin seam (`chi.audience`), its
 who-fields and input filter core's (`AudienceRoles`); without the bundle there is none (Sharing needs the
 participants bundle, above). See docs/internals/audiences.md (The plugin seam, The participant audience).
 
@@ -1051,8 +1053,9 @@ participant TUI in v1.
 - Owner sessions are unchanged: no sidecar, no audit file, no key in the session JSON until a grant exists.
 - No participant reaches `/command`, `/answer`, `/output` or an image they didn't upload. Their turn's author and client id are stamped
   from the principal, never the body.
-- Everything a participant reads (their stream, the show) is built from named fields, by `ParticipantView` (the
-  audience's projection, in the worker) or `NonOwnerReads` (what chi web hands them itself); an event type not named is dropped.
+- Everything a participant reads (their stream, the show) is built from named fields by the worker's participant
+  audience (whose input filter uses `ParticipantView`) or `NonOwnerReads` (what chi web hands them itself); an event
+  type not named is dropped.
 - A participant's message is a turn of its own, or goes into their own running turn at its next step (chi web, the
   Bridge, the inbox), never into anyone else's turn and never a cut, a command or a
   shell line (chi web, the Bridge, the worker), and runs only on a worker with `pair_turns`: the pair boundary denies secrets,
