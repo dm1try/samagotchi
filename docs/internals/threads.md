@@ -85,6 +85,16 @@ only each group's first thread row (including its frames).
 joins it for at most 1.0 second before invoking the hard exit. This snapshot is best-effort: a blocked or raising
 snapshot cannot hold up the safety exit.
 
+A stuck worker's current snapshot is available at `GET /session/:id/threads` (`frames: 3`), which also writes
+`threads_read` (`area: :bridge`). The route requires the Bridge secret and, unlike ordinary reads, does not update
+`last_client_activity_at` or delay idle exit. Older workers answer 404. Read it with the session ID and port and
+secret from that session's `bridge.json`:
+
+```sh
+curl -H "X-Chi-Bridge: $(jq -r .secret bridge.json)" \
+  "http://127.0.0.1:$(jq -r .port bridge.json)/session/SESSION_ID/threads"
+```
+
 Snapshot records are the source for log readers. If a threads page is wanted later, it should be a chi page over
 these records; there is no chi web debug route.
 

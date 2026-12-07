@@ -1138,6 +1138,40 @@ RSpec.describe Samagotchi::Bridge do
         expect(@bridge.last_client_activity_at).to eq(before)
       end
 
+      it "serves and logs a thread snapshot without noting client activity" do
+        log = File.join(Dir.mktmpdir, "chi.log")
+        Samagotchi::Log.configure(path: log, level: :info, stderr: false)
+        start_bridge
+        before = @bridge.last_client_activity_at
+        client = Samagotchi::BridgeClient.new(session_id: @session.id, port: @bridge_port, secret: @bridge_secret)
+
+        status, snapshot = client.get("threads")
+
+        expect(status).to eq(200)
+        expect(snapshot).to include("total", "groups")
+        expect(@bridge.last_client_activity_at).to eq(before)
+        records = File.open(log) do |io|
+          Samagotchi::LogLine.each_record(io).select { |entry| entry.tag == "bridge" && entry.event == "threads_read" }
+        end
+        expect(records.size).to eq(1)
+        record = records.first
+        expect(JSON.parse(record.payload)).to eq(snapshot)
+      end
+
+      it "refuses a thread snapshot without the Bridge secret" do
+        start_bridge
+        before = @bridge.last_client_activity_at
+        uri = URI("http://127.0.0.1:#{@bridge_port}/session/#{@session.id}/threads")
+
+        response = Net::HTTP.get_response(uri)
+        wait_for("the refused thread request to end") do
+          @bridge.instance_variable_get(:@connection_threads).none?(&:alive?)
+        end
+
+        expect(response.code).to eq("403")
+        expect(@bridge.last_client_activity_at).to eq(before)
+      end
+
       it "ignores a bare connect that sends no request (a load balancer's health check)" do
         start_bridge
         before = @bridge.last_client_activity_at
