@@ -399,6 +399,21 @@ module Samagotchi
         Panels.visible(@manifest.panels, holds: ->(name) { Web::Roles.holds?(seen_by, name) })
       end
 
+      # What +role+ (:participant) sees through the audience this bundle
+      # declared for it (chi.audience): a Testing::Audience (#sees, #probe)
+      # with core's input filter and stages around the bundle's projector.
+      # Loaded here, not with the kit (sandbox_spec's file budget).
+      # @raise [ArgumentError] no role of that name, or the bundle declared
+      #   no audience for it
+      # @return [Testing::Audience]
+      def audience(role, **)
+        require_relative "audience"
+        name = Web::AudienceRef::BY_ROLE[role.to_s] or raise ArgumentError, "no role #{role} reads an audience"
+        declaration = @registries.audiences&.fetch(name) or raise ArgumentError, "#{@name} declares no #{name} audience"
+
+        Audience.new(declaration, **)
+      end
+
       # Every ctx.sign_in flow, oldest first (Plugin::SignIn: #title,
       # #address the block built, #redirect_uri, #card_id, #outcome). The kit
       # opens no port.
