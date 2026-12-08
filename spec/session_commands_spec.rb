@@ -7,6 +7,7 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/turn_flow"
 require "samagotchi/kernel_loop"
+require "samagotchi/plugin/reply"
 
 RSpec.describe Samagotchi::SessionCommands do
   # /model and the first turn resolve the prompt profile; no /props probe here.
@@ -136,6 +137,18 @@ RSpec.describe Samagotchi::SessionCommands do
                                      registry: engine.command_registry)
       expect(commands.run("/hello  you ").output).to eq("hi you")
       expect(Samagotchi::SessionCommandCatalog.builtin_registry.command?("/hello")).to be(false)
+    end
+
+    it "refuses a private reply returned inside an output-confirm pair" do
+      engine.command_registry.register("/reply", "answer with a reply", private_command: true, source: "b") do |_args|
+        [Samagotchi::Plugin::Reply.build(rows: [{ title: "Alex" }]), nil]
+      end
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+
+      expect(commands.run("/reply").to_h).to include(
+        status: :error, output: "/reply: return ctx.reply(...) alone, not inside an Array", reply: nil
+      )
     end
 
     it "tells a bundle's command whether a person typed it at a UI (UserTyped: the web, a TUI; not chi send)" do

@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - Plugin command params: a bare `--` ends option parsing, so later `--words` can be passed as field values.
+- Plugin commands: an array-wrapped `ctx.reply(...)` is refused with guidance to return it alone.
 
 ## [0.206.0] - 2026-12-08
 
