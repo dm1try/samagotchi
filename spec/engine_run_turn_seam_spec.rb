@@ -126,7 +126,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
   end
 
-  # An opening an agent wrote (Speaker.agent_sender?): the page draws it
+  # An opening from a closed sender (Speaker.closed_sender?): the page draws it
   # closed, as a delegate report.
   describe "an agent's opening" do
     before { allow(kernel).to receive(:run).and_return(kernel_result) }

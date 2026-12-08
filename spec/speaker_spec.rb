@@ -83,17 +83,17 @@ RSpec.describe Samagotchi::Speaker do
       .to eq(:plugin)
   end
 
-  describe ".agent_sender?" do
+  describe ".closed_sender?" do
     it "is an agent's or another session's: by its source (a visitor) or its client (the driver)" do
-      expect(described_class.agent_sender?(source: "agent:codex", client_id: "agent:codex")).to be(true)
-      expect(described_class.agent_sender?(source: nil, client_id: "agent:claude")).to be(true)
-      expect(described_class.agent_sender?(source: "session:ab12cd34", client_id: nil)).to be(true)
+      expect(described_class.closed_sender?(source: "agent:codex", client_id: "agent:codex")).to be(true)
+      expect(described_class.closed_sender?(source: nil, client_id: "agent:claude")).to be(true)
+      expect(described_class.closed_sender?(source: "session:ab12cd34", client_id: nil)).to be(true)
     end
 
     it "is no one else's" do
       [[nil, nil], [nil, "web:tab"], ["", "cli:send"], ["plugin_send", "plugin"], ["participant", "participant:g1"],
        ["delegate_report", "child:ab12cd34"], [nil, "spawn:first"]].each do |source, client_id|
-        expect(described_class.agent_sender?(source: source, client_id: client_id)).to be(false), [source, client_id].inspect
+        expect(described_class.closed_sender?(source: source, client_id: client_id)).to be(false), [source, client_id].inspect
       end
     end
   end

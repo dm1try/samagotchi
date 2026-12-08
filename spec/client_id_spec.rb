@@ -72,6 +72,33 @@ RSpec.describe Samagotchi::ClientId do
     end
   end
 
+  # Whether chi web draws each sender's opening closed: one entry per row, so
+  # a new sender must choose (docs/internals/web-frontend.md, How each kind
+  # starts).
+  describe ".closed?" do
+    let(:closed) do
+      {
+        "web:" => false, "web:restart" => false, "web:create" => false, "web:unnamed" => false, "tui:" => false,
+        "cli:send" => false, "spawn:first" => false, "card:answer" => false, "cli:answer" => false,
+        "cli:restart" => false, "delegate:" => false, "child:" => false, "context:" => false, "peer:" => false,
+        "task:" => false, "system:" => false, "system:reminder" => false, "system:schedule:" => false,
+        "plugin" => false, "relay:" => false, "agent:" => true, "session:" => true, "participant:" => false
+      }
+    end
+
+    it "says it for every row: an opening's sender, by its client id" do
+      expect(closed.keys).to match_array(described_class::ROWS.map(&:match))
+      closed.each do |match, want|
+        id = match.end_with?(":") ? "#{match}x1" : match
+        expect(described_class.closed?(id)).to be(want), id
+      end
+    end
+
+    it "leaves no client id and an id it doesn't know open" do
+      expect([nil, "", "webby"].map { |id| described_class.closed?(id) }).to all(be(false))
+    end
+  end
+
   describe ".interactive?" do
     it "is a web tab or a chi TUI only: they see a command's reply and can answer it" do
       expect(%w[web:tab1 web:restart tui:4242].map { |id| described_class.interactive?(id) }).to all(be(true))

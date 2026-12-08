@@ -220,24 +220,20 @@ module Samagotchi
       id.is_a?(String) && !id.empty? ? id : nil
     end
 
-    # The senders whose openings chi web draws as an agent's item (closed,
-    # like a delegate report): an agent's chi send and another session's
-    # question.
-    AGENT_SENDER_PREFIXES = [ClientId::AGENT_PREFIX, ClientId::SESSION_PREFIX].freeze
-
-    # Whether an agent wrote a turn's opening, by its saved +source+ (a
-    # visitor's, Steer::OPENER_HEADERS) or its +client_id+ (the driver's,
-    # saved with no source). Beside .of, which reads the driver's opening as
-    # :owner (its readers keep the driver's turns as the owner's).
-    def agent_sender?(source:, client_id:)
-      [source, client_id].any? { |id| AGENT_SENDER_PREFIXES.any? { |prefix| id.to_s.start_with?(prefix) } }
+    # Whether chi web draws a turn's opening closed (one row, as a delegate
+    # report's), by its sender: its +client_id+ (ClientId.closed?), or its
+    # saved +source+ (a visitor's, Steer::OPENER_HEADERS) when it has one.
+    # Beside .of, which reads the driver's opening as :owner (its readers
+    # keep the driver's turns as the owner's).
+    def closed_sender?(source:, client_id:)
+      [source, client_id].any? { |id| !id.to_s.empty? && ClientId.closed?(id) }
     end
 
     # A turn's opening (#turn_opening?, never a line merged into a running
-    # turn) an agent wrote (#agent_sender?).
+    # turn) chi web draws closed (#closed_sender?).
     def agent_opening?(message)
       turn_opening?(message) && !input?(message) &&
-        agent_sender?(source: field(message, :source), client_id: field(message, :client_id))
+        closed_sender?(source: field(message, :source), client_id: field(message, :client_id))
     end
 
     # +message+'s +key+, a symbol or a string key.

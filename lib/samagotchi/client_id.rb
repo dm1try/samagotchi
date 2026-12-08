@@ -111,7 +111,9 @@ module Samagotchi
 
     # Every id chi makes: an allowlist. Delegates, plugins, reminders,
     # context changes and any id chi doesn't know (UNKNOWN) are no human's.
-    # For a new sender's opening level, see docs/internals/web-frontend.md, How each kind starts; Speaker.agent_sender? uses prefixes today.
+    # Whether chi web draws a sender's opening closed: ClientId.closed?, which
+    # Speaker.closed_sender? reads (docs/internals/web-frontend.md, How each
+    # kind starts).
     ROWS = [
       Sender.new(match: WEB_PREFIX, **person, label: "web"),
       Sender.new(match: WEB_RESTART, **person, label: "web"),
@@ -218,6 +220,11 @@ module Samagotchi
     # Whether +client_id+ is an agent's (agent:<name>); another session's
     # question (session:) is not one.
     def agent?(client_id) = sender(client_id).match == AGENT_PREFIX
+
+    # Whether chi web draws an opening from +client_id+ closed (one row, as
+    # a delegate report's): an agent's chi send and another session's
+    # question (docs/internals/web-frontend.md, How each kind starts).
+    def closed?(client_id) = agent?(client_id) || session?(client_id)
 
     # The client id another session's question carries: session:<id8>.
     def session(session_id) = "#{SESSION_PREFIX}#{session_id.to_s[0, 8]}"
