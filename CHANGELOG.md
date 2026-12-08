@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.207.0] - 2026-12-08
+
 ### Added
 
 - Terminal: `/help NAME` shows a command's fields and what each is for (a plugin command's `description:`); a wrong
@@ -32,6 +34,8 @@ and commands may change between minor versions. How releases are made:
   `/participants` lists the invite; revoke it and invite again.
 - A worker that crashes, is stopped or gets a signal no longer takes a command while it shuts down, and a terminal
   or web tab that reaches it then waits for the next worker instead of failing to connect.
+
+Update with `chi update`.
 
 ## [0.206.0] - 2026-12-08
 
@@ -7591,7 +7595,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.206.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.207.0...HEAD
+[0.207.0]: https://github.com/dm1try/samagotchi/compare/v0.206.0...v0.207.0
 [0.206.0]: https://github.com/dm1try/samagotchi/compare/v0.205.0...v0.206.0
 [0.205.0]: https://github.com/dm1try/samagotchi/compare/v0.204.0...v0.205.0
 [0.204.0]: https://github.com/dm1try/samagotchi/compare/v0.203.0...v0.204.0

@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/api/sessions/resolve",
+  "query": {
+    "head": "1",
+    "id": "compat-old"
+  },
+  "reply": {
+    "asked": "compat-old",
+    "id": "compat-head",
+    "via": "head"
+  },
+  "request": null,
+  "status": 200
+}
