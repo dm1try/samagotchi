@@ -750,7 +750,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
 
         run_with(["/cut /pecho NAMEMARK", "/queue /pecho NAMEMARK"], first: joined)
 
-        refusal = "refused: /pecho answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
+        refusal = "refused: /pecho answers only where it was asked: type it in a chi terminal"
         expect(screen.lines.count(refusal)).to eq(2)
         expect(client).not_to have_received(:post_turn)
         expect(client).not_to have_received(:post_command)

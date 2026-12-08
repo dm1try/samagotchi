@@ -112,6 +112,24 @@ RSpec.describe Samagotchi::ComposerRoute do
     expect(registry_for(["/plugin"]).lookup("/plugin argument").name).to eq("/plugin")
   end
 
+  # A private command matches its name in any case: /Share Alex a@x is
+  # /share (the bundle's, or core's fallback), never a prompt.
+  it "routes a private command typed in any case as a command, the bundle's or core's fallback" do
+    bundle = Samagotchi::Commands::Registry.from_listing([{ name: "/share", source: "participants", private: true }],
+                                                         base: Samagotchi::SessionCommandCatalog.builtin_registry)
+    fallback = registry_for(golden["commands"])
+    ["/Share Alex a@x.example", "/SHARE", "/sHaRe\tAlex", "/Participants revoke"].each do |line|
+      [bundle, fallback].each do |registry|
+        expect(described_class.call(line, running: false, registry: registry).kind).to eq(:command), line
+        expect(registry.private_command?(line)).to be(true), line
+      end
+    end
+    expect(bundle.lookup("/SHARE Alex").source).to eq("participants")
+    expect(described_class.call("/Sharex Alex", running: false, registry: bundle).kind).to eq(:prompt)
+    # Public commands keep their own case rule.
+    expect(registry_for(["/plugin"]).lookup("/Plugin x")).to be_nil
+  end
+
   it "reads /cut and /queue as the registry's entries match them (any space after the word)" do
     expect(described_class.steer_choice("/cut\tdrop it")).to eq([:cut, "drop it"])
     expect(described_class.steer_choice("/queue\nthen this")).to eq([:queue, "then this"])

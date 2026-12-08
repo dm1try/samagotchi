@@ -320,6 +320,7 @@ module Samagotchi
 
           session_not_found(id)
         when :continuing then refusal(409, "continuing", refused.message, session_id: refused.session_id)
+        when :private_command then error_response(400, CommandIntake::PRIVATE_COMMAND_ERROR, refused.message)
         when :busy
           words = ASK_BUSY_WORDS.fetch(refused.busy.error)
           json = busy_json(refused.busy).merge(detail: words, message: words)

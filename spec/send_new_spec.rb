@@ -42,6 +42,16 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
     expect(err.string).to be_empty
   end
 
+  it "refuses a private command core knows (/share, any case): no session is made" do
+    allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(false)
+
+    expect(run("--new", "-m", "/Share NAMEMARK a@x.example")).to eq(1)
+    expect(err.string).to start_with("chi send: refused: /share: needs the participants bundle of this chi")
+    expect(err.string + out.string).not_to include("NAMEMARK")
+    expect(spawned).to eq([])
+    expect(Samagotchi::Session.list(state_dir: tmpdir)).to eq([])
+  end
+
   it "passes --dir (expanded) and --model" do
     Dir.mktmpdir("proj") do |dir|
       expect(run("--new", "--dir", dir, "--model=Qwen-27B", "-m", "hi")).to eq(0), err.string

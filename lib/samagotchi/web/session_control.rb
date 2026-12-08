@@ -13,7 +13,6 @@ require_relative "../session_command_catalog"
 require_relative "../session_lifecycle"
 require_relative "../session_manager"
 require_relative "../session_paths"
-require_relative "../share_terms"
 require_relative "../worker_link"
 require_relative "qr"
 require_relative "request_body"
@@ -381,18 +380,14 @@ module Samagotchi
 
       # 400 private_command for a message that is a private command core
       # knows with no worker (a fallback's name): nothing is saved, no
-      # input file, no prompt history. The general words while the bundle
-      # is installed here (a live worker may hold its command, which only
-      # its own screens run), else the fallback's own.
+      # input file, no prompt history (CommandIntake.message_refusal).
       # @return [Array, nil] the response, or nil to go on
       def private_message_refusal(prompt)
-        registry = SessionCommandCatalog.builtin_registry
-        return nil unless registry.private_command?(prompt)
+        refusal = CommandIntake.message_refusal(prompt)
+        return nil unless refusal
 
-        name = registry.command_name(prompt)
-        words = registry.fallback_words(prompt) unless ShareTerms.installed?
-        Log.warn(:web, "private_command_refused", place: "turn", command: name)
-        error_response(400, CommandIntake::PRIVATE_COMMAND_ERROR, CommandIntake.private_refusal(name, words))
+        Log.warn(:web, "private_command_refused", place: "turn", command: SessionCommandCatalog.builtin_registry.command_name(prompt))
+        error_response(400, CommandIntake::PRIVATE_COMMAND_ERROR, refusal)
       end
 
       # A turn refused before it goes in, as chi send refuses it on its own

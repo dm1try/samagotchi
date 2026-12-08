@@ -250,13 +250,14 @@ The test kit takes fields too: `bundle.command("/invite", values: { "name" => "A
 
 A private command's answer goes only to whoever asked: no other screen sees its line, its fields or its output,
 and nothing of it is kept in the session (no `command_queued`, no `command_ran`, nothing in a history). Use it for
-an answer that holds a secret, such as an invite link. It is always `anytime: true` (it runs beside a turn).
+an answer that holds a secret, such as an invite link. It is always `anytime: true` (it runs beside a turn), and its
+name matches in any case (`/Invite Alex` is `/invite`), so an odd casing is never a model turn.
 
 It runs only when asked in its own place: typed in a chi terminal (attached, the one-shot) or from its panel in chi
 web. chi waits for its answer up to 10 s (past it the asker reads `did not answer within 10 s; it may still finish`;
 a late answer is dropped), and runs at most 4 at once in a session (a fifth is told to try again). Sent any other
 way (as a message, `/cut` or `/queue` of it, `chi send -m`, by an agent or a participant, with images) it is
-refused: `/invite answers only where it was asked: use its panel in chi web, or type it in a chi terminal`. A new
+refused: `/invite answers only where it was asked: type it in a chi terminal`. A new
 session whose first message is one (`chi send --new -m "/invite Alex"`) loses it from its preview as its worker
 starts; until then the session lists may show it.
 

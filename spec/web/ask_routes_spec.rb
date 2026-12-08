@@ -104,6 +104,18 @@ RSpec.describe Samagotchi::Web::App, "ask routes" do
                                  manager: Samagotchi::SessionManager, bridge: be_a(Proc), state_dir: state_dir)
     end
 
+    it "refuses /share as an ask with 400 private_command, nothing delivered (decision k)" do
+      session = make
+      allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(false)
+
+      status, body = ask(session.id, { prompt: "/SHARE NAMEMARK a@x.example" })
+
+      expect([status, body["error"]]).to eq([400, "private_command"])
+      expect(body["detail"]).to start_with("/share: needs the participants bundle of this chi")
+      expect(body.to_s).not_to include("NAMEMARK")
+      expect(deliveries).to eq([])
+    end
+
     describe "reply_for" do
       let(:voice) { { "formatting" => "plain", "room" => "short", "choices" => 3, "detail" => false } }
 

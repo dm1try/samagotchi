@@ -104,7 +104,8 @@ module Samagotchi
     # @return [Array(Object, Boolean)]
     # @raise [Commands::Params::Invalid]
     def self.bundle_args(entry, text, values, confirm)
-      args = text.delete_prefix(entry.name).strip
+      line = text.strip
+      args = (line[0, entry.name.length].casecmp?(entry.name) ? line[entry.name.length..] : line).strip
       return [entry.params.values(text: args, given: values), false] if entry.params
       raise Commands::Params::Invalid, "takes no fields" unless values.nil?
 

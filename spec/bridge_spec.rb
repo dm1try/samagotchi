@@ -2702,13 +2702,20 @@ RSpec.describe Samagotchi::Bridge do
           start_bridge(on_command: ->(_) { raise "must not be called" })
           register_private
           allow(@bridge).to receive(:enqueue_post_turn).and_raise("must not be queued")
-          refusal = "/pshare answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
+          refusal = "/pshare answers only where it was asked: type it in a chi terminal"
 
           status, body = post_command(JSON.generate(line: "/pshare NAMEMARK", client_id: "web:1"))
           expect([status, body]).to eq([400, { "error" => "private_command", "detail" => refusal }])
           %w[web:1 cli:send system:schedule:abc plugin delegate:abcd1234].each do |client_id|
             status, body = post_turn(JSON.generate(session_id: @session.id, prompt: "/pshare NAMEMARK", client_id: client_id))
             expect([client_id, status, body]).to eq([client_id, 400, { "error" => "private_command", "detail" => refusal }])
+          end
+          # In any case: the name alone, as registered.
+          %w[/PShare /PSHARE].each do |typed|
+            status, body = post_turn(JSON.generate(session_id: @session.id, prompt: "#{typed} NAMEMARK", client_id: "web:1"))
+            expect([typed, status, body]).to eq([typed, 400, { "error" => "private_command", "detail" => refusal }])
+            status, body = post_command(JSON.generate(line: "#{typed} NAMEMARK", client_id: "web:1"))
+            expect([typed, status, body]).to eq([typed, 400, { "error" => "private_command", "detail" => refusal }])
           end
           allow(Samagotchi::ImageStore).to receive(:check_refs).and_return([{ "id" => "a" * 32 }])
           status, body = post_turn(JSON.generate(session_id: @session.id, prompt: "/pshare NAMEMARK", client_id: "system:schedule:abc",

@@ -77,7 +77,7 @@ class Plugin
       ctx.reply(title: "Participants", body: (Words::EMPTY if active.empty?), warn: terms.warning,
                 rows: shown.map { |person| Words.row(person, usage[person.id], now) },
                 actions: row_actions(active) + [invite ? invite_another : invite_form(terms)],
-                secret: invite && secret(invite))
+                secret: invite && secret(invite, terms))
     end
 
     # Cap (asks the dollars, the current cap filled in) and Revoke (asks
@@ -100,10 +100,11 @@ class Plugin
 
     def invite_another = { label: "Invite another", command: "/participants" }
 
-    def secret(invite)
+    def secret(invite, terms)
       grant = invite.grant
       { text: invite.link, label: "#{grant.name}'s link", qr: true,
-        note: Words.link_note(grant.name, identity: grant.identity, local_only: invite.local_only?) }
+        note: Words.link_note(grant.name, identity: grant.identity, local_only: invite.local_only?,
+                              unbound_header: (terms.identity_header unless grant.identity)) }
     end
   end
 end

@@ -118,6 +118,25 @@ RSpec.describe Samagotchi::SendCommand do
     # /stats, /exit and the other UI-only commands run in the terminal and the
     # web, not in the worker: sending one used to pass it to the model as a
     # prompt, costing a whole turn. chi send refuses it instead.
+    # Decision k: a private command core knows is never a message, with a
+    # worker or none; refused before any input file is written.
+    it "refuses -m /share (any case) to a session with no worker or a live one: no input file" do
+      allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(false)
+      idle = make
+      live = make(owner: "worker")
+      events = serve(live)
+
+      [idle, live].each do |session|
+        out.truncate(0)
+        out.rewind
+        expect(run("-m", "/SHARE NAMEMARK a@x.example", short(session))).to eq(1)
+        expect(out.string).to start_with("#{short(session)}  refused: /share: needs the participants bundle of this chi")
+        expect(out.string).not_to include("NAMEMARK")
+        expect(inputs_of(session)).to be_empty
+      end
+      expect(events).to be_empty
+    end
+
     describe "a UI-only command" do
       it "refuses /stats with a pointer to chi sessions stats, and sends nothing" do
         a = make(owner: "worker")

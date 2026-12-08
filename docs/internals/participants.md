@@ -1090,9 +1090,12 @@ participant TUI in v1.
   `PARTICIPANTS_FALLBACK` in the asker's terminal only, are in no list (`listing`, `completions`, `/help`), and a
   bundle's command of the name takes their place (`Registry#register`, `.from_listing` for a listed bundle entry, never
   a listed core one; `Plugin::Api#command`). A private line that would be queued or sent as a message is refused with
-  them (`CommandIntake.private_refusal`); chi web's message route refuses the two names before `deliver_turn`, with a
-  worker or none (`Web::SessionControl#private_message_refusal`: the fallback's words unless the bundle is installed
-  here, `ShareTerms.installed?`), so no input file or ↑ entry keeps them.
+  them (`CommandIntake.private_refusal`). Every way a message comes in from this machine refuses the two names (any
+  case: a private command's name matches case-insensitively, `Registry#default_match`) before `deliver_turn`, with a
+  worker or none, through one helper, `CommandIntake.message_refusal` (the fallback's words unless the bundle is
+  installed here, `ShareTerms.installed?`): chi web's message route (`Web::SessionControl#private_message_refusal`),
+  `Exchange#attempt` (chi send `-m`), `SessionAccess::Ask` (the ask route, `Refused` kind `:private_command`, 400) and
+  chi send `--new` (no session made). So no input file or ↑ entry keeps them.
 
 ## Invariants
 

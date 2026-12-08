@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative "../command_intake"
 require_relative "../delivery"
 require_relative "../session"
 require_relative "../session_inbox"
@@ -131,6 +132,11 @@ module Samagotchi
       # @return [Attempted, Stopped]
       def attempt(target, prompt, client_id:, queue: false, cut: false, images: nil, check: nil, enqueued_id: nil,
                   anchors: nil)
+        # A private command core knows (/share) is never a message: refused
+        # before anything is written.
+        refusal = CommandIntake.message_refusal(prompt)
+        return Stopped.new(target: target, refusal: refusal) if refusal
+
         id = target.id
         session = @access.show(id)
         if check && (refusal = check.call(session))

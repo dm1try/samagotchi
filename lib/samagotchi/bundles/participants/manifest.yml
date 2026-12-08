@@ -11,8 +11,8 @@ plugin:
   parts:
     projector.rb: sha256:783bf17cbbdbbac2a1e40530b491c5d1b769c75fdceab84a18c0205aded76dfe
     fold.rb: sha256:5bdae3cf4fb740e48e3acfaf154264c2979683c6d8568c61a8e7efc1f9ca77af
-    words.rb: sha256:14b16415b482e8eed2a1b25471d531d9d5543c132317656111758caee8940378
-    commands.rb: sha256:6e936ae027d21beec4fbe6f9e75773bb8c4ab1d489140d78524b78ec15dd2498
+    words.rb: sha256:c6f8aa49e22d3fab7df6a66ff16f8adcd3e24807efbda5153d798cad4f948c9b
+    commands.rb: sha256:239a847b7a1c4fa31878944b3b22bbfc8aa2af9b3b64edf1a715dc3780b3631a
 # Its UI on chi web's bars: the owner's Participants chip and panel (core's
 # who-block, owner-only without visible_to) and the line on a participant's
 # bar (participants.view: Web::Roles::BUNDLE gives it to a participant).
