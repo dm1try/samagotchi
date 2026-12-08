@@ -151,7 +151,7 @@ back (`t.mock` restores itself). A test that sets off a module's timer (a flash,
 node running until it fires (a 4 s one made the run 6 s for 2 s of work). `localStorage` and `sessionStorage` are
 `storage_shim.js`'s in-memory ones, put in before any file (`--import`; dom_shim.js imports it too), never Node's own
 (Node 26 defines a `localStorage` with no store): a spec clears the keys it sets. One file:
-`node --test spec/web/public/NAME.test.js`.
+`node --import ./spec/web/public/storage_shim.js --test spec/web/public/NAME.test.js`.
 
 Where a composer line goes is decided twice, in Ruby (`ComposerRoute`, the attached terminal) and in the web
 (`composer.js#routeComposerLine`). `spec/fixtures/composer_routes.json` holds the cases both answer: rspec

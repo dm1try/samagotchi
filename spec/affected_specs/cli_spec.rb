@@ -97,7 +97,7 @@ RSpec.describe AffectedSpecs::CLI do
     expect(stdout).to eq("")
     expect(stderr).to eq(<<~TEXT)
       #{NO_RUBY_PICKS.chomp}
-      npm test targets: node --test spec/web/public/panel.test.js
+      npm test targets: node --import ./spec/web/public/storage_shim.js --test spec/web/public/panel.test.js
       affected-specs: web frontend changed: also run npm run lint and npm run e2e before handing over
     TEXT
   end
