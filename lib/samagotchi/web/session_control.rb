@@ -9,7 +9,10 @@ require_relative "../reply_for"
 require_relative "../schedules"
 require_relative "../session"
 require_relative "../session_command_catalog"
+require_relative "../session_lifecycle"
 require_relative "../session_manager"
+require_relative "../session_paths"
+require_relative "../worker_link"
 require_relative "request_body"
 
 module Samagotchi
@@ -173,6 +176,11 @@ module Samagotchi
       # A session command typed in the composer (/model, /models, !rollback,
       # !cmd, /continue): the worker runs it (woken as for a turn) and every
       # UI gets its :command_ran. Needs the worker's Bridge.
+      # held: true asks for a private command's answer in this reply (200
+      # {status, output, field, reply}, 409 private_busy, 504
+      # command_timeout), with values: its fields by name; chi web adds its
+      # own web: facts (#held_web), never the body's. wake: false starts no
+      # worker and waits for none (#unwoken_refusal).
       def handle_command(req, id)
         body = parse_json(request_body(req))
         return error_response(400, "invalid_json", "invalid JSON body") unless body.is_a?(Hash)
@@ -186,12 +194,26 @@ module Samagotchi
           return error_response(409, "session_archived", "session #{id[0, 8]} is archived: unarchive it to run this command")
         end
 
-        @manager.resume_session(id, state_dir: @state_dir)
+        wake = body["wake"] != false
+        if wake
+          @manager.resume_session(id, state_dir: @state_dir)
+        elsif (refused = unwoken_refusal(id))
+          return refused
+        end
         # card: a card's action; its command events say so (no echo).
         client_id = owner_sender(body)
-        request = ->(client) { client.post_command(line: line, client_id: client_id, card: body["card"] == true) }
-        relay(id, live_bridge_client(id), request, what: "the command was not run", cant: "run commands") do |reply|
+        held = body["held"] == true
+        request = lambda do |client|
+          client.post_command(line: line, client_id: client_id, card: body["card"] == true, held: held,
+                              values: body["values"], web: (held_web(req) if held))
+        end
+        client = wake ? live_bridge_client(id) : bridge_client(id)
+        relay(id, client, request, what: "the command was not run", cant: "run commands") do |reply|
           case reply.status
+          # A held command's answer, and its own refusals: as they are.
+          when 200, 403, 409, 504 then json_response(reply.status, reply.json || {})
+          # The worker left (a restart, a crash) while the asker waited.
+          when 0 then error_response(503, "not_live", WorkerLink.unanswered(id))
           when 202
             record_history(body, line) if PromptHistory.shell_line?(line)
             json_response(202, reply.json || { status: "accepted" })
@@ -208,6 +230,45 @@ module Samagotchi
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
       end
+
+      # What a held command's link is built from (AskerLink#to_wire): this
+      # chi web's public URL and identity header, and where the request
+      # reached it; never the page's body.
+      def held_web(req)
+        { origin: @public_url&.origin, identity_header: @public_url&.identity_header, base: participant_base(req) }
+      end
+
+      # wake: false's answer, from the session's files only: nil for a live
+      # worker (relay), else the refusal. Never resume_session nor a wait
+      # (bridge_client, not live_bridge_client): a look starts nothing. A
+      # scratch session is its terminal's (as every command there), asked
+      # before the lifecycle: its worker reads live.
+      def unwoken_refusal(id)
+        session = Session.summary_from_file(SessionPaths.session_file(id, state_dir: default_state_dir))
+        return owned_by_tui(SessionManager::ScratchSession.new(id)) if session&.scratch
+
+        reading = SessionLifecycle.read(id, state_dir: default_state_dir)
+        answer = UNWOKEN.fetch(reading.state)
+        case answer
+        when :relay then nil
+        when :stopped then json_response(409, { error: "not_running", stopped: true, state: reading.state.to_s })
+        when :tui then owned_by_tui(SessionManager::OwnedByTUI.new(id))
+        when :absent then error_response(404, "unknown_session", "no session #{id[0, 8]}")
+        when :not_live then not_live(id)
+        when :archived then error_response(409, "session_archived", "session #{id[0, 8]} is archived: unarchive it to use this")
+        when :skew
+          words = reading.presence.link.short_message
+          json_response(409, { error: "worker_newer", detail: words, message: words, state: "skew" })
+        else json_response(409, { error: answer.to_s, state: reading.state.to_s })
+        end
+      end
+
+      # wake: false's answer per lifecycle state (SessionLifecycle::STATES,
+      # every one; a spec keeps the two the same).
+      UNWOKEN = { live: :relay, idle: :not_running, leaving: :not_running, stopped: :stopped, stopping: :stopped,
+                  booting: :starting, starting: :starting, stopped_starting: :starting, tui_owned: :tui,
+                  absent: :absent, deleting: :not_live, booting_stuck: :not_live, skew: :skew,
+                  archived: :archived, archived_starting: :archived }.freeze
 
       # Who sent the owner's turn or command: the body's client_id (the page
       # names its tab, chi --remote names chi send), or WEB_UNNAMED for an

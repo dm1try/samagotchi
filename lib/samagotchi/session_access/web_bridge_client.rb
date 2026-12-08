@@ -58,7 +58,9 @@ module Samagotchi
         def response(route, reply, session_id:, remote:)
           json = reply.json.is_a?(Hash) ? reply.json : {}
           case [reply.status, json["error"]]
-          in [503, "not_live"] | [404, "not_found"] then raise Unreachable, "#{WorkerLink.not_live(session_id)} on #{remote}"
+          in [503, "not_live"] | [404, "not_found"] then raise Unreachable, "#{unreachable_words(json, session_id)} on #{remote}"
+          # A held private command that didn't answer in time: as the Bridge's.
+          in [504, "command_timeout"] then BridgeClient::Response.new(status: reply.status, body: reply.body)
           in [504, _] then bridge(408, error: "deadline_passed", detail: json["detail"])
           in [501, _] if route == :command && json["command"]
             bridge(400, error: "unknown_command", detail: json["detail"], command: json["command"])
@@ -74,6 +76,13 @@ module Samagotchi
           expected = [WorkerLink.unanswered(session_id), WorkerLink.not_live(session_id)]
           detail = expected.include?(outcome.detail) ? outcome.detail : WorkerLink.not_live(session_id)
           BridgeClient::StreamOpen::Unreachable.new(attempts: outcome.attempts, detail: "#{detail} on #{remote}")
+        end
+
+        # A worker that left during a held wait says so (WorkerLink.unanswered);
+        # anything else is no live worker.
+        def unreachable_words(json, session_id)
+          left = WorkerLink.unanswered(session_id)
+          json["detail"] == left ? left : WorkerLink.not_live(session_id)
         end
 
         def bridge(status, **body) = BridgeClient::Response.new(status: status, body: JSON.generate(body.compact))
@@ -111,11 +120,14 @@ module Samagotchi
         post(:turn, "turn", body)
       end
 
-      # POST …/command.
+      # POST …/command (+held+, +values+: a private command's, answered in
+      # the reply; that machine's chi web adds its own link facts).
       # @return [BridgeClient::Response]
-      def post_command(line:, client_id: nil, card: false)
+      def post_command(line:, client_id: nil, card: false, held: false, values: nil)
         body = { line: line, client_id: client_id, history: false }
         body[:card] = true if card
+        body[:held] = true if held
+        body[:values] = values unless values.nil?
         post(:command, "command", body)
       end
 
