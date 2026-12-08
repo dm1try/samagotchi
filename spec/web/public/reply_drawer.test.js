@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
-import { actionKey, createReplyDrawer, formValues, replyTemplate } from "../../../lib/samagotchi/web/public/reply_drawer.js";
+import { actionKey, createReplyDrawer, formValues, replyTemplate, shareData, SHOWN_ONCE } from "../../../lib/samagotchi/web/public/reply_drawer.js";
 
 const elOf = (template) => {
   const div = document.createElement("div");
@@ -252,4 +252,36 @@ test("reply drawer: Copy marks Copied until another value; a failed copy says so
   fail = true;
   await drawer.act("copy");
   assert.deepEqual(toasts, ["Couldn't copy: select the link and copy it"]);
+});
+
+test("reply drawer: an email field gets the email keyboard, no capitals, no spelling marks; others don't", () => {
+  const ask = [field({ name: "who", placeholder: "Who" }), field({ name: "acct", input: "email", placeholder: "Account" })];
+  const form = elOf(replyTemplate({ ...REPLY, actions: [{ ...ADD, ask }] })).querySelector("form");
+  const [plain, email] = form.querySelectorAll("input");
+  assert.deepEqual(["inputmode", "autocapitalize", "spellcheck"].map((a) => email.getAttribute(a)), ["email", "off", "false"]);
+  assert.deepEqual(["inputmode", "autocapitalize", "spellcheck"].map((a) => plain.getAttribute(a)), [null, null, null]);
+  assert.equal(email.type, "text");
+});
+
+test("reply drawer: a secret's label names its field and its share sheet; a link is the url, else the text", async () => {
+  const labelled = elOf(replyTemplate({ ...REPLY, secret: { text: "https://x/t", label: "Ann's link" } }));
+  assert.equal(labelled.querySelector(".pp-link input").getAttribute("aria-label"), "Ann's link");
+  const bare = elOf(replyTemplate({ ...REPLY, secret: { text: "code-1" } }));
+  assert.equal(bare.querySelector(".pp-link input").getAttribute("aria-label"), SHOWN_ONCE);
+  assert.deepEqual(shareData({ text: "https://x/t", label: "Ann's link" }, "Things"), { title: "Ann's link", text: "Ann's link", url: "https://x/t" });
+  assert.deepEqual(shareData({ text: "code-1", label: "Ann's code" }, "Things"), { title: "Ann's code", text: "code-1" });
+  assert.deepEqual(shareData({ text: "http://y/" }, "Things"), { title: "Things", url: "http://y/" });
+  assert.deepEqual(shareData({ text: "javascript:x", label: "L" }, "Things"), { title: "L", text: "javascript:x" });
+  const shared = [];
+  const pop = document.createElement("div");
+  const drawer = createReplyDrawer({ shell: { pop, isOpen: () => true }, onAction: async () => null,
+    win: { navigator: { share: async (data) => { shared.push(data); } } } });
+  drawer.draw({ ...REPLY, secret: { text: "https://x/t", label: "Ann's link" } }, { title: "Lent" });
+  await drawer.act("share");
+  assert.deepEqual(shared, [{ title: "Ann's link", text: "Ann's link", url: "https://x/t" }]);
+});
+
+test("reply drawer: a row's buttons carry no tooltip: their name is the label and the row", () => {
+  const el = elOf(replyTemplate(REPLY));
+  for (const b of el.querySelectorAll(".pp-row .pp-actions button")) assert.ok(!b.hasAttribute("title"), b.textContent);
 });

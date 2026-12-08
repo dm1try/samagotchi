@@ -57,7 +57,7 @@ test("replyFromGrants: nobody active: the empty line and the open Invite form; t
   const invite = plain.actions.find((a) => a.label === "Invite");
   assert.deepEqual([invite.command, invite.open, invite.primary, invite.row], ["/share", true, true, null]);
   assert.deepEqual(invite.ask.map((f) => f.name), ["name", "expires", "cap"]);
-  assert.deepEqual(invite.ask[0], { name: "name", type: "string", label: null, placeholder: "Who (Alex)", help: null,
+  assert.deepEqual(invite.ask[0], { name: "name", type: "string", input: null, label: null, placeholder: "Who (Alex)", help: null,
                                     required: false, max: 64, choices: null, value: null });
   assert.deepEqual(invite.ask[1].choices, [["1d", "1 day"], ["3d", "3 days"], ["7d", "7 days"], ["30d", "30 days"]]);
   assert.equal(invite.ask[1].value, "7d");
@@ -66,12 +66,13 @@ test("replyFromGrants: nobody active: the empty line and the open Invite form; t
   assert.deepEqual(proxied.ask.map((f) => f.name), ["name", "identity", "expires", "cap"]);
   assert.match(proxied.ask[1].help, /^Bound to their account, the link opens only for them/);
   assert.equal(proxied.ask[1].label, null, "a row of its own");
+  assert.equal(proxied.ask[1].input, "email", "the email keyboard");
 });
 
 test("replyFromGrants: an invite's link: the secret with today's note and QR, its own warning, Invite another", () => {
   const reply = replyFromGrants([grant()], { working: "w", now: NOW, invite: {
     name: "Kim", link: "http://x/?token=chp_t", qr_svg: "<svg></svg>", lan: false, warning: "inv warning", identity: "kim@x.y" } });
-  assert.deepEqual(reply.secret, { text: "http://x/?token=chp_t", qr: true, qr_svg: "<svg></svg>",
+  assert.deepEqual(reply.secret, { text: "http://x/?token=chp_t", label: "Kim's link", qr: true, qr_svg: "<svg></svg>",
     note: "Kim's link: shown once (chi keeps only its digest). It opens this session only, for kim@x.y only. "
       + "This chi web has no LAN address: the link opens on this machine only." });
   assert.equal(reply.warn, "inv warning");
