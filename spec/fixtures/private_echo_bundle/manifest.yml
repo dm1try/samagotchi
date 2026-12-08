@@ -1,0 +1,8 @@
+name: private-echo
+version: 1.0.0
+description: "Test bundle: a private command with fields, a slow private one, and a public control"
+files: {}
+plugin:
+  file: plugin.rb
+  sha256: sha256:1b744b3c185589e3eb5f3a246ad6ef82aaee9fab8da569a6ebfb15af96502de0
+trust_level: reviewed

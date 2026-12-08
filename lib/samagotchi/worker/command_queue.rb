@@ -7,6 +7,8 @@ require_relative "../session_commands"
 require_relative "../session_inbox"
 require_relative "../session_setting"
 require_relative "../turn_checkpoint"
+require_relative "../private_run"
+require_relative "../asker_link"
 
 module Samagotchi
   class Worker
@@ -260,6 +262,8 @@ module Samagotchi
       #   one's command_queued, and a queued one's): :anytime, :queue or
       #   :refuse while a turn runs, :loop idle
       def on_command(command, after_file: nil)
+        return start_private_command(command) if command.held
+
         registry = @engine.command_registry
         policy = if @turn_state.running? then registry.mid_turn(command.line)
                  else registry.anytime?(command.line) ? :anytime : :loop
@@ -310,6 +314,50 @@ module Samagotchi
         rescue StandardError => e
           Log.warn(:worker, "anytime_command_failed", line: command.line, error: e.class.name, msg: e.message)
         end
+      end
+
+      # A private command's held request (chi.command private: true; the
+      # Bridge's held POST /command, with the event log held): it runs now,
+      # on its own thread (Engine#spawn_private), a turn running or not, and
+      # its result goes only to the PrivateRun the Bridge waits on. Never
+      # announced: no command_queued, no command_ran, no TurnCheckpoint
+      # outcome. The session is still saved when the block changed it. A
+      # late or failed run logs one line naming the command only: never its
+      # line, values or answer.
+      # @return [PrivateRun, Symbol] the run, or :busy (PrivateRun::MAX run)
+      def start_private_command(command)
+        run = PrivateRun.new
+        name = @engine.command_registry.command_name(command.line)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        deliver = lambda do |result|
+          next if run.deliver(result)
+
+          Log.info(:worker, "private_command_late", command: name,
+                                                    seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(1))
+        end
+        thread = @engine.spawn_private(limit: private_max, deliver: deliver) { private_result(command, name) }
+        thread ? run : :busy
+      end
+
+      # How many private commands run at once (PrivateRun::MAX).
+      def private_max = @private_max || PrivateRun::MAX
+
+      # +command+'s Result, run as the asker's (AskerLink), with its values.
+      # @return [SessionCommands::Result]
+      def private_result(command, name)
+        result = command_result(command) do
+          AskerLink.as(AskerLink.from_wire(command.web)) do
+            @engine.running_anytime do
+              @commands.run(command.run_line, confirm: false, as_parent: false, user_ui: user_ui?(command),
+                                              values: command.values)
+            end
+          end
+        end
+        save_or_log(:command) { save_session } unless Array(result.changed).empty?
+        result
+      rescue StandardError => e
+        Log.warn(:worker, "private_command_failed", command: name, error: e.class.name)
+        SessionCommands::Result.new(status: :error, output: "#{name}: #{e.class}", changed: [])
       end
 
       # @param anytime [Boolean] an anytime command's: its line was shown at

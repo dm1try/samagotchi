@@ -33,7 +33,10 @@ RSpec.describe Samagotchi::WorkerInbound do
       end
 
       def command_registry = self
-      def command?(text) = text.start_with?("/model", "!")
+      def command?(text) = text.start_with?("/model", "!", "/pshare", "/callback")
+      # A private command (/pshare) and one that hides its words (/callback).
+      def private_command?(text) = text.start_with?("/pshare")
+      def private_args?(text) = text.start_with?("/callback")
       def messages_checkpoint = @session.messages.map(&:dup)
       def rollback_to(messages) = (@rolled_back = messages)
 
@@ -64,7 +67,9 @@ RSpec.describe Samagotchi::WorkerInbound do
     described_class.new(session: session, state_dir: tmpdir, session_dir: session_dir, engine: engine, event_log: engine.event_log,
                         turn_state: turn_state, context_absorber: absorber, wakes: wakes, awaiting_continue: -> { awaiting[0] },
                         stopped: -> { stopped[0] },
-                        queue_command: ->(line, client_id, _after_file, enqueued_id) { queued << [line, client_id, enqueued_id] })
+                        queue_command: lambda { |line, client_id, _after_file, enqueued_id, refused: false|
+                          queued << [line, client_id, enqueued_id, *(:refused if refused)]
+                        })
   end
 
   after { FileUtils.rm_rf(tmpdir) }
@@ -223,6 +228,35 @@ RSpec.describe Samagotchi::WorkerInbound do
       expect(session).not_to receive(:save)
       inbound.initial_command?("/model y")
     end
+
+    # Known gap road 2, closed: spawn_session saved the first prompt as the
+    # new session's preview; a refused private one leaves no words there.
+    it "refuses a private first prompt and blanks the session's preview" do
+      session.first_preview = "/pshare MARKER1"
+      session.last_prompt = "/pshare MARKER1"
+      session.save(state_dir: tmpdir)
+
+      expect(inbound.take_initial_prompt).to eq("/pshare MARKER1")
+      expect(inbound.initial_command?("/pshare MARKER1")).to be(true)
+      expect(queued).to eq([["/pshare MARKER1", Samagotchi::ClientId::FIRST_PROMPT, nil, :refused]])
+      expect(File.read(File.join(tmpdir, "#{session.id}.json"))).not_to include("MARKER1")
+      expect([saved.first_preview, saved.last_prompt]).to eq(["", ""])
+    end
+
+    # chi send --new -m "/pshare …" creates the session idle with the line
+    # as its preview, then sends it (the Bridge refuses it): the worker
+    # clears that preview as it starts. Any other preview stays.
+    it "clears an idle new session's private preview at the start, and no other" do
+      session.first_preview = "/pshare MARKER2"
+      session.save(state_dir: tmpdir)
+      inbound.forget_private_preview
+      expect(File.read(File.join(tmpdir, "#{session.id}.json"))).not_to include("MARKER2")
+
+      session.first_preview = "/model x"
+      expect(session).not_to receive(:save)
+      inbound.forget_private_preview
+      expect(session.first_preview).to eq("/model x")
+    end
   end
 
   describe "#initial_origin" do
@@ -301,6 +335,31 @@ RSpec.describe Samagotchi::WorkerInbound do
 
       expect(yielded).to eq([["/model x", "delegate:1234abcd"], ["/model x", "system:schedule:abc"], ["/model x", "plugin"]])
       expect(queued).to eq([["!touch x", "delegate:1234abcd", "e2"], ["/model y", "cli:answer", "e3"]])
+    end
+
+    # A private line is never a model turn, from any sender, with images or
+    # not: a private command is refused for all; /callback keeps today's
+    # rule (a person's runs), and one that can't run is refused (was a turn).
+    it "refuses a private command from every sender and with images, and /callback where it can't run" do
+      yielded = []
+      %w[web:1 cli:send delegate:1234abcd system:schedule:abc plugin].each do |client_id|
+        inbound.take_input(write("/pshare Alex", client_id: client_id)) { |p| yielded << p.text }
+      end
+      inbound.take_input(write("/pshare Alex", client_id: "web:1", images: [{ file: "a.png", name: "a" }])) { |p| yielded << p.text }
+      inbound.take_input(write("/callback /cb?code=1", client_id: "web:1")) { |p| yielded << p.text }
+      inbound.take_input(write("/callback /cb?code=2", client_id: "plugin")) { |p| yielded << p.text }
+      inbound.take_input(write("/callback /cb?code=3", client_id: "web:1", images: [{ file: "a.png", name: "a" }])) do |p|
+        yielded << p.text
+      end
+
+      expect(yielded).to be_empty
+      expect(queued.map { |line, client_id, _id, refused| [line, client_id, refused] }).to eq(
+        [["/pshare Alex", "web:1", :refused], ["/pshare Alex", "cli:send", :refused],
+         ["/pshare Alex", "delegate:1234abcd", :refused], ["/pshare Alex", "system:schedule:abc", :refused],
+         ["/pshare Alex", "plugin", :refused], ["/pshare Alex", "web:1", :refused],
+         ["/callback /cb?code=1", "web:1", nil], ["/callback /cb?code=2", "plugin", :refused],
+         ["/callback /cb?code=3", "web:1", :refused]]
+      )
     end
 
     it "yields nothing for a file another reader claimed" do

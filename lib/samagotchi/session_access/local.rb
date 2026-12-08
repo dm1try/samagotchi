@@ -40,6 +40,7 @@ require_relative "../grants"
 require_relative "../log"
 require_relative "../web/info_probe"
 require_relative "../web/public_url"
+require_relative "../asker_link"
 require_relative "../web/link_codes"
 require_relative "../web/running"
 
@@ -537,18 +538,15 @@ module Samagotchi
       # @raise [BadRequest] a bad name, ttl or identity, an archived
       #   session, an identity with no proxy to check it
       def invite(id, name:, ttl: nil, cap: nil, identity: nil)
-        public_url = configured_public_url
         # No link without the participants bundle, nor while the live
         # worker would refuse every turn of theirs (ParticipantGrants::Refused).
         # The local chi web is probed only for a link without public_url,
         # once the grant is issued.
         web = nil
-        base = lambda do
-          web = local_web
-          "http://#{web.ip || "127.0.0.1"}:#{web.port}/"
-        end
+        asker = asker_link { |found| web = found }
+        public_url = asker.public_url
         invite = participant_grants(public_url: public_url).invite(id, name: name, ttl: ttl, cap: cap,
-                                                                       identity: identity, base: base)
+                                                                       identity: identity, base: asker.base)
         Invitation.new(participant: ParticipantView.from_h(invite.grant.public_h(grants.now)), token: invite.token,
                        link: invite.link, lan: !public_url.nil? || !web.ip.nil?,
                        warning: invite.terms.warning)
@@ -564,6 +562,11 @@ module Samagotchi
       # web.proxy.identity_header, or a running chi web --tunnel's.
       # @return [String, nil]
       def identity_header = configured_public_url&.identity_header
+
+      # Where a link made on this machine points (AskerLink.this_machine;
+      # yields the LocalWeb probed): chi share's, and a terminal's private ask.
+      # @return [AskerLink]
+      def asker_link(&) = AskerLink.this_machine(configured_public_url, -> { local_web }, &)
 
       # Transition hold: none (a removal; a continue's archive ends every grant).
       # @return [Array<ParticipantView>] the ones it revoked

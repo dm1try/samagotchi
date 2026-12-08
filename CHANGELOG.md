@@ -8,6 +8,13 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Plugin authors: `chi.command … params:` declares a command's fields (typed as words or by name, checked before
+  your block runs; `Plugin::CommandError` refuses one by name), and `private: true` keeps a command's answer to
+  whoever asked: nothing of it reaches other screens or the session, and it runs only typed in a chi terminal or
+  from chi web (docs/plugins.md, Commands).
+
 ### Changed
 
 - Web: messages you didn't type — schedules, a parent's brief to a child session, plugins, `chi send` and the

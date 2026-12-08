@@ -231,10 +231,20 @@ module Samagotchi
     # command, 404 = a worker older than the route, 408 = too late.
     # @param card [Boolean] the line is a card's action: its command_queued
     #   and command_ran carry card: true, and the UIs show no echo of it
+    # @param held [Boolean] a private command's request: 200 {status,
+    #   output, field, reply} in this reply (Bridge::PrivateCommands); a
+    #   status of 0 is a worker that left before it answered
+    # @param values [Hash, nil] its fields by name (+line+ the name alone)
+    # @param web [Hash, nil] chi web's facts for its link (AskerLink#to_wire)
+    # @param wake [Boolean] false: a look (chi web's wake: false), not a client's activity
     # @return [Response]
-    def post_command(line:, client_id: nil, card: false)
+    def post_command(line:, client_id: nil, card: false, held: false, values: nil, web: nil, wake: true)
       payload = { line: line, client_id: client_id, deadline: deadline }
       payload[:card] = true if card
+      payload[:held] = true if held
+      payload[:values] = values unless values.nil?
+      payload[:web] = web if web
+      payload[:wake] = false unless wake
       post("command", payload, read_body: true)
     end
 

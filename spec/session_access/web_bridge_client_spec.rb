@@ -68,6 +68,21 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
       expect(described_class::Unreachable.ancestors).to include(IOError)
     end
 
+    # A private command through that machine's chi web: held and values go
+    # with it, its answer and its own 504 come back as the Bridge's.
+    it "passes a held command's answer and its 504 command_timeout through, not as a late request" do
+      answer = { status: "ok", output: "invited", field: nil, reply: nil }
+      allow(bridge).to receive(:post_command).and_return(reply(200, answer), reply(504, { error: "command_timeout", detail: "slow" }))
+
+      ok = client.post_command(line: "/pshare", client_id: "tui:1", held: true, values: { "name" => "Alex" })
+      late = client.post_command(line: "/pshare", client_id: "tui:1", held: true, values: { "name" => "Alex" })
+
+      expect([ok.status, ok.json]).to eq([200, { "status" => "ok", "output" => "invited", "field" => nil, "reply" => nil }])
+      expect([late.status, late.json["error"]]).to eq([504, "command_timeout"])
+      expect(bridge).to have_received(:post_command)
+        .with(hash_including(line: "/pshare", held: true, values: { "name" => "Alex" }, web: hash_including(:base))).twice
+    end
+
     it "answers 504 as the Bridge's 408 deadline_passed" do
       allow(bridge).to receive(:answer).and_return(reply(408, { error: "deadline_passed" }))
 

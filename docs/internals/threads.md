@@ -82,7 +82,7 @@ short-lived; their failure does not strand a process-lifetime loop.
 
 **The one-shots started with `start`** (`kind: :one_shot`: they write no records; a caller that joins or `value`s one
 gets its error as before): in a worker `prompt-warmup`, `model-list:<host>` and `model-relist` (`model`),
-`plugin-init:<task id>` and `anytime-command` (`plugins`), `idle-recap` (`recap`), `side-judgment:<kind>` and
+`plugin-init:<task id>`, `anytime-command` and `private-command` (`plugins`), `idle-recap` (`recap`), `side-judgment:<kind>` and
 `side-aside` (`system_one`), `toolkit-warmup` (`toolkit`), `keychain-read` (`config`), `task_exit_status` (`turn`,
 which `TaskRuntime.quiesce!` joins with `BackgroundThread.join`), and `delegate-wake`, `task-stop:<task id>` and
 `signal:<NAME>` (`worker`; `WorkerSignals#fire` starts it inside a trap: `start` takes no lock and writes no log for a

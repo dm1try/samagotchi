@@ -3,6 +3,7 @@
 require_relative "../background_thread"
 require_relative "../event_routes"
 require_relative "../plugin/card"
+require_relative "../private_run"
 
 module Samagotchi
   class Engine
@@ -90,6 +91,20 @@ module Samagotchi
         end
         thread
       end
+
+      # Start a private command's run on its own thread (chi.command
+      # private: true): at most +limit+ at once, counted under their own
+      # mutex (PrivateRun::Runs) (the Bridge's held request asks with the event log held), out
+      # when the block ends, before +deliver+ gets its value. A list of its
+      # own: #anytime_running? never sees one, so a hung handler holds no
+      # Restart and no idle exit; #shutdown still joins it, as an anytime
+      # command's thread, so a restart doesn't cut its write.
+      # @param deliver [#call] the block's value
+      # @return [Thread, nil] nil when +limit+ run already
+      def spawn_private(limit:, deliver:, &) = @private_runs.spawn(limit: limit, deliver: deliver, &)
+
+      # How many private commands run now (#spawn_private).
+      def private_running = @private_runs.count
 
       def anytime_thread? = Thread.current[:"samagotchi_anytime_#{object_id}"] == true
       private :anytime_thread?

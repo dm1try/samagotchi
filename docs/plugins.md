@@ -125,7 +125,7 @@ plugin:
 
 ## The API: `register(chi)`
 
-### `chi.command(name, description, anytime: false) { |args, ctx| … }`
+### `chi.command(name, description, anytime: false, private: false, params: nil) { |args, ctx| … }`
 
 This adds a slash command. `name` is `/name`: a lowercase letter first, then a–z, 0–9, `_` and `-`, at most 32 characters after the `/`.
 `args` is the text after the name, stripped, or `""` when there is none. The
@@ -219,12 +219,59 @@ chi.command "/tone", "show or set this session's tone" do |args, ctx|
 end
 ```
 
+#### `params:`: a command's fields
+
+`params:` declares the command's fields, and `args` is then a frozen Hash of them by name (String keys), not the
+text. A field is `name => {type:, required:, enum:, default:, label:, placeholder:, help:, max:, rest:}`:
+`type` is `"string"` (the default), `"number"` or `"boolean"`; names are as a page parameter's (a lowercase letter,
+then a–z, 0–9, `_`, at most 24), at most 8 fields. chi checks the declaration when the bundle loads.
+
+A person types the fields as words, in the declared order, or by name: `/invite Alex 2.5`, `/invite --cap 2.5 Alex`,
+`/invite "Alex B"`. A `rest: true` field (the last) takes every word left. A bare `--flag` sets a boolean field. A
+form (chi web's panel) sends them by name instead (`values:`), never both. A blank field counts as not given;
+`default:` fills it. A wrong field never reaches the block: the user sees `/invite: cap: a number, like 2 or 2.50`.
+
+To refuse a field the block checks itself, raise `Samagotchi::Plugin::CommandError.new("too many invites", field:
+"cap")`: the user sees `/invite: too many invites` (no error class), and a form outlines the field. Any other error
+shows its class, as before.
+
+```ruby
+chi.command "/invite", "invite someone",
+            params: { name: { required: true, rest: true, max: 64 }, cap: { type: "number" } } do |args, ctx|
+  "invited #{args["name"]}#{" (cap #{args["cap"]})" if args["cap"]}"
+end
+```
+
+The test kit takes fields too: `bundle.command("/invite", values: { "name" => "Alex" })`.
+
+#### `private: true`
+
+A private command's answer goes only to whoever asked: no other screen sees its line, its fields or its output,
+and nothing of it is kept in the session (no `command_queued`, no `command_ran`, nothing in a history). Use it for
+an answer that holds a secret, such as an invite link. It is always `anytime: true` (it runs beside a turn).
+
+It runs only when asked in its own place: typed in a chi terminal (attached, the one-shot) or from its panel in chi
+web. chi waits for its answer up to 10 s (past it the asker reads `did not answer within 10 s; it may still finish`;
+a late answer is dropped), and runs at most 4 at once in a session (a fifth is told to try again). Sent any other
+way (as a message, `/cut` or `/queue` of it, `chi send -m`, by an agent or a participant, with images) it is
+refused: `/invite answers only where it was asked: use its panel in chi web, or type it in a chi terminal`. A new
+session whose first message is one (`chi send --new -m "/invite Alex"`) loses it from its preview as its worker
+starts; until then the session lists may show it.
+
+One gap stays: a message (`chi send -m "/invite Alex"`, or a page that doesn't list the command) to a session whose
+worker doesn't start in time can fall back to the session's input file and the owner's own ↑ list, since without a
+worker chi web doesn't know the command is private.
+
+Its log lines name the command only. In the worker, a private command's link facts (chi web's address, as the
+asker reached it) are core's own; no bundle API reads them yet.
+
 #### `/help`
 
 `/help` (itself an anytime command) lists every command the session knows:
 chi's own, each bundle's with the bundle's name, and the terminal UIs' own
 (`/stats`, `/exit`, `/detach` …), marked where they run: `terminal only`,
-`web only`, or `terminal and web only` (`/cut`).
+`web only`, or `terminal and web only` (`/cut`). A command with `params:` lists its fields
+(`fields: name, cap`), and a private one says `answers only where it was asked`.
 It works in both UIs.
 
 ### `chi.annotation(label, command:, template: "{quote}", send: false)`

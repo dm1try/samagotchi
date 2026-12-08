@@ -50,7 +50,25 @@ module Samagotchi
                        { error: "private_command",
                          detail: "/callback runs only as a command: send it alone, without images" }].freeze
 
+    # A private command's error code (chi.command private: true), as
+    # PRIVATE_REFUSED's: it runs only through a held POST /command (or a
+    # one-shot's own process), never as a message or a queued command.
+    PRIVATE_COMMAND_ERROR = "private_command"
+
     module_function
+
+    # The one text a private command's refusal gets (+name+: the command's
+    # name alone, never its words): the Bridge's 400 detail, the worker's
+    # command_ran error, the terminal's own refusal.
+    def private_refusal(name)
+      "#{name} answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
+    end
+
+    # The Bridge's answer ([headers, status, body]) to a private command
+    # that came any other way than a held POST /command.
+    def private_refused(name)
+      [{ "Allow" => "POST" }, 400, { error: PRIVATE_COMMAND_ERROR, detail: private_refusal(name) }]
+    end
 
     # Whether a message from +client_id+ may run as a session command: the
     # owner's input (ClientId.owner?: a web tab, a chi TUI, chi send, a
