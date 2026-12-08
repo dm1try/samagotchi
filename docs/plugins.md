@@ -1373,8 +1373,14 @@ ctx.grants.revoke("p_ab12cd34")       # => the ones it revoked (no id: every par
   participants, is refused the same way, and so is a call with no session.
 - The link is built from the asker's chi web: for a private command chi web relayed, its public URL (a one-time code
   link) or the address the asker reached it at; for a terminal's ask, this machine's (the config's or a running
-  tunnel's public URL, else the local chi web). Call it from a private command, whose answer only the asker gets.
-  `inspect` never shows a link or a token.
+  tunnel's public URL, else the local chi web). `inspect` never shows a link or a token.
+- **`invite`, `set_cap` and `revoke` run only in a private command's handler** (`chi.command … private: true`),
+  whose answer only the asker gets. Anywhere else (a tool, a hook, a public command) each raises `CommandError`
+  ("ctx.grants.invite runs only in a private command (chi.command … private: true)") first thing, before any value
+  is checked, and writes nothing. `list`, `usage` and `terms` work everywhere. Why: a tool's result is saved in the
+  session and sent to the model, and the model's answer, which every participant reads, can repeat the link (so can
+  one made in the owner's own turn); a tool that sets a cap would let a participant ask the model for a bigger one.
+  `list` gives each one's bound email (`identity`): keep it out of a tool's result too.
 - In the test kit `ctx.grants` works on a double in memory, with the same checks: `bundle.recorder.grants.add(name:
   "Alex", last_used_at: Time.now - 30)` seeds a participant, `.terms =` and `.usage =` set what those answer, `.calls`
   records invite, cap and revoke, and an invite's link is `Samagotchi::Testing::GrantsDouble::LINK`.

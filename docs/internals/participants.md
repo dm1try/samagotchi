@@ -918,6 +918,13 @@ machine's, as chi share has them). The facade checks each value by the store's r
 its times as `Time`; `Invite` with `link` and `local_only?`, no link in `inspect`; `Terms`: `warning` and the asker's
 `identity_header`). The test kit's double is `Testing::GrantsDouble` (`testing/recorder.rb`).
 
+The gate (decision l): `invite`, `set_cap` and `revoke` refuse (`CommandError`, first thing, nothing written) unless
+the thread is in a private command's handler. The mark, `Plugin.private_command(flag)` / `Plugin.in_private_command?`
+(`commands/params.rb`), is set from the entry's `private_command` around the handler's call alone, where a bundle
+command's handler is called: `SessionCommands#run_bundle_command` (every road: the worker's held run and the one-shot
+host) and the kit's `Testing::Bundle#command`. A tool, a hook or a public command runs unmarked. Not an `AskerLink`
+(a terminal's ask carries none). `list`, `usage` and `terms` are not gated.
+
 What stays with each caller: the route's request checks (JSON, `ttl` an Integer, `Grants.cap?`, a participant id
 matching `Grants::ID_RE`, all before the terms), its HTTP codes (409 for a refusal or `Grants::Unwritable`, 400 for
 `Grants::Invalid`), `spend`/`turns` (`with_spend`, over `#usage`), `identity_header`, `link_base`, `lan` (`@lan` or `@public_url`) and

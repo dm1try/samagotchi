@@ -36,6 +36,8 @@ RSpec.describe Samagotchi::Plugin::SessionGrants, :participants_installed do
   let(:core) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir)) }
 
   after { FileUtils.remove_entry(root) }
+  # As a private command's handler (the gate, decision l), but in "the gate".
+  around { |example| Samagotchi::Plugin.private_command(true) { example.run } }
 
   def error_of
     yield
@@ -89,10 +91,13 @@ RSpec.describe Samagotchi::Plugin::SessionGrants, :participants_installed do
       go = Queue.new
       threads = askers.each_with_index.map do |asker, i|
         Thread.new do # thread-ok: a spec's own two askers, joined below
-          Samagotchi::AskerLink.as(asker) do
-            ready << i
-            go.pop
-            grants.invite(name: "P#{i}").link
+          # A thread's own mark: the handler's thread is marked, not others.
+          Samagotchi::Plugin.private_command(true) do
+            Samagotchi::AskerLink.as(asker) do
+              ready << i
+              go.pop
+              grants.invite(name: "P#{i}").link
+            end
           end
         end
       end
@@ -190,6 +195,45 @@ RSpec.describe Samagotchi::Plugin::SessionGrants, :participants_installed do
     it "refuses an invite in ShareTerms' words" do
       allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(false)
       expect(error_of { grants.invite(name: "Alex") }).to eq([Samagotchi::ShareTerms::NOT_INSTALLED_REFUSAL, nil])
+    end
+  end
+
+  # Decision l: outside a private command's handler (a tool, a hook, a
+  # public command) the three changing words are refused first thing,
+  # before any value check, and the store is not touched; the three
+  # reading words work.
+  describe "the gate" do
+    around { |example| Samagotchi::Plugin.private_command(false) { example.run } }
+
+    let(:grants_file) { Samagotchi::Grants.path(state_dir: state_dir) }
+
+    it "refuses invite, set_cap and revoke with no mark, nothing written, before any value is checked" do
+      alex = Samagotchi::Plugin.private_command(true) { grants.invite(name: "Alex", cap: 2) }.grant.id
+      before = File.binread(grants_file)
+      expect(error_of { grants.invite(name: "Bo") })
+        .to eq(["ctx.grants.invite runs only in a private command (chi.command … private: true)", nil])
+      expect(error_of { grants.invite(name: "  ", cap: -1) }.first).to start_with("ctx.grants.invite runs only")
+      expect(error_of { grants.set_cap(alex, 5) })
+        .to eq(["ctx.grants.set_cap runs only in a private command (chi.command … private: true)", nil])
+      expect(error_of { grants.set_cap("bad", "lots") }.first).to start_with("ctx.grants.set_cap runs only")
+      expect(error_of { grants.revoke(alex) })
+        .to eq(["ctx.grants.revoke runs only in a private command (chi.command … private: true)", nil])
+      expect(error_of { grants.revoke }.first).to start_with("ctx.grants.revoke runs only")
+
+      expect(File.binread(grants_file)).to eq(before)
+      expect(grants.list.map { |person| [person.name, person.cap, person.state] }).to eq([["Alex", 2.0, :active]])
+      expect(grants.usage).to eq(alex => { turns: 0, cost: 0.0 })
+      expect(grants.terms.warning).to include(session.id[0, 8])
+    end
+
+    it "clears the mark after the block, a raise too, and a nested unmarked run is refused" do
+      expect { Samagotchi::Plugin.private_command(true) { raise "kaput" } }.to raise_error(RuntimeError, "kaput")
+      expect(Samagotchi::Plugin.in_private_command?).to be(false)
+      Samagotchi::Plugin.private_command(true) do
+        expect(Samagotchi::Plugin.in_private_command?).to be(true)
+        expect(error_of { Samagotchi::Plugin.private_command(false) { grants.revoke } }.first).to start_with("ctx.grants.revoke runs only")
+        expect(Samagotchi::Plugin.in_private_command?).to be(true)
+      end
     end
   end
 end

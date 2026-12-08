@@ -22,7 +22,8 @@ module Samagotchi
     # (AskerLink.current: chi web's facts for a held command it relayed,
     # else this machine's, as chi share has them), read at each call:
     # one Context serves several private runs at once. A link or a token
-    # never shows in #inspect.
+    # never shows in #inspect. invite, set_cap and revoke run only in a
+    # private command's handler (#only_private); the reading words anywhere.
     class SessionGrants
       # One participant as ctx.grants.list gives them: +state+ :active,
       # :revoked, :expired or :outdated; +cap+ dollars; the times are Time
@@ -91,6 +92,7 @@ module Samagotchi
       # @return [Invite]
       # @raise [CommandError]
       def invite(name:, expires: nil, cap: nil, identity: nil)
+        only_private(:invite)
         name = check(:name) { Grants.clean_name(name) }
         ttl = Grants.parse_ttl(expires)
         raise CommandError.new("expires: Nh or Nd, 1h to 30d (e.g. 3d)", field: "expires") if ttl == false
@@ -108,6 +110,7 @@ module Samagotchi
       # @return [Participant]
       # @raise [CommandError]
       def set_cap(id, dollars)
+        only_private(:set_cap)
         check_id(id)
         check_cap(dollars)
         refusing { Participant.from_h(backend.cap(id, dollars)).freeze }
@@ -118,6 +121,7 @@ module Samagotchi
       # @return [Array<Participant>] the ones it revoked
       # @raise [CommandError]
       def revoke(id = nil)
+        only_private(:revoke)
         check_id(id) unless id.nil?
         refusing { backend.revoke(id).map { |row| Participant.from_h(row).freeze }.freeze }
       end
@@ -133,6 +137,16 @@ module Samagotchi
       end
 
       private
+
+      # The gate (decision l): invite, set_cap and revoke run only in a
+      # private command's handler (Plugin.in_private_command?), where an
+      # invite's link has its one right place, the asker's answer. Elsewhere
+      # (a tool, a hook, a public command) refused first, nothing written.
+      def only_private(word)
+        return if Plugin.in_private_command?
+
+        raise CommandError, "ctx.grants.#{word} runs only in a private command (chi.command … private: true)"
+      end
 
       def backend
         @backend.call or raise CommandError, "no session yet"
