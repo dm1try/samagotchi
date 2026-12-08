@@ -307,6 +307,23 @@ module Samagotchi
       raise CommandError, "a reply answers only a private command (private: true); return text"
     end
 
+    PRIVATE_KEY = :samagotchi_private_command
+
+    # Run +block+ marked as a private command's handler when +flag+ (the
+    # entry's private_command): where a bundle command's handler is called
+    # (SessionCommands#run_bundle_command, the kit's Bundle#command), around
+    # the call alone. What may run only there asks #in_private_command?
+    # (ctx.grants' invite, set_cap and revoke).
+    def self.private_command(flag)
+      previous = Thread.current[PRIVATE_KEY]
+      Thread.current[PRIVATE_KEY] = flag ? true : false
+      yield
+    ensure
+      Thread.current[PRIVATE_KEY] = previous
+    end
+
+    def self.in_private_command? = Thread.current[PRIVATE_KEY] == true
+
     # A command's clean error (docs/plugins.md, Commands): raised in a
     # chi.command block, it is the command's error answer in its own words,
     # "/share: <message>" with no class name, and +field+ names the field

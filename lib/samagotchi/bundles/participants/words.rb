@@ -95,11 +95,17 @@ class Plugin
         "undone: a new invite gives a new link."
     end
 
-    # The link's note: whose, shown once, where it opens.
-    def link_note(name, identity: nil, local_only: false)
+    # The link's note: whose, shown once, where it opens; behind a proxy
+    # with an identity header (+unbound_header+) and no identity given,
+    # that anyone the proxy lets in can open it (chi share's warning).
+    def link_note(name, identity: nil, local_only: false, unbound_header: nil)
       "#{name}'s link: shown once (chi keeps only its digest). It opens this session only" \
         "#{", for #{identity} only" if identity}." \
-        "#{" This chi web has no LAN address: the link opens on this machine only." if local_only}"
+        "#{" This chi web has no LAN address: the link opens on this machine only." if local_only}" \
+        "#{" #{format(UNBOUND, header: unbound_header)}" if unbound_header}"
     end
+
+    UNBOUND = "This link isn't bound to an account: anyone the proxy lets in who gets it can open it " \
+              "(--identity EMAIL binds it to the email %<header>s carries)."
   end
 end

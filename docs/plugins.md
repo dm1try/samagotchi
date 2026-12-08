@@ -250,13 +250,14 @@ The test kit takes fields too: `bundle.command("/invite", values: { "name" => "A
 
 A private command's answer goes only to whoever asked: no other screen sees its line, its fields or its output,
 and nothing of it is kept in the session (no `command_queued`, no `command_ran`, nothing in a history). Use it for
-an answer that holds a secret, such as an invite link. It is always `anytime: true` (it runs beside a turn).
+an answer that holds a secret, such as an invite link. It is always `anytime: true` (it runs beside a turn), and its
+name matches in any case (`/Invite Alex` is `/invite`), so an odd casing is never a model turn.
 
 It runs only when asked in its own place: typed in a chi terminal (attached, the one-shot) or from its panel in chi
 web. chi waits for its answer up to 10 s (past it the asker reads `did not answer within 10 s; it may still finish`;
 a late answer is dropped), and runs at most 4 at once in a session (a fifth is told to try again). Sent any other
 way (as a message, `/cut` or `/queue` of it, `chi send -m`, by an agent or a participant, with images) it is
-refused: `/invite answers only where it was asked: use its panel in chi web, or type it in a chi terminal`. A new
+refused: `/invite answers only where it was asked: type it in a chi terminal`. A new
 session whose first message is one (`chi send --new -m "/invite Alex"`) loses it from its preview as its worker
 starts; until then the session lists may show it.
 
@@ -1372,8 +1373,14 @@ ctx.grants.revoke("p_ab12cd34")       # => the ones it revoked (no id: every par
   participants, is refused the same way, and so is a call with no session.
 - The link is built from the asker's chi web: for a private command chi web relayed, its public URL (a one-time code
   link) or the address the asker reached it at; for a terminal's ask, this machine's (the config's or a running
-  tunnel's public URL, else the local chi web). Call it from a private command, whose answer only the asker gets.
-  `inspect` never shows a link or a token.
+  tunnel's public URL, else the local chi web). `inspect` never shows a link or a token.
+- **`invite`, `set_cap` and `revoke` run only in a private command's handler** (`chi.command … private: true`),
+  whose answer only the asker gets. Anywhere else (a tool, a hook, a public command) each raises `CommandError`
+  ("ctx.grants.invite runs only in a private command (chi.command … private: true)") first thing, before any value
+  is checked, and writes nothing. `list`, `usage` and `terms` work everywhere. Why: a tool's result is saved in the
+  session and sent to the model, and the model's answer, which every participant reads, can repeat the link (so can
+  one made in the owner's own turn); a tool that sets a cap would let a participant ask the model for a bigger one.
+  `list` gives each one's bound email (`identity`): keep it out of a tool's result too.
 - In the test kit `ctx.grants` works on a double in memory, with the same checks: `bundle.recorder.grants.add(name:
   "Alex", last_used_at: Time.now - 30)` seeds a participant, `.terms =` and `.usage =` set what those answer, `.calls`
   records invite, cap and revoke, and an invite's link is `Samagotchi::Testing::GrantsDouble::LINK`.

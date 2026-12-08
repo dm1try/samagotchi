@@ -6,6 +6,7 @@ require_relative "../bridge_client"
 require_relative "../bridge_secret"
 require_relative "../agent_caller"
 require_relative "../client_id"
+require_relative "../command_intake"
 require_relative "../parent_answers_command"
 require_relative "../reply_wait/target"
 require_relative "../session"
@@ -53,7 +54,8 @@ module Samagotchi
       # ArgumentError), :continuing (a continue in flight past the wait,
       # +message+ its refusal), :busy (+busy+ the SendCommand::Busy: a turn
       # runs and queue was false, or a question waits) or :undelivered
-      # (+result+ the refused DeliverResult) or :canceled (+cancelled+ turned
+      # (+result+ the refused DeliverResult), :private_command (+message+
+      # CommandIntake.message_refusal: /share is never a message) or :canceled (+cancelled+ turned
       # true before anything was sent: chi web stopping). #agent_line's
       # :parent_refused (+message+ why). #answer's (+message+ each):
       # :no_question (none of that id waits and nothing runs), :not_live (no
@@ -102,6 +104,9 @@ module Samagotchi
       # @return [Reply, Ran, Refused]
       def call(given, prompt:, client_id:, queue:, timeout:, cap:, continuing_wait: Exchange::CONTINUING_WAIT,
                cancelled: nil, request_id: nil, anchors: nil)
+        refusal = CommandIntake.message_refusal(prompt)
+        return Refused.new(kind: :private_command, message: refusal) if refusal
+
         enqueued_id = SessionInbox.enqueued_id_for("ask:#{request_id}") if request_id
         deadline = @clock.call + cap
         # Everything before the wait ends by here, so its MIN_SLICE fits.

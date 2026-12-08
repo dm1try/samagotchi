@@ -32,6 +32,13 @@ RSpec.describe "The participants bundle's commands", :bundle do
   end
 
   describe "/share" do
+    it "runs typed in any case, its words after the name as typed" do
+      bundle.command("/SHARE Alex --cap 2")
+      bundle.command("/Participants revoke")
+
+      expect(grants.calls).to eq([[:invite, { name: "Alex", ttl: nil, cap: 2, identity: nil }], [:revoke, nil]])
+    end
+
     it "invites the typed name with its expiry and cap, and answers the panel with the link shown once" do
       reply = bundle.command("/share Alex Smith --expires 3d --cap 2")
 
@@ -62,6 +69,19 @@ RSpec.describe "The participants bundle's commands", :bundle do
       reply = bundle.command("/share", values: { "name" => "Kim", "identity" => "kim@corp.example" })
 
       expect(reply.secret[:note]).to include("for kim@corp.example only.").and end_with("on this machine only.")
+    end
+
+    # Behind a proxy that names its users (the terms' identity header), a
+    # typed /share with no --identity warns as chi share does.
+    it "warns that a link with no identity isn't bound, where the proxy names its users" do
+      grants.terms = { warning: "w", identity_header: "X-Email" }
+
+      unbound = bundle.command("/share Alex").secret[:note]
+      expect(unbound).to end_with("This link isn't bound to an account: anyone the proxy lets in who gets it can open it " \
+                                  "(--identity EMAIL binds it to the email X-Email carries).")
+      expect(bundle.command("/share Kim --identity kim@corp.example").secret[:note]).not_to include("isn't bound")
+      grants.terms = { warning: "w", identity_header: nil }
+      expect(bundle.command("/share Bo").secret[:note]).not_to include("isn't bound")
     end
 
     it "refuses with the field at fault, and invites no one" do

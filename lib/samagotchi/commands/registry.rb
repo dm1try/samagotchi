@@ -121,7 +121,8 @@ module Samagotchi
       # @param anytime [Boolean] mid_turn: :anytime (a bundle's command)
       # @param mid_turn [Symbol, #call, nil] see Entry; nil takes +anytime+
       # @param match [#call, nil] the default matches the name alone or the
-      #   name, any whitespace (a newline too) and arguments
+      #   name, any whitespace (a newline too) and arguments; a private
+      #   command's in any case (/Share Alex is /share, never a model turn)
       # @param annotations [Array<Annotation>] see Entry
       # A bundle's command takes the place of core's fallback of its name.
       # @param private_command [Boolean] see Entry; its words are hidden too
@@ -135,7 +136,7 @@ module Samagotchi
         raise ArgumentError, "command #{name} is already registered" unless name_free?(name, local: local, source: source)
 
         entry = Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
-                          mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name),
+                          mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name, any_case: private_command),
                           handler: handler, source: source, annotations: annotations.dup.freeze,
                           private_args: private_args || private_command ? true : false,
                           private_command: private_command ? true : false, params: params, fallback: fallback)
@@ -261,8 +262,10 @@ module Samagotchi
         source == "core" && taken.size == 1 && taken.first.source == "core" && !taken.first.local != !local
       end
 
-      def default_match(name)
-        after = /\A#{Regexp.escape(name)}\s/
+      def default_match(name, any_case: false)
+        after = Regexp.new("\\A#{Regexp.escape(name)}\\s", any_case ? Regexp::IGNORECASE : nil)
+        return ->(text) { text.casecmp?(name) || after.match?(text) } if any_case
+
         ->(text) { text == name || after.match?(text) }
       end
     end

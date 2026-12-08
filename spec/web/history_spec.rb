@@ -107,7 +107,8 @@ RSpec.describe Samagotchi::Web::App, "prompt history" do
     # write the input file with no worker, and before the history.
     # Without the bundle here the fallback's words; with it the general ones
     # (a live worker may hold the bundle's command).
-    [[false, "/share: needs the participants bundle of this chi"], [true, "/share answers only where it was asked"]].each do |installed, words|
+    [[false, "/share: needs the participants bundle of this chi: run chi update, then restart the session"],
+     [true, "/share answers only where it was asked: type it in a chi terminal"]].each do |installed, words|
       it "refuses /share and /participants sent as a message, with a worker or none: nothing kept (bundle installed: #{installed})" do
         allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(installed)
         allow(Samagotchi::SessionManager).to receive(:deliver_turn)
@@ -118,6 +119,7 @@ RSpec.describe Samagotchi::Web::App, "prompt history" do
           expect(body["detail"]).to start_with(words)
           expect(body.to_s).not_to include("NAMEMARK")
           expect(call("/api/sessions/s1/turn", method: "POST", body: '{"prompt":"/participants revoke"}').first).to eq(400)
+          expect(call("/api/sessions/s1/turn", method: "POST", body: '{"prompt":"/SHARE Alex a@x.example"}').first).to eq(400)
         end
 
         expect(Samagotchi::SessionManager).not_to have_received(:deliver_turn)

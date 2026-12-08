@@ -1,0 +1,8 @@
+name: grants-gate
+version: 1.0.0
+description: "Test bundle: ctx.grants.invite from a private command, a public one, a tool and an after_turn hook (which also lists)"
+files: {}
+plugin:
+  file: plugin.rb
+  sha256: sha256:4c1c98009af768218addb2f70aa6865f560e0984682473e110ab41de3a99cc26
+trust_level: reviewed

@@ -104,7 +104,8 @@ module Samagotchi
     # @return [Array(Object, Boolean)]
     # @raise [Commands::Params::Invalid]
     def self.bundle_args(entry, text, values, confirm)
-      args = text.delete_prefix(entry.name).strip
+      line = text.strip
+      args = (line[0, entry.name.length].casecmp?(entry.name) ? line[entry.name.length..] : line).strip
       return [entry.params.values(text: args, given: values), false] if entry.params
       raise Commands::Params::Invalid, "takes no fields" unless values.nil?
 
@@ -250,7 +251,7 @@ module Samagotchi
     # number"); the block does not run.
     def run_bundle_command(entry, text, confirm: false, user_ui: false, values: nil)
       args, confirm = self.class.bundle_args(entry, text, values, confirm)
-      value = Plugin.command_value(entry, UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { entry.handler.call(args) } })
+      value = Plugin.command_value(entry, UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { Plugin.private_command(entry.private_command) { entry.handler.call(args) } } })
       return reply(nil).tap { |result| result.reply = value } if Plugin.reply?(value)
 
       output, ask = bundle_reply(value)

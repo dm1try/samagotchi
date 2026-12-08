@@ -64,7 +64,23 @@ module Samagotchi
     def private_refusal(name, words = nil)
       return "#{name}: #{words}" if words
 
-      "#{name} answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
+      "#{name} answers only where it was asked: type it in a chi terminal"
+    end
+
+    # Decision k's guard on a message, before anything is written (no
+    # input file, no worker woken): the refusal when +prompt+ is a private
+    # command core knows with no worker (its fallbacks: /share,
+    # /participants, any case), else nil. The fallback's words unless the
+    # participants bundle is installed here. chi web's turn route, chi
+    # send and the ask route (Exchange#attempt) ask it.
+    # @return [String, nil]
+    def message_refusal(prompt)
+      require_relative "session_command_catalog"
+      require_relative "share_terms"
+      registry = SessionCommandCatalog.builtin_registry
+      return nil unless registry.private_command?(prompt)
+
+      private_refusal(registry.command_name(prompt), (registry.fallback_words(prompt) unless ShareTerms.installed?))
     end
 
     # The Bridge's answer ([headers, status, body]) to a private command

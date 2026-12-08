@@ -166,7 +166,7 @@ module Samagotchi
     end
 
     # What a participants fallback answers, and what its refusal says.
-    PARTICIPANTS_FALLBACK = "needs the participants bundle of this chi: run chi update " \
+    PARTICIPANTS_FALLBACK = "needs the participants bundle of this chi: run chi update, then restart the session " \
                             "(or chi bundle install participants)"
     PARTICIPANTS_FALLBACKS = { "/share" => "invite someone into this session",
                                "/participants" => "list this session's participants" }.freeze

@@ -2068,9 +2068,10 @@ chi share revoke --all          # every link to every session
   terminal that asked; no event, log or session file holds the link. Under `chi --remote NAME` they go through that
   machine's chi web. Every join and leave prints its `participants>` line, yours too.
 - **Without the participants bundle** (or with one older than this chi), `/share` and `/participants` answer
-  "needs the participants bundle of this chi: run chi update (or chi bundle install participants)" in the terminal
-  that typed them, and are never a model turn; Tab and `/help` don't show them. chi web refuses either one sent as a
-  message (`chi send -m "/share …"` too). A worker started by an older chi answers `unknown command` with the
+  "needs the participants bundle of this chi: run chi update, then restart the session (or chi bundle install
+  participants)" in the terminal that typed them, in any case (`/Share`), and are never a model turn; Tab and `/help`
+  don't show them. chi web refuses either one sent as a message, as do `chi send -m "/share …"` and the ask route,
+  before anything is written. A worker started by an older chi answers `unknown command` with the
   restart hint.
 
 - **A session an older chi started as a review** (`chi review`, the web's Start review) is an ordinary session

@@ -299,7 +299,7 @@ module Samagotchi
         raise ArgumentError, "#{entry.name} is chi's own command, not the bundle's" if entry.source == "core"
 
         args, asking = SessionCommands.bundle_args(entry, line.to_s.strip, values, confirm)
-        value = failing { UserTyped.as(user_typed) { CacheConfirm.asking(asking) { entry.handler.call(args) } } }
+        value = failing { UserTyped.as(user_typed) { CacheConfirm.asking(asking) { Plugin.private_command(entry.private_command) { entry.handler.call(args) } } } }
         Plugin.command_value(entry, value)
       end
 

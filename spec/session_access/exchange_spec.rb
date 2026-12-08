@@ -201,6 +201,19 @@ RSpec.describe Samagotchi::SessionAccess::Exchange do
       expect(access.calls.map(&:first)).to eq(%i[show])
     end
 
+    # Decision k: chi send -m "/share …" and an ask never write the line
+    # into an input file (CommandIntake.message_refusal), in any case.
+    it "stops a private command core knows before the session is read or anything sent" do
+      allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(false)
+      ["/share NAMEMARK a@x.example", "/Participants revoke"].each do |line|
+        pass = exchange.attempt(resolved(old_id), line, client_id: "cli:send")
+        expect(pass).to be_a(described_class::Stopped)
+        expect(pass.refusal).to start_with("#{line.split.first.downcase}: needs the participants bundle of this chi")
+        expect(pass.refusal).not_to include("NAMEMARK")
+      end
+      expect(access.calls).to eq([])
+    end
+
     it "returns a continued result as is" do
       continued = Samagotchi::SessionManager::DeliverResult.new(
         status: :refused, code: 409, ack: { "error" => Samagotchi::SessionManager::DeliverResult::CONTINUED }

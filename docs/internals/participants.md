@@ -918,6 +918,13 @@ machine's, as chi share has them). The facade checks each value by the store's r
 its times as `Time`; `Invite` with `link` and `local_only?`, no link in `inspect`; `Terms`: `warning` and the asker's
 `identity_header`). The test kit's double is `Testing::GrantsDouble` (`testing/recorder.rb`).
 
+The gate (decision l): `invite`, `set_cap` and `revoke` refuse (`CommandError`, first thing, nothing written) unless
+the thread is in a private command's handler. The mark, `Plugin.private_command(flag)` / `Plugin.in_private_command?`
+(`commands/params.rb`), is set from the entry's `private_command` around the handler's call alone, where a bundle
+command's handler is called: `SessionCommands#run_bundle_command` (every road: the worker's held run and the one-shot
+host) and the kit's `Testing::Bundle#command`. A tool, a hook or a public command runs unmarked. Not an `AskerLink`
+(a terminal's ask carries none). `list`, `usage` and `terms` are not gated.
+
 What stays with each caller: the route's request checks (JSON, `ttl` an Integer, `Grants.cap?`, a participant id
 matching `Grants::ID_RE`, all before the terms), its HTTP codes (409 for a refusal or `Grants::Unwritable`, 400 for
 `Grants::Invalid`), `spend`/`turns` (`with_spend`, over `#usage`), `identity_header`, `link_base`, `lan` (`@lan` or `@public_url`) and
@@ -1090,9 +1097,12 @@ participant TUI in v1.
   `PARTICIPANTS_FALLBACK` in the asker's terminal only, are in no list (`listing`, `completions`, `/help`), and a
   bundle's command of the name takes their place (`Registry#register`, `.from_listing` for a listed bundle entry, never
   a listed core one; `Plugin::Api#command`). A private line that would be queued or sent as a message is refused with
-  them (`CommandIntake.private_refusal`); chi web's message route refuses the two names before `deliver_turn`, with a
-  worker or none (`Web::SessionControl#private_message_refusal`: the fallback's words unless the bundle is installed
-  here, `ShareTerms.installed?`), so no input file or ↑ entry keeps them.
+  them (`CommandIntake.private_refusal`). Every way a message comes in from this machine refuses the two names (any
+  case: a private command's name matches case-insensitively, `Registry#default_match`) before `deliver_turn`, with a
+  worker or none, through one helper, `CommandIntake.message_refusal` (the fallback's words unless the bundle is
+  installed here, `ShareTerms.installed?`): chi web's message route (`Web::SessionControl#private_message_refusal`),
+  `Exchange#attempt` (chi send `-m`), `SessionAccess::Ask` (the ask route, `Refused` kind `:private_command`, 400) and
+  chi send `--new` (no session made). So no input file or ↑ entry keeps them.
 
 ## Invariants
 

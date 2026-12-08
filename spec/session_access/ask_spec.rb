@@ -89,6 +89,16 @@ RSpec.describe Samagotchi::SessionAccess::Ask do
     expect(deliveries.first.last).to include(delivery: nil)
   end
 
+  it "refuses a private command core knows (/share, any case) before anything is looked up or sent" do
+    session = make
+    allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(true)
+
+    refused = call(session.id, prompt: "/Share NAMEMARK a@x.example")
+    expect(refused).to eq(described_class::Refused.new(kind: :private_command,
+                                                       message: "/share answers only where it was asked: type it in a chi terminal"))
+    expect(deliveries).to eq([])
+  end
+
   it "refuses a running turn with queue: false (busy), and a question that waits either way (waiting); nothing sent" do
     running = make(status: "running")
     own(running)

@@ -2,6 +2,7 @@
 
 require_relative "agent_caller"
 require_relative "client_id"
+require_relative "command_intake"
 require_relative "delivery"
 require_relative "terminal_ui/formatting"
 require_relative "session"
@@ -315,10 +316,9 @@ module Samagotchi
         return 1
       end
       # A UI-only command (/stats, /exit, …) runs in the terminal and the web,
-      # not in the worker: sent through, the worker doesn't run it and the
-      # line reaches the model as a prompt, costing a whole turn. Refused
-      # before anything is sent (before a --new session is created too); the
-      # session's plugin commands are never local.
+      # not in the worker: sent through, the line reaches the model as a
+      # prompt. Refused before anything is sent (no --new session either), as
+      # is a private command core knows (/share: CommandIntake.message_refusal).
       if prompt && (local = local_command(prompt))
         return refuse_local_command(local, options)
       end
@@ -773,7 +773,7 @@ module Samagotchi
     def command_like?(text) = text.to_s.lstrip.start_with?("/", "!")
 
     # @return [Commands::Registry::Entry, nil] SessionCommandCatalog.ui_only_entry
-    def local_command(text) = SessionCommandCatalog.ui_only_entry(text)
+    def local_command(text) = SessionCommandCatalog.ui_only_entry(text) || (SessionCommandCatalog.builtin_registry.lookup(text) if CommandIntake.message_refusal(text))
 
     # A UI-only command: nothing is sent (with --new, no session is created
     # either). /stats points at its model-free reader and names the session;
@@ -799,7 +799,7 @@ module Samagotchi
       CLI::Exit::FAILED
     end
 
-    def local_refusal(name, id) = SessionCommandCatalog.ui_only_refusal(name, id, runner: "chi send", remote: @access.invocation.remote)
+    def local_refusal(name, id) = CommandIntake.message_refusal(name) || SessionCommandCatalog.ui_only_refusal(name, id, runner: "chi send", remote: @access.invocation.remote)
 
     # --wait after a message that ran as a session command: no reply comes
     # for it. Its output shows where the session is open.
