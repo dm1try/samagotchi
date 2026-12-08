@@ -180,12 +180,48 @@ module Samagotchi
       # @return [Array<Field>] in declared order
       attr_reader :fields
 
+      HELP_LINE_MAX = 100
+
       def initialize(fields)
         @fields = fields.freeze
         freeze
       end
 
       def names = @fields.map(&:name)
+
+      # @param name [String] the command's name
+      # @return [String] typed-line usage, in declaration order
+      def usage(name)
+        arguments = @fields.map do |field|
+          if field.required || field.rest
+            field.name.upcase
+          elsif field.type == "boolean"
+            "[--#{field.name}]"
+          else
+            value = field.default.nil? ? field.placeholder : field.default
+            value = "N" if value.nil? && field.type == "number"
+            value = "TEXT" if value.nil?
+            "[--#{field.name} #{value}]"
+          end
+        end
+        [name, *arguments].join(" ")
+      end
+
+      # @return [Array<String>] readable field descriptions in declaration order
+      def field_lines
+        width = @fields.map { |field| field.name.length }.max || 0
+        @fields.map do |field|
+          prefix = "    #{field.name.ljust(width)}"
+          description = [field.description, field.help, field.label].find { |text| text.is_a?(String) && !text.empty? }
+          values = (Array(field.enum) + Array(field.choices&.keys)).uniq
+          choices = "(#{values.join(", ")})" unless values.empty?
+          allowance = HELP_LINE_MAX - prefix.length - 2 - (choices ? choices.length + 1 : 0)
+          description = cut_description(description, allowance) if description
+          description = nil if description && description.empty?
+          content = [description, choices].compact.join(" ")
+          content.empty? ? prefix.rstrip : "#{prefix}  #{content}"
+        end
+      end
 
       # @return [Array<Hash>] each field's #to_h, in declared order
       def listing = @fields.map(&:to_h)
@@ -289,6 +325,16 @@ module Samagotchi
       private
 
       def options_hint = names.map { |name| "--#{name}" }.join(", ")
+
+      def cut_description(description, allowance)
+        return description if description.length <= allowance
+        return "" if allowance < 4
+
+        words = description[0, allowance - 3].rstrip
+        shortened = words.sub(/\s+\S*\z/, "").rstrip
+        shortened = words if shortened.empty?
+        "#{shortened}..."
+      end
     end
   end
 

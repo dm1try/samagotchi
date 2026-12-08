@@ -16,6 +16,7 @@ require_relative "tools/context_read"
 require_relative "tools/peers"
 require_relative "commands/registry"
 require_relative "session_command_catalog"
+require_relative "session_commands/help"
 require_relative "llm_context_command"
 require_relative "thinking_command"
 require_relative "toolkit_command"
@@ -46,14 +47,12 @@ module Samagotchi
   # its id says what to do), but #run never runs them.
   class SessionCommands
     include SessionCommandCatalog
+    include Help
 
     # A remote catalog has hundreds of ids (OpenRouter ~380): plain /models
     # shows this many per host; /models <text> lists every match.
     MODELS_PER_HOST = 20
     ALIAS_USAGE = "usage /model <model> --alias <name> [--default]"
-
-    # /help's note per listed mid_turn (the web's command list says the same).
-    MID_TURN_NOTES = { "anytime" => "mid-turn too", "depends" => "show: mid-turn too" }.freeze
 
     # Commands that may ask before a change that restarts the prompt cache
     # (CacheConfirm): #run passes them its confirm flag.
@@ -111,44 +110,6 @@ module Samagotchi
 
       _, yes = CacheConfirm.split(args)
       [args, confirm && !yes]
-    end
-
-    # /help: every command in the registry, the UIs' own and the bundles'
-    # too: the session's commands first, then the bundles', then the UIs'
-    # own (marked by UI), each group by name.
-    # @return [String]
-    def help_listing
-      # A name with a UI's entry and the session's (/recap): listed once,
-      # as the session's (registered first).
-      entries = @registry.entries.reject(&:fallback).uniq(&:name).sort_by { |entry| [help_group(entry), entry.name] }
-      width = entries.map { |entry| SessionCommandCatalog.display_name(entry).length }.max
-      lines = entries.map do |entry|
-        notes = []
-        notes << entry.source unless entry.source == "core"
-        notes << "fields: #{entry.params.names.join(", ")}" if entry.params
-        if entry.private_command
-          notes << "answers only where it was asked"
-        elsif MID_TURN_NOTES[entry.mid_turn_label]
-          notes << MID_TURN_NOTES[entry.mid_turn_label]
-        end
-        notes << "#{ui_words(entry.uis)} only" if entry.local
-        line = "  #{SessionCommandCatalog.display_name(entry).ljust(width)}  #{entry.description}"
-        notes.empty? ? line : "#{line}  (#{notes.join("; ")})"
-      end
-      "commands:\n#{lines.join("\n")}"
-    end
-
-    # Where a UI's own entry runs, for /help: the attached TUI is
-    # "terminal" (also for no uis: the terminal), then "web". An older
-    # worker's :repl is no UI any more.
-    # @param uis [Array<Symbol>, nil]
-    # @return [String] "terminal", "web", "terminal and web"
-    def ui_words(uis)
-      return "terminal" if uis.nil?
-
-      words = uis.include?(:attached) ? ["terminal"] : []
-      words << "web" if uis.include?(:web)
-      words.join(" and ")
     end
 
     # @param confirm [Boolean] a costly setting change asks first

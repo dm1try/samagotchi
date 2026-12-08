@@ -110,7 +110,9 @@ module Samagotchi
       # An edit only writes a note file (it goes in between turns): mid-turn too.
       registry.register(OBJECTIVES_COMMAND, "show or edit what this session is to achieve (set A | B, add TEXT, edit ID TEXT, done ID…, drop ID…, undo ID…, check ID, track)",
                         id: :objectives, anytime: true) { |text| objectives(text) }
-      registry.register(HELP_COMMAND, "list the commands, the bundles' too", anytime: true) { |_text| reply(help_listing) }
+      registry.register(HELP_COMMAND, "list the commands, the bundles' too", anytime: true) do |text|
+        help_command(text.delete_prefix(HELP_COMMAND).strip)
+      end
       # A sign-in's ending pasted from a browser elsewhere (ctx.sign_in): at
       # once, a turn running or not. Its address holds a one-time code: kept
       # out of every event, log and echo (private_args, QueuedCommand).

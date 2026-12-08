@@ -121,6 +121,46 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(engine.command_registry.lookup("/objectives set A\nB")).to have_attributes(id: :objectives, anytime: true)
       expect(engine.command_registry.lookup("/objectivesx")).to be_nil
     end
+
+    it "shows a command's usage and field descriptions with or without the leading slash" do
+      params = Samagotchi::Commands::Params.build(
+        "/share",
+        name: { required: true, rest: true, description: "who the link is for" },
+        expires: { default: "3d", choices: { "1d" => "one day", "3d" => "three days" }, help: "when it expires" },
+        cap: { type: "number", label: "dollars their turns may cost you" },
+        identity: { placeholder: "EMAIL", description: "the account allowed to open the link" }
+      )
+      engine.command_registry.register("/share", "invite someone", source: "participants", params:) { |_args| "ok" }
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+      expected = <<~HELP.chomp
+        /share NAME [--expires 3d] [--cap N] [--identity EMAIL]
+            name      who the link is for
+            expires   when it expires (1d, 3d)
+            cap       dollars their turns may cost you
+            identity  the account allowed to open the link
+      HELP
+
+      expect(commands.run("/help share")).to have_attributes(status: :ok, output: expected)
+      expect(commands.run("/help /share")).to have_attributes(status: :ok, output: expected)
+    end
+
+    it "shows the regular listing line for a command without fields and reports an unknown name" do
+      engine.command_registry.register("/hello", "greet", source: "sample-plugin") { |_args| "hi" }
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+
+      listing_line = commands.run("/help").output.lines.find { |line| line.include?("/hello") }.chomp
+      expect(commands.run("/help hello")).to have_attributes(status: :ok, output: listing_line)
+      expect(commands.run("/help missing")).to have_attributes(status: :error, output: "/help: no command /missing")
+    end
+
+    it "answers with the fallback command's own help line" do
+      result = commands.run("/help share")
+
+      expect(result.status).to eq(:ok)
+      expect(result.output).to include("/share", "invite someone into this session")
+    end
   end
 
   describe "the Engine's registry" do
