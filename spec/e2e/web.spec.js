@@ -3470,6 +3470,11 @@ test("a worker restarted under a reader mid-history: the re-read keeps the same 
     const url = new URL(res.url());
     return res.request().method() === "GET" && url.pathname === `/api/sessions/${id}` && !url.searchParams.has("tail");
   });
+  // A round trip before the restart: the waiter's "response" subscription
+  // goes to the browser's side when this process next runs, and chiCli
+  // blocks it. With the browser in another process (CI's run-server) the
+  // page's re-read, done before the CLI exits, would never be reported.
+  await page.evaluate(() => 0);
   chiCli(chi, ["sessions", "restart", id]);
   await reread;
   await expect(page.locator("#history [data-e2e-old]")).toHaveCount(0);
