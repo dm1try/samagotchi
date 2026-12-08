@@ -4,7 +4,6 @@ import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 
 const {
   COMPOSER_FLOOR, COMPOSER_FOLD, PREF_KEYS, STAGE_FOLD, WS_RAIL_FOLD, forget, prefKey, read, sweepSessionPrefs, write,

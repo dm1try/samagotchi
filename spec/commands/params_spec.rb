@@ -44,6 +44,11 @@ RSpec.describe Samagotchi::Commands::Params do
       expect(share.values(text: "Alex\nSmith")).to include("name" => "Alex Smith")
     end
 
+    it "ends option parsing at a bare --, leaving later option-looking words as values" do
+      expect(share.values(text: "--expires 3d -- Alex --cap 2"))
+        .to eq("name" => "Alex --cap 2", "expires" => "3d")
+    end
+
     it "takes a value a form doesn't offer (choices: are the form's, not a rule)" do
       expect(share.values(text: "Alex --expires 30d")).to include("expires" => "30d")
     end

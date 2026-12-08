@@ -3,6 +3,7 @@
 // turnHistoryNodes) both use them.
 import test from "node:test";
 import assert from "node:assert/strict";
+import "./dom_shim.js";
 import { answerGen, turnPieces } from "../../../lib/samagotchi/web/public/turn_pieces.js";
 import { handOffOrder } from "../../../lib/samagotchi/web/public/stage_model.js";
 

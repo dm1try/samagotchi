@@ -265,6 +265,10 @@ module Samagotchi
     # A plugin command's return value as [output, confirm]: a String (or
     # anything, shown as text) or nil, or [text, Confirm/nil].
     def bundle_reply(value)
+      if value.is_a?(Array) && value.any? { |part| Plugin.reply?(part) }
+        raise Plugin::CommandError, "return ctx.reply(...) alone, not inside an Array"
+      end
+
       if value.is_a?(Array) && value.size == 2 && (value[1].nil? || value[1].is_a?(CacheConfirm::Confirm))
         text, ask = value
         return [text.nil? ? nil : text.to_s, ask]

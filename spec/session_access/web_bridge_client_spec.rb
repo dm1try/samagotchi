@@ -234,7 +234,7 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
         sleep # sleep-ok: stays open, as a stream does
       end
       thread.report_on_exception = false
-      @cleanup = lambda do
+      (@cleanups ||= []) << lambda do
         thread.kill
         server.close
       end
@@ -263,7 +263,7 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
       [server, server.local_address.ip_port, heads, thread]
     end
 
-    after { @cleanup&.call }
+    after { @cleanups&.each(&:call) }
 
     def client_at(port, url: "http://127.0.0.1:#{port}")
       entry = Samagotchi::Remotes::Entry.new(name: "studio", url: url, token: "tok")

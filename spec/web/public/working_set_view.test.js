@@ -755,7 +755,6 @@ test("one finished turn: its lens has both arrows disabled; the live turn ending
 
 // ── the head view (ws_sections.js): From the start · Read in this session · Conversation ──
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 
 const PARTS = [
   { kind: "tools", label: "31 declared", chars: 24800, tokens: 6200 },

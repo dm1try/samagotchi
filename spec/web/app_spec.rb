@@ -3280,6 +3280,7 @@ RSpec.describe Samagotchi::Web::App do
 
     def models_payload(registry, **opts)
       app = described_class.new(manager: FakeResponsesManager.new, session_class: StubSessionLoader, registry: registry, **opts)
+      yield app if block_given?
       status, _headers, body = app.call(env_for("/api/models"))
       expect(status).to eq(200)
       JSON.parse(body.first)
@@ -3447,18 +3448,29 @@ RSpec.describe Samagotchi::Web::App do
     end
 
     it "does not wait past its deadline: a slow listing answers the last cached lists, or the default alone" do
-      slow = FakeModelRegistry.new({ "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("late")]) }, delay: 3)
-      started = mono
-      payload = models_payload(slow, models_wait_timeout: 0.05)
+      apps = []
+      begin
+        slow = FakeModelRegistry.new({ "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("late")]) }, delay: 3)
+        started = mono
+        payload = models_payload(slow, models_wait_timeout: 0.05) { |app| apps << app }
 
-      expect(mono - started).to be < time_bound(1.5, below: 3) # not the full 3 s listing
-      expect(payload["models"].map { |m| m["name"] }).to eq(%w[Gemma-4B-it])
-      expect(payload["warning"]).to eq("the hosts are still listing their models")
+        expect(mono - started).to be < time_bound(1.5, below: 3) # not the full 3 s listing
+        expect(payload["models"].map { |m| m["name"] }).to eq(%w[Gemma-4B-it])
+        expect(payload["warning"]).to eq("the hosts are still listing their models")
 
-      cached = FakeModelRegistry.new({ "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("late")]) }, delay: 1,
-                                     cached: { "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("Gemma-4B-it"), model_info("old")]) })
-      payload = models_payload(cached, models_wait_timeout: 0.05)
-      expect(payload["models"].map { |m| m["name"] }).to eq(%w[Gemma-4B-it old])
+        cached = FakeModelRegistry.new(
+          { "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("late")]) }, delay: 1,
+          cached: { "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("Gemma-4B-it"), model_info("old")]) }
+        )
+        payload = models_payload(cached, models_wait_timeout: 0.05) { |app| apps << app }
+        expect(payload["models"].map { |m| m["name"] }).to eq(%w[Gemma-4B-it old])
+      ensure
+        apps.each do |app|
+          thread = app.instance_variable_get(:@models_thread)
+          thread&.kill
+          thread&.join
+        end
+      end
     end
 
     describe "toolkits (the start page's picker)" do

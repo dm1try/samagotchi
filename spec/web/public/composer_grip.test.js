@@ -12,7 +12,6 @@ const COMPOSER_FOLD_KEY = "chi_composer_collapsed:s1";
 // A page of its own per test (the grip adds listeners on the document) and
 // a localStorage the module reads at call time.
 function setup({ session = "s1", saved = null } = {}) {
-  if (!("localStorage" in globalThis)) globalThis.localStorage = new Window().localStorage;
   localStorage.removeItem(GRIP_KEY);
   localStorage.removeItem(COMPOSER_FOLD_KEY);
   forget(COMPOSER_FLOOR, null);

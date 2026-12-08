@@ -6,7 +6,6 @@ import { createWorkingSetRail, ringBucket } from "../../../lib/samagotchi/web/pu
 import { itemsOfTurn } from "../../../lib/samagotchi/web/public/working_set.js";
 
 globalThis.matchMedia ??= () => ({ matches: false });
-if (!("localStorage" in globalThis)) globalThis.localStorage = new Window().localStorage;
 
 const read = (path) => ({ tool: "read", status: "ok", title: path, ref: { kind: "file", path } });
 // The open session's own fold (session_prefs.js; the rail's session is "s1").
