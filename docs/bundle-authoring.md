@@ -1,8 +1,6 @@
 # Writing a bundle
 
-Read this first when someone asks for new chi functionality "as a bundle". It is the short path: the loop, the
-files, what a hook sees, how to test, and what goes wrong. The full references are in this same `docs/` folder:
-[plugins.md](plugins.md) (the API), [hooks.md](hooks.md) (event fields), [bundles.md](bundles.md) (shipped bundles).
+Read this first when someone asks for new chi functionality "as a bundle". It is the short path: the loop, the files, what a hook sees, how to test, and what goes wrong. The full references are in this same `docs/` folder: [plugins.md](plugins.md) (the API), [hooks.md](hooks.md) (event fields), [bundles.md](bundles.md) (shipped bundles).
 
 ## The loop
 
@@ -16,15 +14,9 @@ chi bundle try . -p "Say hello"  # one real model turn; trace the bundle in an i
 chi bundle uninstall my-bundle && chi bundle install .  # at the end: leave dev mode, copy it in
 ```
 
-The loop is **edit → `check --fix` → `test` → `try`**. `install --dev .` links the folder once, so a new session
-loads your edits with no reinstall (a running one doesn't; `try` doesn't need the link: it installs into its own
-sandbox). Memories are copied: re-install with `--force` from the same PATH to pick up memory edits. At the end,
-`uninstall NAME` leaves dev mode and a plain `install .` copies the bundle in (chi refuses it over a dev link).
-Dev-linked scripts aren't chmodded: chi warns with a `chmod +x PATH/scripts/x` hint; set the bit on the source.
+The loop is **edit → `check --fix` → `test` → `try`**. `install --dev .` links the folder once, so a new session loads your edits with no reinstall (a running one doesn't; `try` doesn't need the link: it installs into its own sandbox). Memories are copied: re-install with `--force` from the same PATH to pick up memory edits. At the end, `uninstall NAME` leaves dev mode and a plain `install .` copies the bundle in (chi refuses it over a dev link). Dev-linked scripts aren't chmodded: chi warns with a `chmod +x PATH/scripts/x` hint; set the bit on the source.
 
-`check` prints one finding per line (`error|warn|info CODE file[:line]: message (fix: hint)`), exits 1 on any error
-and installs into a temp sandbox, not the user's config or state; run it after every edit. `check` and `test` run
-the bundle's plugin in their own process, as written: run them on code you'd install.
+`check` prints one finding per line (`error|warn|info CODE file[:line]: message (fix: hint)`), exits 1 on any error and installs into a temp sandbox, not the user's config or state; run it after every edit. `check` and `test` run the bundle's plugin in their own process, as written: run them on code you'd install.
 
 ## Trying a bundle
 
@@ -49,18 +41,11 @@ plugin:
 # needs: [gh]                # outside commands it relies on
 ```
 
-`plugin.rb` defines `class Plugin` with `register(chi)`; `initialize(settings)` (optional) gets config.yml
-`bundles: my-bundle:` as a Hash with string keys, once, when the plugin loads. A value a session may set
-(`chi --set my-bundle.KEY=V`, listed in the manifest's `session_settings:`, typed with `{KEY: number}` so a
-value of another type is refused) is read from `ctx.settings` at call time. List what config.yml may set in `settings:`
-(`[greeting]`, or `{greeting: string}`): a typo there then warns. `chi bundle check --set KEY=VALUE` gives the sandboxed load a setting. A bundle can also draw a fenced block in chi web's answers, with no plugin code: `block_renderers:` and a script calling `chi.defineRenderer` ([plugins.md](plugins.md#block-renderers)); and ship a page: `pages:` naming a page script in `scripts:` ([plugins.md](plugins.md#pages)). **Experimental:** `panels:` declares what chi web's bars show of the bundle (a `session_bar` panel in the owner's info bar, a `participant_bar` line a participant sees through `visible_to: <bundle>.<action>`), served with no plugin loaded; `check` lists each panel and who sees it, and the kit's `bundle.panels(seen_by: :participant)` gives what that role sees ([plugins.md](plugins.md#panels)). A plugin that outgrows one file lists its other top-level `.rb` files under `plugin: parts:` (`client.rb: sha256:`, at most 16; `check --fix` fills the shas, and warns of a top-level `.rb` they don't list): chi loads them in that order, then `plugin.rb`, into one namespace, so a part reopens `class Plugin` and a class body uses only what an earlier part defines; never `require_relative` one ([plugins.md](plugins.md#a-plugin-in-several-files)).
+`plugin.rb` defines `class Plugin` with `register(chi)`; `initialize(settings)` (optional) gets config.yml `bundles: my-bundle:` as a Hash with string keys, once, when the plugin loads. A value a session may set (`chi --set my-bundle.KEY=V`, listed in the manifest's `session_settings:`, typed with `{KEY: number}` so a value of another type is refused) is read from `ctx.settings` at call time. List what config.yml may set in `settings:` (`[greeting]`, or `{greeting: string}`): a typo there then warns. `chi bundle check --set KEY=VALUE` gives the sandboxed load a setting. A bundle can also draw a fenced block in chi web's answers, with no plugin code: `block_renderers:` and a script calling `chi.defineRenderer` ([plugins.md](plugins.md#block-renderers)); and ship a page: `pages:` naming a page script in `scripts:` ([plugins.md](plugins.md#pages)). **Experimental:** `panels:` declares what chi web's bars show of the bundle (a `session_bar` panel in the owner's info bar, a `participant_bar` line a participant sees through `visible_to: <bundle>.<action>`), served with no plugin loaded; `check` lists each panel and who sees it, and the kit's `bundle.panels(seen_by: :participant)` gives what that role sees ([plugins.md](plugins.md#panels)). A plugin that outgrows one file lists its other top-level `.rb` files under `plugin: parts:` (`client.rb: sha256:`, at most 16; `check --fix` fills the shas, and warns of a top-level `.rb` they don't list): chi loads them in that order, then `plugin.rb`, into one namespace, so a part reopens `class Plugin` and a class body uses only what an earlier part defines; never `require_relative` one ([plugins.md](plugins.md#a-plugin-in-several-files)).
 
 ## What a hook sees
 
-`chi.on(event) { |event, ctx| … }` gets a Hash. The events, in a turn's order: `session_start`, `before_turn`,
-`before_generation`, `generation_progress`, `after_generation`, `before_tool_call`, `question_asked`, `after_tool_call`,
-`after_turn`, `session_end`, between turns `peer_wait_ended` and `participants_changed` (fields: [hooks.md](hooks.md#hook-events)). A symbol not in
-that list is never fired (`check` warns). The two a bundle wants most, for an `execute`:
+`chi.on(event) { |event, ctx| … }` gets a Hash. The events, in a turn's order: `session_start`, `before_turn`, `before_generation`, `generation_progress`, `after_generation`, `before_tool_call`, `question_asked`, `after_tool_call`, `after_turn`, `session_end`, between turns `peer_wait_ended` and `participants_changed` (fields: [hooks.md](hooks.md#hook-events)). A symbol not in that list is never fired (`check` warns). The two a bundle wants most, for an `execute`:
 
 ```ruby
 # before_tool_call: vote on the call before it runs
@@ -78,13 +63,7 @@ that list is never fired (`check` warns). The two a bundle wants most, for an `e
   output: "[execute]\nstdout:\n…" }                                          # what the model reads: may be cut
 ```
 
-Match on `result:`, not `output:`. An execute's result is its `stdout:` and `stderr:` blocks (each left out when
-empty), then `exit: N` (`exit: 0 (no output)` when both were empty); a non-zero exit makes `status:` `"error"`.
-Act through `ctx`: `ctx.notify(text, level: :warn)`, `ctx.steer(text)` (a line the model reads before its next
-step), `ctx.card(…)`, `ctx.stop_turn(reason)`, `ctx.ask_user(…)`, `ctx.data_dir` (the bundle's state folder),
-`ctx.session_dir` (this session's, removed with it), `ctx.cwd`, `ctx.log`. In a test, each recorded notice, steer or stop names its hook as `"plugin.rb (bundle
-my-bundle)"`, the plugin's label. A bundle hooks events from its plugin only: class-file hooks (`hooks/*.rb`, a
-manifest `hooks:`) are retired, and chi refuses a source that has them ([hooks.md](hooks.md#class-file-hooks-are-retired)).
+Match on `result:`, not `output:`. An execute's result is its `stdout:` and `stderr:` blocks (each left out when empty), then `exit: N` (`exit: 0 (no output)` when both were empty); a non-zero exit makes `status:` `"error"`. Act through `ctx`: `ctx.notify(text, level: :warn)`, `ctx.steer(text)` (a line the model reads before its next step), `ctx.card(…)`, `ctx.stop_turn(reason)`, `ctx.ask_user(…)`, `ctx.data_dir` (the bundle's state folder), `ctx.session_dir` (this session's, removed with it), `ctx.cwd`, `ctx.log`. In a test, each recorded notice, steer or stop names its hook as `"plugin.rb (bundle my-bundle)"`, the plugin's label. A bundle hooks events from its plugin only: class-file hooks (`hooks/*.rb`, a manifest `hooks:`) are retired, and chi refuses a source that has them ([hooks.md](hooks.md#class-file-hooks-are-retired)).
 
 ## A chip in chi web's session bar
 
@@ -102,12 +81,36 @@ end
 
 In a test the chips are in memory: `bundle.command("/deploy")`, then `bundle.chips["deploy"]["label"]` is `"deploy · running"`. Live: `chi bundle install --dev .`, then `/deploy` in a chi web session; the chip shows (warn's look, `· now` ticking up), a tap opens its card, **Mark done** runs `/deploy done` (its reply in the conversation) and the chip goes. The same chip again writes nothing, so a hook may set it every time (`after_generation`, never `generation_progress`). Mark the manifest `requires_chi_next: ctx.chips` until a release has it.
 
+## A panel with a form
+
+A panel in chi web's info bar can show a command's answer: the manifest's `view:` names a private command of the bundle, and the panel draws its `ctx.reply` (rows, buttons, a form, a value shown once), for the owner only. A tiny to-do list (`spec/fixtures/todo_panel_bundle`, which chi's own specs run):
+
+```yaml
+# manifest.yml
+panels:
+  - { name: todo, slot: session_bar, label: to-do, title: To-do list, view: /todo }
+```
+
+```ruby
+class Plugin
+  def register(chi)
+    chi.command("/todo", "the to-do list; /todo TEXT adds one", private: true,
+                params: { text: { rest: true, max: 120, placeholder: "Something to do" } }) do |args, ctx|
+      file = File.join(ctx.data_dir, "todo.txt")
+      File.write(file, "#{args["text"]}\n", mode: "a") if args["text"]
+      items = File.exist?(file) ? File.readlines(file, chomp: true).last(50) : []
+      ctx.reply(body: "#{items.size} to do", rows: items.map { |item| { title: item } },
+                actions: [{ label: "Add", command: "/todo", ask: ["text"], open: true, primary: true }])
+    end
+  end
+end
+```
+
+`params:` declares the fields: typed as words in a terminal (`/todo buy milk`), sent by name from the panel's form (the Add button's `ask:`). `private: true` keeps the answer to whoever asked, and only a private command may return a reply. A view's command needs no field (here `text` is optional): opening the panel asks it with none, and never starts the session. In a test, `reply = bundle.command("/todo", values: { "text" => "milk" })`, then `reply.rows.last[:title]` is `"milk"`, and `bundle.panels(seen_by: :owner).first.view` is `"/todo"`. The rules and limits: [plugins.md, A reply](plugins.md#a-reply-ctxreply) and [Panels](plugins.md#panels).
+
 ## Testing it
 
-`chi bundle new` writes a Minitest test that passes as written: copy its shape. The kit (`samagotchi/testing`) loads
-the bundle's source through chi's own loaders in a sandbox (temp HOME, config and state) and records what it did:
-`load_bundle`, then `bundle.command` / `bundle.fire`, and the effects in `bundle.notices`. `bundle.ctx.data_dir` and
-`sandbox.state_dir` are that test's temporary state, never the user's (the scaffold's plugin, tested):
+`chi bundle new` writes a Minitest test that passes as written: copy its shape. The kit (`samagotchi/testing`) loads the bundle's source through chi's own loaders in a sandbox (temp HOME, config and state) and records what it did: `load_bundle`, then `bundle.command` / `bundle.fire`, and the effects in `bundle.notices`. `bundle.ctx.data_dir` and `sandbox.state_dir` are that test's temporary state, never the user's (the scaffold's plugin, tested):
 
 ```ruby
 require "minitest/autorun"
@@ -125,14 +128,7 @@ class MyBundleTest < Samagotchi::Testing::Case
 end
 ```
 
-`bundle.tool_call` runs guarded hooks; `bundle.tool` calls a registered tool. `bundle.steers`, `cards`, `stops` and
-`questions` record effects; `bundle.answer` / `model_answers` provide `ask_user` / `ask_model` answers.
-`bundle.judgments` answers `ctx.judge` and records its asks and runs (each judgment is on in the kit, off in chi until the user sets it);
-`bundle.http.stub` stubs `ctx.http`; `bundle.question_asked(text, question:)` fires `:question_asked` and returns
-the refs; `sandbox.config`, `sandbox.fake_executable` and `bundle.install` cover setup. The kit's `ctx.declared_tools` is every tool, as on `full`; in chi a `chi.tool` is declared only on `full` and by a kit's `add:`, and on `lean` or `child` the model reaches it with `find_tools` (`chi/<name>`) and `call_tool` ([Toolkits](configuration.md#toolkits)), so `bundle.set(declared_tools: %w[read])` tests that case and the tool's description should be easy to search.
-A `chi.audience` bundle tests what a role sees with `bundle.audience(:participant)`: `sees(events:, messages:)`, and `probe` (empty when no leak case gets through). The full list is in [plugins.md, Testing a bundle](plugins.md#testing-a-bundle-experimental). The kit is
-experimental (it may change before chi 1.0). A failing matcher that meets `ENV` prints `#<the process ENV, contents not shown>`, not your keys. If a test needs a fake of chi's own (a stub of a `Samagotchi::`
-class, a hand-built `ctx`), that is a gap in the kit: say so to the user rather than reaching into chi.
+`bundle.tool_call` runs guarded hooks; `bundle.tool` calls a registered tool. `bundle.steers`, `cards`, `stops` and `questions` record effects; `bundle.answer` / `model_answers` provide `ask_user` / `ask_model` answers. `bundle.judgments` answers `ctx.judge` and records its asks and runs (each judgment is on in the kit, off in chi until the user sets it); `bundle.http.stub` stubs `ctx.http`; `bundle.question_asked(text, question:)` fires `:question_asked` and returns the refs; `sandbox.config`, `sandbox.fake_executable` and `bundle.install` cover setup. The kit's `ctx.declared_tools` is every tool, as on `full`; in chi a `chi.tool` is declared only on `full` and by a kit's `add:`, and on `lean` or `child` the model reaches it with `find_tools` (`chi/<name>`) and `call_tool` ([Toolkits](configuration.md#toolkits)), so `bundle.set(declared_tools: %w[read])` tests that case and the tool's description should be easy to search. A `chi.audience` bundle tests what a role sees with `bundle.audience(:participant)`: `sees(events:, messages:)`, and `probe` (empty when no leak case gets through). The full list is in [plugins.md, Testing a bundle](plugins.md#testing-a-bundle-experimental). The kit is experimental (it may change before chi 1.0). A failing matcher that meets `ENV` prints `#<the process ENV, contents not shown>`, not your keys. If a test needs a fake of chi's own (a stub of a `Samagotchi::` class, a hand-built `ctx`), that is a gap in the kit: say so to the user rather than reaching into chi.
 
 ## Pitfalls
 
