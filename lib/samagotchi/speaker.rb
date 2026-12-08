@@ -221,19 +221,19 @@ module Samagotchi
     end
 
     # Whether chi web draws a turn's opening closed (one row, as a delegate
-    # report's), by its sender: its +client_id+ (ClientId.closed?), or its
-    # saved +source+ (a visitor's, Steer::OPENER_HEADERS) when it has one.
-    # Beside .of, which reads the driver's opening as :owner (its readers
-    # keep the driver's turns as the owner's).
-    def closed_sender?(source:, client_id:)
-      [source, client_id].any? { |id| !id.to_s.empty? && ClientId.closed?(id) }
+    # report's), by the +client_id+ it was sent with (ClientId.closed?): never
+    # by a saved source ("participant", "chi_send" are no client ids). An
+    # opening saved without one (an older chi's) is open. Beside .of, which
+    # reads the driver's opening as :owner (its readers keep the driver's
+    # turns as the owner's).
+    def closed_sender?(client_id)
+      !client_id.nil? && ClientId.closed?(client_id)
     end
 
     # A turn's opening (#turn_opening?, never a line merged into a running
     # turn) chi web draws closed (#closed_sender?).
     def agent_opening?(message)
-      turn_opening?(message) && !input?(message) &&
-        closed_sender?(source: field(message, :source), client_id: field(message, :client_id))
+      turn_opening?(message) && !input?(message) && closed_sender?(field(message, :client_id))
     end
 
     # +message+'s +key+, a symbol or a string key.

@@ -74,15 +74,15 @@ RSpec.describe Samagotchi::ClientId do
 
   # Whether chi web draws each sender's opening closed: one entry per row, so
   # a new sender must choose (docs/internals/web-frontend.md, How each kind
-  # starts).
+  # starts). Open: what the owner typed in a chi screen (and a participant).
   describe ".closed?" do
     let(:closed) do
       {
         "web:" => false, "web:restart" => false, "web:create" => false, "web:unnamed" => false, "tui:" => false,
-        "cli:send" => false, "spawn:first" => false, "card:answer" => false, "cli:answer" => false,
-        "cli:restart" => false, "delegate:" => false, "child:" => false, "context:" => false, "peer:" => false,
-        "task:" => false, "system:" => false, "system:reminder" => false, "system:schedule:" => false,
-        "plugin" => false, "relay:" => false, "agent:" => true, "session:" => true, "participant:" => false
+        "spawn:first" => false, "card:answer" => false, "participant:" => false,
+        "cli:send" => true, "cli:answer" => true, "cli:restart" => true, "delegate:" => true, "child:" => true,
+        "context:" => true, "peer:" => true, "task:" => true, "system:" => true, "system:reminder" => true,
+        "system:schedule:" => true, "plugin" => true, "relay:" => true, "agent:" => true, "session:" => true
       }
     end
 
@@ -94,8 +94,16 @@ RSpec.describe Samagotchi::ClientId do
       end
     end
 
-    it "leaves no client id and an id it doesn't know open" do
-      expect([nil, "", "webby"].map { |id| described_class.closed?(id) }).to all(be(false))
+    it "is what no human typed, and chi send's (the desktop helper's, a script's)" do
+      described_class::ROWS.reject { |row| row.match == described_class::CLI_SEND }.each do |row|
+        expect(row.closed).to be(!row.human), row.match
+      end
+      expect(described_class.human?("cli:send")).to be(true)
+    end
+
+    it "leaves no client id open, closes an id it doesn't know" do
+      expect(described_class.closed?(nil)).to be(false)
+      expect(["", "webby"].map { |id| described_class.closed?(id) }).to all(be(true))
     end
   end
 

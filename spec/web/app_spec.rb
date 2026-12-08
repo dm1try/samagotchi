@@ -1493,7 +1493,7 @@ RSpec.describe Samagotchi::Web::App do
                            { role: "user", content: "sent", at: message_at, merged: true, step: 2, source: "chi_send" }])
     end
 
-    it "marks an opening an agent wrote (the driver's, a visitor's, a session's question), never another's or a merged line" do
+    it "marks an opening the owner didn't type (an agent's, a session's question, a plugin's, a schedule's, a child brief), never the owner's, a participant's or a merged line" do
       messages = [{ role: "user", content: "drive", turn_id: "T1", client_id: "agent:claude" },
                   { role: "user", content: "visit", turn_id: "T2", client_id: "agent:codex", source: "agent:codex" },
                   { "role" => "user", "content" => "ask", "turn_id" => "T3", "client_id" => "session:ab12cd34",
@@ -1501,12 +1501,16 @@ RSpec.describe Samagotchi::Web::App do
                   { role: "user", content: "typed", turn_id: "T4", client_id: "web:tab" },
                   { role: "user", content: "theirs", turn_id: "T5", client_id: "participant:g1", author: "p:g1" },
                   { role: "user", content: "plugin's", turn_id: "T6", client_id: "plugin", source: "plugin_send" },
+                  { role: "user", content: "scheduled", turn_id: "T7", client_id: "system:schedule:s1" },
+                  { role: "user", content: "brief", turn_id: "T8", client_id: "delegate:ab12cd34" },
+                  { role: "user", content: "older", turn_id: "T9" },
                   *Samagotchi::Steer.merge([Samagotchi::Steer::Line.new(text: "also", source: "agent:codex")]).messages]
 
       shown = build_app(state_dir: Dir.mktmpdir).send(:messages_for_display, messages)
 
       expect(shown.map { |m| [m[:content], m[:agent]] })
-        .to eq([["drive", true], ["visit", true], ["ask", true], ["typed", nil], ["theirs", nil], ["plugin's", nil], ["also", nil]])
+        .to eq([["drive", true], ["visit", true], ["ask", true], ["typed", nil], ["theirs", nil], ["plugin's", true],
+                ["scheduled", true], ["brief", true], ["older", nil], ["also", nil]])
       expect(shown.last).to include(merged: true, source: "agent:codex")
     end
 
