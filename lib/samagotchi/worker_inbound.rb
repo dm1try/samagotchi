@@ -135,6 +135,18 @@ module Samagotchi
       @note_adoption = NoteMove.adoption(session, state_dir: state_dir)
     end
 
+    # A new session created idle with a private command line as its preview
+    # (chi send --new -m "/x …", a web create: the line is sent next, and
+    # the Bridge refuses it): its words leave the preview before any client
+    # can reach this worker, so no list shows them. Once, at the start.
+    def forget_private_preview
+      return unless @session.messages.empty? && private_line?(@session.first_preview)
+
+      @session.first_preview = ""
+      @session.last_prompt = "" if private_line?(@session.last_prompt)
+      save(:private_preview)
+    end
+
     # Take the notes written to the link this session continues since it
     # was continued (NoteMove::Adoption): a writer that resolved the old id
     # just before this link was saved, an older chi's. Each pass, before

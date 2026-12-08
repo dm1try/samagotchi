@@ -242,6 +242,21 @@ RSpec.describe Samagotchi::WorkerInbound do
       expect(File.read(File.join(tmpdir, "#{session.id}.json"))).not_to include("MARKER1")
       expect([saved.first_preview, saved.last_prompt]).to eq(["", ""])
     end
+
+    # chi send --new -m "/pshare …" creates the session idle with the line
+    # as its preview, then sends it (the Bridge refuses it): the worker
+    # clears that preview as it starts. Any other preview stays.
+    it "clears an idle new session's private preview at the start, and no other" do
+      session.first_preview = "/pshare MARKER2"
+      session.save(state_dir: tmpdir)
+      inbound.forget_private_preview
+      expect(File.read(File.join(tmpdir, "#{session.id}.json"))).not_to include("MARKER2")
+
+      session.first_preview = "/model x"
+      expect(session).not_to receive(:save)
+      inbound.forget_private_preview
+      expect(session.first_preview).to eq("/model x")
+    end
   end
 
   describe "#initial_origin" do

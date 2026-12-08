@@ -373,6 +373,7 @@ module Samagotchi
       # Notes its predecessor got after a continue that died before its
       # move, or from a writer that knew no head (ChildMove.adopt's twin).
       @inbound.adopt_notes
+      @inbound.forget_private_preview
       # /model's default is the config's; the Engine started
       # on the session's model.  nil when there is no default.model.
       @default_model = ModelProfile.default_model_name
