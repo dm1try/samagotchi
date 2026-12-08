@@ -28,7 +28,7 @@ module Samagotchi
       def private_refused(line, place)
         name = command_registry.command_name(line)
         Log.warn(:bridge, "private_command_refused", place: place, command: name)
-        CommandIntake.private_refused(name)
+        CommandIntake.private_refused(name, command_registry.fallback_words(line))
       end
 
       # A private command's held request (chi.command private: true, POST
@@ -91,7 +91,11 @@ module Samagotchi
         name = command_registry.command_name(line)
         Log.warn(:bridge, "private_command_refused", place: "queue_command", command: name)
         TurnCheckpoint.record_command_outcome(session_dir, command.enqueued_id, status: "error")
-        output = private_command ? CommandIntake.private_refusal(name) : CommandIntake::PRIVATE_REFUSED[2][:detail]
+        output = if private_command
+                   CommandIntake.private_refusal(name, command_registry.fallback_words(line))
+                 else
+                   CommandIntake::PRIVATE_REFUSED[2][:detail]
+                 end
         @event_log.announce(type: :command_ran, **command.event_fields, status: "error", output: output, changed: [],
                             error: CommandIntake::PRIVATE_COMMAND_ERROR)
         command.command_id

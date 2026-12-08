@@ -42,6 +42,8 @@ module Samagotchi
     autoload :Judgments, File.expand_path("judgments", __dir__)
     autoload :Secrets, File.expand_path("secrets", __dir__)
     autoload :Chips, File.expand_path("chips", __dir__)
+    # ctx.grants' front: loaded with a bundle's first call (it loads Grants).
+    autoload :SessionGrants, File.expand_path("session_grants", __dir__)
     # ctx.reply's value: loaded with the first reply a bundle builds.
     autoload :Reply, File.expand_path("reply", __dir__)
     autoload :SignIn, File.expand_path("sign_in", __dir__)
@@ -101,12 +103,14 @@ module Samagotchi
     # nil with no session yet.
     # +commands+ returns the session's Commands::Registry, which ctx.reply
     # resolves an action's ask: against (nil: none).
+    # +grants+ returns the session's grants ctx.grants works on
+    # (SessionGrants::Store; the test kit's double), nil with no session.
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, :chips, :commands, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, :commands, :grants, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -610,6 +614,14 @@ module Samagotchi
       # @return [Chips]
       def chips
         @chips ||= Chips.new(@bundle, -> { @host.chips&.call })
+      end
+
+      # Core's grants for this session (SessionGrants, docs/plugins.md,
+      # Grants): list, usage, terms, invite, set_cap, revoke. A refusal is a
+      # CommandError: the command's error answer.
+      # @return [SessionGrants]
+      def grants
+        @grants ||= SessionGrants.new(@bundle, -> { @host.grants&.call })
       end
 
       # Send the session's owner to an address and get back the address the

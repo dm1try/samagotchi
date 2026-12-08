@@ -44,12 +44,6 @@ module Samagotchi
 
     SUBCOMMANDS = %w[ls cap revoke].freeze
 
-    # What the run changed, for the attached TUI's /share and /participants
-    # revoke (whose worker announces the same change a few seconds later):
-    # [[:joined, participant id]] for an invite, [[:left, id], …] for a
-    # revoke; [] otherwise.
-    attr_reader :changes
-
     # The invite's flags (chi share ID …), and ls's and revoke's.
     FLAGS = CLI::Flags.new(help: HELP_WORDS) do |f|
       f.value "--name"
@@ -68,17 +62,13 @@ module Samagotchi
     # @param access [SessionAccess::Local, SessionAccess::Remote, nil]
     #   where the sessions are; default this machine's, in +state_dir+
     # @param tty [Boolean, nil] print the QR code (default: stdout is a TTY)
-    # @param name [String, nil] what its error lines are led by, when not
-    #   "chi share …" (the attached TUI's /share and /participants)
-    def initialize(argv, stdin: $stdin, stdout: $stdout, stderr: $stderr, state_dir: nil, access: nil, tty: nil, name: nil)
+    def initialize(argv, stdin: $stdin, stdout: $stdout, stderr: $stderr, state_dir: nil, access: nil, tty: nil)
       @argv = argv.dup
       @stdin = stdin
       @stdout = stdout
       @stderr = stderr
       @access = access || SessionAccess::Local.new(state_dir: state_dir)
       @tty = tty.nil? ? @stdout.respond_to?(:tty?) && @stdout.tty? : tty
-      @name = name
-      @changes = []
     end
 
     # @return [Integer] exit status: 0 done, 1 refused or failed, 2 usage
@@ -110,7 +100,7 @@ module Samagotchi
 
     private
 
-    def command_name = @name || (@sub ? "chi share #{@sub}" : "chi share")
+    def command_name = @sub ? "chi share #{@sub}" : "chi share"
     def usage_on_error = nil
 
     def run_invite(options, args)
@@ -130,7 +120,6 @@ module Samagotchi
                                       identity: identity)
       print_invitation(id, invitation)
       warn_unbound(invitation.participant)
-      @changes = [[:joined, invitation.participant.id]]
       0
     end
 
@@ -203,7 +192,6 @@ module Samagotchi
       id = args.first && @access.resolve(args.first)
       revoked = @access.revoke_participants(id, participant: participant)
       revoked.each { |row| @stdout.puts("#{row.id}  #{row.name}  revoked") }
-      @changes = revoked.map { |row| [:left, row.id] }
       @stdout.puts("nothing to revoke") if revoked.empty?
       0
     end

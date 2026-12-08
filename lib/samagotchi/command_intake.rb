@@ -59,15 +59,18 @@ module Samagotchi
 
     # The one text a private command's refusal gets (+name+: the command's
     # name alone, never its words): the Bridge's 400 detail, the worker's
-    # command_ran error, the terminal's own refusal.
-    def private_refusal(name)
+    # command_ran error, the terminal's own refusal. A fallback's says its
+    # own +words+ (Commands::Registry#fallback_words), as it answers them.
+    def private_refusal(name, words = nil)
+      return "#{name}: #{words}" if words
+
       "#{name} answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
     end
 
     # The Bridge's answer ([headers, status, body]) to a private command
     # that came any other way than a held POST /command.
-    def private_refused(name)
-      [{ "Allow" => "POST" }, 400, { error: PRIVATE_COMMAND_ERROR, detail: private_refusal(name) }]
+    def private_refused(name, words = nil)
+      [{ "Allow" => "POST" }, 400, { error: PRIVATE_COMMAND_ERROR, detail: private_refusal(name, words) }]
     end
 
     # Whether a message from +client_id+ may run as a session command: the

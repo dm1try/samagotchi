@@ -263,3 +263,9 @@ test("send and run: a switch away and back again is still the same session", asy
   await commands.send("/model x");
   assert.ok(calls.some((c) => c[0] === "follow"));
 });
+
+test("a typed private command (/share) still goes to the command route: the server's refusal is its bubble", () => {
+  const commands = [{ name: "/share", private: true }, { name: "/model" }];
+  assert.deepEqual(routeSessionLine("/share Alex", { commands }), { command: "/share Alex" });
+  assert.deepEqual(routeSessionLine("/model x", { commands }), { command: "/model x" });
+});

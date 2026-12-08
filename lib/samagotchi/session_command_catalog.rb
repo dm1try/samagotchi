@@ -151,14 +151,25 @@ module Samagotchi
       # runs (the worker's POST turn/dequeue); the web has × on the bubble.
       registry.register("/unqueue", "remove your newest queued message before it runs", local: true, uis: [:attached],
                                                                                           match: ->(text) { text.casecmp?("/unqueue") })
-      # chi share for the attached session (TerminalUI::ParticipantCommands):
-      # a participant's turns run on its worker.
-      registry.register("/share", "invite someone into this session (/share NAME [--expires 3d] [--cap 2])",
-                        local: true, uis: [:attached], match: ->(text) { text.match?(%r{\A/share(?:\s.*)?\z}i) })
-      registry.register("/participants", "list this session's participants (revoke [P], cap P DOLLARS)",
-                        local: true, uis: [:attached], match: ->(text) { text.match?(%r{\A/participants(?:\s.*)?\z}i) })
+      # The participants bundle's /share and /participants while it is
+      # absent or older (Entry#fallback): private, in no list, they only
+      # answer that it is needed, so a typed name or email never becomes a
+      # model turn, and chi web knows the two names with no worker. The
+      # bundle's own commands take their place.
+      PARTICIPANTS_FALLBACKS.each do |name, description|
+        # anytime, as a bundle's private command: it answers beside a turn too.
+        registry.register(name, description, anytime: true, private_command: true, fallback: PARTICIPANTS_FALLBACK) do |_text|
+          reply("#{name}: #{PARTICIPANTS_FALLBACK}", status: :error)
+        end
+      end
       registry
     end
+
+    # What a participants fallback answers, and what its refusal says.
+    PARTICIPANTS_FALLBACK = "needs the participants bundle of this chi: run chi update " \
+                            "(or chi bundle install participants)"
+    PARTICIPANTS_FALLBACKS = { "/share" => "invite someone into this session",
+                               "/participants" => "list this session's participants" }.freeze
 
     # @return [#call] line → :anytime for +name+ alone (it shows), else
     #   :queue (it sets what the next turn runs under)

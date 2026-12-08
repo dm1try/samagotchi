@@ -513,28 +513,6 @@
         "attached"
       ],
       "source": "core"
-    },
-    {
-      "name": "/share",
-      "description": "invite someone into this session (/share NAME [--expires 3d] [--cap 2])",
-      "anytime": false,
-      "mid_turn": "refuse",
-      "local": true,
-      "uis": [
-        "attached"
-      ],
-      "source": "core"
-    },
-    {
-      "name": "/participants",
-      "description": "list this session's participants (revoke [P], cap P DOLLARS)",
-      "anytime": false,
-      "mid_turn": "refuse",
-      "local": true,
-      "uis": [
-        "attached"
-      ],
-      "source": "core"
     }
   ],
   "markdown_warning": null,

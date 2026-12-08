@@ -47,8 +47,12 @@ module Samagotchi
       #   /command (or a one-shot's own process), never as a message
       # @!attribute params [Params, nil] its declared fields (chi.command
       #   params:): its handler gets values, not the text
+      # @!attribute fallback [String, nil] a stand-in for a bundle's command
+      #   (core's): the words every line of it answers, refused or run. A
+      #   bundle's command of its name takes its place (#register,
+      #   .from_listing), and no list shows it (#listing, #completions, /help)
       Entry = Struct.new(:id, :name, :description, :mid_turn, :local, :uis, :match, :handler, :source, :annotations,
-                         :private_args, :private_command, :params, keyword_init: true) do
+                         :private_args, :private_command, :params, :fallback, keyword_init: true) do
         def match?(text) = match.call(text)
 
         # Whether every line of it runs at once, a turn running or not (D8).
@@ -73,16 +77,19 @@ module Samagotchi
       # A UI without an Engine (attached) learns the session's commands from
       # its snapshot (#listing): +base+'s entries as they are (their match
       # and ids), then each listed one +base+ lacks, matched by its name
-      # (a bundle's command; the worker runs it).
+      # (a bundle's command; the worker runs it). A listed bundle's command
+      # takes the place of +base+'s fallback of its name; a listed core one
+      # never does (an older worker's own entry, which this UI can't run).
       # @param listing [Array<Hash>] #listing, with String or Symbol keys
       # @return [Registry]
       def self.from_listing(listing, base:)
         registry = new(entries: base.entries)
-        known = base.entries.map(&:name)
+        known = base.entries.reject(&:fallback).map(&:name)
         Array(listing).each do |item|
           item = item.transform_keys(&:to_sym)
           name = item[:name].to_s
           next if name.empty? || known.include?(name)
+          next if (item[:source] || "core") == "core" && base.entries.any? { |entry| entry.name == name }
 
           known << name
           private_command = item[:private] == true
@@ -116,18 +123,22 @@ module Samagotchi
       # @param match [#call, nil] the default matches the name alone or the
       #   name, any whitespace (a newline too) and arguments
       # @param annotations [Array<Annotation>] see Entry
+      # A bundle's command takes the place of core's fallback of its name.
       # @param private_command [Boolean] see Entry; its words are hidden too
       # @param params [Params, nil] see Entry
+      # @param fallback [String, nil] see Entry (core's only)
       # @return [Entry]
       def register(name, description, id: nil, anytime: false, mid_turn: nil, local: false, uis: nil, match: nil,
-                   source: "core", annotations: [], private_args: false, private_command: false, params: nil, &handler)
+                   source: "core", annotations: [], private_args: false, private_command: false, params: nil,
+                   fallback: nil, &handler)
+        @entries.reject! { |entry| entry.name == name && entry.fallback } unless source == "core"
         raise ArgumentError, "command #{name} is already registered" unless name_free?(name, local: local, source: source)
 
         entry = Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
                           mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name),
                           handler: handler, source: source, annotations: annotations.dup.freeze,
                           private_args: private_args || private_command ? true : false,
-                          private_command: private_command ? true : false, params: params)
+                          private_command: private_command ? true : false, params: params, fallback: fallback)
         @entries << entry
         entry
       end
@@ -148,6 +159,10 @@ module Samagotchi
       # (chi.command private: true): asked first at every place a message
       # comes in, which refuses it for every sender (never a model turn).
       def private_command?(line) = lookup(line)&.private_command == true
+
+      # The words +line+'s fallback answers (Entry#fallback), nil for any
+      # other line: a refusal of it says them, not a private command's.
+      def fallback_words(line) = lookup(line)&.fallback
 
       # +line+'s command's name alone ("/share"), for a refusal or a log
       # line that must not carry its words; nil for no command.
@@ -210,9 +225,9 @@ module Samagotchi
       #   with annotations adds annotations: [Annotation#to_h] (the web's
       #   selection bar; other UIs ignore the key); a private one private:
       #   true; one with
-      #   fields params: [Params::Field#to_h].
+      #   fields params: [Params::Field#to_h]. A fallback is left out.
       def listing
-        @entries.map do |entry|
+        @entries.reject(&:fallback).map do |entry|
           item = { name: entry.name, description: entry.description, anytime: entry.anytime,
                    mid_turn: entry.mid_turn_label, local: entry.local ? true : false, uis: entry.uis&.map(&:to_s), source: entry.source }
           item[:annotations] = entry.annotations.map(&:to_h) if entry.annotations&.any?
@@ -225,7 +240,7 @@ module Samagotchi
       # @param ui [Symbol] :attached
       # @return [Array<String>] the /names Tab offers in +ui+, sorted
       def completions(ui)
-        @entries.select { |entry| entry.slash? && entry.in_ui?(ui) }.map(&:name).uniq.sort
+        @entries.select { |entry| entry.slash? && entry.in_ui?(ui) && !entry.fallback }.map(&:name).uniq.sort
       end
 
       def freeze

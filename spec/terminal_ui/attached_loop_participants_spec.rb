@@ -75,123 +75,91 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "participants" do
   end
 end
 
+# /share and /participants are the participants bundle's private commands
+# (core's own are fallbacks): a typed one goes held to the worker, its
+# answer printed in this terminal only, never a prompt; every join and
+# leave prints, one made here too.
 RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "/share and /participants" do
   let(:screen) { RecordingSurface.new(columns: 100) }
   let(:client) { instance_double(Samagotchi::BridgeClient, session_id: "s-1234") }
   let(:attached) { described_class.new(client: client, screen: screen, client_id: "tui:1", state_dir: "/state") }
-
-  it "runs chi share for this session through the link's access, mid-turn too, and sends no prompt" do
-    commands = instance_double(Samagotchi::TerminalUI::ParticipantCommands)
-    allow(Samagotchi::TerminalUI::ParticipantCommands).to receive(:new).and_return(commands)
-    allow(commands).to receive(:run) { |line| "ran #{line}" }
-    attached.instance_variable_set(:@running, true)
-
-    attached.send(:submit_line, "/share Alex")
-    attached.send(:submit_line, "/participants revoke p_aaaa1111")
-
-    expect(screen.lines).to eq(["ran /share Alex", "ran /participants revoke p_aaaa1111"])
-    expect(Samagotchi::TerminalUI::ParticipantCommands).to have_received(:new).once
-      .with(access: an_instance_of(Samagotchi::SessionAccess::Local), session_id: "s-1234", tty: anything)
-  end
-end
-
-RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "its own /share and /participants revoke" do
-  let(:screen) { RecordingSurface.new(columns: 100) }
-  let(:client) { instance_double(Samagotchi::BridgeClient, session_id: "s-1234") }
-  let(:attached) { described_class.new(client: client, screen: screen, client_id: "tui:1", state_dir: "/state") }
-  let(:access) { instance_double(Samagotchi::SessionAccess::Local, identity_header: nil) }
   let(:alex) { { id: "p_aaaa1111", name: "Alex" } }
-  let(:grant) do
-    Samagotchi::SessionAccess::ParticipantView.new(
-      id: "p_aaaa1111", session_id: "s-1234", name: "Alex", role: "reviewer",
-      created_at: "2026-10-23T10:00:00Z", expires_at: "2026-10-30T10:00:00Z", revoked_at: nil, revoked_by: nil,
-      last_used_at: nil, state: "active", cap: 2.0, queue: 3
-    )
-  end
+  let(:link) { "http://10.0.0.2:4567/?token=chp_LINKMARK#s=s-1234" }
 
   before do
     allow(Samagotchi::ChildrenStatus).to receive(:counts).and_return(nil)
-    allow(Samagotchi::TerminalUI::ParticipantCommands).to(receive(:new)
-      .and_wrap_original { |original, **kwargs| original.call(**kwargs, access: access) })
-    allow(access).to receive(:resolve) { |id| id }
-    allow(access).to receive_messages(
-      invite: Samagotchi::SessionAccess::Invitation.new(participant: grant, token: "chp_x", link: "http://10.0.0.2:4567/?token=chp_x#s=s-1234", lan: true),
-      revoke_participants: [grant]
-    )
+    allow(client).to receive(:post_turn)
   end
+
+  def held(status, body) = Samagotchi::BridgeClient::Response.new(status: status, body: JSON.generate(body))
 
   def changed(joined: [], left: [])
     attached.handle_event(JSON.parse(JSON.generate({ type: :participants_changed, participants: joined, joined: joined, left: left })))
   end
 
-  it "isn't announced again when the worker says it, once; another's change still is" do
+  it "sends a typed /share held, mid-turn too, and prints its reply here: the rows and the link whole" do
+    reply = { title: "Participants", body: nil, warn: "s-1234: a participant's turns act",
+              rows: [{ title: "Alex", note: "seen never", sub: "$0.00 of $2.00 · 0 turns", dot: "off", state: nil, group: nil }],
+              secret: { text: link, label: "Alex's link", note: "Alex's link: shown once", qr: true },
+              actions: [{ label: "Revoke", row: 0, primary: false, confirm: "Revoke Alex's link?", open: false,
+                          command: "/participants", private: true, values: { action: "revoke", who: "p_aaaa1111" }, ask: [], url: nil }] }
+    allow(client).to receive(:post_command).with(line: "/share Alex --cap 2", client_id: "tui:1", held: true)
+                                           .and_return(held(200, { status: "ok", output: "", field: nil, reply: reply }))
+    attached.instance_variable_set(:@running, true)
+    # The worker's listing names the bundle's two (over core's fallbacks).
+    listing = [{ name: "/share", source: "participants", private: true, params: [{ name: "name", rest: true }] },
+               { name: "/participants", source: "participants", private: true,
+                 params: [{ name: "action" }, { name: "who" }, { name: "dollars", type: "number" }] }]
+    attached.instance_variable_set(:@command_registry, Samagotchi::Commands::Registry.from_listing(
+      listing, base: Samagotchi::SessionCommandCatalog.builtin_registry
+    ))
+
+    attached.send(:submit_line, "/share Alex --cap 2")
+
+    text = screen.lines.join("\n")
+    expect(text).to include("Alex", "$0.00 of $2.00", "→ /participants revoke p_aaaa1111")
+    expect(text.split("\n")).to include(link)
+    expect(client).not_to have_received(:post_turn)
+  end
+
+  it "prints the fallback's words when the worker has no participants bundle" do
+    allow(client).to receive(:post_command).with(line: "/participants", client_id: "tui:1", held: true).and_return(
+      held(200, { status: "error", output: "/participants: #{Samagotchi::SessionCommandCatalog::PARTICIPANTS_FALLBACK}",
+                  field: nil, reply: nil })
+    )
+
+    attached.send(:submit_line, "/participants")
+
+    expect(screen.lines.join("\n")).to include("/participants: needs the participants bundle of this chi")
+  end
+
+  it "says to restart a worker older than this chi, which has no such command" do
+    allow(client).to receive(:post_command)
+      .and_return(held(400, { error: "unknown_command", detail: "unknown command: /share" }))
+
     attached.send(:submit_line, "/share Alex")
-    shown = screen.lines.size
-    changed(joined: [alex])
-    expect(screen.lines.size).to eq(shown)
 
-    attached.send(:submit_line, "/participants revoke p_aaaa1111")
-    shown = screen.lines.size
-    changed(left: [alex.merge(reason: "revoked")])
-    expect(screen.lines.size).to eq(shown)
+    expect(screen.lines.last).to eq(Samagotchi::BridgeClient.stale_worker_message("s-1234", cant: "run /share"))
+  end
 
-    # Invited again elsewhere (the web, chi share): said.
+  it "refuses /cut of it here in the fallback's words: nothing sent" do
+    allow(client).to receive(:post_command)
+
+    attached.send(:submit_line, "/cut /share Alex")
+
+    expect(screen.lines.last).to eq("refused: /share: #{Samagotchi::SessionCommandCatalog::PARTICIPANTS_FALLBACK}")
+    expect(client).not_to have_received(:post_command)
+    expect(client).not_to have_received(:post_turn)
+  end
+
+  it "prints every join and leave, one this terminal made too" do
+    allow(client).to receive(:post_command).and_return(held(200, { status: "ok", output: "done", field: nil, reply: nil }))
+    attached.send(:submit_line, "/share Alex")
     changed(joined: [alex])
     expect(screen.lines.last).to eq("participants> Alex joined (p_aaaa1111)")
-  end
-end
 
-RSpec.describe Samagotchi::TerminalUI::ParticipantCommands do
-  let(:access) { instance_double(Samagotchi::SessionAccess::Local, remote?: false) }
-  let(:commands) { described_class.new(access: access, session_id: "abcdef12-0000", tty: false) }
-  let(:grant) do
-    Samagotchi::SessionAccess::ParticipantView.new(
-      id: "p_aaaa1111", session_id: "abcdef12-0000", name: "Alex Smith", role: "reviewer",
-      created_at: "2026-10-23T10:00:00Z", expires_at: "2026-10-30T10:00:00Z", revoked_at: nil, revoked_by: nil,
-      last_used_at: nil, state: "active", cap: 2.0, queue: 3
-    )
-  end
-
-  before do
-    allow(access).to receive(:resolve) { |id| id }
-    # No auth proxy that names the user: no bound link to offer.
-    allow(access).to receive(:identity_header).and_return(nil)
-  end
-
-  it "/share NAME invites through chi share's access and words: the link once" do
-    allow(access).to receive(:invite).and_return(
-      Samagotchi::SessionAccess::Invitation.new(participant: grant, token: "chp_x", link: "http://10.0.0.2:8080/?token=chp_x#s=abcdef12", lan: true)
-    )
-    out = commands.run("/share Alex Smith --cap 5 --expires 3d")
-
-    expect(access).to have_received(:invite).with("abcdef12-0000", name: "Alex Smith", ttl: 3 * 86_400, cap: 5.0,
-                                                                 identity: nil)
-    expect(out.lines.map(&:chomp)).to eq(["p_aaaa1111  Alex Smith (participant) · session abcdef12 · expires " \
-                                          "#{Time.iso8601(grant.expires_at).localtime.strftime("%Y-%m-%d %H:%M")} · cap $2.00",
-                                          "http://10.0.0.2:8080/?token=chp_x#s=abcdef12",
-                                          "(shown once: chi keeps only its digest; chi share revoke abcdef12 p_aaaa1111 ends it)"])
-  end
-
-  it "says how to use /share and /participants, and leads chi share's refusals with the command typed" do
-    expect(commands.run("/share")).to eq(described_class::SHARE_USAGE)
-    expect(commands.run("/share --agent")).to eq(described_class::SHARE_USAGE)
-    expect(commands.run("/participants list")).to eq(described_class::PARTICIPANTS_USAGE)
-    expect(commands.run("/share Alex --expires 90d")).to eq("/share: --expires takes Nh or Nd, 1h to 30d (e.g. 3d) (see /share --help)")
-    expect(commands.run("/participants revoke bob")).to start_with("/participants revoke: not a participant: bob")
-  end
-
-  it "/participants lists, revokes and caps this session's" do
-    allow(access).to receive_messages(participants: [grant], revoke_participants: [grant], set_participant_cap: grant)
-
-    expect(commands.run("/participants")).to include("PARTICIPANT", "p_aaaa1111   Alex Smith  -         participant")
-    expect(access).to have_received(:participants).with("abcdef12-0000")
-    expect(commands.run("/participants revoke p_aaaa1111")).to eq("p_aaaa1111  Alex Smith  revoked")
-    expect(access).to have_received(:revoke_participants).with("abcdef12-0000", participant: "p_aaaa1111")
-    expect(commands.run("/participants cap p_aaaa1111 5")).to eq("p_aaaa1111  Alex Smith  cap $2.00")
-  end
-
-  it "words a remote's refusal as chi --remote share does, led by the command" do
-    allow(access).to receive(:participants).and_raise(Samagotchi::SessionAccess::RemoteFailed, "remote studio: unreachable")
-    expect(commands.run("/participants")).to eq("/participants: remote studio: unreachable")
+    attached.send(:submit_line, "/participants revoke p_aaaa1111")
+    changed(left: [alex.merge(reason: "revoked")])
+    expect(screen.lines.last).to eq("participants> Alex left: their link was revoked")
   end
 end

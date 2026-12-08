@@ -2,6 +2,7 @@
 
 require_relative "../bridge_client"
 require_relative "../client_id"
+require_relative "../command_intake"
 require_relative "../delivery"
 require_relative "../image_store"
 require_relative "../prompt_history"
@@ -12,6 +13,7 @@ require_relative "../session_command_catalog"
 require_relative "../session_lifecycle"
 require_relative "../session_manager"
 require_relative "../session_paths"
+require_relative "../share_terms"
 require_relative "../worker_link"
 require_relative "qr"
 require_relative "request_body"
@@ -328,6 +330,12 @@ module Samagotchi
           return error_response(400, "missing_fields", "prompt is required")
         end
 
+        # Core knows /share and /participants with no worker (their
+        # fallbacks): refused before anything keeps the line, for every
+        # session, as its Bridge would refuse a private command.
+        refused = private_message_refusal(prompt.to_s)
+        return refused if refused
+
         images = turn_images(id, body["images"])
         return error_response(400, "bad_images", images) if images.is_a?(String)
 
@@ -369,6 +377,22 @@ module Samagotchi
         when :timeout then error_response(504, "worker_timeout", result.detail)
         else error_response(500, "enqueue_failed", "could not write turn input")
         end
+      end
+
+      # 400 private_command for a message that is a private command core
+      # knows with no worker (a fallback's name): nothing is saved, no
+      # input file, no prompt history. The general words while the bundle
+      # is installed here (a live worker may hold its command, which only
+      # its own screens run), else the fallback's own.
+      # @return [Array, nil] the response, or nil to go on
+      def private_message_refusal(prompt)
+        registry = SessionCommandCatalog.builtin_registry
+        return nil unless registry.private_command?(prompt)
+
+        name = registry.command_name(prompt)
+        words = registry.fallback_words(prompt) unless ShareTerms.installed?
+        Log.warn(:web, "private_command_refused", place: "turn", command: name)
+        error_response(400, CommandIntake::PRIVATE_COMMAND_ERROR, CommandIntake.private_refusal(name, words))
       end
 
       # A turn refused before it goes in, as chi send refuses it on its own

@@ -422,11 +422,14 @@ not installed until you install it. What a participant can do, and how you invit
 - **What it holds.** How a participant's copy looks: a `plugin.rb` that declares the audience
   (`chi.audience "participant"`, [plugins.md](plugins.md)), its projector and its fold; and its `panels:`
   ([plugins.md](plugins.md#panels)): chi web's Participants chip and panel (`share`, yours only) and the line on a
-  participant's bar (`rules`, "chi acts under the owner's rules"). Who may read it, what is
+  participant's bar (`rules`, "chi acts under the owner's rules"); and a chi terminal's `/share` and
+  `/participants` (`commands.rb`: invite, list, cap, revoke; the link shown once, in the terminal that asked,
+  [cli.md](cli.md#participants)). Who may read it, what is
   filtered out before it and what is redacted after it (keys, your token, owner-only fields) stay chi's, whatever the
   bundle does ([internals/audiences.md](internals/audiences.md)).
 - **Without it** chi web shows no Participants chip, an invite is refused ("Sharing needs the participants bundle:
-  chi bundle install participants"), every participant's turn is refused, and their page has no live conversation
+  chi bundle install participants"), a terminal's `/share` and `/participants` say "needs the participants bundle of
+  this chi", every participant's turn is refused, and their page has no live conversation
   (at most their last view); a link still open shows the session's title, status and working-set file names until
   you revoke it. `chi share ls`, `cap` and `revoke` work either way.
 - **Installing it later.** A session whose worker was already running serves participants after it restarts

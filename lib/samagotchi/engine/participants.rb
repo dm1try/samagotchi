@@ -3,6 +3,7 @@
 require_relative "../participant_turn_mode"
 require_relative "../guardrail_wiring"
 require_relative "../steer"
+require_relative "../plugin/session_grants"
 
 module Samagotchi
   class Engine
@@ -44,6 +45,15 @@ module Samagotchi
         hook_stop_turn(reason, PARTICIPANTS_HOOK)
       end
       private :guard_participant_spend
+
+      # The session's grants ctx.grants works on (Plugin::SessionGrants::Store:
+      # core's store, a link from the asker's chi web), nil with no session.
+      def session_grants
+        id = @session&.id or return nil
+
+        Plugin::SessionGrants::Store.new(id, state_dir: session_state_dir)
+      end
+      private :session_grants
 
       # A participant joined (invited) or left (revoked, expired) since the
       # last look: :participants_changed to the observers (ParticipantsWatch;

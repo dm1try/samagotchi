@@ -1163,6 +1163,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.sign_in(title:, button:, timeout: 300, port: nil, path: "/callback", cancel: nil) { \|redirect_uri\| address }` | send the owner to an address and get back where the browser was sent: see [Sign-in](#sign-in-ctxsign_in) |
 | `ctx.secrets` | the bundle's tokens, kept apart from its data files (`get`, `set`, `delete`, `update`): see [Secrets](#secrets-ctxsecrets) |
 | `ctx.chips` | the bundle's own chips in chi web's session bar (`set`, `remove`, `list`): see [Chips](#chips-ctxchips) |
+| `ctx.grants` | core's grants for the session: its participants, invite, cap and revoke (`list`, `usage`, `terms`, `invite`, `set_cap`, `revoke`): see [Grants](#grants-ctxgrants) |
 | `ctx.http` | an HTTP client for calling services (`get`, `post_json`, `request`, `stream`): see [Calling services](#calling-services-ctxhttp) |
 | `ctx.sessions` | fork, send to, read, list and stop other sessions, and name the schedules a stop leaves waiting: see [Other sessions](#other-sessions-ctxsessions) |
 | `ctx.toolkit` | the name of the session's toolkit (`full` for a session from before toolkits); nil with no session |
@@ -1342,6 +1343,40 @@ ctx.chips.list            # => this bundle's chips by name: {label:, state:, dot
 - It needs chi 0.196.0: set `requires_chi: ">= 0.196.0"` ([releasing](releasing.md)); an older chi refuses the
   bundle rather than call a `ctx.chips` it doesn't have. In the test kit chips are in memory: `bundle.chips` (this bundle's, by name, as
   stored) and `bundle.chip_writes` (how many changes were written).
+
+## Grants: `ctx.grants`
+
+Core's grants for the command's session, as the participants bundle's `/share` and `/participants` use them: the
+same store, checks and words as `chi share` and chi web's routes (`ParticipantGrants`). Grants, tokens, the gate,
+roles and link codes stay core's; a bundle only asks.
+
+```ruby
+people = ctx.grants.list      # => [Participant]: id, name, state (:active, :revoked, :expired, :outdated), active?,
+                              #    cap (dollars), expires_at, last_used_at (Times, nil for none), revoked_by, identity
+ctx.grants.usage              # => { "p_ab12cd34" => { turns: 2, cost: 0.75 } } (zeros for one with none)
+ctx.grants.terms              # => Terms: warning (what their turns do, or why no one can be invited now), identity_header
+invite = ctx.grants.invite(name: "Alex", expires: "3d", cap: 2, identity: nil)
+invite.link                   # shown once: put it in the reply's secret:, never in a card, a notice or a log
+invite.local_only?            # true when it opens on this machine only (no public URL, no LAN address)
+ctx.grants.set_cap("p_ab12cd34", 5)   # => the Participant
+ctx.grants.revoke("p_ab12cd34")       # => the ones it revoked (no id: every participant of the session)
+```
+
+- `list` is one small file read: cheap enough for a chip. `usage` reads the session's whole analytics file and
+  `terms` loads the session (and reads its worker's link file): call them for a panel's view, not on every event.
+- `expires` is `Nh` or `Nd`, 1h to 30d (nil: the config's `web.participants.expires`); `cap` is dollars, 0 to 1000
+  (nil: `web.participants.cap`); `identity` binds the link to that email, only where `terms.identity_header` is set.
+- Every refusal is a `Samagotchi::Plugin::CommandError` in the store's words, with the argument at fault as its
+  `field` (`name`, `expires`, `cap`, `identity`, `who` for an id): a command lets it go, and its answer is the error
+  (`/share: cap: a cap is $0 to $1000`). An invite without the participants bundle, or on a worker that can't serve
+  participants, is refused the same way, and so is a call with no session.
+- The link is built from the asker's chi web: for a private command chi web relayed, its public URL (a one-time code
+  link) or the address the asker reached it at; for a terminal's ask, this machine's (the config's or a running
+  tunnel's public URL, else the local chi web). Call it from a private command, whose answer only the asker gets.
+  `inspect` never shows a link or a token.
+- In the test kit `ctx.grants` works on a double in memory, with the same checks: `bundle.recorder.grants.add(name:
+  "Alex", last_used_at: Time.now - 30)` seeds a participant, `.terms =` and `.usage =` set what those answer, `.calls`
+  records invite, cap and revoke, and an invite's link is `Samagotchi::Testing::GrantsDouble::LINK`.
 
 ## Side answers: `ctx.ask_model`
 
@@ -2154,7 +2189,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
 **Stable**
 
 1. `Samagotchi::Plugin::Api` / `chi.*` and `ctx` as documented above (`ctx.cost`'s and `ctx.usage`'s values by their methods), including
-   `Samagotchi::Plugin::ToolResult`, `Samagotchi::Plugin::ModelError` (and its
+   `Samagotchi::Plugin::ToolResult`, `Samagotchi::Plugin::CommandError`, `Samagotchi::Plugin::ModelError` (and its
    subclass `Samagotchi::Plugin::ModelCancelled`),
    `Samagotchi::Plugin::Service::Stopped`, `Samagotchi::Plugin::Sessions::Error`
    and `Samagotchi::Plugin::AttachedContext::Error`. `ctx.http` and its

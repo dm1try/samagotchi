@@ -9,6 +9,7 @@ require "samagotchi/memory_bundle"
 require "samagotchi/memory_bundle/installer"
 require "samagotchi/plugin/api"
 require "samagotchi/plugin/loader"
+require "samagotchi/session_command_catalog"
 
 # The participants bundle (lib/samagotchi/bundles/participants) for core's
 # specs: the participant audience is that bundle's (docs/internals/
@@ -31,9 +32,17 @@ module ParticipantsBundle
       manifest = Samagotchi::BundleManifest.read(dir: DIR)
       parts = manifest.plugin_parts.keys.map { |part| File.join(DIR, part) }
       Samagotchi::Plugin::Loader.register_file(NAME, File.join(DIR, manifest.plugin[:file]),
-                                               Samagotchi::Plugin::Registries.new(audiences: declared), parts: parts)
+                                               registries(declared), parts: parts)
       declared.fetch("participant")
     end
+  end
+
+  # What its plugin registers into: +declared+ audiences, and core's
+  # built-in commands (its /share and /participants take the fallbacks'
+  # places).
+  def registries(declared)
+    Samagotchi::Plugin::Registries.new(audiences: declared,
+                                       commands: Samagotchi::SessionCommandCatalog.register_builtins(Samagotchi::Commands::Registry.new))
   end
 
   # Its registration with core's who-fields, as Worker#audiences builds it.

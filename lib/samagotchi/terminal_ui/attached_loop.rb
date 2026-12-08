@@ -24,7 +24,6 @@ require_relative "attached_loop/sending"
 require_relative "reline_seam"
 require_relative "version_lines"
 require_relative "gap_clock"
-require_relative "participant_commands"
 require_relative "local_link"
 require_relative "../bridge/turn_accumulator"
 require_relative "../bridge_client"
@@ -475,12 +474,6 @@ module Samagotchi
         "worker unreachable: #{head.downcase}"
       end
 
-      # /share and /participants: chi share for this session, where it is.
-      def participant_commands
-        @participant_commands ||= ParticipantCommands.new(access: @link.session_access, session_id: @client.session_id,
-                                                          tty: $stdout.tty?)
-      end
-
       def show_stats
         metrics = @link.stats_metrics
         @screen.commit(metrics ? format_session_metrics(EventRenderer.deep_symbolize_keys(metrics)) : "(no metrics: the worker did not answer)")
@@ -691,19 +684,13 @@ module Samagotchi
       end
 
       # A participant was invited, revoked or expired: a line each, and the
-      # status row's count. An invite or a revoke made here by /share or
-      # /participants revoke was shown as it ran: not again.
+      # status row's count. One made here by /share or /participants revoke
+      # prints too, under that command's own answer.
       def participants_changed(event)
         learn_participants(event[:participants])
         learn_participants(event[:joined])
-        joined = Array(event[:joined]).reject { |row| own_participant_change?(:joined, row) }
-        left = Array(event[:left]).reject { |row| own_participant_change?(:left, row) }
-        participants_change_lines(joined, left).each { |line| @screen.commit(line) }
+        participants_change_lines(Array(event[:joined]), Array(event[:left])).each { |line| @screen.commit(line) }
         @status.update(participants: Array(event[:participants]).size)
-      end
-
-      def own_participant_change?(kind, row)
-        !@participant_commands.nil? && row.is_a?(Hash) && @participant_commands.own_change?(kind, row[:id])
       end
 
       def learn_participants(rows)

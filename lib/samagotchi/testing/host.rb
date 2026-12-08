@@ -78,6 +78,8 @@ module Samagotchi
           secrets_store: ->(_bundle) { recorder.secrets },
           chips: -> { recorder[:session_id] ? recorder.chips : nil },
           commands: commands,
+          # ctx.grants' store: the recorder's double, in memory (seeded by the test).
+          grants: -> { recorder[:session_id] ? recorder.grants : nil },
           sign_in: ->(bundle, **options, &build) { recorder.sign_in(bundle, **options, &build) }
         )
       end

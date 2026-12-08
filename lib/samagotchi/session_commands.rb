@@ -119,7 +119,7 @@ module Samagotchi
     def help_listing
       # A name with a UI's entry and the session's (/recap): listed once,
       # as the session's (registered first).
-      entries = @registry.entries.uniq(&:name).sort_by { |entry| [help_group(entry), entry.name] }
+      entries = @registry.entries.reject(&:fallback).uniq(&:name).sort_by { |entry| [help_group(entry), entry.name] }
       width = entries.map { |entry| SessionCommandCatalog.display_name(entry).length }.max
       lines = entries.map do |entry|
         notes = []
@@ -211,10 +211,9 @@ module Samagotchi
     private
 
     def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil)
-      unless entry.source == "core"
-        return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values)
-      end
-      return reply("#{entry.name} takes no fields", status: :error) unless values.nil?
+      return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values) unless entry.source == "core"
+      # A fallback (Entry#fallback) answers its words, with values too.
+      return reply("#{entry.name} takes no fields", status: :error) unless values.nil? || entry.fallback
 
       # Only commands that may ask take the flag.
       return send(entry.id, text, confirm: confirm) if CONFIRMING.include?(entry.id)

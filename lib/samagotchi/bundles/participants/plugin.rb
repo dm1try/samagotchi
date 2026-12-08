@@ -33,5 +33,8 @@ class Plugin
                        projector: ->(_viewer) { Projector.new }, fold: -> { Fold.new },
                        # Core's input filter's seed, as the fold takes it.
                        seed: ->(_viewer, value) { value })
+    # The owner's /share and /participants (commands.rb): core's two
+    # fallbacks of these names give way to them.
+    Commands.register(chi)
   end
 end

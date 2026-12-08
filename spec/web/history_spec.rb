@@ -102,6 +102,29 @@ RSpec.describe Samagotchi::Web::App, "prompt history" do
       expect(history).to eq([])
     end
 
+    # Core knows the participants bundle's two private commands with no
+    # worker (their fallbacks): refused before deliver_turn, which would
+    # write the input file with no worker, and before the history.
+    # Without the bundle here the fallback's words; with it the general ones
+    # (a live worker may hold the bundle's command).
+    [[false, "/share: needs the participants bundle of this chi"], [true, "/share answers only where it was asked"]].each do |installed, words|
+      it "refuses /share and /participants sent as a message, with a worker or none: nothing kept (bundle installed: #{installed})" do
+        allow(Samagotchi::ShareTerms).to receive(:installed?).and_return(installed)
+        allow(Samagotchi::SessionManager).to receive(:deliver_turn)
+        [bridge, nil].each do |live|
+          allow(app).to receive(:live_bridge_client).and_return(live)
+          status, body = call("/api/sessions/s1/turn", method: "POST", body: JSON.generate(prompt: "/share NAMEMARK a@x.example"))
+          expect([status, body["error"]]).to eq([400, "private_command"])
+          expect(body["detail"]).to start_with(words)
+          expect(body.to_s).not_to include("NAMEMARK")
+          expect(call("/api/sessions/s1/turn", method: "POST", body: '{"prompt":"/participants revoke"}').first).to eq(400)
+        end
+
+        expect(Samagotchi::SessionManager).not_to have_received(:deliver_turn)
+        expect(history).to eq([])
+      end
+    end
+
     it "records nothing with history: false (an image-only send)" do
       expect(turn({ prompt: "[image: cat.png]", history: false }, accepted)).to eq(202)
       expect(history).to eq([])

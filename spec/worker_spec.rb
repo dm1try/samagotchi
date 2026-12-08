@@ -15,6 +15,7 @@ require "samagotchi/engine"
 require "samagotchi/bridge"
 require "samagotchi/bridge_client"
 require "samagotchi/worker"
+require "support/participants_bundle"
 
 RSpec.describe Samagotchi::Worker do
   include BridgeAuth
@@ -3247,6 +3248,48 @@ RSpec.describe Samagotchi::Worker do
           expect(files).not_to be_empty
           found = files.select { |path| File.binread(path).match?(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/n) }
           expect(found).to eq([])
+        end
+
+        # The participants bundle's /participants and /share (phase 2b), the
+        # bundle installed: over the held road, the link in the asker's
+        # answer alone (no event, log line or file has its token), and the
+        # participant in participants.json.
+        it "runs the participants bundle's /participants and /share: the link in the reply alone", :participants_installed do
+          logged = []
+          allow(Samagotchi::Log).to receive(:log).and_wrap_original do |log, *args, **kw|
+            logged << [args, kw].inspect
+            log.call(*args, **kw)
+          end
+          # The engine loaded the installed bundle (the example's tag).
+          expect(engine.command_registry.lookup("/share").source).to eq("participants")
+          start_worker(poll_interval: 5)
+          web = { base: "http://127.0.0.1:4567/", lan: false }
+          post = lambda do |line|
+            Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/command"),
+                           JSON.generate(line: line, client_id: "web:1", held: true, web: web),
+                           "Content-Type" => "application/json", **bridge_auth(sidecar))
+          end
+
+          listed = JSON.parse(post.call("/participants").body)
+          expect(listed).to include("status" => "ok")
+          expect(listed.dig("reply", "body")).to start_with("Nobody yet.")
+          shared = JSON.parse(post.call("/share Alex --cap 2").body)
+          expect(shared).to include("status" => "ok", "field" => nil)
+          link = shared.dig("reply", "secret", "text")
+          token = link[/token=(chp_[^#&]+)/, 1]
+          expect(link).to eq("http://127.0.0.1:4567/?token=#{token}#s=#{session.id}")
+          expect(shared.dig("reply", "secret", "note")).to end_with("the link opens on this machine only.")
+          expect(shared.dig("reply", "rows").map { |row| row["title"] }).to eq(["Alex"])
+          expect(shared.dig("reply", "rows", 0, "sub")).to start_with("$0.00 of $2.00")
+
+          expect(seen.map { |e| e[:type] }).not_to include(:command_queued, :command_ran)
+          expect(JSON.generate(seen)).not_to include(token)
+          expect(logged.grep(/#{token}|\?token=/o)).to eq([])
+          files = [tmpdir, SPEC_XDG_STATE_HOME].flat_map { |dir| Dir.glob(File.join(dir, "**", "*"), File::FNM_DOTMATCH) }
+                                               .select { |path| File.file?(path) }
+          expect(files.select { |path| File.binread(path).include?(token) || File.binread(path).include?("?token=") }).to eq([])
+          sidecar_file = File.join(session_dir, "participants.json")
+          expect(File.read(sidecar_file)).to include("Alex")
         end
 
         # Not a StandardError: the asker still gets an answer at once, by the
