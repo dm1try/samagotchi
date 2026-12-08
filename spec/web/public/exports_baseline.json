@@ -420,7 +420,6 @@
     "getContext",
     "getSession",
     "getWorkingSet",
-    "inviteParticipant",
     "listContext",
     "listModels",
     "listParticipants",
@@ -433,12 +432,10 @@
     "restartSession",
     "restartWeb",
     "restartWorkers",
-    "revokeParticipant",
     "sendAnswer",
     "sendCommand",
     "sendTurn",
     "sessionHolds",
-    "setParticipantCap",
     "stopSession",
     "stopSessionHolds",
     "stopTask",
@@ -951,13 +948,6 @@
   ],
   "participants_feed.js": [
     "createParticipantsFeed"
-  ],
-  "participants_panel.js": [
-    "chipTemplate",
-    "createParticipantsControl"
-  ],
-  "participants_reply.js": [
-    "replyFromGrants"
   ],
   "peer_chip.js": [
     "POPOVER_EXCHANGES",
