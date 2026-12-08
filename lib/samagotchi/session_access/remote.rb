@@ -323,7 +323,7 @@ module Samagotchi
         participant = ParticipantView.from_h(json.fetch("participant"))
         check_bound!(id, participant, identity)
         Invitation.new(participant: participant, token: json.fetch("token"), link: json.fetch("link"),
-                       lan: json["lan"] == true, warning: json["warning"])
+                       lan: json["lan"] == true, warning: json["warning"], starting: json["starting"] == true)
       end
 
       # Web::App::BOUND_FEATURE: POST …/participants takes an identity.

@@ -3,13 +3,17 @@
 require_relative "../session_access"
 require_relative "../participant_grants"
 require_relative "../grants"
+require_relative "../owner_lock"
+require_relative "../log"
 
 module Samagotchi
   module SessionAccess
     # SessionAccess::Local's participants (chi share): the twins of
     # Remote's (chi web's owner's routes), each a thin caller of this
-    # machine's ParticipantGrants. Uses the Local's participant_grants,
-    # grants, configured_public_url and local_web.
+    # machine's ParticipantGrants, and the start an invite makes
+    # (#start_for_invite, chi web's invite route's too). Uses the Local's
+    # participant_grants, grants, configured_public_url, local_web,
+    # session_dir and wake.
     module LocalParticipants
       # Remote's: through this machine's grants store, as chi web would
       # (ParticipantGrants, as its routes).
@@ -27,6 +31,8 @@ module Samagotchi
       # machine only).
       # A grant bound to +identity+ needs that public_url with an identity
       # header (Participants.invite).
+      # A session with no worker is started once the grant is made
+      # (#start_for_invite): every refusal comes first and starts nothing.
       # @return [Invitation]
       # @raise [ArgumentError] no such session
       # @raise [BadRequest] a bad name, ttl or identity, an archived
@@ -43,11 +49,39 @@ module Samagotchi
                                                                        identity: identity, base: asker.base)
         Invitation.new(participant: ParticipantView.from_h(invite.grant.public_h(grants.now)), token: invite.token,
                        link: invite.link, lan: !public_url.nil? || !web.ip.nil?,
-                       warning: invite.terms.warning)
+                       warning: invite.terms.warning, starting: start_for_invite(id))
       rescue ParticipantGrants::Refused => e
         raise Refused.new(e.message, code: e.code)
       rescue Grants::Invalid => e
         raise BadRequest.new(e.message, code: "invalid_participant")
+      end
+
+      # How long an invite waits for the worker it started: chi --attach's
+      # (TerminalUI::AttachLauncher::BRIDGE_WAIT, chi web's WAKE_MAX_WAIT).
+      INVITE_START_WAIT = 10.0
+
+      # Starts session +id+ after an invite made its grant (chi share
+      # --name, chi web's POST …/participants): a state-changing action
+      # runs the session. Only once the grant is made, so every refusal
+      # of the invite (an archived session, no participants bundle, a bad
+      # name, a worker too old) starts nothing. A start never takes the
+      # link back, so it never raises: a session that runs already is left
+      # as is (a live worker, a leaving one: its own leave decides), and so
+      # is one a terminal runs itself (a chi scratch session, a one-turn
+      # chi run: OwnedByTUI) or a newer chi's worker (worker_newer).
+      # @return [Boolean] true: started, its worker not up in
+      #   INVITE_START_WAIT seconds (the caller says so once)
+      def start_for_invite(id)
+        return false if OwnerLock.owner(session_dir(id))&.leaving?
+
+        wake(id, wait: INVITE_START_WAIT).sidecar.nil?
+      rescue Refused, SessionManager::OwnedByTUI
+        false
+      rescue StandardError => e
+        # A spawn that failed: the link stands; the late line's words
+        # (LaunchMode::BRIDGE_LATE) point at chi home doctor.
+        Log.exception(:worker, "invite_start_failed", e, sid: id)
+        true
       end
 
       # The header this machine's chi web names the signed-in user in (a

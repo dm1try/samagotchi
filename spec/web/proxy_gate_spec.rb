@@ -14,6 +14,7 @@ require "samagotchi/web/server"
 require "samagotchi/web/session_hub"
 require "support/session_hubs"
 require "samagotchi/participants"
+require "support/invite_start"
 
 # chi web behind an auth proxy (web.public_url, Web::ProxyGate). The rows
 # are the spike's matrix (p6-local-spike.md §2 Q2, §7): a request through
@@ -21,6 +22,11 @@ require "samagotchi/participants"
 # the identity header the proxy sets; with public_url every request needs a
 # token, this machine's too.
 RSpec.describe Samagotchi::Web::App, "behind an auth proxy" do
+  include InviteStart
+
+  # An invite starts a session with no worker: none forked here.
+  before { stub_invite_start }
+
   let(:owner_token) { "t0ken-t0ken-t0ken-t0ken-t0ken-t0ken-t0ken" }
   let(:public_host) { "47731.pod.test:8543" }
   let(:origin) { "https://#{public_host}" }

@@ -66,7 +66,9 @@ module Samagotchi
       # code and words without the participants bundle
       # (participants_not_installed), while the live worker is too old
       # (worker_too_old), or when it does not serve the participant audience
-      # (audience_not_served).
+      # (audience_not_served). A session with no worker is started once the
+      # grant is made (SessionAccess::Local#start_for_invite, the wake's
+      # start and wait): +starting+ true when its worker was not up in time.
       def handle_participants_invite(req, id)
         body = body_hash(req) or return error_response(400, "invalid_json", "invalid JSON body")
         ttl = body["ttl"]
@@ -84,7 +86,7 @@ module Samagotchi
         link = invite.link
         json_response(201, { participant: invite.grant.public_h(@grants.now), token: invite.token,
                              link: link, lan: !@lan.nil? || !@public_url.nil?, qr_svg: QR.svg(link),
-                             warning: invite.terms.warning })
+                             warning: invite.terms.warning, starting: session_access.start_for_invite(id) })
       rescue ParticipantGrants::Refused => e
         error_response(409, e.code, e.message)
       rescue Grants::Invalid => e

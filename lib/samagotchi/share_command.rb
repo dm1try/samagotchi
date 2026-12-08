@@ -9,6 +9,7 @@ require_relative "session"
 require_relative "session_access"
 require_relative "session_access/local"
 require_relative "grants"
+require_relative "launch_mode"
 require_relative "share_terms"
 require_relative "web/qr"
 
@@ -120,6 +121,9 @@ module Samagotchi
                                       identity: identity)
       print_invitation(id, invitation)
       warn_unbound(invitation.participant)
+      # The invite started the session and its worker isn't up yet: the
+      # link stands (it never needed the worker).
+      error_line("#{command_name}: #{format(LaunchMode::BRIDGE_LATE, id)}") if invitation.starting
       0
     end
 

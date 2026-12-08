@@ -506,6 +506,13 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       expect(calls.find { |method, _| method == :post }[2][:body]).to include(identity: "alex@corp.test")
     end
 
+    it "reads whether chi web's invite left the session starting; an older chi web's answer: not" do
+      access, = scripted([201, { participant: participant, token: "chp_x", link: "https://l", starting: true }],
+                         [201, { participant: participant, token: "chp_y", link: "https://l" }], info: bound_info)
+      expect(access.invite("s", name: "Alex").starting).to be(true)
+      expect(access.invite("s", name: "Alex").starting).to be(false)
+    end
+
     it "takes the grant chi web bound, compared as the gate compares (lower case)" do
       bound = participant.merge(identity: "alex@corp.test")
       access, = scripted([201, { participant: bound, token: "chp_x", link: "https://l" }], info: bound_info)

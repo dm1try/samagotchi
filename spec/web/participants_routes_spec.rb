@@ -11,17 +11,22 @@ require "samagotchi/grants"
 require "samagotchi/participants"
 require "samagotchi/session_manager"
 require "samagotchi/analytics_file"
+require_relative "../support/invite_start"
 
 # The owner's participants routes (GET/POST/DELETE /api/sessions/:id/
 # participants, GET/DELETE /api/participants), and an archive or a delete
 # ending a session's grants.
 RSpec.describe Samagotchi::Web::App, "participants routes", :participants_installed do
+  include InviteStart
+
   let(:root) { Dir.mktmpdir("web-participants") }
   let(:state_dir) { File.join(root, "samagotchi", "sessions") }
   let(:grants) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir)) }
   let(:lan) { { ip: "192.168.1.55", token: "owner-token" } }
   let(:app) { described_class.new(state_dir: state_dir, bridge_wait_timeout: 0, grants: grants, lan: lan) }
   let(:session) { new_session }
+  # An invite starts a session with no worker: the ids it started.
+  let!(:started) { stub_invite_start }
 
   def new_session
     Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: root).tap do |session|
@@ -176,6 +181,28 @@ RSpec.describe Samagotchi::Web::App, "participants routes", :participants_instal
       status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
       expect(status).to eq(201)
       expect(grants.lookup(body["token"]).role).to eq("participant")
+    end
+
+    it "starts a session with no worker once the grant is made; starting while its worker isn't up" do
+      status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Alex" })
+      expect([status, body["starting"]]).to eq([201, false])
+      expect(started).to eq([session.id])
+
+      stub_invite_start(up: false)
+      status, body = call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Bo" })
+      expect([status, body["starting"]]).to eq([201, true])
+      expect(grants.list.size).to eq(2)
+    end
+
+    it "starts nothing for a session a worker runs, nor for an invite it refuses (an archived session)" do
+      stub_live_worker(session.id)
+      expect(call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: "Alex" }).first).to eq(201)
+
+      archived = new_session
+      Samagotchi::ArchiveStore.archive(archived.id, state_dir: state_dir)
+      expect(call("/api/sessions/#{archived.id}/participants", method: "POST", body: { name: "Bo" }).first).to eq(400)
+      expect(call("/api/sessions/#{session.id}/participants", method: "POST", body: { name: " " }).first).to eq(400)
+      expect(started).to eq([])
     end
 
     it "refuses a bad name or ttl (400 invalid_participant) and an unknown session (404)" do
