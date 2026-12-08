@@ -257,6 +257,29 @@ RSpec.describe Samagotchi::WorkerInbound do
       inbound.forget_private_preview
       expect(session.first_preview).to eq("/model x")
     end
+
+    # The worker's own order: forget_private_preview as it starts, then the
+    # first pass takes the first prompt. A pending first prompt is the
+    # pass's to refuse (its outcome recorded by the Bridge's refusal) or
+    # run, never cleared from under it.
+    it "leaves a pending first prompt to the first pass: a private one refused there, an owner's /callback run" do
+      session.first_preview = session.last_prompt = "/pshare MARKER3"
+      session.save(state_dir: tmpdir)
+      inbound.forget_private_preview
+      expect(inbound.take_initial_prompt).to eq("/pshare MARKER3")
+      expect(inbound.initial_command?("/pshare MARKER3")).to be(true)
+      expect(queued.last).to eq(["/pshare MARKER3", Samagotchi::ClientId::FIRST_PROMPT, nil, :refused])
+      expect(File.read(File.join(tmpdir, "#{session.id}.json"))).not_to include("MARKER3")
+    end
+
+    it "runs an owner's /callback first prompt after the start's look" do
+      session.first_preview = session.last_prompt = "/callback https://example.test/cb?code=abc"
+      session.save(state_dir: tmpdir)
+      inbound.forget_private_preview
+      expect(inbound.take_initial_prompt).to eq("/callback https://example.test/cb?code=abc")
+      expect(inbound.initial_command?("/callback https://example.test/cb?code=abc")).to be(true)
+      expect(queued.last).to eq(["/callback https://example.test/cb?code=abc", Samagotchi::ClientId::FIRST_PROMPT, nil])
+    end
   end
 
   describe "#initial_origin" do

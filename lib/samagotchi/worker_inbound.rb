@@ -139,7 +139,11 @@ module Samagotchi
     # (chi send --new -m "/x …", a web create: the line is sent next, and
     # the Bridge refuses it): its words leave the preview before any client
     # can reach this worker, so no list shows them. Once, at the start.
+    # A first prompt still to run (.initial_prompt_pending?) is left alone:
+    # #initial_command? refuses a private one, and blanks it, on the first
+    # pass, and an owner's /callback first prompt still runs.
     def forget_private_preview
+      return if self.class.initial_prompt_pending?(@session)
       return unless @session.messages.empty? && private_line?(@session.first_preview)
 
       @session.first_preview = ""
