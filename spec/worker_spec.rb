@@ -3210,6 +3210,25 @@ RSpec.describe Samagotchi::Worker do
           expect(JSON.generate(seen)).not_to include("NAMEMARK", "LINKMARK")
         end
 
+        # Not a StandardError: the asker still gets an answer at once, by the
+        # error's class only (no words of its message), not a false 504.
+        it "answers a handler that raises NotImplementedError or LoadError as an error, at once" do
+          engine.command_registry.register("/pni", "private, not built", anytime: true, private_command: true, source: "b") do |_args|
+            raise NotImplementedError, "SECRETWORDS"
+          end
+          engine.command_registry.register("/pload", "private, a missing file", anytime: true, private_command: true,
+                                                                                source: "b") do |_args|
+            raise LoadError, "SECRETWORDS"
+          end
+          start_worker(poll_interval: 5)
+
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          answers = [post_held("/pni"), post_held("/pload")].map { |r| [r.code, JSON.parse(r.body)] }
+          expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < Samagotchi::PrivateRun::WAIT
+          expect(answers).to eq([["200", { "status" => "error", "output" => "/pni: NotImplementedError", "field" => nil, "reply" => nil }],
+                                 ["200", { "status" => "error", "output" => "/pload: LoadError", "field" => nil, "reply" => nil }]])
+        end
+
         it "gives up at the limit, refuses a fifth, holds no Restart or idle exit, and logs a late end by name only" do
           stub_const("Samagotchi::PrivateRun::WAIT", 0.2)
           allow(Samagotchi::Log).to receive(:info).and_call_original
