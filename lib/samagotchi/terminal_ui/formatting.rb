@@ -16,6 +16,7 @@ require_relative "../tools/task_record"
 require_relative "model_segments_text"
 require_relative "../ref"
 require_relative "../plugin/card"
+require_relative "reply_block"
 
 module Samagotchi
   class TerminalUI
@@ -24,6 +25,7 @@ module Samagotchi
     # $stdout is a colour terminal.
     module Formatting
       include ModelSegmentsText
+      include ReplyBlock
 
       # The /stats text for a metrics snapshot, for the attached view (an
       # instance includes the module) and for `chi sessions stats`

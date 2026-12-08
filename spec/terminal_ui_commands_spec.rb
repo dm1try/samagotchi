@@ -398,4 +398,27 @@ RSpec.describe Samagotchi::TerminalUI do
       end
     end
   end
+
+  # chi -p /x --non-interactive for a private command's ctx.reply: printed
+  # as a card is, after any text, the secret whole on its own line.
+  describe "a one-shot private command's reply" do
+    it "prints the reply's rows, its actions as lines to type and its secret" do
+      require "samagotchi/plugin/reply"
+      surface = RecordingSurface.new
+      one_shot = described_class.new(client: client, surface: surface)
+      registry = one_shot.engine.command_registry
+      registry.register("/give", "private", private_command: true, source: "b",
+                                            params: Samagotchi::Commands::Params.build("/give", who: {})) do |_values|
+        Samagotchi::Plugin::Reply.build(rows: [{ title: "Alex" }], actions: [{ label: "Set", command: "/give", ask: ["who"] }],
+                                        secret: { text: "LINKMARK", label: "Alex's link" }, commands: registry)
+      end
+      one_shot.instance_variable_set(:@prompt, "/give")
+      session = instance_double(Samagotchi::Session)
+
+      expect(one_shot.send(:run_one_shot_command, session)).to be_nil
+      text = surface.lines.join("\n")
+      expect(text).to include("┌ /give", "│ Alex", "→ /give WHO", "Alex's link:")
+      expect(text.split("\n")).to include("LINKMARK")
+    end
+  end
 end
