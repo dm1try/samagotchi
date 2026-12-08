@@ -335,8 +335,26 @@ module Samagotchi
           Log.info(:worker, "private_command_late", command: name,
                                                     seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(1))
         end
-        thread = @engine.spawn_private(limit: private_max, deliver: deliver) { private_result(command, name) }
+        thread = @engine.spawn_private(limit: private_max, deliver: deliver) do
+          private_result(command, name)
+        # Whatever ended the handler (a NotImplementedError, a LoadError, a
+        # SystemStackError), the asker gets an answer now, not a false 504;
+        # a signal or an exit is answered first, then goes on.
+        rescue Exception => e # rubocop:disable Lint/RescueException -- answered, and a signal or exit re-raised
+          failed = private_failed(name, e)
+          next failed unless e.is_a?(SignalException) || e.is_a?(SystemExit)
+
+          deliver.call(failed)
+          raise
+        end
         thread ? run : :busy
+      end
+
+      # A private command's error answer: its name and the error's class
+      # only (no line, no message: they may hold its words), logged so.
+      def private_failed(name, error)
+        Log.warn(:worker, "private_command_failed", command: name, error: error.class.name)
+        SessionCommands::Result.new(status: :error, output: "#{name}: #{error.class}", changed: [])
       end
 
       # How many private commands run at once (PrivateRun::MAX).
@@ -356,8 +374,7 @@ module Samagotchi
         save_or_log(:command) { save_session } unless Array(result.changed).empty?
         result
       rescue StandardError => e
-        Log.warn(:worker, "private_command_failed", command: name, error: e.class.name)
-        SessionCommands::Result.new(status: :error, output: "#{name}: #{e.class}", changed: [])
+        private_failed(name, e)
       end
 
       # @param anytime [Boolean] an anytime command's: its line was shown at
