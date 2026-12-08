@@ -8,10 +8,6 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
-### Changed
-
-- `chi share ID --name` starts the session when it is not running, as other session actions do.
-
 ## [0.206.0] - 2026-12-08
 
 ### Added
@@ -33,6 +29,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- `chi share ID --name` starts the session when it is not running, as other session actions do.
 - Participants: chi web's Participants panel and a terminal's `/share` and `/participants` are now the participants
   bundle's (update it with `chi update`). They answer at once, beside a running turn too, and only on the screen
   that asked: the link shown once is in no event, log or session file. The panel is the running session's answer:
