@@ -81,7 +81,7 @@ participant** and **one role**, until it expires or is revoked.
 - **A store that doesn't read** (not JSON, a grant without its id, digest or expiry) fails closed: its tokens find no
   grant (a bare 401), it is logged (`grants_unreadable`, once per change of the file), and nothing writes over it, so
   an invite can't keep only its own grant and lose every other digest. The owner's invite, cap, revoke and list are
-  refused with one message naming the file (`Grants::Corrupt`: `chi share` exits 1, chi web answers 500 with it);
+  refused with one message naming the file (`Grants::Corrupt`: `chi share` exits 1, chi web answers 409 `grants_unwritable` with it, `ctx.grants` raises it as a `CommandError`);
   an archive or delete still goes ahead. Fix the file, or move it aside to end every link.
 - **Exposure** (`exposure`, `ParticipantExposure`; the review-composer plan's D3): what the participant learns
   of the review's usage, their review data's `viewer.usage` ([below](#what-a-participant-sees)). One level today,

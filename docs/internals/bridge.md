@@ -503,35 +503,8 @@ The Bridge exposes:
   (the summaries the next turn runs under) when the command changed them or the model, and
   `confirm: {line, text}` when a `/thinking` or `/reasoning-history` change from a `web:` or `tui:`
   client asks first (`CacheConfirm`; nothing changed, `line` applies it).
-  A private command (`chi.command private: true`, `Commands::Registry#private_command?`) takes the held road
-  (`Bridge::PrivateCommands#run_held_command`): `{held: true, values?, web?}`. It is minted with
-  `private_args`, `values` and `web` (both out of `QueuedCommand#inspect` and `event_fields`), handed to the worker's
-  `on_command` under the event log lock, which starts it on its own thread (`Engine#spawn_private`,
-  `PrivateRun::Runs`: its own count under its own mutex, cap `PrivateRun::MAX` 4, not in `anytime_running?`,
-  joined by `Engine#shutdown`), and the request waits `PrivateRun::WAIT` (10 s): `200 {status, output, field,
-  reply}` (`reply` is null, or a `ctx.reply`'s `Plugin::Reply#to_wire`, carried apart from `output` in
-  `SessionCommands::Result#reply`: `{title, body, warn, rows: [{title, note, sub, dot: "on"|"off"|null, state:
-  "ok"|"warn"|"error"|null, group}], secret: null | {text, label, note, qr}, actions: [{label, row, primary,
-  confirm, open, command, private, values, ask: [field], url}]}`, a field `{name, type, label, placeholder, help,
-  required, max, choices: [[value, label]] | null, input, value}`; this 200 is the one place its words leave the
-  worker), `409 private_busy` past the cap, `504 command_timeout` (a later answer is dropped and logged by
-  name, `private_command_late`). Nothing is announced or saved. `web: {origin, identity_header, base, lan}` is chi web's
-  (`Web::SessionControl#held_web`, never the page's body), one opaque hash the Bridge and `QueuedCommand` keep whole
-  (its keys are the link builder's); the run reads it as `AskerLink.current` (`.from_wire`, per thread),
-  else this machine's config and tunnel (`SessionAccess::Local#asker_link`). Without `held` a private line is `400
-  private_command` (`CommandIntake.private_refused`), as at `POST /turn` (asked after a participant's refusal and
-  `ImageStore.check_refs`, before the images branch and `allowed?`), and a line from the input files
-  (`WorkerInbound#queue_as_command`, `Bridge#queue_command(refused: true)`) gets a `command_ran` with `error:
-  "private_command"`, its line hidden, and its outcome recorded (`TurnCheckpoint.record_command_outcome`); a
-  private first prompt leaves the session's preview as the worker starts (`WorkerInbound#forget_private_preview`,
-  before the Bridge serves; `#initial_command?`). `values` on a public command is `400 bad_values`.
-  chi web's `POST /api/sessions/:id/command` passes `held` and `values` and the held answers through (200, 403,
-  409, 504; a worker that leaves mid-wait is `503 not_live` in `WorkerLink.unanswered`'s words); a 200's reply
-  gains `body_html` and `warn_html` (`card_body_html`, as a card's) and `secret.qr_svg` (`QR.svg`) when `qr` is
-  true (`Web::SessionControl#drawn_reply`), which `reply_drawer.js` draws and a remote terminal passes through. `wake: false` there
-  starts no worker and waits for none: archived, then a scratch session (`owned_by_tui`), then
-  `Web::SessionControl::UNWOKEN` by `SessionLifecycle.read`'s state (every state); a live worker gets the look with
-  `wake: false`, which its Bridge doesn't count as a client's activity (`#unwoken_look?`: the idle timer stays).
+  A private command (`chi.command private: true`) takes the held road: [Private commands](#private-commands-the-held-road),
+  below. `values` on a public command is `400 bad_values`.
 - `POST /session/:id/exit` — ask the worker to exit now (`{client_id:, delete?, restart?, deadline?}`; `delete`:
   `/exit --delete`, no recap written; `restart: true`: hand the session to a new worker on the newest chi
   installed, `200 {status: "restarting"}`; an empty session's `exiting` carries `discard: true`; a `stop: "all"` exit's `exiting` carries `stopped`, read with the event log held right after the accept, so a later exit's list is never its own). The worker checks with
@@ -749,3 +722,56 @@ is served by `GET /api/sessions/:id/output`). It opens the Bridge before answeri
 is a byte pipe, a participant's too: chi web opens their audience's stream instead (`GET
 /session/:id/audience/participant/stream`, the projection in the worker, [audiences.md](audiences.md); [internals/participants.md](participants.md#what-a-participant-sees)). Resume/ring-buffer state is **in-memory**, per worker: a cursor from
 an earlier worker gets the `reset` snapshot, not a replay.
+
+## Private commands: the held road
+
+A private command (`chi.command private: true`, `Commands::Registry#private_command?`; the bundle's side is
+[plugins.md](../plugins.md#private-true)) answers only the request that asked. Its one road is a held
+`POST /session/:id/command` (`Bridge::PrivateCommands#run_held_command`): `{line, client_id, held: true, values?,
+web?}`.
+
+- **The run.** It is minted with `private_args`, `values` and `web` (all three out of `QueuedCommand#inspect` and
+  `event_fields`) and handed to the worker's `on_command` under the event log lock, which starts it on its own thread
+  (`Engine#spawn_private`, `PrivateRun::Runs`: its own count under its own mutex, not in `anytime_running?`, joined
+  by `Engine#shutdown`). The handler runs a turn running or not, and is never killed: it may hold a store's lock.
+- **The answers.** The request waits `PrivateRun::WAIT` (10 s) for one of:
+  - `200 {status: "ok"|"error", output, field, reply, fallback?}`: `field` names the param an error is about
+    (`Plugin::CommandError#field`, `Params::Invalid#field`); `fallback: true` when core's fallback of the name
+    answered (`Entry#fallback`: the bundle that owns the name came after this worker started, so a panel offers
+    Restart). `reply` is null, or a `ctx.reply`'s `Plugin::Reply#to_wire`, carried apart from `output` in
+    `SessionCommands::Result#reply`: `{title, body, warn, rows: [{title, note, sub, dot: "on"|"off"|null, state:
+    "ok"|"warn"|"error"|null, group}], secret: null | {text, label, note, qr}, actions: [{label, row, primary,
+    confirm, open, command, private, values, ask: [field], url}]}`, a field `{name, type, label, placeholder, help,
+    required, max, choices: [[value, label]] | null, input, value}`. This 200 is the one place a reply's words leave
+    the worker.
+  - `409 private_busy` when `PrivateRun::MAX` (4) run already in the session.
+  - `504 command_timeout` when no answer came in time: the handler runs on, and its late answer is dropped and
+    logged by name alone (`private_command_late`).
+  - `400 bad_values`: `values` that aren't an object, or `values` with words after the name (a private command
+    takes its fields one way: by name with the name alone, or as words).
+  Nothing is announced or saved: no `command_queued`, no `command_ran`, no line in the session's files.
+- **The link facts.** `web: {origin, identity_header, base, lan}` is chi web's (`Web::SessionControl#held_web`,
+  never the page's body), one opaque hash the Bridge and `QueuedCommand` keep whole (its keys are the link
+  builder's); the run reads it as `AskerLink.current` (`.from_wire`, per thread), else this machine's config and
+  tunnel (`SessionAccess::Local#asker_link`).
+- **Every other way in refuses it**, by its name alone (never its words). Without `held` a private line is `400
+  private_command` (`CommandIntake.private_refused`), as at `POST /turn` (asked after a participant's refusal and
+  `ImageStore.check_refs`, before the images branch and `allowed?`). A line from the input files
+  (`WorkerInbound#queue_as_command`, `Bridge#queue_command(refused: true)`) gets a `command_ran` with `error:
+  "private_command"`, its line hidden, and its outcome recorded (`TurnCheckpoint.record_command_outcome`). A private
+  first prompt leaves the session's preview as the worker starts (`WorkerInbound#forget_private_preview`, before the
+  Bridge serves; `#initial_command?`).
+- **Through chi web.** `POST /api/sessions/:id/command` passes `held` and `values`, and passes the held answers
+  through as they are (200, 403, 409, 504); a worker that leaves mid-wait (a restart, a crash) is `503 not_live` in
+  `WorkerLink.unanswered`'s words. A 200's reply gains `body_html` and `warn_html` (`card_body_html`, as a card's)
+  and `secret.qr_svg` (`QR.svg`) when `qr` is true (`Web::SessionControl#drawn_reply`), which `reply_drawer.js`
+  draws and a remote terminal passes through.
+- **A look: `wake: false`.** A panel opening asks with `wake: false`: chi web starts no worker and waits for none.
+  It refuses, in order, an archived session (409 `session_archived`), a scratch one (409 `owned_by_tui`: its
+  terminal's), then by `SessionLifecycle.read`'s state (`Web::SessionControl::UNWOKEN`, every state): live is
+  relayed; idle or leaving is 409 `not_running`, stopped or stopping 409 `not_running` with `stopped: true`;
+  booting, starting or a stopped session starting 409 `starting`; a terminal's 409 `owned_by_tui`; archived 409
+  `session_archived`; deleting or a stuck boot 503 `not_live`; absent 404 `unknown_session`; skew 409
+  `worker_newer`. A live worker gets the
+  look with `wake: false`, which its Bridge doesn't count as a client's activity (`#unwoken_look?`): a look never
+  holds off the idle exit. A button or a form in the panel asks without `wake: false`, so it may start the session.

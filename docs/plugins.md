@@ -128,9 +128,9 @@ plugin:
 ### `chi.command(name, description, anytime: false, private: false, params: nil) { |args, ctx| … }`
 
 This adds a slash command. `name` is `/name`: a lowercase letter first, then a–z, 0–9, `_` and `-`, at most 32 characters after the `/`.
-`args` is the text after the name, stripped, or `""` when there is none. The
-block returns the text to show (a String), or nil to show nothing. If the
-block raises, the user sees `/name: <error>`.
+`args` is the text after the name, stripped, or `""` when there is none (a Hash of fields with
+[`params:`](#params-a-commands-fields)). The block returns the text to show (a String), or nil to show nothing (a
+private command may return a [reply](#a-reply-ctxreply)). If the block raises, the user sees `/name: <error>`.
 
 A plugin command works in both UIs, and in a `chi -p "/hello" --non-interactive` one-shot:
 
@@ -139,7 +139,8 @@ A plugin command works in both UIs, and in a `chi -p "/hello" --non-interactive`
   completes it. It needs a worker started after the bundle was installed.
 - **Web**: typed in the composer; a `/` opens a list of the session's
   commands (arrows move, ⏎ or Tab picks, Esc closes). A card's action button
-  runs it too.
+  runs it too. A [private](#private-true) command is not in the list and,
+  typed there, is refused: its place in chi web is its panel.
 
 A line that is not a known command keeps its old meaning: in the terminal
 `/foo` goes to the model as a prompt; the web refuses it and names the
@@ -222,16 +223,27 @@ end
 #### `params:`: a command's fields
 
 `params:` declares the command's fields, and `args` is then a frozen Hash of them by name (String keys), not the
-text. A field is `name => {type:, required:, enum:, default:, label:, placeholder:, help:, max:, rest:, input:}`:
-`type` is `"string"` (the default), `"number"` or `"boolean"`; names are as a page parameter's (a lowercase letter,
-then a–z, 0–9, `_`, at most 24), at most 8 fields. `input: "email"` (a text's only value) is a hint for a screen
-alone: a phone shows its email keyboard, with no capitals and no spell check; chi checks nothing by it and a
-terminal ignores it. chi checks the declaration when the bundle loads.
+text. A field is `name => {type:, required:, enum:, choices:, default:, label:, placeholder:, help:, description:,
+max:, rest:, input:}`, every key optional:
 
-A person types the fields as words, in the declared order, or by name: `/invite Alex 2.5`, `/invite --cap 2.5 Alex`,
-`/invite "Alex B"`. A `rest: true` field (the last) takes every word left. A bare `--flag` sets a boolean field. A
-form (chi web's panel) sends them by name instead (`values:`), never both. A blank field counts as not given;
-`default:` fills it. A wrong field never reaches the block: the user sees `/invite: cap: a number, like 2 or 2.50`.
+- `type` is `"string"` (the default), `"number"` or `"boolean"`. Names are as a page parameter's (a lowercase letter,
+  then a–z, 0–9, `_`, at most 24), at most 8 fields.
+- `enum:` lists the values it takes; `choices:` (`{ "3d" => "3 days" }`) gives a form's picker its words, and a value
+  outside it is still taken (use `enum:` to refuse one). `default:` fills a field not given, and is checked as a value.
+- `label`, `placeholder`, `help` (a line under a form's field) and `description` (what the field is for, in the
+  command's listing; no screen draws it yet) are texts of at most 200 characters. `max:` is a text's most characters.
+- `rest: true` (a text, one field at most) takes every loose word left when its turn comes in the declared order.
+- `input: "email"` (a text's only value) is a hint for a screen alone: a phone shows its email keyboard, with no
+  capitals and no spell check; chi checks nothing by it and a terminal ignores it.
+
+chi checks the declaration when the bundle loads: a bad one is a load error.
+
+A person types the fields as words, in the declared order, or by name (`--cap 2.5`, anywhere in the line); quotes
+keep words together as a shell reads them. With the example below, `/invite Alex B --cap 2.5` and `/invite --cap 2.5
+"Alex B"` are the same: the `rest:` name takes every word that no option took. A bare `--flag` sets a boolean field. A form (chi web's panel)
+sends them by name instead (`values:`), never both. A blank field counts as not given; `default:` fills it, and a
+`required: true` field with no default refuses it. A wrong field never reaches the block: the user sees
+`/invite: cap: a number, like 2 or 2.50`.
 
 To refuse a field the block checks itself, raise `Samagotchi::Plugin::CommandError.new("too many invites", field:
 "cap")`: the user sees `/invite: too many invites` (no error class), and a form outlines the field. Any other error
@@ -266,7 +278,8 @@ worker doesn't start in time can fall back to the session's input file and the o
 worker chi web doesn't know the command is private.
 
 Its log lines name the command only. In the worker, a private command's link facts (chi web's address, as the
-asker reached it) are core's own; no bundle API reads them yet.
+asker reached it) are core's own: a bundle meets them only in the link `ctx.grants.invite` builds
+([Grants](#grants-ctxgrants)).
 
 #### A reply: `ctx.reply`
 
@@ -276,7 +289,7 @@ screen that asked: chi web draws it in the command's panel, a terminal prints it
 
 ```ruby
 chi.command "/team", "list the team, cap or invite", private: true,
-            params: { action: { enum: %w[list cap], default: "list" }, who: {},
+            params: { action: { enum: %w[list cap revoke], default: "list" }, who: {},
                       dollars: { type: "number", label: "Cap $" },
                       account: { placeholder: "Their account", input: "email" } } do |args, ctx|
   ctx.reply(
@@ -293,8 +306,12 @@ end
 ```
 
 - **A row**: `title`, `note` (a few words after it), `sub` (a line under it), `dot` (`true` or `:on`: the mark is
-  on; `:off`: grey, "not now"; `false` or left out: no mark, so `dot: here?` works), `state` (`:ok`, `:warn`, `:error`), `group` (rows of a group
-  fold under "Ended (2)"). Up to 50 rows, 3 actions a row (`row:` its index), 6 more for the reply.
+  on; `:off`: grey, "not now"; `false` or left out: no mark, so `dot: here?` works), `state` (`:ok`, `:warn`,
+  `:error`), `group` (rows of a group fold under "Ended (2)"). A row needs a `title` or a `sub`. Up to 50 rows, 3
+  actions a row (`row:` its index), 6 more for the reply.
+- **Lengths**: every text but `body:` and `warn:` is one line, cut to its most: a reply's `title` 200, a row's
+  `title` 200, `sub` 300, `note` 80, `group` 60; an action's `confirm` 300; a secret's `label` 120, `note` 500. An
+  unknown key anywhere is the command's error, as a list over its limit is.
 - **An action** is a card's (`label`, `command` or `url`, `row`, `primary`) plus `confirm:` (the screen asks
   first, at a form's submit too, and draws it in the danger colour), `open: true` (drawn open as a form, its label on the submit; not on a row's action;
   without it the fields open where the button is), `values:` (sent with it by name) and `ask:` (the fields the
@@ -304,7 +321,8 @@ end
   public command, is the command's error. Every text is UTF-8. A terminal prints each action as the line to type:
   `→ /team cap p_ab12cd DOLLARS`.
 - **`warn:`**: one paragraph in the warning look. **`body:`** and `warn:` are markdown in chi web.
-- **`secret:`** `{text:, label:, note:, qr:}`: a value shown once (one line, no control characters), in a
+- **`secret:`** `{text:, label:, note:, qr:}`: a value shown once (one line, no control characters, at most 4096
+  characters), in a
   read-only field with Copy (and Share… on a phone), with `qr: true` its QR code. `label` says what it is in a few
   words ("Alex's link"): the field's name for a screen reader and the phone's share sheet title. A terminal prints
   it whole on its own line, the QR code under it on a terminal. With `qr: true` the text is at most 2953 bytes (what a QR code holds); a longer one is the command's error.
@@ -1164,6 +1182,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.sign_in(title:, button:, timeout: 300, port: nil, path: "/callback", cancel: nil) { \|redirect_uri\| address }` | send the owner to an address and get back where the browser was sent: see [Sign-in](#sign-in-ctxsign_in) |
 | `ctx.secrets` | the bundle's tokens, kept apart from its data files (`get`, `set`, `delete`, `update`): see [Secrets](#secrets-ctxsecrets) |
 | `ctx.chips` | the bundle's own chips in chi web's session bar (`set`, `remove`, `list`): see [Chips](#chips-ctxchips) |
+| `ctx.reply(title:, body:, warn:, rows:, actions:, secret:)` | a private command's answer as a reply (rows, buttons, forms, a value shown once), returned from its block: see [A reply](#a-reply-ctxreply) |
 | `ctx.panels` | a view panel's chip words, dot and look while the session runs, and `refresh` (an open panel asks again): see [A view panel's chip](#a-view-panels-chip-ctxpanels) |
 | `ctx.grants` | core's grants for the session: its participants, invite, cap and revoke (`list`, `usage`, `terms`, `invite`, `set_cap`, `revoke`): see [Grants](#grants-ctxgrants) |
 | `ctx.http` | an HTTP client for calling services (`get`, `post_json`, `request`, `stream`): see [Calling services](#calling-services-ctxhttp) |
@@ -2161,7 +2180,7 @@ panels:
     slot: session_bar            # the owner's info bar (phone: the ⋯ menu)
     label: participants          # the chip's words until the bundle says its own
     title: Participants
-    view: /participants          # a private command of this bundle, no field needed
+    view: /participants          # a private command of this bundle that needs no field
   - name: rules
     slot: participant_bar        # a participant's bar
     visible_to: participants.view
@@ -2174,8 +2193,9 @@ panels:
 - `blocks:` or `view:`, not both. `blocks`: 1 to 6 `text:` blocks (markdown, at most 4000 characters, rendered as a
   card's body); a `session_bar` text panel needs a `label`. `view`: `/name`, a `session_bar` panel with a `label` and
   no `visible_to` (the owner's). `chi bundle check` checks that it names a private command of the bundle
-  (`chi.command(private: true)`) that asks for no field.
-- An older manifest's `participants` block (core's who-block, the participants bundle before 0.3.0) is still read
+  (`chi.command(private: true)`) that needs no field (each one optional or with a `default:`): a view is asked with
+  no values.
+- An older manifest's `participants` block (the participants bundle before 0.3.0: core drew its list) is still read
   for one release and drawn nowhere: `chi bundle check` warns (fix: `view: /<command>`).
 - A `participant_bar` panel is one `text:` block of one plain line (at most 80, served as written: no markdown) and
   needs `visible_to`.
@@ -2236,6 +2256,8 @@ that calls it, or for a real external bundle that does. No method on the chance 
    `Http::SseReader` (its SSE reader, `SseReader.new.feed(bytes) { |event| … }`, for an `each_chunk` loop that checks
    a deadline of its own) are **experimental until 1.0**, like the test kit. So are `ctx.secrets`' errors,
    `Samagotchi::Plugin::Secrets::Busy` and `Samagotchi::Plugin::Secrets::Unavailable` (a bundle rescues them by name).
+   `ctx.panels` is experimental with [Panels](#panels). `ctx.reply` returns a `Samagotchi::Plugin::Reply`: a bundle
+   returns it from its command and never names the class (only a test reads its `rows`, `actions`, `secret`).
 2. `Samagotchi::Plugin::Peer` as a base class. A subclass defines `post`,
    `check_hint!`, `paired_lines`, `transport_line`, `peer_dir` and
    `setup_paragraph` (optionally `skill_substitutions` and `skill_installed`), and sets `PEER`, `NAME`,
@@ -2319,6 +2341,9 @@ bundle.question_asked("Fix JIRA-1?", question: { question: "Go?" })   # → the 
 event = bundle.before_tool_call_event({ name: "read", path: "a.txt" }, params: "read a.txt")
 bundle.command("/mine stop")                             # → what the command returned
 bundle.command("/tone x", confirm: true)                 # sent from a web tab or a TUI: ctx.cache_confirm may ask
+bundle.command("/team", values: { "action" => "cap" })   # params: by name, as a form sends them; a ctx.reply comes back as a Plugin::Reply
+bundle.panels(seen_by: :owner)                           # the manifest's panels: a role sees; bundle.panel_words: what ctx.panels said
+bundle.recorder.grants.add(name: "Alex")                 # ctx.grants on a double (Grants, above): .calls, .terms =, .usage =
 bundle.set(history: true, context_tokens: 900)           # a model reply to restart (ctx.cache_confirm), its size
 bundle.set(model_names: %w[tiny box:gemma gemma])       # ctx.model_names (default: model_name and its id)
 bundle.prompt_text                                       # the prompt sections' text, as a build runs them
