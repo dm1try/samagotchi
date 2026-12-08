@@ -148,7 +148,9 @@ A select bound with `.value` instead reads right in both, but lit sets it before
 `ResizeObserver` stand-in) is there for the files after it, so set only harmless stand-ins and put anything else
 back (`t.mock` restores itself). A test that sets off a module's timer (a flash, a highlight's end) fakes it
 (`t.mock.timers.enable({ apis: ["setTimeout"] })`, then `tick`): a real one still pending after the last test keeps
-node running until it fires (a 4 s one made the run 6 s for 2 s of work). One file:
+node running until it fires (a 4 s one made the run 6 s for 2 s of work). `localStorage` and `sessionStorage` are
+`storage_shim.js`'s in-memory ones, put in before any file (`--import`; dom_shim.js imports it too), never Node's own
+(Node 26 defines a `localStorage` with no store): a spec clears the keys it sets. One file:
 `node --test spec/web/public/NAME.test.js`.
 
 Where a composer line goes is decided twice, in Ruby (`ComposerRoute`, the attached terminal) and in the web

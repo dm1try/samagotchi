@@ -2,7 +2,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "node --test --test-isolation=none spec/web/public/*.test.js",
+    "test": "node --import ./spec/web/public/storage_shim.js --test --test-isolation=none spec/web/public/*.test.js",
     "e2e": "playwright test -c spec/e2e",
     "lint": "eslint lib/samagotchi/web/public spec/e2e spec/web/public"
   },
