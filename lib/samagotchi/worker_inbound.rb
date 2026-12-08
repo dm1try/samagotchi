@@ -281,6 +281,12 @@ module Samagotchi
     def initial_command?(prompt)
       return false unless queue_as_command(prompt, initial_origin)
 
+      # A private first prompt (refused): its words leave the session's
+      # preview too, so no list shows them (spawn_session saved them there).
+      if private_line?(prompt)
+        @session.first_preview = ""
+        @session.last_prompt = ""
+      end
       @session.status = Session::STATUS_IDLE
       save(:initial_command, unless_stopped: true)
       true
@@ -302,7 +308,14 @@ module Samagotchi
         end
         begin
           return if input.prompt.to_s.strip.empty?
-          return if input.images.empty? && queue_as_command(input.prompt, input.origin, File.basename(input_file))
+
+          # A private line (a private command, /callback's) goes to
+          # #queue_as_command with images too: it refuses it, never a turn.
+          private_line = private_line?(input.prompt)
+          if (input.images.empty? || private_line) &&
+             queue_as_command(input.prompt, input.origin, File.basename(input_file), images: !input.images.empty?)
+            return
+          end
 
           yield Prompt.new(text: input.prompt, origin: input.origin, no_interrupt: input.no_interrupt, images: input.images,
                            delivery: input.delivery, anchors: input.anchors)
@@ -320,6 +333,13 @@ module Samagotchi
     end
 
     private
+
+    # Whether +text+ is a line whose words stay out of sight: a private
+    # command's or /callback's.
+    def private_line?(text)
+      registry = @engine.command_registry
+      registry.private_command?(text.to_s) || registry.private_args?(text.to_s)
+    end
 
     # +unless_stopped+: skipped when the session was stopped meanwhile (chi
     # sessions stop, from another process: its marker file,
@@ -342,14 +362,25 @@ module Samagotchi
     # delegate, a schedule, a plugin...) a /word line is a prompt, and a
     # shell line is queued for Worker#run_command_line to refuse, so its
     # sender and the UIs see the refusal as the command's error.
+    # A private command (Commands::Registry#private_command?) is refused
+    # for every sender, and a private_args line (/callback's) that can't run
+    # as a command (+images+, or a sender that may not send commands) is
+    # refused as the Bridge refuses it: never a model turn
+    # (Bridge#queue_command announces the refusal, the line hidden).
     # @return [Boolean] whether +text+ was one
-    def queue_as_command(text, origin, after_file = nil)
-      return false unless @engine.command_registry.command?(text.to_s)
+    def queue_as_command(text, origin, after_file = nil, images: false)
+      registry = @engine.command_registry
+      return false unless registry.command?(text.to_s)
 
       if origin.participant?
         Log.warn(:worker, "participant_command_refused", participant: origin.participant_author)
         Participants.log(@session.id, :refused, state_dir: @state_dir, participant: origin.participant_id,
                                                 what: "command", reason: "not_permitted")
+        return true
+      end
+      if registry.private_command?(text.to_s) ||
+         (registry.private_args?(text.to_s) && (images || !CommandIntake.allowed?(origin.client_id)))
+        @queue_command.call(text, origin.client_id, after_file, origin.enqueued_id, refused: true)
         return true
       end
       # A ! line from a sender that may not run one (an agent's too:

@@ -57,7 +57,7 @@ RSpec.describe Samagotchi::Commands::Params do
 
   describe "a bad value: an error that names the field, never its value" do
     {
-      "Alex --cap two" => "cap: a number",
+      "Alex --cap two" => "cap: a number, like 2 or 2.50",
       "--cap 2" => "name: required",
       "Alex --cap" => "--cap: needs a value",
       "Alex --yes" => "unknown option --yes (--name, --expires, --cap, --email)",
@@ -88,7 +88,7 @@ RSpec.describe Samagotchi::Commands::Params do
 
     it "refuses an unknown name, a wrong type, a missing required one, and words beside them" do
       expect { share.values(given: { "name" => "A", "nick" => "x" }) }.to raise_error(described_class::Invalid, /\Anick: no such field/)
-      expect { share.values(given: { "name" => "A", "cap" => true }) }.to raise_error(described_class::Invalid, "cap: a number")
+      expect { share.values(given: { "name" => "A", "cap" => true }) }.to raise_error(described_class::Invalid, "cap: a number, like 2 or 2.50")
       expect { share.values(given: { "cap" => 1 }) }.to raise_error(described_class::Invalid, "name: required")
       expect { share.values(text: "Alex", given: { "name" => "A" }) }
         .to raise_error(described_class::Invalid, "send the fields by name or as words, not both")

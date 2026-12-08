@@ -21,12 +21,12 @@ module Samagotchi
   # then the name alone), kept out of sight as private_args are: never in
   # #inspect or #event_fields. +held+: a private command's held request
   # (POST /command held: true): it runs now and answers only that request.
-  # +asker+: where that request's asker reaches chi web (AskerLink), set
+  # +web+: where that request's asker reaches chi web (AskerLink), set
   # by chi web, never by the page.
   QueuedCommand = Data.define(:command_id, :client_id, :line, :card, :mid_turn, :after_seq, :after_file, :enqueued_id,
-                              :author, :private_args, :values, :held, :asker) do
+                              :author, :private_args, :values, :held, :web) do
     def initialize(command_id:, line:, client_id: nil, card: false, mid_turn: nil, after_seq: nil, after_file: nil,
-                   enqueued_id: nil, author: nil, private_args: nil, values: nil, held: false, asker: nil) = super
+                   enqueued_id: nil, author: nil, private_args: nil, values: nil, held: false, web: nil) = super
 
     # What #line shows for a command with private arguments.
     HIDDEN = "…"
@@ -55,7 +55,7 @@ module Samagotchi
     def inspect
       shown = { command_id: command_id, client_id: client_id, line: line, card: card, mid_turn: mid_turn,
                 after_seq: after_seq, after_file: after_file, enqueued_id: enqueued_id, author: author,
-                private_args: private_args && HIDDEN, values: values && HIDDEN, held: held, asker: asker && HIDDEN }
+                private_args: private_args && HIDDEN, values: values && HIDDEN, held: held, web: web && HIDDEN }
       "#<data QueuedCommand #{shown.map { |key, value| "#{key}=#{value.inspect}" }.join(", ")}>"
     end
     alias_method :to_s, :inspect

@@ -3165,6 +3165,78 @@ RSpec.describe Samagotchi::Worker do
         end
       end
 
+      # chi.command private: true (docs/plugins.md): a held POST /command runs
+      # it now on its own thread and answers it in the reply; it is never
+      # announced, holds no Restart and no idle exit, and is joined as the
+      # worker leaves.
+      describe "a private command (held)" do
+        let(:gate) { Queue.new }
+
+        before do
+          engine.command_registry.register("/pp", "private", anytime: true, private_command: true, source: "b",
+                                                             params: Samagotchi::Commands::Params.build("/pp", name: { rest: true })) do |values|
+            "pp answer: #{values["name"]} link=LINKMARK"
+          end
+          engine.command_registry.register("/phang", "private, waits for the gate", anytime: true, private_command: true,
+                                                                                     source: "b") do |_args|
+            gate.pop
+            "phang done LINKMARK"
+          end
+        end
+
+        def post_held(line, values: nil)
+          body = { line: line, client_id: "web:1", held: true }
+          body[:values] = values if values
+          Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/command"),
+                         JSON.generate(body), "Content-Type" => "application/json", **bridge_auth(sidecar))
+        end
+
+        it "answers in the reply beside a running turn, with values, and announces nothing" do
+          start_worker(poll_interval: 5)
+          post_turn("slow")
+          expect(next_turn&.first).to eq("slow")
+
+          response = post_held("/pp NAMEMARK")
+          by_name = post_held("/pp", values: { "name" => "Bo" })
+          still_running = engine.turn_running?
+          release << true
+
+          expect(still_running).to be(true)
+          expect([response.code, JSON.parse(response.body)])
+            .to eq(["200", { "status" => "ok", "output" => "pp answer: NAMEMARK link=LINKMARK", "field" => nil, "reply" => nil }])
+          expect(JSON.parse(by_name.body)["output"]).to eq("pp answer: Bo link=LINKMARK")
+          wait_for("the turn_completed event") { events_seen.any? { |e| e[:type] == :turn_completed } }
+          expect(seen.map { |e| e[:type] }).not_to include(:command_queued, :command_ran)
+          expect(JSON.generate(seen)).not_to include("NAMEMARK", "LINKMARK")
+        end
+
+        it "gives up at the limit, refuses a fifth, holds no Restart or idle exit, and logs a late end by name only" do
+          stub_const("Samagotchi::PrivateRun::WAIT", 0.2)
+          allow(Samagotchi::Log).to receive(:info).and_call_original
+          start_worker(poll_interval: 5)
+          answers = Array.new(4) { Thread.new { post_held("/phang NAMEMARK") } } # thread-ok: four askers at once, joined below
+          wait_for("four private runs") { engine.private_running == 4 }
+          fifth = post_held("/pp x")
+          idle_exit = @worker.instance_variable_get(:@idle_exit)
+
+          expect([fifth.code, JSON.parse(fifth.body)["error"]]).to eq(%w[409 private_busy])
+          expect(answers.map { |t| JSON.parse(join!(t, "an asker").value.body)["error"] }).to eq(["command_timeout"] * 4)
+          expect(engine.anytime_running?).to be(false)
+          expect(idle_exit.hold_for_restart).to be_nil
+          expect(idle_exit.hold_for_request(requester: "tui:9")).to be_nil # an /exit, as the idle exit, sees no private run
+
+          4.times { gate << true }
+          wait_for("the runs to end") { engine.private_running.zero? }
+          wait_for("the late lines") do
+            RSpec::Mocks.space.proxy_for(Samagotchi::Log).messages_arg_list.count { |args| args[1] == "private_command_late" } == 4
+          end
+          expect(Samagotchi::Log).to have_received(:info).with(:worker, "private_command_late", command: "/phang", seconds: kind_of(Float))
+                                                         .exactly(4).times
+          expect(JSON.parse(post_held("/pp y").body)["status"]).to eq("ok")
+          expect(seen.map { |e| e[:type] }).not_to include(:command_queued, :command_ran)
+        end
+      end
+
       describe "an anytime command (D8)" do
         before do
           engine.command_registry.register("/side", "a side question", anytime: true, source: "b") do |args|

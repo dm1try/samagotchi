@@ -22,6 +22,7 @@ require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
 require_relative "bridge/event_id"
 require_relative "bridge/pending_card"
+require_relative "bridge/private_commands"
 require_relative "bridge/ring_buffer"
 require_relative "bridge/sse_writer"
 require_relative "bridge/turn_accumulator"
@@ -33,6 +34,7 @@ require_relative "system_one/log"
 require_relative "system_one/approval_label"
 require_relative "session_commands"
 require_relative "queued_command"
+require_relative "turn_checkpoint"
 require_relative "steer"
 require_relative "turn_origin"
 require_relative "participants"
@@ -73,6 +75,7 @@ module Samagotchi
     include AudienceRoutes
     include AcceptLoop
     include BlockFixRoute
+    include PrivateCommands
 
     ENGINE_CALLS = {
       command_registry: "startup-built registry",
@@ -172,7 +175,9 @@ module Samagotchi
                    port: 0, ring_capacity: DEFAULT_RING_CAPACITY,
                    heartbeat_interval: DEFAULT_HEARTBEAT_INTERVAL, input_format: nil, on_input: nil,
                    on_command: nil, on_exit_request: nil, exit_discards: nil, exit_stopped: nil,
-                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil)
+                   on_holds: nil, on_holds_stop: nil, on_activity: nil, audiences: nil, private_wait: PrivateRun::WAIT)
+      # How long a held private command's asker waits (PrivateRun::WAIT).
+      @private_wait = private_wait
       @engine = engine
       @event_log = event_log
       @turn_state = turn_state
@@ -510,14 +515,24 @@ module Samagotchi
     # /command's is (#handle_command).
     # @param after_file [String, nil] the input file it came in (its
     #   basename): it runs once that file is taken (Worker#on_command)
+    # A private command (Commands::Registry#private_command?) never runs from
+    # here, and neither does a private_args line its caller found can't run
+    # (+refused+: WorkerInbound's, a sender that may not send commands or a
+    # line with images): its sender is gone, so the refusal is announced,
+    # the line hidden ("/share …"), and its outcome recorded, which ends a
+    # chi send --wait.
     # @return [String] its command_id
-    def queue_command(line, client_id: nil, card: false, after_file: nil, enqueued_id: nil, author: nil)
+    def queue_command(line, client_id: nil, card: false, after_file: nil, enqueued_id: nil, author: nil, refused: false)
       # A card's action (the step-limit question's answer): the UIs leave
       # its line out. +enqueued_id+: a file-delivered command's input, whose
       # sender's wait its command_ran settles. +author+: its input's.
       line = line.to_s.strip
-      command = QueuedCommand.mint(line, client_id: client_id, card: card, author: author, private_args: command_registry.private_args?(line))
+      private_command = command_registry.private_command?(line)
+      command = QueuedCommand.mint(line, client_id: client_id, card: card, author: author,
+                                         private_args: private_command || command_registry.private_args?(line))
                              .with(enqueued_id: enqueued_id)
+      return refuse_queued(command, line, private_command) if private_command || refused
+
       @event_log.synchronize { queue_command_locked(command, after_file: after_file) }
       command.command_id
     end
@@ -1070,6 +1085,13 @@ module Samagotchi
       deadline = fetched(parsed, "deadline")
       return BAD_DEADLINE unless deadline_valid?(deadline)
 
+      if command_registry.private_command?(line)
+        return run_held_command(session_id, line, parsed, client_id: client_id, deadline: deadline) if fetched(parsed, "held") == true
+
+        return private_refused(line, "command")
+      end
+      return VALUES_REFUSED unless fetched(parsed, "values").nil?
+
       queue_command_request(session_id, line, client_id: client_id, deadline: deadline, card: fetched(parsed, "card") == true)
     end
 
@@ -1308,6 +1330,11 @@ module Samagotchi
       # (CommandIntake.allowed?: a person, chi answer): a delegate's, a
       # schedule's or a plugin's /word line is a prompt, its shell line
       # refused (403, nothing queued).
+      # A private command (chi.command private: true) is never a message,
+      # from anyone, with images or not: refused before the images branch
+      # and before CommandIntake.allowed?, nothing written or announced.
+      return private_refused(prompt.to_s, "turn") if command_registry.private_command?(prompt.to_s)
+
       if images.empty? && @on_command && command_registry.command?(prompt.to_s)
         if CommandIntake.refused?(prompt, client_id) # an agent's ! line too: before allowed? would queue it
           Log.warn(:bridge, "shell_line_refused", client_id: client_id)

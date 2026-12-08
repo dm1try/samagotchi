@@ -380,12 +380,12 @@ module Samagotchi
       # Installed bundles' plugins add commands, tools and hooks to these
       # (docs/plugins.md); one that fails is announced with the load
       # failures, and the rest still load.
-      # Their services (chi.service), which #shutdown stops, and the anytime
-      # commands running now (#spawn_anytime), which it waits for.
+      # Their services (chi.service), which #shutdown stops, and the anytime and private commands running now
+      # (#spawn_anytime, #spawn_private), which it waits for.
       @services = Plugin::Services.new
       @anytime_threads = []
-      # ctx.sign_in's flows waiting for their callback (SignInPart), which
-      # #shutdown stops first.
+      @private_runs = PrivateRun::Runs.new
+      # ctx.sign_in's flows waiting for their callback (SignInPart), which #shutdown stops first.
       @sign_in_flows = []
       # chi.init tasks (#add_init_task), started by #start_init_tasks!, and
       # plugins' tool sets from chi.replace_tools until the turn thread
@@ -703,7 +703,7 @@ module Samagotchi
 
         @shut_down = true
         # An init task's requests end (a server's boot), so it finishes.
-        @anytime_threads.dup + @plugin_tasks.shut_down!
+        @anytime_threads.dup + @private_runs.threads + @plugin_tasks.shut_down!
       end
       # A waiting sign-in's card says cancelled while the Bridge still
       # listens (its cards.json), and its port closes.

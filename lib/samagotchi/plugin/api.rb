@@ -8,6 +8,7 @@ require_relative "../system_one/judgments"
 require_relative "service"
 require_relative "tool_result"
 require_relative "tool_spec"
+require_relative "command_error"
 require_relative "prompt_sections"
 
 module Samagotchi

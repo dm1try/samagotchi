@@ -670,7 +670,8 @@ RSpec.describe Samagotchi::Bridge do
     end
 
     def start_bridge(input_format: nil, on_input: nil, on_command: nil, on_exit_request: nil, exit_discards: nil,
-                     exit_stopped: nil, on_holds: nil, on_holds_stop: nil, on_activity: nil, heartbeat_interval: 0.2)
+                     exit_stopped: nil, on_holds: nil, on_holds_stop: nil, on_activity: nil, heartbeat_interval: 0.2,
+                     private_wait: Samagotchi::PrivateRun::WAIT)
       @engine = make_engine
       @session = make_session
       hold_worker(Samagotchi::Session.session_dir(@session.id, state_dir: state_dir))
@@ -678,7 +679,7 @@ RSpec.describe Samagotchi::Bridge do
         engine: @engine, **bridge_parts(@engine), state_dir: state_dir, session_id: @session.id,
         heartbeat_interval: heartbeat_interval, input_format: input_format, on_input: on_input, on_command: on_command,
         on_exit_request: on_exit_request, exit_discards: exit_discards, exit_stopped: exit_stopped,
-        on_holds: on_holds, on_holds_stop: on_holds_stop, on_activity: on_activity
+        on_holds: on_holds, on_holds_stop: on_holds_stop, on_activity: on_activity, private_wait: private_wait
       )
       @bridge.start
       sidecar = File.join(Samagotchi::Session.session_dir(@session.id, state_dir: state_dir), "bridge.json")
@@ -2617,6 +2618,123 @@ RSpec.describe Samagotchi::Bridge do
         status, body = post_turn(JSON.generate(session_id: @session.id, prompt: line, client_id: "delegate:abcd1234"))
         expect([status, body["error"]]).to eq([400, "private_command"])
         expect(JSON.generate(body)).not_to include("ONE-TIME-CODE")
+      end
+
+      # chi.command private: true: only a held POST /command runs it; every
+      # other way in is refused with its name alone, nothing announced.
+      describe "a private command" do
+        let(:seen) { [] }
+        let(:held) { [] }
+
+        def register_private
+          @engine.command_registry.register("/pshare", "invite", source: "b", anytime: true, private_command: true) { |_v| "x" }
+          @engine.command_registry.register("/pub", "public", source: "b", anytime: true) { |_v| "x" }
+          @engine.subscribe(observer: ->(e) { seen << e })
+        end
+
+        # A worker's on_command for a held command: a PrivateRun answered
+        # with +result+ (nil: never).
+        def answering(result)
+          lambda do |command|
+            held << command
+            run = Samagotchi::PrivateRun.new
+            run.deliver(result) if result
+            run
+          end
+        end
+
+        def ok(output, field: nil)
+          Samagotchi::SessionCommands::Result.new(status: :ok, output: output, changed: [], field: field)
+        end
+
+        it "runs a held request now and answers it in the reply, announcing nothing" do
+          start_bridge(on_command: answering(ok("pecho answer: LINKMARK")))
+          register_private
+          web = { origin: "https://chi.example.com", identity_header: "X-Email", base: "http://10.0.0.2:4567/" }
+
+          status, body = post_command(JSON.generate(line: "/pshare NAMEMARK", client_id: "web:1", held: true, web: web))
+          expect([status, body]).to eq([200, { "status" => "ok", "output" => "pecho answer: LINKMARK", "field" => nil, "reply" => nil }])
+          status, = post_command(JSON.generate(line: "/pshare", client_id: "web:1", held: true, values: { name: "Bo" }))
+          expect(status).to eq(200)
+
+          expect(held.map { |c| [c.line, c.run_line, c.held, c.values] })
+            .to eq([["/pshare …", "/pshare NAMEMARK", true, nil], ["/pshare", "/pshare", true, { "name" => "Bo" }]])
+          expect(held.first.web.public_url.origin).to eq("https://chi.example.com")
+          expect(held.first.web.public_url.identity_header).to eq("X-Email")
+          expect(held.first.web.base).to eq("http://10.0.0.2:4567/")
+          expect(held.last.web).to be_nil
+          expect(seen).to be_empty
+        end
+
+        it "answers an error with its field, 409 when four run, 504 when none came in time" do
+          start_bridge(on_command: answering(Samagotchi::SessionCommands::Result.new(status: :error, output: "/pshare: cap: a number",
+                                                                                     changed: [], field: "cap")),
+                       private_wait: 0.05)
+          register_private
+          expect(post_command(JSON.generate(line: "/pshare A --cap x", client_id: "web:1", held: true)))
+            .to eq([200, { "status" => "error", "output" => "/pshare: cap: a number", "field" => "cap", "reply" => nil }])
+
+          @bridge.instance_variable_set(:@on_command, ->(_) { :busy })
+          status, body = post_command(JSON.generate(line: "/pshare A", client_id: "web:1", held: true))
+          expect([status, body["error"], body["detail"]]).to eq([409, "private_busy", "/pshare: 4 run already; try again in a moment"])
+
+          @bridge.instance_variable_set(:@on_command, answering(nil))
+          status, body = post_command(JSON.generate(line: "/pshare A", client_id: "web:1", held: true))
+          expect([status, body["error"]]).to eq([504, "command_timeout"])
+          expect(body["detail"]).to eq("/pshare did not answer within 0 s; it may still finish")
+          expect(seen).to be_empty
+        end
+
+        it "refuses it without held, as a message from every sender and with images: the name only, nothing queued" do
+          start_bridge(on_command: ->(_) { raise "must not be called" })
+          register_private
+          allow(@bridge).to receive(:enqueue_post_turn).and_raise("must not be queued")
+          refusal = "/pshare answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
+
+          status, body = post_command(JSON.generate(line: "/pshare NAMEMARK", client_id: "web:1"))
+          expect([status, body]).to eq([400, { "error" => "private_command", "detail" => refusal }])
+          %w[web:1 cli:send system:schedule:abc plugin delegate:abcd1234].each do |client_id|
+            status, body = post_turn(JSON.generate(session_id: @session.id, prompt: "/pshare NAMEMARK", client_id: client_id))
+            expect([client_id, status, body]).to eq([client_id, 400, { "error" => "private_command", "detail" => refusal }])
+          end
+          allow(Samagotchi::ImageStore).to receive(:check_refs).and_return([{ "id" => "a" * 32 }])
+          status, body = post_turn(JSON.generate(session_id: @session.id, prompt: "/pshare NAMEMARK", client_id: "system:schedule:abc",
+                                                 images: [{ "id" => "a" * 32 }]))
+          expect([status, body["error"]]).to eq([400, "private_command"])
+          expect(seen).to be_empty
+        end
+
+        it "refuses a participant's, values beside words, and values for a public command" do
+          start_bridge(on_command: ->(_) { raise "must not be called" })
+          register_private
+
+          status, = post_command(JSON.generate(line: "/pshare A", client_id: "participant:p_ab12cd", held: true))
+          expect(status).to eq(403)
+          status, body = post_command(JSON.generate(line: "/pshare A", client_id: "web:1", held: true, values: { name: "B" }))
+          expect([status, body["error"]]).to eq([400, "bad_values"])
+          status, body = post_command(JSON.generate(line: "/pshare", client_id: "web:1", held: true, values: "B"))
+          expect([status, body["error"]]).to eq([400, "bad_values"])
+          status, body = post_command(JSON.generate(line: "/pub", client_id: "web:1", values: { a: 1 }))
+          expect([status, body["error"]]).to eq([400, "bad_values"])
+        end
+
+        it "refuses the worker's own queue_command, announcing the hidden line and recording the outcome" do
+          start_bridge(on_command: ->(_) { raise "must not be called" })
+          register_private
+          enqueued = Samagotchi::SessionInbox.new_enqueued_id
+          allow(Samagotchi::TurnCheckpoint).to receive(:record_command_outcome)
+
+          @bridge.queue_command("/pshare NAMEMARK", client_id: "cli:send", enqueued_id: enqueued)
+          @bridge.queue_command("/callback http://x/cb?code=ONE", client_id: "plugin", refused: true)
+
+          expect(seen.map { |e| e.slice(:type, :line, :status, :error) }).to eq(
+            [{ type: :command_ran, line: "/pshare …", status: "error", error: "private_command" },
+             { type: :command_ran, line: "/callback …", status: "error", error: "private_command" }]
+          )
+          expect(JSON.generate(seen)).not_to include("NAMEMARK", "code=ONE")
+          expect(Samagotchi::TurnCheckpoint).to have_received(:record_command_outcome)
+            .with(Samagotchi::Session.session_dir(@session.id, state_dir: state_dir), enqueued, status: "error")
+        end
       end
 
       it "refuses what isn't a session command, bad JSON and other sessions" do

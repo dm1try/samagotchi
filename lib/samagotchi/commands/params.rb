@@ -18,7 +18,15 @@ module Samagotchi
     # ("cap: a number"); the caller puts the command's name before it.
     class Params
       # A declaration chi won't load (a load error) or a value it won't take.
-      class Invalid < ArgumentError; end
+      # +field+: the field it is about, when one (a page outlines it).
+      class Invalid < ArgumentError
+        attr_reader :field
+
+        def initialize(message = nil, field: nil)
+          @field = field
+          super(message)
+        end
+      end
 
       # A field's name, as a page's param (Pages::PARAM_NAME; a spec keeps
       # the two the same: Pages is too big a load here).
@@ -136,16 +144,16 @@ module Samagotchi
           return Integer(text, 10) if text&.match?(/\A[+-]?\d+\z/)
           return Float(text) if text&.match?(/\A[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?\z/)
 
-          raise Invalid, "#{where}: a number"
+          raise Invalid.new("#{where}: a number, like 2 or 2.50", field: field.name)
         when "boolean"
           return value if [true, false].include?(value)
 
           found = BOOLEANS[value.to_s.strip.downcase] if value.is_a?(String)
-          raise Invalid, "#{where}: true or false" if found.nil?
+          raise Invalid.new("#{where}: true or false", field: field.name) if found.nil?
 
           found
         else
-          raise Invalid, "#{where}: a text" unless value.is_a?(String) || value.is_a?(Numeric)
+          raise Invalid.new("#{where}: a text", field: field.name) unless value.is_a?(String) || value.is_a?(Numeric)
 
           value.to_s
         end
@@ -154,8 +162,8 @@ module Samagotchi
       # +value+ coerced and held to +field+'s enum and max.
       def self.check_field!(field, value, where)
         value = coerce!(field, value, where)
-        raise Invalid, "#{where}: one of #{field.enum.join(", ")}" if field.enum && !field.enum.include?(value)
-        raise Invalid, "#{where}: at most #{field.max} characters" if field.max && value.length > field.max
+        raise Invalid.new("#{where}: one of #{field.enum.join(", ")}", field: field.name) if field.enum && !field.enum.include?(value)
+        raise Invalid.new("#{where}: at most #{field.max} characters", field: field.name) if field.max && value.length > field.max
 
         value
       end
@@ -214,13 +222,13 @@ module Samagotchi
           name = word.delete_prefix("--")
           field = @fields.find { |item| item.name == name }
           raise Invalid, "unknown option --#{name} (#{options_hint})" unless field
-          raise Invalid, "#{name}: given twice" if set.key?(name)
+          raise Invalid.new("#{name}: given twice", field: name) if set.key?(name)
 
           if field.type == "boolean" && (words.empty? || !BOOLEANS.key?(words.first.downcase))
             set[name] = "true"
             next
           end
-          raise Invalid, "--#{name}: needs a value" if words.empty?
+          raise Invalid.new("--#{name}: needs a value", field: name) if words.empty?
 
           set[name] = words.shift
         end
@@ -252,7 +260,7 @@ module Samagotchi
           value = given[field.name]
           value = nil if value.is_a?(String) && value.strip.empty?
           if value.nil?
-            raise Invalid, "#{field.name}: required" if field.required && field.default.nil?
+            raise Invalid.new("#{field.name}: required", field: field.name) if field.required && field.default.nil?
 
             values[field.name] = field.default unless field.default.nil?
             next

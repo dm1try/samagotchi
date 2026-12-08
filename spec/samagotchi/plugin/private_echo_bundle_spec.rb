@@ -21,7 +21,7 @@ RSpec.describe "The private-echo test bundle", :bundle do
   it "runs a params: command with the values chi makes, from words or by name" do
     expect(bundle.command("/pecho Alex Smith --cap 2")).to match(/\Apecho answer: Alex Smith cap=2 link=chp_\h{24}\z/)
     expect(bundle.command("/pecho", values: { "name" => "Alex", "cap" => "3" })).to match(/\Apecho answer: Alex cap=3 /)
-    expect { bundle.command("/pecho Alex --cap two") }.to raise_error(Samagotchi::Commands::Params::Invalid, "cap: a number")
+    expect { bundle.command("/pecho Alex --cap two") }.to raise_error(Samagotchi::Commands::Params::Invalid, "cap: a number, like 2 or 2.50")
     expect { bundle.command("/pubecho hi", values: { "a" => 1 }) }.to raise_error(Samagotchi::Commands::Params::Invalid, "takes no fields")
     expect(bundle.command("/pubecho hi --yes")).to eq("pubecho answer: hi --yes")
   end
@@ -77,7 +77,7 @@ end
 RSpec.describe Samagotchi::QueuedCommand do
   it "never shows its values, its private words or its asker in inspect, to_s or event_fields" do
     command = described_class.mint("/pecho SECRETWORD", private_args: true)
-                             .with(values: { "name" => "SECRETNAME" }, held: true, asker: { base: "http://SECRETBASE/" })
+                             .with(values: { "name" => "SECRETNAME" }, held: true, web: { base: "http://SECRETBASE/" })
     [command.inspect, command.to_s, command.event_fields.to_s].each do |text|
       expect(text).not_to include("SECRET")
     end
@@ -102,8 +102,11 @@ RSpec.describe "A params: command through SessionCommands" do
     params = { name: { required: true, rest: true }, cap: { type: "number" } }
     api.command("/invite", "invite", private: true, params: params) do |values, _ctx|
       seen << values
+      raise Samagotchi::Plugin::CommandError.new("cap: over the session's own", field: :cap) if values["cap"].to_f > 100
+
       "ok"
     end
+    api.command("/boom", "raises", private: true) { |_args, _ctx| raise "kaput" }
     api.commit!
   end
 
@@ -115,9 +118,16 @@ RSpec.describe "A params: command through SessionCommands" do
 
   it "answers a bad value with an error naming the field, and the block does not run" do
     result = commands.run("/invite Alex --cap two")
-    expect([result.status, result.output]).to eq([:error, "/invite: cap: a number"])
+    expect([result.status, result.output, result.field]).to eq([:error, "/invite: cap: a number, like 2 or 2.50", "cap"])
     expect(commands.run("/invite --yes").output).to eq("/invite: unknown option --yes (--name, --cap)")
     expect(got).to be_empty
+  end
+
+  it "answers a CommandError in its own words and field, any other raise with its class" do
+    result = commands.run("/invite Alex --cap 500")
+    expect([result.status, result.output, result.field]).to eq([:error, "/invite: cap: over the session's own", "cap"])
+    result = commands.run("/boom")
+    expect([result.output, result.field]).to eq(["/boom: RuntimeError: kaput", nil])
   end
 
   it "refuses values for a core command" do

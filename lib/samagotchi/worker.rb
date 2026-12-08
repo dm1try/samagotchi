@@ -366,9 +366,9 @@ module Samagotchi
                                    stopped: -> { stopped_on_disk? },
                                    peer_registry: @engine.peer_registry, peer_receipts: @peer_receipts,
                                    mail_cap: -> { ToolOutputCut.max_chars(nil) }, cache_ttl: -> { @engine.remote_cache_ttl },
-                                   queue_command: lambda { |line, client_id, after_file, enqueued_id, author: nil|
+                                   queue_command: lambda { |line, client_id, after_file, enqueued_id, author: nil, refused: false|
                                      @bridge.queue_command(line, client_id: client_id, after_file: after_file,
-                                                                 enqueued_id: enqueued_id, author: author)
+                                                                 enqueued_id: enqueued_id, author: author, refused: refused)
                                    })
       # Notes its predecessor got after a continue that died before its
       # move, or from a writer that knew no head (ChildMove.adopt's twin).

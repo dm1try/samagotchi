@@ -15,6 +15,7 @@ require_relative "context_candidates"
 require_relative "tools/context_read"
 require_relative "tools/peers"
 require_relative "commands/registry"
+require_relative "plugin/command_error"
 require_relative "session_command_catalog"
 require_relative "llm_context_command"
 require_relative "thinking_command"
@@ -67,9 +68,11 @@ module Samagotchi
     # @!attribute shell [Boolean] output is a !cmd's own output
     # @!attribute decision [Symbol, nil] an answer to the continue offer:
     #   :resume, :abort, :abort_with_reason or :invalid
+    # @!attribute field [String, nil] the field an error is about (a
+    #   params: check, Plugin::CommandError)
     # @!attribute confirm [CacheConfirm::Confirm, nil] a costly change asks
     #   first (nothing changed): the line that applies it
-    Result = Struct.new(:status, :output, :changed, :model_name, :resume, :shell, :decision, :confirm, keyword_init: true)
+    Result = Struct.new(:status, :output, :changed, :model_name, :resume, :shell, :decision, :confirm, :field, keyword_init: true)
 
     # @return [String, nil] the model /model clear goes back to; nil when none
     attr_reader :default_model
@@ -242,8 +245,8 @@ module Samagotchi
       args, confirm = self.class.bundle_args(entry, text, values, confirm)
       output, ask = bundle_reply(UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { entry.handler.call(args) } })
       reply(output, confirm: ask)
-    rescue Commands::Params::Invalid => e
-      reply("#{entry.name}: #{e.message}", status: :error)
+    rescue Commands::Params::Invalid, Plugin::CommandError => e
+      reply("#{entry.name}: #{e.message}", status: :error).tap { |result| result.field = e.field }
     rescue StandardError => e
       reply("#{entry.name}: #{e.class}: #{e.message}", status: :error)
     end
