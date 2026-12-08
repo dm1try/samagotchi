@@ -5,15 +5,18 @@ require_relative "qr"
 require_relative "../share_terms"
 require_relative "../session_metrics"
 require_relative "../participants"
+require_relative "../participant_grants"
 require_relative "../session"
 require_relative "link_codes"
 
 module Samagotchi
   module Web
     # The owner's routes for a session's participants, mixed into App:
-    # invite, list, revoke and a participant's cap. What a participant
-    # may do themselves is ParticipantAccess's. See
-    # docs/internals/participants.md.
+    # invite, list, revoke and a participant's cap, each a thin caller of
+    # ParticipantGrants (as chi share's SessionAccess::Local is) that keeps
+    # the routes' own answers: HTTP codes, spend, identity_header,
+    # link_base, qr_svg. What a participant may do themselves is
+    # ParticipantAccess's. See docs/internals/participants.md.
     module ParticipantsAdmin
       private
 
@@ -29,10 +32,11 @@ module Samagotchi
       # (claim_link.js) the participant's browser opens with its cookie.
       def handle_participants_list(req, id = nil)
         now = @grants.now
-        grants = @grants.list(session_id: id).map { |grant| grant.public_h(now) }
+        ops = participant_grants
+        grants = ops.list(id).map { |grant| grant.public_h(now) }
         return json_response(200, { participants: grants }) unless id
 
-        terms = ShareTerms.of(Session.load(id, state_dir: default_state_dir), state_dir: default_state_dir)
+        terms = ops.terms(id)
         json_response(200, { participants: with_spend(id, grants), warning: terms.warning,
                              identity_header: @public_url&.identity_header, link_base: participant_base(req) })
       rescue Grants::Unwritable => e
@@ -74,16 +78,16 @@ module Samagotchi
 
         # No link without the participants bundle, nor while the live worker
         # would refuse every turn of theirs (one read: ShareTerms.of, the
-        # warning that comes back).
-        terms = ShareTerms.of(Session.load(id, state_dir: default_state_dir), state_dir: default_state_dir)
-        return error_response(409, terms.code, terms.refusal) if terms.refusal
-
-        # An older chi --remote share --agent's kind is ignored.
-        issued = Participants.invite(@grants, session_id: id, name: body["name"], ttl: ttl, cap: cap, identity: body["identity"], public_url: @public_url,
-                                              state_dir: default_state_dir)
-        link = participant_link(req, id, issued.token, expires_at: issued.grant.expires_at)
-        json_response(201, { participant: issued.grant.public_h(@grants.now), token: issued.token,
-                             link: link, lan: !@lan.nil? || !@public_url.nil?, qr_svg: QR.svg(link), warning: terms.warning })
+        # warning that comes back). An older chi --remote share --agent's
+        # kind is ignored.
+        invite = participant_grants.invite(id, name: body["name"], ttl: ttl, cap: cap, identity: body["identity"],
+                                               base: -> { participant_base(req) })
+        link = invite.link
+        json_response(201, { participant: invite.grant.public_h(@grants.now), token: invite.token,
+                             link: link, lan: !@lan.nil? || !@public_url.nil?, qr_svg: QR.svg(link),
+                             warning: invite.terms.warning })
+      rescue ParticipantGrants::Refused => e
+        error_response(409, e.code, e.message)
       rescue Grants::Invalid => e
         error_response(400, "invalid_participant", e.message)
       rescue Grants::Unwritable => e
@@ -99,7 +103,7 @@ module Samagotchi
           return error_response(400, "invalid_participant", "not a participant id: #{grant_id.to_s[0, 40]}")
         end
 
-        revoked = Participants.revoke(@grants, session_id: id, id: grant_id, by: "owner", state_dir: default_state_dir)
+        revoked = participant_grants.revoke(id, id: grant_id, by: "owner")
         now = @grants.now
         json_response(200, { revoked: revoked.map { |grant| grant.public_h(now) } })
       rescue Grants::Unwritable => e
@@ -115,9 +119,8 @@ module Samagotchi
           return error_response(400, "invalid_participant", "not a participant id: #{grant_id.to_s[0, 40]}")
         end
 
-        grant = Participants.set_cap(@grants, session_id: id, id: grant_id, cap: body["cap"], state_dir: default_state_dir)
-        return error_response(400, "invalid_participant", Participants.no_participant(grant_id, id)) unless grant
-
+        # No such active participant: Grants::Invalid, Participants.no_participant's words.
+        grant = participant_grants.cap(id, grant_id, body["cap"])
         json_response(200, { participant: grant.public_h(@grants.now) })
       rescue Grants::Invalid => e
         error_response(400, "invalid_participant", e.message)
@@ -125,23 +128,17 @@ module Samagotchi
         grants_unwritable(e)
       end
 
-      # The link a participant opens: web.public_url's with a one-time code
-      # for the token in the fragment (LinkCodes, until the grant expires;
-      # the page trades it, POST /api/token); else this chi web's LAN address
-      # when it has one (the owner may be asking on loopback), else the Host
-      # asked; the token traded for the cookie, the session in the fragment.
-      def participant_link(req, id, token, expires_at: nil)
-        if @public_url
-          ttl = expires_at ? [Time.iso8601(expires_at) - @grants.now, 1].max : LinkCodes::OWNER_TTL
-          return @public_url.link(@link_codes.issue(kind: :grant, token: token, ttl: ttl), "s=#{id}")
-        end
-
-        "#{participant_base(req)}?token=#{token}#s=#{id}"
+      # This chi web's ParticipantGrants: its store, its public URL and its
+      # link codes. An invite's link is web.public_url's with a one-time
+      # code for the token in the fragment (the page trades it, POST
+      # /api/token), else participant_base's with the token in the query.
+      def participant_grants
+        ParticipantGrants.new(@grants, state_dir: default_state_dir, public_url: @public_url, link_codes: @link_codes)
       end
 
       # Where a participant's link opens, no token: web.public_url's origin,
-      # else this chi web's LAN address, else the Host asked
-      # ("http://192.168.1.5:4567/").
+      # else this chi web's LAN address when it has one (the owner may be
+      # asking on loopback), else the Host asked ("http://192.168.1.5:4567/").
       def participant_base(req)
         return "#{@public_url.origin}/" if @public_url
 
