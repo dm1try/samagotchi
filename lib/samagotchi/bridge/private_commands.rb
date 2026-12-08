@@ -81,7 +81,8 @@ module Samagotchi
                              detail: "#{name} did not answer within #{@private_wait.round} s; it may still finish" }]
         end
 
-        [{}, 200, { status: result.status == :ok ? "ok" : "error", output: result.output.to_s, field: result.field, reply: nil }]
+        [{}, 200, { status: result.status == :ok ? "ok" : "error", output: result.output.to_s, field: result.field,
+                    reply: result.reply&.to_wire }]
       end
 
       # #queue_command's refusal: announced as the command's error, with the
