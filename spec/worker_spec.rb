@@ -3696,6 +3696,32 @@ RSpec.describe Samagotchi::Worker do
           expect(done).to include(status: "error", output: "answer yes, no, or no, <reason>")
           expect(seen.map { |e| e[:type] }).not_to include(:continue_resolved)
         end
+
+        # POST /answer's /continue reaches Bridge#queue_command, which has no
+        # intake check (WorkerInbound queues through it on the loop thread as
+        # the worker leaves): it must start no thread the Engine's shutdown
+        # could miss. Every form of it runs on the loop, idle or mid-turn.
+        it "runs an answer's /continue on the loop, never on an anytime or private thread" do
+          registry = engine.command_registry
+          ["/continue yes", "/continue no", "/continue no, too slow"].each do |line|
+            expect([registry.anytime?(line), registry.mid_turn(line), registry.private_command?(line)])
+              .to match([false, satisfy { |policy| policy != :anytime }, false])
+          end
+          allow(engine).to receive(:spawn_anytime).and_call_original
+          allow(engine).to receive(:spawn_private).and_call_original
+          asked = wait_for("the continue question") { events_seen.find { |e| e[:type] == :question_requested } }
+
+          answer = Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/answer"),
+                                  JSON.generate(id: asked[:pending_question][:id], selected: ["Continue"], client_id: "web:2"),
+                                  "Content-Type" => "application/json", **bridge_auth(sidecar))
+
+          expect(answer.code).to eq("200")
+          wait_for("the continue to resolve") { events_seen.any? { |e| e[:type] == :continue_resolved } }
+          queued = seen.find { |e| e[:type] == :command_queued && e[:line].to_s.start_with?("/continue") }
+          expect(queued).not_to include(:anytime)
+          expect(engine).not_to have_received(:spawn_anytime)
+          expect(engine).not_to have_received(:spawn_private)
+        end
       end
 
       # The worker's pass found no command, then the answer's /continue yes
