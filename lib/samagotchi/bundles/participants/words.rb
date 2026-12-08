@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 # The participants bundle's words (manifest.yml plugin: parts:): what the
-# owner's panel and terminal say of each participant, a Ruby port of chi
-# web's participants_panel.js (rowModel, agoText, untilText, money, EMPTY,
-# revokeConfirmText) and participants_reply.js (the link's note, the
-# account field's help). Pure: times in, words out.
+# owner's panel (chi web's view panel draws /participants' reply) and
+# terminal say of each participant, and its chip's tooltip; once chi web's
+# own (participants_panel.js, participants_reply.js: gone from the page).
+# Pure: times in, words out.
 class Plugin
   module Words
     # Seen this recently: here now (the row's dot). Core's gate writes

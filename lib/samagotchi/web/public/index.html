@@ -1484,7 +1484,6 @@ button.ws-row:hover:not(:disabled){filter:none}@media(hover:hover){button.ws-row
 #infoBar[data-folded~="time"] .meta .session-time,
 #infoBar[data-folded~="model"] .meta .model-name,
 #infoBar[data-folded~="delegates"] .meta .children-chip,
-#infoBar[data-folded~="participants"] .meta .participants-chip,
 #infoBar[data-folded~="panels"] .meta .panel-chips,
 #infoBar[data-folded~="workingSet"] .meta .ws-chip,
 #infoBar[data-folded~="memories"] .meta .mem-chip,
@@ -1608,13 +1607,17 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
 .ctx-popover.peer-pop .ctx-pop-actions .ctx-pop-detach{color:var(--danger-text)}
 .ctx-popover{position:fixed;z-index:60;max-height:min(60vh,520px);overflow:auto;padding:12px 14px;border-radius:12px;background:var(--bg-panel);color:var(--text-2);border:1px solid var(--border-strong);box-shadow:var(--toast-shadow);font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:6px}
 .ctx-popover[hidden]{display:none}
-/* The participants chip (info bar) and its panel (participants_panel.js); a bundle's text panel's chip and popover (plugin_panel.js) look the same. */
-#infoBar .meta :is(.participants-chip,.panel-chip){display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid transparent;cursor:pointer;font-family:inherit;font-weight:400;white-space:nowrap}
-#infoBar .meta :is(.participants-chip,.panel-chip)[aria-expanded="true"]{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}@media(hover:hover){#infoBar .meta :is(.participants-chip,.panel-chip):hover{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}}
-#infoBar .meta .participants-chip.none{color:var(--text-muted);background:transparent;border-color:var(--border)}
-#infoBar .meta .participants-chip.none .pc-dot{display:none}
-.participants-chip .pc-dot{width:7px;height:7px;border-radius:50%;background:var(--text-faint)}
-.participants-chip.present .pc-dot{background:var(--ok)}
+/* A bundle's panel chip (info bar, plugin_panel.js): its dot (grey "off", green "on"), a warn or error look; a text panel's popover, and a view panel's (view_panel.js: the participants bundle's panel, its .pp-* rules on .participants-popover). */
+#infoBar .meta .panel-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid transparent;cursor:pointer;font-family:inherit;font-weight:400;white-space:nowrap}
+#infoBar .meta .panel-chip[aria-expanded="true"]{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}@media(hover:hover){#infoBar .meta .panel-chip:hover{color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}}
+#infoBar .meta .panel-chip.warn{color:var(--warn-text)}
+#infoBar .meta .panel-chip.error{color:var(--danger-text)}
+.panel-chip .pc-dot{width:7px;height:7px;border-radius:50%;background:var(--text-faint)}
+.panel-chip.present .pc-dot{background:var(--ok)}
+.pnl-line{margin:0;color:var(--text)}
+.pnl-foot{display:flex;justify-content:flex-end;gap:6px}
+.pnl-foot .pnl-btn{padding:3px 10px;border-radius:6px;font-size:12px;cursor:pointer;background:var(--primary);border:1px solid var(--primary);color:var(--on-solid);font-weight:600}
+.pnl-foot .pnl-btn:disabled{opacity:.6;cursor:default}
 .participants-popover .ctx-pop-head strong,.panel-popover .ctx-pop-head strong{font-family:inherit}
 #infoBar .meta .panel-chips{display:flex;gap:8px;align-items:center}
 .pp-list{list-style:none;display:flex;flex-direction:column;gap:8px;margin:2px 0}

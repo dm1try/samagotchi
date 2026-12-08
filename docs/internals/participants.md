@@ -660,7 +660,8 @@ blocks: [{type: "text", text}]}`, the text the plain line the manifest declared.
 `participants.view`, so it is the participants bundle's `rules` line (`[]` without that bundle); their page draws its
 lines in the bar's rules place, and none without one (`participant_main.js`,
 [web-frontend.md](web-frontend.md#the-bundles-panels)). The owner's `session_bar` panels ride
-`GET …/context`'s `panels` instead (the who-block `{type: "participants"}`, a text block `{type: "text", html}`).
+`GET …/context`'s `panels` instead (a text block `{type: "text", html}`, or a view panel's row: `view`, `version`
+and, while the worker runs, the bundle's words `tip`, `dot`, `dot_until`, `state`, `rev`).
 
 - `messages` as the review read's (a turn's opening with its Revise stamp, `revises: {turn_id}`, and a Verify
   turn's `verify: true`, a boolean, never the quote; `turn_completed` carries both too), stamped `drawn` (the turn whose drawing draws them); `turn_drawings` the
@@ -851,15 +852,20 @@ report, an unknown event and host paths in the session, and finds none of them. 
 
 ## The owner's controls
 
-The info bar's participants chip (`participants_panel.js`) reads `GET …/participants` (which adds each one's `spend`
-and `turns` from the saved analytics, `SessionMetrics.saved_by_author`) when the session opens, when the panel opens,
-at a participant's turn end and on `participants_changed`. The panel invites (`POST …/participants`, whose answer
-carries `qr_svg`, the link's QR, `Web::QR.svg`), revokes and sets caps through the owner routes below. The panel is a
-reply (`participants_reply.js` `replyFromGrants` turns the list into rows, Cap, Revoke, the warning and the Invite form
-or the link) drawn by `reply_drawer.js`, which knows nothing of participants; its actions come back to the control as
-these routes. The form's inputs are named by their place (`chi-f0`…), not by field. A participant's
+The info bar's Participants chip and panel are the participants bundle's view panel (`share`, `view: /participants`;
+[plugins.md](../plugins.md#panels), [web-frontend.md](web-frontend.md#the-bundles-panels)): the chip's words are the
+bundle's (`Commands.chip` through `ctx.panels`: "participants · invite" with nobody, else the count, the names in the
+tooltip and a dot on until two minutes after the last seen), said on `:participants_changed` (each join or leave, and
+once at the worker's first look) and after a participant's turn (`:after_turn` with `ctx.turn_author`); the panel
+is `/participants`' reply (rows, Cap, Revoke, the warning, the Invite form, `/share`'s link shown once with its QR)
+asked held through `POST …/command` and drawn by `reply_drawer.js`, which knows nothing of participants. Opening it
+starts no worker (`wake: false`): with none the panel says so and offers Start. The form's inputs are named by their
+place (`chi-f0`…), not by field. The page still reads `GET …/participants` (which adds each one's `spend` and `turns`
+from the saved analytics, `SessionMetrics.saved_by_author`) for the names and the claim target alone
+(`participants_feed.js`): when the session opens, at a participant's turn end and on `participants_changed`; the
+invite, revoke and cap routes below stay, called by `chi share` and an older page. A participant's
 prompt carries their name and colour (`--author-1…6` in `tokens.css`, by id, the same on both pages), from the saved
-message's `author_name`, `turn_started`'s, or the panel's list (`participant_names.js`).
+message's `author_name`, `turn_started`'s, or the feed's list (`participant_names.js`).
 
 ## The owner's routes
 

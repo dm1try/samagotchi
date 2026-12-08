@@ -206,7 +206,7 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
                                               chi_version: chi_version, force: true).run
     end
 
-    it "gives the owner the session_bar panels, text rendered, by bundle then name, with no worker" do
+    it "gives the owner the session_bar panels, text rendered, by bundle then name, with no worker; no row for an older who-block" do
       install_panels("participants", [share, { "name" => "rules", "slot" => "participant_bar",
                                                "visible_to" => "participants.view", "blocks" => [{ "text" => "rules" }] }])
       install_panels("notes", [{ "name" => "zz", "slot" => "session_bar", "label" => "notes",
@@ -216,10 +216,8 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
       status, body = call("/api/sessions/#{session.id}/context")
 
       expect(status).to eq(200)
-      expect(body["panels"].map { |row| row["key"] }).to eq(%w[panel:notes/aa panel:notes/zz panel:participants/share])
-      expect(body["panels"].last).to eq("key" => "panel:participants/share", "bundle" => "participants", "name" => "share",
-                                        "slot" => "session_bar", "label" => nil, "title" => "Participants",
-                                        "blocks" => [{ "type" => "participants" }])
+      # The participants bundle of the last release (its who-block): drawn nowhere, so no row.
+      expect(body["panels"].map { |row| row["key"] }).to eq(%w[panel:notes/aa panel:notes/zz])
       text = body["panels"][1]["blocks"].first
       expect(text.keys).to eq(%w[type html])
       expect(text["html"]).to include("<strong>hi</strong>")

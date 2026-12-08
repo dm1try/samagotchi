@@ -39,6 +39,15 @@ export async function clickBarItem(page, key) {
   return inMenu.click();
 }
 
+// One bundle panel's chip (plugin_panel.js; "<bundle>/<name>"), clicked where it is: on the row, else its ⋯ row
+// (the panels are one bar item, "panels", a row each in ⋯).
+export async function clickPanel(page, id) {
+  const chip = page.locator(`#infoText .panel-chip[data-panel="${id}"]`);
+  if (await chip.isVisible()) return chip.click();
+  await page.locator("#infoMoreBtn").click();
+  return page.locator(`#moreSheet [data-row="panels"][data-act="go:panel=${id}"]`).click();
+}
+
 // Whether the bar's item +key+ is on the row (has a box) or folded into ⋯.
 export async function barItemOnRow(page, key) {
   const { selector } = await barItem(page, key);

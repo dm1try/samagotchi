@@ -614,3 +614,27 @@ test("three retries in a row with no re-read: the fourth drop re-reads, and a re
   assert.equal(count(page, "openStream"), 6, "a retry again");
   assert.equal(count(page, "getSession"), 1);
 });
+
+// C4: a view panel's row (its words, its rev) is read again when a worker comes or goes (the hub's bridge_up
+// flips), and when the stream opens on a worker a turn or command just woke; not on every hub event.
+test("…/context is read again when bridge_up flips and when a woken worker's stream opens, not on each hub event", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1" });
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: false });
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: false });
+  assert.equal(count(page, "contextChips.refresh"), 0, "the first sight and a repeat: no read");
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
+  assert.equal(count(page, "contextChips.refresh"), 1, "the worker came up");
+  await settle();
+  sync.followSelectedSession({ id: "s1", status: "running", bridge_up: true });
+  assert.equal(count(page, "contextChips.refresh"), 1, "a status change alone: no read");
+  sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: false });
+  assert.equal(count(page, "contextChips.refresh"), 2, "the worker went");
+  await settle();
+
+  sync.closeStream();
+  const before = count(page, "contextChips.refresh");
+  sync.followWokenWorker();
+  assert.ok(count(page, "openStream") > 0);
+  assert.equal(count(page, "contextChips.refresh"), before + 1);
+});

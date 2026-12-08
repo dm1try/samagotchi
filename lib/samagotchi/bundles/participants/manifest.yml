@@ -11,11 +11,13 @@ plugin:
   parts:
     projector.rb: sha256:783bf17cbbdbbac2a1e40530b491c5d1b769c75fdceab84a18c0205aded76dfe
     fold.rb: sha256:5bdae3cf4fb740e48e3acfaf154264c2979683c6d8568c61a8e7efc1f9ca77af
-    words.rb: sha256:8ae7eea58d724294c48ca8d0c4dfd6de935dc161ecd0480dc5b7617be5eef81e
+    words.rb: sha256:f30388fdb6772420114da7b0ac439c49424dff69f019cd577132f5dcb1c8083f
     commands.rb: sha256:5f030fab61475dfac1193f3eb9f6bbd0bb0b0299353a1c0b952157ed9e0fff4d
-# Its UI on chi web's bars: the owner's Participants chip and panel (core's
-# who-block, owner-only without visible_to) and the line on a participant's
-# bar (participants.view: Web::Roles::BUNDLE gives it to a participant).
+# Its UI on chi web's bars: the owner's Participants chip and panel (a view
+# panel: the chip's words are commands.rb's chip, said through ctx.panels; the
+# panel shows /participants' reply; owner-only) and the line on a
+# participant's bar (participants.view: Web::Roles::BUNDLE gives it to a
+# participant).
 panels:
   - name: rules
     slot: participant_bar
@@ -26,8 +28,7 @@ panels:
     slot: session_bar
     label: participants
     title: Participants
-    blocks:
-      - participants
+    view: /participants
 requires_chi: ">= 0.204.0"
 # /share and /participants (commands.rb) are new: private commands with
 # params:, ctx.reply and ctx.grants, which an older chi lacks (a load error),

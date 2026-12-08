@@ -40,7 +40,7 @@ module Samagotchi
 
           manifest = standing.record.manifest
           panels = manifest.panels.select { |panel| panel.slot == slot }
-          Panels.visible(panels, holds: principal.method(:permits?)).sort_by(&:name).map do |panel|
+          Panels.visible(panels, holds: principal.method(:permits?)).reject(&:old_block?).sort_by(&:name).map do |panel|
             next plugin_panel_row(standing.name, panel) unless panel.view
 
             words ||= panel_words(session_id)
@@ -57,7 +57,6 @@ module Samagotchi
       end
 
       def plugin_panel_block(slot, block)
-        return { type: "participants" } if block.participants?
         return { type: "text", text: block.text } if slot == "participant_bar"
 
         { type: "text", html: card_body_html(block.text) }

@@ -124,8 +124,8 @@ test("renderInfoBar: the relations group (and its hairline) only with a relation
   assert.ok(el.querySelector(".relations") === null);
   assert.deepEqual([...el.querySelectorAll(".bar-sep")].map((sep) => sep.className), ["bar-sep sep-setup", "bar-sep sep-trail"]);
   const clock = el.querySelector(".session-time");
-  renderInfoBar(el, { ...bare, participants: { text: "participants · invite", count: 0, present: false, title: "Invite" } });
-  assert.equal(el.querySelector(".relations .participants-chip").textContent, "participants · invite");
+  renderInfoBar(el, { ...bare, panels: [{ id: "participants/share", text: "participants · invite", title: "Invite", heading: "Participants", bundle: "participants", view: "/participants", dot: null, state: null, rev: 1 }] });
+  assert.equal(el.querySelector(".relations .panel-chip[data-view]").textContent, "participants · invite");
   assert.deepEqual([...el.querySelectorAll(".bar-sep")].map((sep) => sep.className), ["bar-sep sep-setup", "bar-sep sep-relations", "bar-sep sep-trail"]);
   assert.ok(el.querySelector(".session-time") === clock);
 });
