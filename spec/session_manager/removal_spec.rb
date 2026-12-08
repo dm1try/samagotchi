@@ -713,12 +713,12 @@ RSpec.describe Samagotchi::SessionManager do
       it "refuses for a delegate's task, naming the delegate, and changes nothing" do
         session = task_session
         child = task_session(parent: session)
-        start_task(child, "rspec spec/foo_spec.rb")
+        start_task(child, "sleep 30.13")
 
         expect { described_class.archive_session(session.id, state_dir: tmpdir, running_tasks: policies::REFUSE) }
           .to raise_error(described_class::ArchiveRefused) { |e|
             expect(e.reason).to eq(:tasks_running)
-            expect(e.message).to eq("its delegate #{child.id[0, 8]}'s background tasks are still running: rspec spec/foo_spec.rb")
+            expect(e.message).to eq("its delegate #{child.id[0, 8]}'s background tasks are still running: sleep 30.13")
           }
         expect(Samagotchi::ArchiveStore.archived?(Samagotchi::Session.session_dir(session.id, state_dir: tmpdir))).to be(false)
       end

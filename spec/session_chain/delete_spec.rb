@@ -686,13 +686,13 @@ RSpec.describe Samagotchi::SessionChain::Delete do
       a = make
       b = continue(a.id)
       d = make(parent: b)
-      start_task(d, "rspec spec/slow_spec.rb")
+      start_task(d, "sleep 30.28")
       before = all_ids
 
       expect { delete(b.id, running_tasks: policies::REFUSE) }
         .to raise_error(manager::DeleteRefused) { |e|
           expect([e.reason, e.session_id]).to eq([:tasks_running, b.id])
-          expect(e.message).to eq("its delegate #{d.id[0, 8]}'s background tasks are still running: rspec spec/slow_spec.rb")
+          expect(e.message).to eq("its delegate #{d.id[0, 8]}'s background tasks are still running: sleep 30.28")
         }
       expect(all_ids).to eq(before)
     end
@@ -729,11 +729,11 @@ RSpec.describe Samagotchi::SessionChain::Delete do
     it "refuses a chain delete up front for a task an earlier link started, naming that link" do
       a = make
       b = continue(a.id)
-      start_task(a, "npm run dev")
+      start_task(a, "sleep 30.27")
       before = all_ids
 
       expect { manager.delete_chain(b.id, state_dir: tmpdir, stop: true, running_tasks: policies::REFUSE) }
-        .to raise_error(manager::DeleteRefused, "link #{a.id[0, 8]}'s background tasks are still running: npm run dev")
+        .to raise_error(manager::DeleteRefused, "link #{a.id[0, 8]}'s background tasks are still running: sleep 30.27")
       expect(all_ids).to eq(before)
     end
 
