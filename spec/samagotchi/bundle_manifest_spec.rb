@@ -493,7 +493,9 @@ RSpec.describe Samagotchi::BundleManifest do
     end
 
     describe "panels:" do
-      let(:share) { { "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] } }
+      let(:share) do
+        { "name" => "share", "slot" => "session_bar", "label" => "participants", "title" => "Participants", "blocks" => [{ "text" => "who" }] }
+      end
 
       it "reads the panels (Panels.parse_list), none when absent" do
         expect(manifest({ "name" => "participants", "panels" => [share] }).panels.map(&:to_h)).to eq([share])

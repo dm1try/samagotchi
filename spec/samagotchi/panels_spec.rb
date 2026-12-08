@@ -20,7 +20,7 @@ RSpec.describe Samagotchi::Panels do
 
   let(:share) do
     { "name" => "share", "slot" => "session_bar", "label" => "participants", "title" => "Participants",
-      "blocks" => ["participants"] }
+      "blocks" => [{ "text" => "who is here" }] }
   end
   let(:view) do
     { "name" => "share", "slot" => "session_bar", "label" => "participants", "title" => "Participants",
@@ -35,7 +35,7 @@ RSpec.describe Samagotchi::Panels do
     it "reads the brief's two panels, and nothing for none" do
       panels = parse([share, rules])
       expect(panels.map(&:to_h)).to eq([share, rules])
-      expect(panels.first.blocks.first).to be_participants
+      expect(panels.first.blocks.first).to have_attributes(kind: :text, text: "who is here")
       expect(panels.last.blocks.first).to have_attributes(kind: :text, text: "chi acts under the owner's rules")
       expect(parse(nil)).to eq([])
     end
@@ -73,24 +73,25 @@ RSpec.describe Samagotchi::Panels do
       expect { parse([share.merge("label" => 3)]) }.to invalid(/share: label must be one line/)
     end
 
-    it "takes 1 to 6 blocks, each participants or {text:} of at most 4000" do
+    it "takes 1 to 6 blocks, each {text:} of at most 4000" do
       six = Array.new(6) { { "text" => "t" } }
       expect(parse([share.merge("blocks" => six)]).first.blocks.size).to eq(6)
       expect { parse([share.merge("blocks" => six + [{ "text" => "t" }])]) }.to invalid(/blocks must be a list of 1 to 6/)
       expect { parse([share.merge("blocks" => [])]) }.to invalid(/blocks must be a list of 1 to 6/)
-      expect { parse([share.merge("blocks" => [{ "text" => "x" * 4001 }])]) }.to invalid(/a block is participants or \{text:/)
-      expect { parse([share.merge("blocks" => [{ "form" => "x" }])]) }.to invalid(/a block is participants or \{text:/)
-      expect { parse([share.merge("blocks" => ["list"])]) }.to invalid(/a block is participants or \{text:/)
+      expect { parse([share.merge("blocks" => [{ "text" => "x" * 4001 }])]) }.to invalid(/a block is \{text:/)
+      expect { parse([share.merge("blocks" => [{ "form" => "x" }])]) }.to invalid(/a block is \{text:/)
+      expect { parse([share.merge("blocks" => ["list"])]) }.to invalid(/a block is \{text:/)
     end
 
-    it "takes the participants block once, on the session bar only" do
-      expect { parse([share.merge("blocks" => %w[participants participants])]) }.to invalid(/participants block comes at most once/)
-      expect { parse([rules.merge("blocks" => ["participants"])]) }.to invalid(/participants block is a session_bar block/)
+    it "refuses an older manifest's participants block in its own words, on either bar" do
+      gone = "panels: share: the participants block is gone (participants before 0.3.0): chi update"
+      expect { parse([share.merge("blocks" => ["participants"])]) }.to invalid(gone)
+      expect { parse([share.merge("blocks" => [{ "text" => "t" }, "participants"])]) }.to invalid(gone)
+      expect { parse([rules.merge("blocks" => ["participants"])]) }.to invalid(/rules: the participants block is gone/)
     end
 
-    it "needs a label on a session_bar panel no who-block lends words to" do
-      expect { parse([share.except("label").merge("blocks" => [{ "text" => "x" }])]) }.to invalid(/needs a label/)
-      expect(parse([share.except("label")]).first.label).to be_nil
+    it "needs a label on every session_bar panel" do
+      expect { parse([share.except("label")]) }.to invalid("panels: share: a session_bar panel needs a label")
     end
 
     it "makes a participant's bar one plain line of at most 80, seen through visible_to" do
@@ -111,8 +112,6 @@ RSpec.describe Samagotchi::Panels do
       panel = parse([view]).first
       expect(panel).to have_attributes(view: "/participants", blocks: [], label: "participants", visible_to: nil)
       expect(panel.to_h).to eq(view)
-      expect(panel).not_to be_old_block
-      expect(parse([share]).first).to be_old_block
     end
 
     it "takes blocks or view, not both, and a view only as the owner's session_bar panel with a label" do
@@ -129,11 +128,11 @@ RSpec.describe Samagotchi::Panels do
 
   describe ".visible" do
     def seen(role, panels = parse([share, rules, { "name" => "notes", "slot" => "session_bar", "label" => "n",
-                                                   "visible_to" => "participants.view", "blocks" => ["participants", { "text" => "t" }] }]))
+                                                   "visible_to" => "participants.view", "blocks" => [{ "text" => "s" }, { "text" => "t" }] }]))
       described_class.visible(panels, holds: ->(name) { Samagotchi::Web::Roles.holds?(role, name) })
     end
 
-    it "shows the owner every panel, the who-block included" do
+    it "shows the owner every panel" do
       expect(seen(:owner).map(&:name)).to eq(%w[share rules notes])
       expect(seen(:owner).last.blocks.size).to eq(2)
     end
@@ -143,9 +142,9 @@ RSpec.describe Samagotchi::Panels do
       expect(seen(:participant)).to eq([])
     end
 
-    it "shows a holder (a participant: Roles::BUNDLE) only visible_to's panels, whole (the old block is drawn nowhere)" do
+    it "shows a holder (a participant: Roles::BUNDLE) only visible_to's panels, whole" do
       expect(seen(:participant).map(&:name)).to eq(%w[rules notes])
-      expect(seen(:participant).last.blocks.map(&:kind)).to eq(%i[participants text])
+      expect(seen(:participant).last.blocks.map(&:text)).to eq(%w[s t])
     end
 
     it "gives a principal with no role none, and the owner a view panel" do

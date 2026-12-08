@@ -13,12 +13,14 @@ require "samagotchi/audience_view_store"
 require "samagotchi/memory_bundle/installer"
 require "yaml"
 require_relative "../support/worker_links"
+require_relative "../support/old_participants_manifest"
 
 # A participant's GET /api/sessions/:id (Web::ParticipantShow): the main
 # page's read in the owner's shape, every value filtered. Its leak cases
 # are participant_review_spec's and participant_red_team_spec's.
 RSpec.describe Samagotchi::Web::App, "a participant's show" do
   include WorkerLinks
+  include OldParticipantsManifest
 
   let(:owner_token) { "t0ken-t0ken-t0ken-t0ken-t0ken-t0ken-t0ken" }
   let(:lan_ip) { "192.168.1.55" }
@@ -552,7 +554,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       FileUtils.mkdir_p(source)
       File.write(File.join(source, "manifest.yml"), YAML.dump(
         "name" => "participants", "version" => "1.0.0", "scope" => "system", "files" => {},
-        "panels" => [{ "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] },
+        "panels" => [{ "name" => "share", "slot" => "session_bar", "label" => "participants", "view" => "/participants" },
                      { "name" => "rules", "slot" => "participant_bar", "visible_to" => "participants.view",
                        "blocks" => [{ "text" => "chi acts under the **owner's** rules" }] }]
       ))
@@ -577,6 +579,21 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       status, body = read("chp_not-a-grant-token-at-all")
       expect(status).not_to eq(200)
       expect(body).not_to have_key("panels")
+    end
+  end
+
+  # participants 0.2.0 (0.205.0's: its panels: has the participants block)
+  # until chi update: its panels read as none, so a participant's bar loses
+  # its line and the show is otherwise as it was.
+  describe "an installed participants 0.2.0" do
+    around { |example| with_config_home(File.join(root, "config")) { example.run } }
+
+    before { install_old_participants!(root) }
+
+    it "gives a participant's show no bar line, and the show still reads" do
+      status, body = read(issued.token)
+      expect(status).to eq(200)
+      expect(body["panels"]).to eq([])
     end
   end
 end

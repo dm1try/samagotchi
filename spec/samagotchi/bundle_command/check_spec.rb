@@ -61,8 +61,10 @@ RSpec.describe Samagotchi::BundleCommand::Check do
         panels:
           - name: share
             slot: session_bar
+            label: participants
             title: Participants
-            blocks: [participants]
+            blocks:
+              - text: who is here
           - name: rules
             slot: participant_bar
             visible_to: participants.view
@@ -80,7 +82,7 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     expect(@status).to eq(0)
   end
 
-  it "panel: an older manifest's block is a warning; a view: must name a private command of this bundle that needs no field" do
+  it "manifest: an older manifest's participants block is refused in its own words (exit 1)" do
     edit("manifest.yml") do |text|
       text.sub("name: check-clean", "name: participants") + <<~YAML
         panels:
@@ -88,6 +90,18 @@ RSpec.describe Samagotchi::BundleCommand::Check do
             slot: session_bar
             title: Participants
             blocks: [participants]
+      YAML
+    end
+    lines = check
+    expect(lines.first).to start_with("error manifest manifest.yml: ")
+    expect(lines.first).to include("panels: share: the participants block is gone (participants before 0.3.0): chi update")
+    expect(@status).to eq(1)
+  end
+
+  it "panel: a view: must name a private command of this bundle that needs no field" do
+    edit("manifest.yml") do |text|
+      text.sub("name: check-clean", "name: participants") + <<~YAML
+        panels:
           - name: list
             slot: session_bar
             label: list
@@ -101,10 +115,6 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     line = File.readlines(manifest).index { |l| l.start_with?("panels:") } + 1
     fix = "(fix: chi.command \"/greet\", …, private: true, with every field optional or defaulted)"
     lines = check
-    expect(lines).to include(
-      "warn panel manifest.yml:#{line}: panel share: its participants block is drawn nowhere (read for one release, " \
-      "for an older installed bundle) (fix: view: /<a private command of this bundle> (docs/plugins.md, Panels))"
-    )
     expect(lines.grep(/\Aerror /)).to eq([
       "error panel manifest.yml:#{line}: panel list: view names /greet, which isn't private (only its asker gets a " \
       "panel's answer) #{fix}",

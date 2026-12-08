@@ -208,11 +208,6 @@ module Samagotchi
         manifest.panels.each do |panel|
           seen = roles.reject { |role| Panels.visible([panel], holds: ->(name) { Web::Roles.holds?(role, name) }).empty? }
           add(:info, :panel, "manifest.yml", "panel #{panel.name} (#{panel.slot}; seen by: #{seen.join(", ")})", line: line)
-          next unless panel.old_block?
-
-          add(:warn, :panel, "manifest.yml", "panel #{panel.name}: its #{Panels::OLD_BLOCK} block is drawn nowhere " \
-                                             "(read for one release, for an older installed bundle)",
-              line: line, fix: "view: /<a private command of this bundle> (docs/plugins.md, Panels)")
         end
         manifest.panels.filter_map(&:visible_to).uniq.each do |name|
           held = roles.select { |role| Web::Roles.holds?(role, name) }
