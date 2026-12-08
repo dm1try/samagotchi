@@ -212,6 +212,37 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(commands.run("/quiet").to_h).to include(status: :ok, output: nil)
       expect(commands.run("/boom").to_h).to include(status: :error, output: "/boom: RuntimeError: nope")
     end
+
+    it "points a typed params error to the command's field help" do
+      params = Samagotchi::Commands::Params.build("/fields", name: { required: true })
+      engine.command_registry.register("/fields", "takes fields", source: "b", params:) { |_args| "ok" }
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+
+      expect(commands.run("/fields")).to have_attributes(
+        status: :error, output: "/fields: name: required\n/help /fields lists its fields"
+      )
+    end
+
+    it "does not add the help hint to a form's params error" do
+      params = Samagotchi::Commands::Params.build("/fields", name: { required: true })
+      engine.command_registry.register("/fields", "takes fields", source: "b", params:) { |_args| "ok" }
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+
+      expect(commands.run("/fields", values: {})).to have_attributes(status: :error, output: "/fields: name: required")
+    end
+
+    it "does not add the help hint to a Plugin::CommandError from the handler" do
+      params = Samagotchi::Commands::Params.build("/fields", name: { required: true })
+      engine.command_registry.register("/fields", "takes fields", source: "b", params:) do |_args|
+        raise Samagotchi::Plugin::CommandError.new("not allowed", field: "name")
+      end
+      commands = described_class.new(engine: engine, turn_flow: turn_flow, default_model: "alpha:gemma-small",
+                                     registry: engine.command_registry)
+
+      expect(commands.run("/fields Alex")).to have_attributes(status: :error, output: "/fields: not allowed", field: "name")
+    end
   end
 
   it "answers nil for a line that isn't one of its commands" do

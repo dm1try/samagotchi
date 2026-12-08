@@ -217,7 +217,11 @@ module Samagotchi
 
       output, ask = bundle_reply(value)
       reply(output, confirm: ask)
-    rescue Commands::Params::Invalid, Plugin::CommandError => e
+    rescue Commands::Params::Invalid => e
+      output = "#{entry.name}: #{e.message}"
+      output = "#{output}\n/help #{entry.name} lists its fields" if values.nil?
+      reply(output, status: :error).tap { |result| result.field = e.field }
+    rescue Plugin::CommandError => e
       reply("#{entry.name}: #{e.message}", status: :error).tap { |result| result.field = e.field }
     rescue StandardError => e
       reply("#{entry.name}: #{e.class}: #{e.message}", status: :error)
