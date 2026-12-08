@@ -9,8 +9,9 @@ require "support/test_kernel"
 RSpec.describe Samagotchi::PrivateRun do
   it "gives the asker the result delivered in time" do
     run = described_class.new
-    Thread.new { run.deliver(:result) } # thread-ok: the worker's side, joined by the wait
+    worker = Thread.new { run.deliver(:result) } # thread-ok: the worker's side, joined below
     expect(run.wait(5)).to eq(:result)
+    join!(worker, "the delivery")
   end
 
   it "says a delivery after the asker gave up is late, and never shows its result" do
@@ -49,8 +50,9 @@ RSpec.describe "Engine#spawn_private" do
       gate.pop
       :written
     end
-    Thread.new { gate << true } # thread-ok: lets the run end while shutdown joins it
+    opener = Thread.new { gate << true } # thread-ok: lets the run end while shutdown joins it
     engine.shutdown(join_timeout: 5)
+    join!(opener, "the gate")
     expect(done).to eq([:written])
   end
 end
@@ -84,7 +86,7 @@ RSpec.describe Samagotchi::AskerLink do
     end
     2.times { ready.pop }
     2.times { go << true }
-    threads.each(&:join)
+    threads.each { |thread| join!(thread, "a private run") }
 
     expect(seen).to eq("a" => "http://a/", "b" => "http://b/")
     expect(described_class.current).to be_nil

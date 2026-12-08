@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "web/public_url"
-
 module Samagotchi
   # Where the asker of a private command reaches chi web, for a link the
   # command builds (a link builder's public_url: and base:; its first caller
@@ -46,6 +44,9 @@ module Samagotchi
     def self.from_wire(hash)
       return nil unless hash.is_a?(Hash)
 
+      # Here, not at the top: a worker loads no chi web file until a held
+      # command from chi web runs (spec/core_without_web_spec.rb).
+      require_relative "web/public_url"
       hash = hash.transform_keys(&:to_s).freeze
       base = hash["base"].is_a?(String) && hash["base"].match?(%r{\Ahttps?://}) ? hash["base"] : nil
       public_url = begin

@@ -55,7 +55,7 @@ module Samagotchi
         command = QueuedCommand.mint(line, client_id: client_id, private_args: true)
                                .with(values: values, held: true, web: web_facts(fetched(parsed, "web")))
         run = @event_log.synchronize do
-          raise IntakeClosed if stopped?
+          intake_open!
           next nil if expired?("command_expired", deadline, sid: session_id, client_id: client_id)
 
           @on_command.call(command)

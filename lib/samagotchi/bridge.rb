@@ -1708,6 +1708,9 @@ module Samagotchi
       nil
     end
 
+    # With the event log held: IntakeClosed after #close_intake (the parts' check).
+    def intake_open! = (raise IntakeClosed if stopped?)
+
     def fetched(hash, key)
       hash[key] || hash[key.to_sym]
     end
