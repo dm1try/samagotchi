@@ -84,8 +84,8 @@ module Samagotchi
       #   call's name.
       attr_reader :acts_as
 
-      # @return [Symbol, nil] a plugin tool's chi.tool(participant:) (its
-      #   registered entry's: :deny, :allow; :deny too when the tool its
+      # @return [Symbol, nil] a plugin tool's participant: (its registered
+      #   entry's: :deny for a chi.tool(privilege:) one, else :allow; :deny too when the tool its
       #   call acts as is: .participant_of); nil for chi's own tools and
       #   for a call no entry answers. Guardrails::PairBoundary refuses a
       #   :deny one on a participant's turn.

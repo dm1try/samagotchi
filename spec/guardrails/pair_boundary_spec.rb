@@ -79,10 +79,10 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     expect(check.call({ name: "memory_read", args: { "name" => "x" } })).to be_allow
   end
 
-  # Its bundle's chi.tool(participant: :deny): refused on a pair turn
-  # before the path checks and UNTARGETED's ask; the owner's turn and an
-  # :allow tool as before.
-  it "denies a plugin tool declared participant: :deny, never asks; the owner's turn runs it" do
+  # A plugin tool whose registry entry is participant: :deny (its
+  # bundle's chi.tool(privilege:)): refused on a pair turn before the path
+  # checks and UNTARGETED's ask; the owner's turn and an :allow tool as before.
+  it "denies a plugin tool whose entry is participant: :deny, never asks; the owner's turn runs it" do
     registry = Samagotchi::Tools::Builtins.registry.tap do |r|
       r.register("catalog_list", schema: {}, handler: ->(*) { "" }, source: "notes", participant: :deny)
       r.register("catalog_add", schema: {}, handler: ->(*) { "" }, source: "notes", participant: :deny,
@@ -109,10 +109,10 @@ RSpec.describe Samagotchi::Guardrails::PairBoundary do
     expect([verdict.ask?, verdict.reason]).to eq([true, described_class::UNTARGETED])
   end
 
-  # A tool declaring a bundle privilege (chi.tool(privilege:), the
-  # replacement for participant: :deny): its spec's entry_fields carry
-  # participant: :deny, so the same refusal, before any check or ask.
-  it "denies a tool declaring a bundle privilege, as participant: :deny is" do
+  # A tool declaring a bundle privilege (chi.tool(privilege:)): its spec's
+  # entry_fields carry participant: :deny, so the same refusal, before any
+  # check or ask.
+  it "denies a tool declaring a bundle privilege, as an entry's participant: :deny is" do
     registry = Samagotchi::Tools::Builtins.registry.tap do |r|
       spec = Samagotchi::Plugin::ToolSpec.build("knowledge_add", "adds a source", privilege: "knowledge.manage") { "ok" }
       r.register("knowledge_add", source: "knowledge", **spec.entry_fields(nil))

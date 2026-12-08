@@ -1,7 +1,6 @@
 // The bundles' declared panels on chi web's bars (plugin_panel.js): a session_bar panel is a chip (a text panel's opens
 // its own popover, a view panel's the view panel: view_panel.test.js) and a ⋯ row, a participant_bar one is the
 // participant bar's words; with none declared (the participants bundle not installed), no chip, no ⋯ row, no words.
-// An older chi web's row with core's participants block is drawn nowhere.
 import { htmlOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,16 +27,14 @@ const elOf = (template) => {
 const SHARE = { key: "panel:participants/share", bundle: "participants", name: "share", slot: "session_bar",
                 label: "2 participants", title: "Participants", view: "/participants", version: "0.3.0",
                 tip: "Participants: Alex, Sam (here now: Alex). Open the list.", dot: null, dot_until: null, state: "ok", rev: 3 };
-const OLD_SHARE = { key: "panel:participants/share", bundle: "participants", name: "share", slot: "session_bar", label: null,
-                    title: "People here", blocks: [{ type: "text", html: "<p>Before.</p>" }, { type: "participants" }] };
 const NOTES = { key: "panel:review/notes", bundle: "review", name: "notes", slot: "session_bar", label: "review rules",
                 title: "Review rules", blocks: [{ type: "text", html: "<p>Ask <strong>first</strong>.</p>" }] };
 const RULES = { key: "panel:participants/rules", bundle: "participants", name: "rules", slot: "participant_bar",
                 label: null, title: null, blocks: [{ type: "text", text: "chi acts under <b>the owner's</b> rules" }] };
 
-test("sessionBarPanels: text and view panels as one kind of chip; an older who-block row and other slots drawn nowhere", () => {
+test("sessionBarPanels: text and view panels as one kind of chip; other slots drawn nowhere", () => {
   const now = Date.parse("2026-12-08T10:00:00Z");
-  assert.deepEqual(sessionBarPanels([SHARE, NOTES, RULES, OLD_SHARE], now), [
+  assert.deepEqual(sessionBarPanels([SHARE, NOTES, RULES], now), [
     { id: "participants/share", text: "2 participants", title: SHARE.tip, heading: "Participants", bundle: "participants",
       view: "/participants", dot: null, state: null, rev: 3 },
     { id: "review/notes", text: "review rules", title: "Review rules", heading: "Review rules", bundle: "review", view: null, dot: null,
@@ -151,13 +148,10 @@ test("createPanelChips: a context read's panels redraw the bar once per change; 
   document.body.appendChild(el);
   let changes = 0;
   const chips = createPanelChips({ el, session: () => "s1", onChange: () => { changes += 1; } });
-  // The shims a cached older app.js calls: bar(chip) spreads {participants: null, panels}; whoFrame() is null.
-  assert.deepEqual(chips.bar({ count: 2 }), { participants: null, panels: [] }, "…/context not read yet: no chip");
-  assert.equal(chips.whoFrame(), null);
+  assert.deepEqual(chips.bar(), { panels: [] }, "…/context not read yet: no chip");
   chips.read({ panels: [SHARE, NOTES] });
   chips.read({ panels: [SHARE, NOTES] });
   assert.equal(changes, 1);
-  assert.equal(chips.bar().participants, null);
   render(panelChipsTemplate(chips.bar().panels), el);
   el.querySelector(".panel-chip:not([data-view])").click();
   const pop = document.getElementById("panelPopover");

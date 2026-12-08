@@ -22,10 +22,8 @@ module Samagotchi
   #
   # A session_bar panel has blocks: (words) or view: (a private command of
   # the same bundle, asked as the panel opens; the chip's words are the
-  # bundle's, ctx.panels). The participants block of an older manifest is
-  # still read, for one release, and drawn nowhere: an installed bundle of
-  # the last release keeps its other panels (Web::PluginPanelRows leaves
-  # its panel out; chi bundle check warns on it).
+  # bundle's, ctx.panels). An older manifest's participants block
+  # (participants before 0.3.0) is refused: chi update upgrades it.
   #
   # Who sees a panel is a privilege check (.visible), never a role's name:
   # visible_to: names one bundle privilege (`<this bundle>.<action>`,
@@ -33,12 +31,9 @@ module Samagotchi
   # panel is the owner's only.
   module Panels
     # A block: +kind+ :text (+text+ the words: markdown on the session bar,
-    # one plain line on the participant's) or :participants (an older
-    # manifest's block, read and drawn nowhere; +text+ nil).
+    # one plain line on the participant's).
     Block = Data.define(:kind, :text) do
-      def participants? = kind == :participants
-
-      def to_h = participants? ? PARTICIPANTS : { "text" => text }
+      def to_h = { "text" => text }
     end
 
     # A panel as the manifest declares it (+label+, +title+, +visible_to+,
@@ -52,18 +47,12 @@ module Samagotchi
         { "name" => name, "slot" => slot, "label" => label, "title" => title, "visible_to" => visible_to,
           "view" => view, "blocks" => (blocks.map(&:to_h) unless view) }.compact
       end
-
-      # An older manifest's participants block: the panel is drawn nowhere.
-      def old_block? = blocks.any?(&:participants?)
     end
 
     class Invalid < ArgumentError; end
 
     SLOTS = %w[session_bar participant_bar].freeze
     KEYS = %w[name slot label title visible_to blocks view].freeze
-    # An older manifest's block (read for one release, drawn nowhere).
-    PARTICIPANTS = "participants"
-    OLD_BLOCK = PARTICIPANTS
     # A view: is a command's name (Plugin::Api::COMMAND_NAME's rule).
     VIEW = %r{\A/[a-z][a-z0-9_-]{0,31}\z}
     MAX_PANELS = 3
@@ -115,7 +104,7 @@ module Samagotchi
       visible_to = privilege_of(data["visible_to"], name, bundle)
       return view_panel(data, name, slot, label, title, visible_to) if data.key?("view")
 
-      blocks = blocks(data["blocks"], name, slot)
+      blocks = blocks(data["blocks"], name)
       check_slot(name, slot, label, visible_to, blocks)
       Panel.new(name: name, slot: slot, label: label, title: title, visible_to: visible_to, blocks: blocks.freeze)
     end
@@ -167,37 +156,31 @@ module Samagotchi
                      "lowercase word, at most 32), not #{raw.inspect}"
     end
 
-    def blocks(raw, name, slot)
+    def blocks(raw, name)
       unless raw.is_a?(Array) && !raw.empty? && raw.size <= MAX_BLOCKS
         raise Invalid, "panels: #{name}: blocks must be a list of 1 to #{MAX_BLOCKS} blocks (or the panel a view: command)"
       end
 
-      blocks = raw.map { |item| block(item, name) }
-      who = blocks.count(&:participants?)
-      raise Invalid, "panels: #{name}: the participants block comes at most once" if who > 1
-      raise Invalid, "panels: #{name}: the participants block is a session_bar block" if who.positive? && slot != "session_bar"
-
-      blocks
+      raw.map { |item| block(item, name) }
     end
 
     def block(item, name)
-      return Block.new(kind: :participants, text: nil) if item == PARTICIPANTS
+      raise Invalid, "panels: #{name}: the participants block is gone (participants before 0.3.0): chi update" if item == "participants"
 
       text = item.is_a?(Hash) && item.size == 1 ? item.transform_keys(&:to_s)["text"] : nil
       unless text.is_a?(String) && !text.strip.empty? && text.length <= MAX_TEXT
-        raise Invalid, "panels: #{name}: a block is participants or {text: markdown of at most #{MAX_TEXT} " \
+        raise Invalid, "panels: #{name}: a block is {text: markdown of at most #{MAX_TEXT} " \
                        "characters}, not #{item.inspect}"
       end
 
       Block.new(kind: :text, text: text)
     end
 
-    # A session_bar chip needs words: its label (an older manifest's
-    # participants block had core's). A participant's bar is one plain line a
-    # privilege lets them see.
+    # A session_bar chip needs words: its label. A participant's bar is one
+    # plain line a privilege lets them see.
     def check_slot(name, slot, label, visible_to, blocks)
       if slot == "session_bar"
-        raise Invalid, "panels: #{name}: a session_bar panel without the participants block needs a label" if label.nil? && blocks.none?(&:participants?)
+        raise Invalid, "panels: #{name}: a session_bar panel needs a label" if label.nil?
 
         return
       end

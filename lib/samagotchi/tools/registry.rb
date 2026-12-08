@@ -48,10 +48,10 @@ module Samagotchi
       #   :kit (declared only by a kit that adds it, never by full's nil),
       #   :always (by every kit that doesn't remove it), nil (the built-ins'
       #   rule: Toolkit::Resolved#declares?)
-      # @!attribute participant [Symbol, nil] a plugin's
-      #   chi.tool(participant:): :deny (a participant's pair turn is
-      #   refused it: Guardrails::PairBoundary), :allow; nil (chi's own
-      #   tools) allows as :allow does
+      # @!attribute participant [Symbol, nil] a plugin tool's: :deny when
+      #   it declares a privilege (chi.tool(privilege:): a participant's
+      #   pair turn is refused it, Guardrails::PairBoundary), else :allow;
+      #   nil (chi's own tools) allows as :allow does
       Entry = Struct.new(:name, :schema, :handler, :label, :preview, :targets, :refs, :source, :layer, :unwrap,
                          :declare, :participant, keyword_init: true) do
         def core? = source == "core"

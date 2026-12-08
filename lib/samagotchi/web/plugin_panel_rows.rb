@@ -13,12 +13,10 @@ module Samagotchi
     # ones their show (ParticipantShow). Read from each installed bundle's
     # kept manifest (InstalledBundles::Manifest, cached by stat), so they show
     # with no worker and on every session at once; a bundle that isn't usable
-    # now (refused, too new for this chi) has its panels left out, and so is
-    # a panel with an older manifest's participants block (Panels: drawn
-    # nowhere). Who sees which is Panels.visible over the principal's
-    # permits?. Included in App: card_body_html (MessageDisplay) renders a
-    # session_bar text block as a card's body; a participant_bar one stays
-    # the plain line it was declared.
+    # now (refused, too new for this chi) has its panels left out. Who sees
+    # which is Panels.visible over the principal's permits?. Included in App:
+    # card_body_html (MessageDisplay) renders a session_bar text block as a
+    # card's body; a participant_bar one stays the plain line it was declared.
     #
     # A view: panel's row carries the words its bundle said (ctx.panels,
     # Plugin::PanelWords: the session's panels.json) only while the session's
@@ -40,7 +38,7 @@ module Samagotchi
 
           manifest = standing.record.manifest
           panels = manifest.panels.select { |panel| panel.slot == slot }
-          Panels.visible(panels, holds: principal.method(:permits?)).reject(&:old_block?).sort_by(&:name).map do |panel|
+          Panels.visible(panels, holds: principal.method(:permits?)).sort_by(&:name).map do |panel|
             next plugin_panel_row(standing.name, panel) unless panel.view
 
             words ||= panel_words(session_id)

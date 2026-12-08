@@ -1,4 +1,4 @@
-/* A form's select box (participants_panel.js' Invite, level_chip.js' Level, llm_context_chip.js' Strategy / Apply):
+/* A form's select box (level_chip.js' Level, llm_context_chip.js' Strategy / Apply):
    one shape in every dialog. Each browser draws its own closed box (macOS a pill with a double chevron), so a select
    in a .select-wrap drops it and keeps its dialog's text-field box (the dialog's own `input, select` rule: height,
    radius, border, background, padding, font); the wrapper draws one thin caret at the right. The open list stays the

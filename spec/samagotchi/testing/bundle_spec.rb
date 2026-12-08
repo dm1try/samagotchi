@@ -68,7 +68,7 @@ RSpec.describe Samagotchi::Testing::Bundle do
     before do
       File.write(File.join(dir, "manifest.yml"), YAML.dump(
         "name" => "kit-test", "version" => "1.0.0", "files" => {},
-        "panels" => [{ "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] },
+        "panels" => [{ "name" => "share", "slot" => "session_bar", "label" => "participants", "view" => "/participants" },
                      { "name" => "rules", "slot" => "participant_bar", "visible_to" => "kit-test.view",
                        "blocks" => [{ "text" => "chi acts under the owner's rules" }] }]
       ))

@@ -52,18 +52,13 @@ RSpec.describe Samagotchi::Plugin::ToolSpec do
                                               required: ["q"] } })
   end
 
-  describe "participant:" do
-    it "is :allow unless declared :deny, and goes to the registry's entry" do
-      expect(described_class.build("t", "t") { "ok" }.participant).to eq(:allow)
-      denied = described_class.build("t", "t", participant: :deny) { "ok" }
-      expect(denied.participant).to eq(:deny)
-      expect(denied.entry_fields(nil)[:participant]).to eq(:deny)
-    end
-
-    it "refuses any other value, a String too, at load" do
-      ["deny", :owner, nil].each do |value|
+  describe "the registry entry's participant:" do
+    # chi.tool(participant:) went (deprecated in 0.204.0): a bundle still
+    # passing it fails to load, never a tool a participant may call.
+    it "refuses the old participant: keyword, whatever its value, naming privilege:" do
+      [:deny, :allow, "deny"].each do |value|
         expect { described_class.build("t", "t", participant: value) { "ok" } }
-          .to raise_error(ArgumentError, "tool t: participant must be :allow or :deny (got #{value.inspect})")
+          .to raise_error(ArgumentError, "tool t: participant: is gone; declare privilege: \"<this bundle>.<action>\" to keep the tool for the owner")
       end
     end
 
@@ -72,7 +67,7 @@ RSpec.describe Samagotchi::Plugin::ToolSpec do
       registry = Samagotchi::Tools::Registry.new
       described_class.apply(registry, "notes", [described_class.build("t", "t") { "ok" }], nil)
       entry = registry["t"]
-      result = described_class.apply(registry, "notes", [described_class.build("t", "t", participant: :deny) { "ok" }], nil)
+      result = described_class.apply(registry, "notes", [described_class.build("t", "t", privilege: "notes.manage") { "ok" }], nil)
       expect(result).to eq({ changed: false, skipped: [] })
       expect(registry["t"]).to equal(entry)
       expect(entry.participant).to eq(:deny)
@@ -95,17 +90,12 @@ RSpec.describe Samagotchi::Plugin::ToolSpec do
     end
 
     # The pair boundary reads the entry's participant:: a tool that declares
-    # a bundle privilege is kept for the owner, as participant: :deny is
-    # (knowledge.manage: no role but the owner holds it).
-    it "keeps the entry's participant: :deny, and participant: :allow is as absent beside it" do
+    # a bundle privilege is kept for the owner (knowledge.manage: no role
+    # but the owner holds it).
+    it "keeps the entry's participant: :deny" do
       privileged = described_class.build("t", "t", privilege: "knowledge.manage") { "ok" }
-      expect(privileged.participant).to eq(:allow) # what was declared
       expect(privileged.entry_fields(nil)[:participant]).to eq(:deny) # what the boundary reads
-      both = described_class.build("t", "t", privilege: "knowledge.manage", participant: :allow) { "ok" }
-      expect(both.entry_fields(nil)[:participant]).to eq(:deny)
-      # No privilege: what the bundle declared, as today.
       expect(described_class.build("t", "t") { "ok" }.entry_fields(nil)[:participant]).to eq(:allow)
-      expect(described_class.build("t", "t", participant: :deny) { "ok" }.entry_fields(nil)[:participant]).to eq(:deny)
     end
 
     # Like participant:, it never reaches the prompt: swapped in place.

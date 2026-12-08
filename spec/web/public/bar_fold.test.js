@@ -103,7 +103,7 @@ test("foldPlan: ⋯'s count joins the row's width once something it counts is fo
 const bare = {
   id: ID, status: "idle", model: { text: "qwen", title: "qwen", mismatch: false },
   chain: { prev: null, next: null, pruned: false }, parent: null, kids: null, settings: null,
-  toolkit: { summary: null, defaultKit: null }, notes: { text: "notes: tone", title: "t" }, memories: [], workingSet: null, participants: null,
+  toolkit: { summary: null, defaultKit: null }, notes: { text: "notes: tone", title: "t" }, memories: [], workingSet: null,
   dir: "/p", ctx: { text: "ctx 8%", tip: "t" }, speed: { text: "42 tok/s", tip: "s", empty: false }, clock: "1m 12s", worker: null,
 };
 const buttonsFor = () => infoButtons({ id: ID, state: { owner: "worker" }, chain: { next: null }, archived: false, continuing: false, streaming: true });

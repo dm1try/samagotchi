@@ -10,11 +10,13 @@ require "samagotchi/memory_bundle/installer"
 require "samagotchi/plugin/chips"
 require "yaml"
 require_relative "../support/transition_holder"
+require_relative "../support/old_participants_manifest"
 
 # The session bar's attached context: list, one source's text, and detach
 # (a session's source) or mute (a project's, for this session).
 RSpec.describe Samagotchi::Web::App, "attached context" do
   include TransitionHolder
+  include OldParticipantsManifest
 
   let(:tmpdir) { Dir.mktmpdir("web-context") }
   let(:state_dir) { File.join(tmpdir, "samagotchi", "sessions").tap { |d| FileUtils.mkdir_p(d) } }
@@ -191,7 +193,7 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
     around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
 
     let(:app) { described_class.new(state_dir: state_dir, session_class: Samagotchi::Session, bridge_wait_timeout: 0, markdown: true) }
-    let(:share) { { "name" => "share", "slot" => "session_bar", "title" => "Participants", "blocks" => ["participants"] } }
+    let(:share) { { "name" => "share", "slot" => "session_bar", "label" => "participants", "blocks" => [{ "text" => "who" }] } }
 
     # Installed as chi installs it, the panels in its kept manifest.yml.
     def install_panels(name, panels, requires_chi: nil, chi_version: Samagotchi::VERSION)
@@ -206,9 +208,9 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
                                               chi_version: chi_version, force: true).run
     end
 
-    it "gives the owner the session_bar panels, text rendered, by bundle then name, with no worker; no row for an older who-block" do
-      install_panels("participants", [share, { "name" => "rules", "slot" => "participant_bar",
-                                               "visible_to" => "participants.view", "blocks" => [{ "text" => "rules" }] }])
+    it "gives the owner the session_bar panels, text rendered, by bundle then name, with no worker" do
+      install_panels("participants", [{ "name" => "rules", "slot" => "participant_bar",
+                                        "visible_to" => "participants.view", "blocks" => [{ "text" => "rules" }] }])
       install_panels("notes", [{ "name" => "zz", "slot" => "session_bar", "label" => "notes",
                                  "blocks" => [{ "text" => "**hi**\n\n<script>x</script>" }] },
                                { "name" => "aa", "slot" => "session_bar", "label" => "a", "blocks" => [{ "text" => "a" }] }])
@@ -216,12 +218,27 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
       status, body = call("/api/sessions/#{session.id}/context")
 
       expect(status).to eq(200)
-      # The participants bundle of the last release (its who-block): drawn nowhere, so no row.
       expect(body["panels"].map { |row| row["key"] }).to eq(%w[panel:notes/aa panel:notes/zz])
       text = body["panels"][1]["blocks"].first
       expect(text.keys).to eq(%w[type html])
       expect(text["html"]).to include("<strong>hi</strong>")
       expect(text["html"]).not_to include("<script>")
+    end
+
+    # participants 0.2.0 (0.205.0's, its who-block) until chi update: still
+    # usable, its panels: a problem read as none, so no row and nothing raised.
+    it "draws no row for an installed participants 0.2.0, which stays usable with its panels a problem" do
+      install_old_participants!(tmpdir)
+      standing = Samagotchi::InstalledBundles.standing("participants")
+      expect(standing).to be_usable
+      expect(standing.record.manifest.panels).to eq([])
+      expect(standing.record.manifest.problems)
+        .to include("panels" => "panels: share: the participants block is gone (participants before 0.3.0): chi update")
+
+      status, body = call("/api/sessions/#{session.id}/context")
+
+      expect(status).to eq(200)
+      expect(body["panels"]).to eq([])
     end
 
     # A view: panel's row: the bundle's words (panels.json) only while the
