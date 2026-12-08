@@ -503,6 +503,25 @@ The Bridge exposes:
   (the summaries the next turn runs under) when the command changed them or the model, and
   `confirm: {line, text}` when a `/thinking` or `/reasoning-history` change from a `web:` or `tui:`
   client asks first (`CacheConfirm`; nothing changed, `line` applies it).
+  A private command (`chi.command private: true`, `Commands::Registry#private_command?`) takes the held road
+  (`Bridge::PrivateCommands#run_held_command`): `{held: true, values?, web?}`. It is minted with
+  `private_args`, `values` and `web` (both out of `QueuedCommand#inspect` and `event_fields`), handed to the worker's
+  `on_command` under the event log lock, which starts it on its own thread (`Engine#spawn_private`,
+  `PrivateRun::Runs`: its own count under its own mutex, cap `PrivateRun::MAX` 4, not in `anytime_running?`,
+  joined by `Engine#shutdown`), and the request waits `PrivateRun::WAIT` (10 s): `200 {status, output, field,
+  reply: null}`, `409 private_busy` past the cap, `504 command_timeout` (a later answer is dropped and logged by
+  name, `private_command_late`). Nothing is announced or saved. `web: {origin, identity_header, base}` is chi web's
+  (`Web::SessionControl#held_web`, never the page's body); the run reads it as `AskerLink.current` (per thread),
+  else this machine's config and tunnel (`SessionAccess::Local#asker_link`). Without `held` a private line is `400
+  private_command` (`CommandIntake.private_refused`), as at `POST /turn` (asked after a participant's refusal and
+  `ImageStore.check_refs`, before the images branch and `allowed?`), and a line from the input files
+  (`WorkerInbound#queue_as_command`, `Bridge#queue_command(refused: true)`) gets a `command_ran` with `error:
+  "private_command"`, its line hidden, and its outcome recorded (`TurnCheckpoint.record_command_outcome`); a
+  refused first prompt blanks the session's preview. `values` on a public command is `400 bad_values`.
+  chi web's `POST /api/sessions/:id/command` passes `held` and `values` and the held answers through (200, 403,
+  409, 504; a worker that leaves mid-wait is `503 not_live` in `WorkerLink.unanswered`'s words). `wake: false` there
+  starts no worker and waits for none: archived, then a scratch session (`owned_by_tui`), then
+  `Web::SessionControl::UNWOKEN` by `SessionLifecycle.read`'s state (every state).
 - `POST /session/:id/exit` — ask the worker to exit now (`{client_id:, delete?, restart?, deadline?}`; `delete`:
   `/exit --delete`, no recap written; `restart: true`: hand the session to a new worker on the newest chi
   installed, `200 {status: "restarting"}`; an empty session's `exiting` carries `discard: true`; a `stop: "all"` exit's `exiting` carries `stopped`, read with the event log held right after the accept, so a later exit's list is never its own). The worker checks with
