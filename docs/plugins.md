@@ -222,9 +222,11 @@ end
 #### `params:`: a command's fields
 
 `params:` declares the command's fields, and `args` is then a frozen Hash of them by name (String keys), not the
-text. A field is `name => {type:, required:, enum:, default:, label:, placeholder:, help:, max:, rest:}`:
+text. A field is `name => {type:, required:, enum:, default:, label:, placeholder:, help:, max:, rest:, input:}`:
 `type` is `"string"` (the default), `"number"` or `"boolean"`; names are as a page parameter's (a lowercase letter,
-then a–z, 0–9, `_`, at most 24), at most 8 fields. chi checks the declaration when the bundle loads.
+then a–z, 0–9, `_`, at most 24), at most 8 fields. `input: "email"` (a text's only value) is a hint for a screen
+alone: a phone shows its email keyboard, with no capitals and no spell check; chi checks nothing by it and a
+terminal ignores it. chi checks the declaration when the bundle loads.
 
 A person types the fields as words, in the declared order, or by name: `/invite Alex 2.5`, `/invite --cap 2.5 Alex`,
 `/invite "Alex B"`. A `rest: true` field (the last) takes every word left. A bare `--flag` sets a boolean field. A
@@ -264,6 +266,53 @@ worker chi web doesn't know the command is private.
 
 Its log lines name the command only. In the worker, a private command's link facts (chi web's address, as the
 asker reached it) are core's own; no bundle API reads them yet.
+
+#### A reply: `ctx.reply`
+
+A private command can answer with a reply instead of text: return `ctx.reply(...)` from its block. A reply is a
+card's words (`title`, `body`, `rows`, `actions`; see Cards) with more a list can say, and it goes only to the
+screen that asked: chi web draws it in the command's panel, a terminal prints it as it prints a card.
+
+```ruby
+chi.command "/team", "list the team, cap or invite", private: true,
+            params: { action: { enum: %w[list cap], default: "list" }, who: {},
+                      dollars: { type: "number", label: "Cap $" },
+                      account: { placeholder: "Their account", input: "email" } } do |args, ctx|
+  ctx.reply(
+    body: "Two people", warn: ("Anyone with a link can join." if open_links?),
+    rows: [{ title: "Alex", note: "here now", sub: "spent $1.20", dot: true },
+           { title: "Bo", sub: "capped at $2", dot: :off, state: :warn },
+           { title: "Cy", sub: "revoked", group: "Ended" }],
+    actions: [{ label: "Cap", row: 0, command: "/team", values: { action: "cap", who: "p_ab12cd", dollars: 2 },
+                ask: ["dollars"] },
+              { label: "Revoke", row: 0, command: "/team revoke p_ab12cd", confirm: "End Alex's access?" },
+              { label: "Invite", command: "/team", ask: ["account"], open: true, primary: true }],
+    secret: { text: link, label: "Alex's link", note: "Shown once.", qr: true })
+end
+```
+
+- **A row**: `title`, `note` (a few words after it), `sub` (a line under it), `dot` (`true` or `:on`: the mark is
+  on; `:off`: grey, "not now"; left out: no mark), `state` (`:ok`, `:warn`, `:error`), `group` (rows of a group
+  fold under "Ended (2)"). Up to 50 rows, 3 actions a row (`row:` its index), 6 more for the reply.
+- **An action** is a card's (`label`, `command` or `url`, `row`, `primary`) plus `confirm:` (the screen asks
+  first, and draws it in the danger colour), `open: true` (drawn open as a form, its label on the submit;
+  without it the fields open where the button is), `values:` (sent with it by name) and `ask:` (the fields the
+  screen asks for first). `values:` and `ask:` are for a private command with `params:`: chi reads the asked
+  fields' labels, choices, defaults and `input:` from that command's `params:` when the reply is built, and a
+  value given for an asked field is what it starts with. An unknown command or field, or `values:`/`ask:` on a
+  public command, is the command's error. A terminal prints each action as the line to type:
+  `→ /team cap p_ab12cd DOLLARS`.
+- **`warn:`**: one paragraph in the warning look. **`body:`** and `warn:` are markdown in chi web.
+- **`secret:`** `{text:, label:, note:, qr:}`: a value shown once (one line, no control characters), in a
+  read-only field with Copy (and Share… on a phone), with `qr: true` its QR code. `label` says what it is in a few
+  words ("Alex's link"): the field's name for a screen reader and the phone's share sheet title. A terminal prints
+  it whole on its own line, the QR code under it on a terminal.
+
+A reply is never kept or announced: no event, log line, session file or history has a word of it; its `inspect`
+names none. A **public** command that returns one is answered with its error (`/x: a reply answers only a private
+command (private: true); return text`): its answer would go to every screen. In the test kit,
+`bundle.command("/team")` returns the reply (`Samagotchi::Plugin::Reply`: `rows`, `actions`, `secret`, and
+`to_wire`, what a screen gets).
 
 #### `/help`
 

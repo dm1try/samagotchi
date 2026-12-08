@@ -13,7 +13,8 @@ and commands may change between minor versions. How releases are made:
 - Plugin authors: `chi.command … params:` declares a command's fields (typed as words or by name, checked before
   your block runs; `Plugin::CommandError` refuses one by name), and `private: true` keeps a command's answer to
   whoever asked: nothing of it reaches other screens or the session, and it runs only typed in a chi terminal or
-  from chi web (docs/plugins.md, Commands).
+  from chi web (docs/plugins.md, Commands). A private command can answer with `ctx.reply`: rows, buttons that ask
+  for a command's fields, a warning and a value shown once with its QR code, printed in a terminal as a card is.
 
 ### Changed
 
