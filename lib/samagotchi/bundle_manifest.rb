@@ -150,6 +150,7 @@ module Samagotchi
       "pages" => "0.189.0",
       "context_group" => "0.196.0",
       "panels" => "0.204.0"
+      # Unreleased: "panels.view".
     }.freeze
 
     # files: name → "sha256:<hex>" (both forms); file_descriptions: name →
@@ -315,7 +316,7 @@ module Samagotchi
     # The SINCE keys this manifest actually uses, each with the chi release
     # that first read it: the plain keys, and the shapes only a newer chi
     # reads — a files: entry given as a mapping, a session_settings:/settings:
-    # given as a mapping of keys to types.
+    # given as a mapping of keys to types, a panel with view:.
     # @return [Hash{String => String}]
     def floor_keys
       raw = @raw
@@ -327,6 +328,7 @@ module Samagotchi
       found["block_renderers"] = SINCE["block_renderers"] unless @block_renderers.empty?
       found["pages"] = SINCE["pages"] if !@pages.empty? && SINCE.key?("pages")
       found["panels"] = SINCE["panels"] if !@panels.empty? && SINCE.key?("panels")
+      found["panels.view"] = SINCE["panels.view"] if @panels.any?(&:view) && SINCE.key?("panels.view")
       found["plugin.required"] = SINCE["plugin.required"] if @plugin&.dig(:required) && SINCE.key?("plugin.required")
       found["plugin.parts"] = SINCE["plugin.parts"] if @plugin&.dig(:parts) && SINCE.key?("plugin.parts")
       found["session_settings"] = SINCE["session_settings"] unless @session_settings.empty?
