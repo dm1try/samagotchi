@@ -2198,8 +2198,6 @@ panels:
   (`chi.command(private: true)`) that needs no field (each one optional or with a `default:`): a view is asked with
   no values. `view:` needs a chi newer than 0.205.0: an older one refuses the manifest at install (and shows no panels of a
   bundle installed already).
-- An older manifest's `participants` block (the participants bundle before 0.3.0: core drew its list) is still read
-  for one release and drawn nowhere: `chi bundle check` warns (fix: `view: /<command>`).
 - A `participant_bar` panel is one `text:` block of one plain line (at most 80, served as written: no markdown) and
   needs `visible_to`.
 - `visible_to` names one bundle privilege, `<this bundle>.<action>` (the shape `chi.tool(privilege:)` takes; another

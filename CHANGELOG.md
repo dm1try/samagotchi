@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- An installed participants bundle older than 0.3.0 no longer shows its participant-bar line and `chi bundle check`
+  reports its old `participants` panel block; `chi update` upgrades it.
+
 ## [0.206.0] - 2026-12-08
 
 ### Added
