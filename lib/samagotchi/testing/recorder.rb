@@ -5,6 +5,7 @@ require_relative "../plugin/context"
 require_relative "../guardrails/parent_policy"
 require_relative "../hook_question"
 require_relative "judgments"
+require "time"
 
 module Samagotchi
   # ctx.chips' store, loaded with the first Recorder: the kit's load stays under its file budget
@@ -105,6 +106,11 @@ module Samagotchi
       # counts the changes written). Nothing on disk.
       # @return [SessionChips::Memory]
       attr_reader :chips
+
+      # ctx.grants' store: in memory (GrantsDouble), the session's, made at
+      # the first ask.
+      # @return [GrantsDouble]
+      def grants = @mutex.synchronize { @grants ||= GrantsDouble.new(self) }
 
       def [](key) = @mutex.synchronize { @values.fetch(key) }
 
@@ -225,6 +231,91 @@ module Samagotchi
       def record(list, item)
         @mutex.synchronize { list << item }
       end
+    end
+
+    # ctx.grants' store in the kit (core's is Plugin::SessionGrants::Store):
+    # rows a test seeds (#add), every call recorded (#calls), and an
+    # invite that gives a fixed link (LINK). ctx.grants checks the values
+    # first, as chi does; a test sets what #terms and #usage answer.
+    #
+    #   id = bundle.recorder.grants.add(name: "Alex", last_used_at: Time.now - 30)
+    #   bundle.recorder.grants.terms = { warning: "…", identity_header: "X-Email" }
+    class GrantsDouble
+      LINK = "https://chi.test/p/LINK-SHOWN-ONCE"
+      DAY = 24 * 60 * 60
+
+      # @return [Array<Array>] [:invite, {name:, ttl:, cap:, identity:}],
+      #   [:cap, id, dollars], [:revoke, id], in order
+      attr_reader :calls
+      # usage: {id => {turns:, cost:}}; terms: {warning:, identity_header:};
+      # local_only: what an invite's local_only? says.
+      attr_writer :usage, :terms, :local_only
+
+      def initialize(recorder)
+        @recorder = recorder
+        @rows = []
+        @calls = []
+        @usage = {}
+        @terms = { warning: "test: a participant's turns act in this session with its tools.", identity_header: nil }
+        @local_only = false
+        @next = 0
+        @mutex = Mutex.new
+      end
+
+      def inspect = "#<#{self.class.name} #{@rows.size} rows>"
+
+      # One as the store keeps them (state "active", "revoked", "expired"
+      # or "outdated"; times as Time or ISO 8601).
+      # @return [String] their id (p_ and 8 hex)
+      def add(name:, state: "active", cap: 2.0, expires_at: Time.now + (7 * DAY), last_used_at: nil, revoked_by: nil,
+              identity: nil)
+        @mutex.synchronize do
+          id = format("p_%08x", @next += 1)
+          @rows << { id: id, session_id: @recorder[:session_id], name: name, state: state.to_s, cap: cap.to_f,
+                     expires_at: iso(expires_at), last_used_at: iso(last_used_at), revoked_by: revoked_by,
+                     identity: identity }
+          id
+        end
+      end
+
+      # Every row now, in the store's public form.
+      def rows = @mutex.synchronize { @rows.map(&:dup) }
+
+      def list = rows
+
+      def usage = @mutex.synchronize { @usage.dup }
+
+      def terms = @mutex.synchronize { @terms.dup }
+
+      def invite(name:, ttl:, cap:, identity:)
+        @mutex.synchronize { @calls << [:invite, { name: name, ttl: ttl, cap: cap, identity: identity }] }
+        id = add(name: name, cap: cap || 2.0, expires_at: Time.now + (ttl || (7 * DAY)), identity: identity)
+        { grant: rows.find { |row| row[:id] == id }, link: LINK, local_only: @local_only }
+      end
+
+      def cap(id, dollars)
+        @mutex.synchronize do
+          @calls << [:cap, id, dollars]
+          row = @rows.find { |item| item[:id] == id && item[:state] == "active" }
+          raise Plugin::CommandError, "no active participant #{id} in this session" unless row
+
+          row[:cap] = dollars.to_f
+          row.dup
+        end
+      end
+
+      def revoke(id)
+        @mutex.synchronize do
+          @calls << [:revoke, id]
+          hit = @rows.select { |row| row[:state] == "active" && (id.nil? || row[:id] == id) }
+          hit.each { |row| row.merge!(state: "revoked", revoked_by: "owner") }
+          hit.map(&:dup)
+        end
+      end
+
+      private
+
+      def iso(time) = time.is_a?(Time) ? time.utc.iso8601 : time
     end
   end
 end

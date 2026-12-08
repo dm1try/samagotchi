@@ -187,6 +187,7 @@ module Samagotchi
           secrets_store: ->(bundle) { Plugin::Secrets::FileStore.for_bundle(bundle) },
           chips: -> { plugin_chips_store },
           commands: -> { @command_registry },
+          grants: -> { session_grants },
           sign_in: ->(bundle, **options, &build) { start_sign_in(bundle: bundle, build: build, **options) },
           scratch: -> { @scratch },
           setup: -> { SessionSetup.of(@session, forked: true) },

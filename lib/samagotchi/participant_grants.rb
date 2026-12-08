@@ -4,7 +4,9 @@ require "time"
 require_relative "grants"
 require_relative "participants"
 require_relative "session"
+require_relative "session_metrics"
 require_relative "share_terms"
+require_relative "speaker"
 require_relative "web/link_codes"
 
 module Samagotchi
@@ -59,6 +61,19 @@ module Samagotchi
     # @return [Array<Grants::Grant>] one session's grants (nil: every
     #   one's), in every state
     def list(session_id = nil) = @grants.list(session_id: session_id)
+
+    # What each of +session_id+'s participants spent and how many turns
+    # they ran, from its saved analytics (SessionMetrics.saved_by_author:
+    # the whole file, so a panel's view reads it, never a chip): zeros for
+    # one with none.
+    # @return [Hash{String => Hash}] grant id => {turns:, cost:}
+    def usage(session_id)
+      rows = SessionMetrics.saved_by_author(Session.session_dir(session_id, state_dir: @state_dir))
+      list(session_id).to_h do |grant|
+        row = rows[Speaker.author_for(grant.id)] || { turns: 0, cost: 0.0 }
+        [grant.id, { turns: row[:turns], cost: row[:cost] }]
+      end
+    end
 
     # What inviting to +session_id+ means now (ShareTerms.of: one read of
     # its live worker).

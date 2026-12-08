@@ -64,6 +64,16 @@ RSpec.describe Samagotchi::ParticipantGrants do
         .to raise_error(Samagotchi::Grants::Invalid, Samagotchi::Participants.no_participant("p_00000000", session.id))
     end
 
+    it "gives each participant's turns and spend from the saved analytics, zeros for none" do
+      alex = ops.invite(session.id, name: "Alex", base: "http://h:1/").grant
+      sam = ops.invite(session.id, name: "Sam", base: "http://h:1/").grant
+      File.write(Samagotchi::AnalyticsFile.path(Samagotchi::Session.session_dir(session.id, state_dir: state_dir)),
+                 JSON.generate({ "turn_records" => [{ "id" => "t1", "author" => alex.author, "cost" => 0.25 },
+                                                    { "id" => "t2", "author" => alex.author, "cost" => 0.5 }] }))
+
+      expect(ops.usage(session.id)).to eq(alex.id => { turns: 2, cost: 0.75 }, sam.id => { turns: 0, cost: 0.0 })
+    end
+
     it "revokes one participant or every one of the session" do
       first = ops.invite(session.id, name: "A", base: "http://h:1/").grant
       ops.invite(session.id, name: "B", base: "http://h:1/")

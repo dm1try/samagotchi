@@ -3,7 +3,6 @@
 require_relative "../grants"
 require_relative "qr"
 require_relative "../share_terms"
-require_relative "../session_metrics"
 require_relative "../participants"
 require_relative "../participant_grants"
 require_relative "../session"
@@ -50,11 +49,11 @@ module Samagotchi
 
       # One session's grants with what each spent and how many turns they
       # ran (its saved analytics: SessionMetrics.saved_by_author), for the
-      # owner's participants panel.
+      # owner's participants panel (ParticipantGrants#usage).
       def with_spend(id, grants)
-        rows = SessionMetrics.saved_by_author(Session.session_dir(id, state_dir: default_state_dir))
+        usage = participant_grants.usage(id)
         grants.map do |grant|
-          row = rows[Speaker.author_for(grant[:id])] || { turns: 0, cost: 0.0 }
+          row = usage[grant[:id]] || { turns: 0, cost: 0.0 }
           grant.merge(spend: row[:cost].round(4), turns: row[:turns])
         end
       end

@@ -81,6 +81,7 @@ lib/samagotchi/peer_note.rb
 lib/samagotchi/plugin/api.rb
 lib/samagotchi/plugin/context.rb
 lib/samagotchi/plugin/project.rb
+lib/samagotchi/plugin/session_grants.rb
 lib/samagotchi/plugin/side_question.rb
 lib/samagotchi/plugin/tool_spec.rb
 lib/samagotchi/private_files.rb

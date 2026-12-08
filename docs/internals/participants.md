@@ -904,10 +904,23 @@ the audit line stay in `Participants`, tokens and digests in `Grants`.
 - `cap(session_id, id, dollars)`: the grant with its new cap; no such active participant raises `Grants::Invalid`
   with `Participants.no_participant`'s words (the same 400 `invalid_participant` / `BadRequest` as a bad cap).
 - `revoke(session_id = nil, id: nil, by: "owner")`: the grants it revoked.
+- `usage(session_id)`: `{grant id => {turns:, cost:}}` from the session's saved analytics
+  (`SessionMetrics.saved_by_author`, the whole file; zeros for one with none): the route's `with_spend` and a
+  bundle's panel view.
+
+Its third caller is a bundle's `ctx.grants` (`Plugin::SessionGrants`, `plugin/session_grants.rb`; docs/plugins.md,
+Grants), which the participants bundle's `/share` and `/participants` use. The engine's `session_grants`
+(`Plugin::SessionGrants::Store`) builds a `ParticipantGrants` per call with the asker's link inputs:
+`AskerLink.current` (chi web's facts on a held command it relayed, else `SessionAccess::Local#asker_link`, this
+machine's, as chi share has them). The facade checks each value by the store's rule (`Grants.clean_name`,
+`Grants.parse_ttl`, `Grants.cap?`, `Grants.clean_identity`, `Grants::ID_RE`), turns every refusal into a
+`Plugin::CommandError` in the store's words with the argument as its `field`, and gives frozen views (`Participant`,
+its times as `Time`; `Invite` with `link` and `local_only?`, no link in `inspect`; `Terms`: `warning` and the asker's
+`identity_header`). The test kit's double is `Testing::GrantsDouble` (`testing/recorder.rb`).
 
 What stays with each caller: the route's request checks (JSON, `ttl` an Integer, `Grants.cap?`, a participant id
 matching `Grants::ID_RE`, all before the terms), its HTTP codes (409 for a refusal or `Grants::Unwritable`, 400 for
-`Grants::Invalid`), `spend`/`turns` (`with_spend`), `identity_header`, `link_base`, `lan` (`@lan` or `@public_url`) and
+`Grants::Invalid`), `spend`/`turns` (`with_spend`, over `#usage`), `identity_header`, `link_base`, `lan` (`@lan` or `@public_url`) and
 `qr_svg`; chi share's `ParticipantView`/`Invitation`, `Refused`/`BadRequest`, `lan` (`public_url` or the probe's
 LAN ip) and its `public_url` (config's, else a running tunnel's). A participant's own revoke (`ParticipantAccess`)
 and archive/delete (`Participants.end_sessions`) still call `Participants` directly.
