@@ -22,6 +22,9 @@ and commands may change between minor versions. How releases are made:
 
 - Plugin command params: a bare `--` ends option parsing, so later `--words` can be passed as field values.
 - Plugin commands: an array-wrapped `ctx.reply(...)` is refused with guidance to return it alone.
+- Private commands: one that doesn't answer within 10 s says it may still finish, that a shown-once link or token from
+  it is lost, and to check before running it again (a terminal no longer says "could not run"). For chi web's Invite:
+  `/participants` lists the invite; revoke it and invite again.
 
 ## [0.206.0] - 2026-12-08
 

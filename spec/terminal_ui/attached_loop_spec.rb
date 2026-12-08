@@ -731,9 +731,11 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
         expect(text).not_to include("model>")
       end
 
-      it "says why it didn't run: busy, too slow, a worker that left" do
+      it "says why it didn't run: busy, too slow (the Bridge's words alone), a worker that left" do
+        slow = "/pecho did not answer within 10 s. It may still finish, but its answer won't come here, and anything " \
+               "it would show only once (a link, a token) is lost. Check before you run it again."
         replies = [[409, '{"error":"private_busy","detail":"/pecho: 4 run already; try again in a moment"}'],
-                   [504, '{"error":"command_timeout","detail":"/pecho did not answer within 10 s; it may still finish"}'],
+                   [504, JSON.generate(error: "command_timeout", detail: slow)],
                    [0, ""]]
         allow(client).to receive(:post_command)
           .and_return(*replies.map { |status, body| Samagotchi::BridgeClient::Response.new(status: status, body: body) })
@@ -741,8 +743,9 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
         run_with(["/pecho a", "/pecho b", "/pecho c"], first: joined)
 
         expect(screen.lines).to include("could not run the command (409 /pecho: 4 run already; try again in a moment)",
-                                        "could not run the command (504 /pecho did not answer within 10 s; it may still finish)",
+                                        slow,
                                         "could not run the command (#{Samagotchi::WorkerLink.unanswered("s-1234")})")
+        expect(screen.lines.join("\n")).not_to include("could not run the command (504")
       end
 
       it "refuses it as a message (/cut, /queue) here: nothing sent or kept" do
