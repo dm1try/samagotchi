@@ -42,6 +42,8 @@ module Samagotchi
     autoload :Judgments, File.expand_path("judgments", __dir__)
     autoload :Secrets, File.expand_path("secrets", __dir__)
     autoload :Chips, File.expand_path("chips", __dir__)
+    # ctx.reply's value: loaded with the first reply a bundle builds.
+    autoload :Reply, File.expand_path("reply", __dir__)
     autoload :SignIn, File.expand_path("sign_in", __dir__)
     # ctx.project's value: it reads the guardrails' denylist, which a
     # plugin that never asks (and the bundle test kit) doesn't load.
@@ -97,12 +99,14 @@ module Samagotchi
     # +chips+ returns the session's chip store ctx.chips writes through
     # (SessionChips, announcing :chips_updated; the test kit's in memory),
     # nil with no session yet.
+    # +commands+ returns the session's Commands::Registry, which ctx.reply
+    # resolves an action's ask: against (nil: none).
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, :chips, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, :commands, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -476,6 +480,22 @@ module Samagotchi
         shown[:between_turns] = true if between_turns
         shown[:rows] = rows unless rows.nil?
         @host.card.call(**shown)
+      end
+
+      # A private command's answer as a reply (Reply, docs/plugins.md,
+      # Commands): return it from the command's block. The rows, a warning,
+      # a value shown once, and actions that send values and ask for fields
+      # (each ask: resolved now against that command's params:). Only the
+      # screen that asked gets it; a public command's reply is its error.
+      # @param rows [Array<Hash>] {title:, note:, sub:, dot:, state:, group:}
+      # @param actions [Array<Hash>] a card's {label:, command: | url:, row:,
+      #   primary:} plus confirm:, open:, values:, ask:
+      # @param secret [Hash, nil] {text:, label:, note:, qr:}
+      # @return [Reply]
+      # @raise [ArgumentError] a bad reply, an unknown command or param
+      def reply(title: nil, body: nil, warn: nil, rows: [], actions: [], secret: nil)
+        Reply.build(title: title, body: body, warn: warn, rows: rows, actions: actions, secret: secret,
+                    commands: @host.commands&.call)
       end
 
       # The session's objectives (docs/internals/objectives.md), read now: the

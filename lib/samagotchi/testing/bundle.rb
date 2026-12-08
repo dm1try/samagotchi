@@ -289,13 +289,18 @@ module Samagotchi
       #   values as chi makes them (Commands::Params#values, from the line's
       #   words or these); a bad one raises Commands::Params::Invalid, whose
       #   message chi shows after the name ("/share: cap: a number").
+      # A private command's ctx.reply comes back as the Plugin::Reply chi
+      # sends its asker (#to_wire is what a screen gets; its readers: rows,
+      # actions, secret…); a public command's reply raises
+      # Plugin::CommandError, as chi answers it.
       def command(line, confirm: false, user_typed: false, values: nil)
         entry = commands.lookup(line)
         raise ArgumentError, "no command matches #{line.inspect}" unless entry
         raise ArgumentError, "#{entry.name} is chi's own command, not the bundle's" if entry.source == "core"
 
         args, asking = SessionCommands.bundle_args(entry, line.to_s.strip, values, confirm)
-        failing { UserTyped.as(user_typed) { CacheConfirm.asking(asking) { entry.handler.call(args) } } }
+        value = failing { UserTyped.as(user_typed) { CacheConfirm.asking(asking) { entry.handler.call(args) } } }
+        Plugin.command_value(entry, value)
       end
 
       # Call a registered tool as chi's dispatch does: its handler gets the
@@ -532,7 +537,7 @@ module Samagotchi
       def build_registries
         toolkits = []
         host = Host.build(@recorder, toolkits: -> { Toolkit::BUILTIN_KITS.keys + toolkits.map(&:name) },
-                                     tool_names: -> { @registries.tools.names })
+                                     tool_names: -> { @registries.tools.names }, commands: -> { @registries.commands })
         Bundle.registries(
           hooks: Hooks::Registry.new.tap { |registry| registry.runtime = Runtime.build(@recorder) },
           context_for: lambda { |bundle, settings, label|

@@ -26,8 +26,9 @@ module Samagotchi
       # @param recorder [Recorder]
       # @param toolkits [#call] → the toolkit names ctx.use_toolkit accepts
       # @param tool_names [#call] → the declared tools when none is set
+      # @param commands [#call] → the commands ctx.reply resolves against
       # @return [Plugin::Host]
-      def build(recorder, toolkits: -> { [] }, tool_names: -> { [] })
+      def build(recorder, toolkits: -> { [] }, tool_names: -> { [] }, commands: -> {})
         # ctx.http's default cancel: a cancelled controller while the test
         # says the turn is (cancelled: true), none otherwise.
         stopped = CancellationController.new.tap { |controller| controller.cancel!(:test) }
@@ -76,6 +77,7 @@ module Samagotchi
           judgments: -> { recorder.judgments.layer },
           secrets_store: ->(_bundle) { recorder.secrets },
           chips: -> { recorder[:session_id] ? recorder.chips : nil },
+          commands: commands,
           sign_in: ->(bundle, **options, &build) { recorder.sign_in(bundle, **options, &build) }
         )
       end

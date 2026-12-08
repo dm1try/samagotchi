@@ -288,6 +288,21 @@ module Samagotchi
   end
 
   module Plugin
+    # Whether +value+ is a ctx.reply (Plugin::Reply), without loading its
+    # file when no bundle built one.
+    def self.reply?(value) = const_defined?(:Reply, false) && autoload?(:Reply).nil? && value.is_a?(Reply)
+
+    # A bundle command's value as chi takes it (SessionCommands and the
+    # test kit's Bundle#command): a reply only from a private command,
+    # whose answer goes to its asker alone. A public one's would be
+    # announced to every screen, a one-time link with it: its error.
+    # @raise [CommandError]
+    def self.command_value(entry, value)
+      return value unless reply?(value) && !entry.private_command
+
+      raise CommandError, "a reply answers only a private command (private: true); return text"
+    end
+
     # A command's clean error (docs/plugins.md, Commands): raised in a
     # chi.command block, it is the command's error answer in its own words,
     # "/share: <message>" with no class name, and +field+ names the field
