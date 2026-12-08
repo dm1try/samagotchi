@@ -33,6 +33,7 @@ require_relative "../worker_presence"
 require_relative "../share_terms"
 require_relative "../launch_mode"
 require_relative "../participants"
+require_relative "../participant_grants"
 require_relative "../config"
 require_relative "../live_versions"
 require_relative "../grants"
@@ -515,10 +516,11 @@ module Samagotchi
 
       # --- participants (chi share)
 
-      # Remote's: through this machine's grants store, as chi web would.
+      # Remote's: through this machine's grants store, as chi web would
+      # (ParticipantGrants, as its routes).
       # @return [Array<ParticipantView>]
       def participants(id = nil)
-        grants.list(session_id: id).map { |grant| ParticipantView.from_h(grant.public_h(grants.now)) }
+        participant_grants.list(id).map { |grant| ParticipantView.from_h(grant.public_h(grants.now)) }
       end
 
       # The link names this machine's chi web: web.public_url from this
@@ -537,19 +539,21 @@ module Samagotchi
       def invite(id, name:, ttl: nil, cap: nil, identity: nil)
         public_url = configured_public_url
         # No link without the participants bundle, nor while the live
-        # worker would refuse every turn of theirs.
-        terms = ShareTerms.of(Session.load(id, **dir), state_dir: state_dir!)
-        raise Refused.new(terms.refusal, code: terms.code) if terms.refusal
-
-        issued = Participants.invite(grants, session_id: id, name: name, ttl: ttl, cap: cap,
-                                             identity: identity, public_url: public_url, state_dir: state_dir!)
-        web = public_url ? nil : local_web
-        link = if public_url then public_url.link(link_code(issued), "s=#{id}")
-               else "http://#{web.ip || "127.0.0.1"}:#{web.port}/?token=#{issued.token}#s=#{id}"
-               end
-        Invitation.new(participant: ParticipantView.from_h(issued.grant.public_h(grants.now)), token: issued.token,
-                       link: link, lan: !public_url.nil? || !web.ip.nil?,
-                       warning: terms.warning)
+        # worker would refuse every turn of theirs (ParticipantGrants::Refused).
+        # The local chi web is probed only for a link without public_url,
+        # once the grant is issued.
+        web = nil
+        base = lambda do
+          web = local_web
+          "http://#{web.ip || "127.0.0.1"}:#{web.port}/"
+        end
+        invite = participant_grants(public_url: public_url).invite(id, name: name, ttl: ttl, cap: cap,
+                                                                       identity: identity, base: base)
+        Invitation.new(participant: ParticipantView.from_h(invite.grant.public_h(grants.now)), token: invite.token,
+                       link: invite.link, lan: !public_url.nil? || !web.ip.nil?,
+                       warning: invite.terms.warning)
+      rescue ParticipantGrants::Refused => e
+        raise Refused.new(e.message, code: e.code)
       rescue Grants::Invalid => e
         raise BadRequest.new(e.message, code: "invalid_participant")
       end
@@ -564,16 +568,15 @@ module Samagotchi
       # Transition hold: none (a removal; a continue's archive ends every grant).
       # @return [Array<ParticipantView>] the ones it revoked
       def revoke_participants(id = nil, participant: nil)
-        Participants.revoke(grants, session_id: id, id: participant, state_dir: state_dir!)
-                    .map { |grant| ParticipantView.from_h(grant.public_h(grants.now)) }
+        participant_grants.revoke(id, id: participant)
+                          .map { |grant| ParticipantView.from_h(grant.public_h(grants.now)) }
       end
 
       # @return [ParticipantView] the participant with their new cap
       # @raise [BadRequest] a cap out of range, or no such active participant
       def set_participant_cap(id, participant:, cap:)
-        grant = Participants.set_cap(grants, session_id: id, id: participant, cap: cap, state_dir: state_dir!)
-        raise BadRequest.new(Participants.no_participant(participant, id), code: "invalid_participant") unless grant
-
+        # No such active participant: Grants::Invalid, Participants.no_participant's words.
+        grant = participant_grants.cap(id, participant, cap)
         ParticipantView.from_h(grant.public_h(grants.now))
       rescue Grants::Invalid => e
         raise BadRequest.new(e.message, code: "invalid_participant")
@@ -893,10 +896,11 @@ module Samagotchi
         Socket.ip_address_list.any? { |addr| addr.ip_address == ip } ? ip : nil
       end
 
-      # A one-time code for the grant's link (Web::LinkCodes), until it expires.
-      def link_code(issued)
-        ttl = [Time.iso8601(issued.grant.expires_at) - grants.now, 1].max
-        Web::LinkCodes.for_grants(grants.path).issue(kind: :grant, token: issued.token, ttl: ttl)
+      # This machine's ParticipantGrants: its store and, for an invite, the
+      # public_url its link names (#configured_public_url); its link codes
+      # are the store's (Web::LinkCodes.for_grants).
+      def participant_grants(public_url: nil)
+        ParticipantGrants.new(grants, state_dir: state_dir!, public_url: public_url)
       end
 
       # web.public_url as this machine's config has it (nil when not a

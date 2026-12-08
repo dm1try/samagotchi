@@ -94,9 +94,9 @@ participant** and **one role**, until it expires or is revoked.
   widen access (the version stops it writing); a chi that ignores `exposure` shows the participant `own`, so it fails
   closed, and one with `Grant#extra` keeps the key on its rewrites. A chi from before `Grant#extra` drops it on a
   rewrite: the grant goes back to `own`. No `--expose` flag until a second level exists; adding one touches
-  `Participants.invite`, `SessionAccess` Local/Remote `#invite`, the invite route, the web participants panel, the
-  TUI's participant commands, `SessionAccess::Contract` and `SessionAccess::ParticipantView`'s fields. The owner's
-  routes (`public_h`) don't show it yet.
+  `Participants.invite`, `ParticipantGrants#invite`, `SessionAccess` Local/Remote `#invite`, the invite route, the
+  web participants panel, the TUI's participant commands, `SessionAccess::Contract` and
+  `SessionAccess::ParticipantView`'s fields. The owner's routes (`public_h`) don't show it yet.
 - **An invite during a transition** (`Participants.invite`): checked and issued under a shared hold of the session's
   transition lock (`SessionChain::Sharing.under`, [session-lifecycle.md](session-lifecycle.md#the-transition-lock-sessiontransition)):
   a continue archives the link and ends its grants, so a grant issued in between would outlive the archive. Held by
@@ -861,7 +861,7 @@ message's `author_name`, `turn_started`'s, or the panel's list (`participant_nam
 ## The owner's routes
 
 `Web::ParticipantsAdmin` (`web/participants_admin.rb`, mixed into `App` beside `ParticipantAccess`, the participant's own
-gate and routes) answers these.
+gate and routes) answers these, a thin caller of `ParticipantGrants` ([below](#the-owners-operations-participantgrants)).
 
 | Route | Body / params | Answer | Refusals |
 |---|---|---|---|
@@ -878,9 +878,36 @@ the token or its digest.
 `POST …/participants` also takes `cap`. A grant from before caps takes the config's.
 
 `chi share` (docs/cli.md) uses them through `--remote`, and `SessionAccess::Local`'s same-named operations here
-(`participants`, `invite`, `revoke_participants`; `ParticipantView`, `Invitation`). A local invite's link names
-the local chi web's LAN address when one runs (its `GET /api/info`), else `127.0.0.1` with a line saying it opens on
-this machine only.
+(`participants`, `invite`, `revoke_participants`, `set_participant_cap`; `ParticipantView`, `Invitation`), the
+other thin caller of `ParticipantGrants`. A local invite's link names the local chi web's LAN address when one runs
+(its `GET /api/info`), else `127.0.0.1` with a line saying it opens on this machine only.
+
+### The owner's operations: `ParticipantGrants`
+
+`ParticipantGrants` (`participant_grants.rb`) is core's one module for what an owner does with a session's
+participants; chi web's routes and `SessionAccess::Local` (chi share) build one per call
+(`ParticipantGrants.new(grants, state_dir:, public_url:, link_codes:)`) and keep their own output and errors around it.
+It returns `Grants::Grant`s and raises the store's own errors; the lock, the archive check, the grant, the sidecar and
+the audit line stay in `Participants`, tokens and digests in `Grants`.
+
+- `list(session_id = nil)`: the grants, one session's or every one's, in every state.
+- `terms(session_id)`: `ShareTerms.of` (one read of the live worker).
+- `invite(session_id, name:, base:, ttl:, cap:, identity:)`: the terms first (refused: `ParticipantGrants::Refused`,
+  their `code` and words), then `Participants.invite`, then the link: with `public_url` that URL and a one-time code
+  (`LinkCodes`, until the grant expires; chi web passes its `@link_codes`, chi share the store's `for_grants`), else
+  `"#{base}?token=…#s=<id>"`. `base` is where the asker reaches chi web, or a callable called only for that link,
+  after the grant is issued: chi web's `participant_base(req)`, chi share's probe of the local chi web. An `Invite`
+  (`grant`, `token`, `link`, `terms`) hides the token and the link in `inspect`.
+- `cap(session_id, id, dollars)`: the grant with its new cap; no such active participant raises `Grants::Invalid`
+  with `Participants.no_participant`'s words (the same 400 `invalid_participant` / `BadRequest` as a bad cap).
+- `revoke(session_id = nil, id: nil, by: "owner")`: the grants it revoked.
+
+What stays with each caller: the route's request checks (JSON, `ttl` an Integer, `Grants.cap?`, a participant id
+matching `Grants::ID_RE`, all before the terms), its HTTP codes (409 for a refusal or `Grants::Unwritable`, 400 for
+`Grants::Invalid`), `spend`/`turns` (`with_spend`), `identity_header`, `link_base`, `lan` (`@lan` or `@public_url`) and
+`qr_svg`; chi share's `ParticipantView`/`Invitation`, `Refused`/`BadRequest`, `lan` (`public_url` or the probe's
+LAN ip) and its `public_url` (config's, else a running tunnel's). A participant's own revoke (`ParticipantAccess`)
+and archive/delete (`Participants.end_sessions`) still call `Participants` directly.
 
 ## A participant's prompt history
 

@@ -7,8 +7,8 @@ require_relative "web/principal"
 
 module Samagotchi
   # What inviting a participant to a session now means (chi share, the
-  # web's Invite, ctx-free: SessionAccess::Local and Web::ParticipantsAdmin
-  # both ask it): their turns act in it under the owner's rules (every
+  # web's Invite, ctx-free: ParticipantGrants asks it for
+  # SessionAccess::Local and Web::ParticipantsAdmin): their turns act in it under the owner's rules (every
   # grant's turns are pair turns), +warning+ the sentence that says
   # so, and +refusal+ (nil when an invite may go ahead) while the session's
   # live worker predates this chi's invites (Delivery::PARTICIPANT_ROLE_FEATURE)
