@@ -37,7 +37,8 @@ function panelOn({ answer = () => ({ status: "ok", reply: LIST }), row = { ...RO
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
   });
   render(panelChipsTemplate(sessionBarPanels([row])), el);
-  const pop = document.getElementById("viewPanelPopover");
+  // This panel's own (a test may hold two panels at once: the newest is this one's).
+  const pop = [...document.querySelectorAll("#viewPanelPopover")].at(-1);
   const open = async () => { el.querySelector(".panel-chip[data-view]").click(); await tick(); };
   const runTimers = async () => { const due = timers.splice(0); due.forEach((t) => t.fn()); await tick(); };
   const done = () => { panel.close(); el.remove(); pop.remove(); };
@@ -204,5 +205,155 @@ test("an answer for a panel since closed is dropped; a secret in it goes to a st
   await tick();
   assert.ok(q.pop.querySelector("form.pp-invite") === null);
   q.done();
+  p.done();
+});
+
+// Held asks answer in any order. Each answer is drawn only when newer than the one drawn; a secret is never
+// dropped, and only the owner's own action asked after it showed replaces it.
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, resolve };
+};
+const WITH_ROW = { title: "Participants", rows: [{ title: "Bo" }],
+                   actions: [INVITE, { label: "Revoke", command: "/participants", values: { action: "revoke", who: "p_b" }, row: 0 }] };
+const submitInvite = async (p, name = "Alex") => {
+  const form = p.pop.querySelector("form.pp-invite");
+  form.querySelector("input").value = name;
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  await tick();
+};
+const linkShown = (p) => p.pop.querySelector(".pp-link input")?.value ?? null;
+
+test("a rev look out while the owner invites: the look's older answer never paints over the link", async () => {
+  const pending = [];
+  let first = true;
+  const p = panelOn({ answer: (line) => {
+    if (first) { first = false; return { status: "ok", reply: WITH_ROW }; }
+    const d = deferred();
+    pending.push({ line, d });
+    return d.promise;
+  } });
+  await p.open();
+  p.page.row = { ...ROW, rev: 2 };
+  p.panel.read(); // the rev look goes out (a participant's turn ended)
+  await submitInvite(p); // and the owner presses Invite meanwhile
+  assert.deepEqual(pending.map((x) => x.line), ["/participants", "/share"]);
+  pending[1].d.resolve({ status: "ok", reply: LINK }); // /share answers first
+  await tick();
+  await tick();
+  assert.equal(linkShown(p), "http://x/p/abc");
+  pending[0].d.resolve({ status: "ok", reply: WITH_ROW }); // then the older look
+  await tick();
+  await tick();
+  assert.equal(linkShown(p), "http://x/p/abc", "the link shown once stays");
+  p.done();
+});
+
+test("a row's Revoke pressed while Invite runs: in either order the link stays; a later action of the owner's replaces it", async () => {
+  for (const order of [["/share", "revoke"], ["revoke", "/share"]]) {
+    const pending = {};
+    let first = true;
+    const p = panelOn({ answer: (line, opts) => {
+      if (first) { first = false; return { status: "ok", reply: WITH_ROW }; }
+      const d = deferred();
+      pending[opts.values?.action === "revoke" ? "revoke" : line] = d;
+      return d.promise;
+    } });
+    await p.open();
+    await submitInvite(p);
+    p.pop.querySelector('[data-act="a1"]').click(); // Revoke Bo while Invite is out
+    await tick();
+    for (const key of order) {
+      pending[key].resolve({ status: "ok", reply: key === "/share" ? LINK : { ...WITH_ROW, rows: [] } });
+      await tick();
+      await tick();
+    }
+    assert.equal(linkShown(p), "http://x/p/abc", `order ${order.join(" then ")}`);
+    p.done();
+  }
+  // Asked after the link showed (Invite another): the owner's own newer action replaces it.
+  let n = 0;
+  const p = panelOn({ answer: (line) => {
+    n += 1;
+    if (n === 1) return { status: "ok", reply: LIST };
+    if (line === "/share") return { status: "ok", reply: { ...LINK, actions: [{ label: "Invite another", command: "/participants" }] } };
+    return { status: "ok", reply: LIST };
+  } });
+  await p.open();
+  await submitInvite(p);
+  await tick();
+  assert.equal(linkShown(p), "http://x/p/abc");
+  [...p.pop.querySelectorAll("button")].find((b) => b.textContent === "Invite another").click();
+  await tick();
+  await tick();
+  assert.equal(linkShown(p), null);
+  assert.ok(p.pop.querySelector("form.pp-invite"));
+  p.done();
+});
+
+test("an ask left out by a closed visit doesn't hold back the next visit's rev look", async () => {
+  let hold = null;
+  let calls = 0;
+  const p = panelOn({ answer: () => {
+    calls += 1;
+    if (calls === 1) { hold = deferred(); return hold.promise; }
+    return { status: "ok", reply: LIST };
+  } });
+  await p.open(); // its look stays out
+  p.panel.close();
+  await p.open(); // a new visit: its look answers
+  assert.ok(p.pop.querySelector("form.pp-invite"));
+  p.page.row = { ...ROW, rev: 5 };
+  p.panel.read();
+  await tick();
+  assert.equal(calls, 3, "the rev look went out though the first visit's ask is still out");
+  hold.resolve({ status: "ok", reply: LINK });
+  await tick();
+  assert.equal(linkShown(p), null, "the closed visit's answer is dropped");
+  p.done();
+});
+
+test("503 not_live right after Start is starting: asked again each second", async () => {
+  let n = 0;
+  const p = panelOn({ answer: (line, opts) => {
+    n += 1;
+    if (n === 1) throw refused("not_running");
+    if (opts.wake !== false) throw refused("not_live");
+    if (n === 3) throw refused("not_live");
+    return { status: "ok", reply: LIST };
+  } });
+  await p.open();
+  p.pop.querySelector(".pnl-btn").click();
+  await tick();
+  assert.equal(p.pop.querySelector(".pnl-line").textContent, STARTING);
+  assert.equal(p.timers.at(-1).ms, 1000);
+  await p.runTimers();
+  assert.equal(p.pop.querySelector(".pnl-line").textContent, STARTING, "not_live again while it starts");
+  await p.runTimers();
+  assert.ok(p.pop.querySelector("form.pp-invite"));
+  // Not after a Start: not_live is its own words.
+  const q = panelOn({ answer: () => { throw refused("not_live", { detail: "The session is not live." }); } });
+  await q.open();
+  assert.equal(q.pop.querySelector(".pnl-line").textContent, "The session is not live.");
+  q.done();
+  p.done();
+});
+
+test("the worker went idle with a form half typed: the rev look's refusal leaves the reply and the typed value", async () => {
+  let live = true;
+  const p = panelOn({ answer: () => {
+    if (!live) throw refused("not_running");
+    return { status: "ok", reply: LIST };
+  } });
+  await p.open();
+  p.pop.querySelector("form.pp-invite input").value = "Al";
+  live = false;
+  p.page.row = { ...ROW, rev: 0, label: "participants" }; // no worker: the row drops to rev 0
+  p.panel.read();
+  await tick();
+  assert.equal(p.asks.length, 2);
+  assert.ok(p.pop.querySelector(".pnl-line") === null);
+  assert.equal(p.pop.querySelector("form.pp-invite input").value, "Al");
   p.done();
 });
