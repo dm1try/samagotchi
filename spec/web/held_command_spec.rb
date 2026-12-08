@@ -106,6 +106,16 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
       expect(plain["reply"]["secret"]).not_to have_key("qr_svg")
     end
 
+    it "keeps a secret no QR code holds, drawn without its code: never a 500, never lost" do
+      long = "https://h/j/#{"a" * 3000}"
+      reply = { title: nil, body: nil, warn: nil, rows: [], actions: [], secret: { text: long, label: nil, note: nil, qr: true } }
+      status, body, = relayed("200 OK", JSON.generate(status: "ok", output: "", field: nil, reply: reply), held)
+
+      expect(status).to eq(200)
+      expect(body["reply"]["secret"]).to include("text" => long, "qr" => true)
+      expect(body["reply"]["secret"]).not_to have_key("qr_svg")
+    end
+
     it "uses its own public URL and identity header for the facts" do
       app = build_app
       app.instance_variable_set(:@public_url, Samagotchi::Web::PublicUrl.from_config(url: "https://chi.example.com",

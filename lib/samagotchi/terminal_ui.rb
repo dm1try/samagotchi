@@ -351,7 +351,7 @@ module Samagotchi
       @surface.commit(result.output) unless result.output.to_s.empty?
       if result.reply
         registry = @commands.registry
-        @surface.commit(reply_block(result.reply.to_wire, name: registry.command_name(line).to_s,
+        @surface.commit(reply_block_or_secret(result.reply.to_wire, name: registry.command_name(line).to_s,
                                                           params_for: ->(name) { registry.lookup(name)&.params }, qr: $stdout.tty?))
       end
       session.save unless Array(result.changed).empty?

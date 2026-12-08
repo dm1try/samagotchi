@@ -45,6 +45,28 @@ RSpec.describe Samagotchi::TerminalUI::ReplyBlock, :bundle do
       .to be > view.reply_block(wire, params_for: params_for).lines.size + 5
   end
 
+  it "prints a secret no QR code holds whole, without its code, on a terminal too" do
+    long = "https://h/j/#{"a" * 3000}"
+    text = view.reply_block({ "secret" => { "text" => long, "qr" => true } }, params_for: params_for, qr: true)
+    expect(text.lines.map(&:chomp)).to include(long)
+    expect(text).not_to include("▀")
+  end
+
+  it "prints the secret alone when the reply can't be drawn: the one-time value is never lost" do
+    allow(view).to receive(:reply_block).and_raise(NoMethodError, "boom")
+    expect(view.reply_block_or_secret(wire, params_for: params_for))
+      .to eq("could not draw the reply; its value, shown once:\n#{wire.dig("secret", "text")}")
+    expect(view.reply_block_or_secret({ "rows" => [] })).to eq("could not draw the reply")
+  end
+
+  it "prints no control character of a bundle's text: an escape sequence never reaches the terminal" do
+    raw = { "title" => "T\e[2J", "body" => "line one\e]0;x\a\nline two", "warn" => "w\e[31m",
+            "actions" => [{ "label" => "Go\e[5m", "command" => "/pubecho \e[2Jhi" }] }
+    text = view.reply_block(raw, params_for: params_for, width: 80)
+    expect(text).not_to match(/[\e\a]/)
+    expect(text).to include("line one", "line two", "→ /pubecho  [2Jhi")
+  end
+
   it "gives a line that chi parses back to the action's values, the asked field typed in" do
     cap = wire["actions"].first
     line = view.reply_action_command(cap, params_for)

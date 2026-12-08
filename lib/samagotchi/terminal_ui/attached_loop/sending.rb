@@ -75,7 +75,7 @@ module Samagotchi
           return unless drawn.is_a?(Hash)
 
           registry = command_registry
-          @screen.commit(reply_block(drawn, name: registry.command_name(line).to_s, params_for: ->(name) { registry.lookup(name)&.params },
+          @screen.commit(reply_block_or_secret(drawn, name: registry.command_name(line).to_s, params_for: ->(name) { registry.lookup(name)&.params },
                                             qr: $stdout.tty?))
         end
 
