@@ -66,6 +66,7 @@ lib/samagotchi/panels.rb
 lib/samagotchi/parent_report.rb
 lib/samagotchi/participant_drawings.rb
 lib/samagotchi/participant_exposure.rb
+lib/samagotchi/participant_grants.rb
 lib/samagotchi/participant_input.rb
 lib/samagotchi/participant_messages.rb
 lib/samagotchi/participant_name.rb
