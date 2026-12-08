@@ -204,6 +204,23 @@ test("reply drawer: an action with confirm asks first; a No sends nothing", asyn
   d.done();
 });
 
+test("reply drawer: a form whose action asks first (confirm with ask) asks at its submit; a No sends nothing", async () => {
+  const asked = [];
+  let yes = false;
+  const d = drawerOn({ win: { confirm: (text) => { asked.push(text); return yes; } } });
+  const wipe = { ...SET, label: "Wipe", confirm: "Wipe Ann's limit?" };
+  d.drawer.draw({ ...REPLY, actions: [wipe] });
+  await d.drawer.act("a0");
+  assert.deepEqual(asked, [], "opening the form asks nothing yet");
+  d.pop.querySelector(".pp-cap-form input").value = "3";
+  await d.drawer.submit(d.pop.querySelector(".pp-cap-form"));
+  assert.deepEqual([asked, d.calls], [["Wipe Ann's limit?"], []]);
+  yes = true;
+  await d.drawer.submit(d.pop.querySelector(".pp-cap-form"));
+  assert.deepEqual(d.calls, [["/x", { op: "limit", who: "a1", n: 3 }]]);
+  d.done();
+});
+
 test("reply drawer: an open in-place form survives a new reply; the answer's error outlines the named field", async () => {
   const d = drawerOn({ onAction: async () => ({ error: "Too big.", field: "zzz" }) });
   d.drawer.draw(REPLY);
