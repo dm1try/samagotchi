@@ -208,9 +208,9 @@ module Samagotchi
 
       # A typed line's words: split as a shell splits them (quotes keep a
       # name together; a new line is white space); --name value sets that
-      # field; the other words fill the fields not yet set, in the declared
-      # order, one word each, and a rest: true field takes all the words
-      # left. --yes is no field: an unknown option.
+      # field; a bare -- ends option parsing. The other words fill the fields
+      # not yet set, in the declared order, one word each, and a rest: true
+      # field takes all the words left. --yes is no field: an unknown option.
       # @return [Hash{String => String}]
       # @raise [Invalid]
       def parse(text)
@@ -221,9 +221,14 @@ module Samagotchi
         end
         set = {}
         loose = []
+        options = true
         until words.empty?
           word = words.shift
-          unless word.start_with?("--") && word.length > 2
+          if word == "--"
+            options = false
+            next
+          end
+          unless options && word.start_with?("--") && word.length > 2
             loose << word
             next
           end
