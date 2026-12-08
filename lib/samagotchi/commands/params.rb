@@ -288,9 +288,13 @@ module Samagotchi
   end
 
   module Plugin
+    # ctx.reply's value (Context#reply): loaded with the first reply a
+    # bundle builds.
+    autoload :Reply, File.expand_path("../plugin/reply", __dir__)
+
     # Whether +value+ is a ctx.reply (Plugin::Reply), without loading its
-    # file when no bundle built one.
-    def self.reply?(value) = const_defined?(:Reply, false) && autoload?(:Reply).nil? && value.is_a?(Reply)
+    # file when no bundle built one (its autoload still pending).
+    def self.reply?(value) = autoload?(:Reply).nil? && value.is_a?(Reply)
 
     # A bundle command's value as chi takes it (SessionCommands and the
     # test kit's Bundle#command): a reply only from a private command,
