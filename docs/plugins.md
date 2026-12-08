@@ -2210,6 +2210,9 @@ ctx.panels.list               # => this bundle's words by panel name
   never this run's): say them again at start (a hook such as `:participants_changed` fires at the first look).
 - Same rules as `ctx.chips`: `set` returns whether it changed anything, nothing with no session yet. In the test kit
   `bundle.panel_words` gives this bundle's words by panel name, as stored.
+- A name that isn't one of the bundle's `session_bar` panels in its manifest raises `ArgumentError` (a typo would be
+  drawn nowhere). Where the manifest isn't at hand (a bundle run from a source folder, not installed) only the name's
+  shape is checked; the test kit checks against the bundle's manifest.
 
 ## Stable for bundles
 

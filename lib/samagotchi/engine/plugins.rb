@@ -6,6 +6,7 @@ require_relative "../bridge/audience_contract"
 require_relative "../bundle_settings_check"
 require_relative "../cache_confirm"
 require_relative "../client_id"
+require_relative "../installed_bundles"
 require_relative "../log"
 require_relative "../plugin/context"
 require_relative "../plugin/loader"
@@ -189,6 +190,7 @@ module Samagotchi
           commands: -> { @command_registry },
           grants: -> { session_grants },
           panels: -> { plugin_panels_store },
+          panel_names: ->(bundle) { installed_panel_names(bundle) },
           sign_in: ->(bundle, **options, &build) { start_sign_in(bundle: bundle, build: build, **options) },
           scratch: -> { @scratch },
           setup: -> { SessionSetup.of(@session, forked: true) },
@@ -226,6 +228,19 @@ module Samagotchi
         SessionChips.new(id, state_dir: session_state_dir, file: Plugin::PanelWords::FILE, on_change: -> { announce_chips(id) })
       end
       private :plugin_panels_store
+
+      # +bundle+'s session_bar panels' names from its installed manifest
+      # (InstalledBundles, cached by stat), nil when it isn't installed or
+      # usable here (a dev source: ctx.panels checks a name's shape alone).
+      def installed_panel_names(bundle)
+        standing = InstalledBundles.standing(bundle.to_s)
+        return nil unless standing&.usable?
+
+        standing.record.manifest.panels.select { |panel| panel.slot == "session_bar" }.map(&:name)
+      rescue StandardError
+        nil
+      end
+      private :installed_panel_names
 
       # :chips_updated (no chips in it: an open tab reads GET …/context
       # again), after a bundle's chip change was written. Under the event

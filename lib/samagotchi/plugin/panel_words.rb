@@ -27,9 +27,13 @@ module Samagotchi
       # @param bundle [String]
       # @param store [#call] → the session's store (SessionChips with FILE;
       #   the test kit's SessionChips::Memory), nil with no session yet
-      def initialize(bundle, store)
+      # @param names [#call] → the bundle's session_bar panels' names, from
+      #   its manifest (Host#panel_names), nil where the manifest isn't at
+      #   hand (then a name is checked by its shape alone)
+      def initialize(bundle, store, names: -> {})
         @bundle = bundle.to_s
         @store = store
+        @names = names
       end
 
       def inspect = "#<#{self.class.name} bundle=#{@bundle}>"
@@ -106,6 +110,11 @@ module Samagotchi
       def check_name(name)
         name = name.to_s
         raise ArgumentError, "a panel's name is lowercase letters, digits and -, at most 40: #{name[0, 40].inspect}" unless NAME.match?(name)
+
+        known = @names.call
+        if known && !known.include?(name)
+          raise ArgumentError, "#{@bundle} declares no session_bar panel #{name.inspect} (its manifest's panels: #{known.join(", ")})"
+        end
 
         name
       end

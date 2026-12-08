@@ -108,13 +108,16 @@ module Samagotchi
     # (SessionGrants::Store; the test kit's double), nil with no session.
     # +panels+ returns the session's store of panel words ctx.panels writes
     # through (SessionChips with PanelWords::FILE, announcing :chips_updated;
-    # the test kit's in memory), nil with no session yet.
+    # the test kit's in memory), nil with no session yet. +panel_names+
+    # (bundle) returns that bundle's session_bar panels' names from its
+    # manifest, nil when it isn't at hand (ctx.panels then checks a name's
+    # shape only).
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, :panel_names, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -633,7 +636,7 @@ module Samagotchi
       # docs/plugins.md, Panels): set, refresh, remove, list.
       # @return [PanelWords]
       def panels
-        @panels ||= PanelWords.new(@bundle, -> { @host.panels&.call })
+        @panels ||= PanelWords.new(@bundle, -> { @host.panels&.call }, names: -> { @host.panel_names&.call(@bundle) })
       end
 
       # Send the session's owner to an address and get back the address the

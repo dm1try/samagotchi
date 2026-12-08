@@ -28,7 +28,7 @@ module Samagotchi
       # @param tool_names [#call] → the declared tools when none is set
       # @param commands [#call] → the commands ctx.reply resolves against
       # @return [Plugin::Host]
-      def build(recorder, toolkits: -> { [] }, tool_names: -> { [] }, commands: -> {})
+      def build(recorder, toolkits: -> { [] }, tool_names: -> { [] }, commands: -> {}, panel_names: ->(_bundle) {})
         # ctx.http's default cancel: a cancelled controller while the test
         # says the turn is (cancelled: true), none otherwise.
         stopped = CancellationController.new.tap { |controller| controller.cancel!(:test) }
@@ -78,6 +78,7 @@ module Samagotchi
           secrets_store: ->(_bundle) { recorder.secrets },
           chips: -> { recorder[:session_id] ? recorder.chips : nil },
           panels: -> { recorder[:session_id] ? recorder.panels : nil },
+          panel_names: panel_names,
           commands: commands,
           # ctx.grants' store: the recorder's double, in memory (seeded by the test).
           grants: -> { recorder[:session_id] ? recorder.grants : nil },

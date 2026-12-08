@@ -60,6 +60,16 @@ RSpec.describe Samagotchi::Plugin::PanelWords do
     expect { words.refresh("a b") }.to raise_error(ArgumentError, /panel's name/)
   end
 
+  # Where the manifest is at hand (Host#panel_names), a name it doesn't declare on the session bar is refused: a
+  # typo would be drawn nowhere and say nothing. Not at hand (nil): the shape alone.
+  it "refuses a name that isn't one of the bundle's session_bar panels, where its manifest is at hand" do
+    named = described_class.new("participants", -> { store }, names: -> { %w[share] })
+    expect(named.set("share", label: "x")).to be true
+    expect { named.set("shar", label: "x") }.to raise_error(ArgumentError, /participants declares no session_bar panel "shar" \(its manifest's panels: share\)/)
+    expect { named.refresh("rules") }.to raise_error(ArgumentError, /no session_bar panel "rules"/)
+    expect(words.set("anything", label: "x")).to be true
+  end
+
   it "removes a panel's words, lists only its own bundle's, and does nothing with no session" do
     described_class.new("other", -> { store }).set("x", label: "theirs")
     words.set("share", label: "mine")
@@ -96,6 +106,20 @@ RSpec.describe Samagotchi::Plugin::PanelWords do
       read = Samagotchi::SessionChips.read(session.id, state_dir: state_dir, file: described_class::FILE)
       expect(read).to match("participants" => { "share" => include("label" => "participants · invite", "rev" => 1) })
       expect(Samagotchi::SessionChips.read(session.id, state_dir: state_dir)).to eq({})
+    end
+
+    it "checks a name against the installed bundle's session_bar panels; not installed, its shape only" do
+      panel = ->(name, slot) { Samagotchi::Panels::Panel.new(name: name, slot: slot, label: name, title: nil, visible_to: [], blocks: [], view: nil) }
+      manifest = instance_double(Samagotchi::InstalledBundles::Manifest, panels: [panel.call("share", "session_bar"), panel.call("rules", "participant_bar")])
+      record = instance_double(Samagotchi::InstalledBundles::Record, manifest: manifest)
+      allow(Samagotchi::InstalledBundles).to receive(:standing).with("participants")
+                                                               .and_return(Samagotchi::InstalledBundles::Standing.new(name: "participants", record: record, refusal: nil))
+      expect(ctx.panels.set("share", label: "x")).to be true
+      expect { ctx.panels.set("rules", label: "x") }.to raise_error(ArgumentError, /no session_bar panel "rules" \(its manifest's panels: share\)/)
+
+      allow(Samagotchi::InstalledBundles).to receive(:standing).with("participants").and_return(nil)
+      other = Samagotchi::Plugin::Context.new(bundle: "participants", label: "l", settings: {}, host: engine.send(:plugin_host))
+      expect(other.panels.set("anything", label: "x")).to be true
     end
   end
 end
