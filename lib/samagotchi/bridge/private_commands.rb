@@ -41,6 +41,18 @@ module Samagotchi
       # within @private_wait: the handler runs on, its answer dropped), 400
       # bad_values. +values+ come with the name alone; +web+ is chi web's
       # (kept whole: #web_facts).
+      # A held command chi web relays with wake: false (a look, as a panel
+      # opening): it doesn't count as a client's activity, so a look never
+      # holds off the idle exit.
+      def unwoken_look?(handler, body)
+        return false unless handler == :handle_command && body.to_s.include?('"wake"')
+
+        parsed = JSON.parse(body.to_s)
+        parsed.is_a?(Hash) && parsed["held"] == true && parsed["wake"] == false
+      rescue JSON::ParserError
+        false
+      end
+
       # chi web's web: hash, whole and opaque here (its keys are the link
       # builder's: AskerLink.from_wire reads them in the run); nil for none.
       def web_facts(web) = web.is_a?(Hash) ? web.transform_keys(&:to_s).freeze : nil

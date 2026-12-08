@@ -2647,6 +2647,19 @@ RSpec.describe Samagotchi::Bridge do
           Samagotchi::SessionCommands::Result.new(status: :ok, output: output, changed: [], field: field)
         end
 
+        it "counts a wake: false look as no client activity (the idle timer stays), a plain held ask as some" do
+          start_bridge(on_command: answering(ok("list")))
+          register_private
+          before = @bridge.last_client_activity_at
+
+          status, = post_command(JSON.generate(line: "/pshare", client_id: "web:1", held: true, wake: false, values: { name: "a" }))
+          expect(status).to eq(200)
+          expect(@bridge.last_client_activity_at).to eq(before)
+
+          post_command(JSON.generate(line: "/pshare", client_id: "web:1", held: true, values: { name: "a" }))
+          expect(@bridge.last_client_activity_at).to be > before
+        end
+
         it "runs a held request now and answers it in the reply, announcing nothing" do
           start_bridge(on_command: answering(ok("pecho answer: LINKMARK")))
           register_private

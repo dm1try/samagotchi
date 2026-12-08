@@ -646,7 +646,7 @@ module Samagotchi
                                     client_id: stream_client_id(request[:query]), raw: raw_requested?(request[:query]))
           break # SSE owns the connection until the client disconnects.
         else
-          note_client_activity unless route.first == :handle_threads
+          note_client_activity unless route.first == :handle_threads || unwoken_look?(route.first, request[:body])
           payload, status, body = dispatch(route.first, route.last, request[:body], request[:query])
           write_json(io, status, payload, body)
         end

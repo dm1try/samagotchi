@@ -94,9 +94,16 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
                                              base: "https://chi.example.com/", lan: true)
     end
 
+    it "keeps a public command's answers as they were: a 409 or a silent worker is 502" do
+      status, body, = relayed("409 Conflict", '{"error":"busy","detail":"a turn runs"}', line: "/model x", client_id: "web:1")
+      expect([status, body["error"], body["detail"]]).to eq([502, "bridge_error", "a turn runs"])
+      status, body, = relayed("200 OK", nil, line: "/model x", client_id: "web:1")
+      expect([status, body["error"]]).to eq([502, "bridge_error"])
+    end
+
     it "sends a public command no facts" do
       _, _, sent = relayed("202 Accepted", '{"status":"accepted","command_id":"c1"}', line: "/model x", client_id: "web:1")
-      expect(sent.keys).not_to include("held", "web", "values")
+      expect(sent.keys).not_to include("held", "web", "values", "wake")
     end
 
     {

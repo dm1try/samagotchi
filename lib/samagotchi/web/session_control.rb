@@ -205,15 +205,13 @@ module Samagotchi
         held = body["held"] == true
         request = lambda do |client|
           client.post_command(line: line, client_id: client_id, card: body["card"] == true, held: held,
-                              values: body["values"], web: (held_web(req) if held))
+                              values: body["values"], web: (held_web(req) if held), wake: wake)
         end
         client = wake ? live_bridge_client(id) : bridge_client(id)
         relay(id, client, request, what: "the command was not run", cant: "run commands") do |reply|
+          next held_reply(id, reply) if held && HELD_STATUSES.include?(reply.status)
+
           case reply.status
-          # A held command's answer, and its own refusals: as they are.
-          when 200, 403, 409, 504 then json_response(reply.status, reply.json || {})
-          # The worker left (a restart, a crash) while the asker waited.
-          when 0 then error_response(503, "not_live", WorkerLink.unanswered(id))
           when 202
             record_history(body, line) if PromptHistory.shell_line?(line)
             json_response(202, reply.json || { status: "accepted" })
@@ -229,6 +227,17 @@ module Samagotchi
         end
       rescue SessionManager::OwnedByTUI => e
         owned_by_tui(e)
+      end
+
+      # A held command's answer and its own refusals, as they are (a public
+      # command's keep relay's mapping); 0: the worker left (a restart, a
+      # crash) while the asker waited.
+      HELD_STATUSES = [0, 200, 403, 409, 504].freeze
+
+      def held_reply(id, reply)
+        return error_response(503, "not_live", WorkerLink.unanswered(id)) if reply.status.zero?
+
+        json_response(reply.status, reply.json || {})
       end
 
       # What a held command's link is built from (AskerLink): this chi web's
