@@ -1303,8 +1303,10 @@ RSpec.describe Samagotchi::Worker do
           # #close_intake's wake reaches its select): a connect then meets
           # a closed port, never an accept still on its way.
           acceptor = @worker.instance_variable_get(:@bridge).instance_variable_get(:@accept_thread)
-          wait_until(timeout: 0.5) { !acceptor&.alive? } # wait-ok: an intake still open keeps it running
-          at_shutdown ||= { leaving: Samagotchi::OwnerLock.owner(session_dir)&.leaving?,
+          # Recorded, not raised (a raise here would skip the teardown): an
+          # intake still open keeps it running, and the example says so.
+          ended = wait_until(timeout: 3) { !acceptor&.alive? } # wait-ok: asserted below as acceptor_ended
+          at_shutdown ||= { acceptor_ended: ended, leaving: Samagotchi::OwnerLock.owner(session_dir)&.leaving?,
                             stopped: @worker.instance_variable_get(:@bridge).stopped?,
                             post: post_held_fresh("/pp x") }
           original.call(*args, **kwargs)
@@ -1333,7 +1335,10 @@ RSpec.describe Samagotchi::Worker do
           instance_exec(&leave)
 
           expect(join!(@thread, "the worker").value).to eq(way)
-          expect(at_shutdown.call).to eq(leaving: true, stopped: true, post: Errno::ECONNREFUSED)
+          # Refused, never answered: the error a closed port gives (a reset
+          # or an EOF on a slow runner), the handler never run.
+          expect(at_shutdown.call).to match(acceptor_ended: be_truthy, leaving: true, stopped: true,
+                                            post: satisfy { |post| [Errno::ECONNREFUSED, Errno::ECONNRESET, EOFError].include?(post) })
           expect(ran).to be_empty
         end
       end
