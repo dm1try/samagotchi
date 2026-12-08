@@ -16,7 +16,6 @@ require_relative "tools/context_read"
 require_relative "tools/peers"
 require_relative "commands/registry"
 require_relative "session_command_catalog"
-require_relative "session_commands/help"
 require_relative "llm_context_command"
 require_relative "thinking_command"
 require_relative "toolkit_command"
@@ -47,7 +46,7 @@ module Samagotchi
   # its id says what to do), but #run never runs them.
   class SessionCommands
     include SessionCommandCatalog
-    include Help
+    include SessionCommandCatalog::Help
 
     # A remote catalog has hundreds of ids (OpenRouter ~380): plain /models
     # shows this many per host; /models <text> lists every match.
