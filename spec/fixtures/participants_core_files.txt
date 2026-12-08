@@ -50,6 +50,7 @@ lib/samagotchi/guardrails/targets.rb
 lib/samagotchi/guardrails/verdict.rb
 lib/samagotchi/guardrails_command.rb
 lib/samagotchi/hook_routes.rb
+lib/samagotchi/hooks.rb
 lib/samagotchi/hooks/registry.rb
 lib/samagotchi/idle_recap.rb
 lib/samagotchi/interrupted_turn.rb

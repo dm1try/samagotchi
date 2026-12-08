@@ -77,6 +77,7 @@ module Samagotchi
           judgments: -> { recorder.judgments.layer },
           secrets_store: ->(_bundle) { recorder.secrets },
           chips: -> { recorder[:session_id] ? recorder.chips : nil },
+          panels: -> { recorder[:session_id] ? recorder.panels : nil },
           commands: commands,
           # ctx.grants' store: the recorder's double, in memory (seeded by the test).
           grants: -> { recorder[:session_id] ? recorder.grants : nil },

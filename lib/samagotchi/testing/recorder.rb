@@ -74,6 +74,7 @@ module Samagotchi
         @secrets = Plugin::Secrets::MemoryStore.new
         @secrets.replace(@values[:secrets] || {})
         @chips = SessionChips::Memory.new
+        @panels = SessionChips::Memory.new
         @notices = []
         @sign_ins = []
         @cards = []
@@ -106,6 +107,11 @@ module Samagotchi
       # counts the changes written). Nothing on disk.
       # @return [SessionChips::Memory]
       attr_reader :chips
+
+      # ctx.panels' store: in memory, the session's panel words (#all by
+      # bundle; #writes counts the changes written).
+      # @return [SessionChips::Memory]
+      attr_reader :panels
 
       # ctx.grants' store: in memory (GrantsDouble), the session's, made at
       # the first ask.

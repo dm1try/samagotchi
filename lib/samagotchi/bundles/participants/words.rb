@@ -88,6 +88,13 @@ class Plugin
         state: (:warn if cap_reached?(person, spent)), group: ("Ended" unless person.active?) }
     end
 
+    # The chip's tooltip with someone invited (+active+, the active ones):
+    # their names, and who is here now.
+    def tooltip(active, now)
+      here = active.select { |person| here?(person, now) }.map(&:name)
+      "Participants: #{active.map(&:name).join(", ")}#{" (here now: #{here.join(", ")})" unless here.empty?}. Open the list."
+    end
+
     # What Revoke asks first: it can't be undone (chi keeps only the
     # link's digest), as a delete asks.
     def revoke_confirm(name)

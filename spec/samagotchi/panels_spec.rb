@@ -22,6 +22,10 @@ RSpec.describe Samagotchi::Panels do
     { "name" => "share", "slot" => "session_bar", "label" => "participants", "title" => "Participants",
       "blocks" => ["participants"] }
   end
+  let(:view) do
+    { "name" => "share", "slot" => "session_bar", "label" => "participants", "title" => "Participants",
+      "view" => "/participants" }
+  end
   let(:rules) do
     { "name" => "rules", "slot" => "participant_bar", "visible_to" => "participants.view",
       "blocks" => [{ "text" => "chi acts under the owner's rules" }] }
@@ -102,6 +106,25 @@ RSpec.describe Samagotchi::Panels do
       expect { parse([share.merge("visible_to" => "participants_admin")]) }.to invalid(/visible_to must be/)
       expect { parse([share.merge("visible_to" => "my_bundle.view")], bundle: "My_Bundle") }.to invalid(/the bundle My_Bundle can name no privilege/)
     end
+
+    it "reads a view: panel: a command's name, no blocks, written back as it was" do
+      panel = parse([view]).first
+      expect(panel).to have_attributes(view: "/participants", blocks: [], label: "participants", visible_to: nil)
+      expect(panel.to_h).to eq(view)
+      expect(panel).not_to be_old_block
+      expect(parse([share]).first).to be_old_block
+    end
+
+    it "takes blocks or view, not both, and a view only as the owner's session_bar panel with a label" do
+      expect { parse([view.merge("blocks" => [{ "text" => "x" }])]) }.to invalid("panels: share: blocks or view, not both")
+      expect { parse([view.merge("view" => "participants")]) }.to invalid(%r{view must be a command's name \(/name\)})
+      expect { parse([view.merge("view" => "/Big")]) }.to invalid(/view must be a command's name/)
+      expect { parse([view.merge("slot" => "participant_bar", "visible_to" => "participants.view")]) }
+        .to invalid(/a view panel is a session_bar panel/)
+      expect { parse([view.except("label")]) }.to invalid(/a view panel needs a label/)
+      expect { parse([view.merge("visible_to" => "participants.view")]) }.to invalid(/a view panel is the owner's: no visible_to/)
+      expect { parse([view.except("view")]) }.to invalid(/blocks must be a list of 1 to 6 blocks \(or the panel a view: command\)/)
+    end
   end
 
   describe ".visible" do
@@ -120,16 +143,15 @@ RSpec.describe Samagotchi::Panels do
       expect(seen(:participant)).to eq([])
     end
 
-    it "shows a holder (a participant: Roles::BUNDLE) only visible_to's panels, without the who-block it lacks participants_admin for" do
+    it "shows a holder (a participant: Roles::BUNDLE) only visible_to's panels, whole (the old block is drawn nowhere)" do
       expect(seen(:participant).map(&:name)).to eq(%w[rules notes])
-      expect(seen(:participant).last.blocks.map(&:kind)).to eq([:text])
+      expect(seen(:participant).last.blocks.map(&:kind)).to eq(%i[participants text])
     end
 
-    it "drops a panel left with no block, and gives a principal with no role none" do
-      stub_const("Samagotchi::Web::Roles::BUNDLE", { participant: %w[participants.view] }.freeze)
-      only_who = parse([share.merge("visible_to" => "participants.view")])
-      expect(seen(:participant, only_who)).to eq([])
+    it "gives a principal with no role none, and the owner a view panel" do
       expect(seen(:nobody)).to eq([])
+      expect(seen(:owner, parse([view])).map(&:view)).to eq(["/participants"])
+      expect(seen(:participant, parse([view]))).to eq([])
     end
 
     it "never raises for a panel without visible_to, whatever the bundle's name" do

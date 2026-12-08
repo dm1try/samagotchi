@@ -1449,7 +1449,7 @@ module Samagotchi
         labels = context_group_labels
         rows = attached_context(session, shadowed: full).map { |attached| context_row(attached, own, subs, full: full, labels: labels) }
         body = { session_id: id, sources: rows, can_add_url: ContextProviders.any?, chips: plugin_chip_rows(id),
-                 panels: plugin_panel_rows(principal(req), slot: "session_bar") }
+                 panels: plugin_panel_rows(principal(req), slot: "session_bar", session_id: id) }
         # The candidates too, for chi context ls (no UI shows them yet).
         if full
           body[:candidates] = ContextCandidates.with_status(id, project_root: session.project_root, project_id: session.project_id,

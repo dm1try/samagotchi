@@ -226,6 +226,31 @@ RSpec.describe Samagotchi::Web::App, "attached context" do
       expect(text["html"]).not_to include("<script>")
     end
 
+    # A view: panel's row: the bundle's words (panels.json) only while the
+    # worker is live; else the manifest's label, no dot, rev 0.
+    it "gives a view panel's row the bundle's words and rev while the worker is live, the manifest's label otherwise" do
+      view = { "name" => "share", "slot" => "session_bar", "label" => "participants", "title" => "Participants",
+               "view" => "/participants" }
+      install_panels("participants", [view])
+      dir = Samagotchi::Session.session_dir(session.id, state_dir: state_dir)
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "panels.json"), JSON.generate(
+        "participants" => { "share" => { "label" => "2 participants", "title" => "Participants: Alex, Bo", "dot" => "off",
+                                         "dot_until" => "2026-12-08T10:02:00Z", "state" => "ok", "rev" => 3 } }
+      ))
+      idle = { "key" => "panel:participants/share", "bundle" => "participants", "name" => "share", "slot" => "session_bar",
+               "label" => "participants", "title" => "Participants", "view" => "/participants", "version" => "1.0.0",
+               "tip" => nil, "dot" => nil, "dot_until" => nil, "state" => nil, "rev" => 0 }
+
+      expect(call("/api/sessions/#{session.id}/context")[1]["panels"]).to eq([idle])
+
+      allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(instance_double(Samagotchi::WorkerLink::Live, live?: true))
+      expect(call("/api/sessions/#{session.id}/context")[1]["panels"]).to eq(
+        [idle.merge("label" => "2 participants", "tip" => "Participants: Alex, Bo", "dot" => "off",
+                    "dot_until" => "2026-12-08T10:02:00Z", "state" => "ok", "rev" => 3)]
+      )
+    end
+
     it "leaves out a bundle this chi can't use, and is an empty list with none" do
       expect(call("/api/sessions/#{session.id}/context")[1]).to include("panels" => [])
       install_panels("future", [share], requires_chi: ">= 999.0.0", chi_version: "999.0.0")

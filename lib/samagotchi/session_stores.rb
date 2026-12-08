@@ -64,6 +64,10 @@ module Samagotchi
       # The bundles' own chips (ctx.chips): read by chi web with no worker running.
       Store.new(file: "chips.json", owner: "SessionChips", removal: :session_files, cross_version: true,
                 continue: "a continue copies nothing; the bundle sets its chips again", corpus_dir: SIDE_CAR),
+      # The words of the bundles' view: panels (ctx.panels): a worker's own,
+      # removed as the next one starts; chi web shows them only while it is live.
+      Store.new(file: "panels.json", owner: "Plugin::PanelWords", removal: :session_files, cross_version: false,
+                continue: "a worker removes it as it starts; the bundle says its words again", corpus_dir: SIDE_CAR),
       Store.new(file: "pending_card.json", owner: "Bridge::PendingCard", removal: :session_files, cross_version: true,
                 continue: "an open card belongs to its running turn", corpus_dir: SIDE_CAR),
       Store.new(file: "turn_drawings.jsonl", owner: "Bridge::TurnDrawings", removal: :session_files, cross_version: true,

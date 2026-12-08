@@ -80,6 +80,49 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     expect(@status).to eq(0)
   end
 
+  it "panel: an older manifest's block is a warning; a view: must name a private command of this bundle that needs no field" do
+    edit("manifest.yml") do |text|
+      text.sub("name: check-clean", "name: participants") + <<~YAML
+        panels:
+          - name: share
+            slot: session_bar
+            title: Participants
+            blocks: [participants]
+          - name: list
+            slot: session_bar
+            label: list
+            view: /greet
+          - name: other
+            slot: session_bar
+            label: other
+            view: /nope
+      YAML
+    end
+    line = File.readlines(manifest).index { |l| l.start_with?("panels:") } + 1
+    fix = "(fix: chi.command \"/greet\", …, private: true, with every field optional or defaulted)"
+    lines = check
+    expect(lines).to include(
+      "warn panel manifest.yml:#{line}: panel share: its participants block is drawn nowhere (read for one release, " \
+      "for an older installed bundle) (fix: view: /<a private command of this bundle> (docs/plugins.md, Panels))"
+    )
+    expect(lines.grep(/\Aerror /)).to eq([
+      "error panel manifest.yml:#{line}: panel list: view names /greet, which isn't private (only its asker gets a " \
+      "panel's answer) #{fix}",
+      "error panel manifest.yml:#{line}: panel other: view names /nope, which this bundle doesn't register " \
+      "#{fix.sub("/greet", "/nope")}"
+    ])
+
+    edit("plugin.rb") do |text|
+      text.sub('chi.command("/greet", "greets")', 'chi.command("/greet", "greets", private: true, params: { who: { required: true } })')
+    end
+    refresh!
+    out.truncate(0)
+    out.rewind
+    expect(findings(:error)).to include(
+      "error panel manifest.yml:#{line}: panel list: view names /greet, which needs who (a view is asked with no values) #{fix}"
+    )
+  end
+
   it "manifest: a parse error, verbatim, and the run stops (exit 1)" do
     File.write(manifest, "name: [\n")
     lines = check

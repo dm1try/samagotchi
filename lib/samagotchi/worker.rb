@@ -301,6 +301,9 @@ module Samagotchi
       # stream gets the session's history and status in its snapshot, not
       # an empty session until the first turn.
       @engine.session = @session
+      # The bundles' panel words of an earlier run are not this run's
+      # (ctx.panels): gone before the bundles' first look says them again.
+      FileUtils.rm_f(File.join(@session_dir, Plugin::PanelWords::FILE))
       # May this participant act (loop thread only): a turn as it starts,
       # the drain, the mid-turn stop, the Continue.
       @participant_gate = WorkerParticipantGate.new(engine: @engine, event_log: @event_log, session: @session, session_id: @session_id,

@@ -2679,6 +2679,15 @@ RSpec.describe Samagotchi::Bridge do
           expect(seen).to be_empty
         end
 
+        it "marks an answer core's fallback of the name gave (fallback: true): a panel says to restart" do
+          start_bridge(on_command: answering(Samagotchi::SessionCommands::Result.new(status: :error, output: "/pfall: needs a bundle",
+                                                                                     changed: [])))
+          register_private
+          @engine.command_registry.register("/pfall", "x", anytime: true, private_command: true, fallback: "needs a bundle") { |_v| "x" }
+          expect(post_command(JSON.generate(line: "/pfall", client_id: "web:1", held: true, wake: false)))
+            .to eq([200, { "status" => "error", "output" => "/pfall: needs a bundle", "field" => nil, "reply" => nil, "fallback" => true }])
+        end
+
         it "answers an error with its field, 409 when four run, 504 when none came in time" do
           start_bridge(on_command: answering(Samagotchi::SessionCommands::Result.new(status: :error, output: "/pshare: cap: a number",
                                                                                      changed: [], field: "cap")),
