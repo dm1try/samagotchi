@@ -2062,7 +2062,8 @@ chi share revoke --all          # every link to every session
   counts who is in the session (`2 participants`). From there, on the attached session, the participants bundle's
   commands: `/share NAME [--expires 3d] [--cap 2] [--identity EMAIL]` (the list with the link whole on its own line
   and, on a TTY, its QR code: once, in this terminal only), `/participants` (the list: a row per participant, each
-  row's Cap and Revoke as the line to type), `/participants revoke P` and `/participants cap P DOLLARS` (the list
+  row's Cap and Revoke as the line to type), `/participants revoke [P]` (one participant, or everyone) and
+  `/participants cap P DOLLARS` (the list
   again). They are private commands: the worker runs them at once, beside a running turn too, and answers only the
   terminal that asked; no event, log or session file holds the link. Under `chi --remote NAME` they go through that
   machine's chi web. Every join and leave prints its `participants>` line, yours too.
