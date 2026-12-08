@@ -143,7 +143,7 @@ A select bound with `.value` instead reads right in both, but lit sets it before
 (draw the options alone first, then the value). Assert a kept node with `assert.ok(a === b)`: a failing
 `assert.equal` on two DOM nodes inspects the whole DOM (huge output, can stall the run).
 
-`npm test` runs every file in one process (`--test-isolation=none`; CI and local runs use Node 24): the files share
+`npm test` runs every file in one process (`--test-isolation=none`; CI runs Node 26, Node 24 passes too): the files share
 `globalThis`, the shim's one happy-dom window and every module's state: a global a spec sets (stage_view's
 `ResizeObserver` stand-in) is there for the files after it, so set only harmless stand-ins and put anything else
 back (`t.mock` restores itself). A test that sets off a module's timer (a flash, a highlight's end) fakes it
