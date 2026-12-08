@@ -256,7 +256,7 @@ chi.command "/invite", "invite someone",
 end
 ```
 
-The test kit takes fields too: `bundle.command("/invite", values: { "name" => "Alex" })`.
+The test kit takes fields too: `bundle.command("/invite", values: { "name" => "Alex" })`. Needs a chi newer than 0.205.0: an older one refuses the keyword, and the plugin doesn't load (set `requires_chi`).
 
 #### `private: true`
 
@@ -277,7 +277,7 @@ One gap stays: a message (`chi send -m "/invite Alex"`, or a page that doesn't l
 worker doesn't start in time can fall back to the session's input file and the owner's own ↑ list, since without a
 worker chi web doesn't know the command is private.
 
-Its log lines name the command only. In the worker, a private command's link facts (chi web's address, as the
+`private:` needs a chi newer than 0.205.0, as `params:` does. Its log lines name the command only. In the worker, a private command's link facts (chi web's address, as the
 asker reached it) are core's own: a bundle meets them only in the link `ctx.grants.invite` builds
 ([Grants](#grants-ctxgrants)).
 
@@ -309,7 +309,8 @@ end
   on; `:off`: grey, "not now"; `false` or left out: no mark, so `dot: here?` works), `state` (`:ok`, `:warn`,
   `:error`), `group` (rows of a group fold under "Ended (2)"). A row needs a `title` or a `sub`. Up to 50 rows, 3
   actions a row (`row:` its index), 6 more for the reply.
-- **Lengths**: every text but `body:` and `warn:` is one line, cut to its most: a reply's `title` 200, a row's
+- **Lengths**: every text but `body:`, `warn:` and the secret's `text` (refused when too long, never cut) is one
+  line, cut to its most: a reply's `title` 200, a row's
   `title` 200, `sub` 300, `note` 80, `group` 60; an action's `confirm` 300; a secret's `label` 120, `note` 500. An
   unknown key anywhere is the command's error, as a list over its limit is.
 - **An action** is a card's (`label`, `command` or `url`, `row`, `primary`) plus `confirm:` (the screen asks
@@ -331,7 +332,7 @@ A reply is never kept or announced: no event, log line, session file or history 
 names none. A **public** command that returns one is answered with its error (`/x: a reply answers only a private
 command (private: true); return text`): its answer would go to every screen. In the test kit,
 `bundle.command("/team")` returns the reply (`Samagotchi::Plugin::Reply`: `rows`, `actions`, `secret`, and
-`to_wire`, what a screen gets).
+`to_wire`, what a screen gets). Needs a chi newer than 0.205.0 (guard it with `ctx.respond_to?(:reply)`).
 
 #### `/help`
 
@@ -1369,7 +1370,8 @@ ctx.chips.list            # => this bundle's chips by name: {label:, state:, dot
 
 Core's grants for the command's session, as the participants bundle's `/share` and `/participants` use them: the
 same store, checks and words as `chi share` and chi web's routes (`ParticipantGrants`). Grants, tokens, the gate,
-roles and link codes stay core's; a bundle only asks.
+roles and link codes stay core's; a bundle only asks. Needs a chi newer than 0.205.0 (guard it with
+`ctx.respond_to?(:grants)`).
 
 ```ruby
 people = ctx.grants.list      # => [Participant]: id, name, state (:active, :revoked, :expired, :outdated), active?,
@@ -2194,7 +2196,8 @@ panels:
   card's body); a `session_bar` text panel needs a `label`. `view`: `/name`, a `session_bar` panel with a `label` and
   no `visible_to` (the owner's). `chi bundle check` checks that it names a private command of the bundle
   (`chi.command(private: true)`) that needs no field (each one optional or with a `default:`): a view is asked with
-  no values.
+  no values. `view:` needs a chi newer than 0.205.0: an older one refuses the manifest at install (and shows no panels of a
+  bundle installed already).
 - An older manifest's `participants` block (the participants bundle before 0.3.0: core drew its list) is still read
   for one release and drawn nowhere: `chi bundle check` warns (fix: `view: /<command>`).
 - A `participant_bar` panel is one `text:` block of one plain line (at most 80, served as written: no markdown) and
@@ -2210,7 +2213,8 @@ panels:
 
 ### A view panel's chip: `ctx.panels`
 
-While the session runs, a bundle says its view panel's chip words, and asks an open panel to ask again:
+While the session runs, a bundle says its view panel's chip words, and asks an open panel to ask again (needs a chi
+newer than 0.205.0, as `view:` does):
 
 ```ruby
 ctx.panels.set("share", label: "2 participants", title: "Participants: Alex, Sam (here now: Alex). Open the list.",

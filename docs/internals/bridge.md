@@ -730,8 +730,8 @@ A private command (`chi.command private: true`, `Commands::Registry#private_comm
 `POST /session/:id/command` (`Bridge::PrivateCommands#run_held_command`): `{line, client_id, held: true, values?,
 web?}`.
 
-- **The run.** It is minted with `private_args`, `values` and `web` (all three out of `QueuedCommand#inspect` and
-  `event_fields`) and handed to the worker's `on_command` under the event log lock, which starts it on its own thread
+- **The run.** It is minted with `private_args`, `values` and `web` (the last two hidden in `QueuedCommand#inspect` and
+  never in `event_fields`) and handed to the worker's `on_command` under the event log lock, which starts it on its own thread
   (`Engine#spawn_private`, `PrivateRun::Runs`: its own count under its own mutex, not in `anytime_running?`, joined
   by `Engine#shutdown`). The handler runs a turn running or not, and is never killed: it may hold a store's lock.
 - **The answers.** The request waits `PrivateRun::WAIT` (10 s) for one of:
@@ -764,7 +764,8 @@ web?}`.
 - **Through chi web.** `POST /api/sessions/:id/command` passes `held` and `values`, and passes the held answers
   through as they are (200, 403, 409, 504); a worker that leaves mid-wait (a restart, a crash) is `503 not_live` in
   `WorkerLink.unanswered`'s words. A 200's reply gains `body_html` and `warn_html` (`card_body_html`, as a card's)
-  and `secret.qr_svg` (`QR.svg`) when `qr` is true (`Web::SessionControl#drawn_reply`), which `reply_drawer.js`
+  and `secret.qr_svg` (`QR.try_svg`) when `qr` is true and a QR code holds the text (`Web::SessionControl#drawn_reply`;
+  else the secret is drawn without its code, never lost), which `reply_drawer.js`
   draws and a remote terminal passes through.
 - **A look: `wake: false`.** A panel opening asks with `wake: false`: chi web starts no worker and waits for none.
   It refuses, in order, an archived session (409 `session_archived`), a scratch one (409 `owned_by_tui`: its
