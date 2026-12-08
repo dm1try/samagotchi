@@ -1,0 +1,10 @@
+name: todo-panel
+version: 1.0.0
+description: "Sample bundle with a panel and a form (docs/bundle-authoring.md, A panel with a form): /todo's list in chi web's info bar"
+files: {}
+plugin:
+  file: plugin.rb
+  sha256: sha256:c0c1d209353e9aa6c62e667b24128d713da60f27b045247e8b507c29ab2b56f4
+panels:
+  - { name: todo, slot: session_bar, label: to-do, title: To-do list, view: /todo }
+trust_level: reviewed

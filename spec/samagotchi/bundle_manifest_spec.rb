@@ -611,6 +611,14 @@ RSpec.describe Samagotchi::BundleManifest do
         expect(manifest.floor_keys).to eq("plugin.parts" => "9.9.9")
       end
 
+      it "counts a view: panel once its release is in SINCE" do
+        stub_const("#{described_class}::SINCE", described_class::SINCE.merge("panels" => "0.204.0", "panels.view" => "9.9.9"))
+        view = { "name" => "todo", "slot" => "session_bar", "label" => "to-do", "view" => "/todo" }
+        text = { "name" => "note", "slot" => "session_bar", "label" => "note", "blocks" => [{ "text" => "hi" }] }
+        expect(manifest({ "name" => "x", "panels" => [view] }).floor_keys).to eq("panels" => "0.204.0", "panels.view" => "9.9.9")
+        expect(manifest({ "name" => "x", "panels" => [text] }).floor_keys).to eq("panels" => "0.204.0")
+      end
+
       it "takes no floor from a plain files: entry" do
         manifest = manifest({ "files" => { "a.md" => "sha256:aa" } })
         expect(manifest.floor_keys).to eq({})

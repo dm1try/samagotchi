@@ -102,6 +102,10 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - System 1, the approval judge (`lib/samagotchi/system_one/`, `GuardrailWiring#request_approval`, `chi guardrails replay`) → `docs/guardrails.md` (System 1)
 - System 1's common layer and saved runs (`SystemOne::Recording`, `Runs`, `RunsStore`, `ApprovalLabel`, `chi judgments`) → `docs/system-one.md`
 - Hooks → `docs/hooks.md`; plugins (commands, tools in a bundle, `chi.prompt_section`, `ctx.cache_confirm`, `ctx.secrets`, `ctx.sign_in`) → `docs/plugins.md`; their prompt place → `docs/internals/prompt-caching.md`
+- Private commands and their panels (`params:`, `private: true`, `ctx.reply`, `view:` panels, `ctx.panels`, `ctx.grants`) →
+  `docs/plugins.md` (Commands, Panels, Grants); the held road (`Bridge::PrivateCommands`, `PrivateRun`, `wake: false`) →
+  `docs/internals/bridge.md` (Private commands); the page's side (`view_panel.js`, `reply_drawer.js`) →
+  `docs/internals/web-frontend.md` (The bundles' panels)
 - Block renderers (`block_renderers:`, `BlockRenderers`, `BlockFix`, `Engine::BlockFixPart`, `web.block_fix`, the sandboxed frame, `block_host.js`, the hard rules) → `docs/internals/block-renderers.md`; a bundle's side → `docs/plugins.md` (Block renderers)
 - Inline widgets (```` ```chi-ui ```` picks and walks, `InlineWidgets`, the lenient pass, `data-widget`) → `docs/internals/inline-widgets.md`
 - Pages (`chi page`, `Pages::Builder`/`Store`/`Runner`/`Launch`, the output file, the one launch path, the cut) → `docs/internals/pages.md`; the user side → `docs/pages.md`

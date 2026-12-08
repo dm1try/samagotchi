@@ -88,6 +88,7 @@ module Samagotchi
         "ctx.sessions.waiting_schedules" => "0.201.0",
         "chi.tool(privilege:)" => "0.204.0",
         "chi.audience" => "0.204.0"
+        # Unreleased: "chi.command(params:)", "chi.command(private:)", "ctx.reply", "ctx.grants", "ctx.panels".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

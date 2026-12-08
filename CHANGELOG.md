@@ -13,11 +13,26 @@ and commands may change between minor versions. How releases are made:
 - Plugin authors: `chi.command … params:` declares a command's fields (typed as words or by name, checked before
   your block runs; `Plugin::CommandError` refuses one by name), and `private: true` keeps a command's answer to
   whoever asked: nothing of it reaches other screens or the session, and it runs only typed in a chi terminal or
-  from chi web (docs/plugins.md, Commands). A private command can answer with `ctx.reply`: rows, buttons that ask
-  for a command's fields, a warning and a value shown once with its QR code, printed in a terminal as a card is.
+  from its panel in chi web (docs/plugins.md, Commands). A private command can answer with `ctx.reply`: rows,
+  buttons, forms that ask for its fields, a warning and a value shown once with its QR code; a terminal prints it as
+  it prints a card.
+- Plugin authors: a panel in chi web's info bar can show a private command's reply (`panels:` with `view:
+  /command`), with a form for its fields; `ctx.panels` sets its chip's words, dot and look, and asks an open panel
+  to look again. `ctx.grants` gives a bundle's commands the session's participants (list, invite, cap, revoke; the
+  changing ones only in a private command), and the `participants_changed` hook fires when someone joins or leaves.
+  `chi bundle check` checks a `view:` and warns about the old `participants` block. The walkthrough has a new step,
+  "A panel with a form" (docs/bundle-authoring.md).
+- Terminal: `/share NAME` takes `--identity EMAIL` too (a link that opens only for that account, behind an auth
+  proxy).
 
 ### Changed
 
+- Participants: chi web's Participants panel and a terminal's `/share` and `/participants` are now the participants
+  bundle's (update it with `chi update`). They answer at once, beside a running turn too, and only on the screen
+  that asked: the link shown once is in no event, log or session file. The panel is the running session's answer:
+  opening it never starts the session; with none running it says so and offers Start (or Restart, for a session
+  that started before the bundle was updated). Without the bundle, `/share` and `/participants` say how to install
+  it, and are never sent to the model.
 - Web: messages you didn't type — schedules, a parent's brief to a child session, plugins, `chi send` and the
   desktop helper — start as one closed row (its sender, first line and size), like an agent's; a one-line short one
   just shows. A tap opens it, and your choice is kept per session.
