@@ -396,6 +396,9 @@ module Samagotchi
       def chips = @recorder.chips.all[@name] || {}
       # How many chip changes were written (the same chip again writes none).
       def chip_writes = @recorder.chips.writes
+      # The words of the bundle's view: panels now (ctx.panels), by name, as
+      # stored: {"label", "title", "dot", "dot_until", "state", "rev", "set_at"}.
+      def panel_words = @recorder.panels.all[@name] || {}
 
       # The manifest's panels (panels:, Panels::Panel) a role sees, as chi
       # web serves them: Panels.visible over Web::Roles.holds? (+seen_by+

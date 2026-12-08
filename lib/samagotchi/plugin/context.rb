@@ -42,6 +42,7 @@ module Samagotchi
     autoload :Judgments, File.expand_path("judgments", __dir__)
     autoload :Secrets, File.expand_path("secrets", __dir__)
     autoload :Chips, File.expand_path("chips", __dir__)
+    autoload :PanelWords, File.expand_path("panel_words", __dir__)
     # ctx.grants' front: loaded with a bundle's first call (it loads Grants).
     autoload :SessionGrants, File.expand_path("session_grants", __dir__)
     # ctx.reply's value: loaded with the first reply a bundle builds.
@@ -105,12 +106,15 @@ module Samagotchi
     # resolves an action's ask: against (nil: none).
     # +grants+ returns the session's grants ctx.grants works on
     # (SessionGrants::Store; the test kit's double), nil with no session.
+    # +panels+ returns the session's store of panel words ctx.panels writes
+    # through (SessionChips with PanelWords::FILE, announcing :chips_updated;
+    # the test kit's in memory), nil with no session yet.
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, :chips, :commands, :grants, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -622,6 +626,14 @@ module Samagotchi
       # @return [SessionGrants]
       def grants
         @grants ||= SessionGrants.new(@bundle, -> { @host.grants&.call })
+      end
+
+      # The words of the bundle's view: panels' chips in the web's session
+      # bar, and the poke that makes an open one ask again (PanelWords,
+      # docs/plugins.md, Panels): set, refresh, remove, list.
+      # @return [PanelWords]
+      def panels
+        @panels ||= PanelWords.new(@bundle, -> { @host.panels&.call })
       end
 
       # Send the session's owner to an address and get back the address the

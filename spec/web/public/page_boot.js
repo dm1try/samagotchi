@@ -11,7 +11,7 @@
 // participant bar's right-hand lines, errors: [...]}. A bundle declares a
 // text panel on the session bar (GET …/context's panels) and a participant
 // bar line (a grant's show's panels: chi web serves them only there); the
-// participants bundle's who-block panel lends the Participants chip.
+// participants bundle's view panel is the Participants chip.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
@@ -85,9 +85,10 @@ const turns = [participantTurn(REVIEW), ...(args.mine ? [participantTurn(`${REVI
 // A bundle's declared panels (Web::PluginPanelRows' rows).
 const SESSION_PANELS = [{ key: "panel:boot/notes", bundle: "boot", name: "notes", slot: "session_bar", label: "notes", title: "Notes",
                           blocks: [{ type: "text", html: "<p>Read the notes first.</p>" }] },
-                        // The participants bundle's who-block panel: it lends core's Participants chip.
+                        // The participants bundle's view panel: the Participants chip.
                         { key: "panel:participants/share", bundle: "participants", name: "share", slot: "session_bar",
-                          label: "participants", title: "Participants", blocks: [{ type: "participants" }] }];
+                          label: "participants · invite", title: "Participants", view: "/participants", version: "0.3.0",
+                          tip: "Invite someone into this session", dot: null, dot_until: null, state: "ok", rev: 1 }];
 const BAR_PANELS = [{ key: "panel:boot/rules", bundle: "boot", name: "rules", slot: "participant_bar", label: null, title: null,
                       blocks: [{ type: "text", text: "the bundle's own words" }] }];
 const show = {
@@ -184,8 +185,8 @@ const CONTROLS = {
   reviseBtn: ".revise-btn", settingsChip: ".settings-chip", pagesBtn: "#pagesBtn", composer: "#composer",
   // The bar's model name as a button (model_switch.js): the owner's, with the models list.
   modelSwitch: "[data-model-switch]",
-  // A bundle's text panel's chip (plugin_panel.js), and core's Participants chip.
-  panelChip: ".panel-chip", participantsChip: ".participants-chip",
+  // A bundle's text panel's chip (plugin_panel.js), and the participants bundle's view panel's chip.
+  panelChip: ".panel-chip:not([data-view])", participantsChip: ".panel-chip[data-view]",
 };
 const controls = Object.fromEntries(Object.entries(CONTROLS).map(([name, selector]) => [name, state(selector)]));
 const placeholder = doc.querySelector("#prompt")?.placeholder ?? null;

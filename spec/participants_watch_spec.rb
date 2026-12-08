@@ -145,4 +145,37 @@ RSpec.describe Samagotchi::Worker, "participants joining and leaving" do
     loop_rounds
     expect(events).to be_empty
   end
+
+  # The hookable :participants_changed (a bundle's chi.on): once at the first
+  # look with nobody joined or left, then after each change; a failing hook
+  # breaks neither the look nor the next one. And the panels' words of an
+  # earlier run are gone before that first look.
+  it "fires the :participants_changed hook at the first look and on each change, and removes panels.json first" do
+    Samagotchi::Participants.invite(grants, session_id: session.id, name: "Alex", state_dir: tmpdir)
+    File.write(File.join(session_dir, Samagotchi::Plugin::PanelWords::FILE), '{"participants":{"share":{"label":"9 participants"}}}')
+    hooked = Queue.new
+    seen_file = Queue.new
+    registry = engine.instance_variable_get(:@hooks)
+    registry.register_bundle("b", :participants_changed, hook_name: "boom.rb", priority: 1) { raise "boom" }
+    registry.register_bundle("b", :participants_changed, hook_name: "p.rb") do |event|
+      seen_file << File.exist?(File.join(session_dir, Samagotchi::Plugin::PanelWords::FILE))
+      hooked << event
+    end
+    worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                 idle_exit_minutes: 0, poll_interval: 0.05)
+    count_loop_rounds(worker)
+    @thread = Thread.new { worker.run }
+    @thread.report_on_exception = false
+
+    first = hooked.pop(timeout: 5)
+    expect(first).to include(type: :participants_changed, session_id: session.id, joined: [], left: [])
+    expect(first[:participants].map { |row| row[:name] }).to eq(["Alex"])
+    expect(seen_file.pop(timeout: 1)).to be false
+    loop_rounds
+    expect(hooked).to be_empty
+
+    bo = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Bo", state_dir: tmpdir).grant
+    expect(hooked.pop(timeout: 5)).to include(joined: [{ id: bo.id, name: "Bo" }], left: [])
+    expect(events.pop(timeout: 5)).to include(joined: [{ id: bo.id, name: "Bo" }])
+  end
 end

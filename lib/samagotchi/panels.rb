@@ -11,43 +11,61 @@ module Samagotchi
   #   panels:
   #     - name: share
   #       slot: session_bar        # the owner's info bar (phone: the ⋯ menu)
-  #       label: participants      # the chip's words when no block lends it
+  #       label: participants      # the chip's words while the session isn't running
   #       title: Participants
-  #       blocks: [participants]   # core's who-block: today's share panel body
+  #       view: /participants      # the panel shows this private command's answer
   #     - name: rules
   #       slot: participant_bar
   #       visible_to: participants.view
   #       blocks:
   #         - text: chi acts under the owner's rules
   #
+  # A session_bar panel has blocks: (words) or view: (a private command of
+  # the same bundle, asked as the panel opens; the chip's words are the
+  # bundle's, ctx.panels). The participants block of an older manifest is
+  # still read, for one release, and drawn nowhere: an installed bundle of
+  # the last release keeps its other panels (Web::PluginPanelRows leaves
+  # its panel out; chi bundle check warns on it).
+  #
   # Who sees a panel is a privilege check (.visible), never a role's name:
   # visible_to: names one bundle privilege (`<this bundle>.<action>`,
-  # Web::Roles::BUNDLE_NAME); without one only the owner sees it.
+  # Web::Roles::BUNDLE_NAME); without one only the owner sees it. A view:
+  # panel is the owner's only.
   module Panels
     # A block: +kind+ :text (+text+ the words: markdown on the session bar,
-    # one plain line on the participant's) or :participants (core's
-    # who-block, +text+ nil).
+    # one plain line on the participant's) or :participants (an older
+    # manifest's block, read and drawn nowhere; +text+ nil).
     Block = Data.define(:kind, :text) do
       def participants? = kind == :participants
 
       def to_h = participants? ? PARTICIPANTS : { "text" => text }
     end
 
-    # A panel as the manifest declares it (+label+, +title+, +visible_to+
-    # nil when not given).
-    Panel = Data.define(:name, :slot, :label, :title, :visible_to, :blocks) do
+    # A panel as the manifest declares it (+label+, +title+, +visible_to+,
+    # +view+ nil when not given; +blocks+ [] for a view: panel).
+    Panel = Data.define(:name, :slot, :label, :title, :visible_to, :blocks, :view) do
+      def initialize(name:, slot:, label:, title:, visible_to:, blocks:, view: nil)
+        super
+      end
+
       def to_h
         { "name" => name, "slot" => slot, "label" => label, "title" => title, "visible_to" => visible_to,
-          "blocks" => blocks.map(&:to_h) }.compact
+          "view" => view, "blocks" => (blocks.map(&:to_h) unless view) }.compact
       end
+
+      # An older manifest's participants block: the panel is drawn nowhere.
+      def old_block? = blocks.any?(&:participants?)
     end
 
     class Invalid < ArgumentError; end
 
     SLOTS = %w[session_bar participant_bar].freeze
-    KEYS = %w[name slot label title visible_to blocks].freeze
-    # The who-block's name in blocks:.
+    KEYS = %w[name slot label title visible_to blocks view].freeze
+    # An older manifest's block (read for one release, drawn nowhere).
     PARTICIPANTS = "participants"
+    OLD_BLOCK = PARTICIPANTS
+    # A view: is a command's name (Plugin::Api::COMMAND_NAME's rule).
+    VIEW = %r{\A/[a-z][a-z0-9_-]{0,31}\z}
     MAX_PANELS = 3
     MAX_BLOCKS = 6
     MAX_LABEL = Plugin::Chips::MAX_LABEL
@@ -59,9 +77,6 @@ module Samagotchi
     # privilege's shape that no role but the owner holds (Web::Roles::BUNDLE
     # never lists it), so it is never a raise and fails closed.
     OWNER_ONLY = "chi.owner_only"
-    # Core's who-block lists, caps and revokes participants: it is drawn
-    # only for whoever holds the privilege its routes need.
-    WHO_BLOCK_PRIVILEGE = "participants_admin"
 
     module_function
 
@@ -98,23 +113,32 @@ module Samagotchi
       label = line(data["label"], "#{name}: label", MAX_LABEL)
       title = line(data["title"], "#{name}: title", MAX_TITLE)
       visible_to = privilege_of(data["visible_to"], name, bundle)
+      return view_panel(data, name, slot, label, title, visible_to) if data.key?("view")
+
       blocks = blocks(data["blocks"], name, slot)
       check_slot(name, slot, label, visible_to, blocks)
       Panel.new(name: name, slot: slot, label: label, title: title, visible_to: visible_to, blocks: blocks.freeze)
     end
 
+    # A view: panel: a session_bar one with a label, no blocks, no
+    # visible_to (a participant can run no command).
+    def view_panel(data, name, slot, label, title, visible_to)
+      view = data["view"]
+      raise Invalid, "panels: #{name}: blocks or view, not both" if data.key?("blocks")
+      raise Invalid, "panels: #{name}: view must be a command's name (/name), not #{view.inspect}" unless view.is_a?(String) && view.match?(VIEW)
+      raise Invalid, "panels: #{name}: a view panel is a session_bar panel" unless slot == "session_bar"
+      raise Invalid, "panels: #{name}: a view panel needs a label (the chip's words while the session isn't running)" if label.nil?
+      raise Invalid, "panels: #{name}: a view panel is the owner's: no visible_to" if visible_to
+
+      Panel.new(name: name, slot: slot, label: label, title: title, visible_to: nil, blocks: [].freeze, view: view)
+    end
+
     # The panels +holds+ (a principal's permits?: a privilege's name →
     # true or false) may see: a panel whose visible_to it holds (no
-    # visible_to: OWNER_ONLY), with the who-block left out unless it holds
-    # WHO_BLOCK_PRIVILEGE; a panel left with no block is left out too.
+    # visible_to: OWNER_ONLY).
     # @return [Array<Panel>]
     def visible(panels, holds:)
-      panels.filter_map do |panel|
-        next unless holds.call(panel.visible_to || OWNER_ONLY)
-
-        blocks = panel.blocks.reject { |block| block.participants? && !holds.call(WHO_BLOCK_PRIVILEGE) }
-        panel.with(blocks: blocks) unless blocks.empty?
-      end
+      panels.select { |panel| holds.call(panel.visible_to || OWNER_ONLY) }
     end
 
     # One line of at most +max+ characters, nil when absent.
@@ -145,7 +169,7 @@ module Samagotchi
 
     def blocks(raw, name, slot)
       unless raw.is_a?(Array) && !raw.empty? && raw.size <= MAX_BLOCKS
-        raise Invalid, "panels: #{name}: blocks must be a list of 1 to #{MAX_BLOCKS} blocks"
+        raise Invalid, "panels: #{name}: blocks must be a list of 1 to #{MAX_BLOCKS} blocks (or the panel a view: command)"
       end
 
       blocks = raw.map { |item| block(item, name) }
@@ -168,8 +192,9 @@ module Samagotchi
       Block.new(kind: :text, text: text)
     end
 
-    # A session_bar chip needs words: a who-block lends core's, else the
-    # label. A participant's bar is one plain line a privilege lets them see.
+    # A session_bar chip needs words: its label (an older manifest's
+    # participants block had core's). A participant's bar is one plain line a
+    # privilege lets them see.
     def check_slot(name, slot, label, visible_to, blocks)
       if slot == "session_bar"
         raise Invalid, "panels: #{name}: a session_bar panel without the participants block needs a label" if label.nil? && blocks.none?(&:participants?)
@@ -184,6 +209,6 @@ module Samagotchi
 
       raise Invalid, "panels: #{name}: a participant_bar panel is one text block of one line, at most #{MAX_BAR_TEXT} characters"
     end
-    private_class_method :line, :privilege_of, :blocks, :block, :check_slot
+    private_class_method :line, :privilege_of, :view_panel, :blocks, :block, :check_slot
   end
 end

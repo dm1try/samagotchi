@@ -167,4 +167,49 @@ RSpec.describe "The participants bundle's commands", :bundle do
       expect(rows.last[:title]).to eq("Old59")
     end
   end
+
+  # The panel's chip (ctx.panels, the manifest's share panel) and its
+  # refresh: said by the panel's view and by the two hooks.
+  describe "the chip" do
+    let(:now) { Time.now }
+
+    def words = bundle.panel_words["share"]
+
+    it "says invite with nobody, the count, the names and a dot on until two minutes after the last seen" do
+      bundle.command("/participants")
+      expect(words).to include("label" => "participants · invite", "title" => "Invite someone into this session")
+      expect(words).not_to have_key("dot")
+
+      grants.add(name: "Alex", last_used_at: now - 30)
+      bundle.command("/participants")
+      expect(words).to include("label" => "1 participant", "title" => "Participants: Alex (here now: Alex). Open the list.")
+      expect(Time.iso8601(words["dot_until"])).to be_within(1).of(now - 30 + 120)
+
+      grants.add(name: "Bo")
+      grants.add(name: "Old", state: "expired")
+      bundle.command("/participants")
+      expect(words).to include("label" => "2 participants")
+      expect(words["title"]).to start_with("Participants: Alex, Bo (here now: Alex)")
+    end
+
+    it "draws a grey dot when nobody was ever seen" do
+      grants.add(name: "Alex")
+      bundle.command("/participants")
+      expect(words).to include("dot" => "off")
+      expect(words).not_to have_key("dot_until")
+    end
+
+    it "says its words and asks an open panel again on :participants_changed, and after a participant's turn only" do
+      grants.add(name: "Alex")
+      bundle.fire(:participants_changed, participants: [], joined: [], left: [])
+      expect(words).to include("label" => "1 participant", "rev" => 1)
+
+      bundle.fire(:after_turn, status: "completed")
+      expect(words["rev"]).to eq(1)
+      bundle.set(turn_author: "p:#{grants.rows.first[:id]}")
+      bundle.fire(:after_turn, status: "completed")
+      expect(words["rev"]).to eq(2)
+      expect(grants.calls).to eq([])
+    end
+  end
 end

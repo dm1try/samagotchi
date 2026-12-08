@@ -35,8 +35,14 @@ module Samagotchi
       # chi.audience).
       Registered = Data.define(:commands, :tools, :hooks, :inits, :toolkits, :tool_sources, :peers, :prompt_sections,
                                :audiences)
-      # A command: its mid_turn policy and its selection-bar labels (chi.annotation).
-      Command = Data.define(:name, :mid_turn, :labels)
+      # A command: its mid_turn policy, its selection-bar labels
+      # (chi.annotation), whether it is private, and the fields it can't be
+      # asked without (required, no default: a view: command has none).
+      Command = Data.define(:name, :mid_turn, :labels, :private_command, :needs) do
+        def initialize(name:, mid_turn:, labels:, private_command: false, needs: [])
+          super
+        end
+      end
       # A hook on an event: the bundle, the hook (the plugin's label) and its priority.
       Hook = Data.define(:bundle, :hook, :priority)
 
@@ -94,7 +100,9 @@ module Samagotchi
       def registered(registries, name, inits)
         Registered.new(
           commands: registries.commands.entries.select { |e| e.source == name }.map do |e|
-            Command.new(name: e.name, mid_turn: e.mid_turn, labels: e.annotations.map(&:label))
+            needs = (e.params&.fields || []).select { |field| field.required && field.default.nil? }.map(&:name)
+            Command.new(name: e.name, mid_turn: e.mid_turn, labels: e.annotations.map(&:label),
+                        private_command: e.private_command ? true : false, needs: needs)
           end,
           tools: registries.tools.by_source(name).map(&:name),
           hooks: hooks_of(registries.hooks, name),

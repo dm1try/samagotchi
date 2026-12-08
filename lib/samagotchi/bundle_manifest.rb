@@ -61,8 +61,9 @@ module Samagotchi
   #   panels:                # optional, experimental — what chi web's bars
   #     - name: share        #   show of the bundle, served with no plugin
   #       slot: session_bar  #   loaded (Panels; docs/plugins.md, Panels)
+  #       label: participants
   #       title: Participants
-  #       blocks: [participants]
+  #       view: /participants  # or blocks: [{text: ...}]
   #   session_settings: [cap] # optional — the settings a session may set
   #                          #   (chi --set cost-cap.cap=3), read by the
   #                          #   plugin from ctx.settings at call time;

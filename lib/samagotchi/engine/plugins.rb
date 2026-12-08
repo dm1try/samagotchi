@@ -188,6 +188,7 @@ module Samagotchi
           chips: -> { plugin_chips_store },
           commands: -> { @command_registry },
           grants: -> { session_grants },
+          panels: -> { plugin_panels_store },
           sign_in: ->(bundle, **options, &build) { start_sign_in(bundle: bundle, build: build, **options) },
           scratch: -> { @scratch },
           setup: -> { SessionSetup.of(@session, forked: true) },
@@ -215,6 +216,16 @@ module Samagotchi
         SessionChips.new(id, state_dir: session_state_dir, on_change: -> { announce_chips(id) })
       end
       private :plugin_chips_store
+
+      # The session's store of panel words ctx.panels writes through
+      # (SessionChips over Plugin::PanelWords::FILE), nil with no session; a
+      # change announces :chips_updated, as a chip's.
+      def plugin_panels_store
+        id = @session&.id or return nil
+
+        SessionChips.new(id, state_dir: session_state_dir, file: Plugin::PanelWords::FILE, on_change: -> { announce_chips(id) })
+      end
+      private :plugin_panels_store
 
       # :chips_updated (no chips in it: an open tab reads GET …/context
       # again), after a bundle's chip change was written. Under the event

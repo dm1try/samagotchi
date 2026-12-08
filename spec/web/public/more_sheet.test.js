@@ -13,7 +13,7 @@ const ID = "0123456789abcdef";
 const bare = {
   id: ID, status: "idle", model: { text: "qwen", title: "qwen", mismatch: false },
   chain: { prev: null, next: null }, parent: null, kids: null, settings: null,
-  toolkit: { summary: null, defaultKit: null }, notes: null, memories: [], workingSet: null, participants: null,
+  toolkit: { summary: null, defaultKit: null }, notes: null, memories: [], workingSet: null, panels: null,
   dir: "/p", ctx: { text: "ctx 8%", tip: "t" }, speed: { text: "42 tok/s", tip: "s", empty: false }, clock: "1m 12s", worker: null,
 };
 const buttonsFor = ({ archived = false, continuing = false, next = null, owner = "worker", streaming = false } = {}) =>
@@ -33,14 +33,14 @@ test("a bare session has the model and toolkit rows alone; the others only when 
   const full = {
     ...bare,
     memories: ["a"],
-    participants: { text: "2 participants", count: 2, present: false },
+    panels: [{ id: "participants/share", text: "2 participants", title: "Participants: x", heading: "Participants", bundle: "participants", view: "/participants", dot: "off", state: null, rev: 1 }],
     chain: { prev: { id: "p".repeat(16), date: "10:00" }, next: { id: "n".repeat(16), date: "" } },
     parent: { id: "f".repeat(16), title: "delegated by" },
     kids: { text: "⑂ 2", waitingText: null, title: "2 delegates" },
     notes: { text: "notes: gemma", title: "model notes in this session's prompt" },
     worker: { badge: { text: "chi 0.1", title: "older", restart: true }, busy: false },
   };
-  assert.deepEqual(keys(full), ["model", "toolkit", "memories", "participants", "prev", "next", "parent", "delegates", "notes", "worker"]);
+  assert.deepEqual(keys(full), ["model", "toolkit", "memories", "panels", "prev", "next", "parent", "delegates", "notes", "worker"]);
   const rows = moreRows(full);
   assert.equal(rows.find((r) => r.key === "prev").value, "← 10:00");
   assert.equal(rows.find((r) => r.key === "next").value, "nnnnnnnn →");
@@ -57,9 +57,15 @@ test("the working set's row stands in the memories' place, as its chip does", ()
   assert.equal(set({ ...bare, workingSet: { chip: { n: 1, changed: true } } }), "1 item, changed");
 });
 
-test("no invited participant yet is still a row: it is the way to Invite", () => {
-  const rows = moreRows({ ...bare, participants: { text: "participants · invite", count: 0, present: false } });
-  assert.equal(rows.find((r) => r.key === "participants").value, "Invite");
+// A panel's row is named by its title, its words the chip's without that title at their start.
+test("a panel's row: the panel's title, the chip's words without a repeat of it; no invited participant yet says invite", () => {
+  const row = (text) => moreRows({ ...bare, panels: [{ id: "participants/share", text: text, title: "Participants: x", heading: "Participants", bundle: "participants", view: "/participants", dot: null, state: null, rev: 1 }] }).find((r) => r.key === "panels");
+  assert.equal(row("participants · invite").label, "Participants");
+  assert.equal(row("participants · invite").value, "invite");
+  assert.equal(row("participants · invite").go, "panel=participants/share");
+  assert.equal(row("2 participants").value, "2 participants");
+  assert.equal(row("participants").value, "", "the bare label: no words");
+  assert.equal(row("participantship").value, "participantship", "a word that only starts with the title stays");
 });
 
 test("the toolkit row names the kit also on the default, where its chip is 🧰 alone", () => {
@@ -75,7 +81,10 @@ test("⋯'s dot: nothing, the accent for a change, the warning for a delegate wa
   const changed = { ...bare, workingSet: { chip: { n: 3, changed: true } } };
   assert.deepEqual(moreAttention(changed), { kind: "accent", label: "More: Working set: 3 items, changed" });
   assert.equal(moreAttention({ ...bare, workingSet: { chip: { n: 3, changed: false } } }).kind, null);
-  assert.equal(moreAttention({ ...bare, participants: { text: "1 participant", count: 1, present: true } }).kind, "accent");
+  // A panel's dot on: the accent (someone is here); off: nothing; a warn or error state: the warning.
+  assert.equal(moreAttention({ ...bare, panels: [{ id: "participants/share", text: "1 participant", title: "Participants: x", heading: "Participants", bundle: "participants", view: "/participants", dot: "on", state: null, rev: 1 }] }).kind, "accent");
+  assert.equal(moreAttention({ ...bare, panels: [{ id: "participants/share", text: "1 participant", title: "Participants: x", heading: "Participants", bundle: "participants", view: "/participants", dot: "off", state: null, rev: 1 }] }).kind, null);
+  assert.equal(moreAttention({ ...bare, panels: [{ ...{ id: "participants/share", text: "1 participant", title: "Participants: x", heading: "Participants", bundle: "participants", view: "/participants", dot: null, state: null, rev: 1 }, state: "warn" }] }).kind, "warn");
   const waiting = { ...changed, kids: { text: "⑂ 2", waitingText: "1 waiting" } };
   assert.equal(moreAttention(waiting).kind, "warn");
   assert.match(moreAttention(waiting).label, /Delegates: ⑂ 2 · 1 waiting/);
@@ -100,11 +109,11 @@ test("the actions follow the buttons' rules", () => {
 
 // The sheet's order is BAR_ITEMS' menuOrder: today's rows, with the three a
 // fold adds (id, ⚙, earlier links deleted) in their places; the bundles'
-// text panels (a row each) after the participants.
+// panels (a row each, the participants bundle's among them) after the memories.
 test("the rows' and the actions' order, from BAR_ITEMS", () => {
-  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "memories", "participants", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
+  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "memories", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
   assert.deepEqual(ROW_KEYS.filter((k) => !["id", "settings", "pruned", "panels"].includes(k)),
-                   ["model", "toolkit", "workingSet", "memories", "participants", "prev", "next", "parent", "delegates", "notes", "worker"]);
+                   ["model", "toolkit", "workingSet", "memories", "prev", "next", "parent", "delegates", "notes", "worker"]);
   assert.deepEqual(ACTION_KEYS, ["continue", "archive", "stop", "delete"]);
 });
 
@@ -286,8 +295,8 @@ test("⋯'s count: the folded rows, telemetry and actions; Archive and Delete ne
   assert.equal(moreCount(bar, buttonsFor(), new Set(["archive", "delete"])), 0);
   // notes, toolkit (rows), dir (telemetry), continue (an action); a compact ⚙ isn't folded.
   assert.equal(moreCount(bar, buttonsFor(), new Set(["notes", "toolkit", "dir", "continue", "archive", "delete"])), 4);
-  // A folded key the session hasn't (no participants chip) doesn't count.
-  assert.equal(moreCount(bar, buttonsFor(), new Set(["participants"])), 0);
+  // A folded key the session hasn't (no panel chip) doesn't count.
+  assert.equal(moreCount(bar, buttonsFor(), new Set(["panels"])), 0);
   const { ctl, button, done } = sheet();
   ctl.update({ bar, buttons: buttonsFor(), folded: new Set(["notes", "toolkit", "archive", "delete"]) });
   assert.equal(button.querySelector(".more-count").textContent, "2");

@@ -31,6 +31,8 @@ class Plugin
     # A reply holds at most this many rows (Plugin::Reply): the active
     # ones first, then the newest ended.
     MAX_ROWS = 50
+    # The manifest's panel (view: /participants) whose chip ctx.panels says.
+    PANEL = "share"
 
     module_function
 
@@ -72,12 +74,34 @@ class Plugin
       people = ctx.grants.list
       usage = ctx.grants.usage
       terms = ctx.grants.terms
+      chip(ctx, people, now: now)
       active = people.select(&:active?).first(MAX_ROWS)
       shown = active + people.reject(&:active?).last(MAX_ROWS - active.size)
       ctx.reply(title: "Participants", body: (Words::EMPTY if active.empty?), warn: terms.warning,
                 rows: shown.map { |person| Words.row(person, usage[person.id], now) },
                 actions: row_actions(active) + [invite ? invite_another : invite_form(terms)],
                 secret: invite && secret(invite, terms))
+    end
+
+    # The chip's words (ctx.panels, the manifest's share panel): with nobody
+    # invited "participants · invite", else the count, the names in its
+    # tooltip, and a dot on until the last one seen plus HERE_SECONDS (it
+    # fades by itself). One small read: no spend here.
+    def chip(ctx, people = ctx.grants.list, now: Time.now)
+      active = people.select(&:active?)
+      return ctx.panels.set(PANEL, label: "participants · invite", title: "Invite someone into this session") if active.empty?
+
+      seen = active.filter_map(&:last_used_at).max
+      ctx.panels.set(PANEL, label: "#{active.size} participant#{"s" unless active.size == 1}", title: Words.tooltip(active, now),
+                            dot: seen ? seen + Words::HERE_SECONDS : :off)
+    end
+
+    # A change made elsewhere (chi share, an expiry), a worker's first look,
+    # a participant's turn (their spend, "here now"): the chip's words again,
+    # and an open panel asks its view again.
+    def changed(ctx)
+      chip(ctx)
+      ctx.panels.refresh(PANEL)
     end
 
     # Cap (asks the dollars, the current cap filled in) and Revoke (asks

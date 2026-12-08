@@ -1164,6 +1164,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.sign_in(title:, button:, timeout: 300, port: nil, path: "/callback", cancel: nil) { \|redirect_uri\| address }` | send the owner to an address and get back where the browser was sent: see [Sign-in](#sign-in-ctxsign_in) |
 | `ctx.secrets` | the bundle's tokens, kept apart from its data files (`get`, `set`, `delete`, `update`): see [Secrets](#secrets-ctxsecrets) |
 | `ctx.chips` | the bundle's own chips in chi web's session bar (`set`, `remove`, `list`): see [Chips](#chips-ctxchips) |
+| `ctx.panels` | a view panel's chip words, dot and look while the session runs, and `refresh` (an open panel asks again): see [A view panel's chip](#a-view-panels-chip-ctxpanels) |
 | `ctx.grants` | core's grants for the session: its participants, invite, cap and revoke (`list`, `usage`, `terms`, `invite`, `set_cap`, `revoke`): see [Grants](#grants-ctxgrants) |
 | `ctx.http` | an HTTP client for calling services (`get`, `post_json`, `request`, `stream`): see [Calling services](#calling-services-ctxhttp) |
 | `ctx.sessions` | fork, send to, read, list and stop other sessions, and name the schedules a stop leaves waiting: see [Other sessions](#other-sessions-ctxsessions) |
@@ -2141,12 +2142,15 @@ pages: [schedules.rb]             # scripts: keys named NAME.rb: the page NAME
 in its manifest. chi web reads them from the installed manifest and runs no plugin, so they show on every session at
 once after an install or upgrade, with no worker; uninstalling the bundle removes them. The page draws them:
 
-- A `session_bar` panel with the `participants` block lends core's Participants chip (the owner's info bar; a phone's
-  ⋯): the same chip and panel, the panel's head its `title` and its `text` blocks around core's list and Invite, in
-  their order. Until a bundle declares one, core draws that chip on its own, as before.
-- A `session_bar` panel without it is a chip of its own (its `label`, its `title` as the tooltip) after the
-  Participants chip, in that chip's look; it folds into ⋯ before it (a row there, as on a phone). A tap opens its
-  title and its `text` blocks as a bundle chip's card body.
+- A `session_bar` panel is a chip in the owner's info bar (its `label`, its `title` as the tooltip; a phone's ⋯: a
+  row named by its `title`, the chip's words after it without a repeat of the title). The panels' chips fold into ⋯
+  together, before the working set's and the memories' chips.
+- A text panel (`blocks:`): a tap opens its title and its `text` blocks as a bundle chip's card body.
+- A view panel (`view: /command`): a tap opens a panel that asks the session's private command of that name and draws
+  its reply (`ctx.reply`: its rows, buttons, forms and a secret shown once); a button or a form in it runs its own
+  command, and the panel shows that command's reply. Opening it never starts the session: with no worker the panel
+  says so and offers Start (a session that started before the bundle was installed: Restart). The chip's words, dot
+  and look are the bundle's own while the session runs (`ctx.panels`, below), the manifest's `label` otherwise.
 - A `participant_bar` panel's line takes the place of "chi acts under the owner's rules" on the participant's bar
   (a desktop's, two lines at most).
 
@@ -2155,10 +2159,9 @@ once after an install or upgrade, with no worker; uninstalling the bundle remove
 panels:
   - name: share
     slot: session_bar            # the owner's info bar (phone: the ⋯ menu)
-    label: participants          # the chip's words when no block lends them
+    label: participants          # the chip's words until the bundle says its own
     title: Participants
-    blocks:
-      - participants             # core's who-block: the participants list, Invite, Cap, Revoke
+    view: /participants          # a private command of this bundle, no field needed
   - name: rules
     slot: participant_bar        # a participant's bar
     visible_to: participants.view
@@ -2168,20 +2171,45 @@ panels:
 
 - At most 3 panels. `name` follows a chip's rules (lowercase letters, digits and `-`, at most 40), once each.
 - `slot` is `session_bar` or `participant_bar`. `label` (at most 40) and `title` (at most 200) are one line each.
-- `blocks`: 1 to 6, each `text:` (markdown, at most 4000 characters, rendered as a card's body) or `participants`
-  (core's who-block, at most once, `session_bar` only). chi draws the who-block, never the bundle: it lists, caps and
-  revokes participants and makes the invite link. A `session_bar` panel without it needs a `label`.
+- `blocks:` or `view:`, not both. `blocks`: 1 to 6 `text:` blocks (markdown, at most 4000 characters, rendered as a
+  card's body); a `session_bar` text panel needs a `label`. `view`: `/name`, a `session_bar` panel with a `label` and
+  no `visible_to` (the owner's). `chi bundle check` checks that it names a private command of the bundle
+  (`chi.command(private: true)`) that asks for no field.
+- An older manifest's `participants` block (core's who-block, the participants bundle before 0.3.0) is still read
+  for one release and drawn nowhere: `chi bundle check` warns (fix: `view: /<command>`).
 - A `participant_bar` panel is one `text:` block of one plain line (at most 80, served as written: no markdown) and
   needs `visible_to`.
 - `visible_to` names one bundle privilege, `<this bundle>.<action>` (the shape `chi.tool(privilege:)` takes; another
   bundle's is a manifest error). Without it only the owner sees the panel. A participant sees a panel only when their
-  role holds the privilege (`Web::Roles::BUNDLE`: a participant holds `participants.view` only), and the who-block
-  only with the owner's `participants_admin`.
+  role holds the privilege (`Web::Roles::BUNDLE`: a participant holds `participants.view` only).
 - A bad `panels:` is a manifest error at install and in `chi bundle check`; an installed bundle's bad key reads as no
   panels. `chi bundle check` lists each panel and who sees it (`panel share (session_bar; seen by: owner)`) and each
   privilege `visible_to` names (`privilege participants.view (held by: owner, participant)`). In the test kit
   `bundle.panels(seen_by: :owner)` (or `:participant`) gives the panels that role sees.
 - An older chi ignores the key (`unknown-key`); the release that reads it is its `requires_chi` floor.
+
+### A view panel's chip: `ctx.panels`
+
+While the session runs, a bundle says its view panel's chip words, and asks an open panel to ask again:
+
+```ruby
+ctx.panels.set("share", label: "2 participants", title: "Participants: Alex, Sam (here now: Alex). Open the list.",
+                        dot: Time.now + 120, state: :ok)
+ctx.panels.refresh("share")   # an open panel asks its view again (its rev rises)
+ctx.panels.remove("share")
+ctx.panels.list               # => this bundle's words by panel name
+```
+
+- `label:` (required, one line, at most 40), `title:` (the tooltip), `state:` (`:ok`, `:warn`, `:error`) as a chip's.
+  `dot:` is `true` / `:on` (on), `:off` (a grey dot), nil (none), or a Time: on until then, grey after (the page
+  works it out at each draw).
+- `refresh` bumps the panel's `rev`; a page with that panel open asks the view once more, unless the panel shows a
+  secret (the link shown once stays) — so a bundle may refresh after its own action. An open form keeps what is typed.
+- The words are kept in the session's folder (`panels.json`) and announced to the open tabs as a chip's change; chi
+  web shows them only while the worker runs, and a worker removes the file as it starts (an earlier run's words are
+  never this run's): say them again at start (a hook such as `:participants_changed` fires at the first look).
+- Same rules as `ctx.chips`: `set` returns whether it changed anything, nothing with no session yet. In the test kit
+  `bundle.panel_words` gives this bundle's words by panel name, as stored.
 
 ## Stable for bundles
 

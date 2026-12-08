@@ -252,8 +252,8 @@ const fullBar = {
   settings: { thinking: { level: "low", source: "session", own: "low" }, reasoningHistory: null, llmContext: null },
   toolkit: { summary: null, defaultKit: null },
   notes: { text: "notes 1", title: "deepseek" }, memories: ["a"], workingSet: null,
-  participants: { text: "1 participant", count: 1, present: false, title: "Participants: x" },
-  panels: [{ id: "b/notes", text: "notes", title: "Notes", bundle: "b" }, { id: "b/rules", text: "rules", title: "Rules", bundle: "b" }],
+  panels: [{ id: "b/notes", text: "notes", title: "Notes", bundle: "b" }, { id: "b/rules", text: "rules", title: "Rules", bundle: "b" },
+           { id: "participants/share", text: "1 participant", title: "Participants: x", heading: "Participants", bundle: "participants", view: "/participants", dot: "off", state: null, rev: 1 }],
   dir: "/p", ctx: { text: "ctx 8%", tip: "t" }, speed: { text: "42 tok/s", tip: "s", empty: false }, clock: "5s",
   worker: { badge: { text: "chi 0.1", title: "older", restart: true }, busy: false },
 };

@@ -18,10 +18,11 @@ module Samagotchi
     # The starting marker is one too: a start left one behind; a fresh one
     # keeps the session from the deleters itself. So is the transition lock
     # (a send's shared hold leaves it: InboxDelivery::Hold).
-    # A bundle's chips (SessionChips) are its own, not the user's: a bundle
+    # A bundle's chips (SessionChips) and its panels' words (panels.json,
+    # Plugin::PanelWords) are its own, not the user's: a bundle
     # that sets one at session start leaves an untouched session discardable.
     EMPTY_SKELETON_FILES = ["pid", "owner.lock", WorkerLink::FILE, AnalyticsFile::NAME, StartingMarker::FILE,
-                            SessionTransition::LOCK, SessionChips::FILE].freeze
+                            SessionTransition::LOCK, SessionChips::FILE, "panels.json"].freeze
     EMPTY_DIRS = [SessionInbox::INPUT_DIR, SessionInbox::NOTES_DIR, "images"].freeze
     EMPTY_SKELETON_DIRS = (EMPTY_DIRS + [SessionInbox::OUTPUT_DIR]).freeze
 

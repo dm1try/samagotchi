@@ -15,7 +15,9 @@ module Samagotchi
   # "at", "body", "actions", "set_at"}}}. Checked chips only: Plugin::Chips
   # builds them. A continue or a fork copies nothing (the bundle sets its
   # chips again); a delete removes the folder. The file doesn't make a
-  # session count as used (SessionManager's emptiness).
+  # session count as used (SessionManager's emptiness). A second store of
+  # the same kind keeps the words of the bundles' panels (Plugin::PanelWords,
+  # its own +file+).
   class SessionChips
     FILE = "chips.json"
     # A chip's key a write doesn't compare: the same content again writes
@@ -25,14 +27,16 @@ module Samagotchi
     # change), and one lock keeps a read-change-write whole.
     LOCK = Monitor.new
 
-    # @return [String] the session's chips.json
-    def self.path(session_id, state_dir:) = File.join(SessionPaths.session_dir(session_id, state_dir: state_dir), FILE)
+    # @return [String] the session's chips.json (or +file+)
+    def self.path(session_id, state_dir:, file: FILE)
+      File.join(SessionPaths.session_dir(session_id, state_dir: state_dir), file)
+    end
 
     # A session's chips, every bundle's: {} for none, or a file that doesn't
     # read (or isn't a mapping of mappings).
     # @return [Hash{String => Hash{String => Hash}}]
-    def self.read(session_id, state_dir:)
-      from_file(path(session_id, state_dir: state_dir))
+    def self.read(session_id, state_dir:, file: FILE)
+      from_file(path(session_id, state_dir: state_dir, file: file))
     end
 
     def self.from_file(path)
@@ -64,8 +68,9 @@ module Samagotchi
     # @param state_dir [String] the sessions dir
     # @param on_change [#call, nil] called after a write that changed
     #   something (the Engine's :chips_updated), outside the lock
-    def initialize(session_id, state_dir:, on_change: nil)
-      @path = self.class.path(session_id, state_dir: state_dir)
+    # @param file [String] the file's name in the session's folder
+    def initialize(session_id, state_dir:, on_change: nil, file: FILE)
+      @path = self.class.path(session_id, state_dir: state_dir, file: file)
       @on_change = on_change
     end
 

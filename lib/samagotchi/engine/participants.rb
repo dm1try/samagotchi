@@ -59,12 +59,30 @@ module Samagotchi
       # last look: :participants_changed to the observers (ParticipantsWatch;
       # the worker looks on its idle tick). The first look announces nobody.
       # @return [ParticipantsWatch::Change, nil]
+      #
+      # The :participants_changed hook (a bundle's chi.on) fires after each
+      # change, and once at the first look with nobody joined or left: a
+      # bundle's chance to say its words as a worker starts. A failing hook
+      # is the registry's to log (Hooks::Registry#fire). @participants_looked
+      # (nil until then): the first look is done.
       def announce_participants
-        change = @participants_watch.changes or return nil
-
-        announce(change.to_event)
+        change = @participants_watch.changes
+        first = !@participants_looked
+        @participants_looked = true
+        if change
+          announce(change.to_event)
+          fire_participants_changed(change.participants, change.joined, change.left)
+        elsif first
+          fire_participants_changed(@participants_watch.active, [], [])
+        end
         change
       end
+
+      def fire_participants_changed(participants, joined, left)
+        @hooks.fire(:participants_changed, { type: :participants_changed, session_id: @session&.id,
+                                             participants: participants, joined: joined, left: left })
+      end
+      private :fire_participants_changed
 
       # Reads the session's participants at a turn's start; the first to join,
       # the first invited to act (a pair participant: the line's words) and

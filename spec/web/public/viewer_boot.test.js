@@ -112,11 +112,11 @@ const GATES = {
   models: { requests: ["GET /api/models"] },
   prompt_history: { requests: ["GET /api/history"], adds: [`GET /api/sessions/${SID}/prompt_history`] },
   push: { requests: ["POST /api/push/presence"] },
-  // The bundles' session_bar panels ride the context read: a text panel's chip, and the Participants chip the
-  // participants bundle's who-block panel lends.
+  // The bundles' session_bar panels ride the context read: a text panel's chip, and the participants bundle's view
+  // panel's chip.
   context: { requests: [`GET /api/sessions/${SID}/context`, `GET /api/sessions/${SID}/peers`], controls: ["panelChip", "participantsChip"] },
   working_set: { requests: [`GET /api/sessions/${SID}/working_set`] },
-  participants_admin: { requests: [`GET /api/sessions/${SID}/participants`], controls: ["participantsChip"] },
+  participants_admin: { requests: [`GET /api/sessions/${SID}/participants`] },
   render: { requests: ["POST /api/render"] },
   block_renderers: { requests: ["GET /api/block_renderers"] },
   rename: { controls: ["titleRenameBtn"] },

@@ -5,8 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "./support/fixtures.js";
-import { clickBarItem } from "./support/layout.js";
-import { inviteInPanel } from "./support/participants.js";
+import { clickPanel } from "./support/layout.js";
+import { inviteInPanel, openParticipants, PARTICIPANTS_CHIP, PARTICIPANTS_PANEL } from "./support/participants.js";
 import { chiCli } from "./support/env.js";
 
 const NO_LAN = "no private IPv4 address on this machine";
@@ -134,16 +134,46 @@ test("a participant: the owner invites from the panel, warned that their turns a
   await owner.mouse.move(0, 0);
   await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
 
-  const chip = owner.locator("#infoText .participants-chip");
+  // The participants bundle's view panel: its chip's words are the bundle's (ctx.panels), its panel /participants'.
+  const chip = owner.locator(PARTICIPANTS_CHIP);
   await expect(chip).toHaveText("participants · invite");
-  await clickBarItem(owner, "participants");
+  const sid = owner.url().match(/#\/s\/([0-9a-f-]+)/)[1];
+  const panelRev = async () => {
+    const body = await (await owner.context().request.get(`${chi.baseURL}/api/sessions/${sid}/context`)).json();
+    return (body.panels || []).find((row) => row.key === "panel:participants/share")?.rev ?? 0;
+  };
+  const revBefore = await panelRev();
+  // The owner's page reading the panel's row with a newer rev (the bundle's refresh after the invite).
+  const contextPath = `/api/sessions/${sid}/context`;
+  const newerRev = owner.waitForResponse(async (r) => {
+    if (!new URL(r.url()).pathname.endsWith(contextPath) || r.request().method() !== "GET") return false;
+    const body = await r.json().catch(() => ({}));
+    return ((body.panels || []).find((row) => row.key === "panel:participants/share")?.rev ?? 0) > revBefore;
+  }, { timeout: 30_000 });
+  await openParticipants(owner);
   const link = await inviteInPanel(owner, "Alex");
   expect(link).toMatch(/\/\?token=chp_[\w-]+#s=[0-9a-f-]+$/);
   // The warning: a participant's turns act in it.
-  await expect(owner.locator("#participantsPopover .pp-warning").first()).toContainText("a participant's turns act in this session");
+  await expect(owner.locator(`${PARTICIPANTS_PANEL} .pp-warning`).first()).toContainText("a participant's turns act in this session");
   // No "view as a participant" any more.
-  await expect(owner.locator("#participantsPopover a[href*='as=participant']")).toHaveCount(0);
+  await expect(owner.locator(`${PARTICIPANTS_PANEL} a[href*='as=participant']`)).toHaveCount(0);
   await expect(chip).toHaveText("1 participant");
+  // The bundle refreshes its panel after the invite (its rev rises: the worker's look, every few seconds); once the
+  // owner's page has read that rev, the link shown once is still there: a refresh never wipes a secret.
+  await newerRev;
+  const asksAfter = [];
+  owner.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith(`/api/sessions/${sid}/command`)) asksAfter.push(r.postData()); });
+  // A negative check: no look is asked over the link (an ask answers in a few ms on this fake model).
+  await owner.waitForTimeout(500); // eslint-disable-line no-restricted-syntax -- the window a re-ask would land in
+  expect(asksAfter).toEqual([]);
+  await expect(owner.locator(`${PARTICIPANTS_PANEL} .pp-link input`)).toHaveValue(link);
+  // Another owner tab on the same session: the list, never the link.
+  const second = await owner.context().newPage();
+  await second.goto(owner.url());
+  const other = await openParticipants(second);
+  await expect(other.locator(".pp-list .pp-row")).toHaveCount(1);
+  await expect(other.locator(".pp-link")).toHaveCount(0);
+  await second.close();
 
   // Another browser (on the LAN address): the main page, as Alex's.
   const guest = await browser.newContext();
@@ -167,7 +197,7 @@ test("a participant: the owner invites from the panel, warned that their turns a
     "infoStopBtn", "infoContinueBtn", "notifyBtn"]) {
     await expect(page.locator(`#${id}`), id).toBeHidden();
   }
-  await expect(page.locator("#infoText .participants-chip")).toHaveCount(0);
+  await expect(page.locator("#infoText .panel-chip")).toHaveCount(0);
   await expect(page.locator("#planPath, #planDoc")).toHaveCount(0);
   // Their own usage in the bottom row: spend of the cap.
   await expect(page.locator("#participantBar [data-key=spent]")).toHaveText(/^\$\d+\.\d\d of \$2\.00 used$/);
@@ -279,7 +309,7 @@ test("a participant who joins mid-turn sees the turn so far and streams the rest
   await expect(owner).toHaveURL(/#\/s\/[0-9a-f-]+$/);
   await owner.mouse.move(0, 0);
   await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
-  await clickBarItem(owner, "participants");
+  await openParticipants(owner);
   const link = await inviteInPanel(owner, "Alex");
   await owner.keyboard.press("Escape");
 
@@ -333,7 +363,7 @@ test("a participant's turn that wakes the worker streams live from its start", a
   await expect(owner).toHaveURL(/#\/s\/[0-9a-f-]+$/);
   await owner.mouse.move(0, 0);
   await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
-  await clickBarItem(owner, "participants");
+  await openParticipants(owner);
   const link = await inviteInPanel(owner, "Alex");
   await owner.keyboard.press("Escape");
   const sid = owner.url().match(/#\/s\/([0-9a-f-]+)/)[1];
@@ -360,14 +390,50 @@ test("a participant's turn that wakes the worker streams live from its start", a
   expect(errors, "page errors").toEqual([]);
 });
 
+// The Participants panel asks the session (a private command): a look never starts one. On a session the owner
+// stopped it says so and offers Start, which starts it and brings the panel's list.
+test("the Participants panel on a stopped session: the line and Start; Start brings the list", async ({ chi, context, script }) => {
+  const owner = await context.newPage();
+  const errors = [];
+  owner.on("pageerror", (e) => errors.push(e.message));
+  script("plain");
+  if (chi.lanURL) {
+    const token = fs.readFileSync(chi.tokenPath, "utf8").trim();
+    await owner.goto(`${chi.baseURL}/?token=${token}`);
+  } else {
+    await owner.goto(`${chi.baseURL}/`);
+  }
+  await owner.locator("#prompt").fill("Say pong");
+  await owner.locator("#actionBtn").click();
+  await expect(owner).toHaveURL(/#\/s\/[0-9a-f-]+$/);
+  await owner.mouse.move(0, 0);
+  await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
+  const sid = owner.url().match(/#\/s\/([0-9a-f-]+)/)[1];
+  const stopped = await owner.context().request.post(`${chi.baseURL}/api/sessions/${sid}/stop`, { data: {} });
+  expect(stopped.ok()).toBe(true);
+  const session = async () => (await (await owner.context().request.get(`${chi.baseURL}/api/sessions/${sid}`)).json()).session;
+  await expect.poll(async () => (await session()).bridge_up, { timeout: 20_000 }).toBe(false);
+
+  const chip = owner.locator(PARTICIPANTS_CHIP);
+  await expect(chip).toHaveText("participants", { timeout: 10_000 });
+  await chip.click();
+  const panel = owner.locator(PARTICIPANTS_PANEL);
+  await expect(panel.locator(".pnl-line")).toHaveText("You stopped this session. Start it to use this panel.");
+  await panel.locator(".pnl-foot .pnl-btn", { hasText: "Start" }).click();
+  await expect(panel.locator("form.pp-invite")).toBeVisible({ timeout: 15_000 });
+  await expect(panel.locator(".pnl-line")).toHaveCount(0);
+  await expect.poll(async () => (await session()).bridge_up, { timeout: 15_000 }).toBe(true);
+  expect(errors, "page errors").toEqual([]);
+});
+
 // The bundles' declared panels. The participants bundle (installed by
-// startEnv) lends core's Participants chip through its who-block panel (the
-// head its title) and gives a participant's bar its rules line (visible_to
+// startEnv) has the Participants chip, a view panel (its head the panel's
+// title, its body /participants' reply), and gives a participant's bar its rules line (visible_to
 // participants.view, which their role holds). support/bundles/e2e-panels,
 // installed for this test alone (chi web reads manifests per request, no
 // restart): its text-only panel is a chip and popover of its own, and its
 // participant_bar panel stays the owner's (no role holds e2e-panels.view).
-test("a bundle's panels: the owner opens the Participants chip the participants bundle lends, invites and sees the link once, and opens a text panel; a participant's bar shows the participants bundle's words only", async ({ chi, context, browser, script }) => {
+test("a bundle's panels: the owner opens the participants bundle's view panel beside a text panel, invites and sees the link once, and opens a text panel; a participant's bar shows the participants bundle's words only", async ({ chi, context, browser, script }) => {
   const bundle = path.join(path.dirname(new URL(import.meta.url).pathname), "support", "bundles", "e2e-panels");
   chiCli(chi, ["bundle", "install", bundle]);
   try {
@@ -389,21 +455,21 @@ test("a bundle's panels: the owner opens the Participants chip the participants 
     await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
 
     // The text-only panel: its label, its popover the title and the bundle's markdown.
-    const notes = owner.locator("#infoText .panel-chip");
+    const notes = owner.locator("#infoText .panel-chip:not([data-view])");
     await expect(notes).toHaveText("e2e notes");
-    await clickBarItem(owner, "panels");
+    await clickPanel(owner, "e2e-panels/notes");
     const pop = owner.locator("#panelPopover");
     await expect(pop.locator(".ctx-pop-head strong")).toHaveText("E2E notes");
     await expect(pop.locator(".ctx-plugin-body strong")).toHaveText("main");
     await owner.keyboard.press("Escape");
     await expect(pop).toBeHidden();
 
-    // The Participants chip, one only, lent by the participants bundle's who-block panel (no text around it).
-    const chip = owner.locator("#infoText .participants-chip");
+    // The Participants chip, one only: the participants bundle's view panel, beside the text panel's chip.
+    const chip = owner.locator(PARTICIPANTS_CHIP);
     await expect(chip).toHaveCount(1);
+    await expect(owner.locator("#infoText .panel-chip[data-view]")).toHaveCount(1);
     await expect(chip).toHaveText("participants · invite");
-    await clickBarItem(owner, "participants");
-    const panel = owner.locator("#participantsPopover");
+    const panel = await openParticipants(owner);
     await expect(panel.locator(".ctx-pop-head strong")).toHaveText("Participants");
     await expect(panel.locator(".ctx-plugin-body")).toHaveCount(0);
     const link = await inviteInPanel(owner, "Alex");
@@ -411,7 +477,7 @@ test("a bundle's panels: the owner opens the Participants chip the participants 
     await expect(chip).toHaveText("1 participant");
     // Shown once: closed and opened again, the list and the Invite, no link.
     await owner.keyboard.press("Escape");
-    await clickBarItem(owner, "participants");
+    await openParticipants(owner);
     await expect(panel.locator(".pp-list .pp-row")).toHaveCount(1);
     await expect(panel.locator(".pp-link")).toHaveCount(0);
     await owner.keyboard.press("Escape");
@@ -424,7 +490,7 @@ test("a bundle's panels: the owner opens the Participants chip the participants 
     await page.goto(link.replace(/^http:\/\/[^/]+/, guestURL));
     const rules = page.locator("#participantBar .pb-rules");
     await expect(rules).toHaveText(["chi acts under the owner's rules"]);
-    await expect(page.locator(".panel-chip, .participants-chip")).toHaveCount(0);
+    await expect(page.locator(".panel-chip")).toHaveCount(0);
     await guest.close();
     expect(errors, "page errors").toEqual([]);
   } finally {

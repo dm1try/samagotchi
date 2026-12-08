@@ -36,7 +36,8 @@ module Samagotchi
       # running or not, and its answer is this reply's, never announced (no
       # command_queued, no command_ran). The stop and deadline checks and the
       # run's start are one step of the event log, as a queued command's; the
-      # wait is outside it. 200 {status: ok|error, output, reply}, 409
+      # wait is outside it. 200 {status: ok|error, output, field, reply,
+      # fallback (true when core's fallback of the name answered)}, 409
       # private_busy (PrivateRun::MAX run), 504 command_timeout (no answer
       # within @private_wait: the handler runs on, its answer dropped), 400
       # bad_values. +values+ come with the name alone; +web+ is chi web's
@@ -81,8 +82,13 @@ module Samagotchi
                              detail: "#{name} did not answer within #{@private_wait.round} s; it may still finish" }]
         end
 
-        [{}, 200, { status: result.status == :ok ? "ok" : "error", output: result.output.to_s, field: result.field,
-                    reply: result.reply&.to_wire }]
+        answer = { status: result.status == :ok ? "ok" : "error", output: result.output.to_s, field: result.field,
+                   reply: result.reply&.to_wire }
+        # Core's fallback of the name answered (Entry#fallback): the bundle
+        # that owns it was installed after this worker started, so a panel
+        # says to restart the session.
+        answer[:fallback] = true if command_registry.fallback_words(line)
+        [{}, 200, answer]
       end
 
       # #queue_command's refusal: announced as the command's error, with the

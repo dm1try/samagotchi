@@ -36,5 +36,11 @@ class Plugin
     # The owner's /share and /participants (commands.rb): core's two
     # fallbacks of these names give way to them.
     Commands.register(chi)
+    # The panel's chip (ctx.panels) and an open panel's refresh: after a
+    # change made elsewhere (chi share, an expiry) and at a worker's first
+    # look, and after a participant's turn: their spend and "here now"
+    # moved (ctx.turn_author is still theirs while :after_turn runs).
+    chi.on(:participants_changed) { |_event, ctx| Commands.changed(ctx) }
+    chi.on(:after_turn) { |_event, ctx| Commands.changed(ctx) if ctx.turn_author }
   end
 end

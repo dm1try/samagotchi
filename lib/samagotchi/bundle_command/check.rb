@@ -208,6 +208,11 @@ module Samagotchi
         manifest.panels.each do |panel|
           seen = roles.reject { |role| Panels.visible([panel], holds: ->(name) { Web::Roles.holds?(role, name) }).empty? }
           add(:info, :panel, "manifest.yml", "panel #{panel.name} (#{panel.slot}; seen by: #{seen.join(", ")})", line: line)
+          next unless panel.old_block?
+
+          add(:warn, :panel, "manifest.yml", "panel #{panel.name}: its #{Panels::OLD_BLOCK} block is drawn nowhere " \
+                                             "(read for one release, for an older installed bundle)",
+              line: line, fix: "view: /<a private command of this bundle> (docs/plugins.md, Panels)")
         end
         manifest.panels.filter_map(&:visible_to).uniq.each do |name|
           held = roles.select { |role| Web::Roles.holds?(role, name) }
@@ -474,6 +479,7 @@ module Samagotchi
       def report_registered(manifest, registered)
         plugin = manifest.plugin ? manifest.plugin[:file] : "manifest.yml"
         registered.commands.each { |command| add(:info, :registered, plugin, "command #{command.name}") }
+        check_views(manifest, registered.commands)
         registered.tools.each { |name| add(:info, :registered, plugin, "tool #{name}") }
         registered.hooks.each do |event, hooks|
           hooks.each do |hook|
@@ -488,6 +494,22 @@ module Samagotchi
           "peer" => registered.peers, "prompt section" => registered.prompt_sections,
           "audience" => registered.audiences }.each do |what, names|
           names.each { |name| add(:info, :registered, plugin, "#{what} #{name}") }
+        end
+      end
+
+      # A view: panel asks its command with no values as it opens: the
+      # command must be this bundle's, private, and need no field.
+      def check_views(manifest, commands)
+        manifest.panels.select(&:view).each do |panel|
+          command = commands.find { |c| c.name == panel.view }
+          problem = if command.nil? then "names #{panel.view}, which this bundle doesn't register"
+                    elsif !command.private_command then "names #{panel.view}, which isn't private (only its asker gets a panel's answer)"
+                    elsif command.needs.any? then "names #{panel.view}, which needs #{command.needs.join(", ")} (a view is asked with no values)"
+                    end
+          next unless problem
+
+          add(:error, :panel, "manifest.yml", "panel #{panel.name}: view #{problem}", line: manifest_line("panels"),
+                                                                                       fix: "chi.command \"#{panel.view}\", …, private: true, with every field optional or defaulted")
         end
       end
 

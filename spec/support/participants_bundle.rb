@@ -4,6 +4,7 @@ require "fileutils"
 require "samagotchi/audience_roles"
 require "samagotchi/bridge/audience_contract"
 require "samagotchi/bundle_manifest"
+require "samagotchi/hooks"
 require "samagotchi/installed_bundles"
 require "samagotchi/memory_bundle"
 require "samagotchi/memory_bundle/installer"
@@ -37,11 +38,11 @@ module ParticipantsBundle
     end
   end
 
-  # What its plugin registers into: +declared+ audiences, and core's
-  # built-in commands (its /share and /participants take the fallbacks'
-  # places).
+  # What its plugin registers into: +declared+ audiences, core's built-in
+  # commands (its /share and /participants take the fallbacks' places), and
+  # a hooks registry of its own (its chip's two hooks).
   def registries(declared)
-    Samagotchi::Plugin::Registries.new(audiences: declared,
+    Samagotchi::Plugin::Registries.new(audiences: declared, hooks: Samagotchi::Hooks::Registry.new,
                                        commands: Samagotchi::SessionCommandCatalog.register_builtins(Samagotchi::Commands::Registry.new))
   end
 

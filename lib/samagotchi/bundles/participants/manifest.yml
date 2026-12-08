@@ -6,16 +6,18 @@ description: "Participants: invite someone into a session (chi share, /share in 
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:a70e94eeae641396bc2d0dcae5e6edd7b200b5c544f30e21e532196b8a543f89
+  sha256: sha256:44f0cd2fc51521035b40ee856ce1805bf226736e38abd9b82c25d759b059cc0e
   # Loaded in this order, before plugin.rb.
   parts:
     projector.rb: sha256:783bf17cbbdbbac2a1e40530b491c5d1b769c75fdceab84a18c0205aded76dfe
     fold.rb: sha256:5bdae3cf4fb740e48e3acfaf154264c2979683c6d8568c61a8e7efc1f9ca77af
-    words.rb: sha256:c6f8aa49e22d3fab7df6a66ff16f8adcd3e24807efbda5153d798cad4f948c9b
-    commands.rb: sha256:239a847b7a1c4fa31878944b3b22bbfc8aa2af9b3b64edf1a715dc3780b3631a
-# Its UI on chi web's bars: the owner's Participants chip and panel (core's
-# who-block, owner-only without visible_to) and the line on a participant's
-# bar (participants.view: Web::Roles::BUNDLE gives it to a participant).
+    words.rb: sha256:f30388fdb6772420114da7b0ac439c49424dff69f019cd577132f5dcb1c8083f
+    commands.rb: sha256:5f030fab61475dfac1193f3eb9f6bbd0bb0b0299353a1c0b952157ed9e0fff4d
+# Its UI on chi web's bars: the owner's Participants chip and panel (a view
+# panel: the chip's words are commands.rb's chip, said through ctx.panels; the
+# panel shows /participants' reply; owner-only) and the line on a
+# participant's bar (participants.view: Web::Roles::BUNDLE gives it to a
+# participant).
 panels:
   - name: rules
     slot: participant_bar
@@ -26,8 +28,7 @@ panels:
     slot: session_bar
     label: participants
     title: Participants
-    blocks:
-      - participants
+    view: /participants
 requires_chi: ">= 0.204.0"
 # /share and /participants (commands.rb) are new: private commands with
 # params:, ctx.reply and ctx.grants, which an older chi lacks (a load error),
