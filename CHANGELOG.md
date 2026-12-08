@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- A worker that crashes, is stopped or gets a signal no longer takes a command while it shuts down, and a terminal
+  or web tab that reaches it then waits for the next worker instead of failing to connect.
+
 ### Changed
 
 - An installed participants bundle older than 0.3.0 no longer shows its participant-bar line and `chi bundle check`

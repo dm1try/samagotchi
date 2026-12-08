@@ -695,7 +695,7 @@ module Samagotchi
     # up to +join_timeout+ seconds to finish (their command_ran is
     # announced), and settle already-reaped tasks under a shared deadline
     # of at least TaskRuntime::SETTLE_ON_EXIT_SECONDS. Then stop the plugins'
-    # services, newest first. Once; later calls do nothing.
+    # services, newest first. Once (the worker's intake closed by then).
     # @return [self]
     def shutdown(join_timeout: SHUTDOWN_JOIN_SECONDS)
       threads = @lifecycle_mutex.synchronize do
@@ -705,8 +705,8 @@ module Samagotchi
         # An init task's requests end (a server's boot), so it finishes.
         @anytime_threads.dup + @private_runs.threads + @plugin_tasks.shut_down!
       end
-      # A waiting sign-in's card says cancelled while the Bridge still
-      # listens (its cards.json), and its port closes.
+      # A waiting sign-in's card says cancelled while the open streams still
+      # carry it, and its port closes.
       stop_sign_ins
       # #stop_idle's work (the scheduler's stop is idempotent), where the
       # callers haven't stopped it already.

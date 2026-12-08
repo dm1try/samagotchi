@@ -658,25 +658,38 @@ module Samagotchi
     # it as waiting, and the next worker drops it (drop_dead_question).
     # The context poller first: a command it runs goes (its process
     # group) before the Engine does.
-    # How long the lock stays held once #teardown marks it leaving (an upper
-    # bound): the recap on leave is written by then (#left), what is left is
-    # Bridge#stop's graces and ChildRing.await_wakes.
-    TEARDOWN_LEAVE_WAIT = 10
+    # Before the Engine's shutdown, with the event log held, the lock is
+    # marked leaving and the Bridge's intake closes (#close_intake_leaving,
+    # a no-op after a leave's): no request starts an anytime command or a
+    # private run (or an init task) after Engine#shutdown took the threads
+    # it joins, a command queued meanwhile is dropped with the others, and
+    # a client that finds the port shut reads Leaving, never Live. A raise
+    # there is logged: the shutdown and the Bridge's stop still run.
+    # How long the lock stays held once #teardown marks it leaving (an
+    # upper bound; a waiter past it reads :timeout, nothing is lost): the
+    # Engine's shutdown (its joins and settle, about 4 s, the side
+    # judgments' 1 s, the services' stop), Bridge#stop's graces (about 3 s)
+    # and ChildRing.await_wakes (up to 5 s).
+    TEARDOWN_LEAVE_WAIT = 20
 
     def teardown
       @scratch_watch&.kill
       @config_restart_unsubscribe&.call
       @context_poller&.stop
+      close_intake_for_teardown
       drop_queued_commands
       @engine&.shutdown
-      # Leaving before the Bridge closes: a client that finds its port shut
-      # from here on reads Leaving (and waits for the lock), not Live.
-      mark_leaving(wait: TEARDOWN_LEAVE_WAIT)
       @bridge&.stop
       # The process exits next: a parent wake it rang for (a crash's
       # ring comes just above) must spawn the parent's worker first.
       ChildRing.await_wakes
       BackgroundThread.log_left(:worker)
+    end
+
+    def close_intake_for_teardown
+      @event_log.synchronize { close_intake_leaving(wait: TEARDOWN_LEAVE_WAIT) }
+    rescue StandardError => e
+      Log.warn(:worker, "close_intake_failed", error: e.class.name, msg: e.message)
     end
 
     def build_engine

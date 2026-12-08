@@ -61,13 +61,47 @@ RSpec.describe Samagotchi::Worker do
 
     def teardown_worker
       worker = described_class.allocate
+      worker.instance_variable_set(:@event_log, Samagotchi::SessionObserver.new)
       worker.instance_variable_set(:@context_poller, double(stop: nil))
       worker.instance_variable_set(:@engine, double(shutdown: nil))
-      worker.instance_variable_set(:@bridge, double(stop: nil))
+      worker.instance_variable_set(:@bridge, double(stop: nil, close_intake: nil))
       allow(worker).to receive(:drop_queued_commands)
       allow(worker).to receive(:mark_leaving)
       allow(Samagotchi::ChildRing).to receive(:await_wakes)
       worker
+    end
+
+    # The intake closes, the lock marked leaving first, with the event log
+    # held, before the Engine's shutdown: no request starts a thread its
+    # join misses, and a client finding the port shut reads Leaving.
+    it "marks leaving and closes the intake under the event log before the Engine's shutdown, the Bridge last" do
+      worker = teardown_worker
+      event_log = worker.instance_variable_get(:@event_log)
+      engine = worker.instance_variable_get(:@engine)
+      bridge = worker.instance_variable_get(:@bridge)
+      held = []
+      expect(worker).to(receive(:mark_leaving).with(wait: described_class::TEARDOWN_LEAVE_WAIT).ordered { held << event_log.held? })
+      expect(bridge).to(receive(:close_intake).ordered { held << event_log.held? })
+      expect(worker).to receive(:drop_queued_commands).ordered
+      expect(engine).to receive(:shutdown).ordered
+      expect(bridge).to receive(:stop).ordered
+      expect(Samagotchi::ChildRing).to receive(:await_wakes).ordered
+
+      worker.send(:teardown)
+
+      expect(held).to eq([true, true])
+    end
+
+    it "still shuts the Engine down and stops the Bridge when closing the intake raises" do
+      worker = teardown_worker
+      bridge = worker.instance_variable_get(:@bridge)
+      allow(bridge).to receive(:close_intake).and_raise(IOError, "closed")
+      expect(Samagotchi::Log).to receive(:warn).with(:worker, "close_intake_failed", error: "IOError", msg: "closed")
+
+      worker.send(:teardown)
+
+      expect(worker.instance_variable_get(:@engine)).to have_received(:shutdown)
+      expect(bridge).to have_received(:stop)
     end
 
     it "logs remaining marked threads once after the bridge and child wakes stop" do
@@ -1230,6 +1264,122 @@ RSpec.describe Samagotchi::Worker do
         signals.fire("TERM")
 
         expect(death_of(@thread)).to be_a(SignalException)
+      end
+    end
+
+    # Every way out closes the Bridge's intake, the owner lock marked leaving
+    # first, before the Engine's shutdown: a request then starts no thread
+    # the shutdown's join misses, and a client that finds the port shut
+    # reads Leaving, never Live.
+    describe "the teardown's intake (signal, crash, stop)" do
+      let(:signals) { Samagotchi::WorkerSignals.new(hard_exit: -> {}) }
+      let(:ran) { Queue.new }
+
+      before do
+        engine.command_registry.register("/pp", "private", anytime: true, private_command: true, source: "b") do |_args|
+          ran << :ran
+          "pp ran"
+        end
+      end
+
+      # A held POST /command on a fresh connection: its code, or the error
+      # a closed port answers with.
+      def post_held_fresh(line)
+        port = JSON.parse(File.read(sidecar))["port"]
+        Net::HTTP.start("127.0.0.1", port, open_timeout: 2, read_timeout: 5) do |http|
+          request = Net::HTTP::Post.new("/session/#{session.id}/command", "Content-Type" => "application/json", **bridge_auth(sidecar))
+          request.body = JSON.generate(line: line, client_id: "web:1", held: true)
+          http.request(request).code
+        end
+      rescue Errno::ECONNREFUSED, Errno::ECONNRESET, EOFError, Net::OpenTimeout, Net::ReadTimeout => e
+        e.class
+      end
+
+      # What a client meets as the Engine's shutdown starts.
+      def watch_shutdown
+        at_shutdown = nil
+        allow(engine).to receive(:shutdown).and_wrap_original do |original, *args, **kwargs|
+          at_shutdown ||= { leaving: Samagotchi::OwnerLock.owner(session_dir)&.leaving?,
+                            stopped: @worker.instance_variable_get(:@bridge).stopped?,
+                            post: post_held_fresh("/pp x") }
+          original.call(*args, **kwargs)
+        end
+        -> { at_shutdown }
+      end
+
+      {
+        signal: proc do
+          start_worker(poll_interval: 5, signals: signals, owner_lock: hold_worker(session_dir))
+          signals.fire("TERM")
+        end,
+        crashed: proc do
+          allow(engine).to receive(:start_init_tasks!).and_raise(RuntimeError, "init failed")
+          start_worker(poll_interval: 5, owner_lock: hold_worker(session_dir))
+        end,
+        stopped: proc do
+          start_worker(poll_interval: 5, owner_lock: hold_worker(session_dir))
+          Samagotchi::Session.mark_stopped(session.id, state_dir: tmpdir)
+          @worker.instance_variable_get(:@waker).wake
+        end
+      }.each do |way, leave|
+        it "is closed, the lock marked leaving, when the Engine's shutdown starts (#{way})" do
+          at_shutdown = watch_shutdown
+
+          instance_exec(&leave)
+
+          expect(join!(@thread, "the worker").value).to eq(way)
+          expect(at_shutdown.call).to eq(leaving: true, stopped: true, post: Errno::ECONNREFUSED)
+          expect(ran).to be_empty
+        end
+      end
+    end
+
+    # The leave paths: the lock says leaving before the port can be found
+    # shut, with the leave's own wait (not the teardown's, which comes after).
+    describe "a leave's intake (idle exit, /exit, restart)" do
+      let(:at_close) { [] }
+
+      before do
+        allow_any_instance_of(Samagotchi::Bridge).to receive(:close_intake).and_wrap_original do |original, *args|
+          at_close << Samagotchi::OwnerLock.owner(session_dir)&.leaving?
+          original.call(*args)
+        end
+        allow(Samagotchi::Log).to receive(:warn).and_call_original
+      end
+
+      def post_exit(**body)
+        port = JSON.parse(File.read(sidecar))["port"]
+        Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/exit"),
+                       JSON.generate(client_id: "tui:1", **body), "Content-Type" => "application/json", **bridge_auth(sidecar))
+      end
+
+      def expect_marked_first(wait)
+        expect(at_close.first).to be(true)
+        expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true, leave_wait: wait)
+        expect(Samagotchi::Log).not_to have_received(:warn).with(:worker, a_string_matching(/mark_leaving|close_intake/), anything)
+      end
+
+      it "marks the lock before it closes on an idle exit" do
+        start_worker(poll_interval: 0.05, idle_exit_minutes: 0.002, owner_lock: hold_worker(session_dir))
+
+        expect(join!(@thread, "the worker").value).to eq(:idle_exit)
+        expect_marked_first(engine.recap_timeout.to_f)
+      end
+
+      it "marks the lock before it closes on /exit" do
+        start_worker(poll_interval: 5, owner_lock: hold_worker(session_dir))
+
+        expect(post_exit.code).to eq("200")
+        expect(join!(@thread, "the worker").value).to eq(:exit_requested)
+        expect_marked_first(engine.recap_timeout.to_f)
+      end
+
+      it "marks the lock before it closes on a restart, with no wait" do
+        start_worker(poll_interval: 5, owner_lock: hold_worker(session_dir))
+
+        expect(post_exit(restart: true).code).to eq("200")
+        expect(join!(@thread, "the worker").value).to eq(:restart)
+        expect_marked_first(0.0)
       end
     end
 

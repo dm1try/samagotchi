@@ -316,7 +316,9 @@ module Samagotchi
     class IntakeClosed < StandardError; end
 
     # With the event log held (the worker leaving: Worker#leave_idle,
-    # #leave_on_request): no connection is accepted and no request queues
+    # #leave_on_request, #leave_scratch, and Worker#teardown before the
+    # Engine's shutdown, on every way out; again after #stop is harmless,
+    # the lock marked leaving just before): no connection is accepted and no request queues
     # a turn, a command or an exit from here on. #stop, called once the log
     # is let go, does the rest: a request that waited on the log then ends
     # at once instead of holding #stop for its REQUEST_GRACE_SECONDS.

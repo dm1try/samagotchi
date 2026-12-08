@@ -79,7 +79,8 @@ module Samagotchi
       end
 
       # #leave_idle for a scratch worker its terminal left: checked again with
-      # the event log held, then the intake closes. The session is deleted
+      # the event log held, then the lock is marked leaving and the intake
+      # closes (#close_intake_leaving). The session is deleted
       # once the lock is free (WorkerBoot.run_session_loop: :scratch_left).
       # @return [Boolean] false when a client came back since
       def leave_scratch
@@ -88,7 +89,7 @@ module Samagotchi
             # A turn still running is the scratch watch's to cancel first.
             next false unless scratch_unattended? && !@turn_state.running?
 
-            @bridge&.close_intake
+            close_intake_leaving
             @engine.stop_idle(join: false)
             Log.info(:worker, "scratch_left", served: @bridge.streams_served)
             true

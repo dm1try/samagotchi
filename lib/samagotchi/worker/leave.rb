@@ -101,10 +101,13 @@ module Samagotchi
       end
 
       # #leave_idle for an exit a client asked for: check again with the event
-      # log held (a prompt may have come in since), then close the Bridge's
-      # intake and stop the idle jobs (the Bridge stops after the log). Other clients' streams no longer hold: the asker's
-      # may not have closed yet, and a UI joining now finds the worker gone
-      # (:stream_closed), the window #leave_idle has too.
+      # log held (a prompt may have come in since), then mark the lock
+      # leaving and close the Bridge's intake (#close_intake_leaving; after
+      # the reminders' carry, so a hold or a failed carry never marks it) and
+      # stop the idle jobs (the Bridge stops after the log). Other clients'
+      # streams no longer hold: the asker's may not have closed yet, and a UI
+      # joining now reads the worker Leaving and waits for its lock, as on
+      # #leave_idle.
       # @return [Symbol, false] how it leaves (:restart or :exit_requested,
       #   decided under the lock), false when something came in since the request
       def leave_on_request
@@ -125,7 +128,7 @@ module Samagotchi
             end
             next false if restart && !carry_reminders
 
-            @bridge&.close_intake
+            close_intake_leaving
             # Not joined: a recap tick's emit waits for the event log held here.
             @engine.stop_idle(join: false)
             Log.info(:worker, restart ? "restart_requested" : "exit_requested", by: taken&.by || "a client")
@@ -135,18 +138,19 @@ module Samagotchi
       end
 
       # Check again with the event log held, which the Bridge holds while it
-      # queues a POST /turn, then close the Bridge's intake so no client can
-      # queue one after the check, and stop the idle jobs (reminder callback,
-      # recap). The Bridge stops after the log is let go (#stop_bridge_after).
-      # A client connecting from here on finds no worker: `chi --attach` fails
-      # and the web stream answers 503 (a small window, left as is).
+      # queues a POST /turn, then mark the lock leaving and close the Bridge's
+      # intake (#close_intake_leaving) so no client can queue one after the
+      # check, and stop the idle jobs (reminder callback, recap). The Bridge
+      # stops after the log is let go (#stop_bridge_after). A client
+      # connecting from here on reads the worker Leaving and waits for its
+      # lock (OwnerLock.await_release), then starts the next one.
       # @return [Boolean] false when something came in since #due?
       def leave_idle
         stop_bridge_after do
           @event_log.synchronize do
             next false unless @idle_exit.due?
 
-            @bridge&.close_intake
+            close_intake_leaving
             # Not joined: a recap tick's emit waits for the event log held here.
             @engine.stop_idle(join: false)
             log_idle_exit
@@ -159,26 +163,35 @@ module Samagotchi
         Log.info(:worker, "idle_exit", idle_s: @idle_exit.idle_seconds.round)
       end
 
-      # The Bridge stops once the block (which closed its intake with the
-      # event log held) answers true, outside the log: Bridge#stop waits for
-      # the requests it is answering, and one waiting on the log would hold
-      # it for the whole grace before being killed. The owner lock says it is
-      # leaving first, so a client that finds no Bridge from here on waits
-      # for the lock (OwnerLock.await_release) instead of giving up.
+      # The Bridge stops once the block (which marked the lock leaving and
+      # closed its intake with the event log held: #close_intake_leaving)
+      # answers true, outside the log: Bridge#stop waits for the requests it
+      # is answering, and one waiting on the log would hold it for the whole
+      # grace before being killed.
       # @return [Boolean] what the block answered
       def stop_bridge_after
         leaving = yield
-        if leaving
-          mark_leaving
-          @bridge&.stop
-        end
+        @bridge&.stop if leaving
         leaving
+      end
+
+      # With the event log held (no request queues anything meanwhile): the
+      # owner lock says leaving, then the Bridge's intake closes, so a client
+      # that finds the port shut from here on reads Leaving and waits for the
+      # lock (OwnerLock.await_release) instead of reading Live and giving up.
+      # The leaves (#leave_idle, #leave_on_request, #leave_scratch) and
+      # Worker#teardown, on every way out; a second call does nothing new.
+      # @param wait [Numeric, nil] #mark_leaving's
+      def close_intake_leaving(wait: nil)
+        mark_leaving(wait: wait)
+        @bridge&.close_intake
       end
 
       # How long the lock stays held after the Bridge: the recap on leave's
       # timeout (#left), none for a restart (#left writes none). A delete
       # writes none either, but the bound only has to be an upper one.
-      # Once: the teardown's (after #stop_bridge_after's) keeps the first one.
+      # Once: the teardown's (after a leave's #close_intake_leaving) keeps the
+      # first one.
       # @param wait [Numeric, nil] nil: as above
       def mark_leaving(wait: nil)
         return if @marked_leaving
