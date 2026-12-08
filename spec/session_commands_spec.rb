@@ -135,10 +135,10 @@ RSpec.describe Samagotchi::SessionCommands do
                                      registry: engine.command_registry)
       expected = <<~HELP.chomp
         /share NAME [--expires 3d] [--cap N] [--identity EMAIL]
-            name      who the link is for
-            expires   when it expires (1d, 3d)
-            cap       dollars their turns may cost you
-            identity  the account allowed to open the link
+          name      who the link is for
+          expires   when it expires (1d, 3d)
+          cap       dollars their turns may cost you
+          identity  the account allowed to open the link
       HELP
 
       expect(commands.run("/help share")).to have_attributes(status: :ok, output: expected)
@@ -220,7 +220,7 @@ RSpec.describe Samagotchi::SessionCommands do
                                      registry: engine.command_registry)
 
       expect(commands.run("/fields")).to have_attributes(
-        status: :error, output: "/fields: name: required\n/help /fields lists its fields"
+        status: :error, output: "/fields: name: required\n/help fields lists its fields"
       )
     end
 

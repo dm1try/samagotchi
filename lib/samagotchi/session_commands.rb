@@ -218,7 +218,7 @@ module Samagotchi
       reply(output, confirm: ask)
     rescue Commands::Params::Invalid => e
       output = "#{entry.name}: #{e.message}"
-      output = "#{output}\n/help #{entry.name} lists its fields" if values.nil?
+      output = "#{output}\n/help #{entry.name.delete_prefix("/")} lists its fields" if values.nil?
       reply(output, status: :error).tap { |result| result.field = e.field }
     rescue Plugin::CommandError => e
       reply("#{entry.name}: #{e.message}", status: :error).tap { |result| result.field = e.field }
@@ -239,12 +239,6 @@ module Samagotchi
       end
 
       [value.nil? ? nil : value.to_s, nil]
-    end
-
-    def help_group(entry)
-      return 2 if entry.local
-
-      entry.source == "core" ? 0 : 1
     end
 
     def reply(output, status: :ok, changed: [], confirm: nil)

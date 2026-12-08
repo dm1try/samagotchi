@@ -29,6 +29,16 @@ RSpec.describe "The participants bundle's commands", :bundle do
       expect(bundle.commands.listing.map { |item| item[:name] }).to include("/share", "/participants")
       expect(bundle.commands.completions(:attached)).to include("/share", "/participants")
     end
+
+    it "builds /share usage from the real declaration without spaced placeholders" do
+      params = bundle.commands.lookup("/share").params
+      usage = params.usage("/share")
+
+      expect(usage).to eq("/share NAME [--expires TEXT] [--cap 2] [--identity IDENTITY]")
+      expect(usage.scan(/\[--\S+ [^\]]+\]/).map { |option| option[/\A\[--[^ ]+ (.*)\]\z/, 1] })
+        .to all(be_a(String))
+      usage.scan(/\[--\S+ ([^\]]+)\]/).flatten.each { |value| expect(value).not_to include(" ") }
+    end
   end
 
   describe "/share" do

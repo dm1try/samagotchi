@@ -198,7 +198,10 @@ module Samagotchi
           elsif field.type == "boolean"
             "[--#{field.name}]"
           else
-            value = field.default.nil? ? field.placeholder : field.default
+            value = field.default
+            if value.nil? && field.placeholder
+              value = field.placeholder.match?(/\s/) ? field.name.upcase : field.placeholder
+            end
             value = "N" if value.nil? && field.type == "number"
             value = "TEXT" if value.nil?
             "[--#{field.name} #{value}]"
@@ -211,12 +214,20 @@ module Samagotchi
       def field_lines
         width = @fields.map { |field| field.name.length }.max || 0
         @fields.map do |field|
-          prefix = "    #{field.name.ljust(width)}"
+          prefix = "  #{field.name.ljust(width)}"
           description = [field.description, field.help, field.label].find { |text| text.is_a?(String) && !text.empty? }
           values = (Array(field.enum) + Array(field.choices&.keys)).uniq
           choices = "(#{values.join(", ")})" unless values.empty?
-          allowance = HELP_LINE_MAX - prefix.length - 2 - (choices ? choices.length + 1 : 0)
-          description = cut_description(description, allowance) if description
+          content_allowance = HELP_LINE_MAX - prefix.length - 2
+          if choices && choices.length > content_allowance
+            choices = cut_choices(values, content_allowance)
+            description = nil
+          elsif choices
+            allowance = content_allowance - choices.length - 1
+            description = cut_description(description, allowance) if description
+          elsif description
+            description = cut_description(description, content_allowance)
+          end
           description = nil if description && description.empty?
           content = [description, choices].compact.join(" ")
           content.empty? ? prefix.rstrip : "#{prefix}  #{content}"
@@ -334,6 +345,19 @@ module Samagotchi
         shortened = words.sub(/\s+\S*\z/, "").rstrip
         shortened = words if shortened.empty?
         "#{shortened}..."
+      end
+
+      def cut_choices(values, allowance)
+        return "(…)" if allowance < 4
+
+        taken = []
+        values.each do |value|
+          candidate = "(#{(taken + [value]).join(", ")}, …)"
+          break if candidate.length > allowance
+
+          taken << value
+        end
+        taken.empty? ? "(…)" : "(#{taken.join(", ")}, …)"
       end
     end
   end

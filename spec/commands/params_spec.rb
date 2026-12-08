@@ -158,12 +158,25 @@ RSpec.describe Samagotchi::Commands::Params do
     expect(params.usage("/share"))
       .to eq("/share NAME [--expires 3d] [--cap N] [--identity EMAIL] [--active]")
     expect(params.field_lines).to eq([
-      "    name      who the link is for",
-      "    expires   when it expires (1d, 3d)",
-      "    cap       dollars their turns may cost you",
-      "    identity  the account allowed to open the link",
-      "    active"
+      "  name      who the link is for",
+      "  expires   when it expires (1d, 3d)",
+      "  cap       dollars their turns may cost you",
+      "  identity  the account allowed to open the link",
+      "  active"
     ])
+  end
+
+  it "uses a form placeholder as a usage value only when it is one token" do
+    params = described_class.build(
+      "/x",
+      identity: { placeholder: "Their account (alex@example.com)" },
+      account: { placeholder: "EMAIL" },
+      count: { type: "number" },
+      name: {}
+    )
+
+    expect(params.usage("/x"))
+      .to eq("/x [--identity IDENTITY] [--account EMAIL] [--count N] [--name TEXT]")
   end
 
   it "cuts a long description at a word so a field line stays readable" do
@@ -172,5 +185,15 @@ RSpec.describe Samagotchi::Commands::Params do
     expect(params.field_lines.first.length).to be <= 100
     expect(params.field_lines.first).to end_with("...")
     expect(params.field_lines.first).not_to match(/ph\.\.\.\z/)
+  end
+
+  it "cuts a long choices list so each field line stays at most 100 characters" do
+    params = described_class.build(
+      "/x",
+      choice: { choices: (1..30).to_h { |number| ["value#{number}", "Value #{number}"] } }
+    )
+
+    expect(params.field_lines.first.length).to be <= 100
+    expect(params.field_lines.first).to include("…")
   end
 end

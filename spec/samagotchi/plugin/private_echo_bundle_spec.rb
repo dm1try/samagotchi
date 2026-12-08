@@ -119,10 +119,10 @@ RSpec.describe "A params: command through SessionCommands" do
   it "answers a bad value with an error naming the field, and the block does not run" do
     result = commands.run("/invite Alex --cap two")
     expect([result.status, result.output, result.field]).to eq(
-      [:error, "/invite: cap: a number, like 2 or 2.50\n/help /invite lists its fields", "cap"]
+      [:error, "/invite: cap: a number, like 2 or 2.50\n/help invite lists its fields", "cap"]
     )
     expect(commands.run("/invite --yes").output)
-      .to eq("/invite: unknown option --yes (--name, --cap)\n/help /invite lists its fields")
+      .to eq("/invite: unknown option --yes (--name, --cap)\n/help invite lists its fields")
     expect(got).to be_empty
   end
 
