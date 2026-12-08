@@ -1299,6 +1299,11 @@ RSpec.describe Samagotchi::Worker do
       def watch_shutdown
         at_shutdown = nil
         allow(engine).to receive(:shutdown).and_wrap_original do |original, *args, **kwargs|
+          # The acceptor ends once the intake closed (on Linux, only once
+          # #close_intake's wake reaches its select): a connect then meets
+          # a closed port, never an accept still on its way.
+          acceptor = @worker.instance_variable_get(:@bridge).instance_variable_get(:@accept_thread)
+          wait_until(timeout: 0.5) { !acceptor&.alive? } # wait-ok: an intake still open keeps it running
           at_shutdown ||= { leaving: Samagotchi::OwnerLock.owner(session_dir)&.leaving?,
                             stopped: @worker.instance_variable_get(:@bridge).stopped?,
                             post: post_held_fresh("/pp x") }
@@ -1345,6 +1350,8 @@ RSpec.describe Samagotchi::Worker do
           original.call(*args)
         end
         allow(Samagotchi::Log).to receive(:warn).and_call_original
+        # A recap budget, so the restart's 0 and the teardown's wait both read apart.
+        allow(engine).to receive(:recap_timeout).and_return(7.0)
       end
 
       def post_exit(**body)
@@ -1363,7 +1370,7 @@ RSpec.describe Samagotchi::Worker do
         start_worker(poll_interval: 0.05, idle_exit_minutes: 0.002, owner_lock: hold_worker(session_dir))
 
         expect(join!(@thread, "the worker").value).to eq(:idle_exit)
-        expect_marked_first(engine.recap_timeout.to_f)
+        expect_marked_first(7.0)
       end
 
       it "marks the lock before it closes on /exit" do
@@ -1371,7 +1378,7 @@ RSpec.describe Samagotchi::Worker do
 
         expect(post_exit.code).to eq("200")
         expect(join!(@thread, "the worker").value).to eq(:exit_requested)
-        expect_marked_first(engine.recap_timeout.to_f)
+        expect_marked_first(7.0)
       end
 
       it "marks the lock before it closes on a restart, with no wait" do

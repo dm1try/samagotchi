@@ -695,7 +695,7 @@ module Samagotchi
     # up to +join_timeout+ seconds to finish (their command_ran is
     # announced), and settle already-reaped tasks under a shared deadline
     # of at least TaskRuntime::SETTLE_ON_EXIT_SECONDS. Then stop the plugins'
-    # services, newest first. Once (the worker's intake closed by then).
+    # services, newest first. Once; later calls do nothing.
     # @return [self]
     def shutdown(join_timeout: SHUTDOWN_JOIN_SECONDS)
       threads = @lifecycle_mutex.synchronize do
