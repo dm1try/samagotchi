@@ -7,6 +7,7 @@ require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/session_chips"
 require "samagotchi/plugin/context"
+require_relative "../../support/old_participants_manifest"
 
 # ctx.panels (Plugin::PanelWords): a view: panel's chip words and the poke
 # that makes an open panel ask again, over a store of SessionChips' kind
@@ -120,6 +121,22 @@ RSpec.describe Samagotchi::Plugin::PanelWords do
       allow(Samagotchi::InstalledBundles).to receive(:standing).with("participants").and_return(nil)
       other = Samagotchi::Plugin::Context.new(bundle: "participants", label: "l", settings: {}, host: engine.send(:plugin_host))
       expect(other.panels.set("anything", label: "x")).to be true
+    end
+
+    # participants 0.2.0 (0.205.0's: its panels: has the participants block
+    # Panels refuses) until chi update: the worker reads its panels as none,
+    # nothing raised; 0.2.0's plugin never calls ctx.panels, so its only
+    # reader is this check, which then refuses every name.
+    describe "an installed participants 0.2.0" do
+      include OldParticipantsManifest
+
+      around { |example| with_config_home(File.join(state_dir, "config")) { example.run } }
+
+      it "reads its session_bar panels as none, nothing raised" do
+        install_old_participants!(state_dir)
+        expect(engine.send(:plugin_host).panel_names.call("participants")).to eq([])
+        expect { ctx.panels.set("share", label: "x") }.to raise_error(ArgumentError, /no session_bar panel "share"/)
+      end
     end
   end
 end
