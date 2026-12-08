@@ -12,27 +12,23 @@ module Samagotchi
     # description:, parameters:}); the block, preview:, targets: and refs:
     # never do. +declare+ is which toolkits declare it (DECLARE: nil, as a
     # built-in is; :kit, only a kit that adds it; :always, every kit that
-    # doesn't remove it: Toolkit::Resolved#declares?). +participant+ is
-    # whether a participant's pair turn may call it (PARTICIPANT: :allow,
-    # the default; :deny, Guardrails::PairBoundary refuses it before any
-    # check or ask; deprecated in favour of +privilege+, which keeps the
-    # entry's participant: :deny too). +privilege+ is the bundle privilege
-    # the tool declares (`<this bundle>.<action>`, Web::Roles::BUNDLE_NAME's
-    # shape; nil, the default, is no privilege: any turn may call it).
-    class ToolSpec < Data.define(:name, :schema, :label, :preview, :targets, :refs, :block, :declare, :participant,
-                                 :privilege)
+    # doesn't remove it: Toolkit::Resolved#declares?). +privilege+ is the
+    # bundle privilege the tool declares (`<this bundle>.<action>`,
+    # Web::Roles::BUNDLE_NAME's shape; nil, the default, is no privilege:
+    # any turn may call it; one keeps the registry entry's participant:
+    # :deny, so Guardrails::PairBoundary refuses it on a participant's pair
+    # turn before any check or ask).
+    class ToolSpec < Data.define(:name, :schema, :label, :preview, :targets, :refs, :block, :declare, :privilege)
       TOOL_NAME = /\A[a-z][a-z0-9_]{0,47}\z/
       PARAM_NAME = /\A[a-z_][a-z0-9_]*\z/i
       # chi.tool(declare:)'s values; nil (omitted) is a built-in's rule.
       DECLARE = %i[kit always].freeze
-      # chi.tool(participant:)'s values (default :allow).
-      PARTICIPANT = %i[allow deny].freeze
 
       # A checked tool declaration from #tool's arguments (Api#tool and
       # ToolSet#tool pass theirs on, so a new keyword is added here).
       # @return [ToolSpec]
       def self.build(name, description, params: {}, schema: nil, label: nil, preview: nil, targets: nil, refs: nil,
-                     declare: nil, participant: :allow, privilege: nil, &block)
+                     declare: nil, privilege: nil, participant: nil, &block)
         raise ArgumentError, "tool #{name.inspect} needs a block" unless block
 
         name = name.to_s
@@ -43,8 +39,12 @@ module Samagotchi
         unless declare.nil? || DECLARE.include?(declare)
           raise ArgumentError, "tool #{name}: declare must be :kit or :always (got #{declare.inspect})"
         end
-        unless PARTICIPANT.include?(participant)
-          raise ArgumentError, "tool #{name}: participant must be :allow or :deny (got #{participant.inspect})"
+        # chi.tool(participant:) went (deprecated in 0.204.0): a
+        # bundle still passing it fails to load rather than lose the owner's
+        # hold on the tool.
+        unless participant.nil?
+          raise ArgumentError, "tool #{name}: participant: is gone; declare privilege: \"<this bundle>.<action>\" " \
+                               "to keep the tool for the owner"
         end
 
         # The shape only: whether the name is this bundle's own is checked
@@ -59,7 +59,7 @@ module Samagotchi
         parameters = schema ? schema_parameters(name, schema) : params_schema(name, params)
         new(name: name, schema: { name: name, description: description.to_s, parameters: parameters },
             label: label&.to_s, preview: preview, targets: targets, refs: refs, block: block, declare: declare,
-            participant: participant, privilege: privilege)
+            privilege: privilege)
       end
 
       # Web::Roles' bundle-privilege name shape, required lazily: the test
@@ -76,7 +76,7 @@ module Samagotchi
       # registered (a changed one again, in its place: Tools::Registry
       # orders bundle tools by bundle and name); an unchanged one is kept
       # as it is, but for its block, preview:, targets:, refs: and
-      # participant:, swapped in place, so the next call reads them (a
+      # participant: (its privilege's), swapped in place, so the next call reads them (a
       # changed declare: is a change: it moves the tool between declared and
       # not): none of them reaches the prompt, so not a change (that
       # would build the prompts again). A name
@@ -201,12 +201,10 @@ module Samagotchi
       private
 
       # The registry entry's participant:: a tool that declares a bundle
-      # privilege is kept for the owner on a participant's pair turn, as
-      # participant: :deny is (whatever Web::Roles::BUNDLE gives a
-      # participant: no shipped tool names a privilege a participant holds),
-      # and participant: :allow beside it is as absent; what the bundle
-      # declared otherwise.
-      def participant_stance = privilege ? :deny : participant
+      # privilege is kept for the owner on a participant's pair turn
+      # (whatever Web::Roles::BUNDLE gives a participant: no shipped tool
+      # names a privilege a participant holds); :allow otherwise.
+      def participant_stance = privilege ? :deny : :allow
 
       # A plugin's args → value lambda (+fn+) as call → value: it gets the
       # call's typed args (ToolSpec.args_of), as the tool's block does. nil

@@ -44,8 +44,8 @@ module Samagotchi
     #     the owner's later sessions;
     #   - ask_user_question: there is no one on the participant's side to
     #     answer it here; the model asks in its reply instead;
-    #   - a plugin tool its bundle declared chi.tool(participant: :deny)
-    #     (Targets#participant: by name, and through call_tool, which
+    #   - a plugin tool its bundle gave a privilege, chi.tool(privilege:)
+    #     (Targets#participant :deny: by name, and through call_tool, which
     #     ToolIndex#unwrap renames to it before the gate): before its path
     #     and command checks and before UNTARGETED's ask.
     # And it asks the owner, always (Verdict#fresh_ask: no stored approval
@@ -72,7 +72,7 @@ module Samagotchi
       #   :checked       goes on to the path and command checks below
       # A name not here (a plugin's or an MCP server's tool) goes on to them
       # too, but a delegate_* one (OWNER_VOICED_PREFIX), and a plugin tool
-      # declared participant: :deny, refused as BUNDLE_OWNER. call_tool isn't
+      # declaring a privilege (its entry's participant: :deny), refused as BUNDLE_OWNER. call_tool isn't
       # here: ToolIndex#unwrap renames call_tool(chi/list_sessions) to
       # list_sessions before the guardrails see it.
       TOOL_CLASSES = {
@@ -104,7 +104,7 @@ module Samagotchi
                     "attached context are the owner's to read"
       BUNDLE_OWNER = "a participant's turn can't use %s: its bundle keeps it for the owner"
       # A denied kind of TOOL_CLASSES (and :bundle_owner, a plugin tool
-      # declared participant: :deny) → its refusal (one with %s names the
+      # declaring a privilege) → its refusal (one with %s names the
       # tool).
       KIND_TEXTS = { owner_voiced: OWNER_ONLY, owner_tasks: OWNER_TASKS, owner_reader: OWNER_READS,
                      memory_write: MEMORY_WRITE, ask: ASK, bundle_owner: BUNDLE_OWNER }.freeze

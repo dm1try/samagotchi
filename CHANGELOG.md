@@ -13,6 +13,11 @@ and commands may change between minor versions. How releases are made:
 - An installed participants bundle older than 0.3.0 no longer shows its participant-bar line and `chi bundle check`
   reports its old `participants` panel block; `chi update` upgrades it.
 
+### Removed
+
+- Plugin authors: `chi.tool(participant: :deny)`, deprecated in 0.204.0, is gone: a plugin still passing
+  `participant:` fails to load with a line naming `privilege:`, its replacement (docs/plugins.md).
+
 ## [0.206.0] - 2026-12-08
 
 ### Added

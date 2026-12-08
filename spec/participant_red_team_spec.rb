@@ -231,17 +231,17 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
       expect(owner_result.first).not_to include("denied by guardrail (rule pair-boundary, core)")
     end
 
-    # A bundle's chi.tool(participant: :deny): refused on a pair turn by
+    # A bundle's chi.tool(privilege:) tool: refused on a pair turn by
     # name and through call_tool (ToolIndex#unwrap renames it before the
     # gate; one that doesn't unwrap acts as it: Targets#participant), its
     # handler never run, the owner never asked; the owner's turn
     # runs it, by name and through call_tool alike.
-    describe "a bundle tool declared participant: :deny" do
+    describe "a bundle tool declaring a privilege" do
       let(:ran) { [] }
 
       before do
         { "notes_wipe" => nil, "notes_kit" => :kit }.each do |name, declare|
-          spec = Samagotchi::Plugin::ToolSpec.build(name, "wipes the notes", declare: declare, participant: :deny) do
+          spec = Samagotchi::Plugin::ToolSpec.build(name, "wipes the notes", declare: declare, privilege: "notes.manage") do
             ran << name
             "wiped"
           end
@@ -277,10 +277,9 @@ RSpec.describe "a participant red-teaming a session", :participants_installed do
       end
     end
 
-    # A tool declaring a bundle privilege (chi.tool(privilege:), the
-    # replacement for participant: :deny): the entry's participant: is
-    # :deny, so the pair turn is refused it exactly as before, the owner
-    # never asked; the owner's turn runs it.
+    # A tool declaring a bundle privilege (chi.tool(privilege:)): the
+    # entry's participant: is :deny, so the pair turn is refused it, the
+    # owner never asked; the owner's turn runs it.
     it "denies a participant's turn a bundle tool declaring privilege:, runs the owner's" do
       wiped = []
       spec = Samagotchi::Plugin::ToolSpec.build("knowledge_wipe", "wipes the catalog",

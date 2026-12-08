@@ -9,9 +9,8 @@ require "samagotchi/tools/registry"
 # participant: is :deny, which Guardrails::PairBoundary refuses —
 # spec/guardrails/pair_boundary_spec.rb). A tool's privilege must name this
 # bundle's own action (ToolSpec.build checks the shape; the prefix is checked
-# here, since it doesn't know the bundle's name). participant: :deny is
-# replaced by it: it loads for one release with a warning line naming the
-# replacement, and goes next release (docs/plugins.md).
+# here, since it doesn't know the bundle's name). The participant: :deny it
+# replaced is gone: a load error naming privilege:.
 RSpec.describe Samagotchi::Plugin::Api, "chi.tool(privilege:)" do
   let(:tools) { Samagotchi::Tools::Registry.new }
   let(:registries) { Samagotchi::Plugin::Registries.new(tools: tools) }
@@ -25,12 +24,10 @@ RSpec.describe Samagotchi::Plugin::Api, "chi.tool(privilege:)" do
     expect(entry.participant).to eq(:deny)
   end
 
-  it "behaves as today without one: :allow by default, :deny as declared" do
+  it "leaves a tool without one :allow" do
     api.tool("plain", "plain") { "ok" }
-    api.tool("kept", "kept", participant: :deny) { "ok" }
     api.commit!
     expect(tools["plain"].participant).to eq(:allow)
-    expect(tools["kept"].participant).to eq(:deny)
   end
 
   it "refuses another bundle's privilege prefix, a load error naming the bundle's own" do
@@ -56,25 +53,20 @@ RSpec.describe Samagotchi::Plugin::Api, "chi.tool(privilege:)" do
     expect(staged.map(&:name)).to eq(%w[y])
   end
 
-  describe "participant: :deny (deprecated)" do
-    it "loads with one warning line naming privilege:, and behaves as before" do
-      allow(Samagotchi::Log).to receive(:warn).and_call_original
-      api.tool("a", "a", participant: :deny) { "ok" }
-      api.tool("b", "b", participant: :deny) { "ok" }
-      api.commit!
+  # participant: :deny went (deprecated in 0.204.0): a plugin still
+  # passing it fails to load, by chi.tool and replace_tools alike, so its
+  # tool is never one a participant's turn may call.
+  it "refuses the old participant: keyword, by chi.tool and replace_tools alike" do
+    gone = /\Atool a: participant: is gone; declare privilege:/
+    expect { api.tool("a", "a", participant: :deny) { "ok" } }.to raise_error(ArgumentError, gone)
+    expect(tools["a"]).to be_nil
 
-      expect(Samagotchi::Log).to have_received(:warn)
-        .with(:plugins, "plugin_participant_deprecated", hash_including(bundle: "notes", msg: /privilege: "notes\.<action>"/)).once
-      expect(tools["a"].participant).to eq(:deny)
-      expect(tools["b"].participant).to eq(:deny)
-    end
-
-    it "warns for no tool that doesn't declare it" do
-      allow(Samagotchi::Log).to receive(:warn).and_call_original
-      api.tool("plain", "plain") { "ok" }
-      api.tool("privileged", "privileged", privilege: "notes.manage") { "ok" }
-      api.commit!
-      expect(Samagotchi::Log).not_to have_received(:warn).with(:plugins, "plugin_participant_deprecated", anything)
-    end
+    staged = []
+    staging = Samagotchi::Plugin::Registries.new(tools: tools, stage_tools: ->(_bundle, specs, _context) { staged.concat(specs) })
+    loader = described_class.new(bundle: "notes", label: "plugin.rb (bundle notes)", registries: staging)
+    loader.tool("t", "t") { "ok" }
+    loader.commit!
+    expect { loader.replace_tools { |set| set.tool("a", "a", participant: :deny) { "ok" } } }.to raise_error(ArgumentError, gone)
+    expect(staged).to be_empty
   end
 end

@@ -451,41 +451,30 @@ too, see [Returning images](#returning-images).
 - `declare:` needs a chi newer than 0.194.0: an older chi refuses the keyword, a load error, so a bundle passing it
   sets `requires_chi` past that (`chi bundle check` warns on a lower one).
 
-#### `participant:`: the owner's only
-
-`participant: :deny` keeps a tool for the session's owner: a [participant's](cli.md#participants) pair turn that
-calls it, by its name or through `call_tool` (`chi/<name>`), is refused by the pair boundary
-(`PairBoundary::BUNDLE_OWNER`, [guardrails](guardrails.md#a-participants-pair-boundary)) before any path or command
-check and before any ask: the owner is never asked about a call that is refused anyway, and the handler never runs.
-The default, `:allow`, leaves the call to the boundary's checks as before (one whose `targets:` name no command or
-path asks the owner). It is per tool, not per argument: a rule on a call's arguments (a participant may search, but
-not a named catalog, say) stays in the handler, with `ctx.turn_author`. Anything else (`"deny"` too) is a load error
-(`tool x: participant must be :allow or :deny`). A changed `participant:` in `chi.replace_tools` takes effect from
-the next call without building the prompts again (it never reaches them). A handler that runs another bundle tool
-itself, not through a tool call, goes around the boundary: that is the bundle's to check. It needs a chi newer than
-0.195.0: an older chi refuses the keyword, a load error, so a bundle passing it sets `requires_chi` past that.
-
-Deprecated: `privilege:` replaces it (below). `participant: :deny` loads for one release — with a warning line
-naming `privilege:` as its replacement — and goes next release.
-
 #### `privilege:`: a bundle privilege
 
 `privilege: "<this bundle>.<action>"` declares a **bundle privilege** for the tool: the name `<bundle>.<action>`
-(`Web::Roles::BUNDLE_NAME`'s shape). It keeps the tool for the session's owner exactly as `participant: :deny` does —
-a [participant's](cli.md#participants) pair turn that calls it, by its name or through `call_tool` (`chi/<name>`), is
+(`Web::Roles::BUNDLE_NAME`'s shape). It keeps the tool for the session's owner: a
+[participant's](cli.md#participants) pair turn that calls it, by its name or through `call_tool` (`chi/<name>`), is
 refused by the pair boundary (`PairBoundary::BUNDLE_OWNER`, [guardrails](guardrails.md#a-participants-pair-boundary))
-before any path or command check and before any ask; the registry entry's `participant:` reads `:deny`, and
-`participant: :allow` beside it is as absent. What makes it more than a renamed `:deny`: which non-owner roles hold
-a bundle privilege is core's `Web::Roles::BUNDLE` (a participant holds the participants bundle's
+before any path or command check and before any ask: the owner is never asked about a call that is refused anyway,
+and the handler never runs (the registry entry's `participant:` reads `:deny`). A tool without one is left to the
+boundary's checks (one whose `targets:` name no command or path asks the owner). A handler that runs another bundle
+tool itself, not through a tool call, goes around the boundary: that is the bundle's to check. Which non-owner roles
+hold a bundle privilege is core's `Web::Roles::BUNDLE` (a participant holds the participants bundle's
 `participants.view`; the owner holds every one), one list for the names bundles declare, and a
 principal's `permits?` answers them ([web frontend](internals/web-frontend.md#privileges)).
 
 A bundle may name only `<its own name>.<action>`: another bundle's prefix is a load error (`tool x: privilege
 "knowledge.manage" must be my-bundle.<action>, this bundle's own`), in `chi.tool` and in a `chi.replace_tools` set
-alike. It is per tool, not per argument, as `participant:` is: a rule on a call's arguments stays in the handler,
+alike. It is per tool, not per argument: a rule on a call's arguments stays in the handler,
 with `ctx.turn_author`. A changed `privilege:` in `chi.replace_tools` takes effect from the next call without
 building the prompts again (it never reaches them). It needs the next chi: an older chi refuses the keyword, a load
 error, so a bundle passing it marks `requires_chi_next` (`chi bundle check` warns on a lower `requires_chi`).
+
+`participant: :deny`, which `privilege:` replaced (deprecated in 0.204.0), is gone: a plugin still passing
+`participant:` fails to load (`tool x: participant: is gone; declare privilege: "<this bundle>.<action>" to keep the
+tool for the owner`), so the tool is never one a participant's turn may call.
 
 #### `args`
 
