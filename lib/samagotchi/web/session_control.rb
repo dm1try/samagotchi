@@ -13,6 +13,7 @@ require_relative "../session_lifecycle"
 require_relative "../session_manager"
 require_relative "../session_paths"
 require_relative "../worker_link"
+require_relative "qr"
 require_relative "request_body"
 
 module Samagotchi
@@ -237,7 +238,20 @@ module Samagotchi
       def held_reply(id, reply)
         return error_response(503, "not_live", WorkerLink.unanswered(id)) if reply.status.zero?
 
-        json_response(reply.status, reply.json || {})
+        body = reply.json || {}
+        body = body.merge("reply" => drawn_reply(body["reply"])) if reply.status == 200 && body["reply"].is_a?(Hash)
+        json_response(reply.status, body)
+      end
+
+      # A held answer's reply (Plugin::Reply's wire) as the page draws it:
+      # its body and warning as markdown's HTML (body_html, warn_html, as a
+      # card's), and the secret's QR code (qr_svg) when it asks for one.
+      def drawn_reply(reply)
+        drawn = reply.merge("body_html" => card_body_html(reply["body"].to_s), "warn_html" => card_body_html(reply["warn"].to_s))
+        secret = reply["secret"]
+        return drawn unless secret.is_a?(Hash) && secret["qr"] == true && secret["text"].is_a?(String)
+
+        drawn.merge("secret" => secret.merge("qr_svg" => QR.svg(secret["text"])))
       end
 
       # What a held command's link is built from (AskerLink): this chi web's

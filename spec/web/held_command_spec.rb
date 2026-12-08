@@ -85,6 +85,27 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
       expect(manager.resume_calls).to eq([session.id])
     end
 
+    it "draws a reply's body and warning as HTML, and its secret's QR code only when it asks for one" do
+      reply = { title: nil, body: "**Two** here", warn: "Anyone with the link <b>joins</b>", rows: [], actions: [],
+                secret: { text: "https://h/j/abc", label: "Alex's link", note: nil, qr: true } }
+      status, body, = relayed("200 OK", JSON.generate(status: "ok", output: "", field: nil, reply: reply), held)
+
+      expect(status).to eq(200)
+      drawn = body["reply"]
+      expect(drawn).to include("body" => "**Two** here", "rows" => [], "actions" => [])
+      # As a card's body_html (markdown's HTML, or the text escaped when it is off): never the raw tag.
+      expect(drawn["body_html"]).to eq(build_app.send(:card_body_html, "**Two** here")).and include("Two")
+      expect(drawn["warn_html"]).to eq(build_app.send(:card_body_html, reply[:warn])).and include("Anyone with the link")
+      expect(drawn["warn_html"]).not_to include("<b>joins")
+      expect(drawn["secret"]).to include("text" => "https://h/j/abc", "label" => "Alex's link", "qr" => true)
+      expect(drawn["secret"]["qr_svg"]).to start_with("<svg")
+
+      unasked = reply.merge(body: nil, warn: nil, secret: reply[:secret].merge(qr: false))
+      _, plain, = relayed("200 OK", JSON.generate(status: "ok", output: "", field: nil, reply: unasked), held)
+      expect(plain["reply"]).to include("body_html" => "", "warn_html" => "")
+      expect(plain["reply"]["secret"]).not_to have_key("qr_svg")
+    end
+
     it "uses its own public URL and identity header for the facts" do
       app = build_app
       app.instance_variable_set(:@public_url, Samagotchi::Web::PublicUrl.from_config(url: "https://chi.example.com",
