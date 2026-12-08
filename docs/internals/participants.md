@@ -854,7 +854,10 @@ report, an unknown event and host paths in the session, and finds none of them. 
 The info bar's participants chip (`participants_panel.js`) reads `GET …/participants` (which adds each one's `spend`
 and `turns` from the saved analytics, `SessionMetrics.saved_by_author`) when the session opens, when the panel opens,
 at a participant's turn end and on `participants_changed`. The panel invites (`POST …/participants`, whose answer
-carries `qr_svg`, the link's QR, `Web::QR.svg`), revokes and sets caps through the owner routes below. A participant's
+carries `qr_svg`, the link's QR, `Web::QR.svg`), revokes and sets caps through the owner routes below. The panel is a
+reply (`participants_reply.js` `replyFromGrants` turns the list into rows, Cap, Revoke, the warning and the Invite form
+or the link) drawn by `reply_drawer.js`, which knows nothing of participants; its actions come back to the control as
+these routes. The form's inputs are named by their place (`chi-f0`…), not by field. A participant's
 prompt carries their name and colour (`--author-1…6` in `tokens.css`, by id, the same on both pages), from the saved
 message's `author_name`, `turn_started`'s, or the panel's list (`participant_names.js`).
 
