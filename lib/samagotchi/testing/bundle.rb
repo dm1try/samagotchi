@@ -540,7 +540,8 @@ module Samagotchi
       def build_registries
         toolkits = []
         host = Host.build(@recorder, toolkits: -> { Toolkit::BUILTIN_KITS.keys + toolkits.map(&:name) },
-                                     tool_names: -> { @registries.tools.names }, commands: -> { @registries.commands })
+                                     tool_names: -> { @registries.tools.names }, commands: -> { @registries.commands },
+                                     panel_names: ->(_bundle) { @manifest.panels.select { |panel| panel.slot == "session_bar" }.map(&:name) })
         Bundle.registries(
           hooks: Hooks::Registry.new.tap { |registry| registry.runtime = Runtime.build(@recorder) },
           context_for: lambda { |bundle, settings, label|
