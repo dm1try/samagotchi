@@ -1,16 +1,18 @@
 ---
 name: participants
-version: 0.2.0
+version: 0.3.0
 scope: system
-description: "Participants: invite someone into a session (chi share, chi web's Invite) to read it and send turns there under your rules, each through their own live copy of it (the participant audience). Without it chi shares nothing: an invite is refused and a worker refuses a participant's turns; chi share ls, cap and revoke work either way"
+description: "Participants: invite someone into a session (chi share, /share in a chi terminal, chi web's Invite) to read it and send turns there under your rules, each through their own live copy of it (the participant audience). Without it chi shares nothing: an invite is refused, a terminal's /share and /participants say to install it, and a worker refuses a participant's turns; chi share ls, cap and revoke work either way"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:cda9697cd5852cc363a4e81676f18171e4e3fe6a53153b0dd37a604a5119a1ca
+  sha256: sha256:a70e94eeae641396bc2d0dcae5e6edd7b200b5c544f30e21e532196b8a543f89
   # Loaded in this order, before plugin.rb.
   parts:
     projector.rb: sha256:783bf17cbbdbbac2a1e40530b491c5d1b769c75fdceab84a18c0205aded76dfe
     fold.rb: sha256:5bdae3cf4fb740e48e3acfaf154264c2979683c6d8568c61a8e7efc1f9ca77af
+    words.rb: sha256:14b16415b482e8eed2a1b25471d531d9d5543c132317656111758caee8940378
+    commands.rb: sha256:6e936ae027d21beec4fbe6f9e75773bb8c4ab1d489140d78524b78ec15dd2498
 # Its UI on chi web's bars: the owner's Participants chip and panel (core's
 # who-block, owner-only without visible_to) and the line on a participant's
 # bar (participants.view: Web::Roles::BUNDLE gives it to a participant).
@@ -27,6 +29,8 @@ panels:
     blocks:
       - participants
 requires_chi: ">= 0.204.0"
-# chi.audience and panels: are new: release:bump raises requires_chi to the
-# release that ships them, so an older chi (which would refuse the call, a
-# load error, and never draw the panels) never loads it.
+# /share and /participants (commands.rb) are new: private commands with
+# params:, ctx.reply and ctx.grants, which an older chi lacks (a load error),
+# and they take the place of core's fallbacks of those names: release:bump
+# raises requires_chi to the release that ships them.
+requires_chi_next: true

@@ -1079,9 +1079,20 @@ participant TUI in v1.
   `author` / `author_name`) is led by their name (`Formatting#participant_prefix`: `Alex ▸ invited>`, cleaned by
   `ParticipantName`, the id when the TUI knows no name), in a colour picked from their id. Each change is one line per
   participant; the status row counts who is in.
-- **Commands.** `/share`, `/participants` (`TerminalUI::ParticipantCommands`) run `ShareCommand` for the attached
-  session through the link's `SessionAccess` (`AttachLink#session_access`: `Local`, or the remote's), so their words
-  and refusals are `chi share`'s, led by the command as typed.
+- **Commands.** `/share` and `/participants` are the participants bundle's (`bundles/participants/commands.rb`,
+  `Plugin::Commands`; its words in `words.rb`), private commands with `params:`: the terminal sends a typed one held
+  (`POST …/command` with `held: true`, through chi web under `--remote`), the worker runs it at once on its own thread,
+  and the reply (a list card; `/share`'s link as its `secret`, whole and with a QR) goes back to the asker alone. The
+  bundle reaches the grants through `ctx.grants` (`Plugin::SessionGrants`, over `ParticipantGrants`), so its refusals
+  are the store's, with the field they name. Every join and leave prints, the owner's own too.
+- **Without the bundle** core keeps the two names as private **fallbacks** (`SessionCommandCatalog`'s
+  `PARTICIPANTS_FALLBACKS`, `Commands::Registry::Entry#fallback` holding the words): they answer
+  `PARTICIPANTS_FALLBACK` in the asker's terminal only, are in no list (`listing`, `completions`, `/help`), and a
+  bundle's command of the name takes their place (`Registry#register`, `.from_listing` for a listed bundle entry, never
+  a listed core one; `Plugin::Api#command`). A private line that would be queued or sent as a message is refused with
+  them (`CommandIntake.private_refusal`); chi web's message route refuses the two names before `deliver_turn`, with a
+  worker or none (`Web::SessionControl#private_message_refusal`: the fallback's words unless the bundle is installed
+  here, `ShareTerms.installed?`), so no input file or ↑ entry keeps them.
 
 ## Invariants
 

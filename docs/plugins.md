@@ -2189,7 +2189,7 @@ that calls it, or for a real external bundle that does. No method on the chance 
 **Stable**
 
 1. `Samagotchi::Plugin::Api` / `chi.*` and `ctx` as documented above (`ctx.cost`'s and `ctx.usage`'s values by their methods), including
-   `Samagotchi::Plugin::ToolResult`, `Samagotchi::Plugin::ModelError` (and its
+   `Samagotchi::Plugin::ToolResult`, `Samagotchi::Plugin::CommandError`, `Samagotchi::Plugin::ModelError` (and its
    subclass `Samagotchi::Plugin::ModelCancelled`),
    `Samagotchi::Plugin::Service::Stopped`, `Samagotchi::Plugin::Sessions::Error`
    and `Samagotchi::Plugin::AttachedContext::Error`. `ctx.http` and its

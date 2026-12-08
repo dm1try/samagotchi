@@ -16,7 +16,7 @@ module Samagotchi
       # Calls the loop helpers #answer_continue, #answer_exit_ask, #answer_question,
       # #archive_after_turn, #command_registry, #detach, #echo_answer, #exit_and_archive,
       # #end_scratch, #exit_and_delete, #exit_worker, #refuse_scratch_archive, #gap_divider,
-      # #participant_commands, #persist_recent_history,
+      # #persist_recent_history,
       # #queue_input_prefill, #read_prompt_line, #send_command, #send_prompt,
       # #show_recap, #show_stats, #submit_delivery, #unqueue_newest, #via, and
       # #worker_down.
@@ -130,8 +130,6 @@ module Samagotchi
             show_recap
           elsif local == :unqueue
             unqueue_newest
-          elsif %i[share participants].include?(local)
-            @screen.commit(participant_commands.run(text))
           elsif route.kind == :command
             # The history keeps !cmds (prompts: #send_prompt).
             persist_recent_history(text) if PromptHistory.shell_line?(text)

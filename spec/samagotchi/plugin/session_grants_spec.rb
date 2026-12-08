@@ -98,6 +98,7 @@ RSpec.describe Samagotchi::Plugin::SessionGrants, :participants_installed do
       end
       2.times { ready.pop }
       2.times { go << :go }
+      threads.each_with_index { |thread, i| join!(thread, "asker #{i}") }
       links = threads.map(&:value)
 
       expect(links[0]).to start_with("http://192.0.2.1:4567/")

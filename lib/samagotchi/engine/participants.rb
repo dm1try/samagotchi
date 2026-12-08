@@ -3,6 +3,7 @@
 require_relative "../participant_turn_mode"
 require_relative "../guardrail_wiring"
 require_relative "../steer"
+require_relative "../plugin/session_grants"
 
 module Samagotchi
   class Engine

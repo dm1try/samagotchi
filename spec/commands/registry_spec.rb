@@ -3,6 +3,7 @@
 require "json"
 require "samagotchi/commands/registry"
 require "samagotchi/session_commands"
+require "samagotchi/plugin/loader"
 
 RSpec.describe Samagotchi::Commands::Registry do
   subject(:registry) { described_class.new }
@@ -173,7 +174,7 @@ RSpec.describe Samagotchi::Commands::Registry do
 
     it "offers the attached TUI's Tab list, its own commands among them" do
       expect(builtins.completions(:attached))
-        .to eq(%w[/archive /callback /context /continue /cut /detach /driver /exit /guardrails /help /llm-context /model /models /objectives /parent-answers /participants /queue /quit /reasoning-history /recap /share /stats /thinking /title /toolkit /unqueue
+        .to eq(%w[/archive /callback /context /continue /cut /detach /driver /exit /guardrails /help /llm-context /model /models /objectives /parent-answers /queue /quit /reasoning-history /recap /stats /thinking /title /toolkit /unqueue
                   /working-set])
     end
 
@@ -192,8 +193,68 @@ RSpec.describe Samagotchi::Commands::Registry do
     it "is frozen, and each command #run runs has a handler" do
       expect(builtins).to be_frozen
       runnable = builtins.entries.reject(&:local)
-      expect(runnable.map(&:id)).to eq(%i[rollback shell continue models guardrails context model llm_context thinking reasoning_history toolkit working_set parent_answers driver title objectives help callback recap_setting])
+      expect(runnable.map(&:id)).to eq(%i[rollback shell continue models guardrails context model llm_context thinking reasoning_history toolkit working_set parent_answers driver title objectives help callback recap_setting share participants])
       expect(runnable.map(&:handler)).to all(be_a(Proc))
+    end
+  end
+
+  # Core's fallbacks (Entry#fallback: /share and /participants while the
+  # participants bundle is absent): a bundle's command of the name takes
+  # each place a name is checked or merged, and no list shows one.
+  describe "a fallback" do
+    let(:builtins) { Samagotchi::SessionCommandCatalog.register_builtins(described_class.new) }
+    let(:words) { Samagotchi::SessionCommandCatalog::PARTICIPANTS_FALLBACK }
+
+    it "is private, answers its words, and is in no list" do
+      expect(builtins.private_command?("/share Alex")).to be(true)
+      expect(builtins.fallback_words("/share Alex")).to eq(words)
+      expect(builtins.fallback_words("/help")).to be_nil
+      expect(builtins.listing.map { |item| item[:name] }).not_to include("/share", "/participants")
+      expect(builtins.completions(:attached)).not_to include("/share", "/participants")
+    end
+
+    it "gives way to a bundle's command of its name; any other clash is refused as before" do
+      entry = builtins.register("/share", "invite", source: "participants", private_command: true) { |_args| "ok" }
+
+      expect(builtins.lookup("/share Alex")).to be(entry)
+      expect(builtins.entries.count { |item| item.name == "/share" }).to eq(1)
+      expect(builtins.fallback_words("/share")).to be_nil
+      expect(builtins.listing.map { |item| item[:name] }).to include("/share")
+      expect { builtins.register("/share", "again", source: "other") { |_args| nil } }.to raise_error(ArgumentError, /already registered/)
+      expect { builtins.register("/participants", "core's again") { |_args| nil } }.to raise_error(ArgumentError, /already registered/)
+    end
+
+    it "gives way in .from_listing to a listed bundle's command, never a listed core one" do
+      bundle = described_class.from_listing([{ name: "/share", source: "participants", private: true }], base: builtins)
+      expect(bundle.lookup("/share").source).to eq("participants")
+      expect(bundle.completions(:attached)).to include("/share")
+      expect(bundle.lookup("/participants").fallback).to eq(words)
+
+      # An older worker lists core's own terminal-only /share: the fallback stays.
+      older = described_class.from_listing([{ name: "/share", source: "core", local: true, uis: ["attached"] }], base: builtins)
+      expect(older.lookup("/share").fallback).to eq(words)
+      expect(older.completions(:attached)).not_to include("/share")
+    end
+
+    it "gives way in Plugin::Api#command, as the test kit's registries have it" do
+      registries = Samagotchi::Plugin::Registries.new(commands: builtins)
+      api = Samagotchi::Plugin::Api.new(bundle: "participants", label: "plugin.rb (bundle participants)", registries: registries)
+      api.command("/participants", "list", private: true) { |_args, _ctx| "list" }
+      expect { api.command("/help", "mine") { |_args, _ctx| nil } }.to raise_error(ArgumentError, /already registered \(core\)/)
+      api.commit!
+
+      expect(builtins.lookup("/participants").source).to eq("participants")
+    end
+
+    it "answers its words when run, with values too, and /help leaves it out" do
+      engine = double("engine", effective_model_ref: "m")
+      allow(engine).to receive(:running_command) { |_name, &block| block.call }
+      commands = Samagotchi::SessionCommands.new(engine: engine, turn_flow: nil, default_model: nil, registry: builtins)
+
+      [commands.run("/share Alex"), commands.run("/share", values: { "name" => "Alex" })].each do |result|
+        expect([result.status, result.output]).to eq([:error, "/share: #{words}"])
+      end
+      expect(commands.help_listing).not_to include("/share", "/participants")
     end
   end
 end

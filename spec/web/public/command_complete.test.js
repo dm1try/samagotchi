@@ -63,3 +63,8 @@ test("commandRow notes a bundle's source and an anytime command", () => {
   assert.deepEqual(commandRow({ name: "/model", description: "show or switch", anytime: false, mid_turn: "depends" }),
                    { name: "/model", description: "show or switch", note: "show: mid-turn too" });
 });
+
+test("commandMatches leaves a private command out (/share answers only where it was asked)", () => {
+  const commands = [{ name: "/share", private: true }, { name: "/stats" }, { name: "/shell" }];
+  assert.deepEqual(commandMatches(commands, "/sh").map((c) => c.name), ["/shell"]);
+});

@@ -47,8 +47,8 @@ RSpec.describe Samagotchi::ComposerRoute do
     "/cut" => %w[usage usage],
     "/queue" => %w[usage usage],
     "/unqueue" => %w[local local],
-    "/share" => %w[local local],
-    "/participants" => %w[local local]
+    "/share" => %w[command command],
+    "/participants" => %w[command command]
   }.freeze
 
   def expect_route(route, expected, row)

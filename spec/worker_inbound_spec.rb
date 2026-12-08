@@ -385,6 +385,19 @@ RSpec.describe Samagotchi::WorkerInbound do
       )
     end
 
+    # chi send -m "/share x" on a worker without the participants bundle:
+    # core's fallback is private, so the line is refused, never a turn.
+    it "refuses chi send's /share and /participants with core's fallbacks" do
+      allow(engine).to receive(:command_registry).and_return(Samagotchi::SessionCommandCatalog.builtin_registry)
+      yielded = []
+      inbound.take_input(write("/share NAMEMARK", client_id: "cli:send")) { |p| yielded << p.text }
+      inbound.take_input(write("/participants revoke", client_id: "cli:send")) { |p| yielded << p.text }
+
+      expect(yielded).to be_empty
+      expect(queued.map { |line, _client_id, _id, refused| [line, refused] })
+        .to eq([["/share NAMEMARK", :refused], ["/participants revoke", :refused]])
+    end
+
     it "yields nothing for a file another reader claimed" do
       expect { |b| inbound.take_input(File.join(session_dir, "input", "gone.json"), &b) }.not_to yield_control
     end

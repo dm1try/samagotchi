@@ -120,12 +120,9 @@ lib/samagotchi/system_one/recorder.rb
 lib/samagotchi/system_prompt.rb
 lib/samagotchi/terminal_ui/attach_link.rb
 lib/samagotchi/terminal_ui/attached_loop.rb
-lib/samagotchi/terminal_ui/attached_loop/composer.rb
 lib/samagotchi/terminal_ui/attached_loop/questions.rb
 lib/samagotchi/terminal_ui/formatting.rb
-lib/samagotchi/terminal_ui/participant_commands.rb
 lib/samagotchi/terminal_ui/question_prompt.rb
-lib/samagotchi/terminal_ui/remote_link.rb
 lib/samagotchi/terminal_ui/status_row.rb
 lib/samagotchi/testing/audience.rb
 lib/samagotchi/testing/boundary.rb

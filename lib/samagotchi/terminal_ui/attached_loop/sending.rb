@@ -60,6 +60,10 @@ module Samagotchi
           return held_answer(line, json) if reply.status == 200
           return @screen.commit(stale_worker("run commands")) if reply.status == 404
 
+          # A worker older than this chi lacks it (it had its own /share).
+          name = older_worker_command(reply, line)
+          return @screen.commit(stale_worker("run #{name}")) if name
+
           detail = reply.status.zero? ? WorkerLink.unanswered(@client.session_id) : json["detail"] || json["error"]
           @screen.commit("could not run the command (#{[(reply.status unless reply.status.zero?), detail].compact.join(" ")})")
         rescue SystemCallError, IOError => e
@@ -167,7 +171,8 @@ module Samagotchi
           # A private command is never a message (/cut or /queue of it):
           # refused here, nothing sent or kept in the history.
           if command_registry.private_command?(text)
-            return @screen.commit("refused: #{CommandIntake.private_refusal(command_registry.command_name(text))}")
+            refusal = CommandIntake.private_refusal(command_registry.command_name(text), command_registry.fallback_words(text))
+            return @screen.commit("refused: #{refusal}")
           end
 
           # A /cut or /queue of a command that hides its arguments (/callback's

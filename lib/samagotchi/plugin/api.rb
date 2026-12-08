@@ -145,7 +145,8 @@ module Samagotchi
 
         name = name.to_s
         raise ArgumentError, "command name #{name.inspect} must look like /name (a-z, 0-9, _ and -)" unless name.match?(COMMAND_NAME)
-        if (taken = @registries.commands.entries.find { |entry| entry.name == name })
+        # A name core holds only as a fallback (Entry#fallback) is free to take.
+        if (taken = @registries.commands.entries.find { |entry| entry.name == name && !entry.fallback })
           raise ArgumentError, "command #{name} is already registered (#{taken.source})"
         end
         raise ArgumentError, "command #{name} is registered twice" if @commands.any? { |cmd| cmd[:name] == name }

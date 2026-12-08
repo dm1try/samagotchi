@@ -2059,11 +2059,18 @@ chi share revoke --all          # every link to every session
   participant's own colour (queued, running, and the last exchange when you join); yours stay as they were. A line
   says when someone is invited, revoked or their link expires (`participants> Alex joined (p_7c01d2aa)`,
   `participants> Alex left: their link was revoked`), within a few seconds and between turns, and the status row
-  counts who is in the session (`2 participants`). The same commands work from there, on the attached session:
-  `/share NAME [--expires 3d] [--cap 2]` (the link and its QR code, once), `/participants` (the list),
-  `/participants revoke [P]` (one participant, or everyone) and `/participants cap P DOLLARS`. They are `chi share`'s
-  own, so under `chi --remote NAME` they reach that machine's chi web, as `chi --remote NAME share` does; an invite or
-  a revoke made with them isn't announced again by the `participants>` line.
+  counts who is in the session (`2 participants`). From there, on the attached session, the participants bundle's
+  commands: `/share NAME [--expires 3d] [--cap 2] [--identity EMAIL]` (the list with the link whole on its own line
+  and, on a TTY, its QR code: once, in this terminal only), `/participants` (the list: a row per participant, each
+  row's Cap and Revoke as the line to type), `/participants revoke P` and `/participants cap P DOLLARS` (the list
+  again). They are private commands: the worker runs them at once, beside a running turn too, and answers only the
+  terminal that asked; no event, log or session file holds the link. Under `chi --remote NAME` they go through that
+  machine's chi web. Every join and leave prints its `participants>` line, yours too.
+- **Without the participants bundle** (or with one older than this chi), `/share` and `/participants` answer
+  "needs the participants bundle of this chi: run chi update (or chi bundle install participants)" in the terminal
+  that typed them, and are never a model turn; Tab and `/help` don't show them. chi web refuses either one sent as a
+  message (`chi send -m "/share …"` too). A worker started by an older chi answers `unknown command` with the
+  restart hint.
 
 - **A session an older chi started as a review** (`chi review`, the web's Start review) is an ordinary session
   now: it stays in the list, its participants' turns act as anyone's, and it carries its last answer and objectives
