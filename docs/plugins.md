@@ -266,8 +266,9 @@ an answer that holds a secret, such as an invite link. It is always `anytime: tr
 name matches in any case (`/Invite Alex` is `/invite`), so an odd casing is never a model turn.
 
 It runs only when asked in its own place: typed in a chi terminal (attached, the one-shot) or from its panel in chi
-web. chi waits for its answer up to 10 s (past it the asker reads `did not answer within 10 s; it may still finish`;
-a late answer is dropped), and runs at most 4 at once in a session (a fifth is told to try again). Sent any other
+web. chi waits for its answer up to 10 s (past it the asker reads `/invite did not answer within 10 s. It may still
+finish, but its answer won't come here, and anything it would show only once (a link, a token) is lost. Check before
+you run it again.`; a late answer is dropped), and runs at most 4 at once in a session (a fifth is told to try again). Sent any other
 way (as a message, `/cut` or `/queue` of it, `chi send -m`, by an agent or a participant, with images) it is
 refused: `/invite answers only where it was asked: type it in a chi terminal`. A new
 session whose first message is one (`chi send --new -m "/invite Alex"`) loses it from its preview as its worker

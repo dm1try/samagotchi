@@ -20,6 +20,13 @@ RSpec.describe Samagotchi::PrivateRun do
     expect(run.deliver(:late)).to be(false)
     expect(run.inspect).to eq("#<Samagotchi::PrivateRun>")
   end
+
+  it "words a timeout in whole seconds, rounded up: it may still finish, a shown-once answer is lost, check first" do
+    expect(described_class.timeout_words("/share", 10.0))
+      .to eq("/share did not answer within 10 s. It may still finish, but its answer won't come here, and anything " \
+             "it would show only once (a link, a token) is lost. Check before you run it again.")
+    expect(described_class.timeout_words("/share", 0.05)).to start_with("/share did not answer within 1 s. ")
+  end
 end
 
 RSpec.describe "Engine#spawn_private" do

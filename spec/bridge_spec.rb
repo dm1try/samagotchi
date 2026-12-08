@@ -2703,7 +2703,8 @@ RSpec.describe Samagotchi::Bridge do
           @bridge.instance_variable_set(:@on_command, answering(nil))
           status, body = post_command(JSON.generate(line: "/pshare A", client_id: "web:1", held: true))
           expect([status, body["error"]]).to eq([504, "command_timeout"])
-          expect(body["detail"]).to eq("/pshare did not answer within 0 s; it may still finish")
+          expect(body["detail"]).to eq(Samagotchi::PrivateRun.timeout_words("/pshare", 0.05))
+          expect(body["detail"]).to start_with("/pshare did not answer within 1 s. It may still finish")
           expect(seen).to be_empty
         end
 

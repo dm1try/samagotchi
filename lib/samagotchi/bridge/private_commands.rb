@@ -39,7 +39,8 @@ module Samagotchi
       # wait is outside it. 200 {status: ok|error, output, field, reply,
       # fallback (true when core's fallback of the name answered)}, 409
       # private_busy (PrivateRun::MAX run), 504 command_timeout (no answer
-      # within @private_wait: the handler runs on, its answer dropped), 400
+      # within @private_wait: the handler runs on, its answer dropped; its
+      # detail is PrivateRun.timeout_words, which a terminal prints alone), 400
       # bad_values. +values+ come with the name alone; +web+ is chi web's
       # (kept whole: #web_facts).
       # A held command chi web relays with wake: false (a look, as a panel
@@ -78,8 +79,7 @@ module Samagotchi
 
         result = run.wait(@private_wait)
         unless result
-          return [{}, 504, { error: "command_timeout",
-                             detail: "#{name} did not answer within #{@private_wait.round} s; it may still finish" }]
+          return [{}, 504, { error: "command_timeout", detail: PrivateRun.timeout_words(name, @private_wait) }]
         end
 
         answer = { status: result.status == :ok ? "ok" : "error", output: result.output.to_s, field: result.field,

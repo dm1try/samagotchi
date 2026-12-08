@@ -745,8 +745,10 @@ web?}`.
     required, max, choices: [[value, label]] | null, input, value}`. This 200 is the one place a reply's words leave
     the worker.
   - `409 private_busy` when `PrivateRun::MAX` (4) run already in the session.
-  - `504 command_timeout` when no answer came in time: the handler runs on, and its late answer is dropped and
-    logged by name alone (`private_command_late`).
+  - `504 command_timeout` when no answer came in time: its `detail` is `PrivateRun.timeout_words` (whole seconds,
+    rounded up: it may still finish, a shown-once link or token from it is lost, check before running it again), which
+    the attached terminal prints alone. The handler runs on, and its late answer is dropped and logged by name alone
+    (`private_command_late`): nothing can bring that answer back to the asker.
   - `400 bad_values`: `values` that aren't an object, or `values` with words after the name (a private command
     takes its fields one way: by name with the name alone, or as words).
   Nothing is announced or saved: no `command_queued`, no `command_ran`, no line in the session's files.

@@ -6,9 +6,10 @@ module Samagotchi
   # One private command's run (chi.command private: true, docs/plugins.md):
   # the Bridge's held POST /command waits on it, the worker's thread
   # delivers the result. The asker stops waiting at WAIT seconds (504
-  # command_timeout); the handler is never killed (it may hold a store's
-  # lock) and runs to its end, and its late answer is dropped: #deliver
-  # says so, and the worker logs one line naming the command only. MAX runs
+  # command_timeout, its words .timeout_words); the handler is never killed
+  # (it may hold a store's lock) and runs to its end, and its late answer is
+  # dropped: #deliver says so, and the worker logs one line naming the
+  # command only. MAX runs
   # at once in a session (Engine#spawn_private counts them); one more is
   # answered 409 private_busy. Its result never goes anywhere else: no
   # command_ran, no event, no log line with its words.
@@ -17,6 +18,15 @@ module Samagotchi
     WAIT = 10.0
     # How many run at once in a session.
     MAX = 4
+
+    # What the asker reads when +name+ gave no answer within +wait+ seconds
+    # (whole seconds, rounded up): it may still finish, but its answer (a
+    # link or token shown once) is lost, so check before running it again.
+    # The Bridge's 504 detail; a terminal prints it alone.
+    def self.timeout_words(name, wait)
+      "#{name} did not answer within #{wait.ceil} s. It may still finish, but its answer won't come here, and " \
+        "anything it would show only once (a link, a token) is lost. Check before you run it again."
+    end
 
     def initialize
       @mutex = Mutex.new

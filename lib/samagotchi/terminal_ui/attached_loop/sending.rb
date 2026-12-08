@@ -53,7 +53,8 @@ module Samagotchi
         end
 
         # A private command's held request: the reader waits for its answer
-        # (the Bridge gives up at 10 s), which no other screen gets.
+        # (the Bridge gives up at 10 s, and its 504 command_timeout words are
+        # printed alone: PrivateRun.timeout_words), which no other screen gets.
         def send_held_command(line)
           reply = @client.post_command(line: line, client_id: client_id_for(line), held: true)
           json = reply.json || {}
@@ -63,6 +64,7 @@ module Samagotchi
           # A worker older than this chi lacks it (it had its own /share).
           name = older_worker_command(reply, line)
           return @screen.commit(stale_worker("run #{name}")) if name
+          return @screen.commit(json["detail"]) if reply.status == 504 && json["error"] == "command_timeout" && json["detail"]
 
           detail = reply.status.zero? ? WorkerLink.unanswered(@client.session_id) : json["detail"] || json["error"]
           @screen.commit("could not run the command (#{[(reply.status unless reply.status.zero?), detail].compact.join(" ")})")
