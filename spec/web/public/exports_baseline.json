@@ -561,6 +561,11 @@
   "history_end.js": [
     "moveToHistoryEnd"
   ],
+  "history_levels.js": [
+    "LEVELS",
+    "levelOf",
+    "unlisted"
+  ],
   "history_reveal.js": [
     "revealInHistory"
   ],

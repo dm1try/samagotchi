@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.205.0] - 2026-12-08
+
 ### Changed
 
 - A note that starts a turn (a context change, a finished task) starts folded in the notes row, like other notes.
@@ -20,6 +22,8 @@ and commands may change between minor versions. How releases are made:
   installing the participants bundle.
 - Background loops (attached context polling, idle jobs, a worker's connection listener, chi web's update check) keep
   running after an unexpected error instead of stopping until a restart.
+
+Update with `chi update`.
 
 ## [0.204.0] - 2026-12-07
 
@@ -7528,7 +7532,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.204.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.205.0...HEAD
+[0.205.0]: https://github.com/dm1try/samagotchi/compare/v0.204.0...v0.205.0
 [0.204.0]: https://github.com/dm1try/samagotchi/compare/v0.203.0...v0.204.0
 [0.203.0]: https://github.com/dm1try/samagotchi/compare/v0.202.0...v0.203.0
 [0.202.0]: https://github.com/dm1try/samagotchi/compare/v0.201.0...v0.202.0
