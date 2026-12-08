@@ -34,19 +34,23 @@ module Samagotchi
       MAX_FIELDS = 8
       TYPES = %w[string number boolean].freeze
       # What a property may say: the check's keys, a form's, a typed line's.
-      KEYS = %i[type required enum default label placeholder help description max choices rest].freeze
+      KEYS = %i[type required enum default label placeholder help description max choices rest input].freeze
+      # input: a hint for the screen alone (a phone's email keyboard, no
+      # capitals, no spell check); core checks nothing by it and a terminal
+      # ignores it. "email" is the one value for now.
+      INPUTS = %w[email].freeze
       # The words a form's own texts may have.
       TEXT_MAX = 200
       BOOLEANS = { "true" => true, "false" => false, "yes" => true, "no" => false }.freeze
 
       # One declared field.
       Field = Data.define(:name, :type, :required, :enum, :default, :label, :placeholder, :help, :description, :max,
-                          :choices, :rest) do
+                          :choices, :rest, :input) do
         # As a listing names it (the Bridge snapshot, /help, a page's form).
         def to_h
           { name: name, type: type, required: required, enum: enum, default: default, label: label,
             placeholder: placeholder, help: help, description: description, max: max, choices: choices,
-            rest: rest }.reject { |_key, value| value.nil? || value == false }
+            rest: rest, input: input }.reject { |_key, value| value.nil? || value == false }
         end
       end
 
@@ -79,7 +83,8 @@ module Samagotchi
           Field.new(name: item[:name], type: TYPES.include?(item[:type]) ? item[:type] : "string",
                     required: item[:required] == true, enum: item[:enum], default: item[:default],
                     label: item[:label], placeholder: item[:placeholder], help: item[:help],
-                    description: item[:description], max: item[:max], choices: item[:choices], rest: item[:rest] == true)
+                    description: item[:description], max: item[:max], choices: item[:choices], rest: item[:rest] == true,
+                    input: INPUTS.include?(item[:input]) ? item[:input] : nil)
         end
         new(fields)
       end
@@ -113,8 +118,12 @@ module Samagotchi
         rest = property[:rest] == true
         raise Invalid, "#{where}: rest: true is for a text" if rest && type != "string"
 
+        input = property[:input]&.to_s
+        raise Invalid, "#{where}: input must be #{INPUTS.join(", ")}" unless input.nil? || INPUTS.include?(input)
+        raise Invalid, "#{where}: input is for a text" if input && type != "string"
+
         draft = Field.new(name: name, type: type, required: property[:required] == true, enum: nil, default: nil,
-                          max: max, choices: nil, rest: rest, **texts)
+                          max: max, choices: nil, rest: rest, input: input, **texts)
         enum = property[:enum]
         unless enum.nil?
           raise Invalid, "#{where}: enum must be a non-empty Array" unless enum.is_a?(Array) && !enum.empty?
