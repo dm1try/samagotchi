@@ -1,0 +1,255 @@
+import "./dom_shim.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
+import { actionKey, createReplyDrawer, formValues, replyTemplate } from "../../../lib/samagotchi/web/public/reply_drawer.js";
+
+const elOf = (template) => {
+  const div = document.createElement("div");
+  render(template, div);
+  return div;
+};
+const field = (over) => ({ type: "string", label: null, placeholder: null, help: null, required: false, max: null,
+                           choices: null, value: null, ...over });
+const ROWS = [
+  { title: "Ann", note: "here now", sub: "a · b", dot: "on", state: null, group: null },
+  { title: "Ben", note: "seen 3 h ago", sub: "c", dot: "off", state: "warn", group: null },
+  { title: "Cy", note: null, sub: null, dot: null, state: null, group: null },
+  { title: "Dee", note: "gone", sub: "d", dot: "off", state: null, group: "Ended" },
+];
+const SET = { label: "Limit", row: 0, command: "/x", values: { op: "limit", who: "a1" },
+              ask: [field({ name: "n", type: "number", label: "Limit", value: 2 })] };
+const DROP = { label: "Drop", row: 0, command: "/x", values: { op: "drop", who: "a1" }, confirm: "Drop Ann?" };
+const ADD = { label: "Add", row: null, command: "/add", open: true, primary: true, values: {}, ask: [
+  field({ name: "who", placeholder: "Who (Ann)", max: 5 }),
+  field({ name: "acct", placeholder: "Account", help: "A help line." }),
+  field({ name: "days", label: "Days", choices: [["1d", "1 day"], ["7d", "7 days"]], value: "7d" }),
+  field({ name: "n", type: "number", label: "Limit", placeholder: "2" }),
+] };
+const REPLY = { title: "Things", body: null, warn: "Careful.", rows: ROWS, secret: null, actions: [SET, DROP, ADD] };
+
+test("reply drawer: knows nothing of what its rows are", () => {
+  const source = readFileSync(new URL("../../../lib/samagotchi/web/public/reply_drawer.js", import.meta.url), "utf8");
+  // (Its class names are the panel's CSS of today: .pp-*, .pp-invite.)
+  assert.doesNotMatch(source, /participant|grant/i);
+});
+
+test("reply drawer: the head, the body, the rows (dot on, off, none), a group folded, the warning, in order", () => {
+  const el = elOf(replyTemplate({ ...REPLY, body: "Nobody yet." }, { before: "B4", after: "AF" }));
+  assert.equal(el.querySelector(".ctx-pop-head strong").textContent, "Things");
+  assert.equal(el.querySelector(".ctx-pop-head .ctx-pop-close").dataset.act, "close");
+  assert.equal(el.querySelector(":scope > .ctx-pop-meta").textContent, "Nobody yet.");
+  const rows = [...el.querySelectorAll(":scope > .pp-list > li.pp-row")];
+  assert.deepEqual(rows.map((r) => r.querySelector("b").textContent), ["Ann", "Ben", "Cy"]);
+  assert.equal(rows[0].querySelector(".pp-dot").className, "pp-dot present");
+  assert.equal(rows[1].querySelector(".pp-dot").className, "pp-dot");
+  assert.ok(rows[2].querySelector(".pp-dot") === null, "a null dot draws no mark");
+  assert.equal(rows[0].querySelector(".pp-state").textContent, "here now");
+  assert.equal(rows[0].querySelector(".pp-meta").className, "pp-meta");
+  assert.equal(rows[1].querySelector(".pp-meta").className, "pp-meta pp-capped", "warn: the whole line");
+  assert.equal(rows[1].querySelector(".pp-meta").textContent, "c");
+  assert.equal(el.querySelector("details.pp-ended summary").textContent, "Ended (1)");
+  assert.ok(el.querySelector("details.pp-ended li.pp-row.ended"));
+  assert.equal(el.querySelector(".pp-warning").getAttribute("role"), "note");
+  const text = el.textContent;
+  for (const [a, b] of [["B4", "Nobody yet."], ["Nobody yet.", "Ann"], ["Ann", "Ended (1)"], ["Ended (1)", "Careful."], ["Careful.", "AF"]]) {
+    assert.ok(text.indexOf(a) < text.indexOf(b), `${a} before ${b}`);
+  }
+  assert.equal(replyTemplate(REPLY, { title: "Lent" }).values.length > 0, true);
+  assert.equal(elOf(replyTemplate(REPLY, { title: "Lent" })).querySelector("strong").textContent, "Lent");
+});
+
+test("reply drawer: body_html and warn_html are drawn as markup", () => {
+  const el = elOf(replyTemplate({ ...REPLY, body_html: "<b>bold</b>", warn_html: "<i>it</i>" }));
+  assert.equal(el.querySelector(".ctx-pop-meta b").textContent, "bold");
+  assert.equal(el.querySelector(".pp-warning i").textContent, "it");
+});
+
+test("reply drawer: the error line hides when empty and says the words", () => {
+  assert.equal(elOf(replyTemplate(REPLY)).querySelector(".ctx-pop-error").hidden, true);
+  const el = elOf(replyTemplate(REPLY, { error: "No." }));
+  assert.equal(el.querySelector(".ctx-pop-error").textContent, "No.");
+  assert.equal(el.querySelector(".ctx-pop-error").getAttribute("role"), "alert");
+});
+
+test("reply drawer: a row's buttons are named by their label and the row; one that asks first is in the danger look", () => {
+  const el = elOf(replyTemplate(REPLY));
+  const buttons = [...el.querySelectorAll(".pp-row .pp-actions button")];
+  assert.deepEqual(buttons.map((b) => b.getAttribute("aria-label")), ["Limit Ann", "Drop Ann"]);
+  assert.deepEqual(buttons.map((b) => b.className), ["", "pp-revoke"]);
+  assert.deepEqual(buttons.map((b) => b.dataset.act), ["a0", "a1"]);
+});
+
+test("reply drawer: an open action is a form laid out by its fields: unlabelled on rows, labelled ones with the submit", () => {
+  const form = elOf(replyTemplate(REPLY)).querySelector("form.pp-invite");
+  assert.equal(form.dataset.action, "2");
+  const rows = [...form.querySelectorAll(":scope > .pp-invite-row")];
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].querySelector("input").getAttribute("aria-label"), "Who (Ann)");
+  assert.equal(rows[0].querySelector("input").getAttribute("maxlength"), "5");
+  assert.equal(form.querySelector(".pp-bind-note").textContent, "A help line.");
+  assert.ok(rows[1].nextElementSibling.classList.contains("pp-bind-note"), "the help under its field");
+  const last = rows[2];
+  assert.deepEqual([...last.querySelectorAll("label")].map((l) => l.textContent.trim().split(/\s/)[0]), ["Days", "Limit"]);
+  assert.equal(last.querySelector("label .select-wrap select").value, "7d");
+  assert.equal(last.querySelector("label input").getAttribute("inputmode"), "decimal");
+  assert.equal(last.lastElementChild.className, "pp-invite-btn");
+  assert.equal(last.lastElementChild.textContent, "Add");
+  assert.equal(elOf(replyTemplate(REPLY, { busy: true })).querySelector(".pp-invite-btn").disabled, true);
+});
+
+test("reply drawer: inputs are named by their place, text, with autocomplete off", () => {
+  const form = elOf(replyTemplate(REPLY)).querySelector("form.pp-invite");
+  assert.deepEqual([...form.querySelectorAll("input, select")].map((f) => f.name), ["chi-f0", "chi-f1", "chi-f2", "chi-f3"]);
+  for (const input of form.querySelectorAll("input")) {
+    assert.equal(input.type, "text");
+    assert.equal(input.getAttribute("autocomplete"), "off");
+  }
+});
+
+test("reply drawer: a row's asking action opens in place as one line with Set, the value filled in", () => {
+  const el = elOf(replyTemplate(REPLY, { openFor: actionKey(SET) }));
+  const form = el.querySelector(".pp-row .pp-cap-form");
+  assert.equal(form.dataset.action, "0");
+  assert.equal(form.querySelector("input").value, "2");
+  assert.equal(form.querySelector("input").getAttribute("aria-label"), "Limit");
+  assert.equal(form.querySelector("button[type=submit]").textContent, "Set");
+  assert.ok(form.nextElementSibling.classList.contains("pp-revoke"), "Drop stays after it");
+});
+
+test("reply drawer: an error's field is outlined in the form it was about only", () => {
+  const ui = { error: "x", field: { action: actionKey(ADD), name: "n" } };
+  const el = elOf(replyTemplate(REPLY, ui));
+  assert.deepEqual([...el.querySelectorAll("[aria-invalid=true]")].map((i) => i.name), ["chi-f3"]);
+  const other = elOf(replyTemplate(REPLY, { ...ui, field: { action: actionKey(SET), name: "n" } }));
+  assert.equal(other.querySelectorAll("[aria-invalid=true]").length, 0);
+});
+
+test("reply drawer: a secret: its note, a read-only value with Copy (Copied ✓), Share… on a phone, its QR", () => {
+  const reply = { ...REPLY, warn: "W", secret: { text: "https://x/t", note: "Shown once.", qr_svg: "<svg id=q></svg>" },
+                  actions: [{ label: "Another", row: null, command: "/x", values: {} }] };
+  const el = elOf(replyTemplate(reply, { copied: true, canShare: true }));
+  const done = el.querySelector(".pp-invite-done");
+  assert.equal(done.querySelector(".ctx-pop-meta").textContent, "Shown once.");
+  assert.equal(done.querySelector(".pp-link input").value, "https://x/t");
+  assert.ok(done.querySelector(".pp-link input").hasAttribute("readonly"));
+  assert.equal(done.querySelector("[data-act=copy]").textContent, "Copied ✓");
+  assert.ok(done.querySelector("[data-act=share]"));
+  assert.ok(done.querySelector(".pp-qr svg"));
+  assert.ok(el.innerHTML.indexOf("pp-warning") < el.innerHTML.indexOf("pp-invite-done"), "the warning before the note");
+  assert.equal(el.querySelector(".ctx-pop-actions.pp-foot button").textContent, "Another");
+  assert.ok(elOf(replyTemplate(reply)).querySelector("[data-act=share]") === null);
+});
+
+test("reply drawer: a form's values by place: numbers, empties left out, required, max, a $ is a mistake", () => {
+  const form = elOf(replyTemplate(REPLY)).querySelector("form.pp-invite");
+  form.elements["chi-f0"].value = " Ann ";
+  form.elements["chi-f3"].value = "2.5";
+  assert.deepEqual(formValues(ADD, form), { values: { who: "Ann", days: "7d", n: 2.5 } });
+  form.elements["chi-f3"].value = "$3";
+  assert.deepEqual(formValues(ADD, form), { error: "Limit: a number, like 2 or 2.50", name: "n" });
+  form.elements["chi-f3"].value = "";
+  form.elements["chi-f0"].value = "Annabel";
+  assert.deepEqual(formValues(ADD, form), { error: "Who (Ann): at most 5 characters.", name: "who" });
+  const must = { ...ADD, ask: [field({ name: "who", placeholder: "Who", required: true })] };
+  const one = elOf(replyTemplate({ ...REPLY, actions: [must] })).querySelector("form");
+  assert.deepEqual(formValues(must, one), { error: "Who: needed.", name: "who" });
+});
+
+// The drawer on the shim's document, in a stub shell.
+function drawerOn({ onAction, win = {} } = {}) {
+  const pop = document.createElement("div");
+  document.body.append(pop);
+  let open = true;
+  const calls = [];
+  const shell = { pop, isOpen: () => open, replace: () => {} };
+  const drawer = createReplyDrawer({
+    shell, win: { navigator: {}, confirm: () => true, ...win },
+    onAction: onAction || (async (action, values) => { calls.push([action.command, values]); return { reply: REPLY }; }),
+  });
+  return { drawer, pop, calls, close: () => { open = false; }, done: () => pop.remove() };
+}
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("reply drawer: Set sends the action's values with the asked ones; a bad value is named and sends nothing", async () => {
+  const d = drawerOn();
+  d.drawer.draw(REPLY);
+  await d.drawer.act("a0");
+  const form = d.pop.querySelector(".pp-cap-form");
+  assert.equal(document.activeElement, form.querySelector("input"), "its field takes the focus");
+  form.elements["chi-f0"].value = "$5";
+  d.drawer.submit(form);
+  assert.equal(d.pop.querySelector(".ctx-pop-error").textContent, "Limit: a number, like 2 or 2.50");
+  assert.equal(d.pop.querySelector(".pp-cap-form input").getAttribute("aria-invalid"), "true");
+  assert.deepEqual(d.calls, []);
+  d.pop.querySelector(".pp-cap-form input").value = "5";
+  await d.drawer.submit(d.pop.querySelector(".pp-cap-form"));
+  assert.deepEqual(d.calls, [["/x", { op: "limit", who: "a1", n: 5 }]]);
+  assert.ok(d.pop.querySelector(".pp-cap-form") === null, "answered: closed");
+  assert.equal(d.pop.querySelector(".ctx-pop-error").hidden, true);
+  d.done();
+});
+
+test("reply drawer: an action with confirm asks first; a No sends nothing", async () => {
+  const asked = [];
+  let yes = false;
+  const d = drawerOn({ win: { confirm: (text) => { asked.push(text); return yes; } } });
+  d.drawer.draw(REPLY);
+  await d.drawer.act("a1");
+  assert.deepEqual([asked, d.calls], [["Drop Ann?"], []]);
+  yes = true;
+  await d.drawer.act("a1");
+  assert.deepEqual(d.calls, [["/x", { op: "drop", who: "a1" }]]);
+  d.done();
+});
+
+test("reply drawer: an open in-place form survives a new reply; the answer's error outlines the named field", async () => {
+  const d = drawerOn({ onAction: async () => ({ error: "Too big.", field: "zzz" }) });
+  d.drawer.draw(REPLY);
+  await d.drawer.act("a0");
+  d.pop.querySelector(".pp-cap-form input").value = "9";
+  d.drawer.draw({ ...REPLY, rows: [{ ...ROWS[0], note: "seen just now" }, ...ROWS.slice(1)] });
+  assert.ok(d.pop.querySelector(".pp-cap-form"), "still open");
+  assert.equal(d.pop.querySelector(".pp-cap-form input").value, "9", "the typed value stays");
+  await d.drawer.submit(d.pop.querySelector(".pp-cap-form"));
+  assert.equal(d.pop.querySelector(".ctx-pop-error").textContent, "Too big.");
+  assert.equal(d.pop.querySelector(".pp-cap-form input").getAttribute("aria-invalid"), "true", "its only field");
+  d.done();
+});
+
+test("reply drawer: an answer after the shell closed, or one the caller dropped, draws nothing", async () => {
+  let settle;
+  const d = drawerOn({ onAction: () => new Promise((resolve) => { settle = resolve; }) });
+  d.drawer.draw(REPLY);
+  const form = d.pop.querySelector("form.pp-invite");
+  form.elements["chi-f0"].value = "Ann";
+  const sent = d.drawer.submit(form);
+  assert.equal(d.pop.querySelector(".pp-invite-btn").disabled, true, "busy");
+  d.close();
+  d.drawer.reset();
+  settle({ error: "late" });
+  await sent;
+  assert.equal(d.pop.querySelector(".ctx-pop-error").textContent, "");
+  d.done();
+});
+
+test("reply drawer: Copy marks Copied until another value; a failed copy says so", async () => {
+  const toasts = [];
+  const copied = [];
+  const pop = document.createElement("div");
+  const shell = { pop, isOpen: () => true };
+  let fail = false;
+  const drawer = createReplyDrawer({ shell, onAction: async () => null, toast: (t) => toasts.push(t),
+    win: { navigator: { clipboard: { writeText: async (t) => { if (fail) throw new Error("no"); copied.push(t); } } } } });
+  const withSecret = (text) => ({ ...REPLY, secret: { text, note: null } });
+  drawer.draw(withSecret("v1"));
+  await drawer.act("copy");
+  assert.deepEqual(copied, ["v1"]);
+  assert.equal(pop.querySelector("[data-act=copy]").textContent, "Copied ✓");
+  drawer.draw(withSecret("v2"));
+  assert.equal(pop.querySelector("[data-act=copy]").textContent, "Copy");
+  fail = true;
+  await drawer.act("copy");
+  assert.deepEqual(toasts, ["Couldn't copy: select the link and copy it"]);
+});
