@@ -30,6 +30,9 @@ module AffectedSpecs
     { match: %w[lib/samagotchi/**/*.rb script/load_check/scan.rb script/partial_use/units.rb],
       specs: %w[spec/architecture/class_cycle_spec.rb], always: true,
       why: "the class cycle ratchet scans every lib file's references (docs/architecture.md, Facts and operations)" },
+    { match: %w[lib/samagotchi/**/*.rb],
+      specs: %w[spec/samagotchi/testing/sandbox_spec.rb], always: true,
+      why: "the test kit's load budget counts the lib files `require \"samagotchi/testing\"` loads (sandbox_spec)" },
     { match: %w[lib/**/*.rb bin/chi script/**/*],
       specs: %w[spec/session_stores_spec.rb spec/compat_spec.rb spec/session_transition_lock_spec.rb
                 spec/session_lifecycle_writers_spec.rb spec/log_spec.rb spec/events_drift_spec.rb], always: true,

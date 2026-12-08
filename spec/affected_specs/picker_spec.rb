@@ -76,6 +76,19 @@ RSpec.describe AffectedSpecs::Picker do
     expect(picked.reason).to start_with("rule: ")
   end
 
+  it "always picks the test kit load budget spec for an unrelated lib file" do
+    files["lib/samagotchi/foo.rb"] = ""
+    files["spec/samagotchi/testing/sandbox_spec.rb"] = ""
+
+    picked = pick("lib/samagotchi/foo.rb").ruby.find { |entry| entry.path == "spec/samagotchi/testing/sandbox_spec.rb" }
+
+    expect(picked).not_to be_nil
+    expect(picked.required).to be(true)
+    expect(picked.reason).to eq(
+      'rule: the test kit\'s load budget counts the lib files `require "samagotchi/testing"` loads (sandbox_spec) (lib/samagotchi/foo.rb)'
+    )
+  end
+
   it "ranks the changed spec, the named spec, the rules, the other name matches, then the specs naming the class" do
     files["spec/events_drift_spec.rb"] = ""
     result = pick("spec/another_spec.rb", "lib/samagotchi/terminal_ui/attached_loop.rb")
@@ -272,8 +285,11 @@ RSpec.describe AffectedSpecs::Picker do
       selected = result.ruby.select { |spec| integration_specs.include?(spec.path) }
 
       expect(paths(selected)).to eq(integration_specs)
-      expect(selected.map(&:reason)).to all(eq("rule: exercises speaker and steer loading through the test sandbox " \
-                                               "and plugin parts (#{changed})"))
+      expect(selected.map(&:reason)).to eq([
+        "rule: the test kit's load budget counts the lib files `require \"samagotchi/testing\"` loads " \
+          "(sandbox_spec) (#{changed})",
+        "rule: exercises speaker and steer loading through the test sandbox and plugin parts (#{changed})"
+      ])
       expected_unit_spec = changed.end_with?("/steer.rb") ? "spec/steer_spec.rb" : "spec/speaker_spec.rb"
       expect(paths(result.ruby)).to include(expected_unit_spec)
     end
