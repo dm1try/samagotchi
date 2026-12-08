@@ -272,6 +272,35 @@ test("a row's Revoke pressed while Invite runs: in either order the link stays; 
     assert.equal(linkShown(p), "http://x/p/abc", `order ${order.join(" then ")}`);
     p.done();
   }
+  // Revoke answers with no reply (only output) after the link showed: the look that follows it was pressed before
+  // the link came, so it doesn't replace it either, nor does its refusal.
+  for (const follow of [() => ({ status: "ok", reply: { ...WITH_ROW, rows: [] } }), () => { throw refused("not_running"); }]) {
+    const pending = {};
+    let calls = 0;
+    const p = panelOn({ answer: (line, opts) => {
+      calls += 1;
+      if (calls === 1) return { status: "ok", reply: WITH_ROW };
+      if (line === "/share" || opts.values?.action === "revoke") {
+        const d = deferred();
+        pending[line === "/share" ? "/share" : "revoke"] = d;
+        return d.promise;
+      }
+      return follow();
+    } });
+    await p.open();
+    await submitInvite(p);
+    p.pop.querySelector('[data-act="a1"]').click();
+    await tick();
+    pending["/share"].resolve({ status: "ok", reply: LINK });
+    await tick();
+    await tick();
+    pending.revoke.resolve({ status: "ok", output: "Revoked." });
+    await tick();
+    await tick();
+    assert.equal(calls, 4, "the look after Revoke went out");
+    assert.equal(linkShown(p), "http://x/p/abc", "a look after an action pressed before the link came");
+    p.done();
+  }
   // Asked after the link showed (Invite another): the owner's own newer action replaces it.
   let n = 0;
   const p = panelOn({ answer: (line) => {
