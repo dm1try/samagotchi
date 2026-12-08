@@ -670,8 +670,8 @@ outcome. The rule is the owner lock plus the sidecar's `pid`; there is no port p
 session's Bridge, a free lock is the kernel's proof the worker died). In order: no lock holder, or a one-shot's (kind `"tui"`): a
 sidecar is `Stale(:lock_free)` (removed with `unlink: true`, only if it is still the file that was read and the lock,
 read again just before, is still free: a worker that took it meanwhile is resolved as that worker), else `None`;
-a holder with no kind yet: `Starting`; a leaving worker: `Leaving` (marked before its Bridge stops, on every way out:
-`Worker#teardown` marks it too, with `TEARDOWN_LEAVE_WAIT`); a worker whose sidecar names no port or another
+a holder with no kind yet: `Starting`; a leaving worker: `Leaving` (marked with the event log held just before its intake closes, on every way out: by
+the leave paths, and by `Worker#teardown` before `Engine#shutdown`, with `TEARDOWN_LEAVE_WAIT`); a worker whose sidecar names no port or another
 pid than the holder's (a worker that has not written its own yet): `Starting`, `stuck` once it has held the lock
 past `START_LIMIT` (30 s) with none; a sidecar whose `protocol` is newer than `WorkerLink::PROTOCOL`: `Skew` (a
 newer worker; never driven, `wake` answers 409 `worker_newer`); else `Live` (its sidecar; `#client` makes the one
@@ -733,7 +733,7 @@ web?}`.
 - **The run.** It is minted with `private_args`, `values` and `web` (the last two hidden in `QueuedCommand#inspect` and
   never in `event_fields`) and handed to the worker's `on_command` under the event log lock, which starts it on its own thread
   (`Engine#spawn_private`, `PrivateRun::Runs`: its own count under its own mutex, not in `anytime_running?`, joined
-  by `Engine#shutdown`). The handler runs a turn running or not, and is never killed: it may hold a store's lock.
+  by `Engine#shutdown`, which runs after the intake closed on every way out: no held request starts a run it misses). The handler runs a turn running or not, and is never killed: it may hold a store's lock.
 - **The answers.** The request waits `PrivateRun::WAIT` (10 s) for one of:
   - `200 {status: "ok"|"error", output, field, reply, fallback?}`: `field` names the param an error is about
     (`Plugin::CommandError#field`, `Params::Invalid#field`); `fallback: true` when core's fallback of the name

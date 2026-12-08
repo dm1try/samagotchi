@@ -30,6 +30,8 @@ and commands may change between minor versions. How releases are made:
 - Private commands: one that doesn't answer within 10 s says it may still finish, that a shown-once link or token from
   it is lost, and to check before running it again (a terminal no longer says "could not run"). For chi web's Invite:
   `/participants` lists the invite; revoke it and invite again.
+- A worker that crashes, is stopped or gets a signal no longer takes a command while it shuts down, and a terminal
+  or web tab that reaches it then waits for the next worker instead of failing to connect.
 
 ## [0.206.0] - 2026-12-08
 

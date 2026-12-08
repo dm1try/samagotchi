@@ -316,7 +316,9 @@ module Samagotchi
     class IntakeClosed < StandardError; end
 
     # With the event log held (the worker leaving: Worker#leave_idle,
-    # #leave_on_request): no connection is accepted and no request queues
+    # #leave_on_request, #leave_scratch, and Worker#teardown before the
+    # Engine's shutdown, on every way out; again after #stop is harmless,
+    # the lock marked leaving just before): no connection is accepted and no request queues
     # a turn, a command or an exit from here on. #stop, called once the log
     # is let go, does the rest: a request that waited on the log then ends
     # at once instead of holding #stop for its REQUEST_GRACE_SECONDS.
@@ -522,6 +524,7 @@ module Samagotchi
     # the line hidden ("/share …"), and its outcome recorded, which ends a
     # chi send --wait.
     # @return [String] its command_id
+    # No intake check on purpose (WorkerInbound, in Worker#left); routes gate on #intake_open!/#stopped?.
     def queue_command(line, client_id: nil, card: false, after_file: nil, enqueued_id: nil, author: nil, refused: false)
       # A card's action (the step-limit question's answer): the UIs leave
       # its line out. +enqueued_id+: a file-delivered command's input, whose

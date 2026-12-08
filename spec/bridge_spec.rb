@@ -1047,6 +1047,16 @@ RSpec.describe Samagotchi::Bridge do
         expect(acceptor.join(0.3)).to be(acceptor)
       end
 
+      # Worker#teardown closes the intake on every way out, also after a
+      # leave path already stopped the Bridge (its socket and wake pipe closed).
+      it "closes its intake again after #stop without raising" do
+        start_bridge
+        @bridge.stop
+
+        expect { @bridge.close_intake }.not_to raise_error
+        expect(@bridge).to be_stopped
+      end
+
       # A client reconnecting as its stream ends (chi web's proxy reads the
       # sidecar for the port) must not be sent to this Bridge's closed port.
       it "removes its sidecar before it ends an open stream" do
