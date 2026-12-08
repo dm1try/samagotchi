@@ -144,4 +144,56 @@ RSpec.describe Samagotchi::Commands::Params do
     expect(copy.fields.last.input).to eq("email")
     expect(share.values(text: "Alex --email not-an-address")).to include("email" => "not-an-address")
   end
+
+  it "formats command usage and explains each field in declaration order" do
+    params = described_class.build(
+      "/share",
+      name: { required: true, rest: true, description: "who the link is for" },
+      expires: { default: "3d", choices: { "1d" => "one day", "3d" => "three days" }, help: "when it expires" },
+      cap: { type: "number", label: "dollars their turns may cost you" },
+      identity: { placeholder: "EMAIL", description: "the account allowed to open the link" },
+      active: { type: "boolean" }
+    )
+
+    expect(params.usage("/share"))
+      .to eq("/share NAME [--expires 3d] [--cap N] [--identity EMAIL] [--active]")
+    expect(params.field_lines).to eq([
+      "  name      who the link is for",
+      "  expires   when it expires (1d, 3d)",
+      "  cap       dollars their turns may cost you",
+      "  identity  the account allowed to open the link",
+      "  active"
+    ])
+  end
+
+  it "uses a form placeholder as a usage value only when it is one token" do
+    params = described_class.build(
+      "/x",
+      identity: { placeholder: "Their account (alex@example.com)" },
+      account: { placeholder: "EMAIL" },
+      count: { type: "number" },
+      name: {}
+    )
+
+    expect(params.usage("/x"))
+      .to eq("/x [--identity IDENTITY] [--account EMAIL] [--count N] [--name TEXT]")
+  end
+
+  it "cuts a long description at a word so a field line stays readable" do
+    params = described_class.build("/x", field: { description: "a phrase " * 20 })
+
+    expect(params.field_lines.first.length).to be <= 100
+    expect(params.field_lines.first).to end_with("...")
+    expect(params.field_lines.first).not_to match(/ph\.\.\.\z/)
+  end
+
+  it "cuts a long choices list so each field line stays at most 100 characters" do
+    params = described_class.build(
+      "/x",
+      choice: { choices: (1..30).to_h { |number| ["value#{number}", "Value #{number}"] } }
+    )
+
+    expect(params.field_lines.first.length).to be <= 100
+    expect(params.field_lines.first).to include("…")
+  end
 end
