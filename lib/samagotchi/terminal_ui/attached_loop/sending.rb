@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative "../../client_id"
+require_relative "../../command_intake"
+require_relative "../../worker_link"
 require_relative "../../delivery"
 require_relative "../../prompt_history"
 require_relative "../../turn_origin"
@@ -26,8 +28,11 @@ module Samagotchi
         private
 
         # The worker runs it and every UI renders its :command_ran, this one
-        # too, so nothing waits here.
+        # too, so nothing waits here. A private command (chi.command private:
+        # true) is held: its answer is the reply's, printed here only.
         def send_command(line)
+          return send_held_command(line) if command_registry.private_command?(line)
+
           reply = @client.post_command(line: line, client_id: client_id_for(line))
           if reply.status == 202
             # Input from a pipe ends once its output is in (#command_ran).
@@ -43,6 +48,20 @@ module Samagotchi
 
           detail = reply.json&.fetch("detail", nil) || reply.json&.fetch("error", nil)
           @screen.commit("could not run the command (#{[reply.status, detail].compact.join(" ")})")
+        rescue SystemCallError, IOError => e
+          @screen.commit("could not run the command (#{worker_down(e)})")
+        end
+
+        # A private command's held request: the reader waits for its answer
+        # (the Bridge gives up at 10 s), which no other screen gets.
+        def send_held_command(line)
+          reply = @client.post_command(line: line, client_id: client_id_for(line), held: true)
+          json = reply.json || {}
+          return @screen.commit("#{paint("model>", 36)} #{json["output"]}") if reply.status == 200
+          return @screen.commit(stale_worker("run commands")) if reply.status == 404
+
+          detail = reply.status.zero? ? WorkerLink.unanswered(@client.session_id) : json["detail"] || json["error"]
+          @screen.commit("could not run the command (#{[(reply.status unless reply.status.zero?), detail].compact.join(" ")})")
         rescue SystemCallError, IOError => e
           @screen.commit("could not run the command (#{worker_down(e)})")
         end
@@ -132,6 +151,12 @@ module Samagotchi
 
         # @param choice [Symbol, nil] :cut or :queue when typed with that word
         def send_prompt(text, delivery: nil, choice: nil)
+          # A private command is never a message (/cut or /queue of it):
+          # refused here, nothing sent or kept in the history.
+          if command_registry.private_command?(text)
+            return @screen.commit("refused: #{CommandIntake.private_refusal(command_registry.command_name(text))}")
+          end
+
           # A /cut or /queue of a command that hides its arguments (/callback's
           # one-time code): the worker runs it as that command, and the
           # history keeps none of it.

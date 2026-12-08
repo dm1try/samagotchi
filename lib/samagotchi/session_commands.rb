@@ -122,7 +122,12 @@ module Samagotchi
       lines = entries.map do |entry|
         notes = []
         notes << entry.source unless entry.source == "core"
-        notes << MID_TURN_NOTES[entry.mid_turn_label] if MID_TURN_NOTES[entry.mid_turn_label]
+        notes << "fields: #{entry.params.names.join(", ")}" if entry.params
+        if entry.private_command
+          notes << "answers only where it was asked"
+        elsif MID_TURN_NOTES[entry.mid_turn_label]
+          notes << MID_TURN_NOTES[entry.mid_turn_label]
+        end
         notes << "#{ui_words(entry.uis)} only" if entry.local
         line = "  #{SessionCommandCatalog.display_name(entry).ljust(width)}  #{entry.description}"
         notes.empty? ? line : "#{line}  (#{notes.join("; ")})"

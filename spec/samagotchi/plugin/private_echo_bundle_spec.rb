@@ -130,6 +130,10 @@ RSpec.describe "A params: command through SessionCommands" do
     expect([result.output, result.field]).to eq(["/boom: RuntimeError: kaput", nil])
   end
 
+  it "lists its fields and says it is private in /help" do
+    expect(commands.help_listing).to match(%r{^  /invite +invite  \(b; fields: name, cap; answers only where it was asked\)$})
+  end
+
   it "refuses values for a core command" do
     expect(commands.run("/help", values: { "a" => 1 }).output).to eq("/help takes no fields")
   end

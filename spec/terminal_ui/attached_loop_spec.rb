@@ -691,6 +691,55 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
       expect(client).to have_received(:post_turn).once.with(prompt: "/foo bar", client_id: "tui:1")
     end
 
+    # chi.command private: true: held, its answer printed from the reply;
+    # never a message (/cut, /queue), nothing kept in the history.
+    describe "a private command" do
+      let(:commands) do
+        Samagotchi::SessionCommandCatalog.builtin_registry.listing +
+          [{ "name" => "/pecho", "description" => "echo", "anytime" => true, "mid_turn" => "anytime", "local" => false,
+             "uis" => nil, "source" => "private-echo", "private" => true, "params" => [{ "name" => "name", "rest" => true }] }]
+      end
+
+      it "sends it held and prints the answer the reply carries" do
+        allow(client).to receive(:post_command).with(line: "/pecho NAMEMARK", client_id: "tui:1", held: true)
+                                               .and_return(Samagotchi::BridgeClient::Response.new(
+                                                 status: 200, body: '{"status":"ok","output":"pecho answer: NAMEMARK","field":null,"reply":null}'
+                                               ))
+        allow(attached).to receive(:persist_recent_history)
+
+        run_with(["/pecho NAMEMARK"], first: joined)
+
+        expect(screen.lines.join("\n")).to include("pecho answer: NAMEMARK")
+        expect(attached).not_to have_received(:persist_recent_history)
+      end
+
+      it "says why it didn't run: busy, too slow, a worker that left" do
+        replies = [[409, '{"error":"private_busy","detail":"/pecho: 4 run already; try again in a moment"}'],
+                   [504, '{"error":"command_timeout","detail":"/pecho did not answer within 10 s; it may still finish"}'],
+                   [0, ""]]
+        allow(client).to receive(:post_command)
+          .and_return(*replies.map { |status, body| Samagotchi::BridgeClient::Response.new(status: status, body: body) })
+
+        run_with(["/pecho a", "/pecho b", "/pecho c"], first: joined)
+
+        expect(screen.lines).to include("could not run the command (409 /pecho: 4 run already; try again in a moment)",
+                                        "could not run the command (504 /pecho did not answer within 10 s; it may still finish)",
+                                        "could not run the command (#{Samagotchi::WorkerLink.unanswered("s-1234")})")
+      end
+
+      it "refuses it as a message (/cut, /queue) here: nothing sent or kept" do
+        allow(attached).to receive(:persist_recent_history)
+
+        run_with(["/cut /pecho NAMEMARK", "/queue /pecho NAMEMARK"], first: joined)
+
+        refusal = "refused: /pecho answers only where it was asked: use its panel in chi web, or type it in a chi terminal"
+        expect(screen.lines.count(refusal)).to eq(2)
+        expect(client).not_to have_received(:post_turn)
+        expect(client).not_to have_received(:post_command)
+        expect(attached).not_to have_received(:persist_recent_history)
+      end
+    end
+
     it "hints a typo of a command and sends nothing" do
       run_with(["/modle"], first: joined)
 
