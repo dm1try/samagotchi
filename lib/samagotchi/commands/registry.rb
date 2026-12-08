@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "did_you_mean"
+require_relative "params"
 
 module Samagotchi
   module Commands
@@ -39,8 +40,15 @@ module Samagotchi
       # @!attribute source [String] "core", or the bundle that added it
       # @!attribute annotations [Array<Annotation>] its selection-bar pills
       #   (a bundle's command; empty for the rest)
+      # @!attribute private_args [Boolean] its words are kept out of sight
+      #   (/callback's one-time code: QueuedCommand.mint's hidden form)
+      # @!attribute private_command [Boolean] it answers only the screen that
+      #   asked (chi.command private: true): it runs only through a held POST
+      #   /command (or a one-shot's own process), never as a message
+      # @!attribute params [Params, nil] its declared fields (chi.command
+      #   params:): its handler gets values, not the text
       Entry = Struct.new(:id, :name, :description, :mid_turn, :local, :uis, :match, :handler, :source, :annotations,
-                         :private_args, keyword_init: true) do
+                         :private_args, :private_command, :params, keyword_init: true) do
         def match?(text) = match.call(text)
 
         # Whether every line of it runs at once, a turn running or not (D8).
@@ -77,8 +85,11 @@ module Samagotchi
           next if name.empty? || known.include?(name)
 
           known << name
+          private_command = item[:private] == true
           registry.register(name, item[:description].to_s, mid_turn: listed_mid_turn(item), local: item[:local] == true,
-                                                           uis: item[:uis]&.map(&:to_sym), source: item[:source] || "core")
+                                                           uis: item[:uis]&.map(&:to_sym), source: item[:source] || "core",
+                                                           private_command: private_command,
+                                                           params: Params.from_listing(item[:params]))
         end
         registry
       end
@@ -105,15 +116,18 @@ module Samagotchi
       # @param match [#call, nil] the default matches the name alone or the
       #   name, any whitespace (a newline too) and arguments
       # @param annotations [Array<Annotation>] see Entry
+      # @param private_command [Boolean] see Entry; its words are hidden too
+      # @param params [Params, nil] see Entry
       # @return [Entry]
       def register(name, description, id: nil, anytime: false, mid_turn: nil, local: false, uis: nil, match: nil,
-                   source: "core", annotations: [], private_args: false, &handler)
+                   source: "core", annotations: [], private_args: false, private_command: false, params: nil, &handler)
         raise ArgumentError, "command #{name} is already registered" unless name_free?(name, local: local, source: source)
 
         entry = Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
                           mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name),
                           handler: handler, source: source, annotations: annotations.dup.freeze,
-                          private_args: private_args ? true : false)
+                          private_args: private_args || private_command ? true : false,
+                          private_command: private_command ? true : false, params: params)
         @entries << entry
         entry
       end
@@ -129,6 +143,15 @@ module Samagotchi
       # Whether +line+'s command keeps its arguments out of sight
       # (QueuedCommand.mint's private_args: /callback's address).
       def private_args?(line) = lookup(line)&.private_args == true
+
+      # Whether +line+'s command answers only the screen that asked
+      # (chi.command private: true): asked first at every place a message
+      # comes in, which refuses it for every sender (never a model turn).
+      def private_command?(line) = lookup(line)&.private_command == true
+
+      # +line+'s command's name alone ("/share"), for a refusal or a log
+      # line that must not carry its words; nil for no command.
+      def command_name(line) = lookup(line)&.name
 
       # Whether every line of +line+'s command runs at once, a turn running
       # or not (D8). A line whose #mid_turn is :anytime but whose command's
@@ -185,12 +208,16 @@ module Samagotchi
       #   local:, uis:, source:} per entry, in registration order; anytime
       #   is true only when every line is (mid_turn "anytime"). An entry
       #   with annotations adds annotations: [Annotation#to_h] (the web's
-      #   selection bar; other UIs ignore the key).
+      #   selection bar; other UIs ignore the key); a private one private:
+      #   true; one with
+      #   fields params: [Params::Field#to_h].
       def listing
         @entries.map do |entry|
           item = { name: entry.name, description: entry.description, anytime: entry.anytime,
                    mid_turn: entry.mid_turn_label, local: entry.local ? true : false, uis: entry.uis&.map(&:to_s), source: entry.source }
           item[:annotations] = entry.annotations.map(&:to_h) if entry.annotations&.any?
+          item[:private] = true if entry.private_command
+          item[:params] = entry.params.listing if entry.params
           item
         end
       end

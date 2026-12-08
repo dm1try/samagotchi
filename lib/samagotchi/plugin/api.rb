@@ -134,7 +134,13 @@ module Samagotchi
       #   (built-in or another bundle's) is a load error
       # @param anytime [Boolean] runs at once on its own thread, beside a
       #   running turn, instead of being refused as busy (docs/plugins.md)
-      def command(name, description, anytime: false, &block)
+      # @param private [Boolean] answers only the screen that asked: runs at
+      #   once on its own thread (as anytime), only through a held POST
+      #   /command, never announced, logged or saved (docs/plugins.md)
+      # @param params [Hash, nil] its fields, name => property
+      #   (Commands::Params): the block gets values (a frozen Hash, String
+      #   keys, checked) instead of the text
+      def command(name, description, anytime: false, private: false, params: nil, &block)
         raise ArgumentError, "command #{name.inspect} needs a block" unless block
 
         name = name.to_s
@@ -144,7 +150,10 @@ module Samagotchi
         end
         raise ArgumentError, "command #{name} is registered twice" if @commands.any? { |cmd| cmd[:name] == name }
 
-        @commands << { name: name, description: description.to_s, anytime: anytime ? true : false, block: block }
+        fields = params.nil? ? nil : Commands::Params.build(name, params)
+        # A private one runs at once on its own thread (Worker's private run).
+        @commands << { name: name, description: description.to_s, anytime: anytime || private ? true : false,
+                       private: private ? true : false, params: fields, block: block }
         nil
       end
 
@@ -548,7 +557,9 @@ module Samagotchi
           block = cmd[:block]
           annotations = @annotations.select { |item| item[:name] == cmd[:name] }.map { |item| item[:annotation] }
           @registries.commands.register(cmd[:name], cmd[:description], anytime: cmd[:anytime], source: @bundle,
-                                                                       annotations: annotations) do |args|
+                                                                       annotations: annotations,
+                                                                       private_command: cmd[:private],
+                                                                       params: cmd[:params]) do |args|
             block.call(args, context)
           end
         end
@@ -607,9 +618,13 @@ module Samagotchi
       def check_annotations!
         names = @commands.map { |cmd| cmd[:name] }
         @annotations.each do |item|
-          next if names.include?(item[:name])
-
-          raise ArgumentError, "annotation #{item[:annotation].label}: #{item[:name]} is not a command this plugin registers"
+          unless names.include?(item[:name])
+            raise ArgumentError, "annotation #{item[:annotation].label}: #{item[:name]} is not a command this plugin registers"
+          end
+          # An annotation sends lines of quoted text after the name: no fields.
+          if @commands.find { |cmd| cmd[:name] == item[:name] }[:params]
+            raise ArgumentError, "annotation #{item[:annotation].label}: #{item[:name]} has params:, which takes no annotation"
+          end
         end
       end
       private :check_annotations!

@@ -1,0 +1,272 @@
+# frozen_string_literal: true
+
+require "shellwords"
+
+module Samagotchi
+  module Commands
+    # A bundle command's declared fields (chi.command's params:,
+    # docs/plugins.md): the one place that checks a declaration, parses a
+    # typed line into values and checks values sent by name (a form's).
+    # Every front gives the handler the same frozen Hash with String keys.
+    #
+    #   params = Params.build("/share", name: { required: true, rest: true, max: 64 },
+    #                                   expires: { default: "7d" }, cap: { type: "number" })
+    #   params.values(text: "Alex Smith --cap 2")  # => {"name"=>"Alex Smith", "cap"=>2, "expires"=>"7d"}
+    #   params.values(given: { "name" => "Alex" }) # a form's
+    #
+    # A bad value raises Invalid, whose message names the field
+    # ("cap: a number"); the caller puts the command's name before it.
+    class Params
+      # A declaration chi won't load (a load error) or a value it won't take.
+      class Invalid < ArgumentError; end
+
+      # A field's name, as a page's param (Pages::PARAM_NAME; a spec keeps
+      # the two the same: Pages is too big a load here).
+      NAME = /\A[a-z][a-z0-9_]{0,23}\z/
+      MAX_FIELDS = 8
+      TYPES = %w[string number boolean].freeze
+      # What a property may say: the check's keys, a form's, a typed line's.
+      KEYS = %i[type required enum default label placeholder help description max choices rest].freeze
+      # The words a form's own texts may have.
+      TEXT_MAX = 200
+      BOOLEANS = { "true" => true, "false" => false, "yes" => true, "no" => false }.freeze
+
+      # One declared field.
+      Field = Data.define(:name, :type, :required, :enum, :default, :label, :placeholder, :help, :description, :max,
+                          :choices, :rest) do
+        # As a listing names it (the Bridge snapshot, /help, a page's form).
+        def to_h
+          { name: name, type: type, required: required, enum: enum, default: default, label: label,
+            placeholder: placeholder, help: help, description: description, max: max, choices: choices,
+            rest: rest }.reject { |_key, value| value.nil? || value == false }
+        end
+      end
+
+      # @param command [String] the command's name, for a load error's words
+      # @param declaration [Hash] name => property
+      # @return [Params]
+      # @raise [Invalid] a declaration chi won't load
+      def self.build(command, declaration)
+        raise Invalid, "#{command}: params: must be a Hash of name => property" unless declaration.is_a?(Hash)
+        raise Invalid, "#{command}: params: at most #{MAX_FIELDS} fields" if declaration.size > MAX_FIELDS
+
+        fields = declaration.map { |name, property| field(command, name.to_s, property) }
+        raise Invalid, "#{command}: params: at most one rest: true field" if fields.count(&:rest) > 1
+
+        new(fields)
+      end
+
+      # The terminal's copy from a snapshot's listing (#listing), leniently:
+      # a field it can't read is left out (the worker checks the values).
+      # @return [Params, nil]
+      def self.from_listing(items)
+        return nil unless items.is_a?(Array)
+
+        fields = items.filter_map do |item|
+          next unless item.is_a?(Hash)
+
+          item = item.transform_keys(&:to_sym)
+          next unless item[:name].is_a?(String) && NAME.match?(item[:name])
+
+          Field.new(name: item[:name], type: TYPES.include?(item[:type]) ? item[:type] : "string",
+                    required: item[:required] == true, enum: item[:enum], default: item[:default],
+                    label: item[:label], placeholder: item[:placeholder], help: item[:help],
+                    description: item[:description], max: item[:max], choices: item[:choices], rest: item[:rest] == true)
+        end
+        new(fields)
+      end
+
+      def self.field(command, name, property)
+        where = "#{command}: params: #{name}"
+        raise Invalid, "#{where}: a field's name is a-z, digits and _ (at most 24)" unless NAME.match?(name)
+
+        property = {} if property.nil?
+        raise Invalid, "#{where}: must be a Hash ({type:, required:, …})" unless property.is_a?(Hash)
+
+        property = property.transform_keys(&:to_sym)
+        unknown = property.keys - KEYS
+        raise Invalid, "#{where}: unknown key #{unknown.first} (#{KEYS.join(", ")})" unless unknown.empty?
+
+        type = (property[:type] || "string").to_s
+        raise Invalid, "#{where}: type must be #{TYPES.join(", ")}" unless TYPES.include?(type)
+
+        texts = %i[label placeholder help description].to_h do |key|
+          value = property[key]
+          unless value.nil? || (value.is_a?(String) && value.length <= TEXT_MAX)
+            raise Invalid, "#{where}: #{key} must be a String of at most #{TEXT_MAX} characters"
+          end
+
+          [key, value]
+        end
+        max = property[:max]
+        raise Invalid, "#{where}: max must be a positive Integer" unless max.nil? || (max.is_a?(Integer) && max.positive?)
+        raise Invalid, "#{where}: max is for a text" if max && type != "string"
+
+        rest = property[:rest] == true
+        raise Invalid, "#{where}: rest: true is for a text" if rest && type != "string"
+
+        draft = Field.new(name: name, type: type, required: property[:required] == true, enum: nil, default: nil,
+                          max: max, choices: nil, rest: rest, **texts)
+        enum = property[:enum]
+        unless enum.nil?
+          raise Invalid, "#{where}: enum must be a non-empty Array" unless enum.is_a?(Array) && !enum.empty?
+
+          enum = enum.map { |value| coerce!(draft, value, where) }.freeze
+        end
+        choices = property[:choices]
+        unless choices.nil?
+          raise Invalid, "#{where}: choices must be a Hash of value => label" unless choices.is_a?(Hash) && !choices.empty?
+
+          choices = choices.to_h { |value, label| [coerce!(draft, value, where), label.to_s] }.freeze
+        end
+        draft = draft.with(enum: enum, choices: choices)
+        default = property[:default]
+        default = check_field!(draft, default, where) unless default.nil?
+        draft.with(default: default)
+      end
+      private_class_method :field
+
+      # +value+ as +field+'s type: a typed word and a JSON value alike.
+      def self.coerce!(field, value, where)
+        case field.type
+        when "number"
+          return value if value.is_a?(Integer) || (value.is_a?(Float) && value.finite?)
+
+          text = value.is_a?(String) ? value.strip : nil
+          return Integer(text, 10) if text&.match?(/\A[+-]?\d+\z/)
+          return Float(text) if text&.match?(/\A[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?\z/)
+
+          raise Invalid, "#{where}: a number"
+        when "boolean"
+          return value if [true, false].include?(value)
+
+          found = BOOLEANS[value.to_s.strip.downcase] if value.is_a?(String)
+          raise Invalid, "#{where}: true or false" if found.nil?
+
+          found
+        else
+          raise Invalid, "#{where}: a text" unless value.is_a?(String) || value.is_a?(Numeric)
+
+          value.to_s
+        end
+      end
+
+      # +value+ coerced and held to +field+'s enum and max.
+      def self.check_field!(field, value, where)
+        value = coerce!(field, value, where)
+        raise Invalid, "#{where}: one of #{field.enum.join(", ")}" if field.enum && !field.enum.include?(value)
+        raise Invalid, "#{where}: at most #{field.max} characters" if field.max && value.length > field.max
+
+        value
+      end
+
+      # @return [Array<Field>] in declared order
+      attr_reader :fields
+
+      def initialize(fields)
+        @fields = fields.freeze
+        freeze
+      end
+
+      def names = @fields.map(&:name)
+
+      # @return [Array<Hash>] each field's #to_h, in declared order
+      def listing = @fields.map(&:to_h)
+
+      # The handler's values: from +given+ (sent by name: a form) or else
+      # from +text+ (a typed line's words after the name), checked.
+      # @param text [String] "" for none
+      # @param given [Hash, nil]
+      # @return [Hash{String => Object}] frozen: the given, then the defaults
+      # @raise [Invalid]
+      def values(text: "", given: nil)
+        unless given.nil?
+          raise Invalid, "send the fields by name or as words, not both" unless text.to_s.strip.empty?
+
+          return check(given)
+        end
+
+        check(parse(text.to_s))
+      end
+
+      # A typed line's words: split as a shell splits them (quotes keep a
+      # name together; a new line is white space); --name value sets that
+      # field; the other words fill the fields not yet set, in the declared
+      # order, one word each, and a rest: true field takes all the words
+      # left. --yes is no field: an unknown option.
+      # @return [Hash{String => String}]
+      # @raise [Invalid]
+      def parse(text)
+        words = begin
+          Shellwords.split(text)
+        rescue ArgumentError
+          raise Invalid, "a quote is not closed (put a \\ before a ' that is part of a word)"
+        end
+        set = {}
+        loose = []
+        until words.empty?
+          word = words.shift
+          unless word.start_with?("--") && word.length > 2
+            loose << word
+            next
+          end
+
+          name = word.delete_prefix("--")
+          field = @fields.find { |item| item.name == name }
+          raise Invalid, "unknown option --#{name} (#{options_hint})" unless field
+          raise Invalid, "#{name}: given twice" if set.key?(name)
+
+          if field.type == "boolean" && (words.empty? || !BOOLEANS.key?(words.first.downcase))
+            set[name] = "true"
+            next
+          end
+          raise Invalid, "--#{name}: needs a value" if words.empty?
+
+          set[name] = words.shift
+        end
+        @fields.each do |field|
+          break if loose.empty?
+          next if set.key?(field.name)
+
+          set[field.name] = field.rest ? loose.shift(loose.size).join(" ") : loose.shift
+        end
+        raise Invalid, "#{loose.size} word#{"s" unless loose.size == 1} too many" unless loose.empty?
+
+        set
+      end
+
+      # Values sent by name, checked: an unknown name, a missing required
+      # one, a wrong type, a value outside enum:, a text over max:. An empty
+      # text or nil is not given (a form's blank field).
+      # @return [Hash{String => Object}] frozen
+      # @raise [Invalid]
+      def check(given)
+        raise Invalid, "the fields must be an object of name => value" unless given.is_a?(Hash)
+
+        given = given.transform_keys(&:to_s)
+        unknown = given.keys - names
+        raise Invalid, "#{unknown.first[0, 32]}: no such field (#{options_hint})" unless unknown.empty?
+
+        values = {}
+        @fields.each do |field|
+          value = given[field.name]
+          value = nil if value.is_a?(String) && value.strip.empty?
+          if value.nil?
+            raise Invalid, "#{field.name}: required" if field.required && field.default.nil?
+
+            values[field.name] = field.default unless field.default.nil?
+            next
+          end
+          value = value.strip if value.is_a?(String)
+          values[field.name] = self.class.check_field!(field, value, field.name)
+        end
+        values.each_value { |value| value.freeze if value.is_a?(String) }
+        values.freeze
+      end
+
+      private
+
+      def options_hint = names.map { |name| "--#{name}" }.join(", ")
+    end
+  end
+end

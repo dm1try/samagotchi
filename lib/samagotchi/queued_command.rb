@@ -17,10 +17,16 @@ module Samagotchi
   # them out of sight (/callback's address holds a one-time code): +line+,
   # what every event, log line, bubble and echo reads, is then
   # "/callback …", and only #run_line has them.
+  # +values+: a params: command's fields sent by name (a form's; +line+ is
+  # then the name alone), kept out of sight as private_args are: never in
+  # #inspect or #event_fields. +held+: a private command's held request
+  # (POST /command held: true): it runs now and answers only that request.
+  # +asker+: where that request's asker reaches chi web (AskerLink), set
+  # by chi web, never by the page.
   QueuedCommand = Data.define(:command_id, :client_id, :line, :card, :mid_turn, :after_seq, :after_file, :enqueued_id,
-                              :author, :private_args) do
+                              :author, :private_args, :values, :held, :asker) do
     def initialize(command_id:, line:, client_id: nil, card: false, mid_turn: nil, after_seq: nil, after_file: nil,
-                   enqueued_id: nil, author: nil, private_args: nil) = super
+                   enqueued_id: nil, author: nil, private_args: nil, values: nil, held: false, asker: nil) = super
 
     # What #line shows for a command with private arguments.
     HIDDEN = "…"
@@ -44,8 +50,15 @@ module Samagotchi
     # The line the session runs: #line, with its private arguments back.
     def run_line = private_args ? "#{line.delete_suffix(" #{HIDDEN}")} #{private_args}" : line
 
-    # Never the private arguments (a log line or an error may print it).
-    def inspect = private_args ? super.sub(private_args.inspect, HIDDEN.inspect) : super
+    # Never the private arguments nor the values (a log line or an error
+    # may print it): the fields that are safe, each named.
+    def inspect
+      shown = { command_id: command_id, client_id: client_id, line: line, card: card, mid_turn: mid_turn,
+                after_seq: after_seq, after_file: after_file, enqueued_id: enqueued_id, author: author,
+                private_args: private_args && HIDDEN, values: values && HIDDEN, held: held, asker: asker && HIDDEN }
+      "#<data QueuedCommand #{shown.map { |key, value| "#{key}=#{value.inspect}" }.join(", ")}>"
+    end
+    alias_method :to_s, :inspect
 
     # The fields its command_queued and command_ran name: card only when
     # it is a card's, author only when it isn't the owner's.

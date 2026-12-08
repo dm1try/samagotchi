@@ -284,15 +284,18 @@ module Samagotchi
       #   with --yes never asks, as in chi
       # @param user_typed [Boolean] typed by a person at a UI (ctx.user_typed?;
       #   false: chi send, a tool call, a delegate)
-      def command(line, confirm: false, user_typed: false)
+      # @param values [Hash, nil] a params: command's fields sent by name (a
+      #   form's), with +line+ the name alone. A params: command gets its
+      #   values as chi makes them (Commands::Params#values, from the line's
+      #   words or these); a bad one raises Commands::Params::Invalid, whose
+      #   message chi shows after the name ("/share: cap: a number").
+      def command(line, confirm: false, user_typed: false, values: nil)
         entry = commands.lookup(line)
         raise ArgumentError, "no command matches #{line.inspect}" unless entry
         raise ArgumentError, "#{entry.name} is chi's own command, not the bundle's" if entry.source == "core"
 
-        args = line.to_s.strip.delete_prefix(entry.name).strip
-        failing do
-          UserTyped.as(user_typed) { CacheConfirm.asking(confirm && !CacheConfirm.split(args).last) { entry.handler.call(args) } }
-        end
+        args, asking = SessionCommands.bundle_args(entry, line.to_s.strip, values, confirm)
+        failing { UserTyped.as(user_typed) { CacheConfirm.asking(asking) { entry.handler.call(args) } } }
       end
 
       # Call a registered tool as chi's dispatch does: its handler gets the

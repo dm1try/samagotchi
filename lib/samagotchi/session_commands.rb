@@ -91,6 +91,22 @@ module Samagotchi
     # @return [Commands::Registry]
     attr_reader :registry
 
+    # What a bundle command's handler gets, and whether ctx.cache_confirm
+    # asks: the text after the name (asking unless it has --yes), or a
+    # params: command's checked values (Commands::Params#values; it never
+    # asks: --yes is no field of it). The bundle test kit's too
+    # (Testing::Bundle#command).
+    # @return [Array(Object, Boolean)]
+    # @raise [Commands::Params::Invalid]
+    def self.bundle_args(entry, text, values, confirm)
+      args = text.delete_prefix(entry.name).strip
+      return [entry.params.values(text: args, given: values), false] if entry.params
+      raise Commands::Params::Invalid, "takes no fields" unless values.nil?
+
+      _, yes = CacheConfirm.split(args)
+      [args, confirm && !yes]
+    end
+
     # /help: every command in the registry, the UIs' own and the bundles'
     # too: the session's commands first, then the bundles', then the UIs'
     # own (marked by UI), each group by name.
@@ -134,14 +150,16 @@ module Samagotchi
     # @param user_ui [Boolean] a user at a UI sent it (an attached TUI, the
     #   web; not a piped or marked one): only such a line loosens
     #   /parent-answers
+    # @param values [Hash, nil] a params: command's fields sent by name (a
+    #   form's), with +line+ the name alone
     # @return [Result, nil] nil when +line+ is not one of these commands
-    def run(line, confirm: true, as_parent: false, user_ui: false)
+    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil)
       text = line.to_s.strip
       entry = @registry.lookup(text)
       return nil unless entry&.handler
 
       # A card it shows names it (Engine#running_command).
-      @engine.running_command(entry.name) { dispatch(entry, text, confirm:, as_parent:, user_ui:) }
+      @engine.running_command(entry.name) { dispatch(entry, text, confirm:, as_parent:, user_ui:, values:) }
     end
 
     # /continue [yes|no|no, <reason>]: the continue offer's answer.
@@ -182,8 +200,11 @@ module Samagotchi
 
     private
 
-    def dispatch(entry, text, confirm:, as_parent:, user_ui:)
-      return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui) unless entry.source == "core"
+    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil)
+      unless entry.source == "core"
+        return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values)
+      end
+      return reply("#{entry.name} takes no fields", status: :error) unless values.nil?
 
       # Only commands that may ask take the flag.
       return send(entry.id, text, confirm: confirm) if CONFIRMING.include?(entry.id)
@@ -214,11 +235,15 @@ module Samagotchi
     # sender's +confirm+ (false once the line has --yes) reaches
     # ctx.cache_confirm through the thread (CacheConfirm.asking), and
     # +user_ui+ (a person at a UI typed it) ctx.user_typed? (UserTyped).
-    def run_bundle_command(entry, text, confirm: false, user_ui: false)
-      args = text.delete_prefix(entry.name).strip
-      _, yes = CacheConfirm.split(args)
-      output, ask = bundle_reply(UserTyped.as(user_ui) { CacheConfirm.asking(confirm && !yes) { entry.handler.call(args) } })
+    # One with params: gets its values instead (#bundle_args: no --yes),
+    # and a bad value is an error naming the field ("/share: cap: a
+    # number"); the block does not run.
+    def run_bundle_command(entry, text, confirm: false, user_ui: false, values: nil)
+      args, confirm = self.class.bundle_args(entry, text, values, confirm)
+      output, ask = bundle_reply(UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { entry.handler.call(args) } })
       reply(output, confirm: ask)
+    rescue Commands::Params::Invalid => e
+      reply("#{entry.name}: #{e.message}", status: :error)
     rescue StandardError => e
       reply("#{entry.name}: #{e.class}: #{e.message}", status: :error)
     end
