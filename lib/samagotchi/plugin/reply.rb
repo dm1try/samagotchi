@@ -149,6 +149,9 @@ module Samagotchi
         ask = [] if ask.nil?
         raise ArgumentError, "a reply action's ask: is an Array of #{command}'s params" unless ask.is_a?(Array)
 
+        # nil or a blank text is not given, as a form's blank field (a row
+        # with no cap yet asks with an empty field).
+        values = values.reject { |_name, value| value.nil? || (value.is_a?(String) && value.strip.empty?) }
         given = values.to_h { |name, value| [name.to_s, check_value(entry, command, name.to_s, value)] }
         asked = ask.map { |name| field_spec(param!(entry, command, name.to_s), given[name.to_s]) }
         raise ArgumentError, "a reply action asks for a param twice" if asked.uniq { |field| field[:name] }.size < asked.size
@@ -161,8 +164,15 @@ module Samagotchi
           raise ArgumentError, "a reply action names #{command}'s param #{name[0, 32]}, which it doesn't have"
       end
 
+      # A value checked as the command will check it; a text with a control
+      # character is refused (a terminal prints it in the line to type).
       def self.check_value(entry, command, name, value)
-        Commands::Params.check_field!(param!(entry, command, name), value, "a reply action's #{command} #{name}")
+        field = param!(entry, command, name)
+        if value.is_a?(String) && value.match?(/[[:cntrl:]]/)
+          raise ArgumentError, "a reply action's #{command} #{name}: one line, with no control characters"
+        end
+
+        Commands::Params.check_field!(field, value, "a reply action's #{command} #{name}")
       rescue Commands::Params::Invalid => e
         raise ArgumentError, e.message
       end

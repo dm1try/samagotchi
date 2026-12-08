@@ -3223,29 +3223,29 @@ RSpec.describe Samagotchi::Worker do
           engine.command_registry.register("/preply", "private, a reply", anytime: true, private_command: true, source: "b",
                                                                           params: Samagotchi::Commands::Params.build("/preply", who: {})) do |values|
             Samagotchi::Plugin::Reply.build(
-              rows: [{ title: "ROWMARK #{values["who"]}", dot: true }],
+              rows: [{ title: "RPLROW7Q #{values["who"]}", dot: true }],
               actions: [{ label: "Cap", row: 0, command: "/preply", ask: ["who"] }],
-              secret: { text: "https://h/j/SECRETMARK", label: "LABELMARK", note: "NOTEMARK", qr: true },
+              secret: { text: "https://h/j/RPLSECRET7Q", label: "RPLLABEL7Q", note: "RPLNOTE7Q", qr: true },
               commands: engine.command_registry
             )
           end
           start_worker(poll_interval: 5)
 
-          response = post_held("/preply NAMEMARK")
+          response = post_held("/preply RPLNAME7Q")
           body = JSON.parse(response.body)
           expect(body).to include("status" => "ok", "output" => "", "field" => nil)
-          expect(body["reply"]["secret"]).to eq("text" => "https://h/j/SECRETMARK", "label" => "LABELMARK", "note" => "NOTEMARK",
+          expect(body["reply"]["secret"]).to eq("text" => "https://h/j/RPLSECRET7Q", "label" => "RPLLABEL7Q", "note" => "RPLNOTE7Q",
                                                 "qr" => true)
-          expect(body["reply"]["rows"].first).to include("title" => "ROWMARK NAMEMARK", "dot" => "on")
+          expect(body["reply"]["rows"].first).to include("title" => "RPLROW7Q RPLNAME7Q", "dot" => "on")
           expect(body["reply"]["actions"].first).to include("private" => true, "ask" => [include("name" => "who")])
 
           expect(seen.map { |e| e[:type] }).not_to include(:command_queued, :command_ran)
-          expect(JSON.generate(seen)).not_to match(/SECRETMARK|LABELMARK|NOTEMARK|ROWMARK|NAMEMARK/)
-          expect(logged.grep(/SECRETMARK|LABELMARK|NOTEMARK|ROWMARK|NAMEMARK/)).to eq([])
+          expect(JSON.generate(seen)).not_to match(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/)
+          expect(logged.grep(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/)).to eq([])
           files = [tmpdir, SPEC_XDG_STATE_HOME].flat_map { |dir| Dir.glob(File.join(dir, "**", "*"), File::FNM_DOTMATCH) }
                                                .select { |path| File.file?(path) }
           expect(files).not_to be_empty
-          found = files.select { |path| File.binread(path).match?(/SECRETMARK|LABELMARK|NOTEMARK|ROWMARK|NAMEMARK/n) }
+          found = files.select { |path| File.binread(path).match?(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/n) }
           expect(found).to eq([])
         end
 

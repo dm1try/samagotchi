@@ -71,6 +71,10 @@ RSpec.describe Samagotchi::Plugin::Reply do
       { name: "account", type: "string", label: nil, placeholder: "Their account", help: nil,
         required: false, max: 80, choices: nil, input: "email", value: nil }
     ])
+    # nil or a blank text is not given: the field starts empty (a row with no cap yet).
+    none = build(actions: [{ command: "/x", values: { who: "p_1", dollars: nil, account: " " }, ask: %w[dollars] }]).actions.first
+    expect(none).to include(values: { "who" => "p_1" })
+    expect(none[:ask].first).to include(name: "dollars", value: nil)
     # An enum with no choices: offers its values; its default starts it.
     expect(build(actions: [{ command: "/x", ask: ["action"] }]).actions.first[:ask].first)
       .to include(choices: [%w[list list], %w[cap cap]], value: "list")
@@ -85,7 +89,8 @@ RSpec.describe Samagotchi::Plugin::Reply do
       { command: "/pub", ask: ["who"] } => "a reply action's values: and ask: are for a private command with params: (/pub isn't)",
       { command: "/plain", values: {} } => "a reply action's values: and ask: are for a private command with params: (/plain isn't)",
       { command: "/x", values: { dollars: "two" } } => "a reply action's /x dollars: a number, like 2 or 2.50",
-      { command: "/x", ask: %w[who who] } => "a reply action asks for a param twice"
+      { command: "/x", ask: %w[who who] } => "a reply action asks for a param twice",
+      { command: "/x", values: { who: "a\nb" } } => "a reply action's /x who: one line, with no control characters"
     }.each do |action, message|
       expect { build(actions: [action]) }.to raise_error(ArgumentError, message)
     end
