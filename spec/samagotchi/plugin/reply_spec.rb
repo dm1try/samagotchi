@@ -30,7 +30,7 @@ RSpec.describe Samagotchi::Plugin::Reply do
 
   def build(**reply) = described_class.build(commands: commands, **reply)
 
-  # What reply_drawer.js reads (its header; participants_reply.js's field()).
+  # What reply_drawer.js reads (its header).
   row_keys = %i[title note sub dot state group].freeze
   action_keys = %i[label row primary confirm open command private values ask url].freeze
   field_keys = %i[name type label placeholder help required max choices input value].freeze

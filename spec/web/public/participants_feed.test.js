@@ -1,11 +1,10 @@
 // The owner's participants as the page still needs them (participants_feed.js): their names for the author badges,
-// and a claim link's target; and participants_panel.js' shims for a cached older importer. Their panel is the
-// participants bundle's view panel (view_panel.test.js; its rows and forms are the bundle's: its own specs).
+// and a claim link's target. Their panel is the participants bundle's view panel (view_panel.test.js; its rows and
+// forms are the bundle's: its own specs).
 import { htmlOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createParticipantsFeed } from "../../../lib/samagotchi/web/public/participants_feed.js";
-import { chipTemplate, createParticipantsControl } from "../../../lib/samagotchi/web/public/participants_panel.js";
 import { authorBadge, nameUnnamedBadges, participantName, setParticipantNames, UNNAMED } from "../../../lib/samagotchi/web/public/participant_names.js";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
 
@@ -27,15 +26,6 @@ function feedOn({ api = { list: async () => ({ participants: [grant()] }) }, onN
   const feed = createParticipantsFeed({ session: () => sid, api, onNames });
   return { feed, switchTo: (id) => { sid = id; } };
 }
-
-test("the shims: a control that does nothing and whose chip is null; a chip that draws nothing", () => {
-  const ctl = createParticipantsControl({ el: null, session: () => "s1", api: {} });
-  assert.equal(ctl.chip(), null);
-  assert.equal(ctl.claimTarget(), null);
-  assert.equal(ctl.isOpen(), false);
-  assert.equal(ctl.load("s1"), undefined);
-  assert.equal(markupOf(chipTemplate({ text: "2 participants", count: 2 })), "");
-});
 
 test("the feed: a list with new names asks for the badges to be named; the same list doesn't; no session, no names", async () => {
   let named = 0;
