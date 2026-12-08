@@ -876,7 +876,7 @@ gate and routes) answers these, a thin caller of `ParticipantGrants` ([below](#t
 |---|---|---|---|
 | `GET /api/sessions/:id/participants` | | 200 `{participants: [grant], warning, identity_header, link_base}`, every state; `warning`: the share warning (`ShareTerms#warning`: what a participant's turns do there, or why nobody can be invited until the session restarts; the panel's own comes from `ctx.grants.terms`); `identity_header`: the header this chi web's proxy names the user in (null without one); `link_base`: where a participant's link opens, no token (a claim link's base) | |
 | `GET /api/participants` | | 200 `{participants: [grant]}`, every session's | |
-| `POST /api/sessions/:id/participants` | `name`, `ttl` (seconds), `cap`, `identity` (an email: a bound grant) | 201 `{participant: grant, token, link, lan, qr_svg, warning}`: the token and the link once; `warning` (`ShareTerms#warning`); `link` names this chi web's LAN address (`http://IP:PORT/?token=…#s=<id>`), `lan` false when it has none | 400 `invalid_participant` (name, kind, ttl, an identity that isn't one address or with no proxy to check it, an archived session); 404 |
+| `POST /api/sessions/:id/participants` | `name`, `ttl` (seconds), `cap`, `identity` (an email: a bound grant) | 201 `{participant: grant, token, link, lan, qr_svg, warning, starting}`: the token and the link once; `warning` (`ShareTerms#warning`); `link` names this chi web's LAN address (`http://IP:PORT/?token=…#s=<id>`), `lan` false when it has none; `starting`: the invite started the session (it had no worker) and its worker was not up in time | 400 `invalid_participant` (name, kind, ttl, an identity that isn't one address or with no proxy to check it, an archived session); 404 |
 | `DELETE /api/sessions/:id/participants[?id=p_…]` | | 200 `{revoked: [grant]}`: one participant, or the session's | 400 `invalid_participant` |
 | `DELETE /api/participants` | | 200 `{revoked: [grant]}`: every session's | |
 | `POST /api/sessions/:id/participants/:p/cap` | `cap` (dollars, 0 to 1000) | 200 `{participant: grant}`: their cap from their next turn on | 400 `invalid_participant` (the cap, no such active participant) |
@@ -890,6 +890,16 @@ the token or its digest.
 (`participants`, `invite`, `revoke_participants`, `set_participant_cap`; `ParticipantView`, `Invitation`), the
 other thin caller of `ParticipantGrants`. A local invite's link names the local chi web's LAN address when one runs
 (its `GET /api/info`), else `127.0.0.1` with a line saying it opens on this machine only.
+
+**An invite starts the session** (a state-changing action runs it): `SessionAccess::Local#invite` and
+`POST …/participants` both call `SessionAccess::Local#start_for_invite` once the grant is made, so every refusal
+(an archived session, no participants bundle, a bad name, a worker too old) comes first and starts nothing. It is
+`#wake`'s start (`SessionManager.resume_session`) and wait (`INVITE_START_WAIT`, 10 s, as chi --attach's), and it never
+raises: the link is made already. A live worker, a leaving one, a session its terminal runs (a `chi scratch` one, a
+one-turn chi run: `OwnedByTUI`) and a newer chi's worker (`worker_newer`) are left as they are, silently. A worker
+not up in the wait (or a start that failed, logged `invite_start_failed`) is `Invitation#starting` (the 201's
+`starting: true`, read by `SessionAccess::Remote#invite`; an older chi web's answer has none, and started nothing):
+`chi share` prints its lines as always, then `LaunchMode::BRIDGE_LATE`'s on stderr, exit 0.
 
 ### The owner's operations: `ParticipantGrants`
 

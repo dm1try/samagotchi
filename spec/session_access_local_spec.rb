@@ -640,6 +640,48 @@ RSpec.describe Samagotchi::SessionAccess::Local do
     end
   end
 
+  describe "#start_for_invite (chi share --name, chi web's invite: after the grant)" do
+    let(:session) { saved_session }
+    let(:dir) { Samagotchi::Session.session_dir(session.id, state_dir: tmpdir) }
+
+    before { allow(Samagotchi::SessionManager).to receive(:resume_session) }
+
+    it "starts a session with no worker: false once its Bridge is up, true when the wait runs out" do
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link({ port: 1, session_id: session.id }))
+      expect(access.start_for_invite(session.id)).to be(false)
+      allow(Samagotchi::WorkerLink).to receive(:await).and_return(none_link)
+      expect(access.start_for_invite(session.id)).to be(true)
+      expect(Samagotchi::SessionManager).to have_received(:resume_session).with(session.id, state_dir: tmpdir).twice
+      expect(Samagotchi::WorkerLink).to have_received(:await)
+        .with(session.id, hash_including(timeout: described_class::INVITE_START_WAIT)).twice
+    end
+
+    it "never raises: a terminal's own session, a newer chi's worker and a leaving one are left as they are" do
+      scratch = saved_session(scratch: true)
+      expect(access.start_for_invite(scratch.id)).to be(false)
+
+      allow(Samagotchi::WorkerLink).to receive(:resolve)
+        .and_return(Samagotchi::WorkerLink::Skew.new(sidecar: Samagotchi::WorkerSidecar.new(port: 1, protocol: Samagotchi::WorkerLink::PROTOCOL + 1),
+                                                     owner: nil, reason: :protocol))
+      expect(access.start_for_invite(session.id)).to be(false)
+
+      leaving = Samagotchi::OwnerLock::Owner.new(pid: Process.pid + 1, kind: "worker", leaving_at: Time.now.utc.iso8601, leave_wait: 30)
+      allow(Samagotchi::OwnerLock).to receive(:owner).with(dir).and_return(leaving)
+      expect(access.start_for_invite(session.id)).to be(false)
+      expect(Samagotchi::SessionManager).not_to have_received(:resume_session)
+    end
+
+    it "takes a one-turn chi run's hold as no start, and a start that fails as one not up (logged)" do
+      allow(Samagotchi::SessionManager).to receive(:resume_session).and_raise(Samagotchi::SessionManager::OwnedByTUI, session.id)
+      expect(access.start_for_invite(session.id)).to be(false)
+
+      allow(Samagotchi::SessionManager).to receive(:resume_session).and_raise(Errno::ENOENT, "ruby")
+      allow(Samagotchi::Log).to receive(:exception)
+      expect(access.start_for_invite(session.id)).to be(true)
+      expect(Samagotchi::Log).to have_received(:exception).with(:worker, "invite_start_failed", an_instance_of(Errno::ENOENT), sid: session.id)
+    end
+  end
+
   describe "#prepare_wait" do
     it "reads the newest reply, the baseline and the session's state before a send" do
       session = saved_session

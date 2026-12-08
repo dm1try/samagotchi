@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- `chi share ID --name` starts the session when it is not running, as other session actions do.
+
 ## [0.206.0] - 2026-12-08
 
 ### Added

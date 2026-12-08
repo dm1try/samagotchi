@@ -96,6 +96,7 @@ lib/samagotchi/session.rb
 lib/samagotchi/session_access.rb
 lib/samagotchi/session_access/contract.rb
 lib/samagotchi/session_access/local.rb
+lib/samagotchi/session_access/local_participants.rb
 lib/samagotchi/session_access/remote.rb
 lib/samagotchi/session_command_catalog.rb
 lib/samagotchi/session_commands.rb

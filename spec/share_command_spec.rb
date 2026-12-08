@@ -10,16 +10,21 @@ require "samagotchi/participants"
 require "samagotchi/web/running"
 require "samagotchi/web/public_url"
 require_relative "support/remote_backend"
+require_relative "support/invite_start"
 
 # chi share: invite a participant to review a session, list them, revoke
 # them, on this machine and through chi --remote (RemoteBackend.both).
 RSpec.describe Samagotchi::ShareCommand, :participants_installed do
+  include InviteStart
+
   let(:tmpdir) { Dir.mktmpdir("share") }
   let(:state_dir) { File.join(tmpdir, "samagotchi", "sessions") }
   let(:out) { StringIO.new }
   let(:err) { StringIO.new }
   let(:grants) { Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: state_dir)) }
   let(:session) { new_session }
+  # An invite starts a session with no worker: the ids it started.
+  let!(:started) { stub_invite_start }
 
   # No chi web of this machine's answers (a real one may run on the port).
   before do
@@ -308,10 +313,44 @@ RSpec.describe Samagotchi::ShareCommand, :participants_installed do
         expect(grants.list).to eq([])
       end
 
-      it "refuses an archived session" do
+      it "refuses an archived session, starting nothing" do
         Samagotchi::ArchiveStore.archive(session.id, state_dir: state_dir)
         expect(run(session.id, "--name", "A")).to eq(2)
         expect(err.string).to include("is archived: unarchive it to invite anyone")
+        expect(started).to eq([])
+      end
+
+      it "starts a session with no worker, then prints today's lines" do
+        expect(run(session.id, "--name", "Alex")).to eq(0), err.string
+        expect(started).to eq([session.id])
+        expect(out.string.lines[2]).to start_with("(shown once: chi keeps only its digest")
+        expect(other_err).to eq("")
+      end
+
+      it "starts nothing for a session a worker runs" do
+        stub_live_worker(session.id)
+        expect(run(session.id, "--name", "Alex")).to eq(0), err.string
+        expect(started).to eq([])
+        expect(other_err).to eq("")
+      end
+
+      it "says once on stderr when the worker isn't up in time; the link stands" do
+        stub_invite_start(up: false)
+        expect(run(session.id, "--name", "Alex")).to eq(0), err.string
+        expect(grants.list(session_id: session.id).size).to eq(1)
+        expect(out.string.lines[2]).to start_with("(shown once: chi keeps only its digest")
+        expect(other_err).to eq("chi share: #{format(Samagotchi::LaunchMode::BRIDGE_LATE, session.id)}\n")
+      end
+
+      it "invites to a session its terminal runs (chi scratch, a one-turn chi run), starting nothing, silently" do
+        scratch = new_session.tap { |made| made.scratch = true }.tap { |made| made.save(state_dir: state_dir) }
+        expect(run(scratch.id, "--name", "Alex")).to eq(0), err.string
+        expect(started).to eq([])
+
+        allow(Samagotchi::SessionManager).to receive(:resume_session).and_raise(Samagotchi::SessionManager::OwnedByTUI, session.id)
+        expect(run(session.id, "--name", "Bo")).to eq(0), err.string
+        expect(grants.list.map(&:name)).to contain_exactly("Alex", "Bo")
+        expect(other_err).to eq("")
       end
     end
 

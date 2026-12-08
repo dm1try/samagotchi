@@ -121,9 +121,12 @@ module Samagotchi
     # carries it (both shown this once: chi keeps only a digest), and
     # whether that chi web listens on the LAN (+lan+ false: the link works
     # on that machine only), and the warning that a participant's turns act
-    # in the session (ShareTerms#warning).
-    Invitation = Data.define(:participant, :token, :link, :lan, :warning) do
-      def initialize(participant:, token:, link:, lan:, warning: nil) = super
+    # in the session (ShareTerms#warning). +starting+: the invite started
+    # the session (it had no worker) and its worker was not up in the
+    # wait (Local#start_for_invite); chi share says so on stderr. False
+    # from an older chi web, which never started it.
+    Invitation = Data.define(:participant, :token, :link, :lan, :warning, :starting) do
+      def initialize(participant:, token:, link:, lan:, warning: nil, starting: false) = super
 
       def inspect = "#<Invitation #{participant.id}>"
       alias_method :to_s, :inspect

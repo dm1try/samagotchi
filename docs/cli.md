@@ -1972,6 +1972,10 @@ chi share revoke --all          # every link to every session
   file names still show; revoke it to end that. `chi share ls`, `cap` and `revoke` still work; `ls` adds that line
   when it lists an active link. A session already running when you install the bundle
   serves participants after `chi sessions restart ID`.
+- `chi share ID --name NAME` starts the session when it is not running, as other session actions do (`--remote`
+  too, through that chi web), after every refusal above. A link never waits on it: a start not up in 10 seconds
+  says so in one line on stderr, and a session its terminal runs (`chi scratch`, a one-turn `chi -p
+  --non-interactive`) is left as it is.
 - The link is printed once (with a QR code at a terminal): chi keeps only a digest of its token. Send it to the
   participant; opening it sets their browser's cookie, as the owner's LAN link does. The same link works from the
   command line: its token as `Authorization: Bearer` (a script, another agent, your own second tool; `chi --remote`
