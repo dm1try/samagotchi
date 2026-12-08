@@ -828,7 +828,8 @@ module Samagotchi
       begin
         peer_turn_started(turn_args[:id])
         @checkpoint.begin_turn(prompt: prompt, turn_id: turn_args[:id], enqueued_id: origin.enqueued_id, author: turn_author_fields(origin),
-                               source: turn_args[:opener_source], reply: ReplyFor.opener_fields(@session.messages, turn_args[:reply_for]))
+                               source: turn_args[:opener_source], client_id: origin.client_id,
+                               reply: ReplyFor.opener_fields(@session.messages, turn_args[:reply_for]))
         @session.status = Session::STATUS_RUNNING
         # A continue that moved this session to the chain's new link wrote
         # the new parent beside it (Session::PARENT_FILE): this turn's

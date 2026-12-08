@@ -72,6 +72,41 @@ RSpec.describe Samagotchi::ClientId do
     end
   end
 
+  # Whether chi web draws each sender's opening closed: one entry per row, so
+  # a new sender must choose (docs/internals/web-frontend.md, How each kind
+  # starts). Open: what the owner typed in a chi screen (and a participant).
+  describe ".closed?" do
+    let(:closed) do
+      {
+        "web:" => false, "web:restart" => false, "web:create" => false, "web:unnamed" => false, "tui:" => false,
+        "spawn:first" => false, "card:answer" => false, "participant:" => false,
+        "cli:send" => true, "cli:answer" => true, "cli:restart" => true, "delegate:" => true, "child:" => true,
+        "context:" => true, "peer:" => true, "task:" => true, "system:" => true, "system:reminder" => true,
+        "system:schedule:" => true, "plugin" => true, "relay:" => true, "agent:" => true, "session:" => true
+      }
+    end
+
+    it "says it for every row: an opening's sender, by its client id" do
+      expect(closed.keys).to match_array(described_class::ROWS.map(&:match))
+      closed.each do |match, want|
+        id = match.end_with?(":") ? "#{match}x1" : match
+        expect(described_class.closed?(id)).to be(want), id
+      end
+    end
+
+    it "is what no human typed, and chi send's (the desktop helper's, a script's)" do
+      described_class::ROWS.reject { |row| row.match == described_class::CLI_SEND }.each do |row|
+        expect(row.closed).to be(!row.human), row.match
+      end
+      expect(described_class.human?("cli:send")).to be(true)
+    end
+
+    it "leaves no client id open, closes an id it doesn't know" do
+      expect(described_class.closed?(nil)).to be(false)
+      expect(["", "webby"].map { |id| described_class.closed?(id) }).to all(be(true))
+    end
+  end
+
   describe ".interactive?" do
     it "is a web tab or a chi TUI only: they see a command's reply and can answer it" do
       expect(%w[web:tab1 web:restart tui:4242].map { |id| described_class.interactive?(id) }).to all(be(true))

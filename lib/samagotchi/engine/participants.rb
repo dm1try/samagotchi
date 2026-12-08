@@ -91,13 +91,13 @@ module Samagotchi
         context.participant? && context.participant_mode == GuardrailWiring::PAIR ? { participant_mode: ParticipantTurnMode::PAIR_MODE } : {}
       end
 
-      # An agent's opening (the driver's by its client, a visitor's by its
-      # saved source: Speaker.agent_sender?) is marked `agent: true` on
-      # :turn_started: chi web draws it closed, as a delegate report
-      # (MessageDisplay marks it on a reload). {} for any other and a continue.
-      # @param turn [Engine::Turn] the running turn (its origin, opener_source, continue)
+      # An opening chi web draws closed (Speaker.closed_sender?, by its
+      # client: not typed by the owner) is marked `agent: true` on
+      # :turn_started, as a delegate report (MessageDisplay marks it on a
+      # reload). {} for any other and a continue.
+      # @param turn [Engine::Turn] the running turn (its origin, continue)
       def agent_fields(turn)
-        return {} if turn.continue || !Speaker.agent_sender?(source: turn.opener_source, client_id: turn.origin.client_id)
+        return {} if turn.continue || !Speaker.closed_sender?(turn.origin.client_id)
 
         { agent: true }
       end

@@ -82,15 +82,24 @@ https://claude.ai/artifact/6Pe1GXxBX4qMmdUsZH2FEp): a segment in a shared line, 
   report has none until a reload: it stays open with no row and ends a run), get a row before their bubble
   (`agent_rows.js` draws it; `.answer-fold.agent-row`), closed by default, opened by hand kept in the fold store's
   `open` list (Storage keys); a tap opens or closes it, its height animated unless the viewer prefers no motion.
-- An agent's turn opening is a report's kind (`agent_rows.js REPORTS`, `answer_fold.js REPORTS`; `answer_fold.js
-  PROMPTS` leaves it): a user bubble with `data-agent`, the driver's (`chi send`, client `agent:<name>`), a visitor's
-  or another session's `ask_session` question. The server decides it once (`Speaker.agent_sender?`): a reload's item
-  carries `agent: true` (`MessageDisplay`, an unmerged opening with a turn id), a live `turn_started` the same
-  (`Engine::ParticipantsPart#agent_fields`, kept by `TurnAccumulator` for the replay and the join), stamped by
-  `bubbles.js applyPromptOps` before its turn id, so a queued bubble that starts never gets a prompt's row first. Its
-  row is "‹origin label› · ‹first line› · N lines" (its first line as sent: no delegate report header strip, no
-  `child <id6>` name; "Show the message"), its key `<turn id>:prompt`, a "report" in a run line. A merged agent line
-  (`data-source="agent:…"`, no turn id) and an older worker's opening (no mark) look as before.
+- A closed turn opening (one the owner didn't type: How each kind starts) is a report's kind (`agent_rows.js
+  REPORTS`, `answer_fold.js REPORTS`; `answer_fold.js PROMPTS` leaves it): a user bubble with `data-agent` (the wire
+  name stays `agent`; it means "not typed by the owner"): an agent's (`chi send`, client `agent:<name>`), another
+  session's `ask_session` question, a schedule's, a child brief (`delegate:`), a plugin's, `chi send`'s and the
+  desktop helper's (`cli:send`). The server decides it once, by the opening's saved `client_id`
+  (`Speaker.closed_sender?`, from `ClientId.closed?`, the `closed` column of `ClientId::ROWS`; never by a saved
+  `source`): a reload's item carries `agent: true` (`MessageDisplay`, an unmerged opening with a turn id), a live
+  `turn_started` the same (`Engine::ParticipantsPart#agent_fields`, kept by `TurnAccumulator` for the replay and the
+  join), stamped by `bubbles.js applyPromptOps` before its turn id, so a queued bubble that starts never gets a
+  prompt's row first. `TurnCheckpoint#begin_turn` saves the `client_id` too, so a kill before the first boundary
+  keeps it closed. Its row is "‹origin label› · ‹first line› · N lines" (`opening_words.js openingLine`: its first
+  line as sent, a quote line or a code fence skipped, none left the origin label alone; no delegate report header
+  strip, no `child <id6>` name; "Show the message"), its key `<turn id>:prompt`. In a run line one opening is the
+  segment "‹origin label›: ‹first line›" (`seg-said`: its words give way first at a narrow width), several "N
+  messages" ("N reports" when all are delegate reports). A report or an opening of one short line (`opening_words.js
+  takesRow`: one line, at most 160 characters) takes no row: it shows as it is and ends a run. A merged line
+  (`data-source="agent:…"`, no turn id), an opening saved without a `client_id` and an older worker's live opening (no
+  mark: a restart) look as before.
 - A run is those items and the quiet items (`QUIET`: a `.bubble.hook-notice` but the empty-answer line, a
   `.bubble.note` unless it is a `.peer-answer` (including a wake's opening `.turn-start`), so objectives lines too, and a
   `.bubble.steer-row`) side by side among `#history`'s children; the `.turn-timing` line and an objectives line after
@@ -150,19 +159,35 @@ two there (measured: "1 report · Claude ×2 · 3 notes ⚠ 1" live, "Claude ×2
 after a reload; the row order drifted the same way before the line).
 
 **How each kind starts** (`history_levels.js`; the e2e fixture checks every direct child of `#history` against
-`LEVELS`):
+`LEVELS`). The rule: an item starts open only when the owner typed it in a chi screen (chi web, the chi terminal, a
+participant in their tab) or chi wrote it for the owner (answers, questions, warnings, stops, failures). Everything
+else starts closed as one row, "‹sender› · ‹first line› · N lines"; a closed item of one short line gets no row (it
+is as short as one). For a turn's opening the sender decides, once, on the server: `ClientId.closed?` (the `closed`
+column of `ClientId::ROWS`, by default `!human`), never a DOM default.
+
+| Sender (`ClientId`) | Its opening |
+|---|---|
+| `web:*` (a tab; also `web:restart`, `web:create`, `web:unnamed`: a script's or a thin client's `/ask`), `tui:<pid>` (attached `chi -p` too), `participant:` | open |
+| `spawn:first` (`chi send --new`'s first prompt, the helper's New session), `card:answer`, none (an older chi's, a one-shot's) | open |
+| `cli:send` (terminal `chi send` and the desktop helper: one id, so both) | closed |
+| `agent:`, `session:`, `delegate:`, `system:schedule:`, `plugin`, `cli:answer`, `cli:restart`, `relay:`, an id chi doesn't know | closed |
+| `child:`, `context:`, `peer:`, `task:`, `system:reminder` | closed, but they run as continue turns: no opening bubble (their notes and reports are `quiet`/`row`) |
+
+A new sender in `ClientId::ROWS` chooses: `spec/client_id_spec.rb` lists every row. chi's answer to a turn a closed
+sender opened stays open (it is for the owner). A line sent into a running turn stays open whoever sent it (the
+`open` row; closing other senders' lines is skipped for now: live and reload would need the same key).
 
 | Level | What | Why |
 |---|---|---|
 | `quiet` | Notes, hook notices, objectives entries and nudges | Background items fold into their shared row. |
-| `row` | Delegate reports, agent openings and peer answers | Agent messages start behind their own closed row. |
-| `long` | Answers and unsourced typed prompts | They start open; long text gets its own fold row; child briefs and helper `chi send` stay parked (2026-12-07). |
+| `row` | Delegate reports, closed openings (`data-agent`) and peer answers | Not typed by the owner: one closed row each; a short one-line report or opening just shows (a peer answer keeps its row: it carries the verdict). |
+| `long` | chi's answers and the prompts the owner typed | They start open; long text gets its own fold row. |
 | `own` | Steps, thinking, recaps, questions/approvals, continue cards and plugin cards | Each has its own disclosure or toggle. |
-| `open` | Steered or sourced user lines; commands; turn-end lines; warnings; empty answers; model marks; live reason bubbles; hints; Verify verdicts | Visible user lines stay open; both the running-turn and sourced-line choices were parked (2026-12-07). |
+| `open` | Steered or sourced user lines; commands; turn-end lines; warnings; empty answers; model marks; live reason bubbles; hints; Verify verdicts | Written for the owner, or lines sent into a running turn (left open). |
 | `structure` | Timing and time dividers, Revise rows/stubs, fold rows/lines, question slots and objective move lines | These are structure, not conversation messages. |
 
-Text for the user starts open; text for the agent, or between agents, starts closed. A new kind of item: add its row
-to `history_levels.js`; the e2e census fails until you do.
+`levelOf` takes the first matching row: `long` stays before `open` (the owner's steered line matches both). A new
+kind of item: add its row to `history_levels.js`; the e2e census fails until you do.
 
 The objectives' strip keeps the list in its own closure (`objectives_strip.js`, seeded by `renderSessionView`, reset by
 `forgetSession`, updated by `objectives_updated`): [objectives.md](objectives.md#the-page).

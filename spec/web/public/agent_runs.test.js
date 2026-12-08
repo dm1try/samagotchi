@@ -40,6 +40,8 @@ function page({ session = "s1", motion = () => false } = {}) {
   return { history, runs };
 }
 
+// A short merged report: two lines (one short line takes no row, opening_words.js takesRow).
+const GUARD = "Added the guard.\nAnd its spec.";
 const REPORT = `session: 6f2ec1d6-41b0-4c50-8fd8-83a43e56d0d9\nstatus: answered\n---\n## Rebase result\n${lines(40)}`;
 
 // A report's bubble as the reload draws it: merged (its line key, steered)
@@ -141,7 +143,7 @@ test("a row's tap animates the bubble's height when motion is allowed; without, 
   clearFolds();
   const seen = [];
   const { history } = page({ motion: (el) => (seen.push(el), true) });
-  const merged = report("Added the guard.", { lineKey: "T1:input:4" });
+  const merged = report(GUARD, { lineKey: "T1:input:4" });
   history.append(merged);
   await tick();
   const animated = [];
@@ -165,7 +167,7 @@ test("a row's tap animates the bubble's height when motion is allowed; without, 
 test("no self-feeding: a settle with nothing new writes nothing; a row's own redraw is not a settle", async () => {
   clearFolds();
   const { history, runs } = page();
-  history.append(...fragment(LINE("a: 1")), report("Added the guard.", { lineKey: "T1:input:4" }), peer(), ...fragment(LINE("b: 2")));
+  history.append(...fragment(LINE("a: 1")), report(GUARD, { lineKey: "T1:input:4" }), peer(), ...fragment(LINE("b: 2")));
   await tick();
   const seen = [];
   const watch = new MutationObserver((records) => seen.push(...records));
@@ -180,7 +182,7 @@ test("no self-feeding: a settle with nothing new writes nothing; a row's own red
 test("a bubble that no longer takes part (its key gone) loses its row and shows", async () => {
   clearFolds();
   const { history } = page();
-  const merged = report("Added the guard.", { lineKey: "T1:input:4" });
+  const merged = report(GUARD, { lineKey: "T1:input:4" });
   history.append(merged);
   await tick();
   assert.ok(merged.classList.contains("folded"));
@@ -202,7 +204,7 @@ test("a run of reports, peer answers and notes is one closed line: a segment per
   clearFolds();
   const { history } = page();
   const answer = ANSWER();
-  const merged = report("Added the guard.", { lineKey: "T1:input:4" });
+  const merged = report(GUARD, { lineKey: "T1:input:4" });
   const answered = peer();
   history.append(answer, ...fragment(LINE("a: 1") + LINE("b: 2", true)), merged, ...fragment(LINE("c: 3")), answered, ...fragment(LINE("d: 4")));
   await tick();
@@ -219,8 +221,8 @@ test("a run of reports, peer answers and notes is one closed line: a segment per
 
 test("segments: reports first, each peer by its first answer ('×N' for several, 'answered' without a verdict), then the notes", () => {
   const items = [peer({ serial: 1 }), ...fragment(LINE("a: 1", true)), peer({ serial: 2, verdict: "OK", summary: "fine" }),
-    report("x", { lineKey: "K1" }), peer({ serial: 3, name: "codex", label: "Codex", verdict: null, summary: "read it" }),
-    report("y", { lineKey: "K2" })];
+    report("x\nx2", { lineKey: "K1" }), peer({ serial: 3, name: "codex", label: "Codex", verdict: null, summary: "read it" }),
+    report("y\ny2", { lineKey: "K2" })];
   assert.deepEqual(segments(items).map((s) => [s.key, s.label, s.warn, s.items.length]), [
     ["report", "2 reports", 0, 2], ["peer:Claude", "Claude ×2", 0, 2], ["peer:Codex", "Codex answered", 0, 1], ["notes", "1 note", 1, 1]]);
   assert.deepEqual(segments([peer({ verdict: "OK", summary: "ok" })]).map((s) => s.label), ["Claude: ok"]);
@@ -229,7 +231,7 @@ test("segments: reports first, each peer by its first answer ('×N' for several,
 test("a tap on a segment shows that kind's rows under the line, one segment at a time; a tap on a row opens its text", async () => {
   clearFolds();
   const { history } = page();
-  const merged = report("Added the guard.", { lineKey: "T1:input:4" });
+  const merged = report(GUARD, { lineKey: "T1:input:4" });
   const first = peer({ serial: 1 });
   const second = peer({ serial: 2, verdict: "OK", summary: "fine" });
   const notes = fragment(LINE("a: 1") + LINE("b: 2"));
@@ -266,7 +268,7 @@ test("a tap on a segment shows that kind's rows under the line, one segment at a
   const reportRow = merged.previousElementSibling;
   assert.ok(!reportRow.classList.contains("quiet-hidden") && merged.classList.contains("folded"));
   assert.ok(reportRow.matches(".compact.report-row:not(.report)"));
-  assert.deepEqual([...reportRow.children].map((c) => c.textContent), ["delegate report", "", "Added the guard.", "1 line"]);
+  assert.deepEqual([...reportRow.children].map((c) => c.textContent), ["delegate report", "", "Added the guard.", "2 lines"]);
   history.remove();
   clearFolds();
 });
@@ -282,11 +284,11 @@ test("what makes a line: a report or a peer answer alone keeps its row; notes al
     history.remove();
     return out;
   };
-  assert.deepEqual(await shape(report("x", { lineKey: "K1" })), ["row"]);
+  assert.deepEqual(await shape(report("x\nx2", { lineKey: "K1" })), ["row"]);
   assert.deepEqual(await shape(peer()), ["row"]);
   assert.deepEqual(await shape(...fragment(LINE("a: 1") + LINE("b: 2"))), ["notes-row"]);
-  assert.deepEqual(await shape(report("x", { lineKey: "K1" }), ...fragment(LINE("a: 1"))), ["line:1 report|1 note", "row:in-line:hidden"]);
-  assert.deepEqual(await shape(report("x", { lineKey: "K1" }), report("y", { lineKey: "K2" })), ["line:2 reports", "row:in-line:hidden", "row:in-line:hidden"]);
+  assert.deepEqual(await shape(report("x\nx2", { lineKey: "K1" }), ...fragment(LINE("a: 1"))), ["line:1 report|1 note", "row:in-line:hidden"]);
+  assert.deepEqual(await shape(report("x\nx2", { lineKey: "K1" }), report("y\ny2", { lineKey: "K2" })), ["line:2 reports", "row:in-line:hidden", "row:in-line:hidden"]);
   // What ends a run: a typed prompt, chi's answer, a card, a time divider; the timing line passes through.
   for (const end of ['<div class="time-gap">── 14:32 ──</div>', '<div class="bubble plugin-card">card</div>', '<div class="bubble output">answer</div>']) {
     assert.deepEqual(await shape(peer({ serial: 1 }), ...fragment(end), peer({ serial: 2 })), ["row", "row"], end);
@@ -311,7 +313,7 @@ test("live: a notes row that a report joins becomes the line, its open notes and
   row.focus();
   row.click();
   assert.equal(document.activeElement, row);
-  const merged = report("Added the guard.", { lineKey: "T1:input:4" });
+  const merged = report(GUARD, { lineKey: "T1:input:4" });
   history.append(merged);
   merged.classList.add("ts-arrive");
   await tick();
@@ -340,7 +342,7 @@ test("a jump into an item behind a closed line opens its segment and the item, n
   clearFolds();
   const { history } = page();
   const answered = peer();
-  const merged = report("Added the guard.", { lineKey: "T1:input:4" });
+  const merged = report(GUARD, { lineKey: "T1:input:4" });
   history.append(ANSWER(), merged, ...fragment(LINE("a: 1")), answered);
   await tick();
   revealInHistory(answered.querySelector(".peer-text"));
@@ -359,7 +361,7 @@ test("a jump into an item behind a closed line opens its segment and the item, n
   assert.deepEqual(readOpened("s1"), ["T1:input:4"]);
   history.remove();
   const again = page().history;
-  const reloaded = report("Added the guard.", { lineKey: "T1:input:4" });
+  const reloaded = report(GUARD, { lineKey: "T1:input:4" });
   again.append(ANSWER(), reloaded, ...fragment(LINE("a: 1")), peer());
   await tick();
   const closed = lineOf(again);
@@ -374,7 +376,7 @@ test("a jump into an item behind a closed line opens its segment and the item, n
 test("no self-feeding with a line: a settle that changes nothing writes nothing, open or closed", async () => {
   clearFolds();
   const { history, runs } = page();
-  history.append(ANSWER(), ...fragment(LINE("a: 1", true)), report("x", { lineKey: "K1" }), peer(), ...fragment(LINE("b: 2")));
+  history.append(ANSWER(), ...fragment(LINE("a: 1", true)), report("x\nx2", { lineKey: "K1" }), peer(), ...fragment(LINE("b: 2")));
   await tick();
   for (const open of [false, true]) {
     if (open) lineOf(history).querySelector('[data-seg="peer:Claude"]').click();
@@ -447,7 +449,7 @@ test("an agent's opening is a report's row: closed by default, its origin label 
   clearFolds();
 });
 
-test("an agent's opening joins a run line as a report, named by its origin label (a 'session:' line in its body names nothing)", async () => {
+test("an agent's opening joins a run line as its segment, '<origin label>: <first line>' (a 'session:' line in its body names nothing)", async () => {
   clearFolds();
   const { history } = page();
   const opening = agentOpening("session: zz99\nlook at this\nmore", { label: "agent codex" });
@@ -455,7 +457,8 @@ test("an agent's opening joins a run line as a report, named by its origin label
   await tick();
   const line = history.querySelector(".agent-line");
   assert.ok(line, "a line");
-  assert.match(line.textContent, /1 report/);
+  assert.deepEqual(segWords(line), ["agent codex: session: zz99", "1 note"]);
+  assert.ok(line.querySelector('[data-seg="report"]').matches(".seg-report.seg-said"), "its words give way first");
   const row = opening.previousElementSibling;
   assert.ok(row.matches(".compact.report-row.in-line"));
   assert.deepEqual([...row.children].map((c) => c.textContent), ["agent codex", "", "session: zz99", "3 lines"]);
@@ -516,7 +519,7 @@ test("one segment per peer by the name it shows: an older answer with no data-pe
 test("the line is a labelled group; a tap on another segment moves the focus off a row it hides", async () => {
   clearFolds();
   const { history } = page();
-  history.append(ANSWER(), report("x", { lineKey: "K1" }), peer());
+  history.append(ANSWER(), report("x\nx2", { lineKey: "K1" }), peer());
   await tick();
   const line = lineOf(history);
   assert.equal(line.getAttribute("role"), "group");
@@ -534,7 +537,7 @@ test("the line is a labelled group; a tap on another segment moves the focus off
 test("a settle redraws no row whose item didn't change; a text change inside one redraws its row", async () => {
   clearFolds();
   const { history, runs } = page();
-  const merged = report("Added the guard.", { lineKey: "K1" });
+  const merged = report(GUARD, { lineKey: "K1" });
   history.append(ANSWER(), merged);
   await tick();
   const row = merged.previousElementSibling;
@@ -548,3 +551,74 @@ test("a settle redraws no row whose item didn't change; a text change inside one
   history.remove();
 });
 
+
+// The fold rule (docs/internals/web-frontend.md, How each kind starts): a
+// closed item of one short line is as short as its row, so it gets none.
+test("a report or a closed opening of one short line takes no row: it shows as it is and ends a run", async () => {
+  clearFolds();
+  const { history } = page();
+  const done = agentOpening("done, tests green", { turnId: "T1", label: "agent codex" });
+  const merged = report("Added the guard.", { lineKey: "T2:input:3" });
+  const long = agentOpening(`One long line ${"x".repeat(200)}`, { turnId: "T3", label: "schedule" });
+  const notes = fragment(LINE("a: 1"));
+  history.append(ANSWER(), done, ...notes, ANSWER(), merged, ANSWER(), long);
+  await tick();
+  for (const el of [done, merged]) {
+    assert.ok(!el.previousElementSibling?.matches?.(".answer-fold"), "no row");
+    assert.ok(!el.classList.contains("folded") && !el.classList.contains("quiet-hidden"), "shown open");
+  }
+  assert.ok(!history.querySelector(".agent-line"), "it ends the run: the note after it is its own notes row");
+  assert.ok(notes[0].previousElementSibling.matches(".quiet-notes:not(.agent-line)"));
+  assert.ok(long.previousElementSibling.matches(".answer-fold.agent-row.report.folded"), "a long one-line keeps its row");
+  history.remove();
+  clearFolds();
+});
+
+test("a closed opening's text that arrives after its bubble: it takes its row then", async () => {
+  clearFolds();
+  const { history } = page();
+  const opening = agentOpening("Read the CI log", { turnId: "T1", label: "schedule" });
+  history.append(ANSWER(), opening);
+  await tick();
+  assert.ok(!opening.previousElementSibling?.matches?.(".answer-fold"), "one line: no row yet");
+  opening.removeAttribute("data-copy-source");
+  opening.querySelector(".user-message").textContent = `Read the CI log\n${lines(5)}`;
+  await tick();
+  assert.ok(opening.previousElementSibling.matches(".answer-fold.agent-row.report.folded"));
+  assert.ok(opening.classList.contains("folded"));
+  history.remove();
+  clearFolds();
+});
+
+test("a closed opening's row and segment words: a quote or code first is skipped; none left, the sender and size alone", async () => {
+  clearFolds();
+  const { history } = page();
+  const quoted = agentOpening("> Error: page.waitForResponse: Timeout\n> at stage.spec.js:412\n\nsame bug as yesterday?",
+    { turnId: "T1", label: "chi send" });
+  const code = agentOpening("```\nnpm run e2e\n```", { turnId: "T2", label: "chi send" });
+  history.append(ANSWER(), quoted, ANSWER(), code, ANSWER());
+  await tick();
+  assert.equal(quoted.previousElementSibling.textContent, "chi send · same bug as yesterday?\u00a0· 4 lines");
+  assert.equal(code.previousElementSibling.textContent, "chi send\u00a0· 3 lines");
+  // In a line: the compact row's summary, the segment's words.
+  const notes = fragment(LINE("a: 1"));
+  quoted.after(...notes);
+  await tick();
+  const line = lineOf(history);
+  assert.deepEqual(segWords(line), ["chi send: same bug as yesterday?", "1 note"]);
+  assert.deepEqual([...quoted.previousElementSibling.children].map((c) => c.textContent),
+    ["chi send", "", "same bug as yesterday?", "4 lines"]);
+  history.remove();
+  clearFolds();
+});
+
+test("segments: one opening says its sender and first line, several openings 'N messages', reports alone 'N reports'", () => {
+  const schedule = agentOpening("Read the CI log for main.\nSkip known flakes.", { turnId: "T1", label: "schedule" });
+  const codex = agentOpening("Review the diff\nplease", { turnId: "T2", label: "agent codex" });
+  const words = (items) => segments(items).map((s) => [s.label, !!s.said]);
+  assert.deepEqual(words([schedule]), [["schedule: Read the CI log for main.", true]]);
+  assert.deepEqual(words([schedule, codex]), [["2 messages", false]]);
+  assert.deepEqual(words([report(GUARD, { lineKey: "K1" }), codex]), [["2 messages", false]]);
+  assert.deepEqual(words([report(GUARD, { lineKey: "K1" })]), [["1 report", false]]);
+  assert.deepEqual(words([report(GUARD, { lineKey: "K1" }), report(GUARD, { lineKey: "K2" })]), [["2 reports", false]]);
+});

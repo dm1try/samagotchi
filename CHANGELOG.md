@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- Web: messages you didn't type — schedules, a parent's brief to a child session, plugins, `chi send` and the
+  desktop helper — start as one closed row (its sender, first line and size), like an agent's; a one-line short one
+  just shows. A tap opens it, and your choice is kept per session.
+
 ## [0.205.0] - 2026-12-08
 
 ### Changed

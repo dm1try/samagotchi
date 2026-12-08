@@ -83,31 +83,38 @@ RSpec.describe Samagotchi::Speaker do
       .to eq(:plugin)
   end
 
-  describe ".agent_sender?" do
-    it "is an agent's or another session's: by its source (a visitor) or its client (the driver)" do
-      expect(described_class.agent_sender?(source: "agent:codex", client_id: "agent:codex")).to be(true)
-      expect(described_class.agent_sender?(source: nil, client_id: "agent:claude")).to be(true)
-      expect(described_class.agent_sender?(source: "session:ab12cd34", client_id: nil)).to be(true)
+  describe ".closed_sender?" do
+    it "is any sender the owner didn't type in a chi screen, by its client id" do
+      %w[agent:claude session:ab12cd34 cli:send plugin delegate:ab12cd34 system:schedule:s1 child:ab12cd34 webby]
+        .each { |client_id| expect(described_class.closed_sender?(client_id)).to be(true), client_id }
     end
 
-    it "is no one else's" do
-      [[nil, nil], [nil, "web:tab"], ["", "cli:send"], ["plugin_send", "plugin"], ["participant", "participant:g1"],
-       ["delegate_report", "child:ab12cd34"], [nil, "spawn:first"]].each do |source, client_id|
-        expect(described_class.agent_sender?(source: source, client_id: client_id)).to be(false), [source, client_id].inspect
+    it "is not the owner's, a participant's, a first prompt's or none" do
+      [nil, "web:tab", "tui:42", "participant:g1", "spawn:first"].each do |client_id|
+        expect(described_class.closed_sender?(client_id)).to be(false), client_id.inspect
       end
     end
   end
 
   describe ".agent_opening?" do
-    it "is a turn's opening an agent wrote, not its merged lines" do
+    it "is a turn's opening from a closed sender, by its client id, not its merged lines" do
       expect(described_class.agent_opening?({ role: "user", content: "x", turn_id: "t", client_id: "agent:claude" })).to be(true)
-      expect(described_class.agent_opening?({ "role" => "user", "content" => "x", "turn_id" => "t", "source" => "session:ab" }))
-        .to be(true)
-      merged = described_class.agent_opening?({ role: "user", content: "x", kind: "input", source: "agent:codex" })
+      expect(described_class.agent_opening?({ "role" => "user", "content" => "x", "turn_id" => "t",
+                                              "client_id" => "system:schedule:s1" })).to be(true)
+      merged = described_class.agent_opening?({ role: "user", content: "x", kind: "input", source: "agent:codex",
+                                                client_id: "agent:codex" })
       expect(merged).to be(false)
       expect(described_class.agent_opening?({ role: "user", content: "x", turn_id: "t" })).to be(false)
       expect(described_class.agent_opening?({ role: "model", content: "x", client_id: "agent:claude" })).to be(false)
       expect(described_class.agent_opening?(nil)).to be(false)
+    end
+
+    it "never reads a saved source: an opening saved without a client id is open" do
+      [{ "role" => "user", "content" => "x", "turn_id" => "t", "source" => "session:ab" },
+       { role: "user", content: "x", turn_id: "t", source: "participant", author: "p:g1" },
+       { role: "user", content: "x", turn_id: "t", source: "chi_send" }].each do |message|
+        expect(described_class.agent_opening?(message)).to be(false), message.inspect
+      end
     end
   end
 

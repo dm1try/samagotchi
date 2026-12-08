@@ -42,8 +42,12 @@ test("the levels table is frozen and every row has a level and reason", () => {
       assert.doesNotMatch(row.why, /todo/i);
     }
   }
-  assert.match(LEVELS.find((row) => row.level === "long").why, /parked 2026-12-07/);
-  assert.match(LEVELS.find((row) => row.selector.includes(".bubble.user.steered")).why, /parked 2026-12-07/);
+  assert.match(LEVELS.find((row) => row.level === "row").why, /didn't type/);
+  assert.match(LEVELS.find((row) => row.level === "long").why, /owner typed/);
+  assert.match(LEVELS.find((row) => row.selector.includes(".bubble.user.steered")).why, /skipped 2026-12-08/);
+  // levelOf takes the first match: the owner's steered line is a `long` prompt's selector too.
+  const order = LEVELS.map((row) => row.level);
+  assert.ok(order.indexOf("long") < order.indexOf("open"));
 });
 
 test("page templates start each listed conversation kind at its intended level", async () => {
@@ -124,7 +128,8 @@ test("page templates start each listed conversation kind at its intended level",
   steps.className = "turn-work done";
   steps.dataset.end = "completed";
   steps.dataset.calls = "1";
-  const report = elementOf(userBubbleTemplate({ content: "report", source: "delegate_report", turn_id: "T9" }, { label: "delegate report" }));
+  const report = elementOf(userBubbleTemplate({ content: "session: c1\nreport", source: "delegate_report", turn_id: "T9" },
+    { label: "delegate report" }));
   runs.append(steps, report);
   installAgentRuns({ historyEl: runs, sessionId: () => "history-levels", motion: () => false });
   await tick();
@@ -134,7 +139,7 @@ test("page templates start each listed conversation kind at its intended level",
   failed.className = "turn-work done";
   failed.dataset.end = "failed";
   failed.dataset.calls = "1";
-  const failedReport = elementOf(userBubbleTemplate({ content: "failed report", source: "delegate_report", turn_id: "T10" },
+  const failedReport = elementOf(userBubbleTemplate({ content: "session: c2\nfailed report", source: "delegate_report", turn_id: "T10" },
     { label: "delegate report" }));
   runs.replaceChildren(failed, failedReport);
   await tick();

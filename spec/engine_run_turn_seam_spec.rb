@@ -126,27 +126,29 @@ RSpec.describe Samagotchi::Engine, "#run_turn as the TUI seam" do
     end
   end
 
-  # An opening an agent wrote (Speaker.agent_sender?): the page draws it
-  # closed, as a delegate report.
-  describe "an agent's opening" do
+  # An opening from a closed sender (Speaker.closed_sender?: the owner didn't
+  # type it in a chi screen): the page draws it closed, as a delegate report.
+  describe "a closed sender's opening" do
     before { allow(kernel).to receive(:run).and_return(kernel_result) }
 
-    it "marks :turn_started for the driver (its client) and a visitor (its opener's source)" do
-      driver = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:claude")).first
+    it "marks :turn_started for an agent, a session's question, a schedule, a child brief, a plugin and chi send" do
+      events = %w[agent:claude session:ab12cd34 system:schedule:s1 delegate:ab12cd34 plugin cli:send].map do |id|
+        events_of(origin: Samagotchi::TurnOrigin.new(client_id: id)).first
+      end
       visitor = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:codex"), opener_source: "agent:codex").first
-      question = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "session:ab12cd34"), opener_source: "session:ab12cd34").first
 
-      expect([driver, visitor, question]).to all(include(type: :turn_started, agent: true))
+      expect([*events, visitor]).to all(include(type: :turn_started, agent: true))
     end
 
-    it "leaves the owner's, a participant's, a plugin's and a continue's as they were" do
+    it "leaves the owner's, a participant's, a first prompt's, none and a continue's as they were" do
       owner = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "web:tab")).first
       participant = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "participant:g1", author: "p:g1")).first
-      plugin = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "plugin")).first
+      first = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "spawn:first")).first
+      none = events_of.first
       continued = events_of(origin: Samagotchi::TurnOrigin.new(client_id: "agent:claude"), continue: true).first
 
       expect(participant).to include(type: :turn_started)
-      [owner, participant, plugin, continued].each { |event| expect(event).not_to have_key(:agent) }
+      [owner, participant, first, none, continued].each { |event| expect(event).not_to have_key(:agent) }
     end
   end
 

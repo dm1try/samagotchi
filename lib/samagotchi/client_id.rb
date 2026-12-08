@@ -89,8 +89,15 @@ module Samagotchi
     #                 (the client id itself: an agent's "agent:<name>");
     #   label       — the TUI's and the web's word for it (turn_events.js
     #                 CLIENT_LABELS keeps the same; nil: as no sender, the
-    #                 TUI's "user", the web's none).
-    Sender = Data.define(:match, :human, :owner, :interactive, :wake, :origin, :source, :label) do
+    #                 TUI's "user", the web's none);
+    #   closed      — chi web draws its turn's opening closed, one row
+    #                 (ClientId.closed?, docs/internals/web-frontend.md, How
+    #                 each kind starts): by default what no human typed in a
+    #                 chi screen (!human); chi send's too (the desktop helper
+    #                 and scripts send as it).
+    Sender = Data.define(:match, :human, :owner, :interactive, :wake, :origin, :source, :label, :closed) do
+      def initialize(closed: nil, **fields) = super(closed: closed.nil? ? !fields[:human] : closed, **fields)
+
       def prefix? = match.to_s.end_with?(":")
     end
 
@@ -111,14 +118,15 @@ module Samagotchi
 
     # Every id chi makes: an allowlist. Delegates, plugins, reminders,
     # context changes and any id chi doesn't know (UNKNOWN) are no human's.
-    # For a new sender's opening level, see docs/internals/web-frontend.md, How each kind starts; Speaker.agent_sender? uses prefixes today.
+    # Whether chi web draws a sender's opening closed: its row's closed
+    # (ClientId.closed?, which Speaker.closed_sender? reads).
     ROWS = [
       Sender.new(match: WEB_PREFIX, **person, label: "web"),
       Sender.new(match: WEB_RESTART, **person, label: "web"),
       Sender.new(match: WEB_CREATE, **person, label: "web"),
       Sender.new(match: WEB_UNNAMED, **person, label: "web"),
       Sender.new(match: TUI_PREFIX, **person, label: "tui"),
-      Sender.new(match: CLI_SEND, **person, interactive: false, source: "chi_send", label: "chi send"),
+      Sender.new(match: CLI_SEND, **person, interactive: false, source: "chi_send", label: "chi send", closed: true),
       Sender.new(match: FIRST_PROMPT, **person, interactive: false, label: nil),
       Sender.new(match: CARD_ANSWER, **person, interactive: false, wake: :automatic, label: nil),
       # chi answer's: no human's input (a parent agent's), but CommandIntake
@@ -218,6 +226,12 @@ module Samagotchi
     # Whether +client_id+ is an agent's (agent:<name>); another session's
     # question (session:) is not one.
     def agent?(client_id) = sender(client_id).match == AGENT_PREFIX
+
+    # Whether chi web draws an opening from +client_id+ closed (one row, as
+    # a delegate report's): any sender but the owner typing in a chi screen
+    # (a web tab, a chi TUI, a participant), a worker's own first prompt and
+    # none (an older chi's, a one-shot's). An id chi doesn't know is closed.
+    def closed?(client_id) = sender(client_id).closed
 
     # The client id another session's question carries: session:<id8>.
     def session(session_id) = "#{SESSION_PREFIX}#{session_id.to_s[0, 8]}"

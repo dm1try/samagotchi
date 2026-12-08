@@ -2182,20 +2182,23 @@ test("a step whose stream drops mid-answer is asked again: the partial goes live
   await expect(page.locator("#history .bubble.output")).toHaveText(answer);
 });
 
-test("an agent's message (chi send) is a closed row like a delegate report's, live and after a reload", async ({ page, script }) => {
+test("an agent's message (chi send) and a schedule's prompt are closed rows like a delegate report's, live and after a reload", async ({ page, script }) => {
   script("plain");
   await send(page, "Hello");
   await turnEnded(page, 1);
   const id = page.url().split("/s/")[1];
+  const turnUrl = new URL(`/api/sessions/${id}/turn`, page.url()).href;
   const text = `Review the rebase\n${Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n")}`;
   // As chi send names an agent (agent:<name>): the owner's turn route, the body's client.
-  const res = await page.request.post(new URL(`/api/sessions/${id}/turn`, page.url()).href, { data: { prompt: text, client_id: "agent:codex" } });
+  const res = await page.request.post(turnUrl, { data: { prompt: text, client_id: "agent:codex" } });
   expect(res.ok()).toBe(true);
   await turnEnded(page, 2);
-  const bubble = page.locator("#history > .bubble.user[data-agent]");
-  const row = page.locator("#history > .answer-fold.agent-row");
+  // Each turn's own (by place: an open row says only its size): the schedule's turn below adds a second.
+  const rows = page.locator("#history > .answer-fold.agent-row");
+  const bubble = page.locator("#history > .bubble.user[data-agent]", { hasText: "Review the rebase" });
+  const row = rows.first();
   for (const when of ["live", "reload"]) {
-    await expect(row, when).toHaveCount(1);
+    await expect(rows, when).toHaveCount(1);
     await expect(row, when).toHaveAttribute("aria-expanded", "false");
     await expect(row.locator(".answer-fold-label"), when).toHaveText("agent codex · Review the rebase");
     await expect(bubble, when).toBeHidden();
@@ -2209,6 +2212,28 @@ test("an agent's message (chi send) is a closed row like a delegate report's, li
       await turnEnded(page, 2);
     }
   }
+
+  // A durable schedule's firing (system:schedule:<id>): the owner didn't type it now, so it starts closed too.
+  const scheduled = `Read the CI log for main\n${Array.from({ length: 5 }, (_, i) => `step ${i + 1}`).join("\n")}`;
+  const fired = await page.request.post(turnUrl, { data: { prompt: scheduled, client_id: "system:schedule:e2e00001" } });
+  expect(fired.ok()).toBe(true);
+  await turnEnded(page, 3);
+  const schedBubble = page.locator("#history > .bubble.user[data-agent]", { hasText: "Read the CI log for main" });
+  const schedRow = rows.nth(1);
+  for (const when of ["live", "reload"]) {
+    await expect(rows, when).toHaveCount(2);
+    await expect(schedRow, when).toHaveAttribute("aria-expanded", "false");
+    await expect(schedRow.locator(".answer-fold-label"), when).toHaveText("schedule · Read the CI log for main");
+    await expect(schedBubble, when).toBeHidden();
+    if (when === "live") {
+      await page.reload();
+      await turnEnded(page, 3);
+    }
+  }
+  await schedRow.click();
+  await expect(schedBubble).toBeVisible();
+  await expect(bubble).toBeHidden();
+  await expect(page.locator("#history > .answer-fold.prompt")).toHaveCount(0);
 });
 
 test("objectives: Check this shows a verdict and leaves the conversation alone", async ({ page, script, chi }) => {
