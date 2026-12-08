@@ -346,7 +346,7 @@ module Samagotchi
       # @return [SessionCommands::Result]
       def private_result(command, name)
         result = command_result(command) do
-          AskerLink.as(command.web) do
+          AskerLink.as(AskerLink.from_wire(command.web)) do
             @engine.running_anytime do
               @commands.run(command.run_line, confirm: false, as_parent: false, user_ui: user_ui?(command),
                                               values: command.values)

@@ -16,14 +16,17 @@ module Samagotchi
   # @!attribute public_url [Web::PublicUrl, nil]
   # @!attribute base [String, #call, nil] "http://192.168.1.5:4567/", or a
   #   callable that gives it (called only when there is no public URL)
-  AskerLink = Data.define(:public_url, :base) do
-    def initialize(public_url: nil, base: nil) = super
+  # @!attribute facts [Hash{String=>Object}] chi web's web: hash whole
+  #   (origin, identity_header, base, lan: the invite route's lan); its keys
+  #   are the link builder's business ({} for this machine's)
+  AskerLink = Data.define(:public_url, :base, :facts) do
+    def initialize(public_url: nil, base: nil, facts: {}) = super
 
     # What chi web sends the Bridge as a held command's web: ({origin:,
-    # identity_header:, base:}: null for none).
+    # identity_header:, base:, lan:}: null for none).
     def to_wire
       { origin: public_url&.origin, identity_header: public_url&.identity_header,
-        base: (base unless base.respond_to?(:call)) }
+        base: (base unless base.respond_to?(:call)), lan: facts["lan"] }
     end
 
     # Its base, a callable's answer when it is one.
@@ -37,12 +40,13 @@ module Samagotchi
   class AskerLink
     KEY = :samagotchi_asker_link
 
-    # The Bridge's copy of chi web's #to_wire; nil for none or a bad one.
+    # chi web's web: hash, kept whole on the held command (.facts): read
+    # in the run; nil for none or a bad one.
     # @return [AskerLink, nil]
     def self.from_wire(hash)
       return nil unless hash.is_a?(Hash)
 
-      hash = hash.transform_keys(&:to_s)
+      hash = hash.transform_keys(&:to_s).freeze
       base = hash["base"].is_a?(String) && hash["base"].match?(%r{\Ahttps?://}) ? hash["base"] : nil
       public_url = begin
         Web::PublicUrl.from_config(url: hash["origin"], identity_header: hash["identity_header"])
@@ -51,7 +55,7 @@ module Samagotchi
       end
       return nil if public_url.nil? && base.nil?
 
-      new(public_url: public_url, base: base)
+      new(public_url: public_url, base: base, facts: hash)
     end
 
     # This machine's (chi share's, a terminal's ask): +public_url+ (the

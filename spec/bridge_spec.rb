@@ -2650,7 +2650,8 @@ RSpec.describe Samagotchi::Bridge do
         it "runs a held request now and answers it in the reply, announcing nothing" do
           start_bridge(on_command: answering(ok("pecho answer: LINKMARK")))
           register_private
-          web = { origin: "https://chi.example.com", identity_header: "X-Email", base: "http://10.0.0.2:4567/" }
+          web = { origin: "https://chi.example.com", identity_header: "X-Email", base: "http://10.0.0.2:4567/", lan: true,
+                  later: "a key of 2a's" }
 
           status, body = post_command(JSON.generate(line: "/pshare NAMEMARK", client_id: "web:1", held: true, web: web))
           expect([status, body]).to eq([200, { "status" => "ok", "output" => "pecho answer: LINKMARK", "field" => nil, "reply" => nil }])
@@ -2659,9 +2660,8 @@ RSpec.describe Samagotchi::Bridge do
 
           expect(held.map { |c| [c.line, c.run_line, c.held, c.values] })
             .to eq([["/pshare …", "/pshare NAMEMARK", true, nil], ["/pshare", "/pshare", true, { "name" => "Bo" }]])
-          expect(held.first.web.public_url.origin).to eq("https://chi.example.com")
-          expect(held.first.web.public_url.identity_header).to eq("X-Email")
-          expect(held.first.web.base).to eq("http://10.0.0.2:4567/")
+          # Kept whole and opaque: its keys are the link builder's.
+          expect(held.first.web).to eq(JSON.parse(JSON.generate(web))).and be_frozen
           expect(held.last.web).to be_nil
           expect(seen).to be_empty
         end

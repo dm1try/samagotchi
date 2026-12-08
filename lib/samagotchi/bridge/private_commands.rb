@@ -40,7 +40,11 @@ module Samagotchi
       # private_busy (PrivateRun::MAX run), 504 command_timeout (no answer
       # within @private_wait: the handler runs on, its answer dropped), 400
       # bad_values. +values+ come with the name alone; +web+ is chi web's
-      # (AskerLink#to_wire).
+      # (kept whole: #web_facts).
+      # chi web's web: hash, whole and opaque here (its keys are the link
+      # builder's: AskerLink.from_wire reads them in the run); nil for none.
+      def web_facts(web) = web.is_a?(Hash) ? web.transform_keys(&:to_s).freeze : nil
+
       def run_held_command(session_id, line, parsed, client_id:, deadline:)
         name = command_registry.command_name(line)
         values = fetched(parsed, "values")
@@ -49,7 +53,7 @@ module Samagotchi
           return [{}, 400, { error: "bad_values", detail: "send #{name} alone with values, or its words without" }] if line != name
         end
         command = QueuedCommand.mint(line, client_id: client_id, private_args: true)
-                               .with(values: values, held: true, web: AskerLink.from_wire(fetched(parsed, "web")))
+                               .with(values: values, held: true, web: web_facts(fetched(parsed, "web")))
         run = @event_log.synchronize do
           raise IntakeClosed if stopped?
           next nil if expired?("command_expired", deadline, sid: session_id, client_id: client_id)

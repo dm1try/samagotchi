@@ -81,7 +81,7 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
 
       expect([status, body]).to eq([200, { "status" => "ok", "output" => "invited", "field" => nil, "reply" => nil }])
       expect(sent).to include("line" => "/pshare", "held" => true, "values" => { "name" => "Alex" })
-      expect(sent["web"]).to eq("origin" => nil, "identity_header" => nil, "base" => "http://127.0.0.1:4567/")
+      expect(sent["web"]).to eq("origin" => nil, "identity_header" => nil, "base" => "http://127.0.0.1:4567/", "lan" => false)
       expect(manager.resume_calls).to eq([session.id])
     end
 
@@ -91,7 +91,7 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
                                                                                      identity_header: "X-Email"))
       req = Rack::Request.new(Rack::MockRequest.env_for("/", "HTTP_HOST" => "127.0.0.1:4567"))
       expect(app.send(:held_web, req)).to eq(origin: "https://chi.example.com", identity_header: "X-Email",
-                                             base: "https://chi.example.com/")
+                                             base: "https://chi.example.com/", lan: true)
     end
 
     it "sends a public command no facts" do

@@ -231,11 +231,12 @@ module Samagotchi
         owned_by_tui(e)
       end
 
-      # What a held command's link is built from (AskerLink#to_wire): this
-      # chi web's public URL and identity header, and where the request
-      # reached it; never the page's body.
+      # What a held command's link is built from (AskerLink): this chi web's
+      # public URL and identity header, where the request reached it, and
+      # lan as the invite route answers it; never the page's body.
       def held_web(req)
-        { origin: @public_url&.origin, identity_header: @public_url&.identity_header, base: participant_base(req) }
+        { origin: @public_url&.origin, identity_header: @public_url&.identity_header, base: participant_base(req),
+          lan: !@lan.nil? || !@public_url.nil? }
       end
 
       # wake: false's answer, from the session's files only: nil for a live

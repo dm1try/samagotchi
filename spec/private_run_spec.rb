@@ -58,10 +58,11 @@ end
 RSpec.describe Samagotchi::AskerLink do
   it "reads chi web's facts, rebuilding its public URL, and drops a bad one" do
     link = described_class.from_wire("origin" => "https://chi.example.com", "identity_header" => "X-Email",
-                                     "base" => "http://10.0.0.2:4567/")
-    expect([link.public_url.origin, link.public_url.identity_header, link.base])
-      .to eq(["https://chi.example.com", "X-Email", "http://10.0.0.2:4567/"])
-    expect(link.to_wire).to eq(origin: "https://chi.example.com", identity_header: "X-Email", base: "http://10.0.0.2:4567/")
+                                     "base" => "http://10.0.0.2:4567/", "lan" => true)
+    expect([link.public_url.origin, link.public_url.identity_header, link.base, link.facts["lan"]])
+      .to eq(["https://chi.example.com", "X-Email", "http://10.0.0.2:4567/", true])
+    expect(link.to_wire).to eq(origin: "https://chi.example.com", identity_header: "X-Email", base: "http://10.0.0.2:4567/",
+                               lan: true)
     expect(described_class.from_wire("origin" => "http://not-https", "base" => "javascript:x")).to be_nil
     expect(described_class.from_wire(nil)).to be_nil
   end

@@ -510,8 +510,9 @@ The Bridge exposes:
   `PrivateRun::Runs`: its own count under its own mutex, cap `PrivateRun::MAX` 4, not in `anytime_running?`,
   joined by `Engine#shutdown`), and the request waits `PrivateRun::WAIT` (10 s): `200 {status, output, field,
   reply: null}`, `409 private_busy` past the cap, `504 command_timeout` (a later answer is dropped and logged by
-  name, `private_command_late`). Nothing is announced or saved. `web: {origin, identity_header, base}` is chi web's
-  (`Web::SessionControl#held_web`, never the page's body); the run reads it as `AskerLink.current` (per thread),
+  name, `private_command_late`). Nothing is announced or saved. `web: {origin, identity_header, base, lan}` is chi web's
+  (`Web::SessionControl#held_web`, never the page's body), one opaque hash the Bridge and `QueuedCommand` keep whole
+  (its keys are the link builder's); the run reads it as `AskerLink.current` (`.from_wire`, per thread),
   else this machine's config and tunnel (`SessionAccess::Local#asker_link`). Without `held` a private line is `400
   private_command` (`CommandIntake.private_refused`), as at `POST /turn` (asked after a participant's refusal and
   `ImageStore.check_refs`, before the images branch and `allowed?`), and a line from the input files
