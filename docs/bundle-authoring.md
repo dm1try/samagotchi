@@ -59,7 +59,7 @@ value of another type is refused) is read from `ctx.settings` at call time. List
 
 `chi.on(event) { |event, ctx| … }` gets a Hash. The events, in a turn's order: `session_start`, `before_turn`,
 `before_generation`, `generation_progress`, `after_generation`, `before_tool_call`, `question_asked`, `after_tool_call`,
-`after_turn`, `session_end`, between turns `peer_wait_ended` (fields: [hooks.md](hooks.md#hook-events)). A symbol not in
+`after_turn`, `session_end`, between turns `peer_wait_ended` and `participants_changed` (fields: [hooks.md](hooks.md#hook-events)). A symbol not in
 that list is never fired (`check` warns). The two a bundle wants most, for an `execute`:
 
 ```ruby
