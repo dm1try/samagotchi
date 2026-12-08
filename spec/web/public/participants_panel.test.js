@@ -544,3 +544,29 @@ test("participants panel: a bad email is named on the account field and sends no
   assert.deepEqual(sent, []);
   c.done();
 });
+
+// The other session's panel is open when the late answer comes: neither a
+// refusal nor a success of s1's call lands in it.
+for (const settle of ["reject", "resolve"]) {
+  test(`participants panel: a revoke that settles (${settle}) while another session's panel is open leaves that panel alone`, async () => {
+    const c = panelControl();
+    await c.ctl.load();
+    c.chip.click();
+    await tick();
+    c.pop.querySelector(".pp-revoke").click();
+    await tick();
+    c.ctl.close();
+    c.switchTo("s2");
+    await c.ctl.load("s2");
+    c.chip.click();
+    await tick();
+    assert.ok(c.ctl.isOpen());
+    if (settle === "reject") c.pending[0].reject(new Error("revoke failed"));
+    else c.pending[0].resolve({});
+    await tick();
+    await tick();
+    assert.equal(c.pop.querySelector(".ctx-pop-error").textContent, "");
+    assert.ok(c.ctl.isOpen());
+    c.done();
+  });
+}
