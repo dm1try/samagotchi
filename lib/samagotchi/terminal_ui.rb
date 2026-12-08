@@ -349,6 +349,11 @@ module Samagotchi
         SessionCommands::Result.new(status: :error, output: "#{line.split.first}: #{e.message}", changed: [])
       end
       @surface.commit(result.output) unless result.output.to_s.empty?
+      if result.reply
+        registry = @commands.registry
+        @surface.commit(reply_block(result.reply.to_wire, name: registry.command_name(line).to_s,
+                                                          params_for: ->(name) { registry.lookup(name)&.params }, qr: $stdout.tty?))
+      end
       session.save unless Array(result.changed).empty?
       :turn_failed if result.status == :error
     end

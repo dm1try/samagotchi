@@ -3210,6 +3210,45 @@ RSpec.describe Samagotchi::Worker do
           expect(JSON.generate(seen)).not_to include("NAMEMARK", "LINKMARK")
         end
 
+        # ctx.reply: the asker's 200 carries it whole; no event, log line or
+        # file of the run has a word of it (the secret's text, label and
+        # note, a row's title), nor any Log call at any level.
+        it "answers a reply in the held answer alone, and no file of the run has its words" do
+          require "samagotchi/plugin/reply"
+          logged = []
+          allow(Samagotchi::Log).to receive(:log).and_wrap_original do |log, *args, **kw|
+            logged << [args, kw].inspect
+            log.call(*args, **kw)
+          end
+          engine.command_registry.register("/preply", "private, a reply", anytime: true, private_command: true, source: "b",
+                                                                          params: Samagotchi::Commands::Params.build("/preply", who: {})) do |values|
+            Samagotchi::Plugin::Reply.build(
+              rows: [{ title: "RPLROW7Q #{values["who"]}", dot: true }],
+              actions: [{ label: "Cap", row: 0, command: "/preply", ask: ["who"] }],
+              secret: { text: "https://h/j/RPLSECRET7Q", label: "RPLLABEL7Q", note: "RPLNOTE7Q", qr: true },
+              commands: engine.command_registry
+            )
+          end
+          start_worker(poll_interval: 5)
+
+          response = post_held("/preply RPLNAME7Q")
+          body = JSON.parse(response.body)
+          expect(body).to include("status" => "ok", "output" => "", "field" => nil)
+          expect(body["reply"]["secret"]).to eq("text" => "https://h/j/RPLSECRET7Q", "label" => "RPLLABEL7Q", "note" => "RPLNOTE7Q",
+                                                "qr" => true)
+          expect(body["reply"]["rows"].first).to include("title" => "RPLROW7Q RPLNAME7Q", "dot" => "on")
+          expect(body["reply"]["actions"].first).to include("private" => true, "ask" => [include("name" => "who")])
+
+          expect(seen.map { |e| e[:type] }).not_to include(:command_queued, :command_ran)
+          expect(JSON.generate(seen)).not_to match(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/)
+          expect(logged.grep(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/)).to eq([])
+          files = [tmpdir, SPEC_XDG_STATE_HOME].flat_map { |dir| Dir.glob(File.join(dir, "**", "*"), File::FNM_DOTMATCH) }
+                                               .select { |path| File.file?(path) }
+          expect(files).not_to be_empty
+          found = files.select { |path| File.binread(path).match?(/RPLSECRET7Q|RPLLABEL7Q|RPLNOTE7Q|RPLROW7Q|RPLNAME7Q/n) }
+          expect(found).to eq([])
+        end
+
         # Not a StandardError: the asker still gets an answer at once, by the
         # error's class only (no words of its message), not a false 504.
         it "answers a handler that raises NotImplementedError or LoadError as an error, at once" do

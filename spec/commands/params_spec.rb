@@ -13,7 +13,7 @@ RSpec.describe Samagotchi::Commands::Params do
                                     expires: { choices: { "1d" => "1 day", "3d" => "3 days", "7d" => "7 days" },
                                                default: "7d", label: "Expires" },
                                     cap: { type: "number", label: "Cap $" },
-                                    email: { placeholder: "Their account", help: "The link opens only for them." })
+                                    email: { placeholder: "Their account", help: "The link opens only for them.", input: "email" })
   end
   let(:participants) do
     described_class.build("/participants", action: { enum: %w[list cap revoke], default: "list" },
@@ -108,12 +108,14 @@ RSpec.describe Samagotchi::Commands::Params do
     {
       [{ "Name" => {} }] => "/x: params: Name: a field's name is a-z, digits and _ (at most 24)",
       [{ a: { kind: "x" } }] => "/x: params: a: unknown key kind (type, required, enum, default, label, placeholder, " \
-                                "help, description, max, choices, rest)",
+                                "help, description, max, choices, rest, input)",
       [{ a: { type: "date" } }] => "/x: params: a: type must be string, number, boolean",
       [{ a: { type: "number", rest: true } }] => "/x: params: a: rest: true is for a text",
       [{ a: { rest: true }, b: { rest: true } }] => "/x: params: at most one rest: true field",
       [{ a: { enum: %w[x y], default: "z" } }] => "/x: params: a: one of x, y",
       [{ a: { max: 0 } }] => "/x: params: a: max must be a positive Integer",
+      [{ a: { input: "phone" } }] => "/x: params: a: input must be email",
+      [{ a: { type: "number", input: "email" } }] => "/x: params: a: input is for a text",
       [(1..9).to_h { |n| [:"f#{n}", {}] }] => "/x: params: at most 8 fields"
     }.each do |(declaration), message|
       it message do
@@ -132,5 +134,9 @@ RSpec.describe Samagotchi::Commands::Params do
     copy = described_class.from_listing(JSON.parse(JSON.generate(share.listing)))
     expect(copy.names).to eq(%w[name expires cap email])
     expect(copy.values(text: "Alex --cap 2")).to include("name" => "Alex", "cap" => 2)
+    # input: "email" is a hint for a screen: listed and kept, never checked.
+    expect(share.listing.last).to include(input: "email")
+    expect(copy.fields.last.input).to eq("email")
+    expect(share.values(text: "Alex --email not-an-address")).to include("email" => "not-an-address")
   end
 end

@@ -57,13 +57,26 @@ module Samagotchi
         def send_held_command(line)
           reply = @client.post_command(line: line, client_id: client_id_for(line), held: true)
           json = reply.json || {}
-          return @screen.commit("#{paint("model>", 36)} #{json["output"]}") if reply.status == 200
+          return held_answer(line, json) if reply.status == 200
           return @screen.commit(stale_worker("run commands")) if reply.status == 404
 
           detail = reply.status.zero? ? WorkerLink.unanswered(@client.session_id) : json["detail"] || json["error"]
           @screen.commit("could not run the command (#{[(reply.status unless reply.status.zero?), detail].compact.join(" ")})")
         rescue SystemCallError, IOError => e
           @screen.commit("could not run the command (#{worker_down(e)})")
+        end
+
+        # A held answer: its text, and its reply (ctx.reply) as a card is
+        # printed, the secret's QR code on a terminal.
+        def held_answer(line, json)
+          drawn = json["reply"]
+          output = json["output"].to_s
+          @screen.commit("#{paint("model>", 36)} #{output}") unless drawn.is_a?(Hash) && output.empty?
+          return unless drawn.is_a?(Hash)
+
+          registry = command_registry
+          @screen.commit(reply_block(drawn, name: registry.command_name(line).to_s, params_for: ->(name) { registry.lookup(name)&.params },
+                                            qr: $stdout.tty?))
         end
 
         def command_ran(event)

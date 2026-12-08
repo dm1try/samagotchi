@@ -71,7 +71,10 @@ module Samagotchi
     #   params: check, Plugin::CommandError)
     # @!attribute confirm [CacheConfirm::Confirm, nil] a costly change asks
     #   first (nothing changed): the line that applies it
-    Result = Struct.new(:status, :output, :changed, :model_name, :resume, :shell, :decision, :confirm, :field, keyword_init: true)
+    # @!attribute reply [Plugin::Reply, nil] a private command's ctx.reply:
+    #   only the asker's held answer carries it (Reply#to_wire)
+    Result = Struct.new(:status, :output, :changed, :model_name, :resume, :shell, :decision, :confirm, :field, :reply,
+                        keyword_init: true)
 
     # @return [String, nil] the model /model clear goes back to; nil when none
     attr_reader :default_model
@@ -238,7 +241,8 @@ module Samagotchi
     # A bundle plugin's command: its handler gets the text after the name
     # (--yes kept); what it returns is the output (nil: nothing to show),
     # or [output, CacheConfirm::Confirm or nil] for a change that asks
-    # first (ctx.cache_confirm), and a raise is an error result. The
+    # first (ctx.cache_confirm), or a private command's ctx.reply (the
+    # Result's reply, no output), and a raise is an error result. The
     # sender's +confirm+ (false once the line has --yes) reaches
     # ctx.cache_confirm through the thread (CacheConfirm.asking), and
     # +user_ui+ (a person at a UI typed it) ctx.user_typed? (UserTyped).
@@ -247,7 +251,10 @@ module Samagotchi
     # number"); the block does not run.
     def run_bundle_command(entry, text, confirm: false, user_ui: false, values: nil)
       args, confirm = self.class.bundle_args(entry, text, values, confirm)
-      output, ask = bundle_reply(UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { entry.handler.call(args) } })
+      value = Plugin.command_value(entry, UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { entry.handler.call(args) } })
+      return reply(nil).tap { |result| result.reply = value } if Plugin.reply?(value)
+
+      output, ask = bundle_reply(value)
       reply(output, confirm: ask)
     rescue Commands::Params::Invalid, Plugin::CommandError => e
       reply("#{entry.name}: #{e.message}", status: :error).tap { |result| result.field = e.field }

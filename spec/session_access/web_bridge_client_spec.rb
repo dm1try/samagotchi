@@ -69,15 +69,20 @@ RSpec.describe Samagotchi::SessionAccess::WebBridgeClient do
     end
 
     # A private command through that machine's chi web: held and values go
-    # with it, its answer and its own 504 come back as the Bridge's.
+    # with it, its answer (a reply as that chi web draws it) and its own 504
+    # come back as the Bridge's.
     it "passes a held command's answer and its 504 command_timeout through, not as a late request" do
-      answer = { status: "ok", output: "invited", field: nil, reply: nil }
+      drawn = { title: nil, body: "hi", warn: nil, rows: [], actions: [],
+                secret: { text: "https://h/j/x", label: nil, note: nil, qr: true } }
+      answer = { status: "ok", output: "invited", field: nil, reply: drawn }
       allow(bridge).to receive(:post_command).and_return(reply(200, answer), reply(504, { error: "command_timeout", detail: "slow" }))
 
       ok = client.post_command(line: "/pshare", client_id: "tui:1", held: true, values: { "name" => "Alex" })
       late = client.post_command(line: "/pshare", client_id: "tui:1", held: true, values: { "name" => "Alex" })
 
-      expect([ok.status, ok.json]).to eq([200, { "status" => "ok", "output" => "invited", "field" => nil, "reply" => nil }])
+      expect([ok.status, ok.json.except("reply")]).to eq([200, { "status" => "ok", "output" => "invited", "field" => nil }])
+      expect(ok.json["reply"]).to include("body" => "hi", "body_html" => include("hi"), "warn_html" => "")
+      expect(ok.json["reply"]["secret"]).to include("text" => "https://h/j/x", "qr_svg" => start_with("<svg"))
       expect([late.status, late.json["error"]]).to eq([504, "command_timeout"])
       expect(bridge).to have_received(:post_command)
         .with(hash_including(line: "/pshare", held: true, values: { "name" => "Alex" }, web: hash_including(:base))).twice

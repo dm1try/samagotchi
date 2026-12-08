@@ -509,7 +509,12 @@ The Bridge exposes:
   `on_command` under the event log lock, which starts it on its own thread (`Engine#spawn_private`,
   `PrivateRun::Runs`: its own count under its own mutex, cap `PrivateRun::MAX` 4, not in `anytime_running?`,
   joined by `Engine#shutdown`), and the request waits `PrivateRun::WAIT` (10 s): `200 {status, output, field,
-  reply: null}`, `409 private_busy` past the cap, `504 command_timeout` (a later answer is dropped and logged by
+  reply}` (`reply` is null, or a `ctx.reply`'s `Plugin::Reply#to_wire`, carried apart from `output` in
+  `SessionCommands::Result#reply`: `{title, body, warn, rows: [{title, note, sub, dot: "on"|"off"|null, state:
+  "ok"|"warn"|"error"|null, group}], secret: null | {text, label, note, qr}, actions: [{label, row, primary,
+  confirm, open, command, private, values, ask: [field], url}]}`, a field `{name, type, label, placeholder, help,
+  required, max, choices: [[value, label]] | null, input, value}`; this 200 is the one place its words leave the
+  worker), `409 private_busy` past the cap, `504 command_timeout` (a later answer is dropped and logged by
   name, `private_command_late`). Nothing is announced or saved. `web: {origin, identity_header, base, lan}` is chi web's
   (`Web::SessionControl#held_web`, never the page's body), one opaque hash the Bridge and `QueuedCommand` keep whole
   (its keys are the link builder's); the run reads it as `AskerLink.current` (`.from_wire`, per thread),
@@ -521,7 +526,9 @@ The Bridge exposes:
   private first prompt leaves the session's preview as the worker starts (`WorkerInbound#forget_private_preview`,
   before the Bridge serves; `#initial_command?`). `values` on a public command is `400 bad_values`.
   chi web's `POST /api/sessions/:id/command` passes `held` and `values` and the held answers through (200, 403,
-  409, 504; a worker that leaves mid-wait is `503 not_live` in `WorkerLink.unanswered`'s words). `wake: false` there
+  409, 504; a worker that leaves mid-wait is `503 not_live` in `WorkerLink.unanswered`'s words); a 200's reply
+  gains `body_html` and `warn_html` (`card_body_html`, as a card's) and `secret.qr_svg` (`QR.svg`) when `qr` is
+  true (`Web::SessionControl#drawn_reply`), which `reply_drawer.js` draws and a remote terminal passes through. `wake: false` there
   starts no worker and waits for none: archived, then a scratch session (`owned_by_tui`), then
   `Web::SessionControl::UNWOKEN` by `SessionLifecycle.read`'s state (every state); a live worker gets the look with
   `wake: false`, which its Bridge doesn't count as a client's activity (`#unwoken_look?`: the idle timer stays).

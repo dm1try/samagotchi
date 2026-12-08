@@ -713,6 +713,24 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
         expect(attached).not_to have_received(:persist_recent_history)
       end
 
+      it "prints a reply as a card: its rows, each action as the line to type, the secret whole" do
+        reply = { title: nil, body: nil, warn: nil, rows: [{ title: "Alex", note: nil, sub: "spent $1", dot: "on", state: nil, group: nil }],
+                  secret: { text: "https://h/j/LINKMARK", label: "Alex's link", note: nil, qr: true },
+                  actions: [{ label: "Rename", row: 0, primary: false, confirm: nil, open: false, command: "/pecho", private: true,
+                              values: {}, ask: [{ name: "name" }], url: nil }] }
+        allow(client).to receive(:post_command).with(line: "/pecho", client_id: "tui:1", held: true)
+                                               .and_return(Samagotchi::BridgeClient::Response.new(
+                                                 status: 200, body: JSON.generate(status: "ok", output: "", field: nil, reply: reply)
+                                               ))
+
+        run_with(["/pecho"], first: joined)
+
+        text = screen.lines.join("\n")
+        expect(text).to include("┌ /pecho", "Alex · spent $1", "→ /pecho NAME", "Alex's link:")
+        expect(text.split("\n")).to include("https://h/j/LINKMARK")
+        expect(text).not_to include("model>")
+      end
+
       it "says why it didn't run: busy, too slow, a worker that left" do
         replies = [[409, '{"error":"private_busy","detail":"/pecho: 4 run already; try again in a moment"}'],
                    [504, '{"error":"command_timeout","detail":"/pecho did not answer within 10 s; it may still finish"}'],
