@@ -26,8 +26,10 @@ module Samagotchi
         reply = reply_keys(reply)
         width = [(width || card_width).to_i, 24].max
         rail = paint("│", 90)
-        lines = [paint("┌ #{reply[:title] || name}", 1)]
-        text = ->(body) { wrap_plain(strip_markdown(body.to_s), width - 2).map { |line| line.empty? ? rail : "#{rail} #{line}" } }
+        lines = [paint("┌ #{screen_text(reply[:title] || name)}", 1)]
+        text = lambda do |body|
+          wrap_plain(strip_markdown(screen_text(body, lines: true)), width - 2).map { |line| line.empty? ? rail : "#{rail} #{line}" }
+        end
         lines.concat(text.call(reply[:body]))
         actions = Array(reply[:actions])
         rows = Array(reply[:rows]).each_with_index.to_a
@@ -42,6 +44,16 @@ module Samagotchi
         (own.select { |a| a[:open] } + own.reject { |a| a[:open] }).each { |a| lines.concat(reply_action_lines(a, rail, params_for)) }
         lines << paint("└", 90)
         lines.join("\n")
+      end
+
+      # #reply_block, or, should drawing fail, the secret's text alone: the
+      # one-time value is never lost (the attached TUI and the one-shot).
+      # @return [String]
+      def reply_block_or_secret(reply, **)
+        reply_block(reply, **)
+      rescue StandardError # degrade-ok: the reply's words are the bundle's; its secret is still printed
+        text = reply_keys(reply).dig(:secret, :text) if reply.is_a?(Hash)
+        text ? "could not draw the reply; its value, shown once:\n#{screen_text(text)}" : "could not draw the reply"
       end
 
       # The line to type for +action+: its command, then its values and asked
@@ -71,6 +83,12 @@ module Samagotchi
 
       private
 
+      # A bundle's text as a terminal prints it: control characters (an
+      # escape sequence) out, new lines kept with +lines+.
+      def screen_text(text, lines: false)
+        text.to_s.gsub(lines ? /[[:cntrl:]&&[^\n]]/ : /[[:cntrl:]]/, " ")
+      end
+
       def reply_keys(value)
         case value
         when Hash then value.to_h { |key, item| [key.to_sym, reply_keys(item)] }
@@ -93,8 +111,8 @@ module Samagotchi
       def reply_action_lines(action, rail, params_for, indent: "")
         return card_url_lines(action, rail) if action[:url]
 
-        command = reply_action_command(action, params_for)
-        label = action[:label].to_s
+        command = screen_text(reply_action_command(action, params_for))
+        label = screen_text(action[:label])
         line = "#{rail} #{indent}#{paint("→ #{command}", action[:confirm] ? 31 : 36)}"
         line += paint("  #{label}", 90) unless label.empty? || label == command
         [line]
@@ -105,7 +123,7 @@ module Samagotchi
       # note after, its QR code on a terminal.
       def reply_secret_lines(secret, rail, qr)
         lines = ["#{rail} #{paint(secret[:label] || "Shown once", 1)}:", secret[:text].to_s]
-        lines.concat(Web::QR.lines(secret[:text].to_s)) if qr && secret[:qr]
+        lines.concat(Web::QR.try_lines(secret[:text].to_s)) if qr && secret[:qr]
         lines << "#{rail} #{secret[:note]}" if secret[:note]
         lines
       end

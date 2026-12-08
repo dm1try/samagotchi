@@ -46,6 +46,21 @@ module Samagotchi
           %(<path d="#{dark.join}" fill="#000"/></svg>)
       end
 
+      # #svg, or nil for a text no QR code holds (over its capacity): the
+      # caller shows the text without it, never loses it.
+      def try_svg(text)
+        svg(text)
+      rescue RQRCodeCore::QRCodeRunTimeError, ArgumentError
+        nil
+      end
+
+      # #lines, or [] for a text no QR code holds.
+      def try_lines(text, **)
+        lines(text, **)
+      rescue RQRCodeCore::QRCodeRunTimeError, ArgumentError
+        []
+      end
+
       # Dark modules as true, the quiet zone around them.
       # Level L: the code is read off a screen, never damaged, and stays small.
       def matrix(text, quiet: QUIET)

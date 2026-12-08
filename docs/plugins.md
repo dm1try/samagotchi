@@ -292,21 +292,21 @@ end
 ```
 
 - **A row**: `title`, `note` (a few words after it), `sub` (a line under it), `dot` (`true` or `:on`: the mark is
-  on; `:off`: grey, "not now"; left out: no mark), `state` (`:ok`, `:warn`, `:error`), `group` (rows of a group
+  on; `:off`: grey, "not now"; `false` or left out: no mark, so `dot: here?` works), `state` (`:ok`, `:warn`, `:error`), `group` (rows of a group
   fold under "Ended (2)"). Up to 50 rows, 3 actions a row (`row:` its index), 6 more for the reply.
 - **An action** is a card's (`label`, `command` or `url`, `row`, `primary`) plus `confirm:` (the screen asks
-  first, and draws it in the danger colour), `open: true` (drawn open as a form, its label on the submit;
+  first, at a form's submit too, and draws it in the danger colour), `open: true` (drawn open as a form, its label on the submit; not on a row's action;
   without it the fields open where the button is), `values:` (sent with it by name) and `ask:` (the fields the
   screen asks for first). `values:` and `ask:` are for a private command with `params:`: chi reads the asked
   fields' labels, choices, defaults and `input:` from that command's `params:` when the reply is built, and a
   value given for an asked field is what it starts with. An unknown command or field, or `values:`/`ask:` on a
-  public command, is the command's error. A terminal prints each action as the line to type:
+  public command, is the command's error. Every text is UTF-8. A terminal prints each action as the line to type:
   `→ /team cap p_ab12cd DOLLARS`.
 - **`warn:`**: one paragraph in the warning look. **`body:`** and `warn:` are markdown in chi web.
 - **`secret:`** `{text:, label:, note:, qr:}`: a value shown once (one line, no control characters), in a
   read-only field with Copy (and Share… on a phone), with `qr: true` its QR code. `label` says what it is in a few
   words ("Alex's link"): the field's name for a screen reader and the phone's share sheet title. A terminal prints
-  it whole on its own line, the QR code under it on a terminal.
+  it whole on its own line, the QR code under it on a terminal. With `qr: true` the text is at most 2953 bytes (what a QR code holds); a longer one is the command's error.
 
 A reply is never kept or announced: no event, log line, session file or history has a word of it; its `inspect`
 names none. A **public** command that returns one is answered with its error (`/x: a reply answers only a private

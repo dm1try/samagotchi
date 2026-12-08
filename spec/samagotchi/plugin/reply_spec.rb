@@ -54,7 +54,9 @@ RSpec.describe Samagotchi::Plugin::Reply do
                         { title: "c", dot: :off, state: :error }, { sub: "d", group: "Ended" }]).rows
     expect(rows.map { |row| [row[:dot], row[:state]] }).to eq([%w[on ok], %w[on warn], %w[off error], [nil, nil]])
     expect(rows.last).to include(title: "", sub: "d", group: "Ended")
-    expect { build(rows: [{ title: "a", dot: :maybe }]) }.to raise_error(ArgumentError, /dot is true, :on or :off/)
+    expect { build(rows: [{ title: "a", dot: :maybe }]) }.to raise_error(ArgumentError, /dot is true, false, :on or :off/)
+    # false is no mark, as left out: `dot: here?` works.
+    expect(build(rows: [{ title: "a", dot: false }]).rows.first[:dot]).to be_nil
     expect { build(rows: [{ title: "a", state: :bad }]) }.to raise_error(ArgumentError, /state is one of ok, warn, error/)
   end
 
@@ -83,7 +85,9 @@ RSpec.describe Samagotchi::Plugin::Reply do
   it "refuses an unknown command or param, ask: or values: on a public command, and a bad value" do
     {
       { command: "/nope", ask: ["who"] } => "a reply action's command /nope isn't one of this session's",
-      { command: "/x more", values: {} } => "a reply action's command /x more isn't one of this session's",
+      { command: "/x more", values: {} } => "a reply action with values: or ask: names its command alone (/x)",
+      # The name only, never the line's words (a public command's error is announced).
+      { command: "/nope WORDMARK", ask: ["who"] } => "a reply action's command /nope isn't one of this session's",
       { command: "/x", ask: ["nick"] } => "a reply action names /x's param nick, which it doesn't have",
       { command: "/x", values: { nick: 1 } } => "a reply action names /x's param nick, which it doesn't have",
       { command: "/pub", ask: ["who"] } => "a reply action's values: and ask: are for a private command with params: (/pub isn't)",
@@ -123,6 +127,39 @@ RSpec.describe Samagotchi::Plugin::Reply do
     expect { build(secret: { text: "a\nb" }) }.to raise_error(ArgumentError, /one line, with no control characters/)
     expect { build(secret: { text: " " }) }.to raise_error(ArgumentError, /needs its text/)
     expect { build(secret: { text: "x", shown: 1 }) }.to raise_error(ArgumentError, /has no key shown/)
+  end
+
+  # Over a QR code's capacity the drawing would raise and the one-time value
+  # be lost: refused when built, the bundle's error. Kept in step with
+  # Web::QR (level L) and the bundled rqrcode_core.
+  it "refuses a secret with qr: true over a QR code's capacity in bytes, and takes it without qr:" do
+    require "samagotchi/web/qr"
+    max = described_class::QR_MAX_BYTES
+    expect(Samagotchi::Web::QR.try_svg("a" * max)).to start_with("<svg")
+    expect(Samagotchi::Web::QR.try_svg("a" * (max + 1))).to be_nil
+    expect(Samagotchi::Web::QR.try_lines("a" * (max + 1))).to eq([])
+
+    expect(build(secret: { text: "a" * max, qr: true }).secret[:qr]).to be(true)
+    message = "a reply's secret with qr: true is at most #{max} bytes (a QR code holds no more)"
+    expect { build(secret: { text: "a" * (max + 1), qr: true }) }.to raise_error(ArgumentError, message)
+    expect { build(secret: { text: "é" * ((max / 2) + 1), qr: true }) }.to raise_error(ArgumentError, message)
+    expect(build(secret: { text: "a" * (max + 1) }).secret[:qr]).to be(false)
+  end
+
+  it "refuses a text that isn't UTF-8 (JSON couldn't send it), anywhere in the reply" do
+    binary = "\xFF\xFEsecret".b
+    message = "a reply's texts are UTF-8 (one is not)"
+    expect { build(body: binary) }.to raise_error(ArgumentError, message)
+    expect { build(secret: { text: binary }) }.to raise_error(ArgumentError, message)
+    expect { build(rows: [{ title: "a", note: binary }]) }.to raise_error(ArgumentError, message)
+    expect { build(actions: [{ label: binary, command: "/pub" }]) }.to raise_error(ArgumentError, message)
+    expect { build(secret: { text: "\xFF".dup.force_encoding("UTF-8") }) }.to raise_error(ArgumentError, message)
+    expect(build(body: "plain".b).body).to eq("plain")
+  end
+
+  it "refuses open: on a row's action: a row draws its fields in place, never a form" do
+    expect { build(rows: [{ title: "a" }], actions: [{ command: "/x", row: 0, open: true, ask: ["dollars"] }]) }
+      .to raise_error(ArgumentError, "a reply action in a row can't be open: (its fields open in place)")
   end
 
   it "names no words of it in inspect, to_s or JSON, and is frozen through" do

@@ -251,7 +251,8 @@ module Samagotchi
         secret = reply["secret"]
         return drawn unless secret.is_a?(Hash) && secret["qr"] == true && secret["text"].is_a?(String)
 
-        drawn.merge("secret" => secret.merge("qr_svg" => QR.svg(secret["text"])))
+        svg = QR.try_svg(secret["text"])
+        svg ? drawn.merge("secret" => secret.merge("qr_svg" => svg)) : drawn
       end
 
       # What a held command's link is built from (AskerLink): this chi web's

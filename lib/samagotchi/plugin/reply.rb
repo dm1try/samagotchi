@@ -29,9 +29,13 @@ module Samagotchi
       LABEL_CHARS = 120
       SECRET_NOTE_CHARS = 500
       SECRET_CHARS = 4_096
+      # The most bytes a secret with qr: true may have: a level-L QR code's
+      # byte-mode capacity (Web::QR draws at level L; a spec keeps the two
+      # the same against the bundled rqrcode_core).
+      QR_MAX_BYTES = 2_953
       CONFIRM_CHARS = 300
       # A row's dot: true or :on is "on", :off is "off" (drawn, grey: not
-      # now); left out, no mark.
+      # now); false or left out, no mark (so `dot: here?` works).
       DOTS = { true => "on", on: "on", off: "off" }.freeze
       STATES = %w[ok warn error].freeze
       ROW_KEYS = %i[title note sub dot state group].freeze
@@ -44,10 +48,24 @@ module Samagotchi
       # @raise [ArgumentError] a bad key, row, action or secret; an unknown
       #   command or param; ask: or values: on a command that isn't private
       def self.build(title: nil, body: nil, warn: nil, rows: [], actions: [], secret: nil, commands: nil)
+        utf8!([title, body, warn, rows, actions, secret])
         rows = build_rows(rows)
         actions = build_actions(actions, rows, commands)
         new(title: title.nil? ? nil : Card.one_line(title, TITLE_CHARS), body: text(body, "body"), warn: text(warn, "warn"),
             rows: rows, actions: actions, secret: build_secret(secret))
+      end
+
+      # Every text in it is UTF-8: a binary String would end the asker's
+      # answer (JSON can't take it) and lose the secret.
+      def self.utf8!(value)
+        case value
+        when Hash then value.each { |key, item| utf8!([key, item]) }
+        when Array then value.each { |item| utf8!(item) }
+        when String
+          ok = value.valid_encoding? && (value.encoding == Encoding::UTF_8 || value.ascii_only?)
+          raise ArgumentError, "a reply's texts are UTF-8 (one is not)" unless ok
+        end
+        nil
       end
 
       def self.text(value, key)
@@ -86,10 +104,10 @@ module Samagotchi
       def self.present(text) = text.empty? ? nil : text
 
       def self.dot(value)
-        return nil if value.nil?
+        return nil if value.nil? || value == false
 
         DOTS.fetch(value.is_a?(String) ? value.to_sym : value) do
-          raise ArgumentError, "a reply row's dot is true, :on or :off"
+          raise ArgumentError, "a reply row's dot is true, false, :on or :off"
         end
       end
 
@@ -119,6 +137,9 @@ module Samagotchi
       def self.build_action(action, rows, commands)
         action = known!(action, ACTION_KEYS, "action")
         card = Card.build_action(action.slice(:label, :command, :url, :row, :primary), rows: rows)
+        # A row's action draws no form: its fields open where its button is.
+        raise ArgumentError, "a reply action in a row can't be open: (its fields open in place)" if card[:row] && action[:open] == true
+
         confirm = action[:confirm].nil? ? nil : Card.one_line(action[:confirm], CONFIRM_CHARS)
         built = { label: card[:label], row: card[:row], primary: card[:primary] == true, confirm: present(confirm.to_s),
                   open: action[:open] == true, command: card[:command], private: false, values: {}, ask: [], url: card[:url] }
@@ -138,7 +159,9 @@ module Samagotchi
       # each asked field's spec, starting from its value or its default.
       def self.resolve(command, values, ask, commands)
         entry = commands&.lookup(command)
-        raise ArgumentError, "a reply action's command #{command} isn't one of this session's" unless entry&.name == command
+        # The name only, never the line's words: a public command's error is announced.
+        raise ArgumentError, "a reply action's command #{command.split.first} isn't one of this session's" unless entry
+        raise ArgumentError, "a reply action with values: or ask: names its command alone (#{entry.name})" unless entry.name == command
         unless entry.private_command && entry.params
           raise ArgumentError, "a reply action's values: and ask: are for a private command with params: (#{command} isn't)"
         end
@@ -196,11 +219,14 @@ module Samagotchi
         raise ArgumentError, "a reply's secret needs its text: a String" unless text.is_a?(String) && !text.strip.empty?
         raise ArgumentError, "a reply's secret is one line, with no control characters" if text.match?(/[[:cntrl:]]/)
         raise ArgumentError, "a reply's secret is at most #{SECRET_CHARS} characters" if text.length > SECRET_CHARS
+        if secret[:qr] == true && text.bytesize > QR_MAX_BYTES
+          raise ArgumentError, "a reply's secret with qr: true is at most #{QR_MAX_BYTES} bytes (a QR code holds no more)"
+        end
 
         { text: text, label: present(Card.one_line(secret[:label], LABEL_CHARS)),
           note: present(Card.one_line(secret[:note], SECRET_NOTE_CHARS)), qr: secret[:qr] == true }
       end
-      private_class_method :text, :known!, :build_rows, :present, :dot, :state, :build_actions, :build_action,
+      private_class_method :utf8!, :text, :known!, :build_rows, :present, :dot, :state, :build_actions, :build_action,
                            :private_line?, :resolve, :param!, :check_value, :field_spec, :build_secret
 
       attr_reader :title, :body, :warn, :rows, :actions, :secret
