@@ -518,11 +518,13 @@ The Bridge exposes:
   `ImageStore.check_refs`, before the images branch and `allowed?`), and a line from the input files
   (`WorkerInbound#queue_as_command`, `Bridge#queue_command(refused: true)`) gets a `command_ran` with `error:
   "private_command"`, its line hidden, and its outcome recorded (`TurnCheckpoint.record_command_outcome`); a
-  refused first prompt blanks the session's preview. `values` on a public command is `400 bad_values`.
+  private first prompt leaves the session's preview as the worker starts (`WorkerInbound#forget_private_preview`,
+  before the Bridge serves; `#initial_command?`). `values` on a public command is `400 bad_values`.
   chi web's `POST /api/sessions/:id/command` passes `held` and `values` and the held answers through (200, 403,
   409, 504; a worker that leaves mid-wait is `503 not_live` in `WorkerLink.unanswered`'s words). `wake: false` there
   starts no worker and waits for none: archived, then a scratch session (`owned_by_tui`), then
-  `Web::SessionControl::UNWOKEN` by `SessionLifecycle.read`'s state (every state).
+  `Web::SessionControl::UNWOKEN` by `SessionLifecycle.read`'s state (every state); a live worker gets the look with
+  `wake: false`, which its Bridge doesn't count as a client's activity (`#unwoken_look?`: the idle timer stays).
 - `POST /session/:id/exit` — ask the worker to exit now (`{client_id:, delete?, restart?, deadline?}`; `delete`:
   `/exit --delete`, no recap written; `restart: true`: hand the session to a new worker on the newest chi
   installed, `200 {status: "restarting"}`; an empty session's `exiting` carries `discard: true`; a `stop: "all"` exit's `exiting` carries `stopped`, read with the event log held right after the accept, so a later exit's list is never its own). The worker checks with

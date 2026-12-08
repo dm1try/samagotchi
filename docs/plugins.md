@@ -255,7 +255,8 @@ web. chi waits for its answer up to 10 s (past it the asker reads `did not answe
 a late answer is dropped), and runs at most 4 at once in a session (a fifth is told to try again). Sent any other
 way (as a message, `/cut` or `/queue` of it, `chi send -m`, by an agent or a participant, with images) it is
 refused: `/invite answers only where it was asked: use its panel in chi web, or type it in a chi terminal`. A new
-session whose first message is one keeps no trace of it: the session's preview is blanked.
+session whose first message is one (`chi send --new -m "/invite Alex"`) loses it from its preview as its worker
+starts; until then the session lists may show it.
 
 One gap stays: a message (`chi send -m "/invite Alex"`, or a page that doesn't list the command) to a session whose
 worker doesn't start in time can fall back to the session's input file and the owner's own ↑ list, since without a
