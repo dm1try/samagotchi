@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Terminal: `/help NAME` shows a command's fields and what each is for (a plugin command's `description:`); a wrong
+  field's error points there.
+
 ### Changed
 
 - An installed participants bundle older than 0.3.0 no longer shows its participant-bar line and `chi bundle check`

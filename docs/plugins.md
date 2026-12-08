@@ -230,8 +230,8 @@ max:, rest:, input:}`, every key optional:
   then a–z, 0–9, `_`, at most 24), at most 8 fields.
 - `enum:` lists the values it takes; `choices:` (`{ "3d" => "3 days" }`) gives a form's picker its words, and a value
   outside it is still taken (use `enum:` to refuse one). `default:` fills a field not given, and is checked as a value.
-- `label`, `placeholder`, `help` (a line under a form's field) and `description` (what the field is for, in the
-  command's listing; no screen draws it yet) are texts of at most 200 characters. `max:` is a text's most characters.
+- `label`, `placeholder`, `help` (a line under a form's field) and `description` (what the field is for, shown by
+  `/help NAME`) are texts of at most 200 characters. `max:` is a text's most characters.
 - `rest: true` (a text, one field at most) takes every loose word left when its turn comes in the declared order.
 - `input: "email"` (a text's only value) is a hint for a screen alone: a phone shows its email keyboard, with no
   capitals and no spell check; chi checks nothing by it and a terminal ignores it.
@@ -341,7 +341,11 @@ chi's own, each bundle's with the bundle's name, and the terminal UIs' own
 (`/stats`, `/exit`, `/detach` …), marked where they run: `terminal only`,
 `web only`, or `terminal and web only` (`/cut`). A command with `params:` lists its fields
 (`fields: name, cap`), and a private one says `answers only where it was asked`.
-It works in both UIs.
+It works in both UIs. `/help NAME` (with or without the leading slash) shows
+a command's usage and one line per field; a field's `description:` is shown
+first, then `help:`, then `label:`, followed by its `choices:` or `enum:`
+values when present. A typed field error points to `/help NAME`; form errors
+continue to outline the field.
 
 ### `chi.annotation(label, command:, template: "{quote}", send: false)`
 

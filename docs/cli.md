@@ -966,7 +966,10 @@ file and index line stay as they are; only this session doesn't see it.
 ### Session commands
 
 `/help` lists the commands this session takes, the installed bundles' too, each
-with a line on what it does. `/stats` shows the session's numbers: turns, tool
+with a line on what it does. `/help NAME` (with or without the leading slash)
+shows a command's usage and fields; a command without `params:` shows its
+`/help` listing line. A typed field error points to `/help NAME`. `/stats`
+shows the session's numbers: turns, tool
 calls (by tool, with errors), iterations, tokens in/out summed over every
 request (with the cached tokens, the cache writes, the re-prefilled tokens and the reasoning tokens when the server
 reports them),
