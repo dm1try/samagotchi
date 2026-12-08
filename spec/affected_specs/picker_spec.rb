@@ -76,6 +76,23 @@ RSpec.describe AffectedSpecs::Picker do
     expect(picked.reason).to start_with("rule: ")
   end
 
+  it "always picks specs that scan lib sources as text for an unrelated lib file" do
+    files["lib/samagotchi/session.rb"] = ""
+    %w[spec/participants_core_files_spec.rb spec/web/participant_view_spec.rb spec/bridge/turn_state_calls_spec.rb].each do |path|
+      files[path] = ""
+    end
+
+    picked = pick("lib/samagotchi/session.rb").ruby
+
+    expect(paths(picked) & %w[spec/participants_core_files_spec.rb spec/web/participant_view_spec.rb
+                              spec/bridge/turn_state_calls_spec.rb]).to eq(
+                                %w[spec/participants_core_files_spec.rb spec/web/participant_view_spec.rb
+                                   spec/bridge/turn_state_calls_spec.rb]
+                              )
+    expect(picked.select { |entry| entry.path.start_with?("spec/") && entry.path.include?("participant") }
+      .map(&:reason)).to all(start_with("rule: "))
+  end
+
   it "always picks the test kit load budget spec for an unrelated lib file" do
     files["lib/samagotchi/foo.rb"] = ""
     files["spec/samagotchi/testing/sandbox_spec.rb"] = ""

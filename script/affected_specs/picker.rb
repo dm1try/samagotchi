@@ -35,7 +35,9 @@ module AffectedSpecs
       why: "the test kit's load budget counts the lib files `require \"samagotchi/testing\"` loads (sandbox_spec)" },
     { match: %w[lib/**/*.rb bin/chi script/**/*],
       specs: %w[spec/session_stores_spec.rb spec/compat_spec.rb spec/session_transition_lock_spec.rb
-                spec/session_lifecycle_writers_spec.rb spec/log_spec.rb spec/events_drift_spec.rb], always: true,
+                spec/session_lifecycle_writers_spec.rb spec/log_spec.rb spec/events_drift_spec.rb
+                spec/participants_core_files_spec.rb spec/web/participant_view_spec.rb
+                spec/bridge/turn_state_calls_spec.rb], always: true,
       why: "reads every lib file as text (stores, compat shims, transition locks, lifecycle writers, Log tags, events)" },
     { match: %w[script/spec_map/** script/spec-map],
       specs: %w[spec/spec_map/cli_spec.rb spec/spec_map/map_spec.rb spec/spec_map/recorder_spec.rb],
