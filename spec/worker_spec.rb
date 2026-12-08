@@ -48,6 +48,16 @@ RSpec.describe Samagotchi::Worker do
   end
 
   describe "#teardown thread diagnostics" do
+    # log_left lists every marked thread of the process; another example's
+    # leftover (a bridge-accept loop still ending) is not this teardown's.
+    # Only the threads started in the example are listed.
+    before do
+      earlier = Samagotchi::BackgroundThread.list
+      allow(Samagotchi::BackgroundThread).to receive(:list).and_wrap_original do |original, **options|
+        original.call(**options) - earlier
+      end
+    end
+
     def teardown_worker
       worker = described_class.allocate
       worker.instance_variable_set(:@context_poller, double(stop: nil))

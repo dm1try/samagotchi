@@ -631,6 +631,7 @@ RSpec.describe Samagotchi::Bridge do
     before do
       @bridge = nil
       @clients = []
+      @threads_before = Thread.list
       # The bridge serves real HTTP; other suites may enable WebMock, which
       # would block the POST/state/OPTIONS requests. Allow real connections
       # for these integration examples only.
@@ -640,7 +641,32 @@ RSpec.describe Samagotchi::Bridge do
     after do
       @bridge&.stop
       @clients.each(&:stop)
+      join_bridge_threads
+    ensure
       WebMock.disable_net_connect! if defined?(WebMock)
+    end
+
+    # Bridge#stop kills its connection threads and gives its accept loop 2 s;
+    # neither is joined to the end, so one may still be dying when the next
+    # example (or the suite's leftover report) looks. Join this example's.
+    def join_bridge_threads
+      (Thread.list - @threads_before).each do |thread|
+        if Samagotchi::BackgroundThread.info(thread)&.name == "bridge-accept"
+          join!(thread, "the bridge's accept loop")
+        elsif thread.inspect.include?("bridge/accept_loop.rb:")
+          join_connection(thread)
+        end
+      end
+    end
+
+    # A connection that died of its own error is gone, which is all the join
+    # is for; one still running after the deadline fails the example.
+    def join_connection(thread)
+      join!(thread, "a bridge connection")
+    rescue Samagotchi::Testing::Waiting::TimedOut
+      raise
+    rescue StandardError # degrade-ok: the connection's own error ended it; the example asserted what it tests
+      nil
     end
 
     def start_bridge(input_format: nil, on_input: nil, on_command: nil, on_exit_request: nil, exit_discards: nil,
@@ -3056,6 +3082,7 @@ RSpec.describe Samagotchi::Bridge do
         expect(Net::HTTP.get_response(URI("http://127.0.0.1:#{@bridge_port}/session/#{@session.id}/activity")).code.to_i).to eq(403)
         expect(get_activity(session_id: "other")).to eq([404, { "error" => "unknown_session" }])
 
+        @bridge.stop
         start_bridge
         expect(get_activity).to eq([501, { "error" => "activity_unavailable" }])
       end
