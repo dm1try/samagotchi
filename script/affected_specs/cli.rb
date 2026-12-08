@@ -162,7 +162,7 @@ module AffectedSpecs
         if options[:why]
           node.each { |pick| @err.puts "npm: #{pick.path}  # #{pick.reason}" }
         else
-          @err.puts "npm test targets: node --test #{node.map(&:path).join(" ")}"
+          @err.puts "npm test targets: node --import ./spec/web/public/storage_shim.js --test #{node.map(&:path).join(" ")}"
         end
       end
       result.hints.each { |hint| @err.puts "affected-specs: #{hint}" }

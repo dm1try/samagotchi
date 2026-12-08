@@ -74,7 +74,7 @@ function page({ states = null, preloadedMemories = [], usedMemories = [], prompt
   const toggleOf = (sel) => start().querySelector(`${sel} .ws-peek-toggle`);
   const cleanup = () => {
     ws.popover.close(); center.remove(); historyEl.remove(); infoEl.remove(); pop.remove(); setTimelineWayIn(false);
-    window.localStorage.removeItem("chi_ws_sections_folded:s1");
+    localStorage.removeItem("chi_ws_sections_folded:s1");
   };
   return { ws, pop, asked, start, toggleOf, cleanup, current, gets };
 }

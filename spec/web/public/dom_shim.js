@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { Window } from "happy-dom";
+import "./storage_shim.js";
 
 const window = new Window();
 for (const k of ["window", "document", "Node", "Element", "HTMLElement", "DocumentFragment", "Comment", "Text", "NodeFilter", "HTMLTemplateElement", "getComputedStyle", "requestAnimationFrame"]) {
