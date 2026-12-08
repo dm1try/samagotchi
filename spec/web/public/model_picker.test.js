@@ -5,7 +5,6 @@ import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 
 const { createModelPicker } = await import("../../../lib/samagotchi/web/public/model_picker.js");
 const { MODEL_KEY, RECENT_KEY } = await import("../../../lib/samagotchi/web/public/model_pick.js");

@@ -6,7 +6,6 @@ import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 
 const { createStartPage, START_PICK_TITLE } = await import("../../../lib/samagotchi/web/public/start_page.js");
 const { MODEL_KEY } = await import("../../../lib/samagotchi/web/public/model_pick.js");

@@ -12,7 +12,6 @@ import { setTimelineWayIn } from "../../../lib/samagotchi/web/public/ws_way_in.j
 // reader's peek.
 const tick = () => new Promise((r) => setTimeout(r, 0));
 // The section folds are session prefs (session_prefs.js reads the global).
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 const PARTS = [
   { kind: "tools", label: "2 declared", chars: 400, tokens: 100 },
   { kind: "base", label: "base prompt", chars: 8400, tokens: 2100 },

@@ -5,7 +5,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDrafts } from "../../../lib/samagotchi/web/public/drafts.js";
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 const KEY = (id) => `chi_composer_draft:${id}`;
 const START = "chi_start_draft";
 function wipe() {

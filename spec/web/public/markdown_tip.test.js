@@ -1,14 +1,13 @@
 import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+
 import { TIP_DISMISSED_KEY, createMarkdownTip } from "../../../lib/samagotchi/web/public/markdown_tip.js";
 
 const TIP = "Tip: answers can render as Markdown.";
 
 // index.html's #markdownTip, and a localStorage the module reads at call time.
 function setup() {
-  if (!("localStorage" in globalThis)) globalThis.localStorage = new Window().localStorage;
   localStorage.removeItem(TIP_DISMISSED_KEY);
   const el = document.createElement("div");
   el.hidden = true;

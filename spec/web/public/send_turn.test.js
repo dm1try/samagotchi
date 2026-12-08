@@ -12,7 +12,6 @@ import { createSessionStore } from "../../../lib/samagotchi/web/public/session_s
 import { sendTurn as sendTurnRequest } from "../../../lib/samagotchi/web/public/data.js";
 import { createDrafts } from "../../../lib/samagotchi/web/public/drafts.js";
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = window.localStorage;
 
 function failure(code, message = "boom", body = null) {
   return Object.assign(new Error(message), { status: 409, code, body });

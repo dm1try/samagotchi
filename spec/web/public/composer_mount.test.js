@@ -4,11 +4,10 @@
 import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+
 import { MAX_TURN_IMAGES } from "../../../lib/samagotchi/web/public/images.js";
 import { mountComposer } from "../../../lib/samagotchi/web/public/composer_mount.js";
 
-if (!("localStorage" in globalThis)) globalThis.localStorage = new Window().localStorage;
 // The open session's own keys (session_prefs.js): the page's session is "s1".
 const GRIP_KEY = "chi_composer_floor:s1";
 const COMPOSER_FOLD_KEY = "chi_composer_collapsed:s1";

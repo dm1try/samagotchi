@@ -2,6 +2,7 @@
 // the "any" privilege first, then the "own" one and the turn's `mine`.
 import test from "node:test";
 import assert from "node:assert/strict";
+import "./dom_shim.js";
 import { createViewerTurn } from "../../../lib/samagotchi/web/public/viewer_turn.js";
 import { PARTICIPANT_REVISE_UNAVAILABLE } from "../../../lib/samagotchi/web/public/participant_revise.js";
 
