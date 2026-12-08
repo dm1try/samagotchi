@@ -143,6 +143,13 @@ test("a participant: the owner invites from the panel, warned that their turns a
     return (body.panels || []).find((row) => row.key === "panel:participants/share")?.rev ?? 0;
   };
   const revBefore = await panelRev();
+  // The owner's page reading the panel's row with a newer rev (the bundle's refresh after the invite).
+  const contextPath = `/api/sessions/${sid}/context`;
+  const newerRev = owner.waitForResponse(async (r) => {
+    if (!new URL(r.url()).pathname.endsWith(contextPath) || r.request().method() !== "GET") return false;
+    const body = await r.json().catch(() => ({}));
+    return ((body.panels || []).find((row) => row.key === "panel:participants/share")?.rev ?? 0) > revBefore;
+  }, { timeout: 30_000 });
   await openParticipants(owner);
   const link = await inviteInPanel(owner, "Alex");
   expect(link).toMatch(/\/\?token=chp_[\w-]+#s=[0-9a-f-]+$/);
@@ -151,9 +158,14 @@ test("a participant: the owner invites from the panel, warned that their turns a
   // No "view as a participant" any more.
   await expect(owner.locator(`${PARTICIPANTS_PANEL} a[href*='as=participant']`)).toHaveCount(0);
   await expect(chip).toHaveText("1 participant");
-  // The bundle refreshes its panel after the invite (its rev rises: the worker's look, every few seconds); the
-  // link shown once stays: a refresh never wipes a secret.
-  await expect.poll(panelRev, { timeout: 20_000 }).toBeGreaterThan(revBefore);
+  // The bundle refreshes its panel after the invite (its rev rises: the worker's look, every few seconds); once the
+  // owner's page has read that rev, the link shown once is still there: a refresh never wipes a secret.
+  await newerRev;
+  const asksAfter = [];
+  owner.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith(`/api/sessions/${sid}/command`)) asksAfter.push(r.postData()); });
+  // A negative check: no look is asked over the link (an ask answers in a few ms on this fake model).
+  await owner.waitForTimeout(500); // eslint-disable-line no-restricted-syntax -- the window a re-ask would land in
+  expect(asksAfter).toEqual([]);
   await expect(owner.locator(`${PARTICIPANTS_PANEL} .pp-link input`)).toHaveValue(link);
   // Another owner tab on the same session: the list, never the link.
   const second = await owner.context().newPage();
