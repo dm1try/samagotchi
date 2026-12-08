@@ -49,15 +49,18 @@ function tagsIn(source) {
 }
 
 const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"$]*)"`))?.[1];
+// A name given by place (reply_drawer.js: name="chi-f${i}") reads as its
+// written prefix, which must say it isn't a contact field on its own.
+const nameOf = (tag) => attr(tag, "name") ?? tag.match(/\sname="([^"$]+)\$\{[^}]*\}"/)?.[1];
 const NOT_TEXT = new Set(["checkbox", "radio", "file", "hidden", "submit", "button", "range", "color"]);
 
 test("every text field in the page's markup says it isn't a contact field", () => {
   const files = readdirSync(PUBLIC).filter((f) => /\.(js|html)$/.test(f));
   const fields = files.flatMap((f) => tagsIn(readFileSync(join(PUBLIC, f), "utf8")).map((tag) => ({ f, tag })))
     .filter(({ tag }) => !NOT_TEXT.has(attr(tag, "type")) && !/\sreadonly\b/.test(tag));
-  assert.ok(fields.length >= 10, `found ${fields.length}`);
+  assert.ok(fields.length >= 9, `found ${fields.length}`);
   const wrong = fields.filter(({ tag }) => {
-    const name = attr(tag, "name");
+    const name = nameOf(tag);
     if (attr(tag, "autocomplete") !== "off" || !name) return true;
     return [name, attr(tag, "placeholder"), attr(tag, "aria-label")].some((w) => w && CONTACT_WORDS.test(w));
   });

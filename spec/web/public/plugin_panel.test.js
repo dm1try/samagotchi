@@ -9,7 +9,9 @@ import {
   BAR_WORDS_MAX, blockTemplate, createPanelChips, panelChipsTemplate, panelPopoverTemplate, panelTarget, participantBarWords,
   participantsChipFor, sessionBarPanels, whoFrame,
 } from "../../../lib/samagotchi/web/public/plugin_panel.js";
-import { chipModel, panelTemplate } from "../../../lib/samagotchi/web/public/participants_panel.js";
+import { chipModel } from "../../../lib/samagotchi/web/public/participants_panel.js";
+import { replyFromGrants } from "../../../lib/samagotchi/web/public/participants_reply.js";
+import { replyTemplate } from "../../../lib/samagotchi/web/public/reply_drawer.js";
 import { moreRows, moreSheetTemplate } from "../../../lib/samagotchi/web/public/more_sheet.js";
 import { infoBarHtml } from "../../../lib/samagotchi/web/public/info_bar.js";
 
@@ -74,13 +76,13 @@ test("the who-block panel frames core's panel: its title the head's word, its te
   assert.equal(whoFrame([NOTES]), null);
   const frame = whoFrame([SHARE]);
   assert.equal(frame.title, "People here");
-  const el = elOf(panelTemplate([], { now: Date.now(), sessionId: "s", frame }));
+  const el = elOf(replyTemplate(replyFromGrants([]), frame));
   assert.equal(el.querySelector(".ctx-pop-head strong").textContent, "People here");
   const texts = [...el.children].map((child) => child.textContent.trim()).filter((t) => t === "Before." || t === "After.");
   assert.deepEqual(texts, ["Before.", "After."]);
   assert.ok(el.querySelector(".pp-invite"), "core's Invite stays");
   // No frame: today's head word.
-  assert.equal(elOf(panelTemplate([], { now: Date.now(), sessionId: "s" })).querySelector(".ctx-pop-head strong").textContent, "Participants");
+  assert.equal(elOf(replyTemplate(replyFromGrants([]))).querySelector(".ctx-pop-head strong").textContent, "Participants");
 });
 
 test("a participant's bar words: participant_bar text only, plain, at most two", () => {

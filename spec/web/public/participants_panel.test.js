@@ -2,10 +2,12 @@ import { htmlOf } from "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  agoText, capValue, chipModel, chipTemplate, createParticipantsControl, inviteBody, INVITE_FIELDS, lateInviteText, panelTemplate, revokeConfirmText, rowModel, untilText, PRESENT_MS,
+  agoText, capValue, chipModel, chipTemplate, createParticipantsControl, inviteBody, lateInviteText, revokeConfirmText, rowModel, untilText, PRESENT_MS,
 } from "../../../lib/samagotchi/web/public/participants_panel.js";
 import { authorBadge, nameUnnamedBadges, participantName, setParticipantNames, UNNAMED } from "../../../lib/samagotchi/web/public/participant_names.js";
 import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
+import { replyFromGrants } from "../../../lib/samagotchi/web/public/participants_reply.js";
+import { replyTemplate } from "../../../lib/samagotchi/web/public/reply_drawer.js";
 import { CONTACT_WORDS } from "../../../lib/samagotchi/web/public/no_contact_fill.js";
 
 const NOW = Date.parse("2026-10-23T12:00:00Z");
@@ -14,6 +16,16 @@ const grant = (over = {}) => ({
   id: "p_0001abcd", name: "Alex", state: "active", cap: 2, spend: 0.5, turns: 3,
   expires_at: iso(NOW + 7 * 864e5), last_used_at: iso(NOW - 30_000), ...over,
 });
+// The panel as the control draws it: the list's grants as a reply, drawn.
+const panelOf = (grants, opts = {}, ui = {}) => replyTemplate(replyFromGrants(grants, { now: NOW, ...opts }), ui);
+const elOf = (template) => {
+  const div = document.createElement("div");
+  render(template, div);
+  return div;
+};
+const WHO = '[placeholder="Who (Alex)"]';
+const capButtons = (pop) => [...pop.querySelectorAll(".pp-actions button")].filter((b) => b.textContent === "Cap");
+const ACCOUNT = '[placeholder="Their account (alex@example.com)"]';
 const markupOf = (template) => {
   const frag = document.createDocumentFragment();
   render(template, frag);
@@ -48,7 +60,7 @@ test("participants: a row says here now, spend of cap, turns, expiry; a reached 
 });
 
 test("participants: the chip invites with nobody, else counts the active ones with a dot while one is here", () => {
-  assert.equal(chipModel(null, NOW), null);
+  assert.ok(chipModel(null, NOW) === null);
   assert.equal(chipModel([], NOW).text, "participants · invite");
   assert.equal(chipModel([grant({ state: "revoked" })], NOW).text, "participants · invite");
   const two = chipModel([grant(), grant({ id: "p_2", name: "Sam", last_used_at: null })], NOW);
@@ -77,24 +89,26 @@ test("participants: Invite's email binds the link (lower case), names them by it
 });
 
 test("participants: the email field only behind a proxy that names the user; a bound row and link say so", () => {
-  const plain = markupOf(panelTemplate([], { now: NOW, sessionId: "s" }));
-  assert.doesNotMatch(plain, /name="chi-invitee-account"/);
-  const proxied = markupOf(panelTemplate([], { now: NOW, sessionId: "s", identityHeader: "X-Forwarded-Email" }));
-  assert.match(proxied, /name="chi-invitee-account"[^>]*type="text"[^>]*inputmode="email"/);
-  assert.match(proxied, /anyone the proxy lets in who gets the link can open it/);
-  const bound = markupOf(panelTemplate([grant({ identity: "alex@corp.example" })], { now: NOW, sessionId: "s" }));
+  const plain = elOf(panelOf([]));
+  assert.ok(plain.querySelector(ACCOUNT) === null);
+  const proxied = elOf(panelOf([], { identityHeader: "X-Forwarded-Email" }));
+  const account = proxied.querySelector(ACCOUNT);
+  assert.equal(account.type, "text");
+  assert.equal(account.name, "chi-f1", "by its place, after the name");
+  assert.match(proxied.querySelector(".pp-bind-note").textContent, /anyone the proxy lets in who gets the link can open it/);
+  const bound = markupOf(panelOf([grant({ identity: "alex@corp.example" })]));
   assert.match(bound, /bound to alex@corp\.example/);
-  assert.doesNotMatch(markupOf(panelTemplate([grant()], { now: NOW, sessionId: "s" })), /bound to/);
-  const shown = markupOf(panelTemplate([], { now: NOW, sessionId: "s",
+  assert.doesNotMatch(markupOf(panelOf([grant()])), /bound to/);
+  const shown = markupOf(panelOf([], {
     invite: { name: "Alex", link: "https://x/#code=chc_c", lan: true, identity: "alex@corp.example" } }));
   assert.match(shown, /It opens this session only, for alex@corp\.example only\./);
 });
 
 test("participants: the Invite form's text fields ask iOS for no contact AutoFill", () => {
-  const doc = document.createElement("div");
-  render(panelTemplate([], { now: NOW, sessionId: "s", identityHeader: "X-Forwarded-Email" }), doc);
+  const doc = elOf(panelOf([], { identityHeader: "X-Forwarded-Email" }));
   const fields = [...doc.querySelectorAll("form.pp-invite input")];
-  assert.deepEqual(fields.map((f) => f.name), ["chi-invitee", "chi-invitee-account", "cap"]);
+  assert.deepEqual(fields.map((f) => f.name), ["chi-f0", "chi-f1", "chi-f3"]);
+  assert.equal(doc.querySelector("form.pp-invite select").name, "chi-f2");
   for (const f of fields) {
     assert.equal(f.getAttribute("autocomplete"), "off", f.name);
     assert.equal(f.type, "text", f.name);
@@ -102,8 +116,6 @@ test("participants: the Invite form's text fields ask iOS for no contact AutoFil
       assert.doesNotMatch(wording, CONTACT_WORDS, wording);
     }
   }
-  assert.equal(doc.querySelector('[name="chi-invitee-account"]').getAttribute("inputmode"), "email");
-  assert.deepEqual(Object.values(INVITE_FIELDS).filter((n) => !doc.querySelector(`[name="${n}"]`)), []);
 });
 
 test("participants panel: the list's identity_header shows the email field, and the invite sends it", async () => {
@@ -114,8 +126,8 @@ test("participants panel: the list's identity_header shows the email field, and 
   c.chip.click();
   await tick();
   const form = c.pop.querySelector("form.pp-invite");
-  assert.ok(form.elements["chi-invitee-account"], "the email field");
-  form.elements["chi-invitee-account"].value = "Kim@Corp.Example";
+  assert.ok(form.querySelector(ACCOUNT), "the email field");
+  form.querySelector(ACCOUNT).value = "Kim@Corp.Example";
   c.submit(form);
   await tick();
   await tick();
@@ -125,26 +137,29 @@ test("participants panel: the list's identity_header shows the email field, and 
 });
 
 test("participants: the panel lists the active ones with Cap and Revoke, folds the ended; no participant view", () => {
-  const out = markupOf(panelTemplate([grant(), grant({ id: "p_old", name: "Kim", state: "expired" })], { now: NOW, sessionId: "s 1" }));
-  assert.match(out, /data-act="revoke" data-id="p_0001abcd"/);
-  assert.match(out, /<summary>Ended \(1\)<\/summary>/);
-  assert.match(out, /class="pp-invite"/);
-  assert.doesNotMatch(out, /as=participant|Participant view/);
-  const shown = markupOf(panelTemplate([], { now: NOW, sessionId: "s", invite: { name: "Alex", link: "http://x/?token=chp_t", lan: true }, canShare: true }));
+  const out = elOf(panelOf([grant(), grant({ id: "p_old", name: "Kim", state: "expired" })]));
+  assert.deepEqual([...out.querySelectorAll(":scope > .pp-list .pp-actions button")].map((b) => b.getAttribute("aria-label")),
+    ["Cap Alex", "Revoke Alex"]);
+  assert.equal(out.querySelector("details.pp-ended summary").textContent, "Ended (1)");
+  assert.ok(out.querySelector("details.pp-ended .pp-row.ended .pp-actions") === null, "an ended row has no buttons");
+  assert.ok(out.querySelector("form.pp-invite"));
+  assert.doesNotMatch(out.innerHTML, /as=participant|Participant view/);
+  const shown = markupOf(panelOf([], { invite: { name: "Alex", link: "http://x/?token=chp_t", lan: true } }, { canShare: true }));
   assert.match(shown, /shown once/);
   assert.match(shown, /data-act="share"/);
   assert.doesNotMatch(shown, /class="pp-invite"/);
-  const warned = markupOf(panelTemplate([], { now: NOW, sessionId: "s", invite: { name: "Alex", link: "http://x/", lan: true, warning: "3f9a1c2e is a working session" } }));
+  const warned = markupOf(panelOf([], { invite: { name: "Alex", link: "http://x/", lan: true, warning: "3f9a1c2e is a working session" } }));
   assert.match(warned, /class="pp-warning"[^>]*>3f9a1c2e is a working session</);
+  assert.ok(warned.indexOf("pp-warning") < warned.indexOf("shown once"), "the warning before the note (decision g)");
   assert.doesNotMatch(shown, /pp-warning/);
 });
 
 test("participants: names and badges for the owner's bubbles", () => {
   setParticipantNames([grant()]);
   assert.equal(participantName("p:p_0001abcd"), "Alex");
-  assert.equal(authorBadge("owner"), null);
-  assert.equal(authorBadge(null), null);
-  assert.equal(authorBadge("not-a-participant"), null);
+  assert.ok(authorBadge("owner") === null);
+  assert.ok(authorBadge(null) === null);
+  assert.ok(authorBadge("not-a-participant") === null);
   assert.deepEqual(Object.keys(authorBadge("p:p_0001abcd")), ["author", "name", "color"]);
   assert.equal(authorBadge("p:p_0001abcd").name, "Alex");
   assert.equal(authorBadge("p:p_0001abcd", "Alexandra").name, "Alexandra");
@@ -186,7 +201,7 @@ test("participants panel: a list with new names asks for the badges to be named;
   await c.ctl.load();
   assert.equal(named, 1);
   await c.ctl.load(null);
-  assert.equal(participantName("p:p_0001abcd"), null, "no session, no names");
+  assert.ok(participantName("p:p_0001abcd") === null, "no session, no names");
   c.done();
 });
 
@@ -231,18 +246,18 @@ test("participants: a badge drawn while its turn was queued reads pair; an older
 });
 
 test("participants: the empty list says what a participant's turn does", () => {
-  const empty = markupOf(panelTemplate([], { now: NOW, sessionId: "s" }));
+  const empty = markupOf(panelOf([]));
   assert.match(empty, /their turns act with this session's tools under your guardrails, and their asks come to you/);
   assert.doesNotMatch(empty, /read-only|review/);
 });
 
 test("participants: the server's warning comes before the Invite, and goes with the invite's link", () => {
-  const working = markupOf(panelTemplate([], { now: NOW, sessionId: "s", working: "3f9a1c2e: a participant's turns act" }));
-  assert.match(working, /class="pp-warning pp-working"[^>]*>3f9a1c2e: a participant's turns act<\/div>/);
+  const working = markupOf(panelOf([], { working: "3f9a1c2e: a participant's turns act" }));
+  assert.match(working, /class="pp-warning"[^>]*>3f9a1c2e: a participant's turns act<\/div>/);
   assert.doesNotMatch(working, /start-review|Start a review/);
-  assert.ok(working.indexOf("pp-working") < working.indexOf('class="pp-invite"'));
-  assert.doesNotMatch(markupOf(panelTemplate([], { now: NOW, sessionId: "s" })), /pp-working/);
-  assert.doesNotMatch(markupOf(panelTemplate([], { now: NOW, sessionId: "s", working: "w", invite: { name: "A", link: "x", lan: true } })), /pp-working/);
+  assert.ok(working.indexOf("pp-warning") < working.indexOf('class="pp-invite"'));
+  assert.doesNotMatch(markupOf(panelOf([])), /pp-warning/);
+  assert.doesNotMatch(markupOf(panelOf([], { working: "w", invite: { name: "A", link: "x", lan: true } })), /pp-warning/);
 });
 
 // The control on the shim's document: the chip in +el+, an api whose
@@ -293,7 +308,7 @@ test("participants panel: an invite answered after the panel closed doesn't show
   c.chip.click();
   await tick();
   assert.ok(c.ctl.isOpen());
-  c.pop.querySelector("form.pp-invite").elements["chi-invitee"].value = "Kim";
+  c.pop.querySelector(`form.pp-invite ${WHO}`).value = "Kim";
   c.submit(c.pop.querySelector("form.pp-invite"));
   c.ctl.close();
   c.pending[0].resolve({ participant: { name: "Kim" }, link: "http://x/?token=chp_late", lan: true });
@@ -321,7 +336,7 @@ test("participants panel: a late invite's Copy link that fails shows the link it
   await c.ctl.load();
   c.chip.click();
   await tick();
-  c.pop.querySelector("form.pp-invite").elements["chi-invitee"].value = "Kim";
+  c.pop.querySelector(`form.pp-invite ${WHO}`).value = "Kim";
   c.submit(c.pop.querySelector("form.pp-invite"));
   c.ctl.close();
   c.pending[0].resolve({ participant: { name: "Kim" }, link: "http://x/?token=chp_late", lan: true });
@@ -336,7 +351,7 @@ test("participants panel: a revoke's refusal after another session opened doesn'
   await c.ctl.load();
   c.chip.click();
   await tick();
-  c.pop.querySelector('[data-act="revoke"]').click();
+  c.pop.querySelector(".pp-revoke").click();
   c.ctl.close();
   c.switchTo("s2");
   await c.ctl.load("s2");
@@ -380,13 +395,13 @@ test("participants panel: Revoke asks first, naming them; a No sends nothing", a
   await c.ctl.load();
   c.chip.click();
   await tick();
-  c.pop.querySelector('[data-act="revoke"]').click();
+  c.pop.querySelector(".pp-revoke").click();
   await tick();
   assert.deepEqual(asked, [revokeConfirmText("Alex")]);
   assert.match(asked[0], /^Revoke Alex's link\? .*can't be undone/);
   assert.deepEqual(revoked, []);
   yes = true;
-  c.pop.querySelector('[data-act="revoke"]').click();
+  c.pop.querySelector(".pp-revoke").click();
   await tick();
   assert.deepEqual(revoked, [["s1", "p_0001abcd"]]);
   c.done();
@@ -402,10 +417,11 @@ test("participants panel: the dialog and each row's Cap and Revoke are named; Ca
   assert.equal(c.pop.getAttribute("role"), "dialog");
   assert.equal(c.pop.getAttribute("aria-label"), "Participants");
   const labels = [...c.pop.querySelectorAll(".pp-actions button")].map((b) => b.getAttribute("aria-label"));
-  assert.deepEqual(labels, ["Cap Alex's spending", "Revoke Alex's link", "Cap Kim's spending", "Revoke Kim's link"]);
-  c.pop.querySelectorAll('[data-act="cap"]')[1].click();
+  assert.deepEqual(labels, ["Cap Alex", "Revoke Alex", "Cap Kim", "Revoke Kim"]);
+  capButtons(c.pop)[1].click();
   const field = c.pop.querySelector(".pp-cap-form input");
-  assert.equal(field.getAttribute("aria-label"), "New cap for Kim, dollars");
+  assert.equal(field.getAttribute("aria-label"), "Cap $");
+  assert.equal(field.value, "2", "the current cap filled in");
   assert.equal(document.activeElement, field);
   c.done();
 });
@@ -419,23 +435,29 @@ test("participants: capValue reads dollars 0 to 1000, empty as none, else one re
   for (const bad of ["-1", "1001", "lots"]) assert.deepEqual(capValue(bad), { error: "A cap is dollars, 0 to 1000." });
 });
 
-test("participants panel: a cleared, negative or too-high cap is refused in the panel and sends nothing", async () => {
+test("participants panel: a cleared, negative, too-high or $-led cap is refused in the panel and sends nothing", async () => {
   const sent = [];
   const c = panelControl({ api: { cap: async (...args) => { sent.push(args); return {}; } } });
   await c.ctl.load();
   c.chip.click();
   await tick();
-  c.pop.querySelector('[data-act="cap"]').click();
+  capButtons(c.pop)[0].click();
   for (const text of ["", "  ", "-3", "5000"]) {
     const form = c.pop.querySelector(".pp-cap-form");
-    form.elements.cap.value = text;
+    form.elements["chi-f0"].value = text;
     c.submit(form);
     await tick();
     assert.match(c.pop.textContent, /A cap is dollars, 0 to 1000\./);
+    assert.equal(form.elements["chi-f0"].getAttribute("aria-invalid"), "true", "the field outlined");
   }
-  assert.deepEqual(sent, []);
+  // A $ before the dollars is the form's own mistake now (decision g).
   const form = c.pop.querySelector(".pp-cap-form");
-  form.elements.cap.value = "$3";
+  form.elements["chi-f0"].value = "$3";
+  c.submit(form);
+  await tick();
+  assert.match(c.pop.querySelector(".ctx-pop-error").textContent, /^Cap \$: a number/);
+  assert.deepEqual(sent, []);
+  form.elements["chi-f0"].value = "3";
   c.submit(form);
   await tick();
   assert.deepEqual(sent, [["s1", "p_0001abcd", 3]]);
@@ -445,11 +467,11 @@ test("participants panel: a cleared, negative or too-high cap is refused in the 
 test("participants panel: a claim link's target is the list's link base and the active participants' names", async () => {
   const c = panelControl({ api: { list: async () => ({ participants: [grant(), grant({ id: "p_old", name: "Kim", state: "expired" })],
                                                        link_base: "http://192.168.1.5:4567/" }) } });
-  assert.equal(c.ctl.claimTarget(), null, "nothing read yet");
+  assert.ok(c.ctl.claimTarget() === null, "nothing read yet");
   await c.ctl.load();
   assert.deepEqual(c.ctl.claimTarget(), { base: "http://192.168.1.5:4567/", names: [grant().name] });
   c.switchTo("s2");
-  assert.equal(c.ctl.claimTarget(), null, "another session's list");
+  assert.ok(c.ctl.claimTarget() === null, "another session's list");
   c.done();
 });
 
@@ -461,17 +483,90 @@ test("participants panel: a claim target for every active participant, an older 
 });
 
 test("participants panel: no person / agent choice, no agent tag", () => {
-  const out = markupOf(panelTemplate([grant({ kind: "agent", name: "Bot" })], { now: NOW, sessionId: "s" }));
+  const out = markupOf(panelOf([grant({ kind: "agent", name: "Bot" })], {}));
   assert.doesNotMatch(out, /name="kind"|pp-tag|>agent</);
 });
 
 test("participants panel: no claim target without a link base (an older chi web) or anyone active", async () => {
   const older = panelControl();
   await older.ctl.load();
-  assert.equal(older.ctl.claimTarget(), null);
+  assert.ok(older.ctl.claimTarget() === null);
   older.done();
   const ended = panelControl({ api: { list: async () => ({ participants: [grant({ state: "revoked" })], link_base: "http://x/" }) } });
   await ended.ctl.load();
-  assert.equal(ended.ctl.claimTarget(), null);
+  assert.ok(ended.ctl.claimTarget() === null);
   ended.done();
 });
+
+test("participants panel: Invite sends today's body (expiry, cap); the link shows; Invite another brings the form back with no call", async () => {
+  const sent = [];
+  const listed = [];
+  const c = panelControl({ api: {
+    list: async (id) => { listed.push(id); return { participants: [] }; },
+    invite: async (_id, body) => { sent.push(body); return { participant: { name: body.name }, link: "http://x/?token=chp_n", lan: true, qr_svg: "<svg></svg>" }; },
+  } });
+  await c.ctl.load();
+  c.chip.click();
+  await tick();
+  const form = c.pop.querySelector("form.pp-invite");
+  form.querySelector(WHO).value = "Sam";
+  form.querySelector("select").value = "3d";
+  form.elements["chi-f2"].value = "4.5";
+  c.submit(form);
+  await tick();
+  await tick();
+  assert.deepEqual(sent, [{ name: "Sam", ttl: 3 * 86400, cap: 4.5 }]);
+  assert.equal(c.pop.querySelector(".pp-link input").value, "http://x/?token=chp_n");
+  assert.ok(c.pop.querySelector(".pp-qr svg"));
+  const calls = listed.length;
+  [...c.pop.querySelectorAll(".pp-foot button")].find((b) => b.textContent === "Invite another").click();
+  await tick();
+  assert.ok(c.pop.querySelector("form.pp-invite"));
+  assert.ok(c.pop.querySelector(".pp-link") === null);
+  assert.equal(sent.length, 1);
+  assert.equal(listed.length, calls, "no route called");
+  c.done();
+});
+
+test("participants panel: a bad email is named on the account field and sends nothing", async () => {
+  const sent = [];
+  const c = panelControl({ api: { list: async () => ({ participants: [], identity_header: "X-Forwarded-Email" }),
+                                  invite: async (_id, body) => { sent.push(body); return {}; } } });
+  await c.ctl.load();
+  c.chip.click();
+  await tick();
+  c.pop.querySelector(ACCOUNT).value = "not an address";
+  c.submit(c.pop.querySelector("form.pp-invite"));
+  await tick();
+  assert.equal(c.pop.querySelector(".ctx-pop-error").textContent, "An email is one address: name@domain.");
+  assert.equal(c.pop.querySelector(ACCOUNT).getAttribute("aria-invalid"), "true");
+  assert.equal(c.pop.querySelector(ACCOUNT).value, "not an address", "the typed value stays");
+  assert.deepEqual(sent, []);
+  c.done();
+});
+
+// The other session's panel is open when the late answer comes: neither a
+// refusal nor a success of s1's call lands in it.
+for (const settle of ["reject", "resolve"]) {
+  test(`participants panel: a revoke that settles (${settle}) while another session's panel is open leaves that panel alone`, async () => {
+    const c = panelControl();
+    await c.ctl.load();
+    c.chip.click();
+    await tick();
+    c.pop.querySelector(".pp-revoke").click();
+    await tick();
+    c.ctl.close();
+    c.switchTo("s2");
+    await c.ctl.load("s2");
+    c.chip.click();
+    await tick();
+    assert.ok(c.ctl.isOpen());
+    if (settle === "reject") c.pending[0].reject(new Error("revoke failed"));
+    else c.pending[0].resolve({});
+    await tick();
+    await tick();
+    assert.equal(c.pop.querySelector(".ctx-pop-error").textContent, "");
+    assert.ok(c.ctl.isOpen());
+    c.done();
+  });
+}

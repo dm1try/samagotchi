@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "./support/fixtures.js";
 import { clickBarItem } from "./support/layout.js";
+import { inviteInPanel } from "./support/participants.js";
 import { chiCli } from "./support/env.js";
 
 const NO_LAN = "no private IPv4 address on this machine";
@@ -136,9 +137,7 @@ test("a participant: the owner invites from the panel, warned that their turns a
   const chip = owner.locator("#infoText .participants-chip");
   await expect(chip).toHaveText("participants · invite");
   await clickBarItem(owner, "participants");
-  await owner.locator("#participantsPopover input[name=chi-invitee]").fill("Alex");
-  await owner.locator("#participantsPopover .pp-invite-btn").click();
-  const link = await owner.locator("#participantsPopover .pp-link input").inputValue();
+  const link = await inviteInPanel(owner, "Alex");
   expect(link).toMatch(/\/\?token=chp_[\w-]+#s=[0-9a-f-]+$/);
   // The warning: a participant's turns act in it.
   await expect(owner.locator("#participantsPopover .pp-warning").first()).toContainText("a participant's turns act in this session");
@@ -281,9 +280,7 @@ test("a participant who joins mid-turn sees the turn so far and streams the rest
   await owner.mouse.move(0, 0);
   await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
   await clickBarItem(owner, "participants");
-  await owner.locator("#participantsPopover input[name=chi-invitee]").fill("Alex");
-  await owner.locator("#participantsPopover .pp-invite-btn").click();
-  const link = await owner.locator("#participantsPopover .pp-link input").inputValue();
+  const link = await inviteInPanel(owner, "Alex");
   await owner.keyboard.press("Escape");
 
   // The owner's turn holds after its first step, mid-turn.
@@ -337,9 +334,7 @@ test("a participant's turn that wakes the worker streams live from its start", a
   await owner.mouse.move(0, 0);
   await expect(owner.locator("#history .bubble.output").last()).toHaveText(/PONG/);
   await clickBarItem(owner, "participants");
-  await owner.locator("#participantsPopover input[name=chi-invitee]").fill("Alex");
-  await owner.locator("#participantsPopover .pp-invite-btn").click();
-  const link = await owner.locator("#participantsPopover .pp-link input").inputValue();
+  const link = await inviteInPanel(owner, "Alex");
   await owner.keyboard.press("Escape");
   const sid = owner.url().match(/#\/s\/([0-9a-f-]+)/)[1];
   await owner.close();
@@ -411,9 +406,7 @@ test("a bundle's panels: the owner opens the Participants chip the participants 
     const panel = owner.locator("#participantsPopover");
     await expect(panel.locator(".ctx-pop-head strong")).toHaveText("Participants");
     await expect(panel.locator(".ctx-plugin-body")).toHaveCount(0);
-    await panel.locator("input[name=chi-invitee]").fill("Alex");
-    await panel.locator(".pp-invite-btn").click();
-    const link = await panel.locator(".pp-link input").inputValue();
+    const link = await inviteInPanel(owner, "Alex");
     expect(link).toMatch(/\/\?token=chp_[\w-]+#s=[0-9a-f-]+$/);
     await expect(chip).toHaveText("1 participant");
     // Shown once: closed and opened again, the list and the Invite, no link.

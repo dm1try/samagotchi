@@ -552,8 +552,8 @@ from a worker: the owner's `session_bar` ones on each `GET …/context` read, wh
 `participant.shown(viewer, {panels})`). `plugin_panel.js` is the one module that reads them; nothing else knows a row.
 
 - **The who-block panel** (`participants` block): `createPanelChips#bar(chip)` gives the bar model core's
-  Participants chip (`participantsChipFor`) and `whoFrame()` gives `participants_panel.js` its frame (`panelTemplate`'s
-  `frame`: the head's word, the text blocks before and after). Same chip element, BAR_ITEMS key, ⋯ row and popover as
+  Participants chip (`participantsChipFor`) and `whoFrame()` gives `participants_panel.js` its frame (`replyTemplate`'s
+  `ui.title`, `ui.before`, `ui.after`: the head's word, the text blocks before and after). Same chip element, BAR_ITEMS key, ⋯ row and popover as
   before. The participants bundle declares it (`share`) and the participant bar's line (`rules`): without that
   bundle no who-block panel, so no Participants chip, panel or ⋯ row (the list is still read for the author badges),
   and no bar words. The chip waits for the first `…/context` read.
