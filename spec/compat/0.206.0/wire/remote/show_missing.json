@@ -1,0 +1,13 @@
+{
+  "method": "GET",
+  "path": "/api/sessions/compat-missing",
+  "query": {
+    "brief": "1"
+  },
+  "reply": {
+    "detail": "no session compat-missing",
+    "error": "not_found"
+  },
+  "request": null,
+  "status": 404
+}

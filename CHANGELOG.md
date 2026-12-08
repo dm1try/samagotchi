@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.206.0] - 2026-12-08
+
 ### Added
 
 - Plugin authors: `chi.command … params:` declares a command's fields (typed as words or by name, checked before
@@ -36,6 +38,8 @@ and commands may change between minor versions. How releases are made:
 - Web: messages you didn't type — schedules, a parent's brief to a child session, plugins, `chi send` and the
   desktop helper — start as one closed row (its sender, first line and size), like an agent's; a one-line short one
   just shows. A tap opens it, and your choice is kept per session.
+
+Update with `chi update` (the participants bundle moves to 0.3.0).
 
 ## [0.205.0] - 2026-12-08
 
@@ -7561,7 +7565,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.205.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.206.0...HEAD
+[0.206.0]: https://github.com/dm1try/samagotchi/compare/v0.205.0...v0.206.0
 [0.205.0]: https://github.com/dm1try/samagotchi/compare/v0.204.0...v0.205.0
 [0.204.0]: https://github.com/dm1try/samagotchi/compare/v0.203.0...v0.204.0
 [0.203.0]: https://github.com/dm1try/samagotchi/compare/v0.202.0...v0.203.0

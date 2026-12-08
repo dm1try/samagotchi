@@ -29,9 +29,8 @@ panels:
     label: participants
     title: Participants
     view: /participants
-requires_chi: ">= 0.204.0"
+requires_chi: ">= 0.206.0"
 # /share and /participants (commands.rb) are new: private commands with
 # params:, ctx.reply and ctx.grants, which an older chi lacks (a load error),
 # and they take the place of core's fallbacks of those names: release:bump
 # raises requires_chi to the release that ships them.
-requires_chi_next: true

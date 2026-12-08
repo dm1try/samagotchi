@@ -87,8 +87,12 @@ module Samagotchi
         "ctx.chips" => "0.196.0",
         "ctx.sessions.waiting_schedules" => "0.201.0",
         "chi.tool(privilege:)" => "0.204.0",
-        "chi.audience" => "0.204.0"
-        # Unreleased: "chi.command(params:)", "chi.command(private:)", "ctx.reply", "ctx.grants", "ctx.panels".
+        "chi.audience" => "0.204.0",
+        "chi.command(params:)" => "0.206.0",
+        "chi.command(private:)" => "0.206.0",
+        "ctx.reply" => "0.206.0",
+        "ctx.grants" => "0.206.0",
+        "ctx.panels" => "0.206.0"
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

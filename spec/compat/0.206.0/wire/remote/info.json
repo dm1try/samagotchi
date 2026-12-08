@@ -1,0 +1,39 @@
+{
+  "method": "GET",
+  "path": "/api/info",
+  "query": {},
+  "reply": {
+    "app": "chi-web",
+    "auto": "off",
+    "auto_offers": null,
+    "available": null,
+    "cwd": "/compat-fixture",
+    "features": [
+      "dir",
+      "newest_workers",
+      "session_commands",
+      "remote_attach",
+      "bound_grants",
+      "chain_delete",
+      "stop_tasks",
+      "delete_plan_all",
+      "ask",
+      "ask_last",
+      "ask_create",
+      "mcp",
+      "agent_sender",
+      "reply_for",
+      "peer_mail"
+    ],
+    "installed": null,
+    "lan": "192.0.2.10",
+    "pid": 1000,
+    "proxy": null,
+    "restart": "idle",
+    "start_dir": "/compat-fixture",
+    "update_blocked": null,
+    "version": "0.206.0"
+  },
+  "request": null,
+  "status": 200
+}

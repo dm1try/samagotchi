@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "path": "/api/sessions/compat-wire/wait/prepare",
+  "query": {},
+  "reply": {
+    "baseline": {
+      "last_turn": "2026-01-01T00:00:00Z",
+      "messages": 2,
+      "question_id": null
+    },
+    "cursor": "20260101000000000000000-00000000-0000-4000-8000-000000000002.txt",
+    "known_turn": true,
+    "last_turn_id": "00000000-0000-4000-8000-000000000002",
+    "live": true,
+    "own_turn": null,
+    "running": false,
+    "session_id": "compat-wire",
+    "settled": true
+  },
+  "request": {
+    "created": false,
+    "turn": "00000000-0000-4000-8000-000000000002"
+  },
+  "status": 200
+}

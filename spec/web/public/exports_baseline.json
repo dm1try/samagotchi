@@ -813,6 +813,12 @@
   "objectives_wiring.js": [
     "createObjectives"
   ],
+  "opening_words.js": [
+    "ROW_LABEL_CHARS",
+    "isDelegateReport",
+    "openingLine",
+    "takesRow"
+  ],
   "owner_claim.js": [
     "CLAIM_ROOTS",
     "createOwnerClaim"
@@ -943,23 +949,15 @@
     "participantReviseUnavailable",
     "revisableOwn"
   ],
+  "participants_feed.js": [
+    "createParticipantsFeed"
+  ],
   "participants_panel.js": [
-    "CAP_ERROR",
-    "DEFAULT_EXPIRY_DAYS",
-    "EMPTY",
-    "EXPIRY_DAYS",
-    "PRESENT_MS",
-    "agoText",
-    "capValue",
-    "chipModel",
     "chipTemplate",
-    "createParticipantsControl",
-    "inviteBody",
-    "lateInviteText",
-    "money",
-    "revokeConfirmText",
-    "rowModel",
-    "untilText"
+    "createParticipantsControl"
+  ],
+  "participants_reply.js": [
+    "replyFromGrants"
   ],
   "peer_chip.js": [
     "POPOVER_EXCHANGES",
@@ -1043,16 +1041,13 @@
   "plugin_panel.js": [
     "BAR_WORDS_MAX",
     "PANEL_GO",
-    "WHO",
     "blockTemplate",
     "createPanelChips",
     "panelChipsTemplate",
     "panelPopoverTemplate",
     "panelTarget",
     "participantBarWords",
-    "participantsChipFor",
-    "sessionBarPanels",
-    "whoFrame"
+    "sessionBarPanels"
   ],
   "popover_modal.js": [
     "focusBack",
@@ -1193,6 +1188,13 @@
     "sheetTitle",
     "stopTasksOptions",
     "stopsFirst"
+  ],
+  "reply_drawer.js": [
+    "SET_LABEL",
+    "SHOWN_ONCE",
+    "actionKey",
+    "replyTemplate",
+    "shareData"
   ],
   "restore.js": [
     "composerAfterAck",
@@ -1784,6 +1786,19 @@
   "version_notices.js": [
     "AVAILABLE_SHOWN_KEY",
     "createVersionNotices"
+  ],
+  "view_panel.js": [
+    "ARCHIVED",
+    "NOT_RUNNING",
+    "STARTING",
+    "START_EVERY_MS",
+    "START_TRIES",
+    "STOPPED",
+    "errorWords",
+    "lateSecretText",
+    "lineTemplate",
+    "olderText",
+    "refusalView"
   ],
   "viewer.js": [
     "createViewer"
