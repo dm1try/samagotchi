@@ -312,7 +312,9 @@ the replay, anything else the `reset` above. Nothing changes on the Bridge's sid
 Each frame is `id: <seq>-<epoch>` (`EventId`: the seq first so a reader that takes it as a number still gets the
 seq), `event: <type>`, `data: <json>`. A `: ping` goes out after `heartbeat_interval` (15 s) of silence. A watcher
 thread reads the socket for EOF so a hang-up is noticed at once, not at the next write, and `Bridge#open_streams_except`
-(used by `POST /exit`) stops counting that stream.
+(used by `POST /exit`) stops counting that stream. A web tab's stream goes through chi web's proxy, which checks the
+browser's socket for EOF at each `STREAM_POLL` (0.5 s) wait (`ProxyStreamBody#each(peer:)`) and then closes its
+upstream, so a closed tab frees the worker's stream within about 0.5 s too.
 
 **ClientEvent.** Every event is projected on its way out, live and replayed alike (`ClientEvent.project`, pure: the
 event hash is shared by every observer and is never mutated). `generation_chunk` loses `payload` and `content` and
