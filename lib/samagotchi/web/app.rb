@@ -61,6 +61,7 @@ require_relative "../parent_answers_command"
 require_relative "../guardrails/parent_policy"
 require_relative "markdown_renderer"
 require_relative "token"
+require_relative "proxy_stream_body"
 require_relative "capabilities"
 require_relative "editor"
 require_relative "../message_parts"
@@ -1734,11 +1735,14 @@ module Samagotchi
       # Rack hijack lambda (env["rack.hijack?"] truthy): pipes the bridge's SSE
       # frames directly to the client socket until it disconnects. The handler
       # (WEBrick via rackup) has already sent the status line + headers, so
-      # only body bytes go to the socket here.
+      # only body bytes go to the socket here. The browser's socket is checked
+      # for EOF at each STREAM_POLL wait (ProxyStreamBody#each(peer:)), so a
+      # closed tab frees the worker's stream within 0.5 s, not at the next
+      # heartbeat write.
       def sse_hijack(id, req, client, opened)
         body = proxy_stream_body(req, client, opened)
         lambda do |io|
-          body.each { |chunk| io.write(chunk) }
+          body.each(peer: io) { |chunk| io.write(chunk) }
         rescue Errno::EPIPE, Errno::ECONNRESET, IOError
           nil # client went away — end the stream quietly
         rescue StandardError => e
@@ -2130,45 +2134,6 @@ module Samagotchi
 
         def monotonic
           Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        end
-      end
-
-      # Proxy body that streams from the per-session Bridge TCP server, its
-      # bytes unchanged (the owner's stream, or a participant's audience:
-      # the worker's own projected copy). It ends when the Bridge closes the
-      # stream or, as EventsBody, when +server_running+ says no: the server
-      # left :Running (rackup's WEBrick joins every request thread before
-      # returning, and a read blocked on a quiet worker would hang Ctrl-C of
-      # chi web), or a participant's grant ended (App#stream_running).
-      class ProxyStreamBody
-        # @param headers [Hash] the request's Rack env; only its Last-Event-ID
-        #   is kept (the env carries the token cookie, never held or inspected)
-        # @param client [BridgeClient] the session's Bridge (App#link_client)
-        # @param opened [BridgeClient::StreamOpen::Opened] the socket whose
-        #   200 was answered to the caller
-        def initialize(client:, opened:, query:, headers:, server_running: -> { true })
-          @client = client
-          @opened = opened
-          @query = query
-          @last_event_id = headers["HTTP_LAST_EVENT_ID"]
-          @server_running = server_running
-        end
-
-        def each(&)
-          opened = @opened
-          return unless opened
-
-          @client.read_stream(opened, running: @server_running) { |chunk| yield(chunk) unless chunk.empty? }
-        ensure
-          @opened = nil
-        end
-
-        def close
-          opened = @opened
-          @opened = nil
-          opened&.sock&.close
-        rescue IOError, SystemCallError
-          nil
         end
       end
     end

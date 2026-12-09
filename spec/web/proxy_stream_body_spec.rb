@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "socket"
+require "stringio"
 
 require "rack/mock"
 require "samagotchi/web/app"
@@ -41,5 +42,43 @@ RSpec.describe Samagotchi::Web::App, "stream proxy" do
 
   it "passes the Bridge's bytes through unchanged" do
     expect(streamed).to eq(frames)
+  end
+
+  # The hijack's check of the browser's socket at each STREAM_POLL wait
+  # (end to end: spec/web/stream_hangup_spec.rb).
+  describe "ProxyStreamBody.peer_open?" do
+    subject(:peer_open) { ->(io) { described_class::ProxyStreamBody.peer_open?(io) } }
+
+    it "is true for an open socket with nothing to read" do
+      ours, theirs = UNIXSocket.pair
+      expect(peer_open.call(ours)).to be(true)
+    ensure
+      [ours, theirs].each { |sock| sock&.close }
+    end
+
+    it "is false once the other end closed" do
+      ours, theirs = UNIXSocket.pair
+      theirs.close
+      expect(peer_open.call(ours)).to be(false)
+    ensure
+      ours&.close
+    end
+
+    it "drops bytes the other end sent and stays true while it is open" do
+      ours, theirs = UNIXSocket.pair
+      theirs.write("GET / HTTP/1.1\r\n\r\n")
+      expect(peer_open.call(ours)).to be(true)
+      expect(ours.read_nonblock(16, exception: false)).to eq(:wait_readable)
+    ensure
+      [ours, theirs].each { |sock| sock&.close }
+    end
+
+    it "is true for what isn't a socket (a spec's StringIO, a pipe's writer)" do
+      reader, writer = IO.pipe
+      expect(peer_open.call(StringIO.new)).to be(true)
+      expect(peer_open.call(writer)).to be(true)
+    ensure
+      [reader, writer].each { |io| io&.close }
+    end
   end
 end

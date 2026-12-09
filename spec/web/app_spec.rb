@@ -458,6 +458,37 @@ RSpec.describe Samagotchi::Web::App do
       join!(accept_thread, "the fake Bridge") if accept_thread
     end
 
+    it "closes the opened Bridge socket when the hijacked client's socket closes, with the Bridge quiet" do
+      server = TCPServer.new("127.0.0.1", 0)
+      upstream_closed = Queue.new
+      accept_thread = Thread.new do
+        conn = server.accept
+        head = +""
+        head << conn.gets.to_s until head.end_with?("\r\n\r\n")
+        conn.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nid: 1\r\ndata: {}\r\n\r\n")
+        upstream_closed << conn.read
+        conn.close
+      end
+      accept_thread.report_on_exception = false
+      app = build_app(state_dir: Dir.mktmpdir)
+      allow(app).to receive(:worker_link).and_return(link_at(server.local_address.ip_port))
+      _status, headers, = app.call(env_for("/api/sessions/s1/stream", headers: { "rack.hijack?" => true }))
+      served, browser = UNIXSocket.pair
+      hijack_thread = Thread.new { headers.fetch("rack.hijack").call(served) }
+      hijack_thread.report_on_exception = false
+      wait_for("the frame at the browser") { browser.read_nonblock(4096, exception: false).is_a?(String) }
+
+      browser.close
+
+      expect(pop!(upstream_closed, "the Bridge to see EOF", timeout: 2)).to eq("")
+      join!(hijack_thread, "the hijack to return")
+    ensure
+      browser&.close unless browser&.closed?
+      served&.close
+      server&.close
+      join!(accept_thread, "the fake Bridge") if accept_thread
+    end
+
     # ?raw=1 is the worker port's debugging view (a chunk's provider payload).
     it "doesn't forward raw, in any spelling, and keeps the other parameters" do
       app = build_app(state_dir: Dir.mktmpdir)

@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- chi web: a closed browser tab no longer holds its session's worker (`/exit` `client_connected`) for ~30 s; its
+  proxied stream ends within 0.5 s.
+
 ## [0.207.0] - 2026-12-08
 
 ### Added
