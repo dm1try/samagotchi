@@ -4,12 +4,12 @@ module Samagotchi
   module Web
     class App
       # Proxy body that streams from the per-session Bridge TCP server, its
-      # bytes unchanged (the owner's stream, or a participant's audience:
+      # bytes unchanged (the owner's stream, or a grant holder's audience:
       # the worker's own projected copy). It ends when the Bridge closes the
       # stream or, as EventsBody, when +server_running+ says no: the server
       # left :Running (rackup's WEBrick joins every request thread before
       # returning, and a read blocked on a quiet worker would hang Ctrl-C of
-      # chi web), or a participant's grant ended (App#stream_running).
+      # chi web), or that holder's grant ended (App#stream_running).
       class ProxyStreamBody
         # @param headers [Hash] the request's Rack env; only its Last-Event-ID
         #   is kept (the env carries the token cookie, never held or inspected)
