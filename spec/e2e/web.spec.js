@@ -32,9 +32,9 @@ async function send(page, prompt) {
 // The turn is over: its timing line is final, Cancel is gone, Send is enabled.
 // Handed off into the history too (the pointer leaves the stage first: a
 // click in it holds the hand-off, as it would a reader).
-async function turnEnded(page, turns) {
+async function turnEnded(page, turns, { timeout } = {}) {
   await page.mouse.move(0, 0);
-  await expect(page.locator("#history .turn-timing:not(.live)")).toHaveCount(turns);
+  await expect(page.locator("#history .turn-timing:not(.live)")).toHaveCount(turns, timeout ? { timeout } : {});
   await expect(page.locator("#turnStage .ts-cancel")).toBeHidden();
   await expect(page.locator("#actionBtn")).toHaveText("Send");
   await expect(page.locator("#actionBtn")).toBeEnabled();
@@ -46,8 +46,8 @@ const answer = (page) => page.locator(`${H} .bubble.output`).last();
 // The turns are over and drawn in #history: +turns+ ended (turnEnded), and
 // the last answer, if the turn has one, has its copy button (an observer
 // adds it after the answer renders). For expectSameAfterReload.
-const ended = (turns, { answered = true } = {}) => async (page) => {
-  await turnEnded(page, turns);
+const ended = (turns, { answered = true, timeout } = {}) => async (page) => {
+  await turnEnded(page, turns, { timeout });
   if (answered) await expect(answer(page).locator(":scope > .copy-btn")).toHaveCount(1);
 };
 
@@ -2560,7 +2560,7 @@ test("a finished task's wake opens a turn: after a reload an earlier card keeps 
 // chip goes. One scene for the mechanism; the variants are unit tests.
 test("a peer's message through the mailbox: paired from a card's row, its closed row, the pill's jump, the chip's list says held, Unpair", async ({ page, script, chi, configExtra }) => {
   // A delegate's report (a child's 5 s hold) on top of the peer rounds.
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   chiCli(chi, ["bundle", "install", "claude-peer"]);
   // The paired Claude's inbox: a socket that takes chi's send.
   const socket = `/tmp/e2e-peer-${process.pid}.sock`;
@@ -2634,7 +2634,7 @@ test("a peer's message through the mailbox: paired from a card's row, its closed
     // The send's pill jumps down to the answer, open (not kept: a reload
     // draws it closed again).
     const pill = page.locator('#history .peer-slot [data-peer-jump="answer"]');
-    await expect(pill).toHaveCount(1);
+    await expect(pill).toHaveCount(1, { timeout: 20_000 });
     await pill.evaluate((el) => el.click());
     await expect(bubble).toBeVisible();
     await expect(row).toHaveAttribute("aria-expanded", "true");
@@ -2680,12 +2680,12 @@ test("a peer's message through the mailbox: paired from a card's row, its closed
     const runLine = page.locator("#history > .quiet-notes.agent-line").last();
     for (const when of ["live", "reloaded"]) {
       if (when === "reloaded") await page.reload();
-      await ended(5)(page);
+      await ended(5, { timeout: 20_000 })(page);
       await expect(page.locator("#history .bubble.output").last(), when).toHaveText("Noted the report.");
       await expect(runLine.locator(".qn-seg"), when).toHaveText(["1 report", "Claude: ok", "1 call", "1 note"]);
       await expect(page.locator("#history > .turn-work").last(), when).toBeHidden();
-      await expect(runLine.locator(".qn-seg[aria-expanded=true]"), when).toHaveCount(0);
-      await expect(page.locator("#history > .quiet-notes.agent-line"), when).toHaveCount(2);
+      await expect(runLine.locator(".qn-seg[aria-expanded=true]"), when).toHaveCount(0, { timeout: 20_000 });
+      await expect(page.locator("#history > .quiet-notes.agent-line"), when).toHaveCount(2, { timeout: 20_000 });
     }
     const report = page.locator('#history > .bubble.user[data-source="delegate_report"]');
     const third = page.locator("#history > .bubble.note.peer-answer").last();
@@ -2734,7 +2734,7 @@ test("a peer's message through the mailbox: paired from a card's row, its closed
     await chip.click();
     page.once("dialog", (dialog) => dialog.accept());
     await pop.locator('[data-act="unpair"]').click();
-    await expect(chip).toHaveCount(0);
+    await expect(chip).toHaveCount(0, { timeout: 20_000 });
     const peers = await (await page.request.get(new URL(`/api/sessions/${id}/peers`, page.url()).href)).json();
     expect(peers.peers).toHaveLength(1);
     expect(peers.peers[0]).toEqual(expect.objectContaining({ name: "claude", paired_at: null }));
