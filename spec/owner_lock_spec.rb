@@ -179,6 +179,53 @@ RSpec.describe Samagotchi::OwnerLock do
       lock.release
     end
 
+    # A worker's teardown marks again after its leave (a restart's 0): the
+    # later end wins, a sooner one changes nothing.
+    it "keeps the later end when marked again" do
+      lock = described_class.acquire(dir, kind: "worker")
+      at = Time.now
+      lock.mark_leaving(wait: 0, now: at)
+      lock.mark_leaving(wait: 20, now: at + 1)
+      expect(described_class.owner(dir)).to have_attributes(leave_wait: 20.0)
+      expect(described_class.owner(dir).leave_left(at + 1)).to be_within(0.01).of(20)
+
+      lock.mark_leaving(wait: 5, now: at + 2)
+      expect(described_class.owner(dir)).to have_attributes(leave_wait: 20.0)
+      expect(described_class.owner(dir).leave_left(at + 2)).to be_within(0.01).of(19)
+      lock.release
+    end
+
+    # A restart's successor may take the lock between two looks: the one
+    # waited for let go, so the wait ends then, not at its deadline.
+    it "is released at once when a new owner took the lock between looks" do
+      lock = described_class.acquire(dir, kind: "worker")
+      lock.mark_leaving(wait: 3)
+      successor = nil
+
+      result = await(margin: 1, now: -> { Time.now }, on_sleep: lambda { |n|
+        next unless n == 1
+
+        lock.release
+        successor = described_class.acquire(dir, kind: "worker")
+      })
+
+      expect(result).to eq(:released)
+      expect(ticks.size).to eq(1)
+    ensure
+      successor&.release
+    end
+
+    it "waits out a later mark seen while it waits" do
+      lock = described_class.acquire(dir, kind: "worker")
+      lock.mark_leaving(wait: 0)
+
+      result = await(margin: 1, now: -> { Time.now }, on_sleep: ->(n) { lock.mark_leaving(wait: 20) if n == 2 })
+
+      expect(result).to eq(:timeout)
+      expect(clock[0] - 100.0).to be > 20
+      lock.release
+    end
+
     it "returns at once for an owner that isn't leaving, a one-turn chi run, or none" do
       expect(await).to eq(:not_leaving)
       worker = described_class.acquire(dir, kind: "worker")

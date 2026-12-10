@@ -14,7 +14,7 @@ module Samagotchi
     # (#mark_leaving) and @discard (#left), and the exit claim through its own
     # methods; reads @exit_claim, @idle_exit, @hold_stop, @session, @session_id,
     # @session_dir, @state_dir, @default_model, @engine, @event_log, @bridge, @owner_lock,
-    # @waker and @task_wakes.
+    # @waker and @task_wakes; calls Worker#teardown_leave_wait.
     module LeavePart
       # /exit held by background tasks a finish wake waits for: how to end them.
       TASK_STOP_HINT = "stop one with the web's stop-task button or by asking for task_stop"
@@ -168,10 +168,16 @@ module Samagotchi
       # answers true, outside the log: Bridge#stop waits for the requests it
       # is answering, and one waiting on the log would hold it for the whole
       # grace before being killed.
+      # The lock's budget grows to the teardown's first (#mark_leaving keeps
+      # the later end): Bridge#stop's graces come before the teardown marks
+      # it, and a restart's own wait is 0.
       # @return [Boolean] what the block answered
       def stop_bridge_after
         leaving = yield
-        @bridge&.stop if leaving
+        return leaving unless leaving
+
+        mark_leaving(wait: teardown_leave_wait)
+        @bridge&.stop
         leaving
       end
 
@@ -180,7 +186,8 @@ module Samagotchi
       # that finds the port shut from here on reads Leaving and waits for the
       # lock (OwnerLock.await_release) instead of reading Live and giving up.
       # The leaves (#leave_idle, #leave_on_request, #leave_scratch) and
-      # Worker#teardown, on every way out; a second call does nothing new.
+      # Worker#teardown, on every way out; a second call only raises the
+      # lock's budget (#mark_leaving).
       # @param wait [Numeric, nil] #mark_leaving's
       def close_intake_leaving(wait: nil)
         mark_leaving(wait: wait)
@@ -190,11 +197,13 @@ module Samagotchi
       # How long the lock stays held after the Bridge: the recap on leave's
       # timeout (#left), none for a restart (#left writes none). A delete
       # writes none either, but the bound only has to be an upper one.
-      # Once: the teardown's (after a leave's #close_intake_leaving) keeps the
-      # first one.
+      # The teardown's mark (after a leave's #close_intake_leaving) gives its
+      # own wait: the lock keeps whichever ends later (OwnerLock#mark_leaving),
+      # so a restart's 0 doesn't leave Engine#shutdown and the Bridge's stop
+      # unbudgeted. A second mark with no wait does nothing.
       # @param wait [Numeric, nil] nil: as above
       def mark_leaving(wait: nil)
-        return if @marked_leaving
+        return if @marked_leaving && wait.nil?
 
         @marked_leaving = true
         wait ||= @exit_claim.restart? ? 0 : @engine.recap_timeout.to_f

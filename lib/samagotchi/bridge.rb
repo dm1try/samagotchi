@@ -366,7 +366,7 @@ module Samagotchi
       # Its relay watchers (RelayWatcher) end with it.
       watchers = @mutex.synchronize { (@relay_watchers || []).tap { @relay_watchers = [] } }
       watchers.each { |thread| thread.kill.join(RELAY_WATCHER_JOIN_SECONDS) }
-      @accept_thread&.join(2)
+      @accept_thread&.join(ACCEPT_JOIN_SECONDS)
       [@wake_reader, @wake_writer].each { |io| io&.close rescue nil } # degrade-ok: stopping: a closed pipe is fine
       nil
     end

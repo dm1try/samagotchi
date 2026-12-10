@@ -63,13 +63,15 @@ RSpec.describe Samagotchi::SessionManager do
     it "marks its owner lock leaving, with the recap's timeout, before the recap on leave" do
       session.messages << { role: "user", content: "hi" }
       session.save(state_dir: tmpdir)
-      allow(engine).to receive(:recap_timeout).and_return(12.0)
+      # Longer than the teardown's budget, which the leave marks too before the
+      # Bridge stops (the later end wins): the recap's own timeout shows.
+      allow(engine).to receive(:recap_timeout).and_return(Samagotchi::Worker::TEARDOWN_LEAVE_WAIT + 10)
       owner_at_recap = nil
       allow(engine).to receive(:write_recap_now) { owner_at_recap = Samagotchi::OwnerLock.owner(session_dir) }
 
       expect(run_worker).to eq(:idle_exit)
 
-      expect(owner_at_recap).to have_attributes(leaving?: true, leave_wait: 12.0)
+      expect(owner_at_recap).to have_attributes(leaving?: true, leave_wait: Samagotchi::Worker::TEARDOWN_LEAVE_WAIT + 10)
       expect(Samagotchi::OwnerLock.owner(session_dir)).to be_nil
     end
 
