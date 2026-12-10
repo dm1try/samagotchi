@@ -257,6 +257,39 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
   end
 
   describe "a crash" do
+    def synced_before_commit
+      calls = []
+      allow(Samagotchi::SessionMessages).to receive(:sync!).and_wrap_original do |original, io|
+        calls << [:sync, File.basename(io.path), io.size]
+        original.call(io)
+      end
+      allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, path, *rest, **opts, &check|
+        calls << [:commit, File.basename(path)]
+        original.call(path, *rest, **opts, &check)
+      end
+      yield
+      calls
+    end
+
+    it "syncs a rewrite's new generation, whole, before <id>.json names it" do
+      session = new_session
+      calls = synced_before_commit { save(session) }
+
+      expect(calls).to eq([[:sync, generation(session.id), jsonl(session.id).bytesize],
+                           [:commit, File.basename(path(session.id))]])
+    end
+
+    it "syncs an append's bytes before <id>.json names them" do
+      session = new_session
+      save(session)
+      session.messages << model("two")
+      calls = synced_before_commit { save(session) }
+
+      expect(shapes.last).to include("by" => "append")
+      expect(calls).to eq([[:sync, generation(session.id), jsonl(session.id).bytesize],
+                           [:commit, File.basename(path(session.id))]])
+    end
+
     it "leaves a torn line past the committed bytes: the load reads the committed ones, the next save cuts it" do
       session = new_session
       save(session)

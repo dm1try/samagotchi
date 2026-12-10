@@ -209,6 +209,14 @@ point: what it names is the conversation, and every save still renames it (the h
   (a session whose last save was a rewrite, or an archived chain, is never saved again), so a reader that parsed the
   older `<uuid>.json` still reads its committed bytes. A reader that finds its generation gone reads `<uuid>.json`
   again, once (`SessionMessages.parse`).
+- **Synced.** A split save puts the generation's new bytes (an append's, a rewrite's whole file) on the disk before
+  `<uuid>.json` names them (`SessionMessages.sync!`: `F_FULLFSYNC` on macOS, which flushes the drive's cache too, else
+  `fsync`), so an OS crash or a power loss doesn't leave `<uuid>.json` naming bytes that never reached the disk. About
+  5–6 ms an append and 6–8 ms a rewrite of a 2 MB session on an M5 Ultra's SSD (a 50-message turn: about 0.3 s, spread
+  over the turn). `<uuid>.json` itself is not synced (nor is an inline save, `AtomicFile`): a power loss can still lose
+  the last save or so, back to the `<uuid>.json` before it, which names bytes that are on the disk. Its rename has no
+  sync of its own either, so on a filesystem that loses a rename's data (ext4 without `auto_da_alloc`) it can still be
+  left empty or short: corrupted as below.
 - **Crashes.** Bytes past the committed ones (a torn line, an append whose metadata never came) are ignored and cut by
   the next append. A generation shorter than its committed bytes, a `count` that isn't its lines, or a line that doesn't
   parse fails closed: "Session file corrupted", as a `<uuid>.json` that doesn't parse (the owner's next save writes its
@@ -227,7 +235,7 @@ point: what it names is the conversation, and every save still renames it (the h
 - **Converting.** `chi sessions migrate` moves saved sessions to the split file (`StorageMigration`, step
   `session-split-messages` v1): every session file, archived ones too, its other keys as they were (no save:
   `updated_at` and `written_by` stay), its messages file synced to the disk before `<id>.json` names it
-  (`F_FULLFSYNC` on macOS, else `fsync`; a save doesn't sync), each checked after (read back, or put back as it
+  (`SessionMessages.sync!`, as a save's), each checked after (read back, or put back as it
   was). A session a worker owns, one being started or one a transition holds is skipped: it converts at its own next save. A conversion holds the
   session's transition lock (kind `migrate`) and its owner lock (kind `migrating`) for the milliseconds it takes.
   Meanwhile a send, a push, a peer's say or a schedule's turn is refused, "session X is being migrated; try again in a

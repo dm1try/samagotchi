@@ -257,8 +257,7 @@ module Samagotchi
       target = File.join(dir, name)
       File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
         io.write(content)
-        io.flush
-        sync!(io) # on the disk before <id>.json names it: a conversion is a one-off per session
+        sync!(io) # on the disk before <id>.json names it, as a save's
         generation = Generation.new(file: name, count: messages.size, bytes: content.bytesize)
         AtomicFile.write(path, file_text(data.key?(KEY) ? data : data.merge(KEY => []), generation))
       rescue StandardError
@@ -268,10 +267,12 @@ module Samagotchi
       name
     end
 
-    # +io+'s bytes on the disk (#split_file!'s generation, not a save's):
-    # F_FULLFSYNC on macOS, which flushes the drive's cache too (fsync
-    # there doesn't), else, or where it is refused, fsync.
+    # +io+'s bytes (flushed first) on the disk, before <id>.json names them
+    # (a save's generation, #split_file!'s): F_FULLFSYNC on macOS, which
+    # flushes the drive's cache too (fsync there doesn't), else, or where it
+    # is refused, fsync. About 5 ms a save on an M5 Ultra's SSD.
     def sync!(io)
+      io.flush
       return io.fsync unless RUBY_PLATFORM.include?("darwin")
 
       begin
@@ -523,7 +524,7 @@ module Samagotchi
           io.truncate(@generation.bytes)
           io.seek(@generation.bytes)
           io.write(tail)
-          io.flush # in the file before <id>.json names it
+          SessionMessages.sync!(io) # on the disk before <id>.json names it
           generation = @generation.with(count: lines.size, bytes: @generation.bytes + tail.bytesize)
           meta = commit(path, file, generation) { raise Superseded if io.stat.nlink.zero? }
           @generation = generation
@@ -552,6 +553,7 @@ module Samagotchi
         target = File.join(dir, name)
         File.open(target, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o666) do |io|
           io.write(content)
+          SessionMessages.sync!(io) # on the disk before <id>.json names it
         rescue StandardError
           FileUtils.rm_f(target)
           raise
