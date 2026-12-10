@@ -584,6 +584,8 @@ from a worker: the owner's `session_bar` ones on each `GET …/context` read, wh
   read-only field named by its `label` (else "Shown once") with Copy, Share… where the browser has `navigator.share`
   (`shareData`: the label as the sheet's title), and its QR code from `qr_svg`. The participants bundle declares the Participants panel (`share`, `view: /participants`) and the
   participant bar's line (`rules`): without that bundle no Participants chip, panel or ⋯ row, and no bar words.
+- A session's open (a switch by any road) closes an open panel: `context_chips.js load` reads `{}` first, as `clear`
+  does, so the last session's rows go even when the new one's are the same.
 - The reads: a bundle installed or removed shows at the next context read (a session's open, a context note or a
   chip's change, `chips_updated`, which `ctx.panels` sends too; the page's focus) or the participant's next show. A
   view panel's words and rev ride the same read, which the page also does when the hub's `bridge_up` flips

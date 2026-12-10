@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- chi web: an open bundle panel (Participants) closes when you switch to another session, so its buttons never act on
+  the new one.
+
 ## [0.207.1] - 2026-12-10
 
 ### Fixed
