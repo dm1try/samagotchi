@@ -2,6 +2,7 @@
 
 require "json"
 require_relative "../bridge/bounded_queue"
+require_relative "proxy_stream_body"
 
 module Samagotchi
   module Web
@@ -15,8 +16,9 @@ module Samagotchi
       # drained onto the socket. The loop ends when the hub stops or the
       # server leaves :Running (rackup's WEBrick joins every request thread
       # before returning, so a loop that waited on the queue alone would
-      # hang Ctrl-C while a tab is open), and when the queue overflowed:
-      # the reconnect's snapshot is the recovery.
+      # hang Ctrl-C while a tab is open), when the tab's socket closed (the
+      # hijack's peer) and when the queue overflowed: the reconnect's
+      # snapshot is the recovery.
       class EventsBody
         # Subscribes now: the snapshot is the list as of the request, and
         # what changes between here and the socket queues up behind it.
@@ -31,7 +33,12 @@ module Samagotchi
           @chi_state = @hub.chi_state
         end
 
-        def each
+        # @param peer [IO, nil] the tab's socket (the hijack's): the loop also
+        #   ends once it closed (ProxyStreamBody.peer_open?, asked at each
+        #   EVENTS_POLL wait), so a closed tab frees this thread and its hub
+        #   subscriber then, not at the next ping; nil (the enumerable
+        #   transport) leaves that to the handler's write
+        def each(peer: nil)
           # The page compares this full chi state with the one it was served by.
           snapshot = { sessions: @snapshot }.merge(@chi_state)
           update_state = @hub.update_state
@@ -50,6 +57,7 @@ module Samagotchi
             else
               # What was queued before the stop still goes out.
               break if @hub.stopped? || !@server_running.call
+              break if peer && !ProxyStreamBody.peer_open?(peer)
 
               if monotonic - last_write >= @heartbeat
                 yield ": ping\r\n\r\n"

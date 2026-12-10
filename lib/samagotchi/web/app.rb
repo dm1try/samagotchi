@@ -1517,7 +1517,7 @@ module Samagotchi
         # WEBrick buffers enumerable bodies), else an enumerable body.
         if req.env["rack.hijack?"]
           hijack = lambda do |io|
-            body.each do |chunk|
+            body.each(peer: io) do |chunk|
               io.write(chunk)
               io.flush
             end

@@ -1014,6 +1014,28 @@ RSpec.describe Samagotchi::Web::App do
       expect(out.string).to include("event: session\r\n")
     end
 
+    # As the proxied session stream (spec/web/stream_hangup_spec.rb): the
+    # browser's socket is checked at each EVENTS_POLL wait, so a closed tab
+    # frees its Rack thread (and, the body's close, its hub subscriber) then,
+    # not at the next ping: a 30 s heartbeat here, the hub still running.
+    it "ends the hijacked stream within the poll once the browser's socket closed" do
+      hub.scan
+      app = described_class.new(manager: Samagotchi::SessionManager, session_class: Samagotchi::Session,
+                                state_dir: state_dir, bridge_wait_timeout: 0, hub: hub, events_heartbeat: 30)
+      _status, headers, = app.call(env_for("/api/events", headers: { "rack.hijack?" => true }))
+      ours, theirs = UNIXSocket.pair
+      writer = Thread.new { headers["rack.hijack"].call(ours) }
+      expect(theirs.readpartial(4096)).to start_with("event: snapshot\r\n")
+
+      theirs.close
+
+      wait_for("the hijacked events stream to end", timeout: 2.5) { !writer.alive? }
+    ensure
+      hub.stop
+      join!(writer, "the hijacked events stream") if writer
+      [ours, theirs].each { |sock| sock.close if sock && !sock.closed? }
+    end
+
     it "logs the connect as one request line at debug level" do
       log_dir = Dir.mktmpdir
       Samagotchi::Log.configure(path: File.join(log_dir, "chi.log"), level: :debug)
