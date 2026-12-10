@@ -4,7 +4,6 @@ require_relative "agent_caller"
 require_relative "client_id"
 require_relative "command_intake"
 require_relative "delivery"
-require_relative "terminal_ui/formatting"
 require_relative "session"
 require_relative "worker_link"
 require_relative "session_command_catalog"
@@ -29,6 +28,7 @@ require_relative "send_command/busy"
 require_relative "send_command/vision"
 require_relative "session_access/local"
 require_relative "session_access/exchange"
+require_relative "steer_cut_note"
 
 module Samagotchi
   # `chi send`: put text into sessions as the user's message, the same as
@@ -856,7 +856,7 @@ module Samagotchi
       outcome = Delivery.cut?(delivery) ? result.cut.to_s : ""
       return " (goes in at the running turn's next step)" unless CUT_OUTCOMES.include?(outcome)
 
-      " #{TerminalUI::Formatting.steer_cut_note(outcome.to_sym, result.cut_after)}"
+      " #{SteerCutNote.for(outcome.to_sym, result.cut_after)}"
     end
 
     # A participant's message: queued as a turn of its own, its id the one
