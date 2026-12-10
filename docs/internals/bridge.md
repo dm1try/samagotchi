@@ -769,7 +769,8 @@ web?}`.
   Bridge serves; `#initial_command?`).
 - **Through chi web.** `POST /api/sessions/:id/command` passes `held` and `values`, and passes the held answers
   through as they are (200, 403, 409, 504); a worker that leaves mid-wait (a restart, a crash) is `503 not_live` in
-  `WorkerLink.unanswered`'s words. A 200's reply gains `body_html` and `warn_html` (`card_body_html`, as a card's)
+  `PrivateRun.cut_words` (it may have run; the end of `timeout_words`: a shown-once answer is lost, check first),
+  which the attached terminal prints alone when its own reply comes back empty. A 200's reply gains `body_html` and `warn_html` (`card_body_html`, as a card's)
   and `secret.qr_svg` (`QR.try_svg`) when `qr` is true and a QR code holds the text (`Web::SessionControl#drawn_reply`;
   else the secret is drawn without its code, never lost), which `reply_drawer.js`
   draws and a remote terminal passes through.

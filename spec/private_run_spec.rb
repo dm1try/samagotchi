@@ -27,6 +27,12 @@ RSpec.describe Samagotchi::PrivateRun do
              "it would show only once (a link, a token) is lost. Check before you run it again.")
     expect(described_class.timeout_words("/share", 0.05)).to start_with("/share did not answer within 1 s. ")
   end
+
+  it "words a run its worker's exit cut: it may have run, a shown-once answer is lost, check first" do
+    expect(described_class.cut_words("/share"))
+      .to eq("/share got no answer: the session's worker stopped while it ran. It may have run, and anything " \
+             "it would show only once (a link, a token) is lost. Check before you run it again.")
+  end
 end
 
 RSpec.describe "Engine#spawn_private" do
