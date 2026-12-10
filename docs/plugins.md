@@ -428,8 +428,7 @@ run by `call_tool` as the tool itself ([the chi group](#chitool_sourcecall-acts_
 - `declare`: `:always` or `:kit`, which toolkits declare it (below); omitted, a kit's list decides, as for a built-in.
 - `privilege`: `"<this bundle>.<action>"`, a bundle privilege: the tool is kept for the owner on a participant's pair
   turn (below); another bundle's prefix is a load error.
-- `participant`: `:deny` keeps it for the owner: a participant's turn is refused it (below); default `:allow`.
-  Deprecated: `privilege:` replaces it; it goes next release.
+- `participant`: gone since `privilege:` replaced it: passing it is a load error (below).
 
 The block returns the result text. If it starts with `Error:`, it counts as
 a failure. If it raises, the model gets `Error: <message>`. To return images
@@ -474,8 +473,8 @@ A bundle may name only `<its own name>.<action>`: another bundle's prefix is a l
 "knowledge.manage" must be my-bundle.<action>, this bundle's own`), in `chi.tool` and in a `chi.replace_tools` set
 alike. It is per tool, not per argument: a rule on a call's arguments stays in the handler,
 with `ctx.turn_author`. A changed `privilege:` in `chi.replace_tools` takes effect from the next call without
-building the prompts again (it never reaches them). It needs the next chi: an older chi refuses the keyword, a load
-error, so a bundle passing it marks `requires_chi_next` (`chi bundle check` warns on a lower `requires_chi`).
+building the prompts again (it never reaches them). It needs chi 0.204.0: an older chi refuses the keyword, a load
+error, so a bundle passing it sets `requires_chi: ">= 0.204.0"` (`chi bundle check` warns on a lower one).
 
 `participant: :deny`, which `privilege:` replaced (deprecated in 0.204.0), is gone: a plugin still passing
 `participant:` fails to load (`tool x: participant: is gone; declare privilege: "<this bundle>.<action>" to keep the
