@@ -582,7 +582,8 @@ from a worker: the owner's `session_bar` ones on each `GET …/context` read, wh
   first, at a form's submit too. A form's inputs are named by place (`chi-f0`, `chi-f1`…), with autocomplete off
   (`no_contact_fill.js`), and a field's `input: "email"` gives the phone its email keyboard. The secret is a
   read-only field named by its `label` (else "Shown once") with Copy, Share… where the browser has `navigator.share`
-  (`shareData`: the label as the sheet's title), and its QR code from `qr_svg`. The participants bundle declares the Participants panel (`share`, `view: /participants`) and the
+  (`shareData`: the label as the sheet's title), and its QR code from `qr_svg` (chi web's own: `drawn_reply` keeps only
+  `Plugin::Reply`'s secret keys before it adds one). The participants bundle declares the Participants panel (`share`, `view: /participants`) and the
   participant bar's line (`rules`): without that bundle no Participants chip, panel or ⋯ row, and no bar words.
 - A session's open (a switch by any road) closes an open panel: `context_chips.js load` reads `{}` first, as `clear`
   does, so the last session's rows go even when the new one's are the same.
