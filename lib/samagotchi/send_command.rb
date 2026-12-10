@@ -20,15 +20,13 @@ require_relative "turn_flow"
 require_relative "guardrails/parent_approvals"
 require_relative "guardrails/parent_policy"
 require_relative "image_store"
-require_relative "effective_model"
-require_relative "host_registry"
 require_relative "model_profile"
-require_relative "vision_support"
 require_relative "cli/command"
 require_relative "cli/flags"
 require_relative "cli/parent_wait"
 require_relative "send_command/parent_gate"
 require_relative "send_command/busy"
+require_relative "send_command/vision"
 require_relative "session_access/local"
 require_relative "session_access/exchange"
 
@@ -209,65 +207,6 @@ module Samagotchi
       # by accident.
       f.refuse "--all", "there is no --all: name the sessions"
     end
-
-    # Whether +model_name+ (a session's; blank: the configured default)
-    # takes images, decided as its worker decides before a turn with images
-    # (Engine#turn_vision: VisionSupport, with models.<name>.vision under
-    # the name as given (maybe an alias), the alias's target, the part
-    # after a host prefix and the bare name). A native
-    # host whose /props doesn't answer is unknown here, not a no: the
-    # worker asks again when the turn runs.
-    # @param typed [String, nil] the name the model was typed as (a session's model_typed)
-    # @return [VisionSupport::Answer] value nil when unknown
-    def self.vision_answer(model_name, registry: nil, typed: nil)
-      registry ||= HostRegistry.current
-      name = ModelProfile.required_model_name(model_name)
-      model = EffectiveModel.of(registry, ModelChoice.new(name: name, typed: typed.to_s.strip.empty? ? name : typed))
-      return model.vision_support(nil) if model.chat?
-
-      answer = model.vision_support(model.profile_resolution.profile)
-      props = model.client.server_props(model: model.bare)
-      return UNKNOWN_VISION if answer.no? && !props&.answered? && !configured_no?(answer)
-
-      answer
-    rescue StandardError
-      UNKNOWN_VISION
-    end
-
-    UNKNOWN_VISION = VisionSupport::Answer.new(value: nil, reason: nil)
-
-    # .vision_refusal for +model_name+ (+typed+: as the user typed it) on
-    # .vision_answer's answer: chi web's turn and create routes and a
-    # participant's turn ask this one helper.
-    def self.vision_refusal_for(model_name, typed: nil) = vision_refusal(model_name, vision_answer(model_name, typed: typed))
-
-    # What to say when +answer+ (.vision_answer's for +model_name+) is a
-    # no, or nil: the words chi send and chi web's turn and create routes
-    # refuse images with.
-    def self.vision_refusal(model_name, answer)
-      return nil unless answer.no?
-
-      name = model_name.to_s.strip
-      name = Samagotchi::Config.get("default.model").to_s.strip if name.empty?
-      name = "the model" if name.empty?
-      "#{name} can't take images (#{answer.reason}); send text only or switch the model (/model)"
-    end
-
-    # The model a --continues link of +previous+ runs, for the images
-    # check: +model+'s (blank: the previous link's, else the default it
-    # falls back to; SessionContinue.model_for).
-    # @return [Array(String, String)] [model_name, model_typed]
-    # @raise [ModelProfile::MissingModel] a model it can't start on
-    def self.continued_model(previous, model)
-      choice = SessionContinue.model_for(previous, model)
-      inherited = model.to_s.strip.empty? && choice.warning.nil?
-      inherited ? [previous.model_name, previous.model_typed] : [choice.model, nil]
-    end
-
-    # A no from the config (models: / hosts: vision: false) holds without
-    # the server.
-    def self.configured_no?(answer) = answer.reason.to_s.include?("sets vision: false")
-    private_class_method :configured_no?
 
     # @param argv [Array<String>] the arguments after "send"
     # @param access [SessionAccess::Local, nil] where the sessions are;
@@ -602,7 +541,7 @@ module Samagotchi
       return [options[:model], nil] unless options[:continues] && !@access.remote?
 
       previous = Session.load(SessionChain.resolve(options[:continues], state_dir: @state_dir), state_dir: @state_dir)
-      self.class.continued_model(previous, options[:model])
+      Vision.continued_model(previous, options[:model])
     rescue ModelProfile::MissingModel => e
       error_line("chi send: could not start a session: #{e.message}")
       false
@@ -1072,8 +1011,8 @@ module Samagotchi
       return nil if @access.remote?
 
       @vision ||= {}
-      answer = @vision[[model_name.to_s, typed.to_s]] ||= self.class.vision_answer(model_name, typed: typed)
-      self.class.vision_refusal(model_name, answer)
+      answer = @vision[[model_name.to_s, typed.to_s]] ||= Vision.answer(model_name, typed: typed)
+      Vision.refusal(model_name, answer)
     end
 
     # Each --image read, converted and downscaled once, into a scratch

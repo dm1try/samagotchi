@@ -231,7 +231,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_insta
     let(:yes) { Samagotchi::VisionSupport::Answer.new(value: true, reason: "the model card says so") }
     let(:no) { Samagotchi::VisionSupport::Answer.new(value: false, reason: "models: sets vision: false") }
 
-    before { allow(Samagotchi::SendCommand).to receive(:vision_answer).and_return(yes) }
+    before { allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(yes) }
 
     # An image in the session's store (+name+ its bytes' tag), +grant_id+'s when given.
     def stored(tag, grant_id: nil)
@@ -290,7 +290,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's turn", :participants_insta
     end
 
     it "refuses images to a model that can't take them in their own words (422 no_vision); the full refusal only in the audit" do
-      allow(Samagotchi::SendCommand).to receive(:vision_answer).and_return(no)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(no)
       mine = stored("mine", grant_id: grant.id)
       expect(turn({ prompt: "look", images: [mine] }))
         .to eq([422, { "error" => "no_vision", "detail" => Samagotchi::ParticipantMessages::NO_VISION }])
