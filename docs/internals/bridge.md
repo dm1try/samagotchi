@@ -675,7 +675,7 @@ session's Bridge, a free lock is the kernel's proof the worker died). In order: 
 sidecar is `Stale(:lock_free)` (removed with `unlink: true`, only if it is still the file that was read and the lock,
 read again just before, is still free: a worker that took it meanwhile is resolved as that worker), else `None`;
 a holder with no kind yet: `Starting`; a leaving worker: `Leaving` (marked with the event log held just before its intake closes, on every way out: by
-the leave paths, and by `Worker#teardown` before `Engine#shutdown`, with `TEARDOWN_LEAVE_WAIT`); a worker whose sidecar names no port or another
+the leave paths, and by `Worker#teardown` before `Engine#shutdown`, with `Worker.teardown_leave_wait`); a worker whose sidecar names no port or another
 pid than the holder's (a worker that has not written its own yet): `Starting`, `stuck` once it has held the lock
 past `START_LIMIT` (30 s) with none; a sidecar whose `protocol` is newer than `WorkerLink::PROTOCOL`: `Skew` (a
 newer worker; never driven, `wake` answers 409 `worker_newer`); else `Live` (its sidecar; `#client` makes the one

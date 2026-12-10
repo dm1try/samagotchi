@@ -73,7 +73,7 @@ RSpec.describe Samagotchi::Worker do
       expect(waits.map(&:first)).to eq(waits.map(&:last))
       # The join and the settle share one deadline (the longer); 3 s of slack
       # for the joins with no bound of their own.
-      expect(described_class::TEARDOWN_LEAVE_WAIT).to eq(1.0 + 1.0 + 4.0 + 1.0 + 1.0 + 1.0 + 1.0 + 2.0 + 5.0 + 3.0)
+      expect(described_class.teardown_leave_wait).to eq(1.0 + 1.0 + 4.0 + 1.0 + 1.0 + 1.0 + 1.0 + 2.0 + 5.0 + 3.0)
     end
 
     def teardown_worker
@@ -97,7 +97,7 @@ RSpec.describe Samagotchi::Worker do
       engine = worker.instance_variable_get(:@engine)
       bridge = worker.instance_variable_get(:@bridge)
       held = []
-      expect(worker).to(receive(:mark_leaving).with(wait: described_class::TEARDOWN_LEAVE_WAIT).ordered { held << event_log.held? })
+      expect(worker).to(receive(:mark_leaving).with(wait: described_class.teardown_leave_wait).ordered { held << event_log.held? })
       expect(bridge).to(receive(:close_intake).ordered { held << event_log.held? })
       expect(worker).to receive(:drop_queued_commands).ordered
       expect(engine).to receive(:shutdown).ordered
@@ -1434,7 +1434,7 @@ RSpec.describe Samagotchi::Worker do
       # doesn't time out while Engine#shutdown and the Bridge's stop run).
       def expect_marked_first(wait)
         expect(at_close.first).to eq([true, wait])
-        expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true, leave_wait: described_class::TEARDOWN_LEAVE_WAIT)
+        expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true, leave_wait: described_class.teardown_leave_wait)
         expect(Samagotchi::Log).not_to have_received(:warn).with(:worker, a_string_matching(/mark_leaving|close_intake/), anything)
       end
 
@@ -1474,7 +1474,7 @@ RSpec.describe Samagotchi::Worker do
 
         expect(post_exit(restart: true).code).to eq("200")
         expect(join!(@thread, "the worker").value).to eq(:restart)
-        expect(at_stop.first).to eq(described_class::TEARDOWN_LEAVE_WAIT)
+        expect(at_stop.first).to eq(described_class.teardown_leave_wait)
       end
     end
 
