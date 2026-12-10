@@ -35,6 +35,15 @@ module Samagotchi
         waiting(session, up) || running_or_done(session, session_dir, up, status)
       end
 
+      # The line once an open question is answered, before the worker saves
+      # again (SessionHub#resolve_question): working while the turn runs,
+      # else none (the next save says the rest).
+      # @param status [String] the summary's status
+      # @return [Hash, nil]
+      def answered(status)
+        status == Session::STATUS_RUNNING ? { phase: "running", text: nil, tool: nil, at: nil } : nil
+      end
+
       def waiting(session, up)
         pending = session.pending_question
         return nil unless up && pending&.id
@@ -53,8 +62,8 @@ module Samagotchi
         tool = (get.call(:acts_as) || get.call(:tool)).to_s
         return nil if tool.empty?
 
-        target = get.call(:command) || Array(get.call(:paths)).first || get.call(:label)
-        Bridge::NowLine.cut(target.to_s.strip.empty? ? "approve: #{tool}" : "approve: #{tool} `#{target.to_s.strip}`")
+        target = [get.call(:command), *Array(get.call(:paths)), get.call(:label)].map { |v| v.to_s.strip }.find { |v| !v.empty? }
+        Bridge::NowLine.cut(target ? "approve: #{tool} `#{target}`" : "approve: #{tool}")
       end
 
       def running_or_done(session, session_dir, up, status)

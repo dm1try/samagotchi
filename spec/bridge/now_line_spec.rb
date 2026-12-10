@@ -107,6 +107,21 @@ RSpec.describe Samagotchi::Bridge::NowLine do
     expect(File.exist?(path)).to be(false)
   end
 
+  it "writes no running line for a tool call outside a turn (before the first, after one ends)" do
+    line.call(tool(1, title: "stray"))
+    expect(File.exist?(path)).to be(false)
+
+    line.call({ type: :turn_started, turn_id: "t1" })
+    complete("Tests pass now.")
+    line.call(tool(1, title: "stray"))
+    expect(saved).to include(phase: "done", text: "Tests pass now.")
+
+    line.call({ type: :turn_started, turn_id: "t2" })
+    line.call({ type: :turn_canceled, turn_id: "t2" })
+    line.call(tool(1, title: "stray"))
+    expect(File.exist?(path)).to be(false)
+  end
+
   it "writes no done line without the turn's last_turn (nothing to tie it to)" do
     line.call({ type: :turn_completed, turn_id: "t1", result: Samagotchi::LLM::ModelResult.new(text: "All good here.") })
     expect(File.exist?(path)).to be(false)

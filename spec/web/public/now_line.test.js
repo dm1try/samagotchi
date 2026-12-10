@@ -76,6 +76,14 @@ test("cardTemplate: the now line with its tooltip and a ticking age", () => {
 
   const root = document.createElement("div");
   root.appendChild(frag);
+  // A hidden page writes nothing; shown again, the next tick catches up.
+  Object.defineProperty(document, "hidden", { value: true, configurable: true });
+  try {
+    tickNowAges(root, t0 + 75_000);
+    assert.doesNotMatch(root.querySelector(".now-age").textContent, /1m/);
+  } finally {
+    delete document.hidden;
+  }
   tickNowAges(root, t0 + 75_000);
   assert.equal(root.querySelector(".now-age").textContent, " · 1m");
   assert.match(htmlOf(root), /approve: execute `rake db:reset`<span class="now-age" data-at="2026-12-10T12:00:00Z"> · 1m<\/span>/);

@@ -145,6 +145,8 @@ module Samagotchi
       # The step's first call; the others of the same step (its iteration)
       # keep it.
       def step(event)
+        # A tool call outside a turn (no :turn_started since the last end) has no line.
+        return unless @turn_id
         return if event[:iteration] && event[:iteration] == @iteration
 
         @iteration = event[:iteration]
@@ -173,6 +175,7 @@ module Samagotchi
         return remove if text.nil? || ended_at.nil?
 
         put({ "phase" => DONE, "text" => text, "turn_id" => (event[:turn_id] || @turn_id)&.to_s, "ended_at" => ended_at.to_s })
+        @turn_id = nil
       end
 
       # Write +line+ when it says something new; `at` is the write's time.
@@ -186,6 +189,7 @@ module Samagotchi
 
       def remove
         @iteration = nil
+        @turn_id = nil
         return if @shown.nil? && !File.exist?(@path)
 
         @shown = nil

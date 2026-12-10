@@ -261,7 +261,9 @@ module Samagotchi
           pending = entry&.summary&.dig(:pending_question)
           next unless pending && pending[:id].to_s == question_id.to_s
 
-          entry.summary = entry.summary.merge(pending_question: nil)
+          answered = { pending_question: nil }
+          answered[:now] = SessionNow.answered(entry.summary[:status]) if entry.summary.dig(:now, :phase) == "waiting"
+          entry.summary = entry.summary.merge(answered)
           emit("session", session: entry.summary)
         end
         nil

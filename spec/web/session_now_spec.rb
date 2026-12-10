@@ -69,6 +69,14 @@ RSpec.describe Samagotchi::Web::SessionNow do
       s.pending_question = Samagotchi::PendingQuestion.new(id: "q2", kind: "approval", question: "Approve?",
                                                            approval: { tool: "write", paths: ["/etc/hosts"] })
       expect(now_of(s)[:text]).to eq("approve: write `/etc/hosts`")
+
+      # A blank command falls through to the path, a blank path list to the label.
+      s.pending_question = Samagotchi::PendingQuestion.new(id: "q3", kind: "approval", question: "Approve?",
+                                                           approval: { "tool" => "execute", "command" => " ", "paths" => ["/tmp/x"] })
+      expect(now_of(s)[:text]).to eq("approve: execute `/tmp/x`")
+      s.pending_question = Samagotchi::PendingQuestion.new(id: "q4", kind: "approval", question: "Approve?",
+                                                           approval: { "tool" => "mcp", "command" => "", "paths" => [""], "label" => "Search" })
+      expect(now_of(s)[:text]).to eq("approve: mcp `Search`")
     end
 
     it "is the step-limit question between turns too" do

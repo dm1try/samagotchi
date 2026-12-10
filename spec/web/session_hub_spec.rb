@@ -210,10 +210,29 @@ RSpec.describe Samagotchi::Web::SessionHub do
       hub.scan
       events.clear
 
+      expect(hub.snapshot.first[:now]).to include(phase: "waiting", text: "Which?")
       hub.resolve_question(a.id, question_id: "q1")
 
       expect(events.map { |event| event.data[:session][:pending_question] }).to eq([nil])
       expect(hub.snapshot.first[:pending_question]).to be_nil
+      # Its now line stops saying it waits: nothing between turns.
+      expect(hub.snapshot.first[:now]).to be_nil
+    end
+
+    it "puts an answered question's running session back to working in the projection" do
+      manager = double("manager", session_owner: Samagotchi::OwnerLock::Owner.new(kind: "worker", pid: 1),
+                                  retention_sweep_if_due: nil)
+      hub = described_class.new(state_dir: state_dir, manager: manager)
+      a = save_session(status: "running")
+      FileUtils.mkdir_p(session_dir(a))
+      File.write(File.join(session_dir(a), "bridge.json"), JSON.generate(port: 4321, pid: 1))
+      a.pending_question = { id: "q1", question: "Which?" }
+      a.save(state_dir: state_dir)
+      hub.scan
+      expect(hub.snapshot.first[:now]).to include(phase: "waiting")
+
+      hub.resolve_question(a.id, question_id: "q1")
+      expect(hub.snapshot.first[:now]).to eq(phase: "running", text: nil, tool: nil, at: nil)
     end
 
     it "updates worker compatibility when a newer chi is installed" do
