@@ -1360,6 +1360,9 @@ RSpec.describe Samagotchi::Web::SessionHub do
       file_name = SecureRandom.uuid
       File.rename(Samagotchi::Session.session_file(renamed.id, state_dir: state_dir),
                   Samagotchi::Session.session_file(file_name, state_dir: state_dir))
+      # Its folder with it: the messages file is there (a listing checks it).
+      File.rename(Samagotchi::Session.session_dir(renamed.id, state_dir: state_dir),
+                  Samagotchi::Session.session_dir(file_name, state_dir: state_dir))
       schedules.add(target: kept.id, prompt: "Reflect", recurrence: Samagotchi::Schedules.recurrence(every: "1d"))
       given = nil
       allow(Samagotchi::Schedules).to(receive(:session_marks).and_wrap_original do |original, **kw|

@@ -22,7 +22,8 @@ module Samagotchi
     # children (their parent relays what concerns them) and not scratch
     # ones, that a worker or a one-turn chi run runs now or that ended a turn in
     # the last +active_hours+. Forks count: they are the user's sessions.
-    # Archived sessions don't; test runs only when chi runs as one.
+    # Archived and broken (damaged) sessions don't; test runs only when chi
+    # runs as one.
     module Recipients
       module_function
 
@@ -30,7 +31,7 @@ module Samagotchi
       def list(state_dir:, active_hours:, include_tests: Session.test_session_env?, now: Time.now)
         cutoff = now - (active_hours.to_f * 3600)
         SessionManager.session_rows(include_tests: include_tests, state_dir: state_dir).filter_map do |row|
-          next if row.delegate || row.scratch
+          next if row.delegate || row.scratch || row.damaged
           next unless row.live || row.owner == "tui" || active_since?(row, cutoff, state_dir)
 
           Recipient.new(id: row.id, short_id: row.short_id, project: row.project, cwd: row.cwd,

@@ -625,7 +625,8 @@ the owner's `state` (their usage, timing, the status), never the owner's `/snaps
 is the snapshot's `drawings` too (made in the worker, `ParticipantDrawings`). The show and its light re-reads
 (`?tail=1`, `?timing=1`, `?cards=1`, `?brief=1`) read neither the owner's messages nor their drawing file, live or
 stopped: the session's json is loaded without its messages (`Session.load(messages: false)`; its title, status and
-verdicts are read) and no `turn_drawings.jsonl` is (`spec/web/participant_show_spec.rb`, "neither the owner's messages
+verdicts are read; a split session's messages file is only stat'ed, and a short or missing one is a 404 as a corrupt
+json is) and no `turn_drawings.jsonl` is (`spec/web/participant_show_spec.rb`, "neither the owner's messages
 nor their drawings"). The working set (`GET …/working_set`), a send and a wait still load the whole session.
 `live_read` says which: `ok`; `none` (no worker); `no_audience` (a worker that serves
 no participant audience: an older one); `failed` (a worker that serves it refused or failed the read: its backfill not

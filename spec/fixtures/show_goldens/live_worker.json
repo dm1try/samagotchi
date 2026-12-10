@@ -39,6 +39,7 @@
     "verify_fresh": [],
     "last_verdict": null,
     "schedule_marks": [],
+    "damaged": null,
     "served_model": "live-served",
     "served_model_for": null,
     "served_expected_by": null,

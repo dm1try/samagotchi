@@ -197,6 +197,35 @@ RSpec.describe Samagotchi::SessionRetention do
       expect(File.exist?(File.join(tmpdir, "#{s_new.id}.json"))).to be true
     end
 
+    it "ages and counts a broken session (its messages file short) like any other, never as left empty" do
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
+        broken = lambda do |age_days|
+          session = Samagotchi::Session.new_session(mode: "assist", model_name: "gemma4", working_directory: "/tmp",
+                                                    messages: [{ role: "user", content: "hi" }])
+          session.save(state_dir: tmpdir)
+          path = File.join(tmpdir, "#{session.id}.json")
+          data = JSON.parse(File.read(path))
+          data["updated_at"] = data["created_at"] = (Time.now - (age_days * 86_400)).iso8601(3)
+          File.write(path, JSON.generate(data))
+          generation = File.join(tmpdir, session.id, data.dig("messages_log", "file"))
+          File.truncate(generation, File.size(generation) - 1)
+          File.utime(Time.now - 7200, Time.now - 7200, path)
+          session
+        end
+        old = broken.call(20)
+        fresh = broken.call(0)
+        expect(Samagotchi::Session.list(state_dir: tmpdir).map(&:damaged)).to all(be_a(String))
+        empty = ->(id) { Samagotchi::SessionManager.empty_session?(id, state_dir: tmpdir, default_model: "gemma4") }
+
+        result = described_class.apply(state_dir: tmpdir, days: 14, max_count: 500, empty_check: empty)
+
+        expect(result[:deleted]).to eq([old.id])
+        expect(result[:kept]).to eq([fresh.id])
+        expect(File).not_to exist(File.join(tmpdir, old.id))
+        expect(described_class.apply(state_dir: tmpdir, days: 0, max_count: 0, empty_check: empty)[:deleted]).to be_empty
+      end
+    end
+
     it "keeps the resolved target of an enabled schedule" do
       sessions_dir = File.join(tmpdir, "sessions")
       FileUtils.mkdir_p(sessions_dir)

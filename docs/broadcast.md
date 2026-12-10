@@ -29,7 +29,7 @@ The recipients are your own sessions, in every project:
   by its last save;
 - not a delegate child: its parent relays what concerns it (the
   `coordinator`'s builders included). A fork is your session and counts;
-- not a `chi scratch` session, not an archived one, and not a test run
+- not a `chi scratch` session, not an archived one, not a broken one (`chi sessions list` shows it "damaged"), and not a test run
   (unless `chi broadcast` itself runs as one, `SAMAGOTCHI_ENV=test`).
 
 A session a one-turn `chi -p … --non-interactive` run has can't take notes: it

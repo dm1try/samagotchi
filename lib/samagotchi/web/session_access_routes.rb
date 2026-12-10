@@ -128,7 +128,7 @@ module Samagotchi
       end
 
       # GET /api/sessions/summaries: the rows chi sessions list prints
-      # (SessionRow#to_summary_h, its 28 keys: status, live, busy, owner,
+      # (SessionRow#to_summary_h, its 29 keys: status, live, busy, owner,
       # recap, ctx_pct, waiting, …), filtered as its flags filter. Params: dir (a
       # folder: its project's sessions; none: every project's), cwd (in that
       # folder or below), live=1, archived=1, tests=0 (leave test runs out),

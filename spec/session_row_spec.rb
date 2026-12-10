@@ -117,6 +117,12 @@ RSpec.describe Samagotchi::SessionRow do
                                        preview: "the prompt" }.merge(fields)).cli_line
     end
 
+    it "prints a broken row's state as damaged, with why" do
+      expect(line(damaged: "messages-0badc0de.jsonl holds 101 of its 106 committed bytes", waiting: "question"))
+        .to eq("#{"i" * 36}  damaged: messages-0badc0de.jsonl holds 101 of its 106 committed bytes  #{" " * 8}  " \
+               "2026-11-08T10:00:00Z  the prompt")
+    end
+
     it "prints the state, the context's fill, updated_at and the text" do
       expect(line).to eq("#{"i" * 36}  idle      #{" " * 8}  2026-11-08T10:00:00Z  the prompt")
       expect(line(status: "running", ctx_pct: 12.3)).to start_with("#{"i" * 36}  running   ctx 12%   ")
@@ -142,11 +148,11 @@ RSpec.describe Samagotchi::SessionRow do
   end
 
   describe "#to_summary_h" do
-    it "has the summaries route's 28 keys, in order" do
+    it "has the summaries route's 29 keys, in order" do
       expect(row(make).to_summary_h.keys).to eq(
         %i[id short_id desc preview title cwd project updated_at status saved_status live busy owner recap auto_title
            ctx_pct parent_id parent_short_id continues continues_short_id delegate archived scratch test_run stopped_by
-           waiting waiting_id relayed_to]
+           waiting waiting_id relayed_to damaged]
       )
     end
 
@@ -161,21 +167,21 @@ RSpec.describe Samagotchi::SessionRow do
       expect(described_class.from_summary_h(wire)).to eq(original)
     end
 
-    it "keeps the web summary's 38 keys in their order (Web::SessionSummary::WEB_KEYS)" do
+    it "keeps the web summary's 39 keys in their order (Web::SessionSummary::WEB_KEYS)" do
       require "samagotchi/web/session_summary"
       expect(Samagotchi::Web::SessionSummary::WEB_KEYS).to eq(
         %i[id status mode model_name working_directory created_at updated_at last_prompt short_id test_run
            used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate continues
            first_preview title owner recap auto_title ctx_pct tokens memory_index side archived project_root bridge_up
            worker_version worker_features worker_compat pending_question pending_card last_turn verdicts verify_fresh last_verdict
-           schedule_marks]
+           schedule_marks damaged]
       )
     end
 
-    it "gives chi sessions list --format json 22 of them, no status (JSON_KEYS)" do
+    it "gives chi sessions list --format json 23 of them, no status (JSON_KEYS)" do
       expect(described_class::JSON_KEYS).to eq(
         %i[id short_id desc title auto_title cwd project updated_at live busy owner recap parent_id continues delegate
-           archived scratch ctx_pct waiting waiting_id relayed_to stopped_by]
+           archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged]
       )
       expect(described_class::JSON_KEYS - described_class::SUMMARY_KEYS).to be_empty
     end

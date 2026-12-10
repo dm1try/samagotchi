@@ -28,6 +28,11 @@ and commands may change between minor versions. How releases are made:
   a delegate's parent told) as one that fails later is.
 - A private command (such as `/participants`) cut by its session's worker stopping or restarting now says its answer
   is lost (a link shown once may be gone: check before running it again), not only that the worker didn't answer.
+- A session whose messages file lost its end (after a crash) is no longer listed as healthy: `chi sessions list` shows
+  it as `damaged: …` and chi web as "can't open: file damaged" with the reason; it can still be deleted, and old ones
+  are pruned like any other.
+- A power loss or an OS crash no longer leaves a session unreadable because its last messages never reached the disk:
+  chi syncs a session's messages file before the session file names them (about 5 ms a save on a Mac's SSD).
 
 ## [0.207.1] - 2026-12-10
 

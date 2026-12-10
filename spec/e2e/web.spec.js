@@ -3507,3 +3507,67 @@ test("a worker restarted under a reader mid-history: the re-read keeps the same 
   await expect.poll(offset).toBe(before);
   expect(await page.evaluate(() => { const h = document.getElementById("history"); return h.scrollHeight - h.scrollTop - h.clientHeight; })).toBeGreaterThan(200);
 });
+
+// A broken session (docs/sessions.md, Messages file): its file reads, its
+// messages file is shorter than the bytes the file commits (a crash). The
+// lists show it with the error look and its words; a tap opens nothing and
+// leaves the page where it was; a reload on its address shows the words.
+test("a broken session is listed as can't open: file damaged, and a tap shows why instead of opening it", async ({ page, chi }) => {
+  const dir = path.join(chi.dirs.state, "samagotchi", "sessions");
+  const stamp = Date.now().toString(16);
+  const now = new Date().toISOString();
+  const line = `${JSON.stringify({ role: "user", content: "broken work" })}\n`;
+  const write = (id, fields) => {
+    const s = {
+      metadata_version: 3, id, mode: "assist", model_name: "fake-script", working_directory: chi.dirs.project,
+      created_at: now, updated_at: now, status: "idle", test_run: false, project_root: chi.dirs.project, ...fields,
+    };
+    const file = path.join(dir, `${id}.json`);
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(s, null, 2));
+    fs.renameSync(`${file}.tmp`, file);
+  };
+  const id = `e2e-broken-${stamp}`;
+  const healthy = `e2e-healthy-${stamp}`;
+  fs.mkdirSync(path.join(dir, id), { recursive: true });
+  fs.writeFileSync(path.join(dir, id, "messages-0badc0de.jsonl"), line.slice(0, -3));
+  write(id, { messages_log: { v: 1, file: "messages-0badc0de.jsonl", count: 1, bytes: Buffer.byteLength(line) },
+    last_prompt: "broken work", first_preview: "broken work", title: "Broken one" });
+  write(healthy, { messages: [{ role: "user", content: "healthy work" }], last_prompt: "healthy work", first_preview: "healthy work" });
+  const words = `messages-0badc0de.jsonl holds ${Buffer.byteLength(line) - 3} of its ${Buffer.byteLength(line)} committed bytes`;
+  const notice = page.locator("#notice");
+  try {
+    // The strip: the badge, its words; a tap with another session open leaves it open.
+    const badge = page.locator(`#topStrip .card[data-id="${id}"] .error-badge`);
+    await expect(badge).toHaveText("can't open: file damaged");
+    await expect(badge).toHaveAttribute("title", words);
+    await page.locator(`#topStrip .card[data-id="${healthy}"] .preview`).click();
+    await expect(page.locator("#history")).toContainText("healthy work");
+    await page.locator(`#topStrip .card[data-id="${id}"] .preview`).click();
+    await expect(notice).toContainText(`Can't open session ${id.slice(0, 8)}: its file is damaged (${words})`);
+    await expect(page).toHaveURL(new RegExp(`#/s/${healthy}$`));
+    await expect(page.locator("#history")).toContainText("healthy work");
+
+    // All sessions: the view stays, the words show.
+    await page.evaluate(() => { location.hash = "#/sessions"; });
+    const allCard = page.locator(`#allList .card[data-id="${id}"]`);
+    await expect(allCard.locator(".error-badge")).toHaveText("can't open: file damaged");
+    await allCard.locator(".preview").click();
+    await expect(page).toHaveURL(/#\/sessions$/);
+    await expect(page.locator("#toast")).toContainText(`Can't open session ${id.slice(0, 8)}: its file is damaged (${words})`);
+
+    // Back onto its address (a hash change): the URL goes back to the open session.
+    await page.evaluate((target) => { location.hash = `#/s/${target}`; }, id);
+    await expect(notice).toContainText(`Can't open session ${id.slice(0, 8)}`);
+    await expect(page).not.toHaveURL(new RegExp(`#/s/${id}$`));
+
+    // A reload on its address (a link): its words (the read's 404), not "not found".
+    await page.evaluate((target) => { history.replaceState(null, "", `${location.pathname}${location.search}#/s/${target}`); }, id);
+    await page.reload();
+    await expect(notice).toContainText(`Can't open session ${id.slice(0, 8)}: its file is damaged (${words})`);
+  } finally {
+    for (const sid of [id, healthy]) {
+      fs.rmSync(path.join(dir, `${sid}.json`), { force: true });
+      fs.rmSync(path.join(dir, sid), { recursive: true, force: true });
+    }
+  }
+});
