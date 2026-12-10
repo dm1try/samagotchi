@@ -556,5 +556,19 @@ RSpec.describe Samagotchi::SessionInbox do
       File.write(broken, JSON.generate("text" => "  "))
       expect(described_class.read_note(broken)).to be_nil
     end
+
+    it "reads a note's non-English text as UTF-8 under a locale that isn't" do
+      path = described_class.write_note(session.id, text: "café — “Привет”", state_dir: tmpdir)
+      saved = Encoding.default_external
+      verbose = $VERBOSE
+      $VERBOSE = nil # Encoding.default_external= warns
+      begin
+        Encoding.default_external = Encoding::EUC_JP
+        expect(described_class.read_note(path)).to include(text: "café — “Привет”")
+      ensure
+        Encoding.default_external = saved
+        $VERBOSE = verbose
+      end
+    end
   end
 end

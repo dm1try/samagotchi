@@ -735,6 +735,14 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
         expect { save(session) }.not_to raise_error
         expect(contents(session.id)).to eq(["You are chi.", text, "ok"])
       end
+
+      it "lists a session with a non-English preview, as #{encoding}" do
+        session = new_session([head, user(text)])
+        save(session)
+        Encoding.default_external = encoding
+
+        expect(session_class.summary_from_file(path(session.id)).first_preview).to eq(session.first_preview)
+      end
     end
   end
 end

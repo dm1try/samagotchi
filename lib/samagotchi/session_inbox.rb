@@ -180,7 +180,7 @@ module Samagotchi
     #   (ContextNote.message takes them), or nil for a file that holds no
     #   usable note
     def self.read_note(note_file)
-      data = JSON.parse(File.read(note_file))
+      data = JSON.parse(File.read(note_file).force_encoding(Encoding::UTF_8))
       text = data["text"].to_s.strip
       return nil if text.empty?
 
@@ -216,7 +216,7 @@ module Samagotchi
 
     # @return [Hash, nil] {child_id:, why:, at:}, nil for a file that holds none
     def self.read_ring(ring_file)
-      data = JSON.parse(File.read(ring_file))
+      data = JSON.parse(File.read(ring_file).force_encoding(Encoding::UTF_8))
       return nil unless data.is_a?(Hash) && !data["child_id"].to_s.empty?
 
       { child_id: data["child_id"].to_s, why: data["why"].to_s, at: data["at"] }
@@ -301,7 +301,7 @@ module Samagotchi
       return [] unless Dir.exist?(output_path)
 
       Dir.glob(File.join(output_path, "*.txt")).sort.filter_map do |f|
-        File.read(f) if since_time.nil? || File.mtime(f) > since_time
+        File.read(f).force_encoding(Encoding::UTF_8) if since_time.nil? || File.mtime(f) > since_time
       end
     end
 
@@ -331,7 +331,7 @@ module Samagotchi
     # @return [Input] a claimed input file's contents; UNREADABLE_INPUT for
     #   one that isn't a JSON object
     def self.read_input(claimed_file)
-      data = JSON.parse(File.read(claimed_file).to_s)
+      data = JSON.parse(File.read(claimed_file).force_encoding(Encoding::UTF_8))
       return UNREADABLE_INPUT unless data.is_a?(Hash)
 
       # author: only a file that names one (an owner's names none).
@@ -356,7 +356,7 @@ module Samagotchi
     # line still merges; the drain's file filter reads this one predicate,
     # so what a boundary leaves changes in one place.
     def self.waits_for_turn_end?(input_file, running_author: nil)
-      data = JSON.parse(File.read(input_file))
+      data = JSON.parse(File.read(input_file).force_encoding(Encoding::UTF_8))
       data.is_a?(Hash) && turn_end_data?(data, running_author: running_author)
     rescue JSON::ParserError, SystemCallError
       false
@@ -367,7 +367,7 @@ module Samagotchi
     # offer stands (Worker#run_input_files). An unreadable file counts:
     # holding it costs nothing (it runs no turn), running it unread could.
     def self.participant_input?(input_file)
-      data = JSON.parse(File.read(input_file))
+      data = JSON.parse(File.read(input_file).force_encoding(Encoding::UTF_8))
       !data.is_a?(Hash) || Speaker.participant_author?(data["author"])
     rescue JSON::ParserError, SystemCallError
       true
@@ -397,7 +397,7 @@ module Samagotchi
     # counts.
     def self.steer_waiting?(session_dir, running_author: nil)
       find_new_input_files(session_dir).any? do |file|
-        data = JSON.parse(File.read(file))
+        data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
         data.is_a?(Hash) && !turn_end_data?(data, running_author: running_author) && !data["prompt"].to_s.strip.empty? &&
           (running_author || Steer.cuts?(Steer.source_for_client(data["client_id"])))
       rescue JSON::ParserError, SystemCallError
@@ -423,7 +423,7 @@ module Samagotchi
       return nil if id.empty?
 
       find_new_input_files(session_dir).each do |file|
-        data = JSON.parse(File.read(file))
+        data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
         return data if data.is_a?(Hash) && data["enqueued_id"] == id
       rescue JSON::ParserError, SystemCallError
         next
@@ -464,7 +464,7 @@ module Samagotchi
       return [:none, nil] if id.empty?
 
       find_new_input_files(session_dir).sort.each do |file|
-        data = JSON.parse(File.read(file))
+        data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
         next unless data.is_a?(Hash) && data["enqueued_id"] == id
         return [:not_queued, nil] unless Array(data["images"]).any? || Delivery.queue?(data["delivery"])
 
@@ -501,7 +501,7 @@ module Samagotchi
     # Whether a claimed input file carries +id+.
     def self.claimed_input?(session_dir, id)
       claimed_input_files(session_dir).any? do |file|
-        data = JSON.parse(File.read(file))
+        data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
         data.is_a?(Hash) && data["enqueued_id"] == id
       rescue JSON::ParserError, SystemCallError
         false
@@ -584,7 +584,7 @@ module Samagotchi
     def self.merged_into(session_dir, id)
       return nil unless ENQUEUED_ID_NAME.match?(id.to_s)
 
-      raw = JSON.parse(File.read(File.join(session_dir, INPUT_DIR, MERGED_DIR, id.to_s)))
+      raw = JSON.parse(File.read(File.join(session_dir, INPUT_DIR, MERGED_DIR, id.to_s)).force_encoding(Encoding::UTF_8))
       into = raw["into"]
       return nil unless ENQUEUED_ID_NAME.match?(into.to_s)
 
