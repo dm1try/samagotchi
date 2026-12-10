@@ -47,7 +47,12 @@ const linesOf = (s, title) => {
 test("cardTemplate: the now line replaces line 2 in each of its three branches, and only line 2", () => {
   const now = { phase: "running", text: "edit lib/a.rb", tool: "edit", at };
   const untitled = { id: "a", short_id: "a", status: "running", first_preview: "fix the parser", now };
-  assert.deepEqual(linesOf(untitled, "fix the parser"), { title: "Untitled", line: "\u25b8 edit lib/a.rb", tip: "edit: edit lib/a.rb" });
+  // Untitled: the first message becomes the title line, the now line line 2.
+  assert.deepEqual(linesOf(untitled, "fix the parser"), { title: "fix the parser", line: "\u25b8 edit lib/a.rb", tip: "edit: edit lib/a.rb" });
+  assert.equal(linesOf({ ...untitled, now: null }, "fix the parser").title, "Untitled");
+  // No first message either ("—"): no "Untitled" swap to make, line 2 is the now line.
+  const blank = { id: "d", short_id: "d", status: "running", first_preview: "", now };
+  assert.deepEqual(linesOf(blank, "\u2014"), { title: "\u2014", line: "\u25b8 edit lib/a.rb", tip: "edit: edit lib/a.rb" });
 
   const recapped = { id: "b", short_id: "b", status: "idle", title: "Parser", recap: "The parser was fixed.", now: { phase: "done", text: "Tests pass now." } };
   assert.deepEqual(linesOf(recapped, "Parser"), { title: "Parser", line: "\u2713 Tests pass now.", tip: "Tests pass now." });

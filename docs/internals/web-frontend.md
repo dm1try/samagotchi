@@ -606,7 +606,7 @@ today's line. The line's tooltip is its whole text (a step's tool too); a phone 
 in place (`tickNowAges` on a page-lifetime interval over both lists' `.now-age[data-at]`), never by drawing a list
 again. The line comes from the hub's `session` events like the rest of the card (the worker's `now.json` read at the
 next tick, ≤ 1 s); the open session's card does not take its step from its own Bridge stream (its stage shows the
-live step already). A done line stays as the idle line until the next turn, over the recap.
+live step already). A done line stays as the idle line until the next turn, over the recap. An untitled card with a now line takes its first message as its title line (cut with "…"), so the cards stay told apart; "Untitled" stays only on one without a now line.
 
 ## Render idioms
 
