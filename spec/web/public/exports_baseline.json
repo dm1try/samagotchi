@@ -404,6 +404,11 @@
     "ctxTokensOf",
     "loadedCtxTokens"
   ],
+  "damaged_session.js": [
+    "damagedBadge",
+    "damagedIn",
+    "damagedNotice"
+  ],
   "data.js": [
     "api",
     "archiveSession",
@@ -763,6 +768,12 @@
     "randomTabId",
     "trackAttention",
     "waitingOn"
+  ],
+  "now_line.js": [
+    "nowAge",
+    "nowAgeText",
+    "nowLine",
+    "tickNowAges"
   ],
   "objectives_entry.js": [
     "objectivesEntryTemplate"

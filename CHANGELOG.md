@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.208.0] - 2026-12-11
+
 ### Added
 
 - chi web: a session card's second line says where the session stands: the step it runs, the question or approval
@@ -7630,7 +7632,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.207.1...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.208.0...HEAD
+[0.208.0]: https://github.com/dm1try/samagotchi/compare/v0.207.1...v0.208.0
 [0.207.1]: https://github.com/dm1try/samagotchi/compare/v0.207.0...v0.207.1
 [0.207.0]: https://github.com/dm1try/samagotchi/compare/v0.206.0...v0.207.0
 [0.206.0]: https://github.com/dm1try/samagotchi/compare/v0.205.0...v0.206.0
