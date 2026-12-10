@@ -377,7 +377,7 @@ module Samagotchi
       # key, [] for one that isn't a list).
       OnDisk = Data.define(:log, :inline) do
         def self.read(path)
-          data = JSON.parse(File.read(path))
+          data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
           return new(log: nil, inline: nil) unless data.is_a?(Hash)
 
           inline = data[KEY].is_a?(Array) ? data[KEY] : [] if data.key?(KEY)

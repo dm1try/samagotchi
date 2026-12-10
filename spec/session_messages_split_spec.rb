@@ -708,4 +708,33 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
     expect(lines.none? { |text| text.include?("\n") }).to be(true)
     expect(lines.map { |text| JSON.parse(text) }).to eq(Samagotchi::SessionMessages.dump(messages))
   end
+
+  # A locale that isn't UTF-8 (LC_ALL=C without Utf8Default, ja_JP.eucJP,
+  # which Utf8Default leaves alone): Ruby reads files in that encoding, and
+  # <id>.json holds the user's text (its preview).
+  describe "under a locale that isn't UTF-8" do
+    around do |example|
+      saved = Encoding.default_external
+      verbose = $VERBOSE
+      $VERBOSE = nil # Encoding.default_external= warns
+      example.run
+    ensure
+      Encoding.default_external = saved
+      $VERBOSE = verbose
+    end
+
+    let(:text) { "café — “Привет”" }
+
+    [Encoding::US_ASCII, Encoding::EUC_JP].each do |encoding|
+      it "saves a session with non-English text again, and reads it back, as #{encoding}" do
+        session = new_session([head, user(text)])
+        save(session)
+        Encoding.default_external = encoding
+        session.messages << model("ok")
+
+        expect { save(session) }.not_to raise_error
+        expect(contents(session.id)).to eq(["You are chi.", text, "ok"])
+      end
+    end
+  end
 end

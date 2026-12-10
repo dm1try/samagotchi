@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- A session with non-English text no longer fails to save when chi runs under a locale that isn't UTF-8 (for
+  example `ja_JP.eucJP`).
+
 ## [0.207.1] - 2026-12-10
 
 ### Fixed
