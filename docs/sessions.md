@@ -216,7 +216,9 @@ point: what it names is the conversation, and every save still renames it (the h
   over the turn). `<uuid>.json` itself is not synced (nor is an inline save, `AtomicFile`): a power loss can still lose
   the last save or so, back to the `<uuid>.json` before it, which names bytes that are on the disk. Its rename has no
   sync of its own either, so on a filesystem that loses a rename's data (ext4 without `auto_da_alloc`) it can still be
-  left empty or short: corrupted as below.
+  left empty or short: corrupted as below. Nor is the session folder synced after a rewrite makes a new generation in
+  it: on Linux (ext4) the new file's name may not survive a crash even though its bytes did, and the session then
+  fails closed as below (not checked on macOS either).
 - **Crashes.** Bytes past the committed ones (a torn line, an append whose metadata never came) are ignored and cut by
   the next append. A generation shorter than its committed bytes, a `count` that isn't its lines, or a line that doesn't
   parse fails closed: "Session file corrupted", as a `<uuid>.json` that doesn't parse (the owner's next save writes its
