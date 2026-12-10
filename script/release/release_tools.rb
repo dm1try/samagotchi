@@ -13,6 +13,7 @@ require_relative "compat_prompt"
 require_relative "compat_split"
 require_relative "compat_machine_stores"
 require_relative "compat_session_chips"
+require_relative "compat_now_line"
 
 # The logic behind the Rakefile's `bundles:` and `release:` tasks, kept out of
 # lib/ (it isn't shipped) and free of Rake so the specs can call it. Every
@@ -297,9 +298,8 @@ module ReleaseTools
     archive_path = File.join(session_dir, Samagotchi::ArchiveStore::FILE)
     normalize_json_store!(archive_path) { |data| data["archived_at"] = COMPAT_STAMP }
 
-    Samagotchi::Bridge::PendingCard.new(session_dir).call(
-      { type: :card, id: "compat-card", source: "check-in", actions: [{ label: "Nudge", command: "/check-in nudge" }], in_turn: true }
-    )
+    Samagotchi::Bridge::PendingCard.new(session_dir).call({ type: :card, id: "compat-card", source: "check-in", in_turn: true,
+                                                            actions: [{ label: "Nudge", command: "/check-in nudge" }] })
     pending_path = File.join(session_dir, Samagotchi::Bridge::PendingCard::FILE)
 
     Samagotchi::Objectives.with_lock(session_dir) do
@@ -352,7 +352,7 @@ module ReleaseTools
                                                 moved_ids: ["compat-child"], state_dir: sessions_dir)
     continued_from_path = Samagotchi::ContinuedFrom.path(session_id, state_dir: sessions_dir)
 
-    [archive_path, pending_path, File.join(session_dir, Samagotchi::Objectives::CARDS_FILE),
+    [archive_path, pending_path, CompatNowLine.write!(session_dir), File.join(session_dir, Samagotchi::Objectives::CARDS_FILE),
      File.join(session_dir, Samagotchi::ObjectivesCheck::FILE), File.join(session_dir, Samagotchi::ObjectivesTrack::FILE), reminders_path, recap_path, parent_path, delegates_path, tails_path, continued_from_path,
      CompatSessionChips.write!(session_id, sessions_dir), *write_compat_peer_mail!(sessions_dir, at)]
   end

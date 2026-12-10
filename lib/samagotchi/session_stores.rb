@@ -70,6 +70,9 @@ module Samagotchi
                 continue: "a worker removes it as it starts; the bundle says its words again", corpus_dir: SIDE_CAR),
       Store.new(file: "pending_card.json", owner: "Bridge::PendingCard", removal: :session_files, cross_version: true,
                 continue: "an open card belongs to its running turn", corpus_dir: SIDE_CAR),
+      # Where the session stands, one line (the cards' line 2): the worker's, read by chi web with no worker too.
+      Store.new(file: "now.json", owner: "Bridge::NowLine", removal: :session_files, cross_version: true,
+                continue: "the line says where the previous link stood", corpus_dir: SIDE_CAR),
       Store.new(file: "turn_drawings.jsonl", owner: "Bridge::TurnDrawings", removal: :session_files, cross_version: true,
                 continue: "drawings describe turns in the previous link", corpus_dir: "sessions/compat-drawn"),
       Store.new(file: "move.json", owner: "ChildMove", removal: :session_files, cross_version: true,

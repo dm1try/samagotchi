@@ -202,7 +202,7 @@ module Samagotchi
       # Saved in the session's folder: a later worker, and the web without
       # one, show the cards where they were.
       @cards = CardStore.new(path: File.join(session_dir, CardStore::FILE), messages: -> { @engine.session&.messages })
-      @file_observers = FileObservers.new(session_dir)
+      @file_observers = FileObservers.new(session_dir, last_turn: -> { @engine.session&.last_turn })
       @heartbeat_interval = heartbeat_interval
       @epoch = SecureRandom.hex(4)
       # Only in bridge.json (0600) and this process: never logged, never in an
