@@ -1,6 +1,6 @@
 ---
 name: dev
-version: 0.7.17
+version: 0.7.18
 scope: system
 description: "Developer tools"
 trust_level: reviewed
@@ -20,4 +20,3 @@ includes:
 - decision-card
 - inline-widgets
 - knowledge
-- agent-status

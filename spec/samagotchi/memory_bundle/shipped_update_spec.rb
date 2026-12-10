@@ -664,7 +664,7 @@ RSpec.describe Samagotchi::MemoryBundle::ShippedUpdate do
     expect(described_class.plan.map(&:name)).to eq(["btw"])
     expect(described_class.not_installed.map(&:name)).not_to include("btw", "samagotchi-system")
     expect(described_class.not_installed.map(&:name)).to eq(%w[core dev participants reflect schedules web-search])
-    expect(described_class.not_installed.find { |s| s.name == "dev" }.includes).to eq(%w[known-names mcp skills source-links github-pr coordinator claude-peer codex-peer ruby model-notes decision-card inline-widgets knowledge agent-status])
+    expect(described_class.not_installed.find { |s| s.name == "dev" }.includes).to eq(%w[known-names mcp skills source-links github-pr coordinator claude-peer codex-peer ruby model-notes decision-card inline-widgets knowledge])
   end
 
   it "fails one row without stopping the rest" do
