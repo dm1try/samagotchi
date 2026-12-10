@@ -32,7 +32,7 @@ test("a broken session's card and family row wear it in place of the error badge
 
 test("the notice names the session and the words; a row's words by id", () => {
   assert.equal(damagedNotice(broken.id, WORDS),
-    `Can't open session b1234567: its file is damaged (${WORDS}). Delete it, or restore it from a backup.`);
+    `Can't open session b1234567: its file is damaged (${WORDS}).`);
   assert.equal(damagedIn([{ id: "h" }, broken], broken.id), WORDS);
   assert.equal(damagedIn([{ id: "h" }], "h"), null);
   assert.equal(damagedIn(undefined, "h"), null);

@@ -437,7 +437,9 @@ module Samagotchi
       def session_route(principal = nil, id = nil)
         yield
       rescue ArgumentError => e
-        return error_response(404, "not_found", e.message) if principal.nil? || principal.owner?
+        # A file Session.load can't read: its words too (damaged_session.js shows them).
+        extra = e.is_a?(Session::Corrupted) ? { damaged: e.words } : {}
+        return error_response(404, "not_found", e.message, **extra) if principal.nil? || principal.owner?
 
         # A participant's 404 never carries a lookup's words (a path): it
         # names their own session's id (valid_id? passed), nothing else.
@@ -1856,9 +1858,7 @@ module Samagotchi
         [status, { "Content-Type" => "application/json; charset=utf-8", "Content-Length" => body.bytesize.to_s, "Cache-Control" => "no-store" }, [body]]
       end
 
-      def error_response(status, code, detail)
-        json_response(status, { error: code, detail: detail })
-      end
+      def error_response(status, code, detail, **extra) = json_response(status, { error: code, detail: detail, **extra })
 
       # +reason+: a code beside the error and the words (the static 404's SessionAccess::Contract::NO_ROUTE).
       def not_found(path:, reason: nil)

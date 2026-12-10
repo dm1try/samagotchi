@@ -331,8 +331,14 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       owner_file = Dir[File.join(session_dir, "messages-*.jsonl")].first
       File.truncate(owner_file, File.size(owner_file) - 1)
 
-      expect(read(issued.token).first).to eq(404)
+      status, body = read(issued.token)
+      expect([status, body.keys]).to eq([404, %w[error detail]])
+      expect(body.to_s).not_to include("committed bytes")
       expect(read(issued.token, "?brief=1").first).to eq(404)
+      # The owner's 404 carries the words (the page shows them, damaged_session.js).
+      words = "#{File.basename(owner_file)} holds #{File.size(owner_file)} of its #{File.size(owner_file) + 1} committed bytes"
+      expect(read(owner_token)).to eq([404, { "error" => "not_found", "detail" => "Session file corrupted (#{session.id}): #{words}",
+                                              "damaged" => words }])
     end
 
     it "stopped: the show and ?tail from their view on disk" do

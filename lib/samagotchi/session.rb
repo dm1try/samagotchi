@@ -682,7 +682,7 @@ module Samagotchi
       session.parent_id = parent_override(session.id, state_dir: state_dir) || session.parent_id
       session
     rescue JSON::ParserError => e
-      raise ArgumentError, "Session file corrupted (#{session_id}): #{e.message}"
+      raise Corrupted.new(session_id, e.message)
     rescue Errno::ENOENT
       raise NotFound, session_id
     end
@@ -737,6 +737,17 @@ module Samagotchi
       def initialize(given)
         @given = given.to_s
         super("no session #{@given[0, 80]}")
+      end
+    end
+
+    # Session.load's words for a file it can't read (its own JSON, or its
+    # messages file: #words, which a broken row's #damaged carries too).
+    class Corrupted < ArgumentError
+      attr_reader :words
+
+      def initialize(id, words)
+        @words = words
+        super("Session file corrupted (#{id}): #{words}")
       end
     end
 
