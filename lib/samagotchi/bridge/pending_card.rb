@@ -24,7 +24,7 @@ module Samagotchi
       # @param session_dir [String] the session's folder
       # @return [Hash, nil] {id:, bundle:}, nil without a readable file
       def self.read(session_dir)
-        data = JSON.parse(File.read(File.join(session_dir, FILE)))
+        data = JSON.parse(File.read(File.join(session_dir, FILE)).force_encoding(Encoding::UTF_8))
         return nil unless data.is_a?(Hash) && !data["id"].to_s.empty?
 
         { id: data["id"].to_s, bundle: data["bundle"].to_s }

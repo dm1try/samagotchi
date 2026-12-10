@@ -41,7 +41,7 @@ module Samagotchi
       path = File.join(dir, FILE)
       return State.new(prompts: {}, broken: false) unless File.exist?(path)
 
-      data = JSON.parse(File.read(path))
+      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
       raise TypeError, "not an object" unless data.is_a?(Hash)
 
       prompts = data.fetch("prompts", {})

@@ -18,6 +18,8 @@ and commands may change between minor versions. How releases are made:
 - chi web: closing a tab frees its session-list stream within about a second, not at the next ping (up to 15 s).
 - A session with non-English text no longer fails to save when chi runs under a locale that isn't UTF-8 (for
   example `ja_JP.eucJP`).
+- Under such a locale, a session's recap, participants, chips, objectives cards and usage stats with non-English
+  text are read correctly too, not garbled or dropped.
 - chi web: an open bundle panel (Participants) closes when you switch to another session, so its buttons never act on
   the new one.
 - chi web: a bundle panel's form checks numbers and lengths as the command does (`+2`, `1e3`, a big number and a

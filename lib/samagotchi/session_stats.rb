@@ -354,7 +354,7 @@ module Samagotchi
       path = File.join(dir, Bridge::CardStore::FILE)
       return [empty_cards, 0] unless File.exist?(path)
 
-      data = JSON.parse(File.read(path), symbolize_names: true)
+      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8), symbolize_names: true)
       unless data.is_a?(Hash) && data[:version] == Bridge::CardStore::FORMAT_VERSION && data[:entries].is_a?(Array)
         return [empty_cards, 1]
       end

@@ -501,7 +501,7 @@ module Samagotchi
         dir = Session.session_dir(id, state_dir: default_state_dir)
         files = SessionInbox.find_new_input_files(dir) + SessionInbox.claimed_input_files(dir)
         files.each do |file|
-          data = JSON.parse(File.read(file))
+          data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
           return data["author"] if data.is_a?(Hash) && data["enqueued_id"] == enqueued_id
         rescue JSON::ParserError, SystemCallError
           next

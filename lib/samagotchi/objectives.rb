@@ -257,7 +257,7 @@ module Samagotchi
 
     # How a proposal card was answered, nil when it wasn't. Under #with_lock.
     def card_state(session_dir, card)
-      JSON.parse(File.read(File.join(session_dir, CARDS_FILE)))[card]
+      JSON.parse(File.read(File.join(session_dir, CARDS_FILE)).force_encoding(Encoding::UTF_8))[card]
     rescue SystemCallError, JSON::ParserError, TypeError
       nil
     end
@@ -266,7 +266,7 @@ module Samagotchi
     def record_card(session_dir, card, state)
       path = File.join(session_dir, CARDS_FILE)
       known = begin
-        JSON.parse(File.read(path))
+        JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
       rescue SystemCallError, JSON::ParserError
         {}
       end

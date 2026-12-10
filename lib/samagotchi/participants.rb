@@ -61,7 +61,7 @@ module Samagotchi
       file = File.join(Session.session_dir(session_id, state_dir: state_dir), FILE)
       return [] unless File.exist?(file)
 
-      data = JSON.parse(File.read(file))
+      data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
       Array(data.is_a?(Hash) ? data["participants"] : nil).filter_map { |hash| Entry.from_h(hash) if hash.is_a?(Hash) }
     rescue JSON::ParserError, SystemCallError
       []

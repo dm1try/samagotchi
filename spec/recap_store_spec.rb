@@ -27,6 +27,13 @@ RSpec.describe Samagotchi::RecapStore do
     expect(store.key).to eq("s-1")
   end
 
+  it "loads a recap's non-English text as UTF-8 under a locale that isn't" do
+    save_session_file
+    store.save(state.merge(text: "café — “Привет”"))
+    loaded = with_external_encoding(Encoding::EUC_JP) { store.load }
+    expect(loaded[:text]).to eq("café — “Привет”")
+  end
+
   it "writes nothing for a session that no longer exists (deleted or discarded)" do
     store.save(state)
     expect(File.exist?(path)).to be false
