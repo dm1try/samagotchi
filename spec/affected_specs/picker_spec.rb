@@ -93,17 +93,19 @@ RSpec.describe AffectedSpecs::Picker do
       .map(&:reason)).to all(start_with("rule: "))
   end
 
-  it "always picks the test kit load budget spec for an unrelated lib file" do
+  it "always picks the load budget specs for an unrelated lib file" do
+    budget_specs = %w[spec/samagotchi/testing/sandbox_spec.rb spec/core_without_web_spec.rb]
     files["lib/samagotchi/foo.rb"] = ""
-    files["spec/samagotchi/testing/sandbox_spec.rb"] = ""
+    files.merge!(budget_specs.to_h { |path| [path, ""] })
 
-    picked = pick("lib/samagotchi/foo.rb").ruby.find { |entry| entry.path == "spec/samagotchi/testing/sandbox_spec.rb" }
+    picked = pick("lib/samagotchi/foo.rb").ruby.select { |entry| budget_specs.include?(entry.path) }
 
-    expect(picked).not_to be_nil
-    expect(picked.required).to be(true)
-    expect(picked.reason).to eq(
-      'rule: the test kit\'s load budget counts the lib files `require "samagotchi/testing"` loads (sandbox_spec) (lib/samagotchi/foo.rb)'
-    )
+    expect(paths(picked)).to match_array(budget_specs)
+    expect(picked.map(&:required)).to all(be(true))
+    expect(picked.map(&:reason).uniq).to eq([
+      "rule: load budgets: the lib files `require \"samagotchi/testing\"` loads (sandbox_spec), the core files load " \
+        "no chi web (core_without_web_spec; a child Ruby, so no map ties it to a lib file) (lib/samagotchi/foo.rb)"
+    ])
   end
 
   it "ranks the changed spec, the named spec, the rules, the other name matches, then the specs naming the class" do
@@ -303,8 +305,8 @@ RSpec.describe AffectedSpecs::Picker do
 
       expect(paths(selected)).to eq(integration_specs)
       expect(selected.map(&:reason)).to eq([
-        "rule: the test kit's load budget counts the lib files `require \"samagotchi/testing\"` loads " \
-          "(sandbox_spec) (#{changed})",
+        "rule: load budgets: the lib files `require \"samagotchi/testing\"` loads (sandbox_spec), the core files " \
+          "load no chi web (core_without_web_spec; a child Ruby, so no map ties it to a lib file) (#{changed})",
         "rule: exercises speaker and steer loading through the test sandbox and plugin parts (#{changed})"
       ])
       expected_unit_spec = changed.end_with?("/steer.rb") ? "spec/steer_spec.rb" : "spec/speaker_spec.rb"

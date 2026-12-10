@@ -561,7 +561,7 @@ The map's **floor** is the methods at least 98% of the spec files run (spec_help
 changed floor method picks none (`--why` says so; the full run covers it).
 
 The list: the changed specs, the specs that execute the change (those named after a changed file first, then the
-cheapest recorded first), the picks of the rules marked `always` (the class-cycle ratchet, the test kit's load budget,
+cheapest recorded first), the picks of the rules marked `always` (the class-cycle ratchet, the load budgets (the test kit's, core without chi web),
 and the cheap specs that read every lib file as text, including `spec/events_drift_spec.rb`), then the name matches
 as without a map, the first `--cap` (16) of them. Only the name matches are capped. One summary line on stderr says
 what the answer rests on; paste it into your report:
