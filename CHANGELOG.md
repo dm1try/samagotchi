@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- chi web: a session card's second line says where the session stands: the step it runs, the question or approval
+  it waits on, the answer's first sentence, or how its last turn failed.
+
 ### Fixed
 
 - chi web: closing a tab frees its session-list stream within about a second, not at the next ping (up to 15 s).

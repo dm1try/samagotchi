@@ -2279,6 +2279,10 @@ body.all-view #allHead{display:flex}
 /* An untitled session's title line: "Untitled", muted (its first message is the preview line under it). */
 .card .preview.untitled{color:var(--text-muted)}
 .card .recap{font-size:12px;line-height:1.4;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:-2px 0 2px}
+/* The now line (now_line.js): where the session stands, in line 2's place; the warning colour while it waits on you. */
+.card .recap.now-waiting{color:var(--warn-text)}
+.card .recap.now-failed{color:var(--danger-text)}
+.card .recap .now-age{color:var(--text-muted)}
 .card .meta{font-size:11px;color:var(--text-muted);display:flex;gap:6px;align-items:center}
 /* No status dots on cards or rows: one mark per state. A waiting card has its outline and its chip; an errored one says so in
    the danger colour; idle, completed and stopped are unmarked (the time says the rest). The .status.* pills below are the

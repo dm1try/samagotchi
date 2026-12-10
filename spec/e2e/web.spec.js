@@ -448,6 +448,21 @@ test("cancel mid-turn shows the canceled turn (its timing line too), and the nex
   await expect.poll(() => openingsAndCard(page)).toEqual(after);
 });
 
+// The cards' line 2 (now_line.js): the worker's now.json and the session
+// file's question, through the hub, on the session's own card.
+test("a session card says where it stands: the running step, then the answer's first sentence", async ({ page, script, chi }) => {
+  script("now_line");
+  fs.rmSync(path.join(chi.dirs.fake, "now_line_go"), { force: true });
+  await send(page, "Read the README");
+  const line = page.locator("#topStrip .card.active .recap");
+  await expect(line).toHaveClass(/now-running/);
+  await expect(line).toContainText(/^\u25b8 read .*README\.md · \d+s$/);
+  fs.writeFileSync(path.join(chi.dirs.fake, "now_line_go"), "");
+  await turnEnded(page, 1);
+  await expect(line).toHaveText("\u2713 The README describes the project.");
+  await expect(line).toHaveAttribute("title", "The README describes the project.");
+});
+
 test("a question card: the answer lets the turn go on", async ({ page, script }) => {
   script("question");
   await send(page, "Read a file of my choice");
