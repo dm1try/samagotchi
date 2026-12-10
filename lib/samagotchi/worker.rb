@@ -215,13 +215,20 @@ module Samagotchi
       # worker process).
       @run_thread = Thread.current
       @signals.on_signal { |name, count| signalled(name, count) }
-      start
-      serve
       # That raise lands in the loop only (#signal_grace_expired arms once
       # it started, and never after it left): the teardown always runs
-      # whole, a raise already on its way waits until it is done.
+      # whole, a raise already on its way waits until it is done. The start
+      # and the Bridge's serve are inside the rescue and the teardown too:
+      # one that raises marks the session errored, rings a delegate's
+      # parent, marks the lock leaving and shuts down what the Engine
+      # started, as a raise in the loop does (#teardown takes a worker built
+      # halfway).
       Thread.handle_interrupt(SignalException => :never) do
-        Thread.handle_interrupt(SignalException => :immediate) { run_loop }
+        Thread.handle_interrupt(SignalException => :immediate) do
+          start
+          serve
+          run_loop
+        end
       rescue StandardError => e
         crashed(e)
       ensure
@@ -686,7 +693,11 @@ module Samagotchi
       BackgroundThread.log_left(:worker)
     end
 
+    # A start that raised before the Engine was built has no event log: the
+    # lock is marked all the same (no Bridge, no request to hold off).
     def close_intake_for_teardown
+      return close_intake_leaving(wait: TEARDOWN_LEAVE_WAIT) unless @event_log
+
       @event_log.synchronize { close_intake_leaving(wait: TEARDOWN_LEAVE_WAIT) }
     rescue StandardError => e
       Log.warn(:worker, "close_intake_failed", error: e.class.name, msg: e.message)

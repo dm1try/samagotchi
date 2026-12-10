@@ -934,6 +934,52 @@ RSpec.describe Samagotchi::Worker do
       expect(engine).to have_received(:shutdown)
     end
 
+    # A signal while the worker starts is no crash: the loop's first look
+    # leaves for it, and the teardown runs once.
+    it "leaves for a signal that came during its start, tearing down once" do
+      signals = Samagotchi::WorkerSignals.new(hard_exit: -> {})
+      allow_any_instance_of(described_class).to receive(:build_engine).and_wrap_original do |original, *args|
+        signals.fire("TERM")
+        original.call(*args)
+      end
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5, signals: signals,
+                                   owner_lock: hold_worker(session_dir))
+      expect(worker).to receive(:teardown).once.and_call_original
+
+      expect(worker.run).to eq(:signal)
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).not_to eq("error")
+      # The signal's own thread ends once it sees the loop left.
+      Samagotchi::BackgroundThread.list(name: "signal:TERM").each { |thread| join!(thread, "the signal's thread") }
+    end
+
+    # The start and the Bridge's serve run under the loop's rescue and
+    # teardown: a raise there is a crash like one in the loop.
+    it "crashes, then tears down, when the Bridge's serve raises" do
+      allow(engine).to receive(:shutdown).and_call_original
+      allow_any_instance_of(described_class).to receive(:announce_session_warnings).and_raise(RuntimeError, "serve failed")
+      lock = hold_worker(session_dir)
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5, owner_lock: lock)
+
+      expect(worker.run).to eq(:crashed)
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).to eq("error")
+      expect(engine).to have_received(:shutdown)
+      expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true)
+      expect(File.exist?(sidecar)).to be(false)
+    end
+
+    it "crashes, the lock marked leaving, when the start raises before the Engine is built" do
+      allow_any_instance_of(described_class).to receive(:build_engine).and_raise(RuntimeError, "no engine")
+      lock = hold_worker(session_dir)
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5, owner_lock: lock)
+
+      expect(worker.run).to eq(:crashed)
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).to eq("error")
+      expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true)
+    end
+
     it "writes a recap as it idle-exits" do
       session.model_name = "Qwen3-14B"
       session.save(state_dir: tmpdir)
