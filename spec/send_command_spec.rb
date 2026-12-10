@@ -806,7 +806,7 @@ RSpec.describe Samagotchi::SendCommand do
         # taken back from there, copied again into the new link.
         it "leaves no --image copies in the old link it was refused at",
            local_only: "chi web has no route to take an upload back (an orphan file, as a composer's removed upload)" do
-          allow(described_class).to receive(:vision_answer).and_return(described_class::UNKNOWN_VISION)
+          allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(Samagotchi::SendCommand::Vision::UNKNOWN)
           png = File.expand_path("fixtures/images/tiny.png", __dir__)
           old = archived(make)
           newer = nil
@@ -1153,7 +1153,7 @@ RSpec.describe Samagotchi::SendCommand do
     end
   end
 
-  describe ".vision_answer" do
+  describe "SendCommand::Vision.answer" do
     let(:provider) { FakeProviderServer.start }
     let(:config_home) { Dir.mktmpdir("send-vision") }
 
@@ -1189,7 +1189,7 @@ RSpec.describe Samagotchi::SendCommand do
       provider.default("/props", status: 404, json: { error: { message: "no" } })
 
       answers = ["box:txt", "", "pic", "blind", "box:other", "down:gemma"].to_h do |model|
-        answer = described_class.vision_answer(model)
+        answer = Samagotchi::SendCommand::Vision.answer(model)
         [model, [answer.value, answer.reason]]
       end
 
@@ -1210,7 +1210,7 @@ RSpec.describe Samagotchi::SendCommand do
 
       # No model server here: whether the model sees images is unknown, as
       # with a host chi can't ask (the examples below that refuse say no).
-      before { allow(described_class).to receive(:vision_answer).and_return(described_class::UNKNOWN_VISION) }
+      before { allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(Samagotchi::SendCommand::Vision::UNKNOWN) }
 
       # Each ref names a file in that session's own images/.
       def images_in(session, input)
@@ -1379,7 +1379,7 @@ RSpec.describe Samagotchi::SendCommand do
           b.save(state_dir: tmpdir)
           serve(a)
           events_b = serve(b)
-          allow(described_class).to receive(:vision_answer) do |model|
+          allow(Samagotchi::SendCommand::Vision).to receive(:answer) do |model|
             model == "gemma4" ? text_only : Samagotchi::VisionSupport::Answer.new(value: true, reason: nil)
           end
 
@@ -1396,7 +1396,7 @@ RSpec.describe Samagotchi::SendCommand do
         it "with --wait says so on stderr and exits 1 without sending" do
           a = make(owner: "worker")
           serve(a)
-          allow(described_class).to receive(:vision_answer).and_return(text_only)
+          allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(text_only)
 
           expect(run("--wait", "--image", png, "-m", "look", a.id)).to eq(1)
           expect(err.string).to include("#{short(a)}  refused: gemma4 can't take images")
@@ -1405,7 +1405,7 @@ RSpec.describe Samagotchi::SendCommand do
         end
 
         it "with --new starts no session" do
-          allow(described_class).to receive(:vision_answer).with("txt", typed: nil).and_return(text_only)
+          allow(Samagotchi::SendCommand::Vision).to receive(:answer).with("txt", typed: nil).and_return(text_only)
           allow(Process).to receive(:spawn)
 
           expect(run("--new", "--model", "txt", "--image", png, "-m", "hi")).to eq(1)
@@ -1417,11 +1417,11 @@ RSpec.describe Samagotchi::SendCommand do
         it "sends as before when it is unknown whether the model sees images, and checks nothing without images" do
           a = make(owner: "worker")
           serve(a)
-          allow(described_class).to receive(:vision_answer).and_return(Samagotchi::VisionSupport::Answer.new(value: nil, reason: nil))
+          allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(Samagotchi::VisionSupport::Answer.new(value: nil, reason: nil))
 
           expect(run("--image", png, "-m", "look", a.id)).to eq(0), err.string
           expect(run("-m", "text", a.id)).to eq(0)
-          expect(described_class).to have_received(:vision_answer).once
+          expect(Samagotchi::SendCommand::Vision).to have_received(:answer).once
         end
       end
 

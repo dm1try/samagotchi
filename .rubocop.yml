@@ -461,7 +461,7 @@ Samagotchi/FileSize:
     - vendor/**/*
     - node_modules/**/*
   Caps:
-    lib/samagotchi/bridge.rb: 1860
+    lib/samagotchi/bridge.rb: 1687
     lib/samagotchi/bundle_command.rb: 1189
     lib/samagotchi/config.rb: 1496
     lib/samagotchi/engine.rb: 1355
@@ -469,10 +469,10 @@ Samagotchi/FileSize:
     lib/samagotchi/kernel_loop.rb: 1265
     lib/samagotchi/llm/chat_loop.rb: 1252
     lib/samagotchi/schedules.rb: 1109
-    lib/samagotchi/send_command.rb: 1106
+    lib/samagotchi/send_command.rb: 1045
     lib/samagotchi/session.rb: 1077
     lib/samagotchi/session_metrics.rb: 1434
-    lib/samagotchi/web/app.rb: 2141
+    lib/samagotchi/web/app.rb: 1953
     script/release/release_tools.rb: 1132
 
 # A sleep that waits for something, a wait that names nothing when it times

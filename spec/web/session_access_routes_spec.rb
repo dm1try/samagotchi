@@ -514,8 +514,8 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
 
     it "with check_vision refuses a model known not to take images (422 no_vision), the continued link's too" do
       blind = Samagotchi::VisionSupport::Answer.new(value: false, reason: "models.blind sets vision: false")
-      allow(Samagotchi::SendCommand).to receive(:vision_answer).and_return(Samagotchi::SendCommand::UNKNOWN_VISION)
-      allow(Samagotchi::SendCommand).to receive(:vision_answer).with("blind", typed: nil).and_return(blind)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(Samagotchi::SendCommand::Vision::UNKNOWN)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer).with("blind", typed: nil).and_return(blind)
 
       expect(create(idle: true, preview: "look", model: "blind", check_vision: true))
         .to eq([422, { "error" => "no_vision",
@@ -544,7 +544,7 @@ RSpec.describe Samagotchi::Web::App, "session access routes" do
       session = make(model: "blind")
       ref = Samagotchi::ImageStore.ingest(dir_of(session), bytes: File.binread(fixture_png), name: "a.png", source: "user")
       blind = Samagotchi::VisionSupport::Answer.new(value: false, reason: "models.blind sets vision: false")
-      allow(Samagotchi::SendCommand).to receive(:vision_answer).and_return(blind)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(blind)
 
       expect(turn(session, { prompt: "look", images: [ref], check_vision: true })).to match([422, include("error" => "no_vision")])
     end

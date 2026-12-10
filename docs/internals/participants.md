@@ -333,7 +333,7 @@ Refused before delivery, each audited:
   ref they didn't upload (`ParticipantUploads`, read once), whether its file is there or not: 403 `not_permitted`;
   only then the files (`ImageStore.check_refs`; one of theirs gone: 400 `bad_images`, `IMAGE_GONE`, the file named
   only in the audit line); then the model: 422 `no_vision` in `ParticipantMessages::NO_VISION` when chi send's
-  check (`SendCommand.vision_answer`) says it takes no images (its full words, which name the model and `/model`,
+  check (`SendCommand::Vision.answer`) says it takes no images (its full words, which name the model and `/model`,
   only in the audit line's `detail`). The check reads the session's saved model, which can lag a live `/model`;
   the Engine's own no-vision failure stays the backstop (their turn then fails, `TURN_FAILED`). Their refs go to
   `deliver_turn` as `images:`; the turn's audit line counts them (`images`), accepted or refused by the worker.

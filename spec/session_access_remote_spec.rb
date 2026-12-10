@@ -785,7 +785,7 @@ RSpec.describe Samagotchi::SessionAccess::Remote do
       FileUtils.cp(File.expand_path("fixtures/images/tiny.png", __dir__), File.join(source, "images/tiny.png"))
       transport = RemoteBackend::RackTransport.new(RemoteBackend.app(state_dir: state), token: issued.token)
       access = described_class.new(RemoteBackend.entry(token: issued.token), transport: transport, sleeper: ->(_s) {})
-      allow(Samagotchi::SendCommand).to receive(:vision_answer).and_return(Samagotchi::SendCommand::UNKNOWN_VISION)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(Samagotchi::SendCommand::Vision::UNKNOWN)
 
       refs = access.upload_images(session.id, [{ file: "images/tiny.png", name: "tiny.png" }], from: source)
       turn = access.deliver_turn(session.id, prompt: "What is in this picture?", client_id: "participant:spec",

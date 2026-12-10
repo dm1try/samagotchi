@@ -5,7 +5,7 @@ require_relative "../image_store"
 require_relative "../participant_messages"
 require_relative "../participant_uploads"
 require_relative "../participants"
-require_relative "../send_command"
+require_relative "../send_command/vision"
 require_relative "../session"
 require_relative "request_body"
 
@@ -175,7 +175,7 @@ module Samagotchi
       # name can lag a live /model.
       def participant_vision_refusal(id)
         session = @session_class.load(id, state_dir: default_state_dir)
-        SendCommand.vision_refusal_for(session.model_name, typed: session.model_typed)
+        SendCommand::Vision.refusal_for(session.model_name, typed: session.model_typed)
       end
 
       # Whether the request's participant uploaded <session_dir>/images/+name+

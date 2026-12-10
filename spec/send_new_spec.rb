@@ -276,19 +276,19 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
     end
 
     it "judges images by the model the link will run: the given one, or the default it falls back to" do
-      allow(described_class).to receive(:vision_answer)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer)
         .and_return(Samagotchi::VisionSupport::Answer.new(value: false, reason: "text only"))
       png = File.expand_path("fixtures/images/tiny.png", __dir__)
 
       expect(run("--new", "--continues", previous.id, "--model", "main:blind", "--image", png, "-m", "x")).to eq(1)
       expect(err.string).to include("chi send: refused: main:blind can't take images (text only)")
-      expect(described_class).to have_received(:vision_answer).with("main:blind", typed: nil)
+      expect(Samagotchi::SendCommand::Vision).to have_received(:answer).with("main:blind", typed: nil)
 
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
       previous.model_name = "gone:org/model"
       previous.save(state_dir: tmpdir)
       expect(run("--new", "--continues", previous.id, "--image", png, "-m", "x")).to eq(1)
-      expect(described_class).to have_received(:vision_answer).with("spec-model", typed: nil)
+      expect(Samagotchi::SendCommand::Vision).to have_received(:answer).with("spec-model", typed: nil)
       expect(links).to be_empty
     end
 
@@ -482,7 +482,7 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
 
     it "with --image starts the session idle, sends the image turn and prints its reply" do
       # No model server: whether the model sees images is unknown, so it is sent.
-      allow(described_class).to receive(:vision_answer).and_return(described_class::UNKNOWN_VISION)
+      allow(Samagotchi::SendCommand::Vision).to receive(:answer).and_return(Samagotchi::SendCommand::Vision::UNKNOWN)
       allow(Samagotchi::WorkerLink).to receive(:await).and_return(live_link(client: instance_double(Samagotchi::BridgeClient)))
       allow(Samagotchi::SessionManager).to receive(:deliver_turn) do |id, prompt:, images:, **|
         delivered << [id, prompt, images.map { |ref| ref[:name] }]

@@ -6,7 +6,8 @@ require_relative "../llm_context_override"
 require_relative "../model_profile"
 require_relative "../parent_answers_command"
 require_relative "../prompt_history"
-require_relative "../send_command"
+require_relative "../send_command/parent_gate"
+require_relative "../send_command/vision"
 require_relative "../session"
 require_relative "../session_access"
 require_relative "../session_chain"
@@ -222,7 +223,7 @@ module Samagotchi
         return nil unless body["check_vision"] == true
 
         name, typed = if previous
-                        SendCommand.continued_model(previous, model)
+                        SendCommand::Vision.continued_model(previous, model)
                       else
                         [model.empty? ? nil : model, nil]
                       end
@@ -256,7 +257,7 @@ module Samagotchi
       # default) is known not to take images; nil when it does or is
       # unknown (the worker decides when the turn runs).
       def vision_refused(name, typed)
-        refusal = SendCommand.vision_refusal_for(name, typed: typed)
+        refusal = SendCommand::Vision.refusal_for(name, typed: typed)
         refusal && error_response(422, "no_vision", refusal)
       end
 

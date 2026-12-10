@@ -192,7 +192,7 @@ RSpec.describe "Model setting precedence (characterization)" do
         peel([{ name: name, config: config }]) do
           registry = ladder_registry
           { effective: effective(registry).vision_support(nil),
-            send_command: Samagotchi::SendCommand.vision_answer("small", registry: registry, typed: "small") }
+            send_command: Samagotchi::SendCommand::Vision.answer("small", registry: registry, typed: "small") }
         end.first
       end
       expect_ladder_golden("vision", steps)
