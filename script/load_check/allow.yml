@@ -59,6 +59,10 @@
   constant: Samagotchi::TerminalUI::AttachedLoop::[A-Z][A-Z_]*
   reason: attached_loop.rb requires its parts.
 - rule: 1
+  file: lib/samagotchi/bridge/question_routes.rb
+  constant: Samagotchi::Bridge::BAD_DEADLINE
+  reason: bridge.rb defines BAD_DEADLINE and requires this part (Bridge::QuestionRoutes); a require back is a cycle.
+- rule: 1
   file: lib/samagotchi/web/*.rb
   constant: Samagotchi::Web::App::[A-Z][A-Z_]*
   reason: web/app.rb requires participant_access, proxy_gate and session_control.
