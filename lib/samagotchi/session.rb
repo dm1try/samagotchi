@@ -40,6 +40,9 @@ module Samagotchi
   # archive_store requires this file.
   autoload :ArchiveStore, File.expand_path("archive_store", __dir__)
 
+  # The listing, loaded on the first one (it requires this file).
+  autoload :SessionListing, File.expand_path("session_listing", __dir__)
+
   class Session
     # The paths and the id rule (SessionPaths): Session.session_dir,
     # .session_file, .default_state_dir, .valid_id?, .check_id!.
@@ -767,80 +770,18 @@ module Samagotchi
       raise AmbiguousId.new("session id #{id} matches #{matches.size} sessions:\n#{lines.join("\n")}", ids: matches)
     end
 
+    # The saved sessions, newest first (SessionListing.list: its options).
+    def self.list(**) = SessionListing.list(**)
+
+    # One session file as .list reads it, without its messages, nil for one
+    # that doesn't read (SessionListing.summary_from_file).
+    def self.summary_from_file(path) = SessionListing.summary_from_file(path)
+
     # A created_at/updated_at as .list, the hub's snapshot and Links' rows sort it (unparsed: the epoch).
     def self.sort_time(value)
       Time.iso8601(value.to_s)
     rescue ArgumentError
       Time.at(0)
-    end
-
-    # Return all saved sessions sorted by updated_at desc by default (newest first).
-    # Supports sort: created_at|updated_at and order: asc|desc.
-    # +project_root+ keeps only that project's sessions (Session#project_root),
-    # before offset/limit so pages count within the project.
-    # Archived sessions (ArchiveStore) are left out unless +include_archived+;
-    # everything built on .list follows (the lists, the summaries, the
-    # retention prune, which then neither deletes nor counts them).
-    # +changed_since+ (a Time) skips a file whose mtime is not newer before
-    # it is parsed (an incremental reader's listing: SessionStats.summaries).
-    def self.list(state_dir: default_state_dir, sort: "updated_at", order: "desc", limit: nil, offset: 0,
-                  project_root: nil, include_archived: false, changed_since: nil)
-      return [] unless Dir.exist?(state_dir)
-
-      sort_key = SORT_KEYS.include?(sort.to_s) ? sort.to_s : "updated_at"
-      sort_order = SORT_ORDERS.include?(order.to_s) ? order.to_s : "desc"
-
-      paths = Dir.glob(File.join(state_dir, "*#{SessionPaths::FILE_EXT}"))
-      paths = paths.select { |path| changed_after?(path, changed_since) } if changed_since
-      archived = Hash.new { |known, id| known[id] = ArchiveStore.archived?(session_dir(id, state_dir: state_dir)) }
-      # An archived session's file is left unread, known by its name (its id);
-      # a file whose name isn't an id is read, and judged by the id inside.
-      paths = paths.reject { |path| valid_id?(id = File.basename(path, SessionPaths::FILE_EXT)) && archived[id] } unless include_archived
-      sessions = paths.filter_map { |path| summary_from_file(path) }
-      sessions.each { |s| s.archived = archived[s.id] }
-      sessions.reject!(&:archived) unless include_archived
-      if project_root
-        roots = {}
-        sessions.select! { |s| s.project_root(cache: roots) == project_root }
-      end
-
-      sorted = sessions.sort_by { |s| sort_time(sort_key == "created_at" ? s.created_at : s.updated_at) }
-      sorted.reverse! if sort_order == "desc"
-      # Apply offset/limit if given
-      off = offset.to_i
-      sorted = sorted.drop(off) if off.positive?
-      if limit && limit.to_i.positive?
-        sorted = sorted.first(limit.to_i)
-      end
-      sorted
-    end
-
-    # Whether +path+ was written after +time+ (a file gone since the glob: no).
-    def self.changed_after?(path, time)
-      File.mtime(path) > time
-    rescue SystemCallError
-      false
-    end
-    private_class_method :changed_after?
-
-    # One session file as .list reads it: the session without its messages
-    # (the list is lightweight; #save raises LoadedWithoutMessages). The
-    # session hub reads files the same way, so both agree on which files
-    # count.
-    # @return [Session, nil] nil for a file that is corrupt (its messages
-    #   file too: Generation#check), missing a required field, or gone
-    def self.summary_from_file(path)
-      # An id that isn't one (hand-edited, or not ours) would be a path.
-      session = SessionMessages.parse(path) { |data| from_file(data, path: path, messages: false) if valid_id?(data["id"]) }
-      return nil unless session
-
-      session.persisted!
-      session.loaded_status = session.status
-      session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: File.dirname(path))
-      session.parent_id = parent_override(session.id, state_dir: File.dirname(path)) || session.parent_id
-      session
-    rescue JSON::ParserError, KeyError, SystemCallError
-      nil
     end
 
     # This session was read from its file (#save then refuses to recreate

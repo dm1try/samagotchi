@@ -470,7 +470,7 @@ Samagotchi/FileSize:
     lib/samagotchi/llm/chat_loop.rb: 1252
     lib/samagotchi/schedules.rb: 1109
     lib/samagotchi/send_command.rb: 1045
-    lib/samagotchi/session.rb: 1077
+    lib/samagotchi/session.rb: 1016
     lib/samagotchi/session_metrics.rb: 1434
     lib/samagotchi/web/app.rb: 1873
     script/release/release_tools.rb: 1132
