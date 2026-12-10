@@ -759,7 +759,7 @@ module Samagotchi
       return matches.fetch(0, id) if matches.size <= 1
 
       lines = matches.map do |match|
-        preview = JSON.parse(File.read(session_path(match, state_dir: state_dir)))["first_preview"].to_s
+        preview = JSON.parse(File.read(session_path(match, state_dir: state_dir)).force_encoding(Encoding::UTF_8))["first_preview"].to_s
         "  #{match}  #{preview}".rstrip
       rescue JSON::ParserError, SystemCallError
         "  #{match}"
@@ -830,7 +830,7 @@ module Samagotchi
     # @return [Session, nil] nil for a file that is corrupt, missing a
     #   required field, or gone
     def self.summary_from_file(path)
-      data = JSON.parse(File.read(path))
+      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
       # An id that isn't one (hand-edited, or not ours) would be a path.
       return nil unless valid_id?(data["id"])
 
@@ -965,7 +965,7 @@ module Samagotchi
     def self.stopped_at(session_id, state_dir: default_state_dir)
       path = File.join(session_dir(session_id, state_dir: state_dir), STOPPED_FILE)
       own = begin
-        Time.iso8601(JSON.parse(File.read(path))["at"].to_s)
+        Time.iso8601(JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))["at"].to_s)
       rescue JSON::ParserError, ArgumentError, TypeError, NoMethodError
         nil
       end
@@ -999,7 +999,7 @@ module Samagotchi
       # The lists read every session: most have none, so no exception each.
       return nil unless File.exist?(file)
 
-      data = JSON.parse(File.read(file))
+      data = JSON.parse(File.read(file).force_encoding(Encoding::UTF_8))
       id = data.is_a?(Hash) && data["parent_id"]
       valid_id?(id) ? id : nil
     rescue JSON::ParserError, SystemCallError
