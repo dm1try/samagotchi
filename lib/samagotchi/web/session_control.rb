@@ -6,6 +6,7 @@ require_relative "../command_intake"
 require_relative "../delivery"
 require_relative "../image_store"
 require_relative "../plugin/reply"
+require_relative "../private_run"
 require_relative "../prompt_history"
 require_relative "../reply_for"
 require_relative "../schedules"
@@ -212,7 +213,7 @@ module Samagotchi
         end
         client = wake ? live_bridge_client(id) : bridge_client(id)
         relay(id, client, request, what: "the command was not run", cant: "run commands") do |reply|
-          next held_reply(id, reply) if held && HELD_STATUSES.include?(reply.status)
+          next held_reply(line, reply) if held && HELD_STATUSES.include?(reply.status)
 
           case reply.status
           when 202
@@ -234,13 +235,14 @@ module Samagotchi
 
       # A held command's answer and its own refusals, as they are (a public
       # command's keep relay's mapping); 0: the worker left (a restart, a
-      # crash) while the asker waited.
+      # crash) while the asker waited, its answer lost (PrivateRun.cut_words,
+      # named by the line's first word: never its values).
       HELD_STATUSES = [0, 200, 403, 409, 504].freeze
       # A reply's secret keys as the worker builds them (Plugin::Reply.build_secret): drawn_reply drops any other.
       SECRET_KEYS = Plugin::Reply::SECRET_KEYS.map(&:to_s).freeze
 
-      def held_reply(id, reply)
-        return error_response(503, "not_live", WorkerLink.unanswered(id)) if reply.status.zero?
+      def held_reply(line, reply)
+        return error_response(503, "not_live", PrivateRun.cut_words(line[/\A\S+/])) if reply.status.zero?
 
         body = reply.json || {}
         body = body.merge("reply" => drawn_reply(body["reply"])) if reply.status == 200 && body["reply"].is_a?(Hash)

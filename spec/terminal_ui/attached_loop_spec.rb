@@ -744,7 +744,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
 
         expect(screen.lines).to include("could not run the command (409 /pecho: 4 run already; try again in a moment)",
                                         slow,
-                                        "could not run the command (#{Samagotchi::WorkerLink.unanswered("s-1234")})")
+                                        Samagotchi::PrivateRun.cut_words("/pecho"))
         expect(screen.lines.join("\n")).not_to include("could not run the command (504")
       end
 

@@ -4,6 +4,7 @@ require_relative "../../client_id"
 require_relative "../../command_intake"
 require_relative "../../worker_link"
 require_relative "../../delivery"
+require_relative "../../private_run"
 require_relative "../../prompt_history"
 require_relative "../../turn_origin"
 require_relative "../exit_lines"
@@ -54,7 +55,8 @@ module Samagotchi
 
         # A private command's held request: the reader waits for its answer
         # (the Bridge gives up at 10 s, and its 504 command_timeout words are
-        # printed alone: PrivateRun.timeout_words), which no other screen gets.
+        # printed alone: PrivateRun.timeout_words, as a worker's exit
+        # meanwhile is: PrivateRun.cut_words), which no other screen gets.
         def send_held_command(line)
           reply = @client.post_command(line: line, client_id: client_id_for(line), held: true)
           json = reply.json || {}
@@ -65,9 +67,10 @@ module Samagotchi
           name = older_worker_command(reply, line)
           return @screen.commit(stale_worker("run #{name}")) if name
           return @screen.commit(json["detail"]) if reply.status == 504 && json["error"] == "command_timeout" && json["detail"]
+          # The worker left while it ran (no reply): its answer is lost.
+          return @screen.commit(PrivateRun.cut_words(line[/\A\S+/])) if reply.status.zero?
 
-          detail = reply.status.zero? ? WorkerLink.unanswered(@client.session_id) : json["detail"] || json["error"]
-          @screen.commit("could not run the command (#{[(reply.status unless reply.status.zero?), detail].compact.join(" ")})")
+          @screen.commit("could not run the command (#{[reply.status, json["detail"] || json["error"]].compact.join(" ")})")
         rescue SystemCallError, IOError => e
           @screen.commit("could not run the command (#{worker_down(e)})")
         end

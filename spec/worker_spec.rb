@@ -59,6 +59,23 @@ RSpec.describe Samagotchi::Worker do
       end
     end
 
+    # The lock stays held through the teardown's waits, as written down
+    # here by hand: a wait that grows (or a new one) fails this until the
+    # budget and this list are looked at again.
+    it "budgets the lock's leave for the teardown's waits" do
+      waits = [
+        [Samagotchi::IdleScheduler::STOP_JOIN_SECONDS, 1.0], [Samagotchi::PromptWarmup::STOP_JOIN_SECONDS, 1.0],
+        [Samagotchi::Engine::SHUTDOWN_JOIN_SECONDS, 3.0], [Samagotchi::Tools::TaskRuntime::SETTLE_ON_EXIT_SECONDS, 4.0],
+        [Samagotchi::Engine::SIDE_JUDGMENTS_JOIN_SECONDS, 1.0], [Samagotchi::Bridge::REQUEST_GRACE_SECONDS, 1.0],
+        [Samagotchi::Bridge::RELAY_WATCHER_JOIN_SECONDS, 1.0], [Samagotchi::Bridge::Audience::JOIN_SECONDS, 1.0],
+        [Samagotchi::Bridge::ACCEPT_JOIN_SECONDS, 2.0], [Samagotchi::ChildRing::WAKE_JOIN_SECONDS, 5.0]
+      ]
+      expect(waits.map(&:first)).to eq(waits.map(&:last))
+      # The join and the settle share one deadline (the longer); 3 s of slack
+      # for the joins with no bound of their own.
+      expect(described_class::TEARDOWN_LEAVE_WAIT).to eq(1.0 + 1.0 + 4.0 + 1.0 + 1.0 + 1.0 + 1.0 + 2.0 + 5.0 + 3.0)
+    end
+
     def teardown_worker
       worker = described_class.allocate
       worker.instance_variable_set(:@event_log, Samagotchi::SessionObserver.new)
@@ -934,6 +951,52 @@ RSpec.describe Samagotchi::Worker do
       expect(engine).to have_received(:shutdown)
     end
 
+    # A signal while the worker starts is no crash: the loop's first look
+    # leaves for it, and the teardown runs once.
+    it "leaves for a signal that came during its start, tearing down once" do
+      signals = Samagotchi::WorkerSignals.new(hard_exit: -> {})
+      allow_any_instance_of(described_class).to receive(:build_engine).and_wrap_original do |original, *args|
+        signals.fire("TERM")
+        original.call(*args)
+      end
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5, signals: signals,
+                                   owner_lock: hold_worker(session_dir))
+      expect(worker).to receive(:teardown).once.and_call_original
+
+      expect(worker.run).to eq(:signal)
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).not_to eq("error")
+      # The signal's own thread ends once it sees the loop left.
+      Samagotchi::BackgroundThread.list(name: "signal:TERM").each { |thread| join!(thread, "the signal's thread") }
+    end
+
+    # The start and the Bridge's serve run under the loop's rescue and
+    # teardown: a raise there is a crash like one in the loop.
+    it "crashes, then tears down, when the Bridge's serve raises" do
+      allow(engine).to receive(:shutdown).and_call_original
+      allow_any_instance_of(described_class).to receive(:announce_session_warnings).and_raise(RuntimeError, "serve failed")
+      lock = hold_worker(session_dir)
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5, owner_lock: lock)
+
+      expect(worker.run).to eq(:crashed)
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).to eq("error")
+      expect(engine).to have_received(:shutdown)
+      expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true)
+      expect(File.exist?(sidecar)).to be(false)
+    end
+
+    it "crashes, the lock marked leaving, when the start raises before the Engine is built" do
+      allow_any_instance_of(described_class).to receive(:build_engine).and_raise(RuntimeError, "no engine")
+      lock = hold_worker(session_dir)
+      worker = described_class.new(session_id: session.id, state_dir: tmpdir, session_dir: session_dir,
+                                   idle_exit_minutes: 0, poll_interval: 5, owner_lock: lock)
+
+      expect(worker.run).to eq(:crashed)
+      expect(Samagotchi::Session.load(session.id, state_dir: tmpdir).status).to eq("error")
+      expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true)
+    end
+
     it "writes a recap as it idle-exits" do
       session.model_name = "Qwen3-14B"
       session.save(state_dir: tmpdir)
@@ -1351,7 +1414,8 @@ RSpec.describe Samagotchi::Worker do
 
       before do
         allow_any_instance_of(Samagotchi::Bridge).to receive(:close_intake).and_wrap_original do |original, *args|
-          at_close << Samagotchi::OwnerLock.owner(session_dir)&.leaving?
+          owner = Samagotchi::OwnerLock.owner(session_dir)
+          at_close << [owner&.leaving?, owner&.leave_wait]
           original.call(*args)
         end
         allow(Samagotchi::Log).to receive(:warn).and_call_original
@@ -1365,9 +1429,12 @@ RSpec.describe Samagotchi::Worker do
                        JSON.generate(client_id: "tui:1", **body), "Content-Type" => "application/json", **bridge_auth(sidecar))
       end
 
+      # The leave's own wait as its intake closes; then the teardown's mark,
+      # which ends later, raises the lock's budget (a waiter meanwhile
+      # doesn't time out while Engine#shutdown and the Bridge's stop run).
       def expect_marked_first(wait)
-        expect(at_close.first).to be(true)
-        expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true, leave_wait: wait)
+        expect(at_close.first).to eq([true, wait])
+        expect(Samagotchi::OwnerLock.owner(session_dir)).to have_attributes(leaving?: true, leave_wait: described_class::TEARDOWN_LEAVE_WAIT)
         expect(Samagotchi::Log).not_to have_received(:warn).with(:worker, a_string_matching(/mark_leaving|close_intake/), anything)
       end
 
@@ -1386,12 +1453,28 @@ RSpec.describe Samagotchi::Worker do
         expect_marked_first(7.0)
       end
 
-      it "marks the lock before it closes on a restart, with no wait" do
+      it "marks the lock before it closes on a restart, with no wait (the teardown's budget after)" do
         start_worker(poll_interval: 5, owner_lock: hold_worker(session_dir))
 
         expect(post_exit(restart: true).code).to eq("200")
         expect(join!(@thread, "the worker").value).to eq(:restart)
         expect_marked_first(0.0)
+      end
+
+      # The leave's Bridge#stop (its graces) runs before the teardown: a
+      # waiter meanwhile already reads the teardown's budget, not the
+      # restart's 0.
+      it "budgets the teardown's waits before a restart's leave stops the Bridge" do
+        at_stop = []
+        allow_any_instance_of(Samagotchi::Bridge).to receive(:stop).and_wrap_original do |original, *args|
+          at_stop << Samagotchi::OwnerLock.owner(session_dir)&.leave_wait
+          original.call(*args)
+        end
+        start_worker(poll_interval: 5, owner_lock: hold_worker(session_dir))
+
+        expect(post_exit(restart: true).code).to eq("200")
+        expect(join!(@thread, "the worker").value).to eq(:restart)
+        expect(at_stop.first).to eq(described_class::TEARDOWN_LEAVE_WAIT)
       end
     end
 

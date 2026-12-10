@@ -170,7 +170,10 @@ module Samagotchi
 
     # Wait for a leaving worker (Owner#leaving?) to release the lock: up to
     # its leave_wait still to run plus LEAVE_MARGIN, looking every
-    # RELEASE_POLL seconds. An owner that isn't leaving (a live worker, a
+    # RELEASE_POLL seconds. A later mark seen meanwhile (#mark_leaving: the
+    # teardown's, after a leave's shorter one) moves the end out, never in.
+    # Released once nobody holds it or someone else does (a new owner).
+    # An owner that isn't leaving (a live worker, a
     # stuck one, a one-turn chi run) or no owner returns at once. A Ctrl-C (Interrupt)
     # stops the wait as it would any sleep.
     # @param on_wait [#call, nil] called once with the Owner before waiting
@@ -183,7 +186,15 @@ module Samagotchi
       on_wait&.call(holder)
       deadline = clock.call + holder.leave_left(now.call) + margin
       loop do
-        return :released unless owner(session_dir)
+        current = owner(session_dir)
+        # Let go: no owner, or another one (a restart's successor that took
+        # the lock between two looks; a leaving owner never stops leaving).
+        return :released unless current&.leaving? && [current.pid, current.started_at] == [holder.pid, holder.started_at]
+
+        if [current.leaving_at, current.leave_wait] != [holder.leaving_at, holder.leave_wait]
+          holder = current
+          deadline = [deadline, clock.call + holder.leave_left(now.call) + margin].max
+        end
         return :timeout if clock.call >= deadline
 
         sleeper.call(RELEASE_POLL)
@@ -219,11 +230,17 @@ module Samagotchi
     # The holder is leaving: its Bridge is closed and it releases the lock
     # within +wait+ seconds (its recap on leave's timeout), which
     # .await_release reads. .owner retries the moment the file is empty.
+    # Marked again (a worker's teardown after its leave), the later end
+    # wins: a mark that ends sooner than the one written changes nothing.
     # @param wait [Numeric]
-    def mark_leaving(wait:)
+    def mark_leaving(wait:, now: Time.now)
       return if @file.closed?
 
-      @record = @record.merge("leaving_at" => Time.now.iso8601(3), "leave_wait" => wait.to_f)
+      if @record["leaving_at"]
+        written = Owner.new(leaving_at: @record["leaving_at"], leave_wait: @record["leave_wait"])
+        return if written.leave_left(now) >= wait.to_f
+      end
+      @record = @record.merge("leaving_at" => now.iso8601(3), "leave_wait" => wait.to_f)
       write_record
     end
 

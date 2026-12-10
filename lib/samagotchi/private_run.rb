@@ -19,13 +19,23 @@ module Samagotchi
     # How many run at once in a session.
     MAX = 4
 
+    # The end of every lost answer's words: what was lost, and what to do.
+    LOST = "anything it would show only once (a link, a token) is lost. Check before you run it again."
+
     # What the asker reads when +name+ gave no answer within +wait+ seconds
     # (whole seconds, rounded up): it may still finish, but its answer (a
     # link or token shown once) is lost, so check before running it again.
     # The Bridge's 504 detail; a terminal prints it alone.
     def self.timeout_words(name, wait)
-      "#{name} did not answer within #{wait.ceil} s. It may still finish, but its answer won't come here, and " \
-        "anything it would show only once (a link, a token) is lost. Check before you run it again."
+      "#{name} did not answer within #{wait.ceil} s. It may still finish, but its answer won't come here, and #{LOST}"
+    end
+
+    # What the asker reads when the worker left (an exit, a restart, a
+    # crash) while +name+ ran: the held request ended with no reply, so it
+    # may have run and its answer is lost (#timeout_words' end). chi web's
+    # 503 not_live detail; a terminal prints it alone.
+    def self.cut_words(name)
+      "#{name} got no answer: the session's worker stopped while it ran. It may have run, and #{LOST}"
     end
 
     def initialize

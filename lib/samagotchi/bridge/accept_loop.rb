@@ -7,6 +7,8 @@ module Samagotchi
   class Bridge
     module AcceptLoop
       ACCEPT_BACKOFF_SECONDS = 0.5
+      # How long Bridge#stop waits for the loop to end.
+      ACCEPT_JOIN_SECONDS = 2
 
       private
 

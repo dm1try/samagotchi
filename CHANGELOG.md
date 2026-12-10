@@ -16,6 +16,10 @@ and commands may change between minor versions. How releases are made:
   the new one.
 - chi web: a bundle panel's form checks numbers and lengths as the command does (`+2`, `1e3`, a big number and a
   name with emoji are no longer refused or changed by the page).
+- A session's worker that fails while starting is now marked errored and cleaned up (its bundles' services stopped,
+  a delegate's parent told) as one that fails later is.
+- A private command (such as `/participants`) cut by its session's worker stopping or restarting now says its answer
+  is lost (a link shown once may be gone: check before running it again), not only that the worker didn't answer.
 
 ## [0.207.1] - 2026-12-10
 

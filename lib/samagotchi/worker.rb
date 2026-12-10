@@ -6,6 +6,10 @@ require "securerandom"
 require_relative "client_id"
 require_relative "config"
 require_relative "engine"
+require_relative "bridge"
+require_relative "bridge/audience"
+require_relative "idle_scheduler"
+require_relative "prompt_warmup"
 require_relative "events"
 require_relative "session"
 require_relative "session_inbox"
@@ -215,13 +219,20 @@ module Samagotchi
       # worker process).
       @run_thread = Thread.current
       @signals.on_signal { |name, count| signalled(name, count) }
-      start
-      serve
       # That raise lands in the loop only (#signal_grace_expired arms once
       # it started, and never after it left): the teardown always runs
-      # whole, a raise already on its way waits until it is done.
+      # whole, a raise already on its way waits until it is done. The start
+      # and the Bridge's serve are inside the rescue and the teardown too:
+      # one that raises marks the session errored, rings a delegate's
+      # parent, marks the lock leaving and shuts down what the Engine
+      # started, as a raise in the loop does (#teardown takes a worker built
+      # halfway).
       Thread.handle_interrupt(SignalException => :never) do
-        Thread.handle_interrupt(SignalException => :immediate) { run_loop }
+        Thread.handle_interrupt(SignalException => :immediate) do
+          start
+          serve
+          run_loop
+        end
       rescue StandardError => e
         crashed(e)
       ensure
@@ -660,17 +671,30 @@ module Samagotchi
     # group) before the Engine does.
     # Before the Engine's shutdown, with the event log held, the lock is
     # marked leaving and the Bridge's intake closes (#close_intake_leaving,
-    # a no-op after a leave's): no request starts an anytime command or a
+    # after a leave's only the lock's budget grows): no request starts an anytime command or a
     # private run (or an init task) after Engine#shutdown took the threads
     # it joins, a command queued meanwhile is dropped with the others, and
     # a client that finds the port shut reads Leaving, never Live. A raise
     # there is logged: the shutdown and the Bridge's stop still run.
     # How long the lock stays held once #teardown marks it leaving (an
-    # upper bound; a waiter past it reads :timeout, nothing is lost): the
-    # Engine's shutdown (its joins and settle, about 4 s, the side
-    # judgments' 1 s, the services' stop), Bridge#stop's graces (about 3 s)
-    # and ChildRing.await_wakes (up to 5 s).
-    TEARDOWN_LEAVE_WAIT = 20
+    # upper bound; a waiter past it reads :timeout and starts no worker):
+    # the sum of the teardown's own waits. Engine#shutdown's: the idle
+    # scheduler's and the warm-up's joins, the anytime commands' join and
+    # the tasks' settle (one deadline, the longer), the side judgments'.
+    # Bridge#stop's: its requests' grace, a relay watcher's, an audience's
+    # and the acceptor's joins. ChildRing.await_wakes. What has no bound of
+    # its own (a join per relay watcher and per audience past the first,
+    # the services' on_stop callbacks) gets TEARDOWN_SLACK.
+    TEARDOWN_SLACK = 3.0
+    TEARDOWN_LEAVE_WAIT = [
+      IdleScheduler::STOP_JOIN_SECONDS, PromptWarmup::STOP_JOIN_SECONDS,
+      [Engine::SHUTDOWN_JOIN_SECONDS, Tools::TaskRuntime::SETTLE_ON_EXIT_SECONDS].max, Engine::SIDE_JUDGMENTS_JOIN_SECONDS,
+      Bridge::REQUEST_GRACE_SECONDS, Bridge::RELAY_WATCHER_JOIN_SECONDS, Bridge::Audience::JOIN_SECONDS,
+      Bridge::ACCEPT_JOIN_SECONDS, ChildRing::WAKE_JOIN_SECONDS, TEARDOWN_SLACK
+    ].sum.to_f
+
+    # TEARDOWN_LEAVE_WAIT, for the parts (LeavePart#stop_bridge_after).
+    def teardown_leave_wait = TEARDOWN_LEAVE_WAIT
 
     def teardown
       @scratch_watch&.kill
@@ -686,7 +710,11 @@ module Samagotchi
       BackgroundThread.log_left(:worker)
     end
 
+    # A start that raised before the Engine was built has no event log: the
+    # lock is marked all the same (no Bridge, no request to hold off).
     def close_intake_for_teardown
+      return close_intake_leaving(wait: TEARDOWN_LEAVE_WAIT) unless @event_log
+
       @event_log.synchronize { close_intake_leaving(wait: TEARDOWN_LEAVE_WAIT) }
     rescue StandardError => e
       Log.warn(:worker, "close_intake_failed", error: e.class.name, msg: e.message)

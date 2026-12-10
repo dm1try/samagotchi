@@ -162,10 +162,12 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
       end
     end
 
-    it "says the worker didn't answer when it left during the wait, not 'answered 0'" do
+    # The worker left (a restart, an exit, a crash) during the wait: the
+    # run's answer is lost as a timeout's is, so the same lost-answer words.
+    it "says the answer is lost when the worker left during the wait, not 'answered 0'" do
       status, body, = relayed("200 OK", nil, held)
       expect([status, body["error"], body["detail"]])
-        .to eq([503, "not_live", Samagotchi::WorkerLink.unanswered(session.id)])
+        .to eq([503, "not_live", Samagotchi::PrivateRun.cut_words("/pshare")])
     end
   end
 
