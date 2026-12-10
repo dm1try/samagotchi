@@ -8,11 +8,6 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
-### Added
-
-- The `agent-status` bundle (in the `dev` profile): the agent keeps a status chip in chi web's session bar; opt in
-  with `--tool status_set`.
-
 ### Fixed
 
 - chi web: closing a tab frees its session-list stream within about a second, not at the next ping (up to 15 s).
