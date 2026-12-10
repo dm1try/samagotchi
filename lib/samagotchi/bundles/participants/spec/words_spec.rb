@@ -3,8 +3,8 @@
 require "samagotchi/testing/rspec"
 
 # The participants bundle's words (words.rb), ported assert by assert from
-# chi web's spec/web/public/participants_panel.test.js: the same inputs,
-# the same words.
+# the former chi web participants panel's JS test: the same inputs, the same
+# words.
 RSpec.describe "The participants bundle's words", :bundle do
   let(:words) { shipped_bundle("participants").namespace::Plugin::Words }
   let(:now) { Time.utc(2026, 10, 23, 12) }

@@ -305,9 +305,11 @@ cursor) is behind the window too once the ring has evicted an event (`RingBuffer
 it gets the `reset`; on a ring that never evicted (its first seq can be above 1: events before the Bridge started) it
 replays the whole window. The clients re-sync on a `reset` and
 reconnect with the snapshot's own id, which is inside the window (the web `resync`, the TUI's `follow`). Replay state is in memory per worker; there is no durable resume.
-A dropped web stream reconnects with the last frame's id it handled as `?from_seq=` (the owner's page:
-`session_sync.js streamDropped`, [web-frontend.md](web-frontend.md#streams)): a same-epoch cursor in the window gets
-the replay, anything else the `reset` above. Nothing changes on the Bridge's side.
+A dropped web stream reconnects with the last frame's id it handled as `?from_seq=` (the owner's page and a
+participant's alike, one app.js: `session_sync.js streamDropped`, [web-frontend.md](web-frontend.md#streams)): a
+same-epoch cursor in the window gets the replay, anything else the `reset` above. A participant's reaches its
+audience's stream, which replays and resets the same way from the audience's own log
+([audiences.md](audiences.md)). Nothing changes on the Bridge's side.
 
 Each frame is `id: <seq>-<epoch>` (`EventId`: the seq first so a reader that takes it as a number still gets the
 seq), `event: <type>`, `data: <json>`. A `: ping` goes out after `heartbeat_interval` (15 s) of silence. A watcher

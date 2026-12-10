@@ -98,9 +98,9 @@ threads too (WEBrick's, a Bridge connection's, a pipe reader), and answers
 `{ total:, groups: [{ group:, count:, kinds:, threads: [...] }] }`, the biggest group first, with no cap.
 
 - **The group** (`group_key`) is a thread's name up to its first `:` (`audience:toy` goes under `audience`); for an
-  unnamed thread its creation site, read from `Thread#inspect` (`bridge.rb:597`, `web/server.rb:40`: a path under
-  `lib/samagotchi` relative to it, any other its basename); `main` for the main thread; `unknown` for a thread with
-  neither (a `Process::Waiter`).
+  unnamed thread its creation site, read from `Thread#inspect` as `path:line` (a Bridge connection thread from
+  `Bridge::AcceptLoop#accept_loop` is `bridge/accept_loop.rb:<line>`: a path under `lib/samagotchi` relative to it,
+  any other its basename); `main` for the main thread; `unknown` for a thread with neither (a `Process::Waiter`).
 - **`kinds`** counts the group's `loop`, `one_shot` and `raw` threads.
 - **Each thread** has `name`, `status`, `kind`, for a marked one `area` and `age_s`, and with `frames:` above 0 its
   top `frames` backtrace lines as `path:line`. `frames: 0` reads no backtraces.
