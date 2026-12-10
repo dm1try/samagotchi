@@ -229,7 +229,9 @@ point: what it names is the conversation, and every save still renames it (the h
   fresh read of a gone generation; a `messages_log` this chi can't read too): `chi sessions list` prints its state as
   `damaged: messages-….jsonl holds N of its M committed bytes` (`damaged` in `--format json` and the summaries
   route), chi web's card wears `can't open: file damaged` (the error badge, its words in the tooltip) and a tap shows
-  the words instead of opening it. It is still deleted by id (`chi sessions delete`, the web's delete) and aged and
+  the words instead of opening it. Nothing sends to it: the
+  last ask passes it by, `chi broadcast` leaves it out, `list_sessions` shows it `damaged`; `chi --resume` on it
+  says why and exits 1. It is still deleted by id (`chi sessions delete`, the web's delete) and aged and
   counted by retention like any session (a full load fails, so it never counts as left empty). A `<uuid>.json` that
   doesn't parse stays out of the lists: there are no fields to show. `chi --remote … sessions delete` of a broken one
   is refused "no session" (chi web's resolve loads it whole). A first save that crashed before `<uuid>.json` leaves a folder with a generation

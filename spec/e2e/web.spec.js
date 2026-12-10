@@ -3555,8 +3555,13 @@ test("a broken session is listed as can't open: file damaged, and a tap shows wh
     await expect(page).toHaveURL(/#\/sessions$/);
     await expect(page.locator("#toast")).toContainText(`Can't open session ${id.slice(0, 8)}: its file is damaged (${words})`);
 
-    // A reload on its address: its words (the read's 404), not "not found".
+    // Back onto its address (a hash change): the URL goes back to the open session.
     await page.evaluate((target) => { location.hash = `#/s/${target}`; }, id);
+    await expect(notice).toContainText(`Can't open session ${id.slice(0, 8)}`);
+    await expect(page).not.toHaveURL(new RegExp(`#/s/${id}$`));
+
+    // A reload on its address (a link): its words (the read's 404), not "not found".
+    await page.evaluate((target) => { history.replaceState(null, "", `${location.pathname}${location.search}#/s/${target}`); }, id);
     await page.reload();
     await expect(notice).toContainText(`Can't open session ${id.slice(0, 8)}: its file is damaged (${words})`);
   } finally {

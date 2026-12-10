@@ -61,7 +61,7 @@ function fakePage({ read = async () => ({ messages: [] }), viewerKind = "owner",
     page: {
       clearNotice: rec("clearNotice"), setSessionHash: rec("setSessionHash"), setTurnRunning: rec("setTurnRunning"),
       setLiveStatus: rec("setLiveStatus"), replaceCard: rec("replaceCard"), addEndBubble: rec("addEndBubble"),
-      showDamaged: rec("showDamaged"),
+      showDamaged: rec("showDamaged"), keepSessionHash: rec("keepSessionHash"),
     },
     later: {
       handlers: () => ({}),
@@ -253,6 +253,21 @@ test("selecting a broken session reads nothing and shows its words, the page lef
   assert.deepEqual(page.calls.find((c) => c[0] === "showDamaged"), ["showDamaged", "b1", "the words"]);
   assert.equal(store.selected, "s1");
   assert.equal(count(page, "getSession"), 0);
+});
+
+test("a broken session a hash change or back named: the URL goes back to the session still open (none: no hash)", async () => {
+  const open = fakePage();
+  open.store.update({ selected: "s1", sessions: [{ id: "b1", damaged: "the words" }] });
+  await open.sync.select("b1");
+  assert.deepEqual(open.page.names().filter((n) => n === "keepSessionHash" || n === "setSessionHash" || n === "showDamaged"),
+    ["keepSessionHash", "showDamaged"]);
+  assert.deepEqual(open.page.calls.find((c) => c[0] === "keepSessionHash"), ["keepSessionHash", "s1"]);
+
+  const none = fakePage();
+  none.store.update({ selected: null, sessions: [{ id: "b1", damaged: "the words" }] });
+  await none.sync.select("b1");
+  assert.deepEqual(none.page.calls.find((c) => c[0] === "setSessionHash"), ["setSessionHash", null]);
+  assert.equal(none.store.selected, null);
 });
 
 test("a 404 for a session the list has as broken shows its words, not only \"not found\"", async () => {
