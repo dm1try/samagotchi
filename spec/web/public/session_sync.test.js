@@ -270,6 +270,15 @@ test("a broken session a hash change or back named: the URL goes back to the ses
   assert.equal(none.store.selected, null);
 });
 
+test("a broken row a worker runs opens: the worker heals the file on its next save (a read's 404 still catches one that stays broken)", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1", sessions: [{ id: "b1", damaged: "the words", owner: "worker" }] });
+  await sync.select("b1");
+  assert.equal(count(page, "showDamaged"), 0);
+  assert.equal(store.selected, "b1");
+  assert.equal(count(page, "getSession"), 1);
+});
+
 test("a 404 for a session the list has as broken shows its words, not only \"not found\"", async () => {
   const { page, sync, store } = fakePage({ read: async () => { throw Object.assign(new Error("gone"), { status: 404 }); } });
   store.update({ selected: "b1", sessions: [{ id: "b1", damaged: "the words" }] });

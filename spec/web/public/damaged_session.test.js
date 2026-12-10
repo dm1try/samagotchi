@@ -36,4 +36,6 @@ test("the notice names the session and the words; a row's words by id", () => {
   assert.equal(damagedIn([{ id: "h" }, broken], broken.id), WORDS);
   assert.equal(damagedIn([{ id: "h" }], "h"), null);
   assert.equal(damagedIn(undefined, "h"), null);
+  // A worker runs it: its next save heals the file, so a tap opens it.
+  assert.equal(damagedIn([{ ...broken, owner: "worker" }], broken.id), null);
 });
