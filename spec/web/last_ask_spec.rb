@@ -107,6 +107,14 @@ RSpec.describe Samagotchi::Web::LastAsk do
       expect(described_class.target(state_dir: state_dir)).to eq(mine.id)
     end
 
+    it "falls back past a broken session (a listing shows it as damaged): an ask can't run there" do
+      mine = make(updated_at: Time.now - 300)
+      broken = make(updated_at: Time.now - 10)
+      damage_saved_messages(broken.id, state_dir: state_dir)
+
+      expect(described_class.target(state_dir: state_dir)).to eq(mine.id)
+    end
+
     it "is nil with no session to ask" do
       make(scratch: true)
       expect(described_class.target(state_dir: state_dir)).to be_nil

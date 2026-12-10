@@ -67,11 +67,11 @@ module Samagotchi
 
       # The newest of the owner's own sessions (Session.list: archived left
       # out, updated_at desc): not a chi scratch one, a delegate, one an
-      # agent drives, or a test run.
+      # agent drives, a test run, or a broken one (#damaged: it can't run).
       # @return [String, nil]
       def recent(state_dir:)
         Session.list(state_dir: state_dir)
-               .find { |s| !s.scratch && !s.delegate? && s.driver.nil? && !s.test_run }&.id
+               .find { |s| !s.scratch && !s.delegate? && s.driver.nil? && !s.test_run && !s.damaged }&.id
       end
     end
   end

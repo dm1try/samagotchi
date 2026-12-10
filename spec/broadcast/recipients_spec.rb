@@ -66,6 +66,14 @@ RSpec.describe Samagotchi::Broadcast::Recipients do
     expect(ids).to contain_exactly(parent.id, fork.id)
   end
 
+  it "leaves out a broken session (a listing shows it as damaged): a note can't reach it" do
+    kept = make(ended: 1)
+    broken = make(ended: 1)
+    damage_saved_messages(broken.id, state_dir: tmpdir)
+
+    expect(ids).to eq([kept.id])
+  end
+
   it "takes test runs only when asked" do
     test = make(ended: 1, test_run: true)
 

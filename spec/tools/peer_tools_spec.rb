@@ -55,6 +55,17 @@ RSpec.describe "peer tools" do
       expect(bar_line[/"(x+…)"/, 1].length).to eq(120)
     end
 
+    it "marks a broken session damaged, not live or idle: a note can't reach it" do
+      me
+      broken = make(cwd: "/work/broken", prompt: "lost", owner: "worker")
+      damage_saved_messages(broken.id, state_dir: tmpdir)
+
+      out = described_class.call("", peers: peers)
+
+      expect(out.lines.first).to include("damaged (its file can't be read: don't send to it)")
+      expect(out).to include("#{broken.id[0, 8]}  damaged  /work/broken  \"lost\"")
+    end
+
     it "marks this session's children and its parent" do
       me
       child = make(cwd: File.join(Dir.home, "projects/me"), prompt: "count the specs", owner: "worker").tap do |s|

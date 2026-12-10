@@ -43,4 +43,17 @@ module SpecSavedMessages
     end
     File.write(path, "#{JSON.pretty_generate(data)}\n")
   end
+
+  # Break a saved session the way a crash can: <id>.json names a messages
+  # file that isn't there. A listing gives it as a broken row (#damaged), a
+  # full load raises Session::Corrupted.
+  # @param state_dir [String, nil] the sessions folder (nil: the default one)
+  def damage_saved_messages(id, state_dir: nil)
+    require "samagotchi/session"
+    state_dir ||= Samagotchi::Session.default_state_dir
+    path = Samagotchi::Session.session_file(id, state_dir: state_dir)
+    data = JSON.parse(File.read(path)).except(Samagotchi::SessionMessages::KEY)
+    data[Samagotchi::SessionMessages::LOG_KEY] = { "v" => 1, "file" => "messages-00000000.jsonl", "count" => 1, "bytes" => 10 }
+    File.write(path, "#{JSON.pretty_generate(data)}\n")
+  end
 end
