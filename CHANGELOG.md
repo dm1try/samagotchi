@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The `agent-status` bundle (in the `dev` profile): the agent keeps a status chip in chi web's session bar; opt in
+  with `--tool status_set`.
+
 ### Fixed
 
 - A session with non-English text no longer fails to save when chi runs under a locale that isn't UTF-8 (for
