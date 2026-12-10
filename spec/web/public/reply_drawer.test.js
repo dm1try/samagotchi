@@ -87,7 +87,7 @@ test("reply drawer: an open action is a form laid out by its fields: unlabelled 
   const rows = [...form.querySelectorAll(":scope > .pp-invite-row")];
   assert.equal(rows.length, 3);
   assert.equal(rows[0].querySelector("input").getAttribute("aria-label"), "Who (Ann)");
-  assert.equal(rows[0].querySelector("input").getAttribute("maxlength"), "5");
+  assert.equal(rows[0].querySelector("input").hasAttribute("maxlength"), false, "max is the server's check (it counts characters)");
   assert.equal(form.querySelector(".pp-bind-note").textContent, "A help line.");
   assert.ok(rows[1].nextElementSibling.classList.contains("pp-bind-note"), "the help under its field");
   const last = rows[2];
@@ -142,16 +142,20 @@ test("reply drawer: a secret: its note, a read-only value with Copy (Copied ✓)
   assert.ok(elOf(replyTemplate(reply)).querySelector("[data-act=share]") === null);
 });
 
-test("reply drawer: a form's values by place: numbers, empties left out, required, max, a $ is a mistake", () => {
+test("reply drawer: a form's values by place: text as typed (trimmed), numbers too, empties left out, required; the rest is the server's", () => {
   const form = elOf(replyTemplate(REPLY)).querySelector("form.pp-invite");
   form.elements["chi-f0"].value = " Ann ";
   form.elements["chi-f3"].value = "2.5";
-  assert.deepEqual(formValues(ADD, form), { values: { who: "Ann", days: "7d", n: 2.5 } });
-  form.elements["chi-f3"].value = "$3";
-  assert.deepEqual(formValues(ADD, form), { error: "Limit: a number, like 2 or 2.50", name: "n" });
+  assert.deepEqual(formValues(ADD, form), { values: { who: "Ann", days: "7d", n: "2.5" } });
+  // Commands::Params coerces and checks these: +2, 1e3 and a big integer as the server reads them; a $ or a long name
+  // comes back as its error, naming the field.
+  for (const typed of ["+2", "1e3", "12345678901234567890", "$3"]) {
+    form.elements["chi-f3"].value = typed;
+    assert.deepEqual(formValues(ADD, form).values.n, typed);
+  }
   form.elements["chi-f3"].value = "";
   form.elements["chi-f0"].value = "Annabel";
-  assert.deepEqual(formValues(ADD, form), { error: "Who (Ann): at most 5 characters.", name: "who" });
+  assert.deepEqual(formValues(ADD, form), { values: { who: "Annabel", days: "7d" } });
   const must = { ...ADD, ask: [field({ name: "who", placeholder: "Who", required: true })] };
   const one = elOf(replyTemplate({ ...REPLY, actions: [must] })).querySelector("form");
   assert.deepEqual(formValues(must, one), { error: "Who: needed.", name: "who" });
@@ -172,20 +176,22 @@ function drawerOn({ onAction, win = {} } = {}) {
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test("reply drawer: Set sends the action's values with the asked ones; a bad value is named and sends nothing", async () => {
-  const d = drawerOn();
+test("reply drawer: Set sends the action's values with the asked ones as typed; the server's error names the bad one", async () => {
+  const d = drawerOn({ onAction: async (action, values) => {
+    d.calls.push([action.command, values]);
+    return values.n === "$5" ? { error: "n: a number, like 2 or 2.50", field: "n" } : { reply: REPLY };
+  } });
   d.drawer.draw(REPLY);
   await d.drawer.act("a0");
   const form = d.pop.querySelector(".pp-cap-form");
   assert.equal(document.activeElement, form.querySelector("input"), "its field takes the focus");
   form.elements["chi-f0"].value = "$5";
-  d.drawer.submit(form);
-  assert.equal(d.pop.querySelector(".ctx-pop-error").textContent, "Limit: a number, like 2 or 2.50");
+  await d.drawer.submit(form);
+  assert.equal(d.pop.querySelector(".ctx-pop-error").textContent, "n: a number, like 2 or 2.50");
   assert.equal(d.pop.querySelector(".pp-cap-form input").getAttribute("aria-invalid"), "true");
-  assert.deepEqual(d.calls, []);
   d.pop.querySelector(".pp-cap-form input").value = "5";
   await d.drawer.submit(d.pop.querySelector(".pp-cap-form"));
-  assert.deepEqual(d.calls, [["/x", { op: "limit", who: "a1", n: 5 }]]);
+  assert.deepEqual(d.calls, [["/x", { op: "limit", who: "a1", n: "$5" }], ["/x", { op: "limit", who: "a1", n: "5" }]]);
   assert.ok(d.pop.querySelector(".pp-cap-form") === null, "answered: closed");
   assert.equal(d.pop.querySelector(".ctx-pop-error").hidden, true);
   d.done();
@@ -217,7 +223,7 @@ test("reply drawer: a form whose action asks first (confirm with ask) asks at it
   assert.deepEqual([asked, d.calls], [["Wipe Ann's limit?"], []]);
   yes = true;
   await d.drawer.submit(d.pop.querySelector(".pp-cap-form"));
-  assert.deepEqual(d.calls, [["/x", { op: "limit", who: "a1", n: 3 }]]);
+  assert.deepEqual(d.calls, [["/x", { op: "limit", who: "a1", n: "3" }]]);
   d.done();
 });
 

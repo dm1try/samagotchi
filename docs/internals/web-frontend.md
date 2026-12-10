@@ -580,7 +580,9 @@ from a worker: the owner's `session_bar` ones on each `GET …/context` read, wh
   while an action is asked, and whether the secret shown was copied. An action goes back to its caller (`onAction`,
   the view panel's `perform`), whose answer is a new reply or an error; a `confirm:` asks with the browser's confirm
   first, at a form's submit too. A form's inputs are named by place (`chi-f0`, `chi-f1`…), with autocomplete off
-  (`no_contact_fill.js`), and a field's `input: "email"` gives the phone its email keyboard. The secret is a
+  (`no_contact_fill.js`), and a field's `input: "email"` gives the phone its email keyboard. The page checks only
+  `required` (`formValues`); each text goes as typed (trimmed), a number's too, and `Commands::Params` checks numbers
+  and `max:` (in characters), its error naming the field the form outlines. The secret is a
   read-only field named by its `label` (else "Shown once") with Copy, Share… where the browser has `navigator.share`
   (`shareData`: the label as the sheet's title), and its QR code from `qr_svg` (chi web's own: `drawn_reply` keeps only
   `Plugin::Reply`'s secret keys before it adds one). The participants bundle declares the Participants panel (`share`, `view: /participants`) and the
