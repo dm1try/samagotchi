@@ -17,6 +17,7 @@ require_relative "../bridge/pending_card"
 require_relative "../session_lifecycle"
 require_relative "../worker_presence"
 require_relative "../schedules"
+require_relative "session_now"
 
 module Samagotchi
   module Web
@@ -31,7 +32,7 @@ module Samagotchi
                     used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate
                     continues first_preview title owner recap auto_title ctx_pct tokens memory_index side
                     archived project_root bridge_up worker_version worker_features worker_compat pending_question pending_card
-                    last_turn verdicts verify_fresh last_verdict schedule_marks damaged].freeze
+                    last_turn verdicts verify_fresh last_verdict schedule_marks damaged now].freeze
 
       # The hub's answer for a session: its lifecycle state, whether its
       # Bridge is up for it (the state, not the link alone), and whether
@@ -167,7 +168,11 @@ module Samagotchi
           schedule_marks: schedule_marks_shown(schedule_marks, shown.schedules_stopped),
           # Why its messages can't be read (a broken row: Session#damaged),
           # else nil: the page shows the words and opens nothing.
-          damaged: row.damaged
+          damaged: row.damaged,
+          # Where it stands, one line (the cards' line 2, SessionNow): its
+          # open question, the running turn's step, the last turn's answer
+          # or ending; nil: the card keeps its recap. Owner only.
+          now: SessionNow.line(session, session_dir: session_dir, up: up, status: status)
         }
         WEB_KEYS.to_h { |key| [key, values.fetch(key)] }
       end

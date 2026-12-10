@@ -40,6 +40,12 @@
     "last_verdict": null,
     "schedule_marks": [],
     "damaged": null,
+    "now": {
+      "phase": "running",
+      "text": null,
+      "tool": null,
+      "at": null
+    },
     "served_model": "live-served",
     "served_model_for": null,
     "served_expected_by": null,
