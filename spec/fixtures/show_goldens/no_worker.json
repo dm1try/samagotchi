@@ -39,6 +39,7 @@
     "verify_fresh": [],
     "last_verdict": null,
     "schedule_marks": [],
+    "damaged": null,
     "prompt_parts": [],
     "llm_context": {
       "strategy": "none",

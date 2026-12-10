@@ -442,7 +442,23 @@ RSpec.describe "chi sessions list" do
                                        "cwd" => "/work/app", "project" => nil, "updated_at" => Samagotchi::Session.load(live.id, state_dir: state_dir).updated_at,
                                        "live" => true, "busy" => false, "owner" => "worker", "recap" => nil, "auto_title" => nil, "parent_id" => nil, "continues" => nil, "delegate" => false,
                                        "archived" => false, "scratch" => false, "ctx_pct" => nil, "waiting" => nil,
-                                       "waiting_id" => nil, "relayed_to" => nil, "stopped_by" => nil }])
+                                       "waiting_id" => nil, "relayed_to" => nil, "stopped_by" => nil, "damaged" => nil }])
+    end
+
+    it "prints a broken session (its messages file short) as damaged, with why, in the text and the json" do
+      broken = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") { make("broken work") }
+      broken.messages << { role: "user", content: "hi" }
+      with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") { broken.save(state_dir: state_dir, now: next_stamp) }
+      generation = Dir[File.join(Samagotchi::Session.session_dir(broken.id, state_dir: state_dir), "messages-*.jsonl")].first
+      File.truncate(generation, File.size(generation) - 2)
+      words = "#{File.basename(generation)} holds #{File.size(generation)} of its #{File.size(generation) + 2} committed bytes"
+
+      out, err, status = run_chi
+      expect(status).to eq(0), err
+      expect(out).to include("#{broken.id}  damaged: #{words}  ")
+      out, err, status = run_chi("--format=json", "--cwd", "/work")
+      expect(status).to eq(0), err
+      expect(JSON.parse(out).map { |row| row.values_at("id", "damaged") }).to eq([[broken.id, words]])
     end
 
     it "--format json: each session's recap, its first sentence; the tsv lines don't change" do

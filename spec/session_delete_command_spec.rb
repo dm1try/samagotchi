@@ -54,6 +54,26 @@ RSpec.describe Samagotchi::SessionDeleteCommand do
     [first, last]
   end
 
+  # Local only: chi web's resolve route loads the session whole, so a
+  # remote delete of a broken one is refused "no session" (as on main).
+  it "deletes a broken session (its messages file short), the preview first" do
+    define_singleton_method(:backend_access) { |_state_dir| nil }
+    broken = with_env("SAMAGOTCHI_SESSION_SPLIT_MESSAGES" => "1") do
+      make.tap do |s|
+        s.messages << { role: "user", content: "hi" }
+        s.save(state_dir: state_dir)
+      end
+    end
+    generation = Dir[File.join(dir_of(broken), "messages-*.jsonl")].first
+    File.truncate(generation, File.size(generation) - 2)
+    expect(Samagotchi::Session.list(state_dir: state_dir).map(&:damaged)).to all(be_a(String))
+
+    expect(run("--dry-run", broken.id[0, 8])).to eq(0)
+    expect(out.string).to include("would delete")
+    expect(run(broken.id[0, 8])).to eq(0)
+    expect(gone?(broken)).to be(true)
+  end
+
   RemoteBackend.both(self) do
     it "brings the previous link back when it deletes a chain's newest link, and says so" do
       first, last = chain_of_two

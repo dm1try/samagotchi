@@ -72,7 +72,7 @@ module Samagotchi
       end
 
       # .session_rows as the summaries route's hashes (SessionRow#to_summary_h,
-      # its 28 keys in order): chi web's GET /api/sessions/summaries.
+      # its 29 keys in order): chi web's GET /api/sessions/summaries.
       # @return [Array<Hash>]
       def session_summaries(**filters) = session_rows(**filters).map(&:to_summary_h)
 

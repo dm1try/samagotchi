@@ -184,7 +184,8 @@ rewrite's, a replaced one) is removed once older than `STRAY_GRACE` — by a lat
 sweep's pass over every session dir, for a session never saved again (an idle link, an archived chain) — and a first
 save's generation with no `<id>.json` is an orphan folder the retention sweep prunes. A generation shorter than its
 committed bytes (a save syncs the generation before `<id>.json` names it, so only a lost sync, or a hand edit, leaves
-one) fails closed as a corrupt file, in a listing too (`Generation#check`, a stat); the owner, if running, writes its
+one) fails closed as a corrupt file; a listing (`Generation#check`, a stat) shows it as a broken row
+(`Session#damaged`), which a delete and retention take like any other; the owner, if running, writes its
 messages into a new one.
 
 A worker that crashes exits 1 and is not respawned just because input is queued. A later delivery may start a new

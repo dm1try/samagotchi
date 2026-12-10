@@ -274,9 +274,10 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   # turn the conversation opens; chi web only stamps the items.
   # chi web's show and its light re-reads read neither the owner's
   # conversation (the session's messages file) nor its drawings
-  # (turn_drawings.jsonl) for a participant. Live or stopped, with both
-  # gone and the session's messages unreadable, they are whole: from
-  # their audience, else their view on disk.
+  # (turn_drawings.jsonl) for a participant. Live or stopped, with the
+  # drawings gone and the messages file's text garbage (its size kept: a
+  # short one is a broken session, a 404), they are whole: from their
+  # audience, else their view on disk.
   describe "neither the owner's messages nor their drawings" do
     let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
     let(:drawing) do
@@ -322,6 +323,16 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       expect([status, brief.dig("session", "id"), brief.dig("session", "title")]).to eq([200, session.id, "plan review"])
       expect(read(issued.token, "?timing=1").first).to eq(200)
       expect(read(issued.token, "?cards=1")).to eq([200, { "cards" => [] }])
+    end
+
+    it "a broken session (the owner's messages file short): a 404, as a corrupt file is" do
+      allow(app).to receive(:worker_link).and_return(none_link)
+      Samagotchi::AudienceViewStore.write(session_dir, "participant", issued.grant.id, items: audience["items"], drawings: drawing)
+      owner_file = Dir[File.join(session_dir, "messages-*.jsonl")].first
+      File.truncate(owner_file, File.size(owner_file) - 1)
+
+      expect(read(issued.token).first).to eq(404)
+      expect(read(issued.token, "?brief=1").first).to eq(404)
     end
 
     it "stopped: the show and ?tail from their view on disk" do

@@ -224,8 +224,15 @@ point: what it names is the conversation, and every save still renames it (the h
   parse fails closed: "Session file corrupted", as a `<uuid>.json` that doesn't parse (the owner's next save writes its
   own messages into a new generation). A read without the messages (`Session.load(messages: false)`, the lists and the
   hub: `Session.summary_from_file`) checks the generation's size against its committed bytes (a stat, no read;
-  `Generation#check`): a short or missing one is corrupted there too, so the lists leave it out as they leave out a
-  `<uuid>.json` that doesn't parse (about 5 µs a session). A first save that crashed before `<uuid>.json` leaves a folder with a generation
+  `Generation#check`, about 5 µs a session). `Session.load(messages: false)` raises "Session file corrupted" (a
+  participant's page is a 404). The lists show it as a **broken row** (`Session#damaged`: the same words, after one
+  fresh read of a gone generation; a `messages_log` this chi can't read too): `chi sessions list` prints its state as
+  `damaged: messages-….jsonl holds N of its M committed bytes` (`damaged` in `--format json` and the summaries
+  route), chi web's card wears `can't open: file damaged` (the error badge, its words in the tooltip) and a tap shows
+  the words instead of opening it. It is still deleted by id (`chi sessions delete`, the web's delete) and aged and
+  counted by retention like any session (a full load fails, so it never counts as left empty). A `<uuid>.json` that
+  doesn't parse stays out of the lists: there are no fields to show. `chi --remote … sessions delete` of a broken one
+  is refused "no session" (chi web's resolve loads it whole). A first save that crashed before `<uuid>.json` leaves a folder with a generation
   and no session: the retention sweep takes it as an orphan's.
 - **Deleted meanwhile.** A save of a session deleted since it was read writes nothing (`save_skipped_deleted`), the
   append's and the rewrite's alike (a new generation it wrote goes, with a folder it made).

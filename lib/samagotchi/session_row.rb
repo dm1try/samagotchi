@@ -16,7 +16,7 @@ module Samagotchi
   # the picker, list_sessions, a broadcast's recipients, a parent's
   # children, chi web's summaries route and Web::SessionSummary). Only
   # scalar facts that go on the wire: #to_summary_h is the summaries route's
-  # body (28 keys, this order) and .from_summary_h reads it back, so a
+  # body (29 keys, this order) and .from_summary_h reads it back, so a
   # remote row prints the same #cli_line as a local one.
   #
   # The liveness rule: +live+ is WorkerLink's worker_owned? (a worker holds
@@ -26,7 +26,7 @@ module Samagotchi
   # SessionSummary.shown (the lifecycle state).
   SessionRow = Data.define(:id, :desc, :preview, :title, :cwd, :project, :updated_at, :status, :saved_status, :live,
                            :busy, :owner, :recap, :auto_title, :ctx_pct, :parent_id, :continues, :delegate, :archived,
-                           :scratch, :test_run, :stopped_by, :waiting, :waiting_id, :relayed_to)
+                           :scratch, :test_run, :stopped_by, :waiting, :waiting_id, :relayed_to, :damaged)
 
   class SessionRow
     DESC_LIMIT = 60
@@ -38,7 +38,7 @@ module Samagotchi
     # The summaries route's keys, in their order (#to_summary_h).
     SUMMARY_KEYS = %i[id short_id desc preview title cwd project updated_at status saved_status live busy owner recap
                       auto_title ctx_pct parent_id parent_short_id continues continues_short_id delegate archived
-                      scratch test_run stopped_by waiting waiting_id relayed_to].freeze
+                      scratch test_run stopped_by waiting waiting_id relayed_to damaged].freeze
     DERIVED_KEYS = %i[short_id parent_short_id continues_short_id].freeze
     # `chi sessions list --format json`'s keys (of SUMMARY_KEYS: no status).
     # owner: "worker", "tui" (a one-turn chi run: it takes no notes or
@@ -54,9 +54,10 @@ module Samagotchi
     # nil; waiting: the kind of question it waits on (question, approval,
     # hook), or nil; waiting_id: its id, for chi answer --question;
     # relayed_to: the parent session (short id) whose card it also waits in
-    # (the approval relay), or nil.
+    # (the approval relay), or nil; damaged: why its messages can't be
+    # read (Session#damaged: a broken row, which no turn can open), or nil.
     JSON_KEYS = %i[id short_id desc title auto_title cwd project updated_at live busy owner recap parent_id continues
-                   delegate archived scratch ctx_pct waiting waiting_id relayed_to stopped_by].freeze
+                   delegate archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged].freeze
 
     # @param session [Session] a saved session
     # @param session_dir [String] its folder
@@ -88,7 +89,7 @@ module Samagotchi
           parent_id: session.parent_id, continues: session.continues, delegate: session.delegate?,
           archived: ArchiveStore.archived?(session_dir), scratch: session.scratch, test_run: session.test_run,
           stopped_by: session.stopped_by, waiting: waiting&.dig(:kind), waiting_id: waiting&.dig(:id),
-          relayed_to: waiting&.dig(:relayed_to))
+          relayed_to: waiting&.dig(:relayed_to), damaged: session.damaged)
     end
 
     # A row read back from #to_summary_h's hash (symbol keys; a remote's
@@ -178,10 +179,12 @@ module Samagotchi
     # question it waits on, else the displayed status), the context's fill,
     # updated_at, its text (a title, else the recap's auto title or first
     # sentence, else the last prompt; 60 characters), its flags, and the
-    # parent it was delegated from (↳) and the link it continues (↪). Reads
+    # parent it was delegated from (↳) and the link it continues (↪). A
+    # broken row's state is "damaged: <why>" (Session#damaged). Reads
     # only row fields, so a remote row prints the same line.
     def cli_line
-      state = if relayed_to then "waiting (in parent #{relayed_to})"
+      state = if damaged then "damaged: #{damaged}"
+              elsif relayed_to then "waiting (in parent #{relayed_to})"
               elsif waiting then "waiting"
               else status.to_s
               end

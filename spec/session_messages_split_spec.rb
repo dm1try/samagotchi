@@ -415,27 +415,41 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
       expect(shapes.last).to include("shape" => "append", "by" => "rewrite")
     end
 
-    it "fails closed without its messages too: a listing leaves it out, a metadata-only load says corrupted" do
+    it "lists it as a broken row (damaged: the full load's words); a metadata-only load still says corrupted" do
       session = new_session([head, user("one"), model("two")])
+      session.title = "plan review"
       save(session)
       File.truncate(generation_path(session.id), jsonl(session.id).bytesize - 5)
       committed = metadata(session.id).dig("messages_log", "bytes")
       words = "#{generation(session.id)} holds #{committed - 5} of its #{committed} committed bytes"
 
-      expect(session_class.summary_from_file(path(session.id))).to be_nil
-      expect(session_class.list(state_dir: tmpdir)).to be_empty
+      row = session_class.summary_from_file(path(session.id))
+      expect([row.id, row.title, row.damaged]).to eq([session.id, "plan review", words])
+      expect(session_class.list(state_dir: tmpdir).map { |s| [s.id, s.damaged] }).to eq([[session.id, words]])
+      expect { row.save(state_dir: tmpdir) }.to raise_error(Samagotchi::Session::LoadedWithoutMessages)
       expect { session_class.load(session.id, state_dir: tmpdir, messages: false) }
         .to raise_error(ArgumentError, "Session file corrupted (#{session.id}): #{words}")
     end
 
-    it "fails closed without its messages when the committed generation was deleted by hand" do
+    it "lists it as a broken row when the committed generation was deleted by hand (after one fresh read)" do
       session = new_session
       save(session)
       File.delete(generation_path(session.id))
 
-      expect(session_class.summary_from_file(path(session.id))).to be_nil
+      expect(session_class.summary_from_file(path(session.id)).damaged).to eq("#{generation(session.id)} is gone")
       expect { session_class.load(session.id, state_dir: tmpdir, messages: false) }
         .to raise_error(ArgumentError, /Session file corrupted .*is gone/)
+    end
+
+    it "lists a healthy one with no damage, and leaves out a broken one missing a required field" do
+      healthy = new_session
+      save(healthy)
+      expect(session_class.summary_from_file(path(healthy.id)).damaged).to be_nil
+
+      File.delete(generation_path(healthy.id))
+      File.write(path(healthy.id), JSON.generate(metadata(healthy.id).except("model_name")))
+      expect(session_class.summary_from_file(path(healthy.id))).to be_nil
+      expect(session_class.list(state_dir: tmpdir)).to be_empty
     end
 
     it "fails closed on a count that isn't the file's" do

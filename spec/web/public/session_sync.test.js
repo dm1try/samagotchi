@@ -61,6 +61,7 @@ function fakePage({ read = async () => ({ messages: [] }), viewerKind = "owner",
     page: {
       clearNotice: rec("clearNotice"), setSessionHash: rec("setSessionHash"), setTurnRunning: rec("setTurnRunning"),
       setLiveStatus: rec("setLiveStatus"), replaceCard: rec("replaceCard"), addEndBubble: rec("addEndBubble"),
+      showDamaged: rec("showDamaged"),
     },
     later: {
       handlers: () => ({}),
@@ -243,6 +244,23 @@ test("a participant whose session had no worker re-reads at once when one comes 
   sync.followSelectedSession({ id: "s1", status: "idle", bridge_up: true });
   await settle();
   assert.equal(count(page, "getSession"), 4, "a live read: no throttle");
+});
+
+test("selecting a broken session reads nothing and shows its words, the page left as it was", async () => {
+  const { page, sync, store } = fakePage();
+  store.update({ selected: "s1", sessions: [{ id: "b1", damaged: "the words" }] });
+  await sync.select("b1");
+  assert.deepEqual(page.calls.find((c) => c[0] === "showDamaged"), ["showDamaged", "b1", "the words"]);
+  assert.equal(store.selected, "s1");
+  assert.equal(count(page, "getSession"), 0);
+});
+
+test("a 404 for a session the list has as broken shows its words, not only \"not found\"", async () => {
+  const { page, sync, store } = fakePage({ read: async () => { throw Object.assign(new Error("gone"), { status: 404 }); } });
+  store.update({ selected: "b1", sessions: [{ id: "b1", damaged: "the words" }] });
+  await sync.resync();
+  assert.deepEqual(page.names().filter((n) => n === "leaveGoneSession" || n === "showDamaged"), ["leaveGoneSession", "showDamaged"]);
+  assert.deepEqual(page.calls.find((c) => c[0] === "showDamaged"), ["showDamaged", "b1", "the words"]);
 });
 
 test("a 404 leaves the gone session", async () => {

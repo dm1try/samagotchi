@@ -67,12 +67,41 @@ module Samagotchi
     # One session file as .list reads it: the session without its messages
     # (the list is lightweight; #save raises LoadedWithoutMessages). The
     # session hub reads files the same way, so both agree on which files
-    # count.
-    # @return [Session, nil] nil for a file that is corrupt (its messages
-    #   file too: Generation#check), missing a required field, or gone
+    # count. A file whose messages file doesn't hold what it commits (short,
+    # gone after one fresh read, a log this chi can't read: Generation#check)
+    # is a broken row: its own fields, #damaged the words a full load's
+    # "Session file corrupted" gives.
+    # @return [Session, nil] nil for a file that doesn't parse, misses a
+    #   required field, or is gone
     def summary_from_file(path)
-      # An id that isn't one (hand-edited, or not ours) would be a path.
-      session = SessionMessages.parse(path) { |data| Session.from_file(data, path: path, messages: false) if Session.valid_id?(data["id"]) }
+      read = nil
+      session = SessionMessages.parse(path) do |data|
+        read = data
+        # An id that isn't one (hand-edited, or not ours) would be a path.
+        Session.from_file(data, path: path, messages: false) if Session.valid_id?(data["id"])
+      end
+      summarized(session, path)
+    rescue SessionMessages::Corrupt => e
+      broken(read, path, e.message)
+    rescue JSON::ParserError, KeyError, SystemCallError
+      nil
+    end
+
+    # The broken row of +data+ (the parse the check failed on), or nil.
+    def broken(data, path, words)
+      return nil unless data.is_a?(Hash) && Session.valid_id?(data["id"])
+
+      session = Session.from_h(data, messages: false)
+      session.messages_store = SessionMessages::Store.new(left_out: true)
+      session.damaged = words
+      summarized(session, path)
+    rescue JSON::ParserError, KeyError, SystemCallError
+      nil
+    end
+
+    # +session+ as read from +path+: persisted, the stop marker and a
+    # parent override applied.
+    def summarized(session, path)
       return nil unless session
 
       session.persisted!
@@ -80,9 +109,7 @@ module Samagotchi
       session.status = Session::STATUS_STOPPED if Session.stopped_marker?(session.id, state_dir: File.dirname(path))
       session.parent_id = Session.parent_override(session.id, state_dir: File.dirname(path)) || session.parent_id
       session
-    rescue JSON::ParserError, KeyError, SystemCallError
-      nil
     end
-    private_class_method :changed_after?
+    private_class_method :changed_after?, :broken, :summarized
   end
 end

@@ -479,6 +479,10 @@ module Samagotchi
     # built in memory); not saved.
     attr_accessor :loaded_status
 
+    # Why its messages can't be read (SessionMessages::Corrupt's words), on
+    # a broken row .summary_from_file gives; nil otherwise. Not saved.
+    attr_accessor :damaged
+
     # The delegates a continue moved to this new link (ChildMove;
     # SessionContinue.run sets it); not saved.
     attr_accessor :moved_children
@@ -773,7 +777,8 @@ module Samagotchi
     # The saved sessions, newest first (SessionListing.list: its options).
     def self.list(**) = SessionListing.list(**)
 
-    # One session file as .list reads it, without its messages, nil for one
+    # One session file as .list reads it, without its messages; a broken
+    # row (#damaged) for one whose messages file can't be read, nil for one
     # that doesn't read (SessionListing.summary_from_file).
     def self.summary_from_file(path) = SessionListing.summary_from_file(path)
 

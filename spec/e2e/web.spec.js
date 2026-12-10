@@ -3507,3 +3507,36 @@ test("a worker restarted under a reader mid-history: the re-read keeps the same 
   await expect.poll(offset).toBe(before);
   expect(await page.evaluate(() => { const h = document.getElementById("history"); return h.scrollHeight - h.scrollTop - h.clientHeight; })).toBeGreaterThan(200);
 });
+
+// A broken session (docs/sessions.md, Messages file): its file reads, its
+// messages file is shorter than the bytes the file commits (a crash). The
+// lists show it with the error look and its words; a tap opens nothing.
+test("a broken session is listed as can't open: file damaged, and a tap shows why instead of opening it", async ({ page, chi }) => {
+  const dir = path.join(chi.dirs.state, "samagotchi", "sessions");
+  const id = `e2e-broken-${Date.now().toString(16)}`;
+  const now = new Date().toISOString();
+  const line = `${JSON.stringify({ role: "user", content: "broken work" })}\n`;
+  fs.mkdirSync(path.join(dir, id), { recursive: true });
+  fs.writeFileSync(path.join(dir, id, "messages-0badc0de.jsonl"), line.slice(0, -3));
+  const s = {
+    metadata_version: 3, id, mode: "assist", model_name: "fake-script", working_directory: chi.dirs.project,
+    messages_log: { v: 1, file: "messages-0badc0de.jsonl", count: 1, bytes: Buffer.byteLength(line) },
+    created_at: now, updated_at: now, status: "idle", last_prompt: "broken work", first_preview: "broken work",
+    title: "Broken one", test_run: false, project_root: chi.dirs.project,
+  };
+  const file = path.join(dir, `${id}.json`);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(s, null, 2));
+  fs.renameSync(`${file}.tmp`, file);
+  try {
+    const words = `messages-0badc0de.jsonl holds ${Buffer.byteLength(line) - 3} of its ${Buffer.byteLength(line)} committed bytes`;
+    const badge = page.locator(`#topStrip .card[data-id="${id}"] .error-badge`);
+    await expect(badge).toHaveText("can't open: file damaged");
+    await expect(badge).toHaveAttribute("title", words);
+    await page.locator(`#topStrip .card[data-id="${id}"] .preview`).click();
+    await expect(page.locator("#notice")).toContainText(`Can't open session ${id.slice(0, 8)}: its file is damaged (${words})`);
+    await expect(page.locator("#history .bubble")).toHaveCount(0);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmSync(path.join(dir, id), { recursive: true, force: true });
+  }
+});
