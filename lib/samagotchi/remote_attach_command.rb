@@ -6,7 +6,6 @@ require_relative "session_access/remote"
 require_relative "launch_mode"
 require_relative "model_profile"
 require_relative "cli/exit"
-require_relative "terminal_ui"
 require_relative "terminal_ui/attach_launcher"
 require_relative "terminal_ui/remote_connector"
 
