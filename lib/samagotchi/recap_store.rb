@@ -71,7 +71,7 @@ module Samagotchi
     # @return [Hash, nil] the recap saved in +session_dir+, nil when there is
     #   none or it can't be read
     def self.read(session_dir)
-      data = JSON.parse(File.read(File.join(session_dir, FILE)), symbolize_names: true)
+      data = JSON.parse(File.read(File.join(session_dir, FILE)).force_encoding(Encoding::UTF_8), symbolize_names: true)
       return nil unless data.is_a?(Hash) && !data[:text].to_s.strip.empty?
 
       data

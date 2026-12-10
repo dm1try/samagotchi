@@ -149,6 +149,7 @@ module Samagotchi
           end
 
           plan = link_plan(id, state_dir: state_dir, snapshot: locked, undo: revive_previous)
+          # The late locks' wait keeps this plan (SessionManager::Snapshot's exception).
           under_locks(plan_ids(plan), state_dir, ends_at) do
             delete_link(plan, state_dir: state_dir, stop: stop, wait: wait, expect: expect, running_tasks: running_tasks)
           end
@@ -420,7 +421,7 @@ module Samagotchi
 
           # Made and checked again under the locks, from a fresh snapshot (a
           # wait may have changed the chain); the late ids are taken within
-          # the same LOCK_WAIT.
+          # the same LOCK_WAIT; their wait keeps this plan (SessionManager::Snapshot's exception).
           snapshot = SessionManager.snapshot(state_dir: state_dir)
           plan = checked_chain_plan(id, state_dir, snapshot, stop: stop, expect: expect, running_tasks: running_tasks)
           under_locks(plan_ids(plan), state_dir, ends_at) do

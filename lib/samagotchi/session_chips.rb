@@ -40,7 +40,7 @@ module Samagotchi
     end
 
     def self.from_file(path)
-      data = JSON.parse(File.read(path))
+      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
       return {} unless data.is_a?(Hash)
 
       data.select { |bundle, chips| bundle.is_a?(String) && chips.is_a?(Hash) && chips.values.all?(Hash) }

@@ -16,6 +16,19 @@ module SpecEnv
   ensure
     saved&.each { |key, value| ENV[key] = value }
   end
+
+  # Read files as +encoding+ by default (a locale that isn't UTF-8, such as
+  # ja_JP.eucJP) for the block, then put the previous default back.
+  def with_external_encoding(encoding)
+    saved = Encoding.default_external
+    verbose = $VERBOSE
+    $VERBOSE = nil # Encoding.default_external= warns
+    Encoding.default_external = encoding
+    yield
+  ensure
+    Encoding.default_external = saved
+    $VERBOSE = verbose
+  end
 end
 
 module SpecEnv

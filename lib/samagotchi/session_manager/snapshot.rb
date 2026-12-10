@@ -15,10 +15,14 @@ module Samagotchi
     # operation holds one only within a stretch with no lock taken, no wait
     # and no write since it was made, and makes a fresh one after any of
     # them (a continue's and a delete's transition locks, the recap wait,
-    # each try of a last:<id> continue). One exception, documented where it
-    # is used: a continue's archive right after its intent write (the intent
-    # is no session file). Never kept in a long-lived object, a global or a
-    # class accessor, never cached across calls.
+    # each try of a last:<id> continue). Two exceptions, documented where
+    # they are used: a continue's archive right after its intent write (the
+    # intent is no session file), and a delete's late locks
+    # (SessionChain::Delete.link and .chain): the plan made from the
+    # snapshot taken under the first locks runs under the ids it added,
+    # though taking those may wait; it is not planned again after that
+    # wait. Never kept in a long-lived object, a global or a class
+    # accessor, never cached across calls.
     #
     # Facts (SessionChain::Links, Successor, SessionChain, SessionProtection,
     # Schedules) take one as +snapshot:+ and never make one: without it they

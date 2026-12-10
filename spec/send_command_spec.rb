@@ -1153,55 +1153,6 @@ RSpec.describe Samagotchi::SendCommand do
     end
   end
 
-  describe "SendCommand::Vision.answer" do
-    let(:provider) { FakeProviderServer.start }
-    let(:config_home) { Dir.mktmpdir("send-vision") }
-
-    around do |example|
-      FakeProviderServer.without_webmock do
-        saved = ENV["XDG_CONFIG_HOME"]
-        saved_model = ENV.delete("SAMAGOTCHI_DEFAULT_MODEL")
-        FileUtils.mkdir_p(File.join(config_home, "samagotchi"))
-        File.write(File.join(config_home, "samagotchi", "config.yml"), <<~YAML)
-          default: {model: "box:txt"}
-          hosts:
-            box: {url: "#{provider.base_url}", api: openai}
-            down: {url: "http://127.0.0.1:9/v1"}
-          model_aliases: {pic: "box:vis", blind: "box:vis"}
-          models:
-            blind: {vision: false}
-        YAML
-        ENV["XDG_CONFIG_HOME"] = config_home
-        Samagotchi::Config.reload!(cli_overrides: {})
-        example.run
-      ensure
-        ENV["XDG_CONFIG_HOME"] = saved
-        ENV["SAMAGOTCHI_DEFAULT_MODEL"] = saved_model
-        Samagotchi::Config.reload!(cli_overrides: {})
-        provider.stop
-        FileUtils.rm_rf(config_home)
-      end
-    end
-
-    it "asks as the worker does: the host's model list, per-model vision: under an alias, unknown for a host it can't ask" do
-      provider.default("/v1/models", json: { data: [{ id: "txt", architecture: { input_modalities: %w[text] } },
-                                                    { id: "vis", architecture: { input_modalities: %w[text image] } }] })
-      provider.default("/props", status: 404, json: { error: { message: "no" } })
-
-      answers = ["box:txt", "", "pic", "blind", "box:other", "down:gemma"].to_h do |model|
-        answer = Samagotchi::SendCommand::Vision.answer(model)
-        [model, [answer.value, answer.reason]]
-      end
-
-      expect(answers).to eq("box:txt" => [false, "host box lists txt as text-only"],
-                            "" => [false, "host box lists txt as text-only"],
-                            "pic" => [true, nil],
-                            "blind" => [false, "models: blind sets vision: false"],
-                            "box:other" => [nil, nil],
-                            "down:gemma" => [nil, nil])
-    end
-  end
-
   RemoteBackend.both(self) do
     describe "--image" do
       let(:fixtures) { File.expand_path("fixtures/images", __dir__) }

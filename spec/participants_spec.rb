@@ -29,6 +29,13 @@ RSpec.describe Samagotchi::Participants do
     expect(Dir.exist?(dir) ? Dir.children(dir) : []).not_to include(described_class::FILE, described_class::LOG)
   end
 
+  it "reads a participant's non-English name as UTF-8 under a locale that isn't" do
+    FileUtils.mkdir_p(dir)
+    described_class.invite(grants, session_id: session.id, name: "Zoë “Привет”", state_dir: state_dir)
+    entries = with_external_encoding(Encoding::EUC_JP) { described_class.read(session.id, state_dir: state_dir) }
+    expect(entries.map(&:name)).to eq(["Zoë “Привет”"])
+  end
+
   describe ".invite" do
     it "issues the grant and writes the sidecar (no token, no digest) and an audit line, both 0600" do
       FileUtils.mkdir_p(dir)
