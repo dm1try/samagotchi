@@ -129,7 +129,8 @@ module Samagotchi
     end
 
     # A thread's group: its name's prefix before ":" ("audience:toy" is
-    # "audience"), else its creation site ("bridge.rb:597", "web/server.rb:40"),
+    # "audience"), else its creation site as "path:line" (a Bridge connection
+    # thread: "bridge/accept_loop.rb:<line>", made in AcceptLoop#accept_loop),
     # else "main" for the main thread and "unknown" for one with neither. The
     # spec suite's leftover-thread report keys threads the same way.
     # @return [String]

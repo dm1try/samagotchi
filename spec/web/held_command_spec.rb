@@ -106,6 +106,20 @@ RSpec.describe Samagotchi::Web::App, "a held command" do
       expect(plain["reply"]["secret"]).not_to have_key("qr_svg")
     end
 
+    it "keeps only Plugin::Reply's secret keys: a worker's own qr_svg (or any other key) never reaches the page" do
+      secret = { text: "https://h/j/abc", label: nil, note: nil, qr: false, qr_svg: "<svg onload=alert(1)>", extra: "x" }
+      reply = { title: nil, body: nil, warn: nil, rows: [], actions: [], secret: secret }
+      _, body, = relayed("200 OK", JSON.generate(status: "ok", output: "", field: nil, reply: reply), held)
+
+      expect(body["reply"]["secret"]).to eq("text" => "https://h/j/abc", "label" => nil, "note" => nil, "qr" => false)
+
+      _, asked, = relayed("200 OK", JSON.generate(status: "ok", output: "", field: nil,
+                                                  reply: reply.merge(secret: secret.merge(qr: true))), held)
+      expect(asked["reply"]["secret"].keys).to contain_exactly("text", "label", "note", "qr", "qr_svg")
+      expect(asked["reply"]["secret"]["qr_svg"]).to start_with("<svg")
+      expect(asked["reply"]["secret"]["qr_svg"]).not_to include("onload")
+    end
+
     it "keeps a secret no QR code holds, drawn without its code: never a 500, never lost" do
       long = "https://h/j/#{"a" * 3000}"
       reply = { title: nil, body: nil, warn: nil, rows: [], actions: [], secret: { text: long, label: nil, note: nil, qr: true } }

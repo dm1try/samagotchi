@@ -11,6 +11,7 @@ import {
 } from "../../../lib/samagotchi/web/public/plugin_panel.js";
 import { moreRows, moreSheetTemplate } from "../../../lib/samagotchi/web/public/more_sheet.js";
 import { infoBarHtml } from "../../../lib/samagotchi/web/public/info_bar.js";
+import { createContextChips } from "../../../lib/samagotchi/web/public/context_chips.js";
 
 const markupOf = (template) => {
   const frag = document.createDocumentFragment();
@@ -167,4 +168,43 @@ test("createPanelChips: a context read's panels redraw the bar once per change; 
   el.remove();
   pop.remove();
   document.getElementById("viewPanelPopover")?.remove();
+});
+
+test("a session switch closes an open panel, text or view, even when the new session's panels are the same rows", async () => {
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const el = document.createElement("div");
+  const ctxEl = document.createElement("div");
+  document.body.append(el, ctxEl);
+  let sid = "s1";
+  const asks = [];
+  const win = { innerWidth: 1000, innerHeight: 800, addEventListener() {}, setInterval() {}, confirm: () => true };
+  const chips = createPanelChips({ el, session: () => sid, onChange: () => render(panelChipsTemplate(chips.bar().panels), el),
+                                   ask: async (id, line) => { asks.push([id, line]); return { status: "ok", reply: { title: "Participants", body: "Nobody yet.", rows: [], actions: [{ label: "Invite", command: "/share" }] } }; } });
+  const ctx = createContextChips({ el: ctxEl, win, onRead: (data) => chips.read(data),
+                                   api: { list: async () => ({ sources: [], panels: [SHARE, NOTES] }), show: async () => ({}), detach: async () => {} } });
+  const textPop = document.getElementById("panelPopover");
+  const viewPop = [...document.querySelectorAll("#viewPanelPopover")].at(-1);
+  try {
+    for (const [selector, pop] of [[".panel-chip:not([data-view])", textPop], [".panel-chip[data-view]", viewPop]]) {
+      sid = "s1";
+      await ctx.load("s1");
+      el.querySelector(selector).click();
+      await tick();
+      assert.equal(pop.hidden, false, `${selector}: open on s1`);
+      sid = "s2";
+      const loading = ctx.load("s2");
+      assert.equal(pop.hidden, true, `${selector}: closed as the switch starts, before s2's read comes`);
+      await loading;
+      assert.equal(pop.hidden, true, `${selector}: s2's same rows don't bring it back`);
+      assert.ok(pop.querySelector("button[data-act]:not([data-act=close])") === null, `${selector}: no button left to act on s2`);
+    }
+    assert.deepEqual(asks, [["s1", "/participants"]], "the view panel asked only for s1");
+  } finally {
+    chips.close();
+    el.remove();
+    ctxEl.remove();
+    textPop?.remove();
+    viewPop?.remove();
+    document.getElementById("contextPopover")?.remove();
+  }
 });

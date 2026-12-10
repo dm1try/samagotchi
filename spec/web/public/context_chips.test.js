@@ -859,7 +859,7 @@ test("showText keeps the caller's focus for both a lone source and a grouped sou
   }
 });
 
-test("onRead: each read's answer whole (its panels, plugin_panel.js), and {} when the session closes", async () => {
+test("onRead: each read's answer whole (its panels, plugin_panel.js), and {} when a session opens or closes", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const reads = [];
@@ -868,8 +868,10 @@ test("onRead: each read's answer whole (its panels, plugin_panel.js), and {} whe
   const ctl = createContextChips({ el, api: { list: async () => ({ sources: [], panels }), show: async () => ({}), detach: async () => {} },
                                    onRead: (data) => reads.push(data.panels ?? null), win });
   await ctl.load("s1");
+  await ctl.load("s2");
+  await ctl.load("s2");
   ctl.clear();
-  assert.deepEqual(reads, [panels, null]);
+  assert.deepEqual(reads, [null, panels, null, panels, panels, null], "a switch to s2 reads {} before s2's answer; s2 again doesn't");
   el.remove();
   document.getElementById("contextPopover")?.remove();
 });

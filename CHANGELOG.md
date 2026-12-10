@@ -12,6 +12,10 @@ and commands may change between minor versions. How releases are made:
 
 - A session with non-English text no longer fails to save when chi runs under a locale that isn't UTF-8 (for
   example `ja_JP.eucJP`).
+- chi web: an open bundle panel (Participants) closes when you switch to another session, so its buttons never act on
+  the new one.
+- chi web: a bundle panel's form checks numbers and lengths as the command does (`+2`, `1e3`, a big number and a
+  name with emoji are no longer refused or changed by the page).
 
 ## [0.207.1] - 2026-12-10
 

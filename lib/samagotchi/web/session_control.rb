@@ -5,6 +5,7 @@ require_relative "../client_id"
 require_relative "../command_intake"
 require_relative "../delivery"
 require_relative "../image_store"
+require_relative "../plugin/reply"
 require_relative "../prompt_history"
 require_relative "../reply_for"
 require_relative "../schedules"
@@ -235,6 +236,8 @@ module Samagotchi
       # command's keep relay's mapping); 0: the worker left (a restart, a
       # crash) while the asker waited.
       HELD_STATUSES = [0, 200, 403, 409, 504].freeze
+      # A reply's secret keys as the worker builds them (Plugin::Reply.build_secret): drawn_reply drops any other.
+      SECRET_KEYS = Plugin::Reply::SECRET_KEYS.map(&:to_s).freeze
 
       def held_reply(id, reply)
         return error_response(503, "not_live", WorkerLink.unanswered(id)) if reply.status.zero?
@@ -246,11 +249,17 @@ module Samagotchi
 
       # A held answer's reply (Plugin::Reply's wire) as the page draws it:
       # its body and warning as markdown's HTML (body_html, warn_html, as a
-      # card's), and the secret's QR code (qr_svg) when it asks for one.
+      # card's), and the secret's QR code (qr_svg) when it asks for one. The
+      # secret keeps only Plugin::Reply's keys: the page draws qr_svg as
+      # HTML, so only this chi web's own QR code may be there.
       def drawn_reply(reply)
         drawn = reply.merge("body_html" => card_body_html(reply["body"].to_s), "warn_html" => card_body_html(reply["warn"].to_s))
         secret = reply["secret"]
-        return drawn unless secret.is_a?(Hash) && secret["qr"] == true && secret["text"].is_a?(String)
+        return drawn unless secret.is_a?(Hash)
+
+        secret = secret.slice(*SECRET_KEYS)
+        drawn = drawn.merge("secret" => secret)
+        return drawn unless secret["qr"] == true && secret["text"].is_a?(String)
 
         svg = QR.try_svg(secret["text"])
         svg ? drawn.merge("secret" => secret.merge("qr_svg" => svg)) : drawn
