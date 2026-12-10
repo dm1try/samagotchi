@@ -7,9 +7,6 @@ require_relative "../model_profile"
 require_relative "../vision_support"
 
 module Samagotchi
-  # Only .continued_model needs it (a --continues link).
-  autoload :SessionContinue, File.expand_path("../session_continue", __dir__)
-
   class SendCommand
     # Whether a session's model takes images, and the words a turn with
     # images is refused with: chi send's check, and every chi web route
@@ -67,6 +64,7 @@ module Samagotchi
       # @return [Array(String, String)] [model_name, model_typed]
       # @raise [ModelProfile::MissingModel] a model it can't start on
       def self.continued_model(previous, model)
+        require_relative "../session_continue" # only a --continues link needs it
         choice = SessionContinue.model_for(previous, model)
         inherited = model.to_s.strip.empty? && choice.warning.nil?
         inherited ? [previous.model_name, previous.model_typed] : [choice.model, nil]
