@@ -17,7 +17,8 @@ enqueued-id ledger on the turn state; `pending`, `answer`, `cancel` and `annotat
 
 `Bridge#start` binds a port (OS-assigned, `127.0.0.1`), then subscribes five persistent observers to the event log
 (`SessionObserver#subscribe`, the thread-safe fan-out whose events all carry a monotonic `event_seq`): the capture
-observer (feeding the ring), the accumulator, the drawings, the cards and the pending card. Each is cheap and
+observer (feeding the ring), the accumulator, the drawings, the cards and the file observers (`FileObservers`: the
+pending card; each cleared as the Bridge starts and stops, so a file a dead worker left never shows). Each is cheap and
 rescues its own errors: an observer must never break the running turn.
 
 | Piece | File (`bridge/`) | Holds |
@@ -27,6 +28,7 @@ rescues its own errors: an observer must never break the running turn.
 | `CardStore` | `card_store.rb` | The last cards and notices, saved in `cards.json`, each anchored to its turn. |
 | `TurnDrawings` | `turn_drawings.rb` | Each finished turn as live drew it (`turn_drawings.jsonl`): written by the accumulator's `on_turn_end` hook, read by chi web's show. |
 | `CardPlaces` | `card_places.rb` | Pure: where `CardStore`'s entries sit in the messages the page draws (`turns_since`, and the `opening_id` stamp). |
+| `FileObservers` | `file_observers.rb` | The observers that keep a file in the session's folder for chi web's file-watching hub: one start (clear, subscribe) and one stop (unsubscribe, clear) for them all. |
 | `PendingCard` | `pending_card.rb` | `pending_card.json` `{id:, bundle:}`: the running turn's open card with command actions (check-in's Nudge); a URL-only card does not ask (`CardWait`), so it writes no pending card, and it is removed with the card, for chi web's file-watching hub. |
 
 Per connection there is an `SSEWriter` (with a `BoundedQueue`); `ClientEvent` and `EventId` are pure helpers. The

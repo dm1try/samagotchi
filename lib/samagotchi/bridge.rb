@@ -21,7 +21,7 @@ require_relative "bridge/block_fix_route"
 require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
 require_relative "bridge/event_id"
-require_relative "bridge/pending_card"
+require_relative "bridge/file_observers"
 require_relative "bridge/private_commands"
 require_relative "bridge/question_routes"
 require_relative "bridge/ring_buffer"
@@ -202,7 +202,7 @@ module Samagotchi
       # Saved in the session's folder: a later worker, and the web without
       # one, show the cards where they were.
       @cards = CardStore.new(path: File.join(session_dir, CardStore::FILE), messages: -> { @engine.session&.messages })
-      @pending_card = PendingCard.new(session_dir)
+      @file_observers = FileObservers.new(session_dir)
       @heartbeat_interval = heartbeat_interval
       @epoch = SecureRandom.hex(4)
       # Only in bridge.json (0600) and this process: never logged, never in an
@@ -294,9 +294,7 @@ module Samagotchi
       # A plugin's ctx.messages mid-turn holds the turn so far (plan O1).
       @engine.running_turn_messages = -> { @accumulator.current_messages }
       @cards_handle = @event_log.subscribe(observer: @cards)
-      # One a worker that died left is not open.
-      @pending_card.clear
-      @pending_card_handle = @event_log.subscribe(observer: @pending_card)
+      @file_observers.start(@event_log)
       # #stop and #close_intake wake the acceptor through it: closing the
       # listen socket doesn't cut a select on it short on Linux.
       @wake_reader, @wake_writer = IO.pipe
@@ -353,8 +351,7 @@ module Samagotchi
       @drawings_handle&.unsubscribe
       @engine.running_turn_messages = nil
       @cards_handle&.unsubscribe
-      @pending_card_handle&.unsubscribe
-      @pending_card&.clear
+      @file_observers.stop
       # A turn post killed between its enqueue and its reply looks failed to
       # the web, which then queues the prompt again from the input file.
       await_answers(REQUEST_GRACE_SECONDS)
