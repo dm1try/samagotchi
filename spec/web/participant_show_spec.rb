@@ -293,7 +293,10 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
       drawings_file = File.join(session_dir, "turn_drawings.jsonl")
       File.write(drawings_file, "#{JSON.generate(v: 1, turn_id: "t0", kind: "completed", from: 0, to: 2, from_digest: "x",
                                                  to_digest: "y", drawing: { prompt: "FILE-DRAWING" }, end: {})}\n")
-      FileUtils.rm(owner_files + [drawings_file])
+      # The owner's messages file stays its size (a listing checks it) with
+      # none of its text: a read of it would show.
+      owner_files.each { |file| File.binwrite(file, "x" * File.size(file)) }
+      FileUtils.rm(drawings_file)
       allow_any_instance_of(Samagotchi::Session).to receive(:messages).and_raise("the owner's messages were read")
     end
 

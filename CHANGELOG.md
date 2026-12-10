@@ -28,6 +28,8 @@ and commands may change between minor versions. How releases are made:
   a delegate's parent told) as one that fails later is.
 - A private command (such as `/participants`) cut by its session's worker stopping or restarting now says its answer
   is lost (a link shown once may be gone: check before running it again), not only that the worker didn't answer.
+- A session whose messages file lost its end (after a crash) is no longer listed as healthy: lists and chi web leave it
+  out, as they leave out a session file that doesn't read, and opening it says "Session file corrupted".
 
 ## [0.207.1] - 2026-12-10
 

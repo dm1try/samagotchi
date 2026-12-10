@@ -382,6 +382,29 @@ RSpec.describe "SessionMessages: the split store (session.split_messages)" do
       expect(shapes.last).to include("shape" => "append", "by" => "rewrite")
     end
 
+    it "fails closed without its messages too: a listing leaves it out, a metadata-only load says corrupted" do
+      session = new_session([head, user("one"), model("two")])
+      save(session)
+      File.truncate(generation_path(session.id), jsonl(session.id).bytesize - 5)
+      committed = metadata(session.id).dig("messages_log", "bytes")
+      words = "#{generation(session.id)} holds #{committed - 5} of its #{committed} committed bytes"
+
+      expect(session_class.summary_from_file(path(session.id))).to be_nil
+      expect(session_class.list(state_dir: tmpdir)).to be_empty
+      expect { session_class.load(session.id, state_dir: tmpdir, messages: false) }
+        .to raise_error(ArgumentError, "Session file corrupted (#{session.id}): #{words}")
+    end
+
+    it "fails closed without its messages when the committed generation was deleted by hand" do
+      session = new_session
+      save(session)
+      File.delete(generation_path(session.id))
+
+      expect(session_class.summary_from_file(path(session.id))).to be_nil
+      expect { session_class.load(session.id, state_dir: tmpdir, messages: false) }
+        .to raise_error(ArgumentError, /Session file corrupted .*is gone/)
+    end
+
     it "fails closed on a count that isn't the file's" do
       session = new_session
       save(session)

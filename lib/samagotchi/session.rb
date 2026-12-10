@@ -827,14 +827,13 @@ module Samagotchi
     # (the list is lightweight; #save raises LoadedWithoutMessages). The
     # session hub reads files the same way, so both agree on which files
     # count.
-    # @return [Session, nil] nil for a file that is corrupt, missing a
-    #   required field, or gone
+    # @return [Session, nil] nil for a file that is corrupt (its messages
+    #   file too: Generation#check), missing a required field, or gone
     def self.summary_from_file(path)
-      data = JSON.parse(File.read(path).force_encoding(Encoding::UTF_8))
       # An id that isn't one (hand-edited, or not ours) would be a path.
-      return nil unless valid_id?(data["id"])
+      session = SessionMessages.parse(path) { |data| from_file(data, path: path, messages: false) if valid_id?(data["id"]) }
+      return nil unless session
 
-      session = from_file(data, path: path, messages: false)
       session.persisted!
       session.loaded_status = session.status
       session.status = STATUS_STOPPED if stopped_marker?(session.id, state_dir: File.dirname(path))

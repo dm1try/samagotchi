@@ -76,8 +76,7 @@ module Samagotchi
       # @raise [Corrupt] shorter than +bytes+, or not +count+ whole lines
       def read(dir)
         text = File.open(File.join(dir, file), "rb") do |io|
-          raise Corrupt, "#{file} holds #{io.size} of its #{bytes} committed bytes" if io.size < bytes
-
+          short!(io.size)
           io.read(bytes).to_s.force_encoding(Encoding::UTF_8)
         end
         lines = text.split("\n", -1)
@@ -87,6 +86,22 @@ module Samagotchi
         lines.each(&:freeze)
       rescue Errno::ENOENT
         raise Gone, "#{file} is gone"
+      end
+
+      # What a read without the messages checks (a listing's): the file is
+      # there and holds its committed bytes. A stat, nothing read.
+      # @raise [Gone] the file isn't there
+      # @raise [Corrupt] shorter than +bytes+
+      def check(dir)
+        short!(File.size(File.join(dir, file)))
+      rescue Errno::ENOENT
+        raise Gone, "#{file} is gone"
+      end
+
+      private
+
+      def short!(size)
+        raise Corrupt, "#{file} holds #{size} of its #{bytes} committed bytes" if size < bytes
       end
     end
 
@@ -396,9 +411,15 @@ module Samagotchi
       private_constant :OnDisk
 
       # The store of a session read from +path+ (parsed: +data+); +messages+
-      # false: read without them (#left_out?), and never written.
+      # false: read without them (#left_out?), and never written, a split
+      # file's generation only checked (Generation#check: a listing doesn't
+      # show healthy what a full load calls corrupted).
+      # @raise [Gone, Corrupt] as .load does
       def self.from_file(data, path:, messages:)
-        return new(left_out: true) unless messages
+        unless messages
+          Generation.from(data[LOG_KEY]).check(SessionMessages.dir_of(path)) if data.is_a?(Hash) && data.key?(LOG_KEY)
+          return new(left_out: true)
+        end
 
         loaded = SessionMessages.load(data, path: path)
         new(read: loaded.messages, path: path, generation: loaded.generation, lines: loaded.lines)

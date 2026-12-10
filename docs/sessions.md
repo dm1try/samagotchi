@@ -212,7 +212,10 @@ point: what it names is the conversation, and every save still renames it (the h
 - **Crashes.** Bytes past the committed ones (a torn line, an append whose metadata never came) are ignored and cut by
   the next append. A generation shorter than its committed bytes, a `count` that isn't its lines, or a line that doesn't
   parse fails closed: "Session file corrupted", as a `<uuid>.json` that doesn't parse (the owner's next save writes its
-  own messages into a new generation). A first save that crashed before `<uuid>.json` leaves a folder with a generation
+  own messages into a new generation). A read without the messages (`Session.load(messages: false)`, the lists and the
+  hub: `Session.summary_from_file`) checks the generation's size against its committed bytes (a stat, no read;
+  `Generation#check`): a short or missing one is corrupted there too, so the lists leave it out as they leave out a
+  `<uuid>.json` that doesn't parse (about 5 µs a session). A first save that crashed before `<uuid>.json` leaves a folder with a generation
   and no session: the retention sweep takes it as an orphan's.
 - **Deleted meanwhile.** A save of a session deleted since it was read writes nothing (`save_skipped_deleted`), the
   append's and the rewrite's alike (a new generation it wrote goes, with a folder it made).
