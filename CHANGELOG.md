@@ -8,10 +8,14 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.207.1] - 2026-12-10
+
 ### Fixed
 
 - chi web: a closed browser tab no longer holds its session's worker (`/exit` `client_connected`) for ~30 s; its
   proxied stream ends within 0.5 s.
+
+Update with `chi update`.
 
 ## [0.207.0] - 2026-12-08
 
@@ -7600,7 +7604,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.207.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.207.1...HEAD
+[0.207.1]: https://github.com/dm1try/samagotchi/compare/v0.207.0...v0.207.1
 [0.207.0]: https://github.com/dm1try/samagotchi/compare/v0.206.0...v0.207.0
 [0.206.0]: https://github.com/dm1try/samagotchi/compare/v0.205.0...v0.206.0
 [0.205.0]: https://github.com/dm1try/samagotchi/compare/v0.204.0...v0.205.0
