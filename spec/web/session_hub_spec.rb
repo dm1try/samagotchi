@@ -11,6 +11,7 @@ require "samagotchi/schedules"
 require "samagotchi/session"
 require "samagotchi/session_continue"
 require "samagotchi/owner_lock"
+require "samagotchi/bridge/now_line"
 
 # The hub keeps chi web's one projection of the session list, fed by a scan
 # over the state dir, and tells its subscribers what changed. Files stay
@@ -209,10 +210,29 @@ RSpec.describe Samagotchi::Web::SessionHub do
       hub.scan
       events.clear
 
+      expect(hub.snapshot.first[:now]).to include(phase: "waiting", text: "Which?")
       hub.resolve_question(a.id, question_id: "q1")
 
       expect(events.map { |event| event.data[:session][:pending_question] }).to eq([nil])
       expect(hub.snapshot.first[:pending_question]).to be_nil
+      # Its now line stops saying it waits: nothing between turns.
+      expect(hub.snapshot.first[:now]).to be_nil
+    end
+
+    it "puts an answered question's running session back to working in the projection" do
+      manager = double("manager", session_owner: Samagotchi::OwnerLock::Owner.new(kind: "worker", pid: 1),
+                                  retention_sweep_if_due: nil)
+      hub = described_class.new(state_dir: state_dir, manager: manager)
+      a = save_session(status: "running")
+      FileUtils.mkdir_p(session_dir(a))
+      File.write(File.join(session_dir(a), "bridge.json"), JSON.generate(port: 4321, pid: 1))
+      a.pending_question = { id: "q1", question: "Which?" }
+      a.save(state_dir: state_dir)
+      hub.scan
+      expect(hub.snapshot.first[:now]).to include(phase: "waiting")
+
+      hub.resolve_question(a.id, question_id: "q1")
+      expect(hub.snapshot.first[:now]).to eq(phase: "running", text: nil, tool: nil, at: nil)
     end
 
     it "updates worker compatibility when a newer chi is installed" do
@@ -537,6 +557,31 @@ RSpec.describe Samagotchi::Web::SessionHub do
         expect(types).to eq(%w[session session])
         expect(events.last.data[:session][:pending_card]).to be_nil
       end
+    ensure
+      lock&.release
+    end
+
+    it "emits the running turn's step when now.json changes, and nothing when a step says the same" do
+      a = save_session(status: "running")
+      lock = acquire(a)
+      File.write(File.join(lock_dir(a), "bridge.json"), JSON.generate(port: 4321, started_at: Time.now.iso8601(3)))
+      hub.scan
+      events.clear
+
+      clock = [Time.now]
+      line = Samagotchi::Bridge::NowLine.new(lock_dir(a), clock: -> { clock.first })
+      line.call({ type: :turn_started, turn_id: "t1" })
+      clock[0] += 1
+      line.call({ type: :tool_call_started, iteration: 1, tool: "execute", title: "rspec spec/foo_spec.rb" })
+      hub.scan
+      expect(types).to eq(%w[session])
+      expect(events.last.data[:session][:now]).to include(phase: "running", text: "rspec spec/foo_spec.rb")
+
+      clock[0] += 1
+      line.call({ type: :tool_call_started, iteration: 2, tool: "execute", title: "rspec spec/foo_spec.rb" })
+      FileUtils.touch(lock_dir(a), mtime: Time.now + 5) # the folder changed (another file of the turn)
+      hub.scan
+      expect(types).to eq(%w[session])
     ensure
       lock&.release
     end

@@ -3,6 +3,7 @@
 require "spec_helper"
 require "samagotchi/bridge/card_store"
 require "samagotchi/bridge/pending_card"
+require "samagotchi/bridge/now_line"
 require "samagotchi/bridge/turn_drawings"
 require "samagotchi/chi_home"
 require "samagotchi/child_move"
@@ -90,6 +91,9 @@ RSpec.describe "the recorded compatibility corpus" do
   # The last release whose corpus has no compat-split session (its messages
   # in their own file, session.split_messages): a later one must hold it.
   let(:split_messages_after) { Gem::Version.new("0.201.0") }
+  # The last release whose corpus has no now.json (Bridge::NowLine, the
+  # cards' line 2): a later one must hold it.
+  let(:now_line_after) { Gem::Version.new("0.207.1") }
 
   # chi web's show of +id+ draws every turn of its from a line
   # (Bridge::TurnDrawings.cover, then MessageDisplay's stamps).
@@ -289,6 +293,7 @@ RSpec.describe "the recorded compatibility corpus" do
                 Samagotchi::PeerMailbox::LINK_FILE => peer_mailbox_after, "#{Samagotchi::PeerMailbox::IN_DIR}/" => peer_mailbox_after,
                 Samagotchi::PeerReceipts::FILE => peer_mailbox_after, "runs/" => system_one_logs_after,
                 Samagotchi::SessionChips::FILE => session_chips_after,
+                Samagotchi::Bridge::NowLine::FILE => now_line_after,
                 Samagotchi::ContextCandidatesLog::FILE => system_one_logs_after }.fetch(store.file, session_stores_after)
       next unless recorded?(path, version, after)
 
@@ -297,6 +302,9 @@ RSpec.describe "the recorded compatibility corpus" do
         expect(Samagotchi::ArchiveStore.read(session_dir)).to include("archived_at" => "2026-01-01T00:00:00Z")
       when "pending_card.json"
         expect(Samagotchi::Bridge::PendingCard.read(session_dir)).to eq(id: "compat-card", bundle: "check-in")
+      when "now.json"
+        expect(Samagotchi::Bridge::NowLine.read(session_dir))
+          .to include(phase: "done", text: "Compatibility checked.", ended_at: "2026-01-01T00:00:00Z")
       when "objectives_cards.json"
         expect(Samagotchi::Objectives.card_state(session_dir, "compat-proposal")).to eq("applied")
       when "objective_checks.jsonl"

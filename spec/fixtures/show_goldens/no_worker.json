@@ -40,6 +40,7 @@
     "last_verdict": null,
     "schedule_marks": [],
     "damaged": null,
+    "now": null,
     "prompt_parts": [],
     "llm_context": {
       "strategy": "none",

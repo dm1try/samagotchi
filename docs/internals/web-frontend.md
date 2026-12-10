@@ -594,6 +594,20 @@ from a worker: the owner's `session_bar` ones on each `GET …/context` read, wh
   view panel's words and rev ride the same read, which the page also does when the hub's `bridge_up` flips
   (`session_sync.js followSelectedSession`) and when a woken worker's stream opens (`followWokenWorker`).
 
+## The cards' now line
+
+A session card's line 2 says where the session stands when it is somewhere: `cardLines` (`lists_view.js`) puts the
+summary's `now` (`Web::SessionNow`, owner only) in place of the recap or first message in each of its three branches
+(an untitled card, a recap under a title, a first message under a title); `now_line.js nowLine` words it: `▸ <step>`
+(`▸ working` before the first tool, or with a worker that writes no `now.json`), `? <question>`, `approve: <tool>
+`<command>``, `✓ <answer's first sentence>`, `✗ failed: <kind>`, `■ canceled[: <hook>]`. With no `now` the card keeps
+today's line. The line's tooltip is its whole text (a step's tool too); a phone shows one line cut with "…" (the
+`.card .recap` rule). Running and waiting lines end in an age from the line's `at` (" · 12s"): it moves every second
+in place (`tickNowAges` on a page-lifetime interval over both lists' `.now-age[data-at]`), never by drawing a list
+again. The line comes from the hub's `session` events like the rest of the card (the worker's `now.json` read at the
+next tick, ≤ 1 s); the open session's card does not take its step from its own Bridge stream (its stage shows the
+live step already). A done line stays as the idle line until the next turn, over the recap. An untitled card with a now line takes its first message as its title line (cut with "…"), so the cards stay told apart; "Untitled" stays only on one without a now line.
+
 ## Render idioms
 
 Three, for one job. Pick by what the piece is:

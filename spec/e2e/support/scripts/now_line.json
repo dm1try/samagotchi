@@ -1,0 +1,7 @@
+{
+  "delay": 0.02,
+  "iterations": [
+    {"text": "Reading it.", "tools": [{"name": "read", "arguments": {"path": "README.md", "start_line": 1, "end_line": 2}}]},
+    {"hold_until": "now_line_go", "text": "## Notes\n\nThe README describes the project. It has more words after that."}
+  ]
+}
