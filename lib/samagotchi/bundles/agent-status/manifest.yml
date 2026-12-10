@@ -1,0 +1,11 @@
+---
+name: agent-status
+version: 0.1.0
+scope: system
+description: "status_set: the agent keeps one line in chi web's session bar saying where the session stands (working, waiting for you, blocked, done), with an age that ticks and a card with its few lines and Clear; only in a session that adds the tool (--tool status_set); /agent-status shows or clears it"
+trust_level: reviewed
+plugin:
+  file: plugin.rb
+  sha256: sha256:3d3190e42222a607c28bf8fbbacf7bf26b2750581c964fc367e96f4ef1db9fcf
+# chi.tool(declare:) 0.195.0, ctx.chips 0.196.0, chi.tool(privilege:) 0.204.0
+requires_chi: ">= 0.204.0"
