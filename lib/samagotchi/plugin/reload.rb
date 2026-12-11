@@ -1,0 +1,266 @@
+# frozen_string_literal: true
+
+require_relative "loader"
+require_relative "swap"
+require_relative "tool_spec"
+require_relative "service"
+require_relative "../bundle_manifest"
+require_relative "../installed_bundles"
+require_relative "../guardrails/load_failures"
+require_relative "../log"
+
+module Samagotchi
+  module Plugin
+    # One bundle's plugin switched to the bytes on disk now (hot reload A2,
+    # /reload NAME: ReloadCommand words the outcome). Runs on the worker
+    # loop with no turn running (the command is mid_turn: :queue), in this
+    # order, and every step but the switch changes nothing:
+    #
+    # 1. What runs: an unknown bundle, no plugin, one installed or removed
+    #    after the start, the running version out of scope (its kept
+    #    Api#counts), a guard mark. No new code has run yet.
+    # 2. The loader's verdict (InstalledBundles::Standing, Dir#plugin_refusal
+    #    on the bytes read once: Source), a --dev install whose folder names
+    #    a part the install didn't link, and the same bytes as running.
+    #    Never into the Engine's failures: the old version keeps running.
+    # 3. The build (Loader.build, reload: true) in a fresh namespace,
+    #    against a copy of the registries whose services, tools_changed and
+    #    prompt_changed are stand-ins until the switch: a build that is
+    #    refused or only asked about starts no service and rebuilds no
+    #    prompt. Out of scope, a fail-closed hook, a raise, or a changed
+    #    declared tool the caller's +ask+ asks about: the build is thrown
+    #    away (Api#abort!, its namespace removed).
+    # 4. The switch (Plugin::Swap: each registry in one locked step, undone
+    #    on a raise).
+    # 5. After it: the tools published (+after_switch+), the old namespace
+    #    removed, the bundle's load and hook failure lines forgotten, the
+    #    load record updated.
+    class Reload
+      # Api#counts keys a reloadable plugin has none of (the first scope:
+      # hooks, commands, tools and annotations only).
+      OUT_OF_SCOPE = %i[services inits toolkits prompt_sections tool_sources peers audiences judgments].freeze
+
+      # What a reload came to (ReloadCommand words it). +kind+:
+      #   :no_plugins (this Engine loads none), :unknown, :removed (installed
+      #   at the start, gone now), :not_at_start (installed since), :no_plugin,
+      #   :out_of_scope (+detail+ the counts' keys; +built+ when the new
+      #   version's), :guard, :refused (+detail+ the verdict's text),
+      #   :dev_stale (+detail+ the parts the install didn't link), :same,
+      #   :failed (+detail+ "Class: message", +location+ file:line),
+      #   :confirm (+confirm+, +tools+ the change), :reloaded
+      # +running+ the hash that runs (nil: none), +code_hash+ the bytes'.
+      Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
+                            :tools_changed, :commands_changed, :warnings_changed, :confirm) do
+        def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
+                       tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil)
+          super
+        end
+      end
+
+      # A declared tools change: names added, dropped, and changed in place.
+      ToolChange = Data.define(:added, :removed, :changed)
+
+      # @param registries [Registries, nil] the Engine's (Engine#plugin_registries)
+      # @param record [#call] bundle → its LoadRecord, nil
+      # @param failures [Guardrails::LoadFailures] the Engine's plugin failures
+      # @param hook_routes [HookRoutes] #forget_bundle_failures
+      # @param settings [Hash{String => Hash}] config.yml bundles:, as read at start
+      # @param after_switch [#call] (bundle, tools_changed) → publishes the tools
+      def initialize(registries:, record:, failures:, hook_routes:, settings:, after_switch:)
+        @registries = registries
+        @record = record
+        @failures = failures
+        @hook_routes = hook_routes
+        @settings = settings || {}
+        @after_switch = after_switch
+      end
+
+      # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
+      #   instead of switching (a declared tool changes), or nil to go on
+      # @return [Outcome]
+      def call(bundle, ask:)
+        bundle = bundle.to_s
+        return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
+
+        running = @record.call(bundle)
+        refused = refusal_by_what_runs(bundle, running)
+        return refused if refused.is_a?(Outcome)
+
+        standing, start_failures = refused
+        source = read(bundle, standing, running)
+        return source if source.is_a?(Outcome)
+
+        build_and_switch(bundle, standing.record, source, running, start_failures, ask)
+      end
+
+      private
+
+      # Step 1. [standing, the failure lines it left at the start] when it
+      # may go on, else the Outcome.
+      def refusal_by_what_runs(bundle, running)
+        standing = InstalledBundles.standing(bundle)
+        return Outcome.new(kind: running ? :removed : :unknown, bundle: bundle) unless standing
+
+        hash = running&.code_hash
+        start_failures = @failures.list.select { |failure| failure.what.start_with?("plugin ") && failure.what.end_with?("(bundle #{bundle})") }
+        return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: standing.refusal.text) if standing.unreadable?
+        return Outcome.new(kind: :no_plugin, bundle: bundle, running: hash) unless standing.record.plugin
+        return Outcome.new(kind: :not_at_start, bundle: bundle) if running.nil? && start_failures.empty?
+
+        keys = running ? out_of_scope(running.counts) : []
+        return Outcome.new(kind: :out_of_scope, bundle: bundle, running: hash, detail: keys) unless keys.empty?
+        return Outcome.new(kind: :guard, bundle: bundle, running: hash) if running&.guard || standing.record.manifest.plugin_required
+
+        [standing, start_failures]
+      end
+
+      # Step 2: the bytes on disk (Source), or the Outcome that refuses them.
+      def read(bundle, standing, running)
+        record = standing.record
+        hash = running&.code_hash
+        if (refusal = standing.refusal)
+          return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: refusal.text)
+        end
+
+        unlinked = dev_unlinked(record)
+        return Outcome.new(kind: :dev_stale, bundle: bundle, running: hash, detail: unlinked) unless unlinked.empty?
+
+        installed = InstalledBundles::Dir.new(name: bundle)
+        source = Source.read(installed.plugin_files(record))
+        refusal = installed.plugin_refusal(record, read: source)
+        return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: refusal.text) if refusal
+        return Outcome.new(kind: :same, bundle: bundle, running: hash, code_hash: hash) if hash == source.code_hash
+
+        source
+      end
+
+      # A --dev install links each file of the plugin once, at install: the
+      # files its folder's manifest.yml names now that the record doesn't
+      # (a part added since) would not load. [] for a normal install, or a
+      # folder whose manifest doesn't read (the verdict speaks of that).
+      def dev_unlinked(record)
+        return [] unless record.dev && record.source
+
+        manifest, = BundleManifest.tolerant(path: File.join(record.source, "manifest.yml"))
+        plugin = manifest&.plugin or return []
+
+        named = manifest.plugin_parts.keys + [plugin[:file]].compact
+        named.map(&:to_s) - (record.plugin.parts.keys + [record.plugin.file])
+      rescue StandardError # degrade-ok: a folder manifest that does not read is the verdict's to speak of
+        []
+      end
+
+      # Steps 3 to 5.
+      def build_and_switch(bundle, record, source, running, start_failures, ask)
+        hash = running&.code_hash
+        built = build(bundle, record, source)
+        return Outcome.new(**built, running: hash) if built[:kind]
+
+        api = built[:api]
+        namespace = built[:namespace]
+        keys = out_of_scope(api.counts)
+        return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
+        return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
+
+        if ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) && (confirm = ask.call(source.code_hash))
+          return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
+                                         confirm: confirm, tools: tool_change(bundle, api.tool_specs))
+        end
+
+        switch(bundle, source, running, start_failures, built)
+      end
+
+      # Step 3: {api:, namespace:, live:} (live: the stand-ins forward from
+      # now on), or {kind: :failed, …} for a build that raised.
+      def build(bundle, record, source)
+        live = false
+        copy = @registries.dup
+        # A throwaway list: an eager service of a refused build stops with
+        # Api#abort! and never reaches Engine#shutdown's.
+        copy.services = Services.new
+        real_tools_changed = @registries.tools_changed
+        real_prompt_changed = @registries.prompt_changed
+        copy.tools_changed = -> { real_tools_changed&.call if live }
+        copy.prompt_changed = -> { real_prompt_changed&.call if live }
+        copy.loaded = nil
+        namespace = Loader.fresh_namespace(bundle)
+        api = Loader.build(bundle, source, copy, settings: @settings[bundle] || {}, namespace: namespace, reload: true)
+        { api: api, namespace: namespace, live: -> { live = true } }
+      rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
+        raise if e.is_a?(SignalException)
+
+        Loader.remove_namespace(namespace)
+        failed(bundle, record, source, e)
+      end
+
+      # Steps 4 and 5.
+      def switch(bundle, source, running, start_failures, built)
+        api = built[:api]
+        listing = @registries.commands.listing
+        begin
+          result = Swap.call(@registries, bundle: bundle, api: api)
+        rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
+          raise if e.is_a?(SignalException)
+
+          api.abort!
+          Loader.remove_namespace(built[:namespace])
+          return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
+        end
+        built[:live].call
+        @after_switch.call(bundle, result.tools_changed)
+        Loader.remove_namespace(running.namespace) if running
+        start_failures.each { |failure| @failures.forget(failure.what) }
+        hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
+        @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
+                                                counts: api.counts.freeze, guard: false))
+        result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
+        Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
+                                              tools_changed: result.tools_changed, **api.counts)
+        Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
+                    counts: api.counts, tools_changed: result.tools_changed,
+                    commands_changed: listing != @registries.commands.listing,
+                    warnings_changed: !start_failures.empty? || hooks_forgotten)
+      end
+
+      def discard(api, namespace, **fields)
+        api.abort!
+        Loader.remove_namespace(namespace)
+        Outcome.new(**fields)
+      end
+
+      # A build that raised: its error, and where (the file the user edits:
+      # a --dev link's target).
+      def failed(bundle, record, source, error)
+        dir = File.dirname(source.files.last.path)
+        location = Guardrails::LoadFailures.location(error, dir)
+        if location
+          path, line = location.split(/:(?=\d+\z)/)
+          shown = record.dev ? link_target(path) : path.delete_prefix("#{File.expand_path(dir)}/")
+          location = "#{shown}:#{line}"
+        end
+        Log.warn(:plugins, "plugin_reload_failed", bundle: bundle, error: error.class.name, msg: error.message.to_s[0, 300])
+        { kind: :failed, bundle: bundle, detail: "#{error.class}: #{error.message.lines.first.to_s.strip}", location: location }
+      end
+
+      # A --dev link's target (the file in the folder), else +path+ itself.
+      def link_target(path)
+        File.realpath(path)
+      rescue SystemCallError
+        path
+      end
+
+      def out_of_scope(counts)
+        OUT_OF_SCOPE.select { |key| counts.fetch(key, 0).to_i.positive? }
+      end
+
+      # What the new version's tools change against the running ones (by
+      # ToolSpec.unchanged?, the swap's rule).
+      def tool_change(bundle, specs)
+        old = @registries.tools.by_source(bundle).to_h { |entry| [entry.name, entry] }
+        wanted = specs.to_h { |spec| [spec.name, spec] }
+        ToolChange.new(added: (wanted.keys - old.keys).sort, removed: (old.keys - wanted.keys).sort,
+                       changed: (old.keys & wanted.keys).reject { |name| ToolSpec.unchanged?(wanted[name], old[name]) }.sort)
+      end
+    end
+  end
+end

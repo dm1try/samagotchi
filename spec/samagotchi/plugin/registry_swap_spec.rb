@@ -154,6 +154,24 @@ RSpec.describe "Swapping one bundle's registry entries" do
       expect(call("s_keep")).to eq("s_keep v1")
     end
 
+    it ".differs? answers what .swap's changed: would, before anything is applied" do
+      sets = { "same" => [spec("s_keep", "v2"), spec("s_change", "v2"), spec("s_gone", "v2")],
+               "a schema" => [spec("s_keep", "v2"), spec("s_change", "v2", description: "new"), spec("s_gone", "v2")],
+               "one gone" => [spec("s_keep", "v2"), spec("s_change", "v2")],
+               "one new" => [spec("s_keep", "v2"), spec("s_change", "v2"), spec("s_gone", "v2"), spec("s_new", "v2")],
+               "another's name" => [spec("s_keep", "v2"), spec("s_change", "v2"), spec("s_gone", "v2"), spec("core_tool", "v2")] }
+      answers = sets.to_h do |label, specs|
+        differs = described_class.differs?(registry, "s", specs)
+        result = described_class.swap(registry, "s", specs, nil)
+        result[:undo].call
+        [label, [differs, result[:changed]]]
+      end
+
+      expect(answers.values).to all(satisfy { |differs, changed| differs == changed })
+      expect(answers.transform_values(&:first)).to eq("same" => false, "a schema" => true, "one gone" => true, "one new" => true,
+                                                      "another's name" => false)
+    end
+
     it ".apply still answers changed: and skipped: alone" do
       expect(described_class.apply(registry, "s", [spec("s_keep", "v1")], nil).keys).to eq(%i[changed skipped])
     end

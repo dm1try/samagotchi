@@ -96,8 +96,7 @@ module Samagotchi
         undo = []
         changed = false
         registry.by_source(bundle).each do |entry|
-          if (spec = wanted[entry.name]) && spec.schema == entry.schema && spec.label == entry.label &&
-             spec.declare == entry.declare
+          if (spec = wanted[entry.name]) && unchanged?(spec, entry)
             fields = spec.entry_fields(context).slice(:handler, :preview, :targets, :refs, :participant)
             old = fields.keys.to_h { |key| [key, entry[key]] }
             undo << -> { old.each { |key, value| entry[key] = value } }
@@ -125,6 +124,24 @@ module Samagotchi
       rescue Exception # rubocop:disable Lint/RescueException -- undo half a swap whatever stopped it
         undo&.reverse_each(&:call)
         raise
+      end
+
+      # Whether #swap would change +bundle+'s declared tools (its changed:),
+      # asked before anything is applied: an entry of the bundle with no
+      # unchanged spec, or a spec of a name no source has. A reload's
+      # question before a cache restart (Plugin::Reload).
+      # @return [Boolean]
+      def self.differs?(registry, bundle, specs)
+        wanted = specs.to_h { |spec| [spec.name, spec] }
+        return true if registry.by_source(bundle).any? { |entry| !((spec = wanted[entry.name]) && unchanged?(spec, entry)) }
+
+        specs.any? { |spec| registry[spec.name].nil? }
+      end
+
+      # An entry #swap keeps in place (its handler swapped): the same
+      # schema, label and declare:, none of which the new +spec+ changes.
+      def self.unchanged?(spec, entry)
+        spec.schema == entry.schema && spec.label == entry.label && spec.declare == entry.declare
       end
 
       # A tool's result as the model reads it: a String (a ToolResult too,
