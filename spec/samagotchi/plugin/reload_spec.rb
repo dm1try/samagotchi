@@ -292,6 +292,16 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(command(engine, "/spikey")).to eq("spikey v1")
     end
 
+    it "says restart for a required plugin that failed at the start, naming why" do
+      src = install("guarded", "class Plugin\n  def register(_chi) = raise('broken guard')\nend\n", required: true)
+      engine = build_engine
+      edit(src, version("g", command: "/guarded", tool: "guarded_tool"))
+
+      expect(reload(engine, "guarded")[:output])
+        .to start_with("guarded is a required plugin that failed to load at this session's start: restart the session to load it")
+      expect(engine.command_registry.lookup("/guarded")).to be_nil
+    end
+
     it "gives a normal install's edited file today's refusal" do
       install("spikey", version("v1"), dev: false)
       engine = build_engine

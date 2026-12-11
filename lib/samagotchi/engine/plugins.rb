@@ -44,7 +44,7 @@ module Samagotchi
       # @return [Plugin::Reload::Outcome]
       def reload_plugin(bundle, ask:)
         Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) }, failures: @plugin_failures,
-                           hook_routes: @hook_routes, settings: @extension_load.bundle_settings,
+                           hook_routes: @hook_routes, settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
                            after_switch: ->(name, changed) { after_plugin_switch(name, changed) }).call(bundle, ask: ask)
       end
 

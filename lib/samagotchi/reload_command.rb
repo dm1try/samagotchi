@@ -125,7 +125,12 @@ module Samagotchi
       when :out_of_scope
         whose = outcome.built ? "its version on disk has" : "it has"
         "#{name} can't reload yet (#{whose} #{outcome.detail.map { |key| plural(key) }.join(", ")}): #{restart}#{still(outcome)}"
-      when :guard then "#{name} is a guard (required: true or a fail-closed hook): #{restart} to update it#{still(outcome)}"
+      when :guard
+        if outcome.detail == :failed_at_start
+          return "#{name} is a required plugin that failed to load at this session's start: #{restart} to load it"
+        end
+
+        "#{name} is a guard (required: true or a fail-closed hook): #{restart} to update it#{still(outcome)}"
       when :dev_stale
         "#{name} not reloaded: its folder's manifest.yml names #{outcome.detail.join(", ")}, which the dev install " \
           "didn't link: run chi bundle install --dev PATH again, then #{NAME} #{name}#{still(outcome)}"

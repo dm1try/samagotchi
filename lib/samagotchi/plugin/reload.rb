@@ -46,7 +46,8 @@ module Samagotchi
       #   :no_plugins (this Engine loads none), :unknown, :removed (installed
       #   at the start, gone now), :not_at_start (installed since), :no_plugin,
       #   :out_of_scope (+detail+ the counts' keys; +built+ when the new
-      #   version's), :guard, :refused (+detail+ the verdict's text),
+      #   version's), :guard (+detail+ :failed_at_start for a required
+      #   plugin that failed at the start), :refused (+detail+ the verdict's text),
       #   :dev_stale (+detail+ the parts the install didn't link), :same,
       #   :failed (+detail+ "Class: message", +location+ file:line),
       #   :confirm (+confirm+, +tools+ the change), :reloaded (+trouble+
@@ -67,13 +68,16 @@ module Samagotchi
       # @param registries [Registries, nil] the Engine's (Engine#plugin_registries)
       # @param record [#call] bundle → its LoadRecord, nil
       # @param failures [Guardrails::LoadFailures] the Engine's plugin failures
+      # @param guard_failures [Guardrails::LoadFailures, nil] where a required
+      #   plugin's start failure went (the Engine's guardrail failures)
       # @param hook_routes [HookRoutes] #forget_bundle_failures
       # @param settings [Hash{String => Hash}] config.yml bundles:, as read at start
       # @param after_switch [#call] (bundle, tools_changed) → publishes the tools
-      def initialize(registries:, record:, failures:, hook_routes:, settings:, after_switch:)
+      def initialize(registries:, record:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil)
         @registries = registries
         @record = record
         @failures = failures
+        @guard_failures = guard_failures
         @hook_routes = hook_routes
         @settings = settings || {}
         @after_switch = after_switch
@@ -106,9 +110,13 @@ module Samagotchi
         return Outcome.new(kind: running ? :removed : :unknown, bundle: bundle) unless standing
 
         hash = running&.code_hash
-        start_failures = @failures.list.select { |failure| failure.what.start_with?("plugin ") && failure.what.end_with?("(bundle #{bundle})") }
+        start_failures = failure_lines(@failures, bundle)
         return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: standing.refusal.text) if standing.unreadable?
         return Outcome.new(kind: :no_plugin, bundle: bundle, running: hash) unless standing.record.plugin
+        # A required plugin's start failure is a guardrail line, not a plugin one.
+        if running.nil? && @guard_failures && !failure_lines(@guard_failures, bundle).empty?
+          return Outcome.new(kind: :guard, bundle: bundle, detail: :failed_at_start)
+        end
         return Outcome.new(kind: :not_at_start, bundle: bundle) if running.nil? && start_failures.empty?
 
         keys = running ? out_of_scope(running.counts) : []
@@ -116,6 +124,11 @@ module Samagotchi
         return Outcome.new(kind: :guard, bundle: bundle, running: hash) if running&.guard || standing.record.manifest.plugin_required
 
         [standing, start_failures]
+      end
+
+      # The failure lines the bundle's plugin left in +failures+ at the start.
+      def failure_lines(failures, bundle)
+        failures.list.select { |failure| failure.what.start_with?("plugin ") && failure.what.end_with?("(bundle #{bundle})") }
       end
 
       # Step 2: the bytes on disk (Source), or the Outcome that refuses them.
