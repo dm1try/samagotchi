@@ -405,12 +405,15 @@ RSpec.describe "Plugin reload (/reload NAME)" do
           Thread.pass
         end
       end
-      (1..8).each do |n|
-        edit(src, version("v#{n}", extra: "chi.on(:before_turn) { |event| (event[:marks] ||= []) << 'v#{n}b' }"))
-        reload(engine, "spikey")
+      begin
+        (1..8).each do |n|
+          edit(src, version("v#{n}", extra: "chi.on(:before_turn) { |event| (event[:marks] ||= []) << 'v#{n}b' }"))
+          reload(engine, "spikey")
+        end
+      ensure
+        stop = true
+        join!(firer, "the hook firer")
       end
-      stop = true
-      firer.join
 
       expect(seen).not_to be_empty
       expect(seen.uniq.map { |pair| pair.map { |mark| mark.delete_suffix("b") }.uniq.size }.uniq).to eq([1])
