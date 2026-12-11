@@ -1,0 +1,8 @@
+---
+name: e2e-reload
+version: 0.1.0
+scope: system
+description: "The e2e suite's reload bundle"
+plugin:
+  file: plugin.rb
+  sha256: sha256:0bcc4ce1a678edaa1f098230821eac7c6b8600d79ba75bde8c8e2f858eddcaa2

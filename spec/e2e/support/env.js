@@ -226,6 +226,12 @@ export async function startEnv({ lan = false, installed = null, proxy = false } 
     // button, for the plugin chip scenario.
     execFileSync(path.join(CHECKOUT, "bin", "chi"), ["bundle", "install", path.join(CHECKOUT, "spec", "e2e", "support", "bundles", "e2e-chip")],
       { cwd: dirs.project, env: childEnv, stdio: "ignore" });
+    // A --dev bundle linked from a copy of its folder, for the reload
+    // scenario, which rewrites the copy's plugin.rb and types /reload.
+    env.reloadDir = path.join(root, "e2e-reload");
+    fs.cpSync(path.join(HERE, "bundles", "e2e-reload"), env.reloadDir, { recursive: true });
+    execFileSync(path.join(CHECKOUT, "bin", "chi"), ["bundle", "install", "--dev", env.reloadDir],
+      { cwd: dirs.project, env: childEnv, stdio: "ignore" });
     // The sign-in fixture bundle (/echo-login: a card whose button opens an
     // address), for the sign-in card scenario. Nothing is fetched: the
     // address is a local one no one serves.
