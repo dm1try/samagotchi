@@ -1,0 +1,62 @@
+name: macOS
+
+# The rspec suite on macOS, once a night on main and by hand
+# (`gh workflow run macos.yml`), not on every push: GitHub's macOS runners
+# are often not handed out, and a push's run then went red with no test run
+# (docs/testing.md, "When the full suite runs"). Before a release, its last run on main is
+# green (docs/releasing.md, runbook step 1).
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC, off the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rspec-macos:
+    # The desktop helper and pbpaste paths are macOS-only.
+    name: rspec (macOS, Ruby 3.4)
+    runs-on: macos-latest
+    # Spec helper deadlines (wait_for, wait_until, join!, pop!, eventually)
+    # × 2 on the shared runners: headroom, not a slower pass (docs/testing.md,
+    # "Waiting and time").
+    env:
+      SPEC_TIME_SCALE: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      # parallel_rspec groups the spec files by the runtimes the last run
+      # logged (.rspec_parallel's RuntimeLogger), restored from the latest
+      # main run's cache; without one it groups them by file size.
+      - name: Restore the spec runtime log
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/parallel_runtime_rspec.log
+          key: parallel-runtime-${{ runner.os }}-ruby-3.4-${{ github.run_id }}
+          restore-keys: parallel-runtime-${{ runner.os }}-ruby-3.4-
+      # Both spec roots: parallel_rspec doesn't read .rspec's --pattern.
+      - name: Specs (:integration and :macos_build skip themselves)
+        id: specs
+        run: bundle exec parallel_rspec -n 3 spec lib/samagotchi/bundles/*/spec
+      # Only the examples that failed, once more with plain rspec: the job
+      # summary says "Flaky: passed on rerun" or "Failed twice". The job fails
+      # either way (docs/testing.md, "Flakes").
+      - name: Rerun the failed examples (flake check)
+        if: failure() && steps.specs.outcome == 'failure'
+        run: ruby script/rerun_failures.rb --job "rspec (macOS, Ruby 3.4)"
+      # A scheduled run is on main; so is a hand-started one unless --ref
+      # names another branch.
+      - name: Save the spec runtime log (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/parallel_runtime_rspec.log
+          key: parallel-runtime-${{ runner.os }}-ruby-3.4-${{ github.run_id }}

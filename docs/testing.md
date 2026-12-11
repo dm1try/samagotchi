@@ -373,7 +373,7 @@ timed out after 5 s waiting for task 20261023-0a1b to end
 timed out after 10.0 s (5 s × SPEC_TIME_SCALE 2) waiting for task 20261023-0a1b to end; last saw: "running"
 ```
 
-**`SPEC_TIME_SCALE`** (default 1, at least 1; CI's `rspec`, `rspec-macos` and `bundles` jobs set 2) multiplies
+**`SPEC_TIME_SCALE`** (default 1, at least 1; CI's `rspec` and `bundles` jobs and the nightly `rspec-macos` set 2) multiplies
 every helper deadline, explicit `timeout:` values included: a positive wait only gets more headroom, and a passing
 run is no slower. Set it locally to reproduce a CI timing (`SPEC_TIME_SCALE=2 bundle exec rspec FILE`). It does not
 scale the lib's own timeouts a spec passes in (`wait: 0.05`, `grace: 0.1`): those are the code's deadlines, and a
@@ -403,7 +403,7 @@ instead of raising a cap, and ratchet it down when its file shrinks. Specs are n
 
 ### Flakes
 
-When `parallel_rspec` fails in CI's `rspec` or `rspec-macos` job, the next step (`script/rerun_failures.rb`) reruns
+When `parallel_rspec` fails in CI's `rspec` job or the nightly macOS one, the next step (`script/rerun_failures.rb`) reruns
 only the failed examples, once, with plain `rspec`. It reads their ids from `tmp/parallel_failures.log`
 (`.rspec_parallel`'s `FailuresLogger`) and writes the job summary: **Flaky: passed on rerun** or **Failed twice**,
 with the example ids, the Ruby version and the job. It skips the rerun when no ids were logged (a load error) or more
@@ -639,7 +639,10 @@ the coordinator's call:
   tmp/parallel_failures.log` (or a pasted CI log), then the fix by kind: a text reader gets a rule, a recorder gap a
   recorder fix, a stale map a recording.
 
-CI on main is the last border; it never records.
+CI on main is the last border; it never records. The macOS suite is not part of it: `.github/workflows/macos.yml`
+(`rspec-macos`, the same steps as `rspec` on `macos-latest`) runs once a night on main (03:17 UTC) and by hand
+(`gh workflow run macos.yml`), because GitHub's macOS runners were often not handed out and a push's run went red
+with no test run. Its last run on main must be green before a release (docs/releasing.md, runbook step 1).
 
 ## Worktrees
 
