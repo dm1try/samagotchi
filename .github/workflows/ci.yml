@@ -161,16 +161,21 @@ jobs:
       # bundle exec: bin/chi, and the session workers it spawns, load the
       # gems from the bundle (RUBYOPT is inherited). The tests connect to
       # the browser (PW_TEST_CONNECT_WS_ENDPOINT); traces and the report
-      # are written here, on the runner.
+      # are written here, on the runner. Under CI a failed test gets one
+      # retry; one that passes on it passes the job, and the job summary
+      # lists it as "Flaky: passed on retry" (spec/e2e/support/flaky_summary.js
+      # sets the step's flaky output; docs/testing.md, "Flakes").
       - name: Web e2e (fake model, python3 from the runner, Chromium in the container)
+        id: e2e
         env:
           PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:3333/
         run: bundle exec npm run e2e
       - name: The browser server's log
         if: failure()
         run: docker logs playwright || true
+      # On a failure, or a pass with flaky tests (their failed tries' traces).
       - name: Upload the Playwright report and traces
-        if: failure()
+        if: failure() || steps.e2e.outputs.flaky != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: playwright-report

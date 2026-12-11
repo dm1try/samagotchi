@@ -20,11 +20,23 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 4,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: 0,
+  // CI only: one retry, so a flake doesn't cost a full rerun. A test that
+  // passes on it passes the run but is listed in the job summary as flaky
+  // (support/flaky_summary.js; docs/testing.md, Flakes). Local runs: none.
+  retries: process.env.CI ? 1 : 0,
+  // CI only: stop after 10 tests failed both tries, so a broad break (chi
+  // won't start) reports within the job's 15 minutes instead of retrying
+  // everything into a cancel. A test that passes on its retry doesn't count
+  // (Playwright counts a test once it failed its last try).
+  maxFailures: process.env.CI ? 10 : 0,
   timeout: 30_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI
-    ? [["list"], ["html", { outputFolder: path.join(HERE, "../../tmp/e2e/report"), open: "never" }]]
+    ? [
+        ["list"],
+        ["html", { outputFolder: path.join(HERE, "../../tmp/e2e/report"), open: "never" }],
+        [path.join(HERE, "support/flaky_summary.js")],
+      ]
     : [["list"]],
   use: {
     ...devices["Desktop Chrome"],

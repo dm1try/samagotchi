@@ -411,6 +411,14 @@ than 20 failed (a real breakage). The job fails either way: a flake is a bug to 
 does the same after `rake bundles:specs`: that run writes rspec's `--format json` report to
 `tmp/bundle_failures.json` (the failed examples' ids and full descriptions, as the main suite's summary has), and the rerun (`--rspec`) runs on the bundle test kit alone, as the specs ran.
 
+The e2e job is the one exception: under `CI` Playwright retries a failed test once (`retries` in
+`spec/e2e/playwright.config.js`; a local `npm run e2e` has none). A test that passes on its retry passes the job,
+so a flake no longer costs an 11-minute rerun, but it is not hidden: `spec/e2e/support/flaky_summary.js` lists each
+one in the job summary under **Flaky: passed on retry** (project, file, title, line), and the job uploads the
+Playwright report with the failed try's trace. Treat it as an rspec flake: a bug to fix. A test that fails both
+tries fails the job, and after 10 such tests (`maxFailures`, CI only; a flake doesn't count) the run
+stops, so a broad break still reports within the job's 15 minutes.
+
 Every flake is classified into one of the four patterns, each with its own fix:
 
 1. **A settle sleep**: the spec paused for "long enough". Wait for the condition (`wait_for`, `eventually`).
