@@ -8,10 +8,16 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.209.0] - 2026-12-11
+
 ### Changed
 
 - coordinator 0.12.0: the coordinator toolkit declares `send_note`, and `claude_send` / `codex_send` when claude-peer
   or codex-peer is installed, so a coordinator session calls them directly instead of looking them up first.
+- `chi send --new --continues last:ID` reads the session list twice, not three times, so it starts sooner with many
+  sessions.
+
+Update with `chi update` (the coordinator bundle moves to 0.12.0).
 
 ## [0.208.0] - 2026-12-11
 
@@ -7637,7 +7643,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.208.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.209.0...HEAD
+[0.209.0]: https://github.com/dm1try/samagotchi/compare/v0.208.0...v0.209.0
 [0.208.0]: https://github.com/dm1try/samagotchi/compare/v0.207.1...v0.208.0
 [0.207.1]: https://github.com/dm1try/samagotchi/compare/v0.207.0...v0.207.1
 [0.207.0]: https://github.com/dm1try/samagotchi/compare/v0.206.0...v0.207.0

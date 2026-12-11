@@ -1,0 +1,29 @@
+{
+  "method": "DELETE",
+  "path": "/api/sessions/compat-tasks",
+  "query": {
+    "force": "true"
+  },
+  "reply": {
+    "detail": "background tasks it started are still running: task c0ffee00 (record unreadable)",
+    "error": "tasks_running",
+    "message": "background tasks it started are still running: task c0ffee00 (record unreadable)",
+    "op": "delete",
+    "reason": "tasks_running",
+    "session_id": "compat-tasks",
+    "tasks": {
+      "running": [],
+      "unreadable": [
+        {
+          "command": null,
+          "id": "20260101000000-c0ffee00",
+          "session_id": "compat-tasks"
+        }
+      ],
+      "unverified": []
+    },
+    "worker_stopped": false
+  },
+  "request": null,
+  "status": 409
+}
