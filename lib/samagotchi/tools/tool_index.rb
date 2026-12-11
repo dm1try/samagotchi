@@ -317,19 +317,26 @@ module Samagotchi
             next
           end
 
-          unwrap = (->(call, surface) { unwrap(call, surface) } if spec.name == CALL_NAME)
+          unwrap = (index_calls[:unwrap] if spec.name == CALL_NAME)
           registry.register(spec.name, source: SOURCE, unwrap: unwrap,
                                        **spec.entry_fields(nil).merge(own_fields(spec)))
           spec
         end
         registry.index = Registry::Index.new(source: SOURCE, call_name: CALL_NAME, groups: @declared_group_names,
-                                             deferrable: ->(surface) { deferrable(surface) },
-                                             wrap: ->(call, surface) { wrap(call, surface) },
-                                             unreached: ->(name, surface) { unreached_tool(name, surface) },
-                                             loaded: loaded)
+                                             **index_calls.except(:unwrap), loaded: loaded)
         declared!(declared, ToolSurface.for(registry))
         declared.map(&:name)
       end
+
+      # The Index's lambdas, made here and not in #declare: a lambda keeps
+      # the scope it was made in, and #declare's holds the load-time surface
+      # and entries, which would keep a reloaded plugin's old handlers (and
+      # its classes) alive for the session's life.
+      def index_calls
+        { deferrable: ->(surface) { deferrable(surface) }, wrap: ->(call, surface) { wrap(call, surface) },
+          unreached: ->(name, surface) { unreached_tool(name, surface) }, unwrap: ->(call, surface) { unwrap(call, surface) } }
+      end
+      private :index_calls
 
       # The search tool's description again for the Registry's toolkit now
       # (ToolkitBinding#apply!, at a turn's start): its chi line follows the
@@ -555,8 +562,14 @@ module Samagotchi
       # The search tool's declaration, its description read from +surface+
       # (the Registry's now: #declare, #refresh!); its block searches the
       # turn's (own_fields' handler gives it).
-      def find_spec(surface)
-        Plugin::ToolSpec.build(FIND_NAME, find_description(surface), params: FIND_PARAMS,
+      def find_spec(surface) = described_find_spec(find_description(surface))
+
+      # #find_spec from its description: its lambdas are made here, where
+      # the surface isn't in scope (a lambda keeps its scope, and the
+      # load-time surface holds every entry registered then, a reloaded
+      # plugin's old handlers too).
+      def described_find_spec(description)
+        Plugin::ToolSpec.build(FIND_NAME, description, params: FIND_PARAMS,
                                                            preview: lambda { |args|
                                                              [args["query"].to_s.strip, args["group"] && "in #{args["group"]}"].compact.join(" ")
                                                            }) do |args, turn|
