@@ -17,6 +17,9 @@ module Samagotchi
     NAME = "/reload"
     USAGE = "usage: #{NAME} NAME (an installed bundle with a plugin)".freeze
     REFUSED = "only you reload a plugin, at a chi terminal or a web tab (not chi send, an agent or a schedule)"
+    # A card's or a chi-ui block's button (a plugin's or the model's) never
+    # reloads: it would skip the cache question.
+    CARD_REFUSED = "a button doesn't reload a plugin: type #{NAME} NAME yourself".freeze
     # The hash's first characters an answer shows, and the fewest --yes takes.
     SHOWN = 8
     # Api#counts' words, for what a reload registered and what keeps one out.
@@ -30,7 +33,8 @@ module Samagotchi
     end
 
     # @param args [String] what follows /reload
-    # @param confirm [Boolean] ask before a cache restart (a person at a UI)
+    # @param confirm [Boolean] ask before a cache restart (a person at a UI;
+    #   false with +user_ui+: a card's action, refused)
     # @param user_ui [Boolean] a person at a UI typed it
     # @return [Array(String, Symbol, Array<Symbol>, CacheConfirm::Confirm|nil)]
     #   the reply, :ok or :error, what changed (:commands: the session's
@@ -40,6 +44,9 @@ module Samagotchi
       name, yes, hash = parse(args)
       return [USAGE, :error, [], nil] unless name
       return [REFUSED, :error, [], nil] unless user_ui
+      # A person's line that may not ask is a card's action (the worker's
+      # confirm? is interactive and no card).
+      return [CARD_REFUSED, :error, [], nil] unless confirm
 
       outcome = @engine.reload_plugin(name, ask: lambda { |code_hash|
         next nil if !confirm || (yes && hash && code_hash.start_with?(hash))

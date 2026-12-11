@@ -1146,7 +1146,7 @@ settings (the session keeps the ones it read at its start). Typed during a turn 
 turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
 first (below), with the hash it asked about: `/reload NAME --yes 9f3e21aa` applies only those bytes; edited again
 since (or a `--yes` with no hash), it asks again. Every open terminal and web tab offers the new command list at once. Only you reload, at an
-attached terminal or the web: `chi send`, an agent and a schedule are refused. What the reloaded version doesn't
+attached terminal or the web: `chi send`, an agent, a schedule and a card's or block's button are refused. What the reloaded version doesn't
 get: `session_start` (a worker's first turn only); its `before_turn` runs at the next turn. A version whose hook
 raises is skipped and says so once, as at a start: a reload of cost-cap, work-cap or loop-guard with a broken hook
 no longer caps.

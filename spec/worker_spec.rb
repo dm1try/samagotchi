@@ -2897,6 +2897,16 @@ RSpec.describe Samagotchi::Worker do
           expect(engine).to have_received(:reload_plugin).once
         end
 
+        it "refuses a card's action from a web tab: a button never reloads" do
+          allow(engine).to receive(:reload_plugin).and_return(outcome)
+          start_worker(poll_interval: 5)
+
+          done = ran(JSON.parse(post_command("/reload spikey", client_id: "web:1", card: true).body)["command_id"])
+
+          expect(done).to include(status: "error", output: Samagotchi::ReloadCommand::CARD_REFUSED)
+          expect(engine).not_to have_received(:reload_plugin)
+        end
+
         it "typed during a turn, waits for its end and runs after it" do
           allow(engine).to receive(:reload_plugin).and_return(outcome)
           start_worker(poll_interval: 5)

@@ -414,14 +414,22 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(ping(engine)).to eq("pong v1")
     end
 
-    it "never asks when the tools are unchanged, nor a card's action" do
+    it "never asks when the tools are unchanged" do
       src = install("spikey", version("v1"))
       engine = build_engine
       edit(src, version("v2"))
       expect(reload(engine, "spikey")[:confirm]).to be_nil
+      expect(command(engine, "/spikey")).to eq("spikey v2")
+    end
 
-      edit(src, version("v3", wide: true))
-      expect(reload(engine, "spikey", confirm: false)[:output]).to include("Its tools changed")
+    it "refuses a card's action (a person's line that may not ask), changing nothing" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      edit(src, version("v2", wide: true))
+
+      expect(reload(engine, "spikey", confirm: false))
+        .to include(status: :error, output: "a button doesn't reload a plugin: type /reload NAME yourself", confirm: nil)
+      expect([command(engine, "/spikey"), ping(engine)]).to eq(["spikey v1", "pong v1"])
     end
   end
 
