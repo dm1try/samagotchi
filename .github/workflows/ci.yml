@@ -57,47 +57,6 @@ jobs:
           path: tmp/parallel_runtime_rspec.log
           key: parallel-runtime-${{ runner.os }}-ruby-${{ matrix.ruby }}-${{ github.run_id }}
 
-  rspec-macos:
-    # The desktop helper and pbpaste paths are macOS-only.
-    name: rspec (macOS, Ruby 3.4)
-    runs-on: macos-latest
-    # Spec helper deadlines (wait_for, wait_until, join!, pop!, eventually)
-    # × 2 on the shared runners: headroom, not a slower pass (docs/testing.md,
-    # "Waiting and time").
-    env:
-      SPEC_TIME_SCALE: "2"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
-        with:
-          ruby-version: "3.4"
-          bundler-cache: true
-      # parallel_rspec groups the spec files by the runtimes the last run
-      # logged (.rspec_parallel's RuntimeLogger), restored from the latest
-      # main run's cache; without one it groups them by file size.
-      - name: Restore the spec runtime log
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tmp/parallel_runtime_rspec.log
-          key: parallel-runtime-${{ runner.os }}-ruby-3.4-${{ github.run_id }}
-          restore-keys: parallel-runtime-${{ runner.os }}-ruby-3.4-
-      # Both spec roots: parallel_rspec doesn't read .rspec's --pattern.
-      - name: Specs (:integration and :macos_build skip themselves)
-        id: specs
-        run: bundle exec parallel_rspec -n 3 spec lib/samagotchi/bundles/*/spec
-      # Only the examples that failed, once more with plain rspec: the job
-      # summary says "Flaky: passed on rerun" or "Failed twice". The job fails
-      # either way (docs/testing.md, "Flakes").
-      - name: Rerun the failed examples (flake check)
-        if: failure() && steps.specs.outcome == 'failure'
-        run: ruby script/rerun_failures.rb --job "rspec (macOS, Ruby 3.4)"
-      - name: Save the spec runtime log (main only)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tmp/parallel_runtime_rspec.log
-          key: parallel-runtime-${{ runner.os }}-ruby-3.4-${{ github.run_id }}
-
   lint:
     name: rubocop
     runs-on: ubuntu-latest
@@ -202,16 +161,21 @@ jobs:
       # bundle exec: bin/chi, and the session workers it spawns, load the
       # gems from the bundle (RUBYOPT is inherited). The tests connect to
       # the browser (PW_TEST_CONNECT_WS_ENDPOINT); traces and the report
-      # are written here, on the runner.
+      # are written here, on the runner. Under CI a failed test gets one
+      # retry; one that passes on it passes the job, and the job summary
+      # lists it as "Flaky: passed on retry" (spec/e2e/support/flaky_summary.js
+      # sets the step's flaky output; docs/testing.md, "Flakes").
       - name: Web e2e (fake model, python3 from the runner, Chromium in the container)
+        id: e2e
         env:
           PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:3333/
         run: bundle exec npm run e2e
       - name: The browser server's log
         if: failure()
         run: docker logs playwright || true
+      # On a failure, or a pass with flaky tests (their failed tries' traces).
       - name: Upload the Playwright report and traces
-        if: failure()
+        if: failure() || steps.e2e.outputs.flaky != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: playwright-report

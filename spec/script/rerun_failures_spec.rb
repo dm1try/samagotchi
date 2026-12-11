@@ -113,10 +113,9 @@ RSpec.describe RerunFailures do
     expect(steps[specs + 1]["run"]).to include('--rspec "bundle exec rspec --options /dev/null -r samagotchi/testing/rspec"')
   end
 
-  it "runs in both rspec jobs, right after a failed parallel_rspec" do
-    workflow = YAML.safe_load_file(File.expand_path("../../.github/workflows/ci.yml", __dir__))
-
-    %w[rspec rspec-macos].each do |job|
+  it "runs in both rspec jobs (ci.yml's, the nightly macOS one), right after a failed parallel_rspec" do
+    { "ci.yml" => "rspec", "macos.yml" => "rspec-macos" }.each do |file, job|
+      workflow = YAML.safe_load_file(File.expand_path("../../.github/workflows/#{file}", __dir__))
       steps = workflow.dig("jobs", job, "steps")
       specs = steps.index { |step| step["id"] == "specs" }
 
