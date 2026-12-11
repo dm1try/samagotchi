@@ -58,6 +58,17 @@ module Samagotchi
         (bundle&.plugin&.parts || {}).keys.map { |part| File.join(plugin_dir, part) }
       end
 
+      # The plugin's files as installed, in load order (its parts, then the
+      # file): [name, path] each, the name as the record keeps it; [] without
+      # a plugin. What Plugin::Loader reads once, hashes and evaluates.
+      # @param bundle [Record, nil] its record (read when not given)
+      # @return [Array<Array(String, String)>]
+      def plugin_files(bundle = record)
+        plugin = bundle&.plugin or return []
+
+        (plugin.parts.keys + [plugin.file]).map { |name| [name, File.join(plugin_dir, name)] }
+      end
+
       # Why chi won't load this installed bundle's plugin, nil when every file
       # of it is as installed: the plugin file's #file_refusal, then each
       # part's in load order, the first one found. A record without parts
@@ -67,14 +78,18 @@ module Samagotchi
       # refusal of this kind). The loader, `chi bundle status` and the session
       # settings all ask this.
       # @param bundle [Record] its record, with a plugin
+      # @param read [#digest, nil] the files as the loader read them
+      #   (Plugin::Loader::Source: name → the hex of the bytes it holds, nil
+      #   for one it found missing), checked instead of the disk, so what is
+      #   checked is what is evaluated; nil reads the disk
       # @return [Refusal, nil]
-      def plugin_refusal(bundle)
+      def plugin_refusal(bundle, read: nil)
         plugin = bundle.plugin
-        refusal = file_refusal(:plugin, plugin&.file, plugin&.sha256)
+        refusal = file_refusal(:plugin, plugin&.file, plugin&.sha256, read: read)
         return refusal if refusal || plugin.nil?
 
         plugin.parts.each do |part, sha|
-          refusal = file_refusal(:plugin, part, sha)
+          refusal = file_refusal(:plugin, part, sha, read: read)
           return refusal if refusal
         end
         parts_missing(bundle)
@@ -91,18 +106,21 @@ module Samagotchi
       # @param file [String, nil] its name in that folder (nil: a plugin the
       #   record names no file of, which is missing)
       # @param recorded [String, nil] the record's sha256 for it
+      # @param read [#digest, nil] see #plugin_refusal: the bytes already
+      #   read stand for the file on disk (nil digest: missing)
       # @return [Refusal, nil]
-      def file_refusal(kind, file, recorded)
+      def file_refusal(kind, file, recorded, read: nil)
         folder = FOLDERS.fetch(kind) { raise ArgumentError, "no installed files of kind #{kind.inspect}" }
         what = "bundle #{@name}'s #{folder}#{"/#{file}" if file}"
         expected = Sha.recorded(recorded)
         return Refusal.new(kind: :file_unrecorded, text: "#{what} isn't recorded (reinstall the bundle)") if expected.empty?
 
         path = file && File.join(@bundle_dir, folder, file)
-        return Refusal.new(kind: :file_missing, text: "#{what} is missing (reinstall the bundle)") unless path && File.file?(path)
+        present = read ? file && !read.digest(file).nil? : path && File.file?(path)
+        return Refusal.new(kind: :file_missing, text: "#{what} is missing (reinstall the bundle)") unless present
         return nil if Sha.unchecked?(recorded)
 
-        actual = Sha.of_file(path)
+        actual = read ? read.digest(file) : Sha.of_file(path)
         return nil if actual == expected
 
         Refusal.new(kind: :file_changed, actual: actual, expected: expected,
