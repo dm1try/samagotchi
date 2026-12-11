@@ -145,6 +145,12 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
     end
 
     it "leaves no class of an old load, with the tool's schema changing on some of them" do
+      # Coverage with methods: true (script/spec-map record's child.rb) keeps
+      # every method it saw, and with it each load's classes, so the count
+      # would measure the recording, not chi. Plain runs (CI's
+      # parallel_rspec, affected-specs) make the check.
+      skip "Coverage (methods: true) is recording: it holds every load's classes" if defined?(Coverage) && Coverage.running?
+
       src = install("spikey", version(0), dev: true)
       prefix = "#{loader.namespace_for("spikey").name}::PluginLoad"
       built = engine
