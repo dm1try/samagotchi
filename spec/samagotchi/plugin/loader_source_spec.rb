@@ -179,6 +179,24 @@ RSpec.describe Samagotchi::Plugin::Loader, "reading a plugin once" do
     end
   end
 
+  describe "Source.read" do
+    it "hashes the file's raw bytes, as the record does, even when Ruby transcodes what it reads" do
+      path = File.join(tmpdir, "plugin.rb")
+      File.write(path, "class Plugin\n  WORD = \"caf\u00e9\"\n  def register(_chi) = nil\nend\n")
+      before = Encoding.default_internal
+      silence_warnings = $VERBOSE
+      $VERBOSE = nil
+      Encoding.default_internal = Encoding::ISO_8859_1
+      source = Samagotchi::Plugin::Source.read([["plugin.rb", path]])
+
+      expect(source.files.first.sha).to eq(Samagotchi::InstalledBundles::FileDigest.hex(path))
+      expect(source.files.first.text).to eq(File.read(path))
+    ensure
+      Encoding.default_internal = before
+      $VERBOSE = silence_warnings
+    end
+  end
+
   describe ".remove_namespace" do
     it "drops a load's constant once and leaves nil alone" do
       namespace = described_class.fresh_namespace("drop-me")

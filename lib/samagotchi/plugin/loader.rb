@@ -61,7 +61,7 @@ module Samagotchi
       # @param entries [Array<Array(String, String)>] [name, path], in load order
       # @return [Source]
       def self.read(entries)
-        of_texts(entries.map { |name, path| [name, path, File.file?(path) ? File.read(path) : nil] })
+        of_texts(entries.map { |name, path| [name, path, File.file?(path) ? File.binread(path) : nil] })
       end
 
       # Files whose bytes the caller already has (kept under their hash, not
@@ -70,13 +70,20 @@ module Samagotchi
       # @param entries [Array<Array(String, String, String)>] [name, path, text], in load order
       # @return [Source]
       def self.of_texts(entries)
-        files = entries.map do |name, path, text|
-          # Evaluated as File.read gives a file: in the default external
-          # encoding (kept bytes may come in binary).
-          text = text&.dup&.force_encoding(Encoding.default_external)&.freeze
-          SourceFile.new(name: name, path: path, text: text, sha: text && Digest::SHA256.hexdigest(text))
+        files = entries.map do |name, path, bytes|
+          raw = bytes&.b
+          SourceFile.new(name: name, path: path, text: raw && as_read(raw), sha: raw && Digest::SHA256.hexdigest(raw))
         end
         new(files: files.freeze)
+      end
+
+      # +raw+ (binary) as File.read would give the file: tagged with the
+      # default external encoding, transcoded to the default internal one
+      # when that is set. The sha is the raw bytes', as the record's is.
+      def self.as_read(raw)
+        text = raw.dup.force_encoding(Encoding.default_external)
+        text = text.encode(Encoding.default_internal) if Encoding.default_internal
+        text.freeze
       end
 
       # A plugin given by paths alone (Loader.register_file, the test kit):
