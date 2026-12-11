@@ -195,7 +195,13 @@ module Samagotchi
         copy.loaded = nil
         namespace = Loader.fresh_namespace(bundle)
         api = Loader.build(bundle, source, copy, settings: @settings[bundle] || {}, namespace: namespace, reload: true)
-        { api: api, namespace: namespace, live: -> { live = true } }
+        # Live: the stand-ins forward, and a chi.service the new version
+        # calls after #register (a command's, a hook's) joins the Engine's
+        # list, which Engine#shutdown stops.
+        { api: api, namespace: namespace, live: lambda {
+          live = true
+          copy.services = @registries.services
+        } }
       rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
         raise if e.is_a?(SignalException)
 

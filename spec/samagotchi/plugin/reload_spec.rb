@@ -264,6 +264,23 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(loads("spikey").size).to eq(1)
     end
 
+    it "puts a service the reloaded version starts after its register in the Engine's list, stopped at shutdown" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      edit(src, version("v2", command: nil, extra: <<~RUBY))
+        chi.command("/spikey", "late") do |_args, _ctx|
+          chi.service(:late, eager: true) { |svc| svc.on_stop { $late_stopped = true }; :up }
+          "started"
+        end
+      RUBY
+      $late_stopped = false
+
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      expect(command(engine, "/spikey")).to eq("started")
+      engine.shutdown
+      expect($late_stopped).to be(true)
+    end
+
     it "answers restart for a guard: required: true, or a new fail-closed hook" do
       install("guarded", version("g", command: "/guarded", tool: "guarded_tool"), required: true)
       src = install("spikey", version("v1"))
