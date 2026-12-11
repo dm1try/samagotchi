@@ -127,6 +127,15 @@ RSpec.describe Samagotchi::Plugin::Loader, "reading a plugin once" do
     expect(load_namespaces("ns-broken")).to be_empty
   end
 
+  it "keeps the namespace of a plugin whose entries went in when a raise comes after" do
+    install("ns-late")
+    registries.loaded = ->(_record) { raise "after the commit" }
+
+    expect(load("ns-late")).to be false
+    expect(registries.commands.lookup("/word").handler.call("")).to eq("v1")
+    expect(load_namespaces("ns-late").size).to eq(1)
+  end
+
   describe ".register_file" do
     it "removes the fresh namespace it made when the file raises, never a given one" do
       file = File.join(tmpdir, "plugin.rb")

@@ -176,6 +176,7 @@ module Samagotchi
 
         namespace = fresh_namespace(bundle_name)
         api = register_source(bundle_name, source, registries, settings: settings, namespace: namespace)
+        committed = true # its entries are live: a raise from here on keeps its namespace
         warn_unrequired(bundle_name, basename) if api.fail_closed? && !required
         Log.info(TAG, "plugin_loaded", bundle: bundle_name, file: basename, code_hash: source.code_hash, **api.counts)
         registries.loaded&.call(LoadRecord.new(bundle: bundle_name, code_hash: source.code_hash, namespace: namespace,
@@ -184,7 +185,7 @@ module Samagotchi
       rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
         raise if e.is_a?(SignalException) # Ctrl-C and kill signals are the user's
 
-        remove_namespace(namespace)
+        remove_namespace(namespace) unless committed
         failed(bundle_name, basename, "#{e.class}: #{e.message}", into || failures, required: required == true,
                location: file && Guardrails::LoadFailures.location(e, File.dirname(file)))
       end
