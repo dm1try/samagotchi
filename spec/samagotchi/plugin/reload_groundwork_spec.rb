@@ -160,7 +160,10 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       gc
 
       expect(changed).to be > 10
-      expect(load_classes(prefix)).to eq(per_load)
+      # At most one old load besides the current one: Ruby's GC scans a
+      # stack loosely, so one may stay by chance on some Rubies; a leak
+      # keeps all 50 (51 x per_load).
+      expect(load_classes(prefix)).to be <= 2 * per_load
       expect(fire_before_turn(built)).to eq(["v50"])
       expect(built.instance_variable_get(:@command_registry).lookup("/spikey").handler.call("")).to eq("spikey v50")
       expect(built.published_tools["spikey_ping"].handler.call({ name: "spikey_ping", args: { "text" => "x" } }, nil))
