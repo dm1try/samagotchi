@@ -103,8 +103,12 @@ module Samagotchi
       #   failures are named by
       # @param registries [Registries]
       # @param context [Context, nil] what handlers get as ctx
-      def initialize(bundle:, label:, registries:, context: nil)
+      # @param reload [Boolean] built to replace this bundle's running
+      #   version (Plugin::Swap): #command and #tool let a name pass that this
+      #   bundle holds now; its entries go to a swap, not #commit!
+      def initialize(bundle:, label:, registries:, context: nil, reload: false)
         @bundle = bundle
+        @reload = reload
         @label = label
         @registries = registries
         @context = context
@@ -149,7 +153,7 @@ module Samagotchi
         name = name.to_s
         raise ArgumentError, "command name #{name.inspect} must look like /name (a-z, 0-9, _ and -)" unless name.match?(COMMAND_NAME)
         # A name core holds only as a fallback (Entry#fallback) is free to take.
-        if (taken = @registries.commands.entries.find { |entry| entry.name == name && !entry.fallback })
+        if (taken = @registries.commands.entries.find { |entry| entry.name == name && !entry.fallback && !own?(entry) })
           raise ArgumentError, "command #{name} is already registered (#{taken.source})"
         end
         raise ArgumentError, "command #{name} is registered twice" if @commands.any? { |cmd| cmd[:name] == name }
@@ -220,7 +224,7 @@ module Samagotchi
       def tool(name, description, privilege: nil, **, &)
         spec = ToolSpec.build(name, description, privilege: privilege, **, &)
         check_privilege!(spec)
-        if (taken = @registries.tools[spec.name])
+        if (taken = @registries.tools[spec.name]) && !own?(taken)
           raise ArgumentError, "tool #{spec.name} is already registered (#{taken.source})"
         end
         raise ArgumentError, "tool #{spec.name} is registered twice" if @tools.any? { |tool| tool.name == spec.name }
@@ -548,35 +552,12 @@ module Samagotchi
       # can only be checked now (an annotation's command) is checked before
       # anything is registered: a raise here leaves the registries as they were.
       def commit!
-        check_annotations!
-        @peers.each { |name| @registries.peer_registry.check!(name, bundle: @bundle) }
-        @audiences.each { |declaration| @registries.audiences.check!(declaration) }
+        check!
         context = @context
-        @commands.each do |cmd|
-          block = cmd[:block]
-          annotations = @annotations.select { |item| item[:name] == cmd[:name] }.map { |item| item[:annotation] }
-          @registries.commands.register(cmd[:name], cmd[:description], anytime: cmd[:anytime], source: @bundle,
-                                                                       annotations: annotations,
-                                                                       private_command: cmd[:private],
-                                                                       params: cmd[:params]) do |args|
-            block.call(args, context)
-          end
-        end
+        each_command { |name, description, fields, handler| @registries.commands.register(name, description, **fields, &handler) }
         @tools.each { |tool| @registries.tools.register(tool.name, source: @bundle, **tool.entry_fields(context)) }
-        @hooks.each do |hook|
-          block = hook[:block]
-          # Never stderr (echo: false): a turn's live region is on screen. A
-          # fail-closed one denies the call it raised on (Hooks.wrap's :deny).
-          policy = hook[:on_error] == :fail_closed ? :deny : :log
-          label = "#{"guardrail " if policy == :deny}#{@label} #{hook[:event]} hook"
-          handler = Hooks.wrap(label: label, event: hook[:event], policy: policy,
-                               log: [:plugins, "plugin_hook_failed"], echo: false, fields: { bundle: @bundle },
-                               on_failure: hook_failed(policy)) do |event|
-            # ctx's helpers act as this event's while the block runs.
-            context ? context.with_event(event) { block.call(event, context) } : block.call(event, context)
-          end
-          @registries.hooks.register_bundle(@bundle, hook[:event], hook_name: @label.split(" ").first,
-                                                                   priority: hook[:priority], &handler)
+        hook_entries.each do |hook|
+          @registries.hooks.register_bundle(@bundle, hook[:event], hook_name: hook[:hook_name], priority: hook[:priority], &hook[:proc])
         end
         @inits.each do |init|
           block = init[:block]
@@ -595,6 +576,77 @@ module Samagotchi
         @judgments.each { |declaration| @registries.judgments.declare(declaration) }
         @committed = true
       end
+
+      # What can only be checked once #register returned (an annotation's
+      # command, the peers', the audiences'); raises before anything is
+      # registered. #commit! runs it, and so does a reload's Plugin::Swap
+      # before its first swap.
+      def check!
+        check_annotations!
+        @peers.each { |name| @registries.peer_registry.check!(name, bundle: @bundle) }
+        @audiences.each { |declaration| @registries.audiences.check!(declaration) }
+        nil
+      end
+
+      # A reload build's entries are in (Plugin::Swap): from now on it is
+      # committed, as #commit! leaves it (#replace_tools works).
+      def swapped_in!
+        @committed = true
+        nil
+      end
+
+      # What #register staged as the commands registry's entries
+      # (Commands::Registry#build), for a reload's swap (Plugin::Swap); the
+      # same ones #commit! registers.
+      # @return [Array<Commands::Registry::Entry>]
+      def command_entries
+        entries = []
+        each_command { |name, description, fields, handler| entries << @registries.commands.build(name, description, **fields, &handler) }
+        entries
+      end
+
+      # What #register staged as the hooks registry's bundle hooks, wrapped
+      # as #commit! registers them: {event:, hook_name:, priority:, proc:}.
+      # @return [Array<Hash>]
+      def hook_entries
+        context = @context
+        @hooks.map do |hook|
+          block = hook[:block]
+          # Never stderr (echo: false): a turn's live region is on screen. A
+          # fail-closed one denies the call it raised on (Hooks.wrap's :deny).
+          policy = hook[:on_error] == :fail_closed ? :deny : :log
+          label = "#{"guardrail " if policy == :deny}#{@label} #{hook[:event]} hook"
+          handler = Hooks.wrap(label: label, event: hook[:event], policy: policy,
+                               log: [:plugins, "plugin_hook_failed"], echo: false, fields: { bundle: @bundle },
+                               on_failure: hook_failed(policy)) do |event|
+            # ctx's helpers act as this event's while the block runs.
+            context ? context.with_event(event) { block.call(event, context) } : block.call(event, context)
+          end
+          { event: hook[:event], hook_name: @label.split(" ").first, priority: hook[:priority], proc: handler }
+        end
+      end
+
+      # The tools #register staged (ToolSpec), for Plugin::ToolSpec.swap.
+      # @return [Array<ToolSpec>]
+      def tool_specs = @tools.dup
+
+      # Each staged command as the registry takes it: name, description,
+      # its keywords and the handler (the block with the Context).
+      def each_command
+        context = @context
+        @commands.each do |cmd|
+          block = cmd[:block]
+          annotations = @annotations.select { |item| item[:name] == cmd[:name] }.map { |item| item[:annotation] }
+          fields = { anytime: cmd[:anytime], source: @bundle, annotations: annotations, private_command: cmd[:private],
+                     params: cmd[:params] }
+          yield cmd[:name], cmd[:description], fields, proc { |args| block.call(args, context) }
+        end
+      end
+      private :each_command
+
+      # Whether a taken name is this bundle's own, in a reload build.
+      def own?(entry) = @reload && entry.source == @bundle
+      private :own?
 
       # Registries#hook_failed for a hook under +policy+: a fail-closed one's
       # notice says it denies (effect: :deny).

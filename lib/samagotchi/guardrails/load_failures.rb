@@ -40,6 +40,13 @@ module Samagotchi
         @mutex.synchronize { @list.reject! { |failure| failure.group == group } }
       end
 
+      # Forget the failures of +what+ (a plugin that loads now: "plugin
+      # plugin.rb (bundle x)", as #add was given it).
+      def forget(what)
+        @mutex.synchronize { @list.reject! { |failure| failure.what == what } }
+        nil
+      end
+
       def list = @mutex.synchronize { @list.dup }
       def any? = !list.empty?
       def required = list.select(&:required)

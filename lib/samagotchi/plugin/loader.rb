@@ -34,10 +34,79 @@ module Samagotchi
     # +judgments+ the Engine's SystemOne::Judgments (chi.judgment),
     # +hook_failed+ is (label, "Class: message") when a chi.on handler
     # raises, with effect: :deny for a fail-closed one
-    # (HookRoutes#plugin_hook_failed).
+    # (HookRoutes#plugin_hook_failed);
+    # +loaded+ is (LoadRecord) after a bundle's plugin loaded (the Engine's
+    # per-bundle record).
     Registries = Struct.new(:commands, :tools, :hooks, :context_for, :tools_changed, :services, :stage_tools, :init,
                             :toolkits, :tool_index, :prompt_sections, :prompt_changed, :judgments,
-                            :hook_failed, :peer_registry, :audiences, keyword_init: true)
+                            :hook_failed, :peer_registry, :audiences, :loaded, keyword_init: true)
+
+    # What a plugin load leaves for a later reload to compare with
+    # (Registries#loaded): its +code_hash+ (Source#code_hash), the
+    # +namespace+ module it was evaluated in (PluginLoad<n>, removed once
+    # it's switched away), its Api#counts, and whether it is a +guard+
+    # (required: true in its manifest, or a fail-closed hook).
+    LoadRecord = Data.define(:bundle, :code_hash, :namespace, :counts, :guard)
+
+    # One file of a Source: +name+ as the record keeps it, +text+ as
+    # File.read gives it (nil: the file wasn't there), +sha+ the hex of its
+    # bytes (nil: missing).
+    SourceFile = Data.define(:name, :path, :text, :sha)
+
+    # A plugin's files read once, in load order (its parts, then the plugin
+    # file): what the loader checks against the record
+    # (InstalledBundles::Dir#plugin_refusal's read:), hashes (#code_hash)
+    # and evaluates, so a file changed on disk in between can't slip in.
+    Source = Data.define(:files) do
+      # @param entries [Array<Array(String, String)>] [name, path], in load order
+      # @return [Source]
+      def self.read(entries)
+        of_texts(entries.map { |name, path| [name, path, File.file?(path) ? File.binread(path) : nil] })
+      end
+
+      # Files whose bytes the caller already has (kept under their hash, not
+      # read from disk now): +path+ is what errors and backtraces name, the
+      # file the user edited; it isn't read.
+      # @param entries [Array<Array(String, String, String)>] [name, path, text], in load order
+      # @return [Source]
+      def self.of_texts(entries)
+        files = entries.map do |name, path, bytes|
+          raw = bytes&.b
+          SourceFile.new(name: name, path: path, text: raw && as_read(raw), sha: raw && Digest::SHA256.hexdigest(raw))
+        end
+        new(files: files.freeze)
+      end
+
+      # +raw+ (binary) as File.read would give the file: tagged with the
+      # default external encoding, transcoded to the default internal one
+      # when that is set. The sha is the raw bytes', as the record's is.
+      def self.as_read(raw)
+        text = raw.dup.force_encoding(Encoding.default_external)
+        text = text.encode(Encoding.default_internal) if Encoding.default_internal
+        text.freeze
+      end
+
+      # A plugin given by paths alone (Loader.register_file, the test kit):
+      # each named by its path under the plugin file's folder.
+      def self.of_paths(file, parts = [])
+        dir = "#{File.dirname(File.expand_path(file))}/"
+        read((parts + [file]).map do |path|
+          full = File.expand_path(path)
+          [full.start_with?(dir) ? full.delete_prefix(dir) : File.basename(path), path]
+        end)
+      end
+
+      # The hex of +name+'s bytes as read, nil when it was missing or isn't
+      # one of the files.
+      def digest(name) = files.find { |item| item.name == name }&.sha
+
+      # The plugin's code hash: one sha256 over a "<name> <sha256>" line per
+      # file, in load order. The same rule for a normal and a --dev install.
+      # @return [String] hex
+      def code_hash
+        Digest::SHA256.hexdigest(files.map { |item| "#{item.name} #{item.sha}\n" }.join)
+      end
+    end
 
     # Loads installed bundles' plugins (manifest plugin: {file:, sha256:})
     # into an Engine's registries (docs/plugins.md).
@@ -90,7 +159,10 @@ module Samagotchi
 
       # Whether it may load is the verdict's (InstalledBundles::Standing, then
       # Dir#plugin_refusal); what a refusal does is the loader's: a
-      # failure, required for a guardrail plugin.
+      # failure, required for a guardrail plugin. Every file of the plugin is
+      # read once (Source): its bytes are what is checked, hashed
+      # (Source#code_hash, in the plugin_loaded log record) and evaluated.
+      # A load that fails leaves no namespace (#remove_namespace).
       # @param standing [InstalledBundles::Standing] the bundle's (built from
       #   +bundle+ when not given)
       # @return [Boolean] whether the plugin loaded
@@ -104,16 +176,23 @@ module Samagotchi
         # (its sha, requires_chi, a raise) denies every tool call.
         required = standing.unreadable? ? unreadable_required?(bundle_name) : bundle.manifest.plugin_required
         into = required ? guardrail_failures || failures : failures
-        refusal = standing.refusal || installed.plugin_refusal(bundle)
+        refusal = standing.refusal
+        source = Source.read(installed.plugin_files(bundle)) unless refusal
+        refusal ||= installed.plugin_refusal(bundle, read: source)
         return failed(bundle_name, basename, refusal.text, into, required: required) if refusal
 
-        api = register_file(bundle_name, file, registries, settings: settings, parts: installed.plugin_part_paths(bundle))
+        namespace = fresh_namespace(bundle_name)
+        api = register_source(bundle_name, source, registries, settings: settings, namespace: namespace)
+        committed = true # its entries are live: a raise from here on keeps its namespace
         warn_unrequired(bundle_name, basename) if api.fail_closed? && !required
-        Log.info(TAG, "plugin_loaded", bundle: bundle_name, file: basename, **api.counts)
+        Log.info(TAG, "plugin_loaded", bundle: bundle_name, file: basename, code_hash: source.code_hash, **api.counts)
+        registries.loaded&.call(LoadRecord.new(bundle: bundle_name, code_hash: source.code_hash, namespace: namespace,
+                                               counts: api.counts.freeze, guard: required || api.fail_closed?))
         true
       rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
         raise if e.is_a?(SignalException) # Ctrl-C and kill signals are the user's
 
+        remove_namespace(namespace) unless committed
         failed(bundle_name, basename, "#{e.class}: #{e.message}", into || failures, required: required == true,
                location: file && Guardrails::LoadFailures.location(e, File.dirname(file)))
       end
@@ -130,7 +209,8 @@ module Samagotchi
       # staged into +registries+ (no sha or requires_chi check: #load_bundle
       # makes them; the test kit loads a bundle's source this way).
       # @param namespace [Module, nil] the module the file is evaluated in
-      #   (default: a fresh one, #fresh_namespace)
+      #   (default: a fresh one, #fresh_namespace, removed again if the load
+      #   fails; a given one is the caller's to remove)
       # @param parts [Array<String>] the plugin's parts' paths, evaluated in
       #   this order before +file+, into the same module
       # @param api_class [Class] what #register gets (Api; the test kit's
@@ -139,15 +219,43 @@ module Samagotchi
       # @return [Api] the committed Api (#counts)
       # @raise [Exception] whatever the file, #register or #commit! raised,
       #   after stopping the services it started; nothing is registered
-      def register_file(bundle_name, file, registries, settings: {}, namespace: nil, api_class: Api, parts: [])
+      def register_file(bundle_name, file, registries, settings: {}, namespace: nil, api_class: Api, parts: [], &)
+        own = namespace.nil?
+        namespace ||= fresh_namespace(bundle_name)
+        register_source(bundle_name, Source.of_paths(file, parts), registries, settings: settings, namespace: namespace,
+                                                                               api_class: api_class, &)
+      rescue Exception # rubocop:disable Lint/RescueException -- leave no namespace of a failed load, whatever it raised
+        remove_namespace(namespace) if own
+        raise
+      end
+
+      # #register_file's work on files already read (Source), into
+      # +namespace+.
+      # @return [Api] the committed Api
+      def register_source(bundle_name, source, registries, settings:, namespace:, api_class: Api, &)
+        api = build(bundle_name, source, registries, settings: settings, namespace: namespace, api_class: api_class, &)
+        api.commit!
+        api
+      rescue Exception # rubocop:disable Lint/RescueException -- stop its services whatever it raised
+        api&.abort!
+        raise
+      end
+
+      # Evaluate +source+ into +namespace+, build its plugin and run its
+      # #register, committing nothing: the Api holds what it staged (#commit!
+      # registers it; a reload's Plugin::Swap takes its entries instead).
+      # @param reload [Boolean] Api's: the names this bundle holds now pass
+      # @return [Api] not committed
+      # @raise [Exception] whatever it raised, after stopping the services it
+      #   started (Api#abort!)
+      def build(bundle_name, source, registries, settings:, namespace:, api_class: Api, reload: false)
         api = nil
-        plugin = instantiate(bundle_name, file, settings, namespace: namespace, parts: parts)
+        plugin = instantiate_source(bundle_name, source, settings, namespace: namespace)
         yield plugin if block_given?
-        plugin_label = label(bundle_name, File.basename(file))
-        api = api_class.new(bundle: bundle_name, label: plugin_label, registries: registries,
+        plugin_label = label(bundle_name, File.basename(source.files.last.path))
+        api = api_class.new(bundle: bundle_name, label: plugin_label, registries: registries, reload: reload,
                             context: registries.context_for&.call(bundle_name, settings, plugin_label))
         plugin.register(api)
-        api.commit!
         api
       rescue Exception # rubocop:disable Lint/RescueException -- stop its services whatever it raised
         api&.abort!
@@ -156,6 +264,10 @@ module Samagotchi
 
       # What a plugin's hooks, notices and failures are named by.
       def label(bundle_name, basename) = "#{basename} (bundle #{bundle_name})"
+
+      # What a plugin's load failure is listed as (LoadFailures#add's what:,
+      # #forget's).
+      def failure_label(bundle_name, basename) = "plugin #{label(bundle_name, basename)}"
 
       # Decide from the last readable manifest whether an unreadable record
       # might have been a required guardrail; unknown evidence fails closed.
@@ -196,9 +308,21 @@ module Samagotchi
       # built (Hooks.build_plugin): an initialize that takes an argument
       # gets the settings.
       def instantiate(bundle_name, file, settings, namespace: nil, parts: [])
+        instantiate_source(bundle_name, Source.of_paths(file, parts), settings, namespace: namespace)
+      end
+
+      # #instantiate on files already read: each file's text as read, in the
+      # Source's order (the parts, then the plugin file), each eval named by
+      # its path (a SyntaxError or backtrace names it). The evaluate step on
+      # its own: bytes kept elsewhere come in through Source.of_texts.
+      def instantiate_source(bundle_name, source, settings, namespace: nil)
         namespace ||= fresh_namespace(bundle_name)
-        parts.each { |part| namespace.module_eval(File.read(part), part, 1) }
-        namespace.module_eval(File.read(file), file, 1)
+        source.files.each do |item|
+          raise Errno::ENOENT, item.path if item.text.nil?
+
+          namespace.module_eval(item.text, item.path, 1)
+        end
+        file = source.files.last.path
         klass = Hooks.class_for(file, namespace)
         plugin = Hooks.build_plugin(klass, settings)
         raise ArgumentError, "#{klass.name.split("::").last} does not respond to #register" unless plugin.respond_to?(:register)
@@ -215,10 +339,29 @@ module Samagotchi
         end
       end
 
+      # Drop a load's namespace constant (#fresh_namespace's PluginLoad<n>),
+      # so nothing names its classes: once no registry entry, object or
+      # thread of that load is held either, Ruby frees them. nil, or a module
+      # no longer under its name, is left as it is.
+      # @param namespace [Module, nil]
+      # @return [Boolean] whether a constant was removed
+      def remove_namespace(namespace)
+        parent_name, _, const = namespace&.name.to_s.rpartition("::")
+        return false if parent_name.empty?
+
+        parent = Object.const_get(parent_name)
+        return false unless parent.const_defined?(const, false) && parent.const_get(const, false).equal?(namespace)
+
+        parent.send(:remove_const, const)
+        true
+      rescue NameError
+        false
+      end
+
       def failed(bundle_name, basename, reason, failures, required: false, location: nil)
         Log.warn(TAG, "plugin_not_loaded", echo: "[samagotchi:plugins] bundle '#{bundle_name}' plugin '#{basename}' not loaded: #{reason}",
                                            bundle: bundle_name, file: basename, required: required)
-        failures&.add("plugin #{basename} (bundle #{bundle_name})", reason, required: required, location: location)
+        failures&.add(failure_label(bundle_name, basename), reason, required: required, location: location)
         false
       end
     end

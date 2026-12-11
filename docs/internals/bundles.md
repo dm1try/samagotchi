@@ -131,7 +131,37 @@ where the gate denies every tool call; a `chi.on(on_error: :fail_closed)` hook i
 `Samagotchi::Bundles::<bundle>` module); the loading itself is `Plugin::Loader.register_file` (one
 plugin: its `parts:` `module_eval`'d in order, each with its own path, then the file, into one fresh module; build,
 `register`, `commit!`), which raises instead of logging: the bundle test kit
-(`Samagotchi::Testing::Bundle`) loads a bundle's source through them, unchecked. `Samagotchi::Testing::Install` is the
+(`Samagotchi::Testing::Bundle`) loads a bundle's source through them, unchecked.
+`load_bundle` reads every file of the plugin once (`Plugin::Source.read` over `Dir#plugin_files`: the parts, then
+the file): those bytes are what `Dir#plugin_refusal(bundle, read: source)` checks (the same order and words as a
+check of the disk, which `chi bundle status` and the session settings still make), what is hashed and what
+`Loader.instantiate_source` evaluates, so a file changed between the check and the eval can't slip in. The code
+hash (`Source#code_hash`) is one sha256 over a `<name> <sha256>` line per file in load order, the same rule for a
+normal and a `--dev` install; the `plugin_loaded` log record carries it as `code_hash`. `Source.of_texts` takes
+bytes a caller kept, with the path an error should name; `instantiate_source` is the evaluate step on its own.
+Each load gets a fresh `PluginLoad<n>` module under the bundle's; a load that fails removes it again
+(`Loader.remove_namespace`; `register_file` only removes one it made, never the test kit's).
+
+What a load leaves for a later reload (hot reload, A1: no caller yet). `load_bundle` calls `Registries#loaded`
+with a `Plugin::LoadRecord` (its code hash, its `PluginLoad<n>` namespace, `Api#counts`, `guard`: `required: true`
+or a fail-closed hook), which the Engine keeps per bundle (`Engine#plugin_load`) beside the `Plugin::Registries`
+it loaded into (`#plugin_registries`: its registries and the plugin host's contexts). A new version is built with
+`Loader.build(…, reload: true)`: `Plugin::Api(reload: true)` lets a name its bundle holds now pass and commits
+nothing; its staged entries (`#command_entries`, `#hook_entries`, `#tool_specs`, the same ones `#commit!`
+registers) go to `Plugin::Swap.call`, which swaps each registry in one locked step: commands
+(`Commands::Registry#swap_source`: copy-on-write, the new entries in the old ones' place, since lookup is first
+match wins), tools (`Plugin::ToolSpec.swap`, `.apply` with an undo; then `Tools::Registry#refresh_index_loaded!`
+points `Index#loaded` at the bundle's entries now, so no old Entry stays and a tool the new version added isn't
+stranded), hooks (`Hooks::Registry#swap_bundle`). A raise at any step undoes the steps before it
+(`restore_source`, the tools' undo, the old index, `restore_bundle`): every registry holds what it held, commands
+in their old order. Only hooks, commands, tools and annotations swap; the caller refuses a plugin with anything
+else by its counts. What follows a switch is the caller's (A2; nothing calls these yet): remove the old namespace
+(`Loader.remove_namespace(record.namespace)`), publish the tools, and drop the bundle's failure lines
+(`HookRoutes#forget_bundle_failures`, `LoadFailures#forget(Loader.failure_label(…))`). The `chi.replace_tools` of
+a switched-in version works (`Swap` runs `Api#check!` first and `#swapped_in!` last). Nothing else may keep a load's
+objects: a lambda keeps the scope it was made in, so a lambda made where the load-time `ToolSurface` is in scope
+keeps every entry registered at load (the tool index's lambdas are made apart for this reason). A spec switches a
+plugin 50 times in an Engine and counts the old loads' classes (`reload_groundwork_spec.rb`). `Samagotchi::Testing::Install` is the
 checked path in a sandbox: the Installer, then `ExtensionLoad` (config hooks, then `load_plugins`), returning the
 Installer's warnings, this bundle's load failures and what it registered (`Install.registered`, an `Install::Registered` value, also the parity
 spec's shape). A load failure carries `LoadFailures::Failure#location` (the first backtrace frame inside the

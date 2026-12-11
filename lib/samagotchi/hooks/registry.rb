@@ -255,6 +255,43 @@ module Samagotchi
         removed
       end
 
+      # Make +bundle_name+'s hooks +hooks+ in one locked step: a fire on
+      # another thread sees the old ones or the new ones, never a mix.
+      # @param hooks [Array<Hash>] {event:, hook_name:, priority:, proc:}
+      # @return [Array<Array(Symbol, Integer, Hash)>] what it removed,
+      #   [event, index, entry] in each event's old order (#restore_bundle
+      #   puts them back)
+      def swap_bundle(bundle_name, hooks)
+        added = hooks.map do |hook|
+          raise ArgumentError, "hook block is required" unless hook[:proc]
+
+          [hook[:event], { bundle: bundle_name, hook_name: hook[:hook_name], priority: hook[:priority] || 100, proc: hook[:proc] }]
+        end
+        @mutex.synchronize do
+          removed = []
+          table = @bundle_hooks.to_h do |event, arr|
+            arr.each_with_index { |h, index| removed << [event, index, h] if h[:bundle] == bundle_name }
+            [event, arr.reject { |h| h[:bundle] == bundle_name }]
+          end
+          added.each { |event, entry| (table[event] ||= []) << entry }
+          @bundle_hooks = table.reject { |_, arr| arr.empty? }
+          removed
+        end
+      end
+
+      # Undo a #swap_bundle: the bundle's hooks now go, +removed+ goes back
+      # at its indexes.
+      # @param removed [Array<Array(Symbol, Integer, Hash)>] #swap_bundle's
+      # @return [void]
+      def restore_bundle(bundle_name, removed)
+        @mutex.synchronize do
+          table = @bundle_hooks.to_h { |event, arr| [event, arr.reject { |h| h[:bundle] == bundle_name }] }
+          removed.sort_by { |_, index, _| index }.each { |event, index, entry| (table[event] ||= []).insert(index, entry) }
+          @bundle_hooks = table.reject { |_, arr| arr.empty? }
+        end
+        nil
+      end
+
       # Unregister a hook by name.
       # @param name [Symbol]
       # @return [Boolean] true if it was removed, false if not found
