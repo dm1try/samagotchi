@@ -294,6 +294,16 @@ RSpec.describe AffectedSpecs::Picker do
     expect(paths(pick("docs/configuration.md").ruby)).to eq(%w[spec/docs_configuration_spec.rb])
   end
 
+  it "picks the specs that read every spec file, required, for an unrelated spec" do
+    readers = %w[spec/compat_spec.rb spec/llm/chat_loop_kernel_stub_gate_spec.rb spec/affected_specs/tree_readers_spec.rb]
+    files.merge!(readers.to_h { |path| [path, ""] })
+
+    picked = pick("spec/another_spec.rb").ruby.select { |entry| readers.include?(entry.path) }
+
+    expect(paths(picked)).to match_array(readers)
+    expect(picked.map(&:required)).to all(be(true))
+  end
+
   it "picks every spec that reads docs, required, for any doc or AGENTS.md" do
     readers = %w[spec/docs_anchors_spec.rb spec/docs_bundle_authoring_spec.rb spec/samagotchi/plugin/http_echo_bundle_spec.rb]
     files.merge!(readers.to_h { |path| [path, ""] })
