@@ -34,10 +34,19 @@ module Samagotchi
     # +judgments+ the Engine's SystemOne::Judgments (chi.judgment),
     # +hook_failed+ is (label, "Class: message") when a chi.on handler
     # raises, with effect: :deny for a fail-closed one
-    # (HookRoutes#plugin_hook_failed).
+    # (HookRoutes#plugin_hook_failed);
+    # +loaded+ is (LoadRecord) after a bundle's plugin loaded (the Engine's
+    # per-bundle record).
     Registries = Struct.new(:commands, :tools, :hooks, :context_for, :tools_changed, :services, :stage_tools, :init,
                             :toolkits, :tool_index, :prompt_sections, :prompt_changed, :judgments,
-                            :hook_failed, :peer_registry, :audiences, keyword_init: true)
+                            :hook_failed, :peer_registry, :audiences, :loaded, keyword_init: true)
+
+    # What a plugin load leaves for a later reload to compare with
+    # (Registries#loaded): its +code_hash+ (Source#code_hash), the
+    # +namespace+ module it was evaluated in (PluginLoad<n>, removed once
+    # it's switched away), its Api#counts, and whether it is a +guard+
+    # (required: true in its manifest, or a fail-closed hook).
+    LoadRecord = Data.define(:bundle, :code_hash, :namespace, :counts, :guard)
 
     # One file of a Source: +name+ as the record keeps it, +text+ as
     # File.read gives it (nil: the file wasn't there), +sha+ the hex of its
@@ -169,6 +178,8 @@ module Samagotchi
         api = register_source(bundle_name, source, registries, settings: settings, namespace: namespace)
         warn_unrequired(bundle_name, basename) if api.fail_closed? && !required
         Log.info(TAG, "plugin_loaded", bundle: bundle_name, file: basename, code_hash: source.code_hash, **api.counts)
+        registries.loaded&.call(LoadRecord.new(bundle: bundle_name, code_hash: source.code_hash, namespace: namespace,
+                                               counts: api.counts.freeze, guard: required || api.fail_closed?))
         true
       rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
         raise if e.is_a?(SignalException) # Ctrl-C and kill signals are the user's
@@ -245,6 +256,10 @@ module Samagotchi
 
       # What a plugin's hooks, notices and failures are named by.
       def label(bundle_name, basename) = "#{basename} (bundle #{bundle_name})"
+
+      # What a plugin's load failure is listed as (LoadFailures#add's what:,
+      # #forget's).
+      def failure_label(bundle_name, basename) = "plugin #{label(bundle_name, basename)}"
 
       # Decide from the last readable manifest whether an unreadable record
       # might have been a required guardrail; unknown evidence fails closed.
@@ -338,7 +353,7 @@ module Samagotchi
       def failed(bundle_name, basename, reason, failures, required: false, location: nil)
         Log.warn(TAG, "plugin_not_loaded", echo: "[samagotchi:plugins] bundle '#{bundle_name}' plugin '#{basename}' not loaded: #{reason}",
                                            bundle: bundle_name, file: basename, required: required)
-        failures&.add("plugin #{basename} (bundle #{bundle_name})", reason, required: required, location: location)
+        failures&.add(failure_label(bundle_name, basename), reason, required: required, location: location)
         false
       end
     end

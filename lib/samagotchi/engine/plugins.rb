@@ -18,13 +18,23 @@ module Samagotchi
     # The Engine as the plugins' host: loading them (Plugin::Registries), their
     # init tasks and staged tool sets (PluginTasks), Plugin::Host's view of
     # the session, ctx.messages and ctx.http's cancel. Writes only
-    # @audience_declarations (at load); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
+    # @audience_declarations, @plugin_registries and @plugin_loads (at load); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
       # @return [Bridge::AudienceContract::Declared, nil] the audiences the
       #   loaded bundles draw (chi.audience; Worker#audiences); nil when no
       #   plugin loaded
       attr_reader :audience_declarations
+
+      # What +bundle+'s plugin load left (Plugin::LoadRecord: its code hash,
+      # namespace, counts, guard mark), nil when it didn't load. Kept for a
+      # reload (hot reload A2), which builds against #plugin_registries.
+      # @return [Plugin::LoadRecord, nil]
+      def plugin_load(bundle) = (@plugin_loads || {})[bundle.to_s]
+
+      # The Plugin::Registries the plugins loaded into (the Engine's
+      # registries and the plugin host's contexts), nil when none loaded.
+      attr_reader :plugin_registries
 
       # Add a plugin's init task (Plugin::Api#init at commit); it starts with
       # #start_init_tasks!.
@@ -60,7 +70,8 @@ module Samagotchi
 
       def load_plugins
         host = plugin_host
-        registries = Plugin::Registries.new(
+        @plugin_loads = {}
+        @plugin_registries = Plugin::Registries.new(
           commands: @command_registry, tools: @tools, hooks: @hooks,
           context_for: lambda { |bundle, settings, label|
             Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host)
@@ -79,12 +90,13 @@ module Samagotchi
           prompt_sections: @prompt_sections,
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,
-          hook_failed: ->(hook, failed, effect: :log) { @hook_routes.plugin_hook_failed(hook, failed, effect: effect) }
+          hook_failed: ->(hook, failed, effect: :log) { @hook_routes.plugin_hook_failed(hook, failed, effect: effect) },
+          loaded: ->(record) { @plugin_loads[record.bundle] = record }
         )
         # What plugins show while they load (an MCP server that didn't
         # start) waits for the first turn, beside the load warnings: no UI
         # is there yet, and the Engine isn't built.
-        @extension_load.load_plugins(registries, failures: @plugin_failures) do
+        @extension_load.load_plugins(@plugin_registries, failures: @plugin_failures) do
           warn_undeclared_judgments
           warn_bundle_settings
         end
