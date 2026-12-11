@@ -1186,7 +1186,9 @@ replies wouldn't come back by themselves there.
   time. It starts, merges and stops nothing: running children stay running
   and are named in the report.
 - **The coordinator toolkit.** The bundle declares `coordinator`: `lean`
-  plus `delegate`, `delegate_result`, `list_sessions` and `objectives` (the skill records moves with it)
+  plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, `objectives` (the skill records moves with it),
+  the knowledge bundle's catalog tools and the peer bundles' `claude_send` and `codex_send` (0.12.0: coordinator
+  sessions reached them through `find_tools` and `call_tool`); a tool whose bundle isn't installed is not declared
   ([Toolkits](configuration.md#toolkits)). `/coordinate` puts a fresh session
   on it before it asks the model (`ctx.use_toolkit`). When chi refuses (a reply
   or a turn already there) and the session's toolkit has no `delegate`, the
