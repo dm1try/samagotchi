@@ -6,12 +6,12 @@ require "fileutils"
 require "yaml"
 require "digest"
 require "samagotchi/engine"
-require "samagotchi/plugin/swap"
 require "samagotchi/memory_bundle/installer"
 
 # Hot reload A1 in a real Engine: the per-bundle load record, and a plugin
-# switched 50 times through the Engine's own registries (the tool index
-# declared, the tools published) leaves no class of an old load.
+# reloaded 50 times through Engine#reload_plugin (the tool index declared,
+# the tools published, the record and the old namespace A2's) leaves no
+# class of an old load.
 RSpec.describe "Plugin reload groundwork in an Engine" do
   let(:tmpdir) { Dir.mktmpdir("reload-groundwork-") }
   let(:client) { instance_double(Samagotchi::Client, complete: nil) }
@@ -125,23 +125,15 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       ObjectSpace.each_object(Module).count { |mod| name.bind_call(mod)&.start_with?(prefix) }
     end
 
-    # Build version +n+ from disk in a fresh namespace, switch to it through
-    # the Engine's registries, publish the tools, drop the old namespace.
+    # Version +n+ on disk, reloaded through the Engine's own road
+    # (Engine#reload_plugin, /reload's: the build, the switch, the record,
+    # the old namespace removed, the tools published), never asked about.
     def switch(engine, name, src, n)
-      text = version(n, wide: (n % 3).zero?)
-      File.write(File.join(src, "plugin.rb"), text)
-      registries = engine.plugin_registries
-      installed = Samagotchi::InstalledBundles::Dir.new(name: name)
-      source = Samagotchi::Plugin::Source.read(installed.plugin_files)
-      namespace = loader.fresh_namespace(name)
-      api = loader.build(name, source, registries, settings: {}, namespace: namespace, reload: true)
-      result = Samagotchi::Plugin::Swap.call(registries, bundle: name, api: api)
-      engine.prompt_changed! if result.tools_changed
-      engine.send(:publish_tools!)
-      loader.remove_namespace(engine.plugin_load(name).namespace)
-      engine.instance_variable_get(:@plugin_loads)[name] =
-        engine.plugin_load(name).with(code_hash: source.code_hash, namespace: namespace, counts: api.counts)
-      result.tools_changed
+      File.write(File.join(src, "plugin.rb"), version(n, wide: (n % 3).zero?))
+      outcome = engine.reload_plugin(name, ask: ->(_hash) {})
+      raise "reload #{n}: #{outcome.kind} #{outcome.detail}" unless outcome.kind == :reloaded
+
+      outcome.tools_changed
     end
 
     it "leaves no class of an old load, with the tool's schema changing on some of them" do
@@ -164,6 +156,10 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       # stack loosely, so one may stay by chance on some Rubies; a leak
       # keeps all 50 (51 x per_load).
       expect(load_classes(prefix)).to be <= 2 * per_load
+      expect(loader.namespace_for("spikey").constants.grep(/\APluginLoad/).size).to eq(1)
+      expect(built.plugin_load("spikey").code_hash).to eq(Samagotchi::Plugin::Source.read(
+        Samagotchi::InstalledBundles::Dir.new(name: "spikey").plugin_files
+      ).code_hash)
       expect(fire_before_turn(built)).to eq(["v50"])
       expect(built.instance_variable_get(:@command_registry).lookup("/spikey").handler.call("")).to eq("spikey v50")
       expect(built.published_tools["spikey_ping"].handler.call({ name: "spikey_ping", args: { "text" => "x" } }, nil))
