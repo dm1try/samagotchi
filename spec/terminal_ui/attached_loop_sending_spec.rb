@@ -82,6 +82,20 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
     expect(screen.lines).to eq(["model> runtime model: m1 (profile=qwen36)", "a\nb\n"])
   end
 
+  it "takes a /reload's new command list from any client's command_ran: Tab, routing and the hint follow" do
+    listing = Samagotchi::SessionCommandCatalog.builtin_registry.listing +
+              [{ name: "/spikey-four", description: "x", anytime: false, mid_turn: "refuse", local: false, uis: nil, source: "spikey" }]
+    expect(attached.send(:command_registry).command?("/spikey-four")).to be false
+
+    feed(ran(client_id: "web:tab", line: "/reload spikey", output: "spikey reloaded", changed: ["commands"], commands: listing))
+
+    registry = attached.send(:command_registry)
+    expect(registry.command?("/spikey-four")).to be true
+    expect(attached.send(:slash_commands)).to include("/spikey-four", "/reload")
+    feed(ran(line: "/reload spikey", changed: ["commands"], commands: Samagotchi::SessionCommandCatalog.builtin_registry.listing))
+    expect(attached.send(:command_registry).unknown_command_hint("/spikey-four")).to start_with("Unknown command /spikey-four.")
+  end
+
   it "shows another UI's command with who sent it" do
     feed(ran(client_id: "web:tab", line: "/model x", output: "runtime model set to x (profile=qwen36)", changed: ["model"]))
 

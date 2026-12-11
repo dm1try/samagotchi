@@ -140,6 +140,13 @@ module Samagotchi
       nil
     end
 
+    # Forget +bundle+'s staged set (a reload switched its plugin: the old
+    # version's chi.replace_tools must not land over the new one's tools).
+    def drop_staged_tools(bundle)
+      @mutex.synchronize { @staged_tools.delete(bundle) }
+      nil
+    end
+
     # Apply the staged tool sets (#stage_tools), on the turn thread, before
     # the turn's system prompt is built; the prompts are built again when
     # a set changed anything. A name another source has is left out with a

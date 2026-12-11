@@ -25,6 +25,7 @@ module Samagotchi
       reasoning_history: { title: "Switch reasoning history to %<subject>s?", button: "Switch reasoning history" },
       llm_context: { title: "Change the LLM context?", button: "Change LLM context" },
       toolkit: { title: "Change the toolkit?", button: "Change toolkit" },
+      reload: { title: "Reload %<subject>s?", button: "Reload" },
       plugin: { title: "Apply change?", button: "Apply" }
     }.freeze
     # The body's last sentence: nothing is applied before the button.
@@ -87,11 +88,13 @@ module Samagotchi
     # @param engine [Engine] supplies history, used tokens and model host
     # @param kind [Symbol] a KINDS key: the title and the button
     # @param subject [String, nil] what the title names (the model, the level)
+    # @param apply [String, nil] the line that applies it when not +line+
+    #   with --yes (/reload's names the hash the question is about)
     # @return [Confirm, nil]
-    def ask(line:, cost:, changed:, engine:, kind: :plugin, subject: nil)
+    def ask(line:, cost:, changed:, engine:, kind: :plugin, subject: nil, apply: nil)
       return nil unless needed?(cost: cost, history: engine.history?, changed: changed)
 
-      apply_line = "#{line.to_s.strip} --yes"
+      apply_line = apply || "#{line.to_s.strip} --yes"
       words = KINDS.fetch(kind, KINDS[:plugin])
       notes = cost_notes(cost, engine, reader: kind == :model && subject ? subject.to_s : "the model")
       Confirm.new(line: apply_line, text: [*notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),

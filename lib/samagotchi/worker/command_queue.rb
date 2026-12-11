@@ -394,6 +394,14 @@ module Samagotchi
         event[:model_served] = served_id if served_id
         # The session's title after /title (nil: cleared), for the TUIs' row.
         event[:title] = @engine.session&.title if changed.include?(:title)
+        # A /reload changed the session's commands: the list every UI offers
+        # now (the snapshot's own; read under the event log's lock, so no
+        # stream replays an older list over a newer snapshot's).
+        event[:commands] = @engine.command_registry.listing if changed.include?(:commands)
+        # A /reload dropped a bundle's failure lines: the plugins' line that
+        # stands now (nil: none), which the Bridge keeps for later UIs in
+        # place of its kept ones (CardStore); no UI draws it.
+        event[:plugin_warning] = @engine.plugin_warning if changed.include?(:plugin_warnings)
         # Its line was shown at its command_queued (waits: turn_end).
         event[:queued] = true if command.waits_for_turn_end?
         # The chips the command moved (SessionSetting#changed_by): what the next

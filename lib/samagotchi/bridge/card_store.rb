@@ -328,8 +328,25 @@ module Samagotchi
         when :question_answered then resolve_question(event[:id], answer: event[:answer])
         when :question_cancelled then resolve_question(event[:id], cancelled: true, reason: event[:reason])
         when :question_relay then mark_relay(event[:id], event[:relayed_to])
+        when :command_ran then restate_plugin_warnings(event[:plugin_warning]) if Array(event[:changed]).include?("plugin_warnings")
         end
       end
+
+      # A /reload dropped a bundle's failure lines (the worker's command_ran,
+      # changed plugin_warnings): the kept "plugins" warnings become one
+      # entry saying what stands now (+message+; nil: none) in the first
+      # one's place, so a UI that joins later draws no line of a version
+      # that is gone, and keeps every other bundle's.
+      def restate_plugin_warnings(message)
+        first = @entries.index { |entry| plugins_warning?(entry) }
+        return unless first
+
+        kept = @entries[first]
+        @entries.reject! { |entry| plugins_warning?(entry) }
+        @entries.insert(first, kept.merge(message: message)) if message
+      end
+
+      def plugins_warning?(entry) = entry[:type] == :guardrail_warning && entry[:label] == "plugins"
 
       # The running turn ended. A :during card now reads as after it when its
       # opening is in the messages, and as before the next turn when not. A

@@ -7,14 +7,14 @@ Read this first when someone asks for new chi functionality "as a bundle". It is
 ```
 chi bundle new my-bundle     # ./my-bundle: manifest.yml, plugin.rb, test/my_bundle_test.rb, README.md
 cd my-bundle                 # edit plugin.rb and the test
-chi bundle install --dev .   # once while iterating: link this folder; edits load in the next session
+chi bundle install --dev .   # once while iterating: link this folder; edits load in the next session or at /reload NAME
 chi bundle check --fix       # manifest, files, shas (--fix rewrites them), requires_chi, install + load in a sandbox
 chi bundle test              # tests on chi's own Ruby and lib (exit status: the tests')
 chi bundle try . -p "Say hello"  # one real model turn; trace the bundle in an isolated install sandbox
 chi bundle uninstall my-bundle && chi bundle install .  # at the end: leave dev mode, copy it in
 ```
 
-The loop is **edit → `check --fix` → `test` → `try`**. `install --dev .` links the folder once, so a new session loads your edits with no reinstall (a running one doesn't; `try` doesn't need the link: it installs into its own sandbox). Memories are copied: re-install with `--force` from the same PATH to pick up memory edits. At the end, `uninstall NAME` leaves dev mode and a plain `install .` copies the bundle in (chi refuses it over a dev link). Dev-linked scripts aren't chmodded: chi warns with a `chmod +x PATH/scripts/x` hint; set the bit on the source.
+The loop is **edit → `check --fix` → `test` → `try`**. `install --dev .` links the folder once, so a new session loads your edits with no reinstall, and in a running one `/reload NAME` loads the plugin's files as they are now (a plugin with hooks, commands and tools only; a part added to the manifest needs `install --dev .` again first; `try` doesn't need the link: it installs into its own sandbox). Memories are copied: re-install with `--force` from the same PATH to pick up memory edits. At the end, `uninstall NAME` leaves dev mode and a plain `install .` copies the bundle in (chi refuses it over a dev link). Dev-linked scripts aren't chmodded: chi warns with a `chmod +x PATH/scripts/x` hint; set the bit on the source.
 
 `check` prints one finding per line (`error|warn|info CODE file[:line]: message (fix: hint)`), exits 1 on any error and installs into a temp sandbox, not the user's config or state; run it after every edit. `check` and `test` run the bundle's plugin in their own process, as written: run them on code you'd install.
 

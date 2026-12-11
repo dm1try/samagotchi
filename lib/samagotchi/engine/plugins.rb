@@ -10,6 +10,7 @@ require_relative "../installed_bundles"
 require_relative "../log"
 require_relative "../plugin/context"
 require_relative "../plugin/loader"
+require_relative "../plugin/reload"
 require_relative "../session_chips"
 require_relative "../session_setup"
 
@@ -18,7 +19,7 @@ module Samagotchi
     # The Engine as the plugins' host: loading them (Plugin::Registries), their
     # init tasks and staged tool sets (PluginTasks), Plugin::Host's view of
     # the session, ctx.messages and ctx.http's cancel. Writes only
-    # @audience_declarations, @plugin_registries and @plugin_loads (at load); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
+    # @audience_declarations, @plugin_registries and @plugin_loads (at load and a reload); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
       # @return [Bridge::AudienceContract::Declared, nil] the audiences the
@@ -35,6 +36,29 @@ module Samagotchi
       # The Plugin::Registries the plugins loaded into (the Engine's
       # registries and the plugin host's contexts), nil when none loaded.
       attr_reader :plugin_registries
+
+      # /reload NAME's work (Plugin::Reload; ReloadCommand words it), on the
+      # worker loop with no turn running: +bundle+'s plugin as it is on disk
+      # now. +ask+ is (code_hash) → a CacheConfirm::Confirm to answer instead
+      # of switching, asked when the new version changes a declared tool.
+      # @return [Plugin::Reload::Outcome]
+      def reload_plugin(bundle, ask:)
+        Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) }, failures: @plugin_failures,
+                           hook_routes: @hook_routes, settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
+                           after_switch: ->(name, changed) { after_plugin_switch(name, changed) }).call(bundle, ask: ask)
+      end
+
+      # After a reload's switch, as #apply_staged_tools! after a set: the old
+      # version's staged set dropped, the tool index's search line and the
+      # published tools follow, the prompts rebuilt only when a declared tool
+      # changed (one cache restart).
+      def after_plugin_switch(bundle, tools_changed)
+        @plugin_tasks.drop_staged_tools(bundle)
+        @tool_index.refresh! if tools_changed
+        publish_tools!
+        prompt_changed! if tools_changed
+      end
+      private :after_plugin_switch
 
       # Add a plugin's init task (Plugin::Api#init at commit); it starts with
       # #start_init_tasks!.

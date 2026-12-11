@@ -3251,6 +3251,34 @@ test("a bundle's chip: set by its command, its card, a button that runs a comman
   await expect(chip).toHaveText("probe · next");
 });
 
+// /reload NAME (hot reload): the --dev bundle's file is rewritten, /reload answers in the page, and the command the
+// new version adds is offered by the / list and runs as one word, with no page reload (the command_ran's list).
+test("/reload runs a bundle's new version: its answer shows, and its new command is offered and runs", async ({ page, script, chi }) => {
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  const file = path.join(chi.reloadDir, "plugin.rb");
+  const before = fs.readFileSync(file, "utf8");
+  try {
+    fs.writeFileSync(file, before.replace('"e2e-reload v1" }', '"e2e-reload v2" }\n' +
+      '    chi.command("/e2e-reloaded", "the second version\'s own command") { |_args, _ctx| "e2e-reloaded v2" }'));
+    await page.locator("#prompt").fill("/reload e2e-reload");
+    await page.locator("#actionBtn").click();
+    await expect(page.locator("#history .bubble.command", { hasText: /e2e-reload reloaded: [0-9a-f]{8} → [0-9a-f]{8}, 2 commands/ }))
+      .toHaveCount(1);
+
+    await page.locator("#prompt").fill("/e2e-reloade");
+    await expect(page.locator("#commandList .command-option .command-name")).toHaveText(["/e2e-reloaded"]);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#prompt")).toHaveValue(/^\/e2e-reloaded\s*$/);
+    await page.locator("#actionBtn").click();
+    await expect(page.locator("#history .bubble.command", { hasText: "e2e-reloaded v2" })).toHaveCount(1);
+    await expect(page.locator("#history .bubble.user", { hasText: "/e2e-reloaded" })).toHaveCount(0);
+  } finally {
+    fs.writeFileSync(file, before);
+  }
+});
+
 // A 1×1 PNG: an image prompt runs as its own next turn (steering merges
 // text only), so B queues behind A.
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";

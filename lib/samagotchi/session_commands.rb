@@ -34,6 +34,7 @@ module Samagotchi
   # load budget (spec/samagotchi/testing/sandbox_spec.rb).
   autoload :ObjectivesCommand, File.expand_path("objectives_command", __dir__)
   autoload :DriverCommand, File.expand_path("driver_command", __dir__)
+  autoload :ReloadCommand, File.expand_path("reload_command", __dir__)
 
   # The session commands a session worker runs (a -p one-shot too): /model,
   # /models, /llm-context, /guardrails, /context, !rollback, !cmd and the answer to a continue offer. They act on
@@ -183,6 +184,7 @@ module Samagotchi
       return continue_command(text, as_parent: as_parent) if entry.id == :continue
       return parent_answers(text, user_ui: user_ui) if entry.id == :parent_answers
       return driver(text, user_ui: user_ui) if entry.id == :driver
+      return reload(text, confirm: confirm, user_ui: user_ui) if entry.id == :reload
       return callback(text, as_parent: as_parent) if entry.id == :callback
 
       instance_exec(text, &entry.handler)
@@ -539,6 +541,12 @@ module Samagotchi
       output, changed, status = DriverCommand.new(engine: @engine, save: ->(session) { save_setup(session) })
                                              .run(text.delete_prefix(DRIVER_COMMAND), user_ui: user_ui)
       reply(output, status: status, changed: changed ? [:driver] : [])
+    end
+
+    # /reload (ReloadCommand): a user's at a UI, asking before a cache restart.
+    def reload(text, confirm: false, user_ui: false)
+      output, status, changed, ask = ReloadCommand.new(engine: @engine).run(text.delete_prefix(RELOAD_COMMAND), confirm:, user_ui:)
+      reply(output, status: status, changed: changed, confirm: ask)
     end
 
     # /working-set (WorkingSetCommand): an op that changes the conversation

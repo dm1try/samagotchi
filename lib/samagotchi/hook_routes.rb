@@ -117,11 +117,14 @@ module Samagotchi
     # Forget +bundle+'s hook failure lines (a reload replaced its hooks): a
     # failure of the new version tells the user again, and a UI that joins
     # later no longer sees the old line.
-    # @return [void]
+    # @return [Boolean] whether it had any
     def forget_bundle_failures(bundle)
       mark = "(bundle #{bundle}) "
-      @hook_failures_lock.synchronize { @hook_failures.delete_if { |hook, _| hook.include?(mark) } }
-      nil
+      @hook_failures_lock.synchronize do
+        before = @hook_failures.size
+        @hook_failures.delete_if { |hook, _| hook.include?(mark) }
+        @hook_failures.size != before
+      end
     end
 
     # What #plugin_hook_failed told, for a UI that joins later; nil for none.

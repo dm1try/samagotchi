@@ -36,6 +36,8 @@ module Samagotchi
     # bundle test kit's load budget).
     DRIVER_COMMAND = "/driver"
     TITLE_COMMAND = TitleCommand::NAME
+    # ReloadCommand::NAME (a spec keeps them the same), as DRIVER_COMMAND.
+    RELOAD_COMMAND = "/reload"
     REASONING_HISTORY_COMMAND = ReasoningHistoryCommand::NAME
     WORKING_SET_COMMAND = WorkingSetCommand::NAME
     RECAP_COMMAND = RecapCommand::NAME
@@ -104,6 +106,13 @@ module Samagotchi
       # at a UI (#run's user_ui:).
       registry.register(DRIVER_COMMAND, "show or name the agent that drives this session (NAME|none)",
                         id: :driver, anytime: true, match: ->(text) { text.match?(%r{\A/driver(?:\s+.*)?\z}) }) { |text| driver(text) }
+      # Switches a bundle's plugin on the worker loop with no turn running:
+      # typed during a turn it runs at the turn's end (the turn ends on the
+      # old version). A user's at a UI, and it may ask (#run's user_ui:,
+      # confirm:).
+      registry.register(RELOAD_COMMAND, "run a bundle's plugin as it is on disk now (NAME)", id: :reload, mid_turn: :queue) do |text|
+        reload(text)
+      end
       # Only a name: renaming a running session doesn't wait for its turn.
       registry.register(TITLE_COMMAND, "show or set this session's title (--clear: back to its first message)",
                         id: :title, anytime: true, match: ->(text) { text.match?(%r{\A/title(?:\s+.*)?\z}) }) { |text| title(text) }
