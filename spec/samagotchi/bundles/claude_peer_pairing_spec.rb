@@ -6,6 +6,7 @@ require "json"
 require "socket"
 require "samagotchi/testing/rspec"
 require "samagotchi/peer_presence"
+require "samagotchi/session_access/local"
 require "samagotchi/memory_paths"
 
 # /claude pair, /claude pair <id8>, /claude show <id8>, /claude unpair and /claude alone when unpaired: pairing from
