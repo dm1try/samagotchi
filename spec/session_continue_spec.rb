@@ -2323,6 +2323,26 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     expect(load(third.id).continues).to eq(second.id)
   end
 
+  # chi send's model check resolved last:<id> over a snapshot it hands on;
+  # another continue moved the chain since: the first try's resolve still
+  # reads the given snapshot (no listing of its own), the lock-time look
+  # finds the new end and the next try lists afresh.
+  it "follows last:<id> to the new end when the given first-try snapshot is stale" do
+    first = make
+    stale = Samagotchi::SessionManager.snapshot(state_dir: tmpdir)
+    second = continue(first.id)
+    listings = 0
+    allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **kwargs|
+      listings += 1
+      original.call(**kwargs)
+    end
+
+    third = continue("last:#{first.id}", snapshot: stale)
+    expect(load(third.id).continues).to eq(second.id)
+    # The stale try's lock-time look, the next try's own and its lock-time one.
+    expect(listings).to eq(3)
+  end
+
   it "continues the chain's latest link for last:<any link>" do
     first = make
     second = continue(first.id)

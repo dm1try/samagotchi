@@ -514,9 +514,7 @@ module Samagotchi
       # For a remote's create route, which checks them as this machine does
       # before it creates (the first line's client_id, the images' model).
       start = start.merge(client_id: client_id_for(prompt), images: !@images.empty?)
-      if options[:continues]
-        return SessionAccess::NewSession.new(**start, continues: options[:continues], model_name: options[:model])
-      end
+      return SessionAccess::NewSession.new(**start, continues: options[:continues], model_name: options[:model], snapshot: (@continued_snapshot if @images.empty?)) if options[:continues]
 
       # chi send takes no --memory, --mute or --append-system-prompt (a
       # sender's flags, not a terminal's).
@@ -540,7 +538,8 @@ module Samagotchi
       # Remotely the server reads the previous link (its vision check).
       return [options[:model], nil] unless options[:continues] && !@access.remote?
 
-      previous = Session.load(SessionChain.resolve(options[:continues], state_dir: @state_dir), state_dir: @state_dir)
+      id, @continued_snapshot = SessionContinue.first_look(options[:continues], state_dir: @state_dir) # the create's (new_session_spec)
+      previous = Session.load(id, state_dir: @state_dir)
       Vision.continued_model(previous, options[:model])
     rescue ModelProfile::MissingModel => e
       error_line("chi send: could not start a session: #{e.message}")

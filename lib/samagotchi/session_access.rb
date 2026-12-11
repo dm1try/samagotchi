@@ -147,10 +147,14 @@ module Samagotchi
     # here (Local checks before it creates).
     # +driver+: the agent (agent:<name>) chi send --new --driver names its
     # driver; nil: its creator, when an agent (Session#driver).
+    # +snapshot+ (Local only, a continue): the SessionManager::Snapshot
+    # chi send resolved +continues+ over just before, taken by the
+    # continue's first try (SessionContinue.run's snapshot:) instead of a
+    # listing of its own.
     NewSession = Data.define(:prompt, :preview, :continues, :working_directory, :model_name, :setup, :client_id,
-                             :images, :idle, :driver) do
+                             :images, :idle, :driver, :snapshot) do
       def initialize(prompt:, preview: nil, continues: nil, working_directory: nil, model_name: nil, setup: nil,
-                     client_id: nil, images: false, idle: false, driver: nil) = super
+                     client_id: nil, images: false, idle: false, driver: nil, snapshot: nil) = super
     end
 
     # chi send --new's setup flags as typed, for a Remote: +llm_context+

@@ -169,7 +169,8 @@ module Samagotchi
       def create(spec)
         start = spec.preview ? { prompt: spec.prompt, preview: spec.preview } : { prompt: spec.prompt }
         if spec.continues
-          return SessionContinue.run(spec.continues, **start, model: spec.model_name, client_id: spec.client_id, **dir)
+          return SessionContinue.run(spec.continues, **start, model: spec.model_name, client_id: spec.client_id,
+                                                         snapshot: spec.snapshot, **dir)
         end
 
         driver = spec.driver ? { driver: spec.driver } : {}
