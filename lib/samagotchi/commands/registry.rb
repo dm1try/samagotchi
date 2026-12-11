@@ -68,9 +68,13 @@ module Samagotchi
         def in_ui?(ui) = uis.nil? || uis.include?(ui)
       end
 
+      # The list is copy-on-write: a change builds a new frozen Array under
+      # the lock and swaps it in, so a reader on another thread (a Bridge
+      # request's #lookup) sees one whole list, before or after.
       # @param entries [Array<Entry>] taken as they are, in order (.from_listing)
       def initialize(entries: [])
-        @entries = []
+        @lock = Mutex.new
+        @entries = [].freeze
         entries.each { |entry| add(entry) }
       end
 
@@ -132,16 +136,77 @@ module Samagotchi
       def register(name, description, id: nil, anytime: false, mid_turn: nil, local: false, uis: nil, match: nil,
                    source: "core", annotations: [], private_args: false, private_command: false, params: nil,
                    fallback: nil, &handler)
-        @entries.reject! { |entry| entry.name == name && entry.fallback } unless source == "core"
-        raise ArgumentError, "command #{name} is already registered" unless name_free?(name, local: local, source: source)
+        entry = build(name, description, id: id, anytime: anytime, mid_turn: mid_turn, local: local, uis: uis, match: match,
+                                         source: source, annotations: annotations, private_args: private_args,
+                                         private_command: private_command, params: params, fallback: fallback, &handler)
+        @lock.synchronize do
+          kept = source == "core" ? @entries : @entries.reject { |item| item.name == name && item.fallback }
+          raise ArgumentError, "command #{name} is already registered" unless name_free?(kept, name, local: local, source: source)
 
-        entry = Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
-                          mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name, any_case: private_command),
-                          handler: handler, source: source, annotations: annotations.dup.freeze,
-                          private_args: private_args || private_command ? true : false,
-                          private_command: private_command ? true : false, params: params, fallback: fallback)
-        @entries << entry
+          @entries = (kept + [entry]).freeze
+        end
         entry
+      end
+
+      # The Entry #register would add, not added: what a plugin's reload
+      # build hands #swap_source. Same keywords as #register.
+      # @return [Entry]
+      def build(name, description, id: nil, anytime: false, mid_turn: nil, local: false, uis: nil, match: nil,
+                source: "core", annotations: [], private_args: false, private_command: false, params: nil,
+                fallback: nil, &handler)
+        Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
+                  mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name, any_case: private_command),
+                  handler: handler, source: source, annotations: annotations.dup.freeze,
+                  private_args: private_args || private_command ? true : false,
+                  private_command: private_command ? true : false, params: params, fallback: fallback)
+      end
+
+      # Make +source+'s commands +entries+ in one locked step: they take the
+      # place of the source's first old entry (lookup is first match wins,
+      # so a bundle's commands keep their place), or go last when it had
+      # none; core's fallback of a new entry's name goes, as with #register.
+      # A name another source holds raises, and nothing changed.
+      # @param source [String] a bundle (never "core")
+      # @param entries [Array<Entry>] #build's, of +source+
+      # @return [Array<Array(Integer, Entry)>] what it removed, [index, entry]
+      #   in the old list's order (#restore_source puts them back)
+      def swap_source(source, entries)
+        raise ArgumentError, "core's commands don't swap" if source == "core"
+
+        names = entries.map(&:name)
+        @lock.synchronize do
+          removed = []
+          kept = []
+          at = nil
+          @entries.each_with_index do |entry, index|
+            if entry.source == source || (entry.fallback && names.include?(entry.name))
+              at ||= kept.size if entry.source == source
+              removed << [index, entry]
+            else
+              kept << entry
+            end
+          end
+          entries.each do |entry|
+            taken = kept.find { |item| item.name == entry.name }
+            raise ArgumentError, "command #{entry.name} is already registered (#{taken.source})" if taken
+          end
+          at ||= kept.size
+          @entries = (kept[0...at] + entries + kept[at..]).freeze
+          removed
+        end
+      end
+
+      # Undo a #swap_source: +source+'s entries now go, and +removed+ goes
+      # back at its indexes, so the list is the one before the swap.
+      # @param removed [Array<Array(Integer, Entry)>] #swap_source's
+      # @return [void]
+      def restore_source(source, removed)
+        @lock.synchronize do
+          list = @entries.reject { |entry| entry.source == source }
+          removed.sort_by(&:first).each { |index, entry| list.insert(index, entry) }
+          @entries = list.freeze
+        end
+        nil
       end
 
       # @return [Entry, nil] the first entry the session runs that matches +line+
@@ -245,18 +310,17 @@ module Samagotchi
       end
 
       def freeze
-        @entries.freeze
-        super
+        @lock.synchronize { super }
       end
 
       private
 
       def add(entry)
-        @entries << entry
+        @lock.synchronize { @entries = (@entries + [entry]).freeze }
       end
 
-      def name_free?(name, local:, source:)
-        taken = @entries.select { |entry| entry.name == name }
+      def name_free?(entries, name, local:, source:)
+        taken = entries.select { |entry| entry.name == name }
         return true if taken.empty?
 
         source == "core" && taken.size == 1 && taken.first.source == "core" && !taken.first.local != !local

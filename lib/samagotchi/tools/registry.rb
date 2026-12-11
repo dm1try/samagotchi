@@ -137,6 +137,35 @@ module Samagotchi
       # @return [Entry, nil] the removed entry
       def unregister(name) = @entries.delete(name.to_s)
 
+      # Put back an Entry #unregister removed, at +at+ in the registration
+      # order (a swap's undo: Plugin::ToolSpec.swap).
+      # @return [Entry]
+      def restore(entry, at: @entries.size)
+        raise ArgumentError, "tool #{entry.name} is already registered" if @entries.key?(entry.name)
+
+        @entries = @entries.to_a.insert(at.clamp(0, @entries.size), [entry.name, entry]).to_h
+        entry
+      end
+
+      # After +source+'s tools were swapped: the index's load-time entries
+      # (Index#loaded) hold +source+'s entries now, in the place of its old
+      # ones (last when it had none), as if this version had loaded at the
+      # start; the others are kept. So no old Entry (its handler, its
+      # classes) stays referenced, and a tool the new version added isn't
+      # stranded (#stranded_names). Nothing to do without an index or loaded.
+      # @return [Index, nil] the index before (a swap's undo sets it back)
+      def refresh_index_loaded!(source)
+        previous = @index
+        return previous unless previous&.loaded
+
+        old = previous.loaded
+        kept = old.reject { |entry| entry.source == source }
+        first = old.index { |entry| entry.source == source }
+        at = first ? old[0...first].count { |entry| entry.source != source } : kept.size
+        @index = Index.new(**previous.to_h, loaded: kept.insert(at, *by_source(source)))
+        previous
+      end
+
       # @return [Entry, nil] whatever the turn offers
       def [](name) = @entries[name.to_s]
 

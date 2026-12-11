@@ -84,16 +84,30 @@ module Samagotchi
       # (Engine#apply_staged_tools!).
       # @return [Hash] {changed: Boolean, skipped: [String] (why)}
       def self.apply(registry, bundle, specs, context)
+        swap(registry, bundle, specs, context).slice(:changed, :skipped)
+      end
+
+      # #apply, keeping how to undo it: undo: puts every entry and field it
+      # changed back (a removed Entry, the same object, at its place). A
+      # raise half way undoes what it did, then raises.
+      # @return [Hash] {changed:, skipped:, undo: (-> { })}
+      def self.swap(registry, bundle, specs, context)
         wanted = specs.to_h { |spec| [spec.name, spec] }
+        undo = []
         changed = false
         registry.by_source(bundle).each do |entry|
           if (spec = wanted[entry.name]) && spec.schema == entry.schema && spec.label == entry.label &&
              spec.declare == entry.declare
-            spec.entry_fields(context).slice(:handler, :preview, :targets, :refs, :participant).each { |key, value| entry[key] = value }
+            fields = spec.entry_fields(context).slice(:handler, :preview, :targets, :refs, :participant)
+            old = fields.keys.to_h { |key| [key, entry[key]] }
+            undo << -> { old.each { |key, value| entry[key] = value } }
+            fields.each { |key, value| entry[key] = value }
             next
           end
 
+          at = registry.registered.index(entry)
           registry.unregister(entry.name)
+          undo << -> { registry.restore(entry, at: at) }
           changed = true
         end
         skipped = []
@@ -104,9 +118,13 @@ module Samagotchi
           end
 
           registry.register(spec.name, source: bundle, **spec.entry_fields(context))
+          undo << -> { registry.unregister(spec.name) }
           changed = true
         end
-        { changed: changed, skipped: skipped }
+        { changed: changed, skipped: skipped, undo: -> { undo.reverse_each(&:call) } }
+      rescue Exception # rubocop:disable Lint/RescueException -- undo half a swap whatever stopped it
+        undo&.reverse_each(&:call)
+        raise
       end
 
       # A tool's result as the model reads it: a String (a ToolResult too,
