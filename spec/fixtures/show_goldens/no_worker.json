@@ -382,6 +382,15 @@
       "source": "core"
     },
     {
+      "name": "/reload",
+      "description": "run a bundle's plugin as it is on disk now (NAME)",
+      "anytime": false,
+      "mid_turn": "queue",
+      "local": false,
+      "uis": null,
+      "source": "core"
+    },
+    {
       "name": "/title",
       "description": "show or set this session's title (--clear: back to its first message)",
       "anytime": true,

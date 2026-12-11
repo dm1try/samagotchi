@@ -34,6 +34,7 @@ RSpec.describe Samagotchi::ComposerRoute do
     "/parent-answers" => %w[command command],
     "/title" => %w[command command],
     "/driver" => %w[command command],
+    "/reload" => %w[command command],
     "/objectives" => %w[command command],
     "/working-set" => %w[command command],
     "/help" => %w[command command],
