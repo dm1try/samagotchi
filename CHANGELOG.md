@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- coordinator 0.12.0: the coordinator toolkit declares `send_note`, and `claude_send` / `codex_send` when claude-peer
+  or codex-peer is installed, so a coordinator session calls them directly instead of looking them up first.
+
 ## [0.208.0] - 2026-12-11
 
 ### Added

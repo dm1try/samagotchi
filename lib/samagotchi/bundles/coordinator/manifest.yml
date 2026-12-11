@@ -1,8 +1,8 @@
 ---
 name: coordinator
-version: 0.11.1
+version: 0.12.0
 scope: system
-description: "Coordinate parallel work: the coordinator skill (split the work, one worktree and child session per task, check each report, merges under a guardrail approval (the git-merge rule) or a question, a handoff memory to resume from), /coordinate <goal>, /coordinate resume, /coordinate end and /children; the coordinator toolkit (lean + delegate, delegate_result, list_sessions, objectives, and the knowledge catalog tools) and the coding toolkit for build children (child + be concise)"
+description: "Coordinate parallel work: the coordinator skill (split the work, one worktree and child session per task, check each report, merges under a guardrail approval (the git-merge rule) or a question, a handoff memory to resume from), /coordinate <goal>, /coordinate resume, /coordinate end and /children; the coordinator toolkit (lean + delegate, delegate_result, list_sessions, send_note, objectives, the knowledge catalog tools and the claude-peer and codex-peer send tools) and the coding toolkit for build children (child + be concise)"
 trust_level: reviewed
 files:
   skill_coordinator.md:
@@ -10,7 +10,7 @@ files:
     description: "Coordinate parallel work: split it, delegate each task wait:false in its own worktree (cwd:), check each report, merge under the git-merge approval or ask the user; resume from a handoff_* memory"
 plugin:
   file: plugin.rb
-  sha256: sha256:812764f656216fdc6a858b14ee1750ad06c899b7ab0258a074633db50aea2405
+  sha256: sha256:f3b9564043abb424839d096e012e7219c9dfb42fe0b7a04d5a328945acc725cd
 # the coordinator toolkit needs chi.toolkit and ctx.use_toolkit (0.66.0); the
 # coding toolkit (chi.toolkit prompt:) and the skill's delegate toolkit: need
 # the next chi.
@@ -21,7 +21,8 @@ requires_chi: ">= 0.107.0"
 # is registered), and a call of it comes back as an unknown tool, no harm.
 # Nor for ctx.project (/coordinate resume reads the project's handoffs through it): on an older chi /coordinate resume
 # says to run chi update. Nor for the knowledge tools in the kit: without the knowledge bundle (or on an older chi) the
-# kit's add names nothing registered.
+# kit's add names nothing registered. Nor for claude_send and codex_send in the kit: without claude-peer or codex-peer
+# the add names nothing registered.
 # Nor for ctx.sessions.waiting_schedules (/children stop's schedule note): on
 # an older chi the call does not exist, and the note just names no schedule;
 # the bundle guards with ctx.sessions.respond_to?.
