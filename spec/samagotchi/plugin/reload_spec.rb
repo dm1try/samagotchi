@@ -343,6 +343,17 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(ping(engine)).to eq("pong v1")
     end
 
+    it "asks again for a --yes that names no hash: a yes applies only bytes a question named" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      edit(src, version("v2", wide: true))
+
+      bare = reload(engine, "spikey --yes")
+
+      expect(bare[:confirm].line).to eq("/reload spikey --yes #{code_hash(version("v2", wide: true))[0, 8]}")
+      expect(ping(engine)).to eq("pong v1")
+    end
+
     it "never asks when the tools are unchanged, nor a card's action" do
       src = install("spikey", version("v1"))
       engine = build_engine

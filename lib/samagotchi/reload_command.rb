@@ -11,8 +11,8 @@ module Samagotchi
   # that changes a declared tool restarts the prompt cache, so once the
   # session has a model reply it asks first (CacheConfirm, as /toolkit),
   # naming the hash on disk: `/reload NAME --yes HASH` applies only bytes
-  # with that hash (changed since: it asks again); a bare --yes applies
-  # what is on disk.
+  # with that hash (changed since, or no hash: it asks again, so a yes
+  # never applies bytes no question named).
   class ReloadCommand
     NAME = "/reload"
     USAGE = "usage: #{NAME} NAME (an installed bundle with a plugin)".freeze
@@ -42,7 +42,7 @@ module Samagotchi
       return [REFUSED, :error, [], nil] unless user_ui
 
       outcome = @engine.reload_plugin(name, ask: lambda { |code_hash|
-        next nil if !confirm || (yes && (hash.nil? || code_hash.start_with?(hash)))
+        next nil if !confirm || (yes && hash && code_hash.start_with?(hash))
 
         CacheConfirm.ask(line: "#{NAME} #{name}", cost: :full, changed: true, engine: @engine, kind: :reload, subject: name,
                          apply: "#{NAME} #{name} --yes #{short(code_hash)}")

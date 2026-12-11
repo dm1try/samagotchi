@@ -183,7 +183,7 @@ hash; (3) `Loader.build(…, reload: true)` in a fresh namespace against a copy 
 (a throwaway `Plugin::Services`), `tools_changed` and `prompt_changed` are stand-ins that forward only after the
 switch (the new `Api` keeps the copy for good), then the new counts, a fail-closed hook, and
 `ToolSpec.differs?` (the swap's own rule, `ToolSpec.unchanged?`): a change asks the command's `ask` (CacheConfirm,
-kind `:reload`, its line `/reload NAME --yes <hash8>`; a `--yes` with another hash asks again); a build thrown away
+kind `:reload`, its line `/reload NAME --yes <hash8>`; a `--yes` with another hash, or none, asks again); a build thrown away
 is `Api#abort!`ed and its namespace removed; (4) `Plugin::Swap`; (5) `Engine#after_plugin_switch` (the old version's
 staged `replace_tools` set dropped, `ToolIndex#refresh!` and the prompts' reset only when a declared tool changed,
 `publish_tools!`), the old namespace removed, the failure lines forgotten, the record replaced. The result names
