@@ -1,0 +1,128 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "samagotchi/plugin/loader"
+require "samagotchi/plugin/swap"
+require "samagotchi/commands/registry"
+require "samagotchi/tools/registry"
+require "samagotchi/hooks/registry"
+
+# Plugin::Swap: one bundle's switch to a new build through the registries,
+# all or nothing, commands in their old place.
+RSpec.describe Samagotchi::Plugin::Swap do
+  let(:loader) { Samagotchi::Plugin::Loader }
+  let(:registries) do
+    Samagotchi::Plugin::Registries.new(commands: Samagotchi::Commands::Registry.new, tools: Samagotchi::Tools::Registry.new,
+                                       hooks: Samagotchi::Hooks::Registry.new, services: Samagotchi::Plugin::Services.new)
+  end
+
+  def version(word, tool: "spikey_ping", extra_command: nil)
+    <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.command("/spikey", "spikey") { |_args, _ctx| "spikey #{word}" }
+          #{"chi.command(#{extra_command.inspect}, 'more') { |_a, _c| 'more' }" if extra_command}
+          chi.tool(#{tool.inspect}, "ping", params: { text: { type: "string" } }) { |_args, _ctx| "pong #{word}" }
+          chi.on(:before_turn) { |event| (event[:marks] ||= []) << #{word.inspect} }
+        end
+      end
+    RUBY
+  end
+
+  def source(name, text) = Samagotchi::Plugin::Source.of_texts([["plugin.rb", "/bundles/#{name}/plugin/plugin.rb", text]])
+
+  def load(name, text)
+    loader.register_source(name, source(name, text), registries, settings: {}, namespace: loader.fresh_namespace(name))
+  end
+
+  def build(name, text)
+    loader.build(name, source(name, text), registries, settings: {}, namespace: loader.fresh_namespace(name), reload: true)
+  end
+
+  def snapshot
+    { commands: registries.commands.entries, tools: registries.tools.registered,
+      handlers: registries.tools.registered.map(&:handler),
+      hooks: registries.hooks.bundle_hook_names(:before_turn), index: registries.tools.index }
+  end
+
+  def marks
+    event = {}
+    registries.hooks.fire(:before_turn, event)
+    event[:marks]
+  end
+
+  before do
+    registries.commands.register("/help", "core")
+    load("azzz", "class Plugin\n  def register(chi) = chi.command('/azzz', 'a') { |_a, _c| 'a' }\nend\n")
+    load("spikey", version("v1"))
+    load("zzz", "class Plugin\n  def register(chi) = chi.command('/zzz', 'z') { |_a, _c| 'z' }\nend\n")
+  end
+
+  it "can't build a version of a bundle that runs without reload: (the names are taken)" do
+    expect { loader.build("spikey", source("spikey", version("v2")), registries, settings: {}, namespace: Module.new) }
+      .to raise_error(ArgumentError, /already registered \(spikey\)/)
+  end
+
+  it "builds with reload: true and commits nothing" do
+    before = snapshot
+    build("spikey", version("v2", extra_command: "/spikey-new"))
+    expect(snapshot).to eq(before)
+  end
+
+  it "switches every registry to the new version, keeping the command order" do
+    result = described_class.call(registries, bundle: "spikey", api: build("spikey", version("v2", extra_command: "/spikey-new")))
+
+    expect(registries.commands.entries.map(&:name)).to eq(%w[/help /azzz /spikey /spikey-new /zzz])
+    expect(registries.commands.lookup("/spikey").handler.call("")).to eq("spikey v2")
+    expect(registries.tools["spikey_ping"].handler.call({ name: "spikey_ping", args: {} }, nil)).to eq("pong v2")
+    expect(marks).to eq(["v2"])
+    expect(result.tools_changed).to be false
+    expect(result.commands_removed.map(&:name)).to eq(["/spikey"])
+    expect(result.hooks_removed.size).to eq(1)
+  end
+
+  it "checks an annotation's command before any swap, and changes nothing when it fails" do
+    before = snapshot
+    bad = version("v2").sub("chi.command(\"/spikey\"", "chi.annotation(\"Ask\", command: \"/nope\")\n    chi.command(\"/spikey\"")
+    expect { described_class.call(registries, bundle: "spikey", api: build("spikey", bad)) }
+      .to raise_error(ArgumentError, %r{annotation Ask: /nope is not a command this plugin registers})
+    expect(snapshot).to eq(before)
+  end
+
+  it "keeps a good annotation, and lets the switched-in version replace its tools" do
+    good = version("v2").sub("chi.command(\"/spikey\"", "chi.annotation(\"Ask\", command: \"/spikey\")\n    chi.command(\"/spikey\"")
+    api = build("spikey", good)
+    described_class.call(registries, bundle: "spikey", api: api)
+    expect(registries.commands.lookup("/spikey").annotations.map(&:label)).to eq(["Ask"])
+
+    api.replace_tools { |set| set.tool("spikey_late", "late") { |_args, _ctx| "late" } }
+    expect(registries.tools.by_source("spikey").map(&:name)).to eq(["spikey_late"])
+  end
+
+  it "says the tools changed when a schema did" do
+    result = described_class.call(registries, bundle: "spikey", api: build("spikey", version("v2", tool: "spikey_pong")))
+    expect(result.tools_changed).to be true
+    expect(registries.tools.by_source("spikey").map(&:name)).to eq(["spikey_pong"])
+  end
+
+  {
+    "the tools" => [Samagotchi::Tools::Registry, :register],
+    "the index refresh" => [Samagotchi::Tools::Registry, :refresh_index_loaded!],
+    "the hooks" => [Samagotchi::Hooks::Registry, :swap_bundle]
+  }.each do |step, (owner, method)|
+    it "leaves every registry as it was, commands in their old order, when #{step} raise half way" do
+      registries.tools.index = Samagotchi::Tools::Registry::Index.new(source: "index", call_name: "call_tool", groups: [],
+                                                                      loaded: registries.tools.registered)
+      before = snapshot
+      # A renamed tool: the old one is dropped, then the new one registered.
+      api = build("spikey", version("v2", tool: "spikey_pong", extra_command: "/spikey-new"))
+      allow_any_instance_of(owner).to receive(method).and_raise(RuntimeError, "half way")
+
+      expect { described_class.call(registries, bundle: "spikey", api: api) }.to raise_error(RuntimeError, "half way")
+      expect(snapshot).to eq(before)
+      expect(registries.commands.entries.map(&:name)).to eq(%w[/help /azzz /spikey /zzz])
+      expect(registries.tools["spikey_ping"].handler.call({ name: "spikey_ping", args: {} }, nil)).to eq("pong v1")
+      expect(marks).to eq(["v1"])
+    end
+  end
+end

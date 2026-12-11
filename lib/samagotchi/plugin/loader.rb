@@ -213,15 +213,30 @@ module Samagotchi
       # #register_file's work on files already read (Source), into
       # +namespace+.
       # @return [Api] the committed Api
-      def register_source(bundle_name, source, registries, settings:, namespace:, api_class: Api)
+      def register_source(bundle_name, source, registries, settings:, namespace:, api_class: Api, &)
+        api = build(bundle_name, source, registries, settings: settings, namespace: namespace, api_class: api_class, &)
+        api.commit!
+        api
+      rescue Exception # rubocop:disable Lint/RescueException -- stop its services whatever it raised
+        api&.abort!
+        raise
+      end
+
+      # Evaluate +source+ into +namespace+, build its plugin and run its
+      # #register, committing nothing: the Api holds what it staged (#commit!
+      # registers it; a reload's Plugin::Swap takes its entries instead).
+      # @param reload [Boolean] Api's: the names this bundle holds now pass
+      # @return [Api] not committed
+      # @raise [Exception] whatever it raised, after stopping the services it
+      #   started (Api#abort!)
+      def build(bundle_name, source, registries, settings:, namespace:, api_class: Api, reload: false)
         api = nil
         plugin = instantiate_source(bundle_name, source, settings, namespace: namespace)
         yield plugin if block_given?
         plugin_label = label(bundle_name, File.basename(source.files.last.path))
-        api = api_class.new(bundle: bundle_name, label: plugin_label, registries: registries,
+        api = api_class.new(bundle: bundle_name, label: plugin_label, registries: registries, reload: reload,
                             context: registries.context_for&.call(bundle_name, settings, plugin_label))
         plugin.register(api)
-        api.commit!
         api
       rescue Exception # rubocop:disable Lint/RescueException -- stop its services whatever it raised
         api&.abort!
