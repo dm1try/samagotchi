@@ -172,21 +172,25 @@ back to the source dir.
 words, the sender check, the question) over `Engine#reload_plugin`, which builds a `Plugin::Reload` with the Engine's
 registries, its load records, `@plugin_failures`, `HookRoutes` and the `bundles:` settings read at start. It runs on
 the worker loop with no turn running: the catalog registers it `mid_turn: :queue`, and `SessionCommands#dispatch`
-gives it both `confirm:` and `user_ui:` (a sender that isn't a person at a UI gets `ReloadCommand::REFUSED`). Its
+gives it both `confirm:` and `user_ui:` (a sender that isn't a person at a UI gets `ReloadCommand::REFUSED`, a card's or chi-ui button, a person's line
+with no `confirm:`, `ReloadCommand::CARD_REFUSED`: a button would skip the question). Its
 steps, each but the switch changing nothing: (1) what runs: an unknown bundle, no plugin, one installed since the
 start (no record and no start failure line) or removed since, the running version's kept counts out of scope
 (`Reload::OUT_OF_SCOPE`: anything but hooks, commands, annotations and tools), a guard (the record's `guard`, or the
-installed manifest's `required: true`); (2) the verdict on bytes read once (`Standing#refusal`,
+installed manifest's `required: true`; a required plugin that failed at the start, whose line is in the guardrail
+failures, is answered as one); (2) the verdict on bytes read once (`Standing#refusal`,
 `Dir#plugin_refusal(read:)`, never into the Engine's failures: the old version keeps running), a `--dev` folder whose
 manifest names a file the record doesn't (`Reload#dev_unlinked`: a dev install links each file once), the same code
 hash; (3) `Loader.build(…, reload: true)` in a fresh namespace against a copy of the `Registries` whose `services`
 (a throwaway `Plugin::Services`), `tools_changed` and `prompt_changed` are stand-ins that forward only after the
-switch (the new `Api` keeps the copy for good), then the new counts, a fail-closed hook, and
+switch (the new `Api` keeps the copy for good; once live, its `services` is the Engine's, so a `chi.service` called
+after `register` is stopped at shutdown), then the new counts, a fail-closed hook, and
 `ToolSpec.differs?` (the swap's own rule, `ToolSpec.unchanged?`): a change asks the command's `ask` (CacheConfirm,
 kind `:reload`, its line `/reload NAME --yes <hash8>`; a `--yes` with another hash, or none, asks again); a build thrown away
-is `Api#abort!`ed and its namespace removed; (4) `Plugin::Swap`; (5) `Engine#after_plugin_switch` (the old version's
-staged `replace_tools` set dropped, `ToolIndex#refresh!` and the prompts' reset only when a declared tool changed,
-`publish_tools!`), the old namespace removed, the failure lines forgotten, the record replaced. The result names
+is `Api#abort!`ed and its namespace removed, also when the question or the comparison raises; (4) `Plugin::Swap`; (5) the record replaced, the old namespace removed, the failure lines forgotten, then
+`Engine#after_plugin_switch` (the old version's staged `replace_tools` set dropped, `ToolIndex#refresh!` and the
+prompts' reset only when a declared tool changed, `publish_tools!`): a raise there keeps the switch, and the answer
+says "reloaded" and what failed (`Outcome#trouble`). The result names
 `:commands` in `changed` when the listing differs (the worker's `command_ran` then carries `commands:`, which both UIs
 take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which `Bridge::CardStore` keeps in place of
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a

@@ -2525,6 +2525,10 @@ restart. What it means for your code:
   classes live on until those end.
 - It keeps the `bundles:` settings the session read at its start: a settings
   change still needs a restart.
+- Tools the running version set at runtime (`chi.replace_tools`, say in
+  `session_start`) are not the new version's declared ones: every reload asks
+  first (the tools change), and after `--yes` they are gone until a restart,
+  since `session_start` doesn't run again.
 
 ## Trust
 
