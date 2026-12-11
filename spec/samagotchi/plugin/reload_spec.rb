@@ -203,6 +203,19 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(reload(engine, "spikey")[:output]).to start_with("spikey reloaded: #{code_hash(version("v2"))[0, 8]} →")
       expect([command(engine, "/spikey"), ping(engine), loads("spikey").size]).to eq(["spikey v3", "pong v3", 1])
     end
+
+    it "removes the build's namespace when the question or the tools' comparison raises" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      edit(src, version("v2", tool: "spikey_pong"))
+
+      expect { engine.reload_plugin("spikey", ask: ->(_hash) { raise "ask broke" }) }.to raise_error("ask broke")
+      expect([loads("spikey").size, ping(engine)]).to eq([1, "pong v1"])
+
+      allow(Samagotchi::Plugin::ToolSpec).to receive(:differs?).and_raise("compare broke")
+      expect { engine.reload_plugin("spikey", ask: ->(_hash) {}) }.to raise_error("compare broke")
+      expect([loads("spikey").size, ping(engine), command(engine, "/spikey")]).to eq([1, "pong v1", "spikey v1"])
+    end
   end
 
   describe "what is refused before any new code runs" do

@@ -162,13 +162,19 @@ module Samagotchi
 
         api = built[:api]
         namespace = built[:namespace]
-        keys = out_of_scope(api.counts)
-        return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
-        return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
+        begin
+          keys = out_of_scope(api.counts)
+          return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
+          return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
 
-        if ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) && (confirm = ask.call(source.code_hash))
-          return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
-                                         confirm: confirm, tools: tool_change(bundle, api.tool_specs))
+          if ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) && (confirm = ask.call(source.code_hash))
+            return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
+                                           confirm: confirm, tools: tool_change(bundle, api.tool_specs))
+          end
+        rescue Exception # rubocop:disable Lint/RescueException -- the build's namespace goes whatever raised
+          api.abort!
+          Loader.remove_namespace(namespace)
+          raise
         end
 
         switch(bundle, source, running, start_failures, built)
