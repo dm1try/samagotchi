@@ -183,6 +183,26 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v1"], "spikey v1", "pong v1"])
       expect(loads("spikey").size).to eq(1)
     end
+
+    it "keeps a switch whose publishing raised: its record, one namespace, the lines gone, and says what failed" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      edit(src, version("v2"))
+      allow(engine).to receive(:publish_tools!).and_raise("publish broke")
+
+      answer = reload(engine, "spikey")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output]).to start_with("spikey reloaded: #{code_hash(version("v1"))[0, 8]} → #{code_hash(version("v2"))[0, 8]}")
+      expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
+      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v2")))
+      expect([marks(engine), command(engine, "/spikey"), loads("spikey").size]).to eq([["v2"], "spikey v2", 1])
+
+      allow(engine).to receive(:publish_tools!).and_call_original
+      edit(src, version("v3"))
+      expect(reload(engine, "spikey")[:output]).to start_with("spikey reloaded: #{code_hash(version("v2"))[0, 8]} →")
+      expect([command(engine, "/spikey"), ping(engine), loads("spikey").size]).to eq(["spikey v3", "pong v3", 1])
+    end
   end
 
   describe "what is refused before any new code runs" do

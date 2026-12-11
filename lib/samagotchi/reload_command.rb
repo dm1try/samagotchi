@@ -83,6 +83,7 @@ module Samagotchi
                "#{outcome.bundle} loaded (#{short(outcome.code_hash)}); its failure line goes"
              end
       lines = ["#{head}, #{registered(outcome.counts)}. From the next turn on."]
+      lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       if outcome.tools_changed
         lines << "Its tools changed: the next turn declares them#{"; the prompt cache restarts once" if @engine.history?}."
       end

@@ -32,9 +32,11 @@ module Samagotchi
     #    away (Api#abort!, its namespace removed).
     # 4. The switch (Plugin::Swap: each registry in one locked step, undone
     #    on a raise).
-    # 5. After it: the tools published (+after_switch+), the old namespace
-    #    removed, the bundle's load and hook failure lines forgotten, the
-    #    load record updated.
+    # 5. After it: the load record updated, the old namespace removed, the
+    #    bundle's load and hook failure lines forgotten, then the tools
+    #    published (+after_switch+). A raise in that last part keeps the
+    #    switch: the outcome is still :reloaded, its +trouble+ says what
+    #    failed.
     class Reload
       # Api#counts keys a reloadable plugin has none of (the first scope:
       # hooks, commands, tools and annotations only).
@@ -47,12 +49,14 @@ module Samagotchi
       #   version's), :guard, :refused (+detail+ the verdict's text),
       #   :dev_stale (+detail+ the parts the install didn't link), :same,
       #   :failed (+detail+ "Class: message", +location+ file:line),
-      #   :confirm (+confirm+, +tools+ the change), :reloaded
+      #   :confirm (+confirm+, +tools+ the change), :reloaded (+trouble+
+      #   "Class: message" when publishing its tools raised after the switch)
       # +running+ the hash that runs (nil: none), +code_hash+ the bytes'.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
-                            :tools_changed, :commands_changed, :warnings_changed, :confirm) do
+                            :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
-                       tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil)
+                       tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
+                       trouble: nil)
           super
         end
       end
@@ -207,19 +211,29 @@ module Samagotchi
           return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
         end
         built[:live].call
-        @after_switch.call(bundle, result.tools_changed)
+        @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
+                                                counts: api.counts.freeze, guard: false))
         Loader.remove_namespace(running.namespace) if running
         start_failures.each { |failure| @failures.forget(failure.what) }
         hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
-        @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                counts: api.counts.freeze, guard: false))
+        trouble = publish(bundle, result.tools_changed)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
                                               tools_changed: result.tools_changed, **api.counts)
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: api.counts, tools_changed: result.tools_changed,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: !start_failures.empty? || hooks_forgotten)
+                    warnings_changed: !start_failures.empty? || hooks_forgotten, trouble: trouble)
+      end
+
+      # The switched version's tools published (+after_switch+): nil, or
+      # "Class: message" when that raised (the switch stands).
+      def publish(bundle, tools_changed)
+        @after_switch.call(bundle, tools_changed)
+        nil
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_reload_publish_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+        "#{e.class}: #{e.message.lines.first.to_s.strip}"
       end
 
       def discard(api, namespace, **fields)
