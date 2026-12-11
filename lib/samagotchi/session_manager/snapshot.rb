@@ -15,7 +15,9 @@ module Samagotchi
     # operation holds one only within a stretch with no lock taken, no wait
     # and no write since it was made, and makes a fresh one after any of
     # them (a continue's and a delete's transition locks, the recap wait,
-    # each try of a last:<id> continue). Two exceptions, documented where
+    # each try of a last:<id> continue; the first one may take the one chi
+    # send's model check resolved over just before, SessionContinue.first_look,
+    # when no wait came between: no images to ask about). Two exceptions, documented where
     # they are used: a continue's archive right after its intent write (the
     # intent is no session file), and a delete's late locks
     # (SessionChain::Delete.link and .chain): the plan made from the

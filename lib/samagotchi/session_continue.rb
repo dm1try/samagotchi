@@ -244,6 +244,10 @@ module Samagotchi
     # @param client_id [String, nil] who sends +prompt+ when no person does
     #   (a schedule's chain firing: ClientId.schedule), the first turn's
     #   origin (spawn_session's client_id:)
+    # @param snapshot [SessionManager::Snapshot, nil] the first try's, when
+    #   the caller resolved +id_or_ref+ over one a moment before with no
+    #   lock, wait or write since (chi send's model check): no second
+    #   listing. Later tries, and the stretch under the lock, list afresh.
     # @return [Session] the new link (#model_warning as spawn_session's,
     #   #moved_children: the delegates it took over, #moved_context: the
     #   attached context it took (ContextMove), #opener:
@@ -254,19 +258,33 @@ module Samagotchi
     #   (:transition_busy)
     # @raise [ArchiveRefused, OwnedByTUI] as archive_session
     def self.run(id_or_ref, prompt: nil, preview: nil, model: nil, state_dir: nil, recap_wait: RECAP_WAIT, archive_wait: 5,
-                 client_id: nil, lock_wait: LOCK_WAIT)
+                 client_id: nil, lock_wait: LOCK_WAIT, snapshot: nil)
       sd = state_dir || Session.default_state_dir
       last = id_or_ref.to_s.strip.start_with?(SessionChain::LAST_PREFIX)
+      given = snapshot
       TRIES.times do |try|
-        # Each try's own (the repair of an interrupted continue first): the
-        # resolve, the check and the archive's first look, until the recap.
-        snapshot = SessionManager.snapshot(state_dir: sd)
+        # Each try's own (the repair of an interrupted continue first; the
+        # first try the caller's, when given): the resolve, the check and
+        # the archive's first look, until the recap.
+        snapshot = (given if try.zero?) || SessionManager.snapshot(state_dir: sd)
         id = SessionChain.resolve(id_or_ref, state_dir: sd, snapshot: snapshot)
         result = continue_once(id, snapshot: snapshot, follow: last && try < TRIES - 1, wait_start: last,
                                    lock_wait: lock_wait, prompt: prompt, preview: preview, model: model, state_dir: sd,
                                    recap_wait: recap_wait, archive_wait: archive_wait, client_id: client_id)
         return result unless result == :moved
       end
+    end
+
+    # +id_or_ref+ resolved as #run's first try will (SessionChain.resolve),
+    # before it (chi send's model check): a last:<id> one over a snapshot,
+    # returned for #run's +snapshot:+ so the chain is listed once; a plain
+    # id lists nothing (the snapshot nil).
+    # @return [Array(String, SessionManager::Snapshot)] the id, the snapshot or nil
+    # @raise [ArgumentError] no such session, as #run
+    def self.first_look(id_or_ref, state_dir: nil)
+      sd = state_dir || Session.default_state_dir
+      snapshot = SessionManager.snapshot(state_dir: sd) if id_or_ref.to_s.strip.start_with?(SessionChain::LAST_PREFIX)
+      [SessionChain.resolve(id_or_ref, state_dir: sd, snapshot: snapshot), snapshot]
     end
 
     # One try of #run on the resolved +id+: the refusals known before

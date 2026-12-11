@@ -249,6 +249,28 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
       expect(third.last_prompt).to eq("day three")
     end
 
+    # Each listing reads every session file (~30 ms at 400 sessions): the
+    # last:ID resolve for the model hands its snapshot on to the continue,
+    # whose first try takes it, so last:ID lists as often as a plain id.
+    it "lists the sessions as often for last:ID as for a plain id" do
+      expect(run("--new", "--continues", previous.id)).to eq(0), err.string
+      second = links.first
+      listings = 0
+      allow(Samagotchi::Session).to receive(:list).and_wrap_original do |original, **kwargs|
+        listings += 1
+        original.call(**kwargs)
+      end
+
+      expect(run("--new", "--continues", second.id, "-m", "day three")).to eq(0), err.string
+      plain = listings
+      listings = 0
+      expect(run("--new", "--continues", "last:#{previous.id}", "-m", "day four")).to eq(0), err.string
+
+      expect([plain, listings]).to eq([2, 2])
+      expect(links.map(&:last_prompt)).to include("day three", "day four")
+      expect(links.find { |s| s.last_prompt == "day four" }.continues).to eq(links.find { |s| s.last_prompt == "day three" }.id)
+    end
+
     it "starts the next link on a model given with --model" do
       expect(run("--new", "--continues", previous.id, "--model", "main:other-model", "-m", "start the day")).to eq(0), err.string
 
