@@ -40,6 +40,11 @@ module AffectedSpecs
                 spec/participants_core_files_spec.rb spec/web/participant_view_spec.rb
                 spec/bridge/turn_state_calls_spec.rb], always: true,
       why: "reads every lib file as text (stores, compat shims, transition locks, lifecycle writers, Log tags, events)" },
+    { match: %w[docs/**/*.md AGENTS.md lib/samagotchi/bundles/system/self_map.md lib/samagotchi/guardrails/verdict.rb],
+      specs: %w[spec/docs_*_spec.rb spec/samagotchi/plugin/http_echo_bundle_spec.rb
+                spec/samagotchi/plugin/sign_in_echo_bundle_spec.rb spec/samagotchi/plugin/todo_panel_bundle_spec.rb],
+      always: true,
+      why: "reads docs as text (anchors, lengths, settings, rules lists, the code a doc shows whole)" },
     { match: %w[script/spec_map/** script/spec-map],
       specs: %w[spec/spec_map/cli_spec.rb spec/spec_map/map_spec.rb spec/spec_map/recorder_spec.rb],
       why: "the spec-map scripts drive the CLI, map and recorder specs" },
