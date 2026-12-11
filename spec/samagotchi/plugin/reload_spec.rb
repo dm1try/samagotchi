@@ -403,6 +403,15 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(ping(engine)).to eq("pong v1")
     end
 
+    it "takes a lone word after --yes as the bundle's name, never as a hash" do
+      src = install("cafebabe", version("v1", command: "/cafe", tool: "cafe_tool"))
+      engine = build_engine
+      edit(src, version("v2", command: "/cafe", tool: "cafe_tool"))
+
+      expect(reload(engine, "--yes cafebabe")[:output]).to start_with("cafebabe reloaded:")
+      expect(command(engine, "/cafe")).to eq("spikey v2")
+    end
+
     it "asks again for a --yes that names no hash: a yes applies only bytes a question named" do
       src = install("spikey", version("v1"))
       engine = build_engine

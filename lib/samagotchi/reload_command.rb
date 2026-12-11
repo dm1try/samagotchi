@@ -67,7 +67,8 @@ module Samagotchi
       hash = nil
       if flag
         words.delete_at(flag)
-        hash = words.delete_at(flag).downcase if words[flag]&.match?(/\A\h{#{SHOWN},64}\z/)
+        # A hash only beside a name: `/reload --yes cafebabe` names the bundle.
+        hash = words.delete_at(flag).downcase if words.size == 2 && words[flag]&.match?(/\A\h{#{SHOWN},64}\z/)
       end
       name = words.first if words.size == 1 && !words.first.match?(%r{[/\\\0]}) && !%w[. ..].include?(words.first)
       [name, !flag.nil?, hash]
