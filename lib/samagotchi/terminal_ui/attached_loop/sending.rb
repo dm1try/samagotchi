@@ -104,6 +104,11 @@ module Samagotchi
             @screen.commit("#{paint("model>", 36)} #{output}")
           end
           prefill_confirm(event)
+          # A /reload from any client changed the session's commands: Tab,
+          # the "Unknown command" hint and routing follow (as at attach).
+          if event[:commands].is_a?(Array)
+            @command_registry = Commands::Registry.from_listing(event[:commands], base: SessionCommandCatalog.builtin_registry)
+          end
           # /title from any client: the row's title follows.
           @status.update(title: event[:title]) if Array(event[:changed]).include?("title")
           return unless event[:model_name]

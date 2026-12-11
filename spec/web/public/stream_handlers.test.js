@@ -425,6 +425,16 @@ test("command_ran: a /model run sets the open session's model and draws its bubb
   assert.deepEqual(page.names(), ["updateInfoBar", "addCommandBubble"]);
 });
 
+test("command_ran: a /reload's command list replaces the session's, from any tab; others leave it", async () => {
+  const { page, handlers } = fakePage();
+  page.open("s2", { model: "m", commands: [{ name: "/spikey" }] });
+  await handlers.command_ran({ line: "/reload spikey", output: "spikey reloaded", model_name: "m", client_id: "web:other", changed: ["commands"],
+                               commands: [{ name: "/spikey-four" }] });
+  assert.deepEqual(page.current.commands, [{ name: "/spikey-four" }]);
+  await handlers.command_ran({ line: "/title x", output: "title: x", model_name: "m", client_id: ME, changed: ["title"] });
+  assert.deepEqual(page.current.commands, [{ name: "/spikey-four" }]);
+});
+
 test("command_ran: a served model's id comes with the model; a switch to another model clears it", async () => {
   const { page, handlers } = fakePage();
   page.open("s2", { model: "main:q4" });

@@ -2862,6 +2862,59 @@ RSpec.describe Samagotchi::Worker do
         end
       end
 
+      describe "/reload (hot reload A2)" do
+        def outcome(**fields)
+          Samagotchi::Plugin::Reload::Outcome.new(kind: :reloaded, bundle: "spikey", running: "a" * 64, code_hash: "b" * 64,
+                                                  counts: { commands: 1 }, **fields)
+        end
+
+        it "carries the new command list and the plugins' line that stands now when they changed" do
+          allow(engine).to receive(:reload_plugin) do
+            engine.command_registry.register("/spikey-new", "new", source: "spikey") { |_args| "new" }
+            outcome(commands_changed: true, warnings_changed: true)
+          end
+          allow(engine).to receive(:plugin_warning).and_return("plugin plugin.rb (bundle other) failed to load (x)")
+          start_worker(poll_interval: 5)
+
+          done = ran(JSON.parse(post_command("/reload spikey", client_id: "web:1").body)["command_id"])
+
+          expect(done).to include(status: "ok", changed: %w[commands plugin_warnings],
+                                  plugin_warning: "plugin plugin.rb (bundle other) failed to load (x)")
+          expect(done[:commands]).to eq(engine.command_registry.listing)
+          expect(done[:commands].map { |item| item[:name] }).to include("/spikey-new", "/reload")
+        end
+
+        it "carries neither when nothing of them changed, and refuses chi send" do
+          allow(engine).to receive(:reload_plugin).and_return(outcome)
+          start_worker(poll_interval: 5)
+
+          done = ran(JSON.parse(post_command("/reload spikey").body)["command_id"])
+          refused = ran(JSON.parse(post_command("/reload spikey", client_id: "cli:send").body)["command_id"])
+
+          expect(done).to include(status: "ok", changed: [])
+          expect(done.keys).not_to include(:commands, :plugin_warning)
+          expect(refused).to include(status: "error", output: Samagotchi::ReloadCommand::REFUSED)
+          expect(engine).to have_received(:reload_plugin).once
+        end
+
+        it "typed during a turn, waits for its end and runs after it" do
+          allow(engine).to receive(:reload_plugin).and_return(outcome)
+          start_worker(poll_interval: 5)
+          post_turn("slow")
+          expect(next_turn&.first).to eq("slow")
+
+          command_id = JSON.parse(post_command("/reload spikey").body)["command_id"]
+          wait_for("the command to queue") { events_seen.any? { |e| e[:type] == :command_queued && e[:command_id] == command_id } }
+          release << true
+          done = ran(command_id)
+
+          types = seen.map { |e| e[:type] }
+          expect(seen.find { |e| e[:type] == :command_queued && e[:command_id] == command_id }).to include(waits: "turn_end")
+          expect(types.index(:turn_completed)).to be < types.index(:command_ran)
+          expect(done).to include(status: "ok", queued: true)
+        end
+      end
+
       describe "a command's output in its command_ran" do
         let(:limit) { described_class::COMMAND_OUTPUT_LIMIT }
 
