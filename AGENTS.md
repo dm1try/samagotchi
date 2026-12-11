@@ -114,7 +114,8 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - The project env (`ProjectEnv`, `session.project_env`, the chi shim) → `docs/sessions.md` (Project env); the env tools spawn with → `docs/internals/background-tasks.md`
 - Writing a bundle (the walkthrough, `chi bundle new`/`check`/`test`/`try`) → `docs/bundle-authoring.md`
 - Toolkits (which tools a session declares, `/toolkit`, `chi.toolkit`) → `docs/configuration.md` (Toolkits); the session field → `docs/sessions.md`
-- Bundle install, upgrade and build → `docs/internals/bundles.md`
+- Bundle install, upgrade and build → `docs/internals/bundles.md`; `/reload NAME` (`ReloadCommand`, `Plugin::Reload`,
+  `Plugin::Swap`, `Engine#reload_plugin`) → `docs/internals/bundles.md` (`/reload NAME`)
 - Session files, context notes, sending, chains, delegating, deleting (`SessionChain::Delete`, `SessionProtection`, `delete_plan`, `SessionManager::DelegateRule`, `RunningTasks::Policy.stop(only:)`, `--dry-run`) → `docs/sessions.md`
 - Durable schedules (`chi schedule`, `Schedules`, `ScheduleDisplay`, the tick's busy check, `schedule.*`) → `docs/scheduling.md`; the CLI section → `docs/cli.md` (Durable schedules)
 - Remote sessions (`chi --remote`, `SessionAccess`, chi web's session routes) → `docs/internals/remote-sessions.md`

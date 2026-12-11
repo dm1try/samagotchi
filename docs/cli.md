@@ -1132,6 +1132,25 @@ agent are refused. The agent that creates a session (`chi send --new` from Claud
 Code) drives it without this; `chi send --new --driver NAME` names one at the start.
 See [An agent's messages](sub-agent.md#an-agents-messages-driver-and-visitor).
 
+`/reload NAME` runs bundle NAME's plugin as it is on disk now, from the next turn on: after `chi bundle upgrade
+NAME`, after an edit to a `--dev` bundle, or for a plugin that failed to load when the session started. The answer
+names the code hash it ran and the new one (`spikey reloaded: 1a2b3c4d → 9f3e21aa, 1 command, 1 tool, 1 hook`), or
+says it already runs what is on disk. When it can't, it says why and the old version keeps running: an error in a
+file (with its file and line), today's refusal of an edited normal install (`differs from the installed one
+(reinstall the bundle)`) or of a too old chi, a `--dev` folder whose `manifest.yml` names a part the install didn't
+link (`chi bundle install --dev PATH` again, then `/reload NAME`), a plugin with more than hooks, commands and tools
+(services, init tasks, toolkits, prompt sections, a tool source, peers, audiences or judgments: mcp, participants,
+claude-peer…) or one marked as a guard (`required: true` or a fail-closed hook): restart the session. A bundle
+installed or removed after the session started needs a restart too, and so does a change to config.yml's `bundles:`
+settings (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
+turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
+first (below), with the hash it asked about: `/reload NAME --yes 9f3e21aa` applies only those bytes; edited again
+since, it asks again. Every open terminal and web tab offers the new command list at once. Only you reload, at an
+attached terminal or the web: `chi send`, an agent and a schedule are refused. What the reloaded version doesn't
+get: `session_start` (a worker's first turn only); its `before_turn` runs at the next turn. A version whose hook
+raises is skipped and says so once, as at a start: a reload of cost-cap, work-cap or loop-guard with a broken hook
+no longer caps.
+
 `/title` shows the session's title (`title: Coordinator`, or without one what names
 the session, read from the same `recap.json` the cards read: `title: none (shows the
 auto title: …)`, `title: none (shows the recap: …)` when its recap has no title, or
@@ -1172,7 +1191,7 @@ address`). The address holds a one-time code, so chi shows the line as `/callbac
 events, the logs, the shared prompt history); your own terminal's ↑ still has it. A participant can't send it, nor
 can a parent agent's `chi answer`.
 
-A `/model`, `/llm-context`, `/thinking`, `/reasoning-history` or `/toolkit` change that restarts the prompt cache
+A `/model`, `/llm-context`, `/thinking`, `/reasoning-history`, `/toolkit` or `/reload` change that restarts the prompt cache
 asks first: the reply says the next turn pays it (`The next turn starts without a prompt cache: qwen reads the whole
 conversation again (about 41k tokens).`), changes nothing, and names the line
 that applies it (`/thinking low --yes`, `/model qwen --default --yes`). `--yes` (or `-y`) applies it at once.

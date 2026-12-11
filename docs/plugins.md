@@ -2503,9 +2503,28 @@ the plugin `required: true` (a guardrail plugin,
 then it is shown with the guardrails (`plugin plugin.rb (bundle x) failed to
 load (…). Every tool call is denied until it is fixed`) and every tool call is denied.
 
-A change needs a restart. A running worker keeps the plugins it started
-with. After an install or upgrade, a worker only loads the new code when it
-starts again (`chi sessions stop`, or the idle exit).
+A change needs a restart, or `/reload NAME`. A running worker keeps the
+plugins it started with. After an install or upgrade, a worker loads the new
+code when it starts again (`chi sessions stop`, or the idle exit), or when you
+type `/reload NAME` in the session ([cli.md](cli.md#session-commands)): it
+builds the plugin from the files on disk and switches to it from the next turn
+on, or says why it can't and keeps the old version. A reload handles a plugin
+that registers hooks, commands (and annotations) and tools; one with services,
+init tasks, toolkits, prompt sections, a tool source, peers, audiences or
+judgments, and a guard (`required: true` or a fail-closed hook), still needs a
+restart. What it means for your code:
+- Every file's top-level code, `initialize` and `register` run before chi knows
+  whether the new version is taken: a `ctx.notify` or a card made there shows
+  even for a version that is then refused or only asked about. Keep them free
+  of effects.
+- The new version doesn't get `session_start` (a worker's first turn only);
+  its `before_turn` runs at the next turn. The state it keeps in
+  `ctx.session_dir` or `ctx.data_dir` is the old version's: read it as is.
+- What it keeps outside chi's registries (a thread of its own, a kept `chi`,
+  a sign-in flow, a `ctx.judge_later` block) is not stopped: the old version's
+  classes live on until those end.
+- It keeps the `bundles:` settings the session read at its start: a settings
+  change still needs a restart.
 
 ## Trust
 

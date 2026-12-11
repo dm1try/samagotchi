@@ -876,7 +876,7 @@ are in [architecture.md](../architecture.md)'s file table.
 | `engine/cards.rb` | `Engine::CardsPart`: `#show_card` (and `between_turns:`), anytime commands |
 | `engine/objectives.rb` | `Engine::ObjectivesPart`: the objectives stage's builder and forwards (`announce_objectives`, `show_objective_proposals`, `track_objectives_after`), Check this's and the tracker's side requests (`ask_objective_check`, `ask_objective_track`) |
 | `engine/messages.rb` | `Engine::MessagesPart`: out-of-turn message edits, checkpoints, the live conversation |
-| `engine/plugins.rb` | `Engine::PluginsPart`: plugins, init tasks, staged tools, `Plugin::Host`; each load's `Plugin::LoadRecord` (`#plugin_load`) and the `Plugin::Registries` (`#plugin_registries`) kept for a reload ([bundles.md](bundles.md)) |
+| `engine/plugins.rb` | `Engine::PluginsPart`: plugins, init tasks, staged tools, `Plugin::Host`; each load's `Plugin::LoadRecord` (`#plugin_load`) and the `Plugin::Registries` (`#plugin_registries`) kept for a reload, `#reload_plugin` (`/reload NAME`: `Plugin::Reload`) ([bundles.md](bundles.md)) |
 | `engine/hooks.rb` | `Engine::HooksPart`: turn-scoped hooks, the hook runtime, reminders |
 | `engine/guardrails.rb` | `Engine::GuardrailsPart`: the guardrails' readers, the first turn's load warnings |
 | `engine/participants.rb` | `Engine::ParticipantsPart`: the turn's author, a pair turn's stop, the participants line |

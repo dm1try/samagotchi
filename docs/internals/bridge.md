@@ -246,6 +246,12 @@ the "asking again" and steer-cut rows, ✂ rows and questions (with how they wer
 - **A command's card.** `SessionCommands#run` wraps its dispatch in `Engine#running_command`, so a card shown on that thread
   carries `command:` (the event's field, `show_card` adds it). The store keeps the first show's (a replacement keeps it, even
   none) and lists `label: "from /short"`, never `command`. The page draws it after a reload, where the command's line is gone.
+- **After a `/reload`.** A load warning can't be taken back live, and the web draws the kept `plugins` warnings before the
+  Engine's own `plugin_warning` (`session_view.js` `loadWarned`). So the reload's `command_ran`, when it names
+  `plugin_warnings` in `changed`, carries `plugin_warning:` (the Engine's line after it forgot that bundle's load and hook
+  failure lines; nil: none stands), and the store replaces its kept `plugins` entries by one with that message, in the
+  first one's place, or by none (`#restate_plugin_warnings`). A tab opened later draws what stands; no UI draws the
+  restated line live (they don't read the field).
 - **Caps.** `CAPACITY` (20) each for notices, ✂ rows (`LLM_CONTEXT_TYPES`), a `/model` switch's marks and cards
   (`CardStore.cap_class`: `:notice`, `:llm_context`, `:model`, `:card`), so one burst cannot push out another kind. A
   mark is a between-turns hook notice of hook `model` (`ModelSwitchMark.mark?`: hook `model`, `in_turn: false`; a served
@@ -509,7 +515,10 @@ The Bridge exposes:
   the text ends with a `[cut: N of M chars: …]` line, which the UIs print as they print the rest). It carries `thinking`, `reasoning_history` and `llm_context`
   (the summaries the next turn runs under) when the command changed them or the model, and
   `confirm: {line, text}` when a `/thinking` or `/reasoning-history` change from a `web:` or `tui:`
-  client asks first (`CacheConfirm`; nothing changed, `line` applies it).
+  client asks first (`CacheConfirm`; nothing changed, `line` applies it). A `/reload` that changed the session's
+  commands carries `commands:` (`Commands::Registry#listing`, the snapshot's shape), read under the event log's lock
+  as the snapshot is, so a stream that replays from a snapshot's seq never puts an older list over that snapshot's;
+  the web and the attached TUI replace their lists from it (a participant gets no `command_ran`).
   A private command (`chi.command private: true`) takes the held road: [Private commands](#private-commands-the-held-road),
   below. `values` on a public command is `400 bad_values`.
 - `POST /session/:id/exit` — ask the worker to exit now (`{client_id:, delete?, restart?, deadline?}`; `delete`:

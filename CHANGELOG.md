@@ -8,6 +8,14 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- `/reload NAME` in a session runs bundle NAME's plugin as it is on disk now, from the next turn on: after
+  `chi bundle upgrade`, after an edit to a `--dev` bundle, or for a plugin that failed to load at the start. When it
+  can't (an error in the file, a plugin with services such as mcp), it says why and the old version keeps running.
+  A change to the plugin's tools asks first, as `/toolkit` does. Open terminals and web tabs offer the new commands
+  at once.
+
 ## [0.209.0] - 2026-12-11
 
 ### Changed
