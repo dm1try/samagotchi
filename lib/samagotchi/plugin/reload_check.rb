@@ -43,7 +43,7 @@ module Samagotchi
       def call(bundle, running:, standing:, failures:, guard_failures: nil, form: nil, kept: false)
         # chi's own names (Loader::RESERVED_NAMES): never a plugin's.
         return Verdict.new(kind: :reserved) if Loader.reserved?(bundle)
-        return not_on_disk(bundle, running, guard_failures, form, kept) unless standing
+        return not_on_disk(bundle, running, failures, guard_failures, form, kept) unless standing
         # An installed plugin is not taken out on the fly.
         return Verdict.new(kind: :out_installed, detail: (:trial if test_load?(running))) if form == :out
 
@@ -67,13 +67,19 @@ module Samagotchi
       # one this worker loaded from a folder (a test load, or a trial whose
       # bundle was uninstalled since), whose running record the guard and
       # scope checks read. A plugin that came from the start or an install
-      # and was uninstalled since stays :removed for every form (J2's).
-      def not_on_disk(bundle, running, guard_failures, form, kept)
+      # and was uninstalled since stays :removed for every form (J2's). An
+      # :ok carries the name's start failure lines, which the switch forgets
+      # (a test bundle under a name whose plugin failed at the start).
+      def not_on_disk(bundle, running, failures, guard_failures, form, kept)
         # A required plugin's start failure for that name: a guard, as today.
         if running.nil? && !failure_lines(guard_failures, bundle).empty?
           return Verdict.new(kind: :guard, detail: :failed_at_start)
         end
-        return Verdict.new(kind: :ok) if running.nil? && (form == :from || (kept && %i[back to].include?(form)))
+
+        start_failures = failure_lines(failures, bundle)
+        if running.nil? && (form == :from || (kept && %i[back to].include?(form)))
+          return Verdict.new(kind: :ok, start_failures: start_failures)
+        end
         return Verdict.new(kind: :unknown) if running.nil?
         return Verdict.new(kind: :removed) unless test_load?(running)
 
@@ -83,7 +89,7 @@ module Samagotchi
         # Plain /reload NAME loads what is installed: there is none.
         return Verdict.new(kind: :unknown) if form == :installed
 
-        Verdict.new(kind: :ok)
+        Verdict.new(kind: :ok, start_failures: start_failures)
       end
 
       # Whether +running+ (a LoadRecord) came from a bundle folder.

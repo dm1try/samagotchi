@@ -178,6 +178,19 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(File.directory?(Samagotchi::Paths.plugin_data_dir("probe"))).to be true
     end
 
+    it "forgets the start failure of a plugin by that name once a test bundle of it loads; an out restores none" do
+      engine = build_engine
+      failures = engine.instance_variable_get(:@plugin_failures)
+      failures.add(Samagotchi::Plugin::Loader.failure_label("probe", "plugin.rb"), "SyntaxError: x", required: false)
+      engine.instance_variable_set(:@guardrail_failures_announced, true)
+      expect(engine.plugin_warning).to include("probe")
+
+      expect(reload(engine, "probe --from #{folder(work, "probe", version("A"))}")[:status]).to eq(:ok)
+      expect(engine.plugin_warning.to_s).not_to include("probe")
+      expect(reload(engine, "probe --out")[:status]).to eq(:ok)
+      expect(engine.plugin_warning.to_s).not_to include("probe")
+    end
+
     it "says a failed build of a test bundle is not loaded, with its file's full path, and nothing changed" do
       engine = build_engine
       before = snapshot(engine)

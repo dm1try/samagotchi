@@ -56,6 +56,12 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
       expect([check(form: :back, kept: true).kind, check(form: :to, kept: true).kind]).to eq(%i[ok ok])
     end
 
+    it "carries the name's start failure lines on an ok, for the switch to forget" do
+      failures.add(Samagotchi::Plugin::Loader.failure_label("b", "plugin.rb"), "SyntaxError", required: false)
+      expect(check(form: :from)).to have_attributes(kind: :ok, start_failures: [have_attributes(reason: "SyntaxError")])
+      expect(check(running: running(origin: :folder), form: :from).start_failures.size).to eq(1)
+    end
+
     it "touches only a load from a folder, with the guard and scope checks on its record" do
       folder = running(origin: :folder)
       expect(%i[from back to out].map { |form| check(running: folder, form: form).kind }).to all(eq(:ok))
