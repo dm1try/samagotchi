@@ -25,8 +25,8 @@ module Samagotchi
     # Threads: a switch (Plugin::Reload) runs its registry change and its
     # bookkeeping inside #switching, and #state takes the same mutex, so a
     # read sees the facts of before a switch or of after it. Nothing else
-    # takes it: #record, #loaded, #pending, #runs?, #versions and the start
-    # lines are lock-free (hooks' threads call #runs? during a switch; the
+    # takes it: #record, #loaded, #pending, #runs?, #versions, #kept and the
+    # start lines are lock-free (hooks' threads call #runs? during a switch; the
     # Bridge reads #start_text with the event log held). Their hashes are
     # replaced, never changed in place, by the one writer (the worker loop).
     # Lock order: this mutex, then KeptVersions' lock, then LoadFailures'.
@@ -179,7 +179,9 @@ module Samagotchi
 
       # The versions of +bundle+ this worker kept (KeptVersions#list, the
       # newest run first), as plain frozen hashes in the wire's keys: the
-      # facts `/reload NAME --list` words, never bytes.
+      # facts `/reload NAME --list` words, never bytes. Lock-free (KeptVersions'
+      # own lock): a read beside #state is a second moment, so a switch
+      # between the two may land in only one of them.
       #   hash      the version's code hash
       #   state     "running", "loaded" (ran before) or "read" (never loaded)
       #   failure   nil or {hook:, error:}
