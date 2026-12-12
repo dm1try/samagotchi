@@ -114,7 +114,7 @@ module Samagotchi
                 end
       call = verdict.call
       params = ToolActivity.tool_activity_params(call[:name], call, registry: tools, surface: surface(context))
-      label = plugin_label(call[:name])
+      label = plugin_label(call, context)
       # Kept on the raw event for in-worker hooks and metrics, not sent to SSE clients.
       started = { type: :tool_call_started, iteration: iteration, call_count: call_count, call_index: call_index,
                   tool: call[:name], call: call.dup, params: params }
@@ -534,7 +534,15 @@ module Samagotchi
     end
 
     # A plugin tool's label, what the UIs show for its raw name.
-    def plugin_label(name) = ToolActivity.plugin_label(name, registry: tools)
+    # The row's label: a plugin tool's (ToolActivity.plugin_label); a
+    # call_tool's names the source of the tool it calls (an MCP tool's
+    # "mcp"), none for a miss or a chi tool (Registry::Index#label_of).
+    def plugin_label(call, context)
+      index = tools && surface(context).index
+      return index.label_of(call, surface(context)) if index && call[:name] == index.call_name
+
+      ToolActivity.plugin_label(call[:name], registry: tools)
+    end
 
     # The one leading line the model gets when the gate changed the call it
     # asked for: "ran as: <tool> <changed args>", or nil when nothing

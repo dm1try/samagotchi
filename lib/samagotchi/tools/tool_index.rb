@@ -335,7 +335,8 @@ module Samagotchi
       # its classes) alive for the session's life.
       def index_calls
         { deferrable: ->(surface) { deferrable(surface) }, wrap: ->(call, surface) { wrap(call, surface) },
-          unreached: ->(name, surface) { unreached_tool(name, surface) }, unwrap: ->(call, surface) { unwrap(call, surface) } }
+          unreached: ->(name, surface) { unreached_tool(name, surface) }, unwrap: ->(call, surface) { unwrap(call, surface) },
+          label: ->(call, surface) { call_label(call, surface) } }
       end
       private :index_calls
 
@@ -543,6 +544,18 @@ module Samagotchi
         tool = deferrable(surface).find { |t| t.acts_as == name } or return nil
         args = call[:args].is_a?(Hash) ? call[:args] : {}
         BuiltinCalls.build(CALL_NAME, { "tool" => tool.full_name, "args" => args })
+      end
+
+      # The call tool's row label for +call+ (a call_tool call): the label
+      # of the source whose tool it calls (an MCP server's: "mcp"), nil for
+      # a miss or one of the index's own (a chi tool). +surface+: the
+      # turn's (the runner's). Never waits for a start.
+      # @return [String, nil]
+      def call_label(call, surface)
+        args = call[:args].is_a?(Hash) ? call[:args] : {}
+        tool = lookup_quietly(args["tool"].to_s, surface)
+        label = tool && source_of(tool.group)&.label.to_s.strip
+        label.nil? || label.empty? ? nil : label
       end
 
       # The call tool's activity row: <group>/<tool> and its arguments, as
