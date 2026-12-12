@@ -41,11 +41,15 @@ module Samagotchi
     # that namespace is the one that runs now (LoadRecord#load?; Api#runs?:
     # a load that no longer runs shows no failure line and stages no
     # tools); nil: every load runs (the test kit);
+    # +pending+ is (bundle, namespace or nil): a reload's new load, set just
+    # before its switch and cleared once its record is written or the
+    # switch is undone, so it runs (Api#runs?) in between too;
     # +versions+ the Engine's KeptVersions (a hook failure marks its
     # load's version), nil for none.
     Registries = Struct.new(:commands, :tools, :hooks, :context_for, :tools_changed, :services, :stage_tools, :init,
                             :toolkits, :tool_index, :prompt_sections, :prompt_changed, :judgments,
-                            :hook_failed, :peer_registry, :audiences, :loaded, :running, :versions, keyword_init: true)
+                            :hook_failed, :peer_registry, :audiences, :loaded, :running, :pending, :versions,
+                            keyword_init: true)
 
     # Where a load's bytes came from (hot reload B): +kind+ :start (the
     # load at the Engine's start), :installed or :dev (a /reload of the

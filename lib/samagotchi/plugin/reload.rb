@@ -31,7 +31,8 @@ module Samagotchi
     #    declared tool the caller's +ask+ asks about: the build is thrown
     #    away (Api#abort!, its namespace removed).
     # 4. The switch (Plugin::Swap: each registry in one locked step, undone
-    #    on a raise).
+    #    on a raise). The new load is the pending one (Registries#pending)
+    #    from just before it until its record is written: it runs.
     # 5. After it: the load record updated, the old namespace removed, the
     #    bundle's load and hook failure lines forgotten, then the tools
     #    published (+after_switch+). A raise in that last part keeps the
@@ -254,9 +255,13 @@ module Samagotchi
       def switch(bundle, source, running, start_failures, built, origin)
         api = built[:api]
         listing = @registries.commands.listing
+        # The new load runs from its first swapped entry on, though its
+        # record comes after the switch (a failed one changes nothing).
+        @registries.pending&.call(bundle, built[:namespace])
         begin
           result = Swap.call(@registries, bundle: bundle, api: api)
         rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
+          @registries.pending&.call(bundle, nil)
           raise if e.is_a?(SignalException)
 
           api.abort!
@@ -264,8 +269,12 @@ module Samagotchi
           return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
         end
         built[:live].call
-        @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                counts: api.counts.freeze, guard: false, source: source, origin: origin))
+        begin
+          @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
+                                                  counts: api.counts.freeze, guard: false, source: source, origin: origin))
+        ensure
+          @registries.pending&.call(bundle, nil)
+        end
         Loader.remove_namespace(running.namespace) if running
         start_failures.each { |failure| @failures.forget(failure.what) }
         hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)

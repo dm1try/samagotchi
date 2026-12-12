@@ -415,6 +415,35 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v2")
     end
 
+    it "counts the new load as running between its switch and its record: a hook failure there shows its line" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      hooks = engine.instance_variable_get(:@hooks)
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        # Inside the window: swapped, the old record still current.
+        expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v1")))
+        join!(Thread.new { hooks.fire(:after_turn, {}) }, "the hook in the window") # thread-ok: joined here
+        result
+      end
+      edit(src, raising("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+
+      expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins")
+      expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
+    end
+
+    it "clears the pending load when the switch is undone" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_raise(RuntimeError, "half way")
+      edit(src, version("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:error)
+      expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
+    end
+
     it "marks the running version on its own hook failure, with today's line" do
       install("spikey", raising("v1"))
       engine = build_engine
