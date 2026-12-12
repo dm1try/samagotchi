@@ -158,7 +158,8 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     expect(kwargs[:origin]).to have_attributes(client_id: "switch:probe")
     expect(last).to include(role: "system", kind: "note", turn_start: true, turn_id: kwargs[:id])
     expect(last[:content]).to include("probe@#{code_hash(shown)[0, 8]}", Samagotchi::WorkerSwitchWakes::APPROVED,
-                                      Samagotchi::WorkerSwitchWakes::WAKE_TEXT)
+                                      Samagotchi::WorkerSwitchWakes::WAKE_TEXT, "with the user's rights and config")
+    expect(last[:content]).not_to include("your rights")
     expect(engine.plugin_runtime.record("probe").code_hash).to eq(code_hash(shown))
     expect(engine.plugin_runtime.versions.held?("probe", code_hash(shown))).to be false
     ran = switch_ran.first

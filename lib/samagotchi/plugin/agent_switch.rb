@@ -39,6 +39,8 @@ module Samagotchi
       SHOWN = ReloadWords::SHOWN
       NOT_HERE = "not here: %s"
       RIGHTS = "Its code runs inside chi with your rights; tool approvals do not apply to it."
+      # RIGHTS as the agent reads it in a Deny's answer (the card is the user's).
+      AGENT_RIGHTS = "Its code runs inside chi with the user's rights; tool approvals do not apply to it."
       USAGE = "#{TOOL} takes a bundle and at most one of from (a folder), back, to (a kept version's hash) or out".freeze
 
       # @param runtime [Runtime]
@@ -140,7 +142,7 @@ module Samagotchi
           held = version && version[:hash]
           @versions.hold(name, held) if held
           approval = @approve.call(approval_verdict(line, running, standing, version), turn)
-          return approval.deny_text unless approval.allow?
+          return approval.deny_text.sub(RIGHTS, AGENT_RIGHTS) unless approval.allow?
 
           waiting = Runtime::Waiting.new(bundle: name, form: line.form, code_hash: held, running: running&.code_hash,
                                          test: standing.nil?, at: Time.now)

@@ -137,6 +137,10 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       hash = code_hash(source)
 
       expect(answer).to start_with("The user declined this call.")
+      # The agent reads "the user's rights"; the card (asked.first.reason) keeps "your".
+      expect(answer).to include(described_class::AGENT_RIGHTS)
+      expect(answer).not_to include("your rights")
+      expect(asked.first.reason).to include(described_class::RIGHTS)
       expect(engine.plugin_runtime.waiting?).to be false
       expect(held?(engine, "probe", hash)).to be false
       expect(engine.plugin_runtime.versions.matching("probe", hash).first.files).not_to be_nil

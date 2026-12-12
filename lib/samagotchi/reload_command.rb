@@ -235,7 +235,10 @@ module Samagotchi
         if @secrets_there
           lines << "A bundle named #{name} stored secrets there too (ctx.secrets: tokens, a sign-in's): this one can read them."
         end
-        lines << "It runs in this session with your rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
+        # The agent's switch (plan D): its answer becomes the agent's note,
+        # which says "the user", never "you".
+        whose = @asked_by == :agent ? "the user's" : "your"
+        lines << "It runs in this session with #{whose} rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
                  "bundle in a sandbox with a cost cap."
       end
       lines.concat(after_switch_lines(outcome)).compact.join("\n")
