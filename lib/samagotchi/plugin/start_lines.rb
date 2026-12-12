@@ -13,7 +13,7 @@ module Samagotchi
     # trial, or a kept version loaded with --back or --to), naming the
     # bundle and the hash: {"bundles": {NAME: HASH}}. Removed when no bundle
     # is in that state. A worker that finds it at its start says one line
-    # per bundle (#take: the start line, D2) and removes it. A continue
+    # per bundle (#take_left: the start line, D2) and removes it. A continue
     # copies it (SessionContinue :plugin_trials), so the new link says the
     # line too.
     #
@@ -22,7 +22,7 @@ module Samagotchi
     # so it never shows a path or a command taken from the file.
     module StartLines
       FILE = "plugin_trials.json"
-      # The most bytes of the file #take reads (a few bundles' names and
+      # The most bytes of the file #take_left reads (a few bundles' names and
       # hashes; anything bigger is not this file's).
       MAX_BYTES = 64 * 1024
       # The hash characters a line shows.
@@ -79,16 +79,11 @@ module Samagotchi
 
       # At a worker's start: the line for each bundle the file names that
       # this worker runs another hash of (none for the very hash that was
-      # tried), and the file removed.
+      # tried), with that hash (Plugin::Runtime keeps both), and the file
+      # removed.
       # @param running [#call] bundle → the hash this worker runs, nil (it
       #   could not load it)
       # @param installed [#call] bundle → whether it is installed with a plugin
-      # @return [Hash{String => String}] bundle → its line
-      def take(session_dir, running:, installed:)
-        take_left(session_dir, running: running, installed: installed).transform_values(&:line)
-      end
-
-      # #take with the hash each line names (Plugin::Runtime keeps both).
       # @return [Hash{String => Left}]
       def take_left(session_dir, running:, installed:)
         path = File.join(session_dir, FILE)

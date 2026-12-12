@@ -299,7 +299,7 @@ the hash is the installed one as it is now (`StartLines.trial?`, which reads the
 worker started on counts as another once the install moved on, a `--dev` folder edited since): that, and a plain
 `/reload NAME`, drop the bundle), and removes the file when it names none; a write that fails is logged
 (`plugin_trials_write_failed`: it runs after the point of no return). `Engine#announce_load_events!` (the worker's
-start, after the plugins' load warning) takes it (`StartLines.take`: a bundle name of an installed bundle with a
+start, after the plugins' load warning) takes it (`StartLines.take_left`: a bundle name of an installed bundle with a
 plugin and a hex hash only, so a file edited by hand shows no path or command; nothing for the very hash this
 worker loaded), removes it, keeps the lines (`Plugin::Runtime#take_start_lines`) and announces them as one `guardrail_warning`
 labelled `plugins`, which `Bridge::CardStore` keeps for UIs that join later. They are part of `Engine#plugin_warning`
