@@ -134,7 +134,7 @@ module Samagotchi
       # The returned path survives after `src_dir` is cleaned up.
       # A symlink stays a symlink, at the top level too (cp_r dereferences
       # its root by default): the Installer then skips it (MemoryFiles,
-      # AssetInstaller#linked?) instead of installing what it points at.
+      # SourceFiles.linked?) instead of installing what it points at.
       def self.clean_copy_of(src_dir)
         contents = Dir.entries(src_dir).reject { |e| e.start_with?(".") }
         # Zip-slip check: reject entries with ".." path components.

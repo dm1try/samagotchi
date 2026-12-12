@@ -144,7 +144,8 @@ Each load gets a fresh `PluginLoad<n>` module under the bundle's; a load that fa
 
 What a load leaves for a later reload (`/reload NAME`, below). `load_bundle` calls `Registries#loaded`
 with a `Plugin::LoadRecord` (its code hash, its `PluginLoad<n>` namespace, `Api#counts`, `guard`: `required: true`
-or a fail-closed hook), which the Engine keeps per bundle (`Engine#plugin_load`) beside the `Plugin::Registries`
+or a fail-closed hook, the `Source` it evaluated and its `Plugin::Origin`: `:start`, `:installed`, `:dev` with the
+linked folder, `:folder` for a trial), which the Engine keeps per bundle (`Engine#plugin_load`) beside the `Plugin::Registries`
 it loaded into (`#plugin_registries`: its registries and the plugin host's contexts). A new version is built with
 `Loader.build(…, reload: true)`: `Plugin::Api(reload: true)` lets a name its bundle holds now pass and commits
 nothing; its staged entries (`#command_entries`, `#hook_entries`, `#tool_specs`, the same ones `#commit!`
@@ -195,6 +196,47 @@ says "reloaded" and what failed (`Outcome#trouble`). The result names
 take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which `Bridge::CardStore` keeps in place of
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a
 plugin's old classes live until they end.
+
+The versions an Engine read (hot reload B's groundwork; B's forms, `--from`, `--back`, `--to`, come with it).
+`Plugin::KeptVersions` (`Engine#plugin_versions`) keeps, per bundle, each version by its code hash, in the worker's
+memory only: plain data (`KeptVersion`: its origin, its files as `KeptFile`s with their raw bytes and the path to
+show, and three separate facts: `ran`/`ran_at`, the last time it became the running version; `failure`, a
+`HookFailure` of strings; `asked`, the last question about a tool change for the bundle is about it, display only,
+cleared by a newer question or a switch of the bundle (a question nobody answers gives no signal); a refused one has
+none of them, only `refused`, and no bytes; reading its bytes again clears `refused` until its next outcome). A
+refusal's why and a failure's hook and error are kept to `KeptVersions::TEXT` (500) characters: a line stays after
+its bytes drop. Never the namespace or an object of the plugin, so keeping a version keeps no class
+(`reload_groundwork_spec.rb` switches 50 times, half the bytes again). The same bytes are kept once. The Engine's
+`Registries#loaded` hands each `LoadRecord` to `#ran` (through `Engine#keep_plugin_version`, which logs a raise
+as `plugin_version_keep_failed`: it runs after a reload's point of no return) (the first one of the start is the start version, `#start_version`); `Reload`
+keeps the bytes before it evaluates them (read → hash → keep → evaluate) and notes a refused or asked version.
+`#list` goes by `ran` (the newest first, then the versions that never loaded). `#last_good` (what `--back` loads) is the version that ran most recently other than the running one, loaded, holding
+its bytes, not marked failed. The cap: the start version, the running one and `#last_good` always keep their bytes;
+of the others the 20 that ran, were asked about or were read most recently (`KEEP`; a read counts, else old bytes
+read again would be dropped by the trim inside `#keep` at once, and a question's `--to HASH --yes` would name a
+dropped version); an older one drops its bytes and stays
+listed (`#dropped?`). `KeptVersion#source` loads a version again through `Source.of_texts` from its raw bytes, so it
+hashes the same with an internal encoding set (`SourceFile#raw`).
+
+A load that no longer runs. Each `Plugin::Api` knows its load (`code_hash:`, `namespace:` from `Loader.build`);
+`Api#runs?` asks `Registries#running` (the Engine's `plugin_load_runs?`, `LoadRecord#load?`): the load no longer
+runs only when the bundle has a running record whose namespace is another one and that is not the pending one, so
+it is one test per load, not per hash (a hash loaded again is a new load). No record runs: the test kit's
+`register_file` never makes one. The pending one: a failed switch must change nothing, so the record comes after
+`Swap.call`; `Reload#switch` sets the new namespace as the bundle's pending one (`Registries#pending`) just before
+`Swap.call` and clears it on a rollback and once the record is written, so the new load runs in between too (its
+hook failure there shows its line; its `chi.replace_tools` stages). A hook
+failure first marks its own version (`KeptVersions#failed`, once); a load that runs then tells
+`HookRoutes#plugin_hook_failed` as before, while one that no longer runs (a hook fire under way at the switch
+finishes on the old version: the hook list was read before it; a thread of the plugin's own) writes
+`plugin_hook_failed_retired` and shows no line, so it neither reads as the running version's failure nor takes that
+hook's shown-once slot. `chi.replace_tools` from such a load is dropped with `plugin_replace_tools_retired` (its set
+would land over the new version's tools; `Engine#after_plugin_switch` still drops a set staged before the switch).
+
+A bundle source folder's plugin files are read through `MemoryBundle::SourceFiles` (`plugin_entries`: the plugin
+file, then the parts are checked, then listed in load order for `Source.read`; `linked?`): the install
+(`AssetInstaller`, which raises its `Refused` as `InstallError`) and a plugin trial refuse a missing file, a link or
+a file resolving outside the folder in the same words.
 
 Plugin parts (`plugin:` `parts:`, docs/plugins.md "A plugin in several files"). `BundleManifest#plugin_files` is the
 one ordered list (parts as listed, then the file; nothing sorts it: not the parser, `Provenance#write` or the
@@ -262,7 +304,7 @@ shas to trust; `chi update`, `SystemBundle` and a profile pass nothing and keep 
 4. `AssetInstaller#run`: guardrails, plugin, scripts (`#install_set` each: its `AssetState`s and the `ASSET_*` table),
    then `#retire_hooks` (an older record's `hooks/`); each set replaces the previous version's, an edited file copied to
    the trash first. requires_chi warnings for the plugin and
-   rules. A file that is a symlink or resolves outside the bundle dir (`AssetInstaller#linked?`) is skipped with a
+   rules. A file that is a symlink or resolves outside the bundle dir (`SourceFiles.linked?`) is skipped with a
    warning (a rule) or raises `InstallError` (the plugin, a script).
 5. An upgrade's `prune_dropped_files`: each dropped file's `FileState` (`shipped: false`) and its `UPGRADE` / `FORCE` row: unchanged (`#edited?` false) → trash; edited → kept (`kept_pruned`); owned by another bundle → kept.
 6. `verify_memory_checksums` (strict except a dev install, whose own tree may have stale shas; the warning only, since a

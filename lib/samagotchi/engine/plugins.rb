@@ -9,6 +9,7 @@ require_relative "../client_id"
 require_relative "../installed_bundles"
 require_relative "../log"
 require_relative "../plugin/context"
+require_relative "../plugin/kept_versions"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload"
 require_relative "../session_chips"
@@ -19,7 +20,7 @@ module Samagotchi
     # The Engine as the plugins' host: loading them (Plugin::Registries), their
     # init tasks and staged tool sets (PluginTasks), Plugin::Host's view of
     # the session, ctx.messages and ctx.http's cancel. Writes only
-    # @audience_declarations, @plugin_registries and @plugin_loads (at load and a reload); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
+    # @audience_declarations, @plugin_registries, @plugin_loads, @plugin_versions and @plugin_pending (at load and a reload); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
       # @return [Bridge::AudienceContract::Declared, nil] the audiences the
@@ -37,6 +38,22 @@ module Samagotchi
       # registries and the plugin host's contexts), nil when none loaded.
       attr_reader :plugin_registries
 
+      # The versions of each plugin this Engine read (Plugin::KeptVersions,
+      # hot reload B: the start one, each reload's), nil when none loaded.
+      # @return [Plugin::KeptVersions, nil]
+      attr_reader :plugin_versions
+
+      # Whether +load+'s plugin load (its namespace) is the one that runs
+      # now for its bundle: the one test for a load that no longer runs
+      # (Plugin::Api#runs?). No record (a plugin the test kit loaded) runs;
+      # so does a reload's new load between its switch and its record (the
+      # pending one, Registries#pending).
+      def plugin_load_runs?(bundle, namespace)
+        record = plugin_load(bundle)
+        record.nil? || record.load?(namespace) || (@plugin_pending || {})[bundle.to_s].equal?(namespace)
+      end
+      private :plugin_load_runs?
+
       # /reload NAME's work (Plugin::Reload; ReloadCommand words it), on the
       # worker loop with no turn running: +bundle+'s plugin as it is on disk
       # now. +ask+ is (code_hash) → a CacheConfirm::Confirm to answer instead
@@ -45,6 +62,7 @@ module Samagotchi
       def reload_plugin(bundle, ask:)
         Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) }, failures: @plugin_failures,
                            hook_routes: @hook_routes, settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
+                           versions: @plugin_versions,
                            after_switch: ->(name, changed) { after_plugin_switch(name, changed) }).call(bundle, ask: ask)
       end
 
@@ -95,6 +113,8 @@ module Samagotchi
       def load_plugins
         host = plugin_host
         @plugin_loads = {}
+        @plugin_versions = Plugin::KeptVersions.new
+        @plugin_pending = {}
         @plugin_registries = Plugin::Registries.new(
           commands: @command_registry, tools: @tools, hooks: @hooks,
           context_for: lambda { |bundle, settings, label|
@@ -115,7 +135,13 @@ module Samagotchi
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,
           hook_failed: ->(hook, failed, effect: :log) { @hook_routes.plugin_hook_failed(hook, failed, effect: effect) },
-          loaded: ->(record) { @plugin_loads[record.bundle] = record }
+          loaded: lambda { |record|
+            @plugin_loads[record.bundle] = record
+            keep_plugin_version(record)
+          },
+          running: ->(bundle, namespace) { plugin_load_runs?(bundle, namespace) },
+          pending: ->(bundle, namespace) { namespace ? @plugin_pending[bundle] = namespace : @plugin_pending.delete(bundle) },
+          versions: @plugin_versions
         )
         # What plugins show while they load (an MCP server that didn't
         # start) waits for the first turn, beside the load warnings: no UI
@@ -125,6 +151,16 @@ module Samagotchi
           warn_bundle_settings
         end
       end
+
+      # Keep a load's version (KeptVersions#ran). It runs after a reload's
+      # point of no return: a raise here is logged, so it can't skip the old
+      # namespace's removal or the forgotten failure lines.
+      def keep_plugin_version(record)
+        @plugin_versions.ran(record)
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_version_keep_failed", bundle: record.bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+      end
+      private :keep_plugin_version
 
       # config.yml bundles: names and keys that do nothing (BundleSettingsCheck),
       # held like the judgments' line, for the same reason. Logged by every

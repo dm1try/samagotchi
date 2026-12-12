@@ -31,7 +31,8 @@ module Samagotchi
     #    declared tool the caller's +ask+ asks about: the build is thrown
     #    away (Api#abort!, its namespace removed).
     # 4. The switch (Plugin::Swap: each registry in one locked step, undone
-    #    on a raise).
+    #    on a raise). The new load is the pending one (Registries#pending)
+    #    from just before it until its record is written: it runs.
     # 5. After it: the load record updated, the old namespace removed, the
     #    bundle's load and hook failure lines forgotten, then the tools
     #    published (+after_switch+). A raise in that last part keeps the
@@ -73,8 +74,12 @@ module Samagotchi
       # @param hook_routes [HookRoutes] #forget_bundle_failures
       # @param settings [Hash{String => Hash}] config.yml bundles:, as read at start
       # @param after_switch [#call] (bundle, tools_changed) → publishes the tools
-      def initialize(registries:, record:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil)
+      # @param versions [KeptVersions, nil] the Engine's: the bytes are kept
+      #   before they are evaluated, and the outcome noted
+      def initialize(registries:, record:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil,
+                     versions: nil)
         @registries = registries
+        @versions = versions
         @record = record
         @failures = failures
         @guard_failures = guard_failures
@@ -98,10 +103,34 @@ module Samagotchi
         source = read(bundle, standing, running)
         return source if source.is_a?(Outcome)
 
-        build_and_switch(bundle, standing.record, source, running, start_failures, ask)
+        origin = origin(standing.record)
+        # Kept before it is evaluated: what runs is what is kept.
+        @versions&.keep(bundle, source, origin: origin)
+        note(build_and_switch(bundle, standing.record, source, running, start_failures, ask, origin), source)
       end
 
       private
+
+      # Where the installed bytes are read from: the installed copy, or a
+      # --dev install's linked folder.
+      def origin(record)
+        record.dev ? Origin.new(kind: :dev, path: record.source) : Origin.new(kind: :installed)
+      end
+
+      # The kept version's state after +outcome+: refused (with why), a
+      # question open, or (a switch) :loaded already, by the Engine's
+      # Registries#loaded.
+      def note(outcome, source)
+        return outcome unless @versions
+
+        case outcome.kind
+        when :failed, :out_of_scope, :guard
+          why = outcome.kind == :failed ? outcome.detail : outcome.kind.to_s
+          @versions.refused(outcome.bundle, source.code_hash, why)
+        when :confirm then @versions.asked(outcome.bundle, source.code_hash)
+        end
+        outcome
+      end
 
       # Step 1. [standing, the failure lines it left at the start] when it
       # may go on, else the Outcome.
@@ -168,7 +197,7 @@ module Samagotchi
       end
 
       # Steps 3 to 5.
-      def build_and_switch(bundle, record, source, running, start_failures, ask)
+      def build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         hash = running&.code_hash
         built = build(bundle, record, source)
         return Outcome.new(**built, running: hash) if built[:kind]
@@ -190,7 +219,7 @@ module Samagotchi
           raise
         end
 
-        switch(bundle, source, running, start_failures, built)
+        switch(bundle, source, running, start_failures, built, origin)
       end
 
       # Step 3: {api:, namespace:, live:} (live: the stand-ins forward from
@@ -223,12 +252,16 @@ module Samagotchi
       end
 
       # Steps 4 and 5.
-      def switch(bundle, source, running, start_failures, built)
+      def switch(bundle, source, running, start_failures, built, origin)
         api = built[:api]
         listing = @registries.commands.listing
+        # The new load runs from its first swapped entry on, though its
+        # record comes after the switch (a failed one changes nothing).
+        @registries.pending&.call(bundle, built[:namespace])
         begin
           result = Swap.call(@registries, bundle: bundle, api: api)
         rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
+          @registries.pending&.call(bundle, nil)
           raise if e.is_a?(SignalException)
 
           api.abort!
@@ -236,8 +269,12 @@ module Samagotchi
           return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
         end
         built[:live].call
-        @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                counts: api.counts.freeze, guard: false))
+        begin
+          @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
+                                                  counts: api.counts.freeze, guard: false, source: source, origin: origin))
+        ensure
+          @registries.pending&.call(bundle, nil)
+        end
         Loader.remove_namespace(running.namespace) if running
         start_failures.each { |failure| @failures.forget(failure.what) }
         hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)

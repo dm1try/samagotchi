@@ -160,6 +160,10 @@ RSpec.describe "Plugin reload (/reload NAME)" do
                                     "still running #{code_hash(version("v1"))[0, 8]}")
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v1"], "spikey v1", "pong v1"])
       expect(loads("spikey").size).to eq(1)
+      # Kept before it ran (hot reload B1), then listed as refused without its bytes.
+      refused = engine.plugin_versions.list("spikey").reject(&:loaded?).first
+      expect([refused.refused, refused.files, refused.loaded?]).to eq(["RuntimeError: boom from v2", nil, false])
+      expect(engine.plugin_versions.running("spikey").code_hash).to eq(code_hash(version("v1")))
     end
 
     it "says a syntax error's line" do
@@ -366,6 +370,133 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     end
   end
 
+  # Hot reload B1: a load that no longer runs (switched away while a hook
+  # of it was still running, or a thread of its own) shows no line and
+  # stages no tools; its failure marks its own version.
+  describe "a load that no longer runs" do
+    let(:entered) { Queue.new }
+    let(:gate) { Queue.new }
+
+    before do
+      stub_const("B1Entered", entered)
+      stub_const("B1Gate", gate)
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+    end
+
+    def blocking(word) = version(word, extra: "chi.on(:after_turn) { |_e| ::B1Entered << 1; ::B1Gate.pop; raise 'late boom #{word}' }")
+
+    def raising(word) = version(word, extra: "chi.on(:after_turn) { |_e| raise 'boom #{word}' }")
+
+    it "marks its own version on a late hook failure, shows no line, and the running version's first failure still shows" do
+      src = install("spikey", blocking("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      hooks = engine.instance_variable_get(:@hooks)
+      late = Thread.new { hooks.fire(:after_turn, {}) } # thread-ok: a spec's own thread, joined below
+      entered.pop
+      edit(src, raising("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      gate << 1
+      join!(late, "the late hook")
+
+      expect(routes).not_to have_received(:guardrail_notify)
+      expect(routes.hook_failures_message).to be_nil
+      old = engine.plugin_versions.matching("spikey", code_hash(blocking("v1"))).first
+      expect(old.failure.error).to eq("RuntimeError: late boom v1")
+      expect(old.failure.hook).to eq("plugin.rb (bundle spikey) after_turn hook")
+      expect(engine.plugin_versions.running("spikey").failure).to be_nil
+      expect(Samagotchi::Log).to have_received(:warn).with(
+        :plugins, "plugin_hook_failed_retired", hash_including(bundle: "spikey", code_hash: code_hash(blocking("v1")))
+      )
+
+      hooks.fire(:after_turn, {})
+      expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins").once
+      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v2")
+    end
+
+    it "counts the new load as running between its switch and its record: a hook failure there shows its line" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      hooks = engine.instance_variable_get(:@hooks)
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        # Inside the window: swapped, the old record still current.
+        expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v1")))
+        join!(Thread.new { hooks.fire(:after_turn, {}) }, "the hook in the window") # thread-ok: joined here
+        result
+      end
+      edit(src, raising("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+
+      expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins")
+      expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
+    end
+
+    it "finishes the switch when keeping the version raises: the record, one namespace, the lines gone" do
+      src = install("spikey", raising("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      allow(engine.plugin_versions).to receive(:ran).and_raise(RuntimeError, "keep broke")
+      edit(src, version("v2"))
+
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v2")))
+      expect(loads("spikey").size).to eq(1)
+      expect(routes.hook_failures_message).to be_nil
+      expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "plugin_version_keep_failed", hash_including(bundle: "spikey"))
+    end
+
+    it "clears the pending load when the switch is undone" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_raise(RuntimeError, "half way")
+      edit(src, version("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:error)
+      expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
+    end
+
+    it "marks the running version on its own hook failure, with today's line" do
+      install("spikey", raising("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      expect(routes).to have_received(:guardrail_notify).with(/boom v1/, label: "plugins")
+      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v1")
+    end
+
+    it "drops a chi.replace_tools from a switched-away version, with a log record" do
+      keeper = version("v1", extra: "::B1Gate << chi")
+      src = install("spikey", keeper)
+      engine = build_engine
+      old_chi = gate.pop
+      edit(src, version("v2"))
+      reload(engine, "spikey")
+
+      old_chi.replace_tools { |set| set.tool("spikey_stale", "stale") { |_args, _ctx| "stale" } }
+      engine.apply_staged_tools!
+
+      expect(engine.published_tools["spikey_stale"]).to be_nil
+      expect(ping(engine)).to eq("pong v2")
+      expect(Samagotchi::Log).to have_received(:warn).with(
+        :plugins, "plugin_replace_tools_retired", hash_including(bundle: "spikey", code_hash: code_hash(keeper))
+      )
+    end
+
+    it "still stages the running version's chi.replace_tools" do
+      install("spikey", version("v1", extra: "::B1Gate << chi"))
+      engine = build_engine
+      gate.pop.replace_tools { |set| set.tool("spikey_fresh", "fresh") { |_args, _ctx| "fresh" } }
+      engine.apply_staged_tools!
+      expect(engine.published_tools["spikey_fresh"]).not_to be_nil
+    end
+  end
+
   describe "the question before a cache restart" do
     before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000) }
 
@@ -383,6 +514,8 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(asked[:confirm].button).to eq("Reload")
       expect(engine.published_tools["spikey_ping"]).not_to be_nil
       expect(loads("spikey").size).to eq(1)
+      asked_version = engine.plugin_versions.matching("spikey", short).first
+      expect([asked_version.asked, asked_version.loaded?, asked_version.files.nil?]).to eq([true, false, false])
 
       applied = reload(engine, "spikey --yes #{short}")
       expect(applied[:output]).to end_with("Its tools changed: the next turn declares them; the prompt cache restarts once.")

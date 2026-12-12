@@ -1,0 +1,253 @@
+# frozen_string_literal: true
+
+require_relative "loader"
+
+module Samagotchi
+  module Plugin
+    # A hook failure that marked a version (KeptVersions#failed): the hook's
+    # label and "Class: message", strings only (an error object may be of a
+    # class the old load defined, and would keep it alive).
+    HookFailure = Data.define(:hook, :error)
+
+    # One file of a kept version: its +name+ as the manifest names it, the
+    # +path+ errors and backtraces show, and its raw +bytes+ as read (binary,
+    # frozen): loaded again through Source.of_texts, they hash the same.
+    KeptFile = Data.define(:name, :path, :bytes)
+
+    # One version of a bundle's plugin this worker read (hot reload B), by
+    # its code hash. Plain data: strings, symbols, numbers, a Time; never the
+    # namespace, the plugin object or anything it registered, else the old
+    # load's classes would stay. Three separate facts, since a version may
+    # be loaded and asked about at once (going back to a version whose
+    # tools differ asks first):
+    #   ran, ran_at  it loaded: the order and the time it last became the
+    #                running version (nil: it never loaded); --back, the
+    #                list and the cap go by it
+    #   failure      HookFailure, nil: a hook of it raised (stays while the
+    #                worker runs)
+    #   asked        the last question about a tool change for this bundle
+    #                is about it (display only): cleared by a newer question
+    #                or a switch of the bundle; a question nobody answers
+    #                gives no signal, so it stays until one of those
+    # A refused version has none of the three, only +refused+ (why).
+    #   origin       Origin: where its bytes were first read from
+    #   files        its KeptFiles in load order, nil when it holds none:
+    #                refused before it ran, or dropped by the cap
+    #   plugin_file  the plugin file's name (the last of the files)
+    #   recent       its last run, question or read, in order (the cap;
+    #                a read moves it too: what is being tried now stays)
+    #   at_start     the version the Engine started on
+    KeptVersion = Data.define(:bundle, :code_hash, :origin, :files, :plugin_file, :ran, :ran_at, :failure, :asked,
+                              :refused, :recent, :at_start) do
+      def loaded? = !ran.nil?
+
+      # Its bytes went with the cap (a refused one never kept them).
+      def dropped? = files.nil? && refused.nil?
+
+      # A way back may load it: it loaded, holds its bytes, and no hook of
+      # it was seen to raise.
+      def good? = loaded? && !files.nil? && failure.nil?
+
+      # Its bytes as a Source to load again (Source.of_texts from the raw
+      # bytes: the same hash), nil when it holds none.
+      def source = files && Source.of_texts(files.map { |file| [file.name, file.path, file.bytes] })
+    end
+
+    # The versions of each bundle's plugin one Engine read (hot reload B):
+    # kept in the worker's memory only and gone with it (the owner's choice;
+    # one object, so keeping them on disk later changes no caller). The
+    # same bytes are kept once, by their hash. Per bundle, the bytes of
+    # three versions are never dropped: the start one, the running one and
+    # the one --back would load now (#last_good); of the others, the KEEP
+    # that ran or were asked about most recently keep theirs, and an older
+    # one drops its bytes and stays in the list (KeptVersion#dropped?).
+    # Thread-safe: a hook failure marks from any thread.
+    class KeptVersions
+      # How many versions besides the three kept ones keep their bytes, per
+      # bundle.
+      KEEP = 20
+
+      # The most characters of a refusal's why or a failure's hook and
+      # error a version keeps: its line stays after its bytes drop, so its
+      # text is bounded.
+      TEXT = 500
+
+      def initialize(keep: KEEP)
+        @keep = keep
+        @lock = Mutex.new
+        @versions = Hash.new { |hash, bundle| hash[bundle] = {} }
+        @running = {}
+        @seq = 0
+      end
+
+      # Keep +source+'s bytes before they are evaluated (read → hash →
+      # keep → evaluate). A version kept before keeps its facts and origin,
+      # and holds its bytes again if it had dropped them.
+      # @param origin [Origin]
+      # @return [KeptVersion]
+      def keep(bundle, source, origin:)
+        @lock.synchronize { keep_locked(bundle.to_s, source, origin, at_start: false) }
+      end
+
+      # A load ran (the Engine's Registries#loaded, with its LoadRecord):
+      # its version is kept (the first of the Engine's start is its start
+      # version) and becomes the running one, now: a --back is a run too.
+      # Its question, if one was open, is answered.
+      # @param record [LoadRecord] with its source
+      # @return [KeptVersion, nil] nil for a record without its source
+      def ran(record)
+        return nil unless record.source
+
+        bundle = record.bundle.to_s
+        origin = record.origin || Origin.new(kind: :start)
+        @lock.synchronize do
+          version = keep_locked(bundle, record.source, origin, at_start: origin.kind == :start)
+          @running[bundle] = version.code_hash
+          seq = next_seq
+          clear_asked(bundle) # the bundle switched: no question of it stands
+          put(@versions[bundle][version.code_hash].with(ran: seq, ran_at: Time.now, refused: nil, recent: seq))
+          trim(bundle)
+          @versions[bundle][version.code_hash]
+        end
+      end
+
+      # The version was refused (a syntax error, out of scope, a guard): it
+      # drops its bytes and keeps its line, with why. One that loaded before
+      # stays as it was: the refusal isn't about its bytes.
+      # @param why [String]
+      # @return [KeptVersion, nil]
+      def refused(bundle, code_hash, why)
+        update(bundle, code_hash) do |version|
+          version.loaded? ? version : version.with(refused: why.to_s[0, TEXT], files: nil, asked: false)
+        end
+      end
+
+      # A question about a tool change is open for it: it keeps its bytes,
+      # so applying the question loads exactly them.
+      # @return [KeptVersion, nil]
+      def asked(bundle, code_hash)
+        update(bundle, code_hash) do |version|
+          clear_asked(version.bundle) # a newer question replaces the one before
+          version.with(asked: true, refused: nil, recent: next_seq)
+        end
+      end
+
+      # A hook of +code_hash+'s load raised: mark the version failed, once.
+      # @return [Boolean] whether this marked it (false: marked before, or
+      #   not a version kept here)
+      def failed(bundle, code_hash, hook:, error:)
+        @lock.synchronize do
+          bundle = bundle.to_s
+          version = @versions.fetch(bundle, {})[code_hash]
+          next false if version.nil? || version.failure
+
+          put(version.with(failure: HookFailure.new(hook: hook.to_s[0, TEXT], error: error.to_s[0, TEXT])))
+          trim(bundle) # the --back target may have changed
+          true
+        end
+      end
+
+      # @return [KeptVersion, nil] the version that runs now
+      def running(bundle) = read(bundle) { |versions, running| versions[running] }
+
+      # @return [KeptVersion, nil] the version the Engine started on
+      def start_version(bundle) = read(bundle) { |versions, _| versions.values.find(&:at_start) }
+
+      # The versions whose hash starts with +prefix+ (hex), dropped and
+      # refused ones too: the caller tells none, several and a dropped one
+      # apart. [] for a prefix that isn't hex.
+      # @return [Array<KeptVersion>]
+      def matching(bundle, prefix)
+        prefix = prefix.to_s.downcase
+        return [] unless prefix.match?(/\A\h+\z/)
+
+        list(bundle).select { |version| version.code_hash.start_with?(prefix) }
+      end
+
+      # What --back loads: the version that was the running one most
+      # recently, other than the running one, that loaded, holds its bytes
+      # and is not marked failed. nil: none.
+      # @return [KeptVersion, nil]
+      def last_good(bundle) = read(bundle) { |versions, running| last_good_in(versions, running) }
+
+      # Every version of +bundle+ kept here: the ones that loaded by the
+      # time they last became the running one, the newest first, then the
+      # others (refused, or read and not loaded) by their last read.
+      # @return [Array<KeptVersion>]
+      def list(bundle)
+        read(bundle) { |versions, _| versions.values.sort_by { |version| [version.ran ? 0 : 1, -(version.ran || version.recent)] } }
+      end
+
+      # The bundles with a version kept here.
+      # @return [Array<String>]
+      def bundles = @lock.synchronize { @versions.keys.reject { |bundle| @versions[bundle].empty? } }
+
+      private
+
+      def keep_locked(bundle, source, origin, at_start:)
+        hash = source.code_hash
+        old = @versions[bundle][hash]
+        version = if old
+                    # Its bytes held again: no longer refused (a refusal
+                    # keeps no bytes), until its next outcome says so.
+                    old.with(files: old.files || files_of(source), refused: old.files ? old.refused : nil, recent: next_seq)
+                  else
+                    KeptVersion.new(bundle: bundle, code_hash: hash, origin: origin, files: files_of(source),
+                                    plugin_file: source.files.last&.name, ran: nil, ran_at: nil, failure: nil, asked: false,
+                                    refused: nil, recent: next_seq, at_start: at_start && @versions[bundle].values.none?(&:at_start))
+                  end
+        put(version)
+        trim(bundle)
+        @versions[bundle][hash]
+      end
+
+      # No version of +bundle+ has a question open (under the lock).
+      def clear_asked(bundle)
+        @versions[bundle].each_value { |version| put(version.with(asked: false)) if version.asked }
+      end
+
+      def files_of(source)
+        source.files.map { |file| KeptFile.new(name: file.name, path: file.path, bytes: file.raw) }.freeze
+      end
+
+      def last_good_in(versions, running)
+        versions.values.reject { |version| version.code_hash == running }.select(&:good?).max_by(&:ran)
+      end
+
+      def update(bundle, code_hash)
+        @lock.synchronize do
+          bundle = bundle.to_s
+          version = @versions.fetch(bundle, {})[code_hash]
+          next nil unless version
+
+          put(yield(version))
+          trim(bundle)
+          @versions[bundle][code_hash]
+        end
+      end
+
+      def read(bundle)
+        @lock.synchronize do
+          bundle = bundle.to_s
+          yield(@versions.fetch(bundle, {}), @running[bundle])
+        end
+      end
+
+      def put(version)
+        @versions[version.bundle][version.code_hash] = version
+      end
+
+      def next_seq = (@seq += 1)
+
+      # The cap: the start, the running and the --back version keep their
+      # bytes; of the others, the KEEP most recent.
+      def trim(bundle)
+        versions = @versions[bundle]
+        running = @running[bundle]
+        back = last_good_in(versions, running)&.code_hash
+        holders = versions.values.select(&:files).reject { |version| version.at_start || [running, back].include?(version.code_hash) }
+        holders.sort_by { |version| -version.recent }.drop(@keep).each { |version| put(version.with(files: nil)) }
+      end
+    end
+  end
+end
