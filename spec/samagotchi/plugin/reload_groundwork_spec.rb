@@ -97,6 +97,8 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
 
       expect(built.plugin_runtime.record("spikey").names)
         .to eq(commands: ["/spikey"], tools: ["spikey_pong"], hooks: ["after_turn"])
+      expect(built.plugin_runtime.state.find { |row| row.bundle == "spikey" }.names)
+        .to eq(commands: ["/spikey"], tools: ["spikey_pong"], hooks: ["after_turn"])
     end
 
     it "marks a required plugin a guard" do
