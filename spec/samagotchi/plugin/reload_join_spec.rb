@@ -171,6 +171,22 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
                                 "a bundle named probe left there.")
     end
 
+    it "says when a bundle by that name left stored secrets, never a value" do
+      engine = build_engine
+      secrets = File.join(Samagotchi::Paths.plugin_data_dir("probe"), "secrets")
+      FileUtils.mkdir_p(File.join(secrets, ".locks"))
+      folder(work, "probe", version("A"))
+      expect(reload(engine, "probe --from #{work}")[:output]).not_to include("secrets")
+      reload(engine, "probe --out")
+
+      File.write(File.join(secrets, "linear"), "tok-123")
+      fresh = build_engine
+      answer = reload(fresh, "probe --from #{work}")[:output]
+      expect(answer).to include("A bundle named probe stored secrets there too (ctx.secrets: tokens, a sign-in's): " \
+                                "this one can read them.")
+      expect(answer).not_to include("tok-123")
+    end
+
     it "says nothing of a data folder its own register made" do
       engine = build_engine
       folder(work, "probe", version("A", extra: "chi.ctx.data_dir"))

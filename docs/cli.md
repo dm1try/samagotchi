@@ -1184,8 +1184,8 @@ applies coming in, `/reload probe --out --yes` going out. A test bundle is the p
 memories, scripts, toolkits, prompt sections or settings (it runs with what config.yml's `bundles: probe:` held when
 the session started), and nothing chi web draws from an installed manifest (panels, chip rows, block renderers,
 forms); the first answer names the keys its `manifest.yml` has that are not loaded, and says so when its data folder
-already exists (a plugin's data folder and secrets go by the bundle's name: one named like a bundle installed once
-reads what that one left). After `--out` the files it wrote stay; `--back` brings it in again. It refuses the names
+already exists, and when a bundle by that name stored secrets there (a plugin's data folder and secrets go by the
+bundle's name: one named like a bundle installed once reads what that one left). After `--out` the files it wrote stay; `--back` brings it in again. It refuses the names
 `core` and `index` (chi's own: no plugin loads under them, installed or not), a name that is installed (that is a
 trial), a plugin with more than hooks, commands and tools (`probe can't be loaded on the fly yet (it has services):
 install it and start a new session`), a fail-closed hook, a command or tool name somebody else holds, and the names

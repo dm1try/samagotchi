@@ -95,6 +95,7 @@ module Samagotchi
       before = versions&.running(name)
       # Read before the build: a plugin's register may make it (ctx.data_dir).
       @data_there = test_bundle?(name) && File.directory?(Paths.plugin_data_dir(name))
+      @secrets_there = @data_there && stored_secrets?(name)
       again = ran_before?(line)
       earlier = earlier_question?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
@@ -186,10 +187,21 @@ module Samagotchi
         if @data_there
           lines << "Its data folder #{Paths.plugin_data_dir(name)} is there already: it reads what a bundle named #{name} left there."
         end
+        if @secrets_there
+          lines << "A bundle named #{name} stored secrets there too (ctx.secrets: tokens, a sign-in's): this one can read them."
+        end
         lines << "It runs in this session with your rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
                  "bundle in a sandbox with a cost cap."
       end
       lines.concat(after_switch_lines(outcome)).compact.join("\n")
+    end
+
+    # Whether +name+'s secrets folder (Plugin::Secrets::FileStore, in its
+    # data folder) holds a value: its file names only, never a value.
+    def stored_secrets?(name)
+      Dir.children(File.join(Paths.plugin_data_dir(name), "secrets")).any? { |entry| !entry.start_with?(".") && !entry.end_with?(".tmp") }
+    rescue SystemCallError # degrade-ok: no secrets folder reads as none
+      false
     end
 
     # The folder's other manifest keys (Outcome#differs), nil for none.
