@@ -16,9 +16,11 @@ module Samagotchi
 
       # The answer: +kind+ :ok, or the Reload::Outcome kind step 1 refuses
       # with (:reserved, :unknown, :removed, :refused, :no_plugin, :guard,
-      # :not_at_start, :out_of_scope), +detail+ as that Outcome's (the
-      # verdict's text, :failed_at_start, the counts' keys); +start_failures+
-      # the failure lines the bundle's plugin left at the start (:ok only).
+      # :not_at_start, :out_of_scope, :out_installed), +detail+ as that
+      # Outcome's (the verdict's text, :failed_at_start, the counts' keys;
+      # :out_installed's :trial when a test version of it runs);
+      # +start_failures+ the failure lines the bundle's plugin left at the
+      # start (:ok only).
       Verdict = Data.define(:kind, :detail, :start_failures) do
         def initialize(kind:, detail: nil, start_failures: [])
           super
@@ -34,11 +36,16 @@ module Samagotchi
       # @param failures [Guardrails::LoadFailures] the plugin failures
       # @param guard_failures [Guardrails::LoadFailures, nil] where a required
       #   plugin's start failure went
+      # @param form [Symbol, nil] the reload asked for (:installed, :from,
+      #   :back, :to, :out); nil: may one start at all (Runtime#state)
+      # @param kept [Boolean] this worker kept a version of the bundle
       # @return [Verdict]
-      def call(bundle, running:, standing:, failures:, guard_failures: nil)
+      def call(bundle, running:, standing:, failures:, guard_failures: nil, form: nil, kept: false)
         # chi's own names (Loader::RESERVED_NAMES): never a plugin's.
         return Verdict.new(kind: :reserved) if Loader.reserved?(bundle)
-        return Verdict.new(kind: running ? :removed : :unknown) unless standing
+        return not_on_disk(bundle, running, guard_failures, form, kept) unless standing
+        # An installed plugin is not taken out on the fly.
+        return Verdict.new(kind: :out_installed, detail: (:trial if test_load?(running))) if form == :out
 
         start_failures = failure_lines(failures, bundle)
         return Verdict.new(kind: :refused, detail: standing.refusal.text) if standing.unreadable?
@@ -55,6 +62,32 @@ module Samagotchi
 
         Verdict.new(kind: :ok, start_failures: start_failures)
       end
+
+      # A bundle with no standing on disk (plan J1): a new test bundle, or
+      # one this worker loaded from a folder (a test load, or a trial whose
+      # bundle was uninstalled since), whose running record the guard and
+      # scope checks read. A plugin that came from the start or an install
+      # and was uninstalled since stays :removed for every form (J2's).
+      def not_on_disk(bundle, running, guard_failures, form, kept)
+        # A required plugin's start failure for that name: a guard, as today.
+        if running.nil? && !failure_lines(guard_failures, bundle).empty?
+          return Verdict.new(kind: :guard, detail: :failed_at_start)
+        end
+        return Verdict.new(kind: :ok) if running.nil? && (form == :from || (kept && %i[back to].include?(form)))
+        return Verdict.new(kind: :unknown) if running.nil?
+        return Verdict.new(kind: :removed) unless test_load?(running)
+
+        keys = out_of_scope(running.counts)
+        return Verdict.new(kind: :out_of_scope, detail: keys) unless keys.empty?
+        return Verdict.new(kind: :guard) if running.guard
+        # Plain /reload NAME loads what is installed: there is none.
+        return Verdict.new(kind: :unknown) if form == :installed
+
+        Verdict.new(kind: :ok)
+      end
+
+      # Whether +running+ (a LoadRecord) came from a bundle folder.
+      def test_load?(running) = running&.origin&.kind == :folder
 
       # The failure lines +bundle+'s plugin left in +failures+ (a
       # Guardrails::LoadFailures; nil reads as none): the loader's label,

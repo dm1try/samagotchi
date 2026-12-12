@@ -75,8 +75,16 @@ module Samagotchi
       def initialize(entries: [])
         @lock = Mutex.new
         @entries = [].freeze
+        @fallback_names = [].freeze
         entries.each { |entry| add(entry) }
       end
+
+      # The names core ever held as a fallback (Entry#fallback), kept after a
+      # bundle's command took one's place: a plugin that took one can't be
+      # taken out on the fly (nothing puts the fallback back), and a test
+      # bundle may not take one (Plugin::Reload).
+      # @return [Array<String>] frozen
+      attr_reader :fallback_names
 
       # A UI without an Engine (attached) learns the session's commands from
       # its snapshot (#listing): +base+'s entries as they are (their match
@@ -144,6 +152,7 @@ module Samagotchi
           raise ArgumentError, "command #{name} is already registered" unless name_free?(kept, name, local: local, source: source)
 
           @entries = (kept + [entry]).freeze
+          note_fallback(entry)
         end
         entry
       end
@@ -316,7 +325,15 @@ module Samagotchi
       private
 
       def add(entry)
-        @lock.synchronize { @entries = (@entries + [entry]).freeze }
+        @lock.synchronize do
+          @entries = (@entries + [entry]).freeze
+          note_fallback(entry)
+        end
+      end
+
+      # Under the lock.
+      def note_fallback(entry)
+        @fallback_names = (@fallback_names | [entry.name]).freeze if entry.fallback
       end
 
       def name_free?(entries, name, local:, source:)

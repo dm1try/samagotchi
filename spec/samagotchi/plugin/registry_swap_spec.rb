@@ -62,6 +62,19 @@ RSpec.describe "Swapping one bundle's registry entries" do
       expect(registry.entries).to eq(before)
     end
 
+    it "keeps the names core held as a fallback after a bundle took one, and a registry built from its entries" do
+      registry.register("/share", "share", fallback: "needs the bundle") { "x" }
+      expect(registry.fallback_names).to eq(["/share"])
+      registry.swap_source("participants", [bundle_entry("/share", "participants")])
+      expect(registry.entries.map(&:fallback).compact).to be_empty
+      expect(registry.fallback_names).to eq(["/share"])
+      registry.swap_source("participants", [])
+      expect(registry.lookup("/share")).to be_nil # an empty side never puts the fallback back
+      fresh = described_class.new
+      fresh.register("/share", "share", fallback: "needs it") { "x" }
+      expect(described_class.new(entries: fresh.entries).fallback_names).to eq(["/share"])
+    end
+
     it "never swaps core's" do
       expect { registry.swap_source("core", []) }.to raise_error(ArgumentError)
     end

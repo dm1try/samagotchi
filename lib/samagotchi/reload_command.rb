@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative "cache_confirm"
+require_relative "installed_bundles"
+require_relative "paths"
 require_relative "plugin/kept_versions"
 require_relative "plugin/reload_words"
 require_relative "plugin/trial_folder"
@@ -74,6 +76,11 @@ module Samagotchi
 
     def runtime = @engine.plugin_runtime
 
+    # Whether +name+ has no standing on disk: a test bundle's name (plan J1).
+    def test_bundle?(name) = InstalledBundles.standing(name).nil?
+
+    def origin_words(origin, name) = Plugin::ReloadWords.origin_words(origin, installed: !test_bundle?(name))
+
     def versions = runtime&.versions
 
     # :installed, :from, :back, :to.
@@ -143,22 +150,56 @@ module Samagotchi
     def same(outcome, line)
       return "#{outcome.bundle}: already running what is on disk (#{short(outcome.code_hash)})" if line.form == :installed
 
-      "#{outcome.bundle}: already running that version (#{short(outcome.code_hash)}, #{Plugin::ReloadWords.origin_words(outcome.origin)})"
+      "#{outcome.bundle}: already running that version (#{short(outcome.code_hash)}, #{origin_words(outcome.origin, outcome.bundle)})"
     end
 
     def reloaded(outcome, line, before, again, earlier)
+      return came_in(outcome, line, again, earlier) if test_bundle?(outcome.bundle) && outcome.running.nil?
+
       head = head(outcome, line, before, again)
       head = "#{head} (from an earlier question)" if earlier
       lines = ["#{head}, #{registered(outcome.counts)}. From the next turn on."]
-      unless outcome.differs.empty?
-        lines << "Its folder's manifest.yml also differs in #{outcome.differs.join(", ")}: not part of the trial " \
-                 "(only the plugin's code is tried)."
+      lines << differs_line(outcome)
+      lines.concat(after_switch_lines(outcome)).compact.join("\n")
+    end
+
+    # A test bundle that came in (nothing of it ran): NAME@hash is in, where
+    # from, what it registers and the way out; what it doesn't load, the
+    # data its name already has, and (a folder's first load) the sandbox
+    # road.
+    def came_in(outcome, line, again, earlier)
+      name = outcome.bundle
+      head = "#{name}@#{short(outcome.code_hash)} is in#{" again" if again}, #{origin_words(outcome.origin, name)}"
+      head = "#{head} (from an earlier question)" if earlier
+      lines = ["#{head}: #{registered(outcome.counts)}. #{NAME} #{name} --out takes it out", differs_line(outcome)]
+      if line.form == :from
+        data = Paths.plugin_data_dir(name)
+        lines << "Its data folder #{data} is there already: it reads what a bundle named #{name} left there." if File.directory?(data)
+        lines << "It runs in this session with your rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
+                 "bundle in a sandbox with a cost cap."
       end
+      lines.concat(after_switch_lines(outcome)).compact.join("\n")
+    end
+
+    # The folder's other manifest keys (Outcome#differs), nil for none.
+    def differs_line(outcome)
+      return nil if outcome.differs.empty?
+
+      keys = outcome.differs.join(", ")
+      if test_bundle?(outcome.bundle)
+        return "Its folder's manifest.yml also has #{keys}: a test bundle loads only the plugin's code."
+      end
+
+      "Its folder's manifest.yml also differs in #{keys}: not part of the trial (only the plugin's code is tried)."
+    end
+
+    def after_switch_lines(outcome)
+      lines = []
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       if outcome.tools_changed
         lines << "Its tools changed: the next turn declares them#{"; the prompt cache restarts once" if @engine.history?}."
       end
-      lines.join("\n")
+      lines
     end
 
     # A2's head for plain /reload NAME; NAME@hash, where from, and what ran
@@ -170,7 +211,7 @@ module Samagotchi
         return "#{outcome.bundle} loaded (#{short(outcome.code_hash)}); its failure line goes"
       end
 
-      words = Plugin::ReloadWords.origin_words(outcome.origin)
+      words = origin_words(outcome.origin, outcome.bundle)
       now = "#{outcome.bundle}@#{short(outcome.code_hash)}"
       now = if line.form == :from then "#{now}, #{words}"
             elsif again then "#{now} again (#{words})"
@@ -183,7 +224,7 @@ module Samagotchi
       return "not loaded (its failure line goes)" unless outcome.running
       return short(outcome.running) unless before&.code_hash == outcome.running
 
-      "#{short(outcome.running)}, #{Plugin::ReloadWords.origin_words(before.origin)}"
+      "#{short(outcome.running)}, #{origin_words(before.origin, outcome.bundle)}"
     end
 
     def changed(outcome)
@@ -216,6 +257,10 @@ module Samagotchi
     end
 
     def no_back(name)
+      if test_bundle?(name)
+        return "this worker has no earlier good version of #{name}: `#{NAME} #{name} --from PATH` loads a folder"
+      end
+
       "this worker has no earlier good version of #{name}: `#{NAME} #{name}` loads the installed one, " \
         "`#{NAME} #{name} --from PATH` tries a folder"
     end
@@ -262,6 +307,11 @@ module Samagotchi
       when :removed then "#{name} was uninstalled after this session started: #{restart} to drop its plugin"
       when :not_at_start then "#{name} was installed after this session started: #{restart} to load it"
       when :out_of_scope
+        if outcome.built && test_bundle?(name)
+          return "#{name} can't be loaded on the fly yet (it has #{outcome.detail.map { |key| plural(key) }.join(", ")}): " \
+                 "install it and start a new session#{still(outcome)}"
+        end
+
         whose = if !outcome.built then "it has"
                 elsif line.form == :installed then "its version on disk has"
                 else "that version has"
@@ -272,16 +322,22 @@ module Samagotchi
         "#{name} not reloaded: its folder's manifest.yml names #{outcome.detail.join(", ")}, which the dev install " \
           "didn't link: run chi bundle install --dev PATH again, then #{NAME} #{name}#{still(outcome)}"
       when :failed
-        "#{name} not reloaded: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}"
+        verb = test_bundle?(name) && !outcome.running ? "not loaded" : "not reloaded"
+        "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}"
       else "#{name} not reloaded: #{outcome.detail}#{still(outcome)}"
       end
     end
 
+    # A name with no standing that no form here can reach: nothing of it
+    # runs (or, for plain /reload NAME, a test bundle of it does).
     def unknown(name, line)
-      return "no bundle named #{name} is installed" unless line.form == :from
+      if line.form == :installed && runtime&.record(name)
+        return "no bundle named #{name} is installed: #{name} runs as a test bundle (`#{NAME} #{name} --from PATH` " \
+               "loads a new version of it, `#{NAME} #{name} --out` takes it out)"
+      end
+      return "no bundle named #{name} is installed, and this worker kept no version of it" if %i[back to].include?(line.form)
 
-      "only an installed bundle can be tried, and no bundle named #{name} is installed: " \
-        "chi bundle install --dev PATH, then a new session"
+      "no bundle named #{name} is installed"
     end
 
     def guard(outcome)
@@ -291,14 +347,23 @@ module Samagotchi
       when Plugin::TrialFolder::Refusal
         "#{name} not tried: its folder's manifest.yml marks the plugin required: true (a guard), which only a start " \
           "loads: install it, then #{restart}#{still(outcome)}"
-      else "#{name} is a guard (required: true or a fail-closed hook): #{restart} to update it#{still(outcome)}"
+      else
+        if test_bundle?(name) && !outcome.running
+          return "#{name} not loaded: it has a fail-closed hook (a guard), which never comes in on the fly: install it " \
+                 "and start a new session"
+        end
+
+        "#{name} is a guard (required: true or a fail-closed hook): #{restart} to update it#{still(outcome)}"
       end
     end
 
     # "; still running 1a2b3c4d" (the version that keeps running), or
-    # "; still not loaded" for a plugin that failed at the start.
+    # "; still not loaded" for a plugin that failed at the start (nothing
+    # for a test bundle of which nothing runs: the answer says "not loaded").
     def still(outcome)
-      outcome.running ? "; still running #{short(outcome.running)}" : "; still not loaded"
+      return "; still running #{short(outcome.running)}" if outcome.running
+
+      test_bundle?(outcome.bundle) ? "" : "; still not loaded"
     end
 
     def restart

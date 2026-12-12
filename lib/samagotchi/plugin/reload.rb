@@ -110,19 +110,26 @@ module Samagotchi
         return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
 
         running = @runtime&.record(bundle)
-        refused = refusal_by_what_runs(bundle, running)
+        form = if from then :from
+               elsif back then :back
+               elsif to then :to
+               else :installed
+               end
+        refused = refusal_by_what_runs(bundle, running, form)
         return refused if refused.is_a?(Outcome)
 
         standing, start_failures = refused
-        source, origin, differs = if from then read_folder(bundle, from, standing, running)
+        # No record: a test bundle (plan J1), which nothing installed stands for.
+        record = standing&.record
+        source, origin, differs = if from then read_folder(bundle, from, record, running)
                                   elsif back || to then read_kept(bundle, to, running)
-                                  else [read(bundle, standing, running), origin(standing.record)]
+                                  else [read(bundle, standing, running), origin(record)]
                                   end
         return source if source.is_a?(Outcome)
 
         # Kept before it is evaluated: what runs is what is kept.
         @versions&.keep(bundle, source, origin: origin)
-        outcome = build_and_switch(bundle, standing.record, source, running, start_failures, ask, origin)
+        outcome = build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         note(outcome.with(origin: origin, differs: differs || []), source)
       end
 
@@ -135,10 +142,11 @@ module Samagotchi
       end
 
       # Step 2 for a trial: [Source, its Origin, the manifest keys that
-      # differ], or the Outcome that refuses the folder.
-      def read_folder(bundle, path, standing, running)
+      # differ (a test bundle's: the keys it does not load)], or the Outcome
+      # that refuses the folder. +record+ nil: not installed.
+      def read_folder(bundle, path, record, running)
         hash = running&.code_hash
-        read = TrialFolder.read(bundle, path, standing.record)
+        read = TrialFolder.read(bundle, path, record)
         if read.is_a?(TrialFolder::Refusal)
           kind = read.kind == :guard ? :guard : :folder
           return Outcome.new(kind: kind, bundle: bundle, running: hash, detail: read)
@@ -203,10 +211,11 @@ module Samagotchi
       # Step 1 (ReloadCheck, the question Runtime#state asks too). [standing,
       # the failure lines it left at the start] when it may go on, else the
       # Outcome.
-      def refusal_by_what_runs(bundle, running)
+      def refusal_by_what_runs(bundle, running, form)
         standing = InstalledBundles.standing(bundle)
+        kept = !@versions.nil? && !@versions.list(bundle).empty?
         verdict = ReloadCheck.call(bundle, running: running, standing: standing, failures: @failures,
-                                           guard_failures: @guard_failures)
+                                           guard_failures: @guard_failures, form: form, kept: kept)
         return [standing, verdict.start_failures] if verdict.ok?
         # Not installed: no hash to say (a removed one keeps running, unnamed).
         return Outcome.new(kind: verdict.kind, bundle: bundle) if %i[removed unknown reserved].include?(verdict.kind)
@@ -250,7 +259,8 @@ module Samagotchi
         []
       end
 
-      # Steps 3 to 5.
+      # Steps 3 to 5. +record+ nil: a test bundle, which may not take a
+      # name core holds as a fallback (an out could not give it back).
       def build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         hash = running&.code_hash
         built = build(bundle, record, source, origin)
@@ -259,6 +269,10 @@ module Samagotchi
         api = built[:api]
         namespace = built[:namespace]
         begin
+          if record.nil? && (name = fallback_taken(api))
+            return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
+                                           detail: "command #{name} is already registered (core)")
+          end
           keys = out_of_scope(api.counts)
           return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
           return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
@@ -379,7 +393,7 @@ module Samagotchi
         location = Guardrails::LoadFailures.location(error, dir)
         if location
           path, line = location.split(/:(?=\d+\z)/)
-          shown = record.dev || origin&.kind != :installed ? link_target(path) : path.delete_prefix("#{File.expand_path(dir)}/")
+          shown = record&.dev || origin&.kind != :installed ? link_target(path) : path.delete_prefix("#{File.expand_path(dir)}/")
           location = "#{shown}:#{line}"
         end
         Log.warn(:plugins, "plugin_reload_failed", bundle: bundle, error: error.class.name, msg: error.message.to_s[0, 300])
@@ -394,6 +408,13 @@ module Samagotchi
       end
 
       def out_of_scope(counts) = ReloadCheck.out_of_scope(counts)
+
+      # The first command name of +api+'s that core holds as a fallback
+      # (Commands::Registry#fallback_names: /share and the other), nil.
+      def fallback_taken(api)
+        names = @registries.commands.fallback_names
+        api.command_entries.map(&:name).find { |name| names.include?(name) }
+      end
 
       # What the new version's tools change against the running ones (by
       # ToolSpec.unchanged?, the swap's rule).

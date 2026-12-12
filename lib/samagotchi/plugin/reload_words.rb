@@ -58,14 +58,16 @@ module Samagotchi
       end
 
       # Where a version came from, in an answer's words ("a trial from
-      # /path", "the version this worker started on").
+      # /path", "the version this worker started on"; a folder's of a bundle
+      # that is not installed, "a test bundle from /path": plan J1).
       # @param origin [Plugin::Origin, nil]
-      def self.origin_words(origin)
+      # @param installed [Boolean] the bundle is installed
+      def self.origin_words(origin, installed: true)
         case origin&.kind
         when :start then "the version this worker started on"
         when :installed then "the installed one"
         when :dev then "the installed one (linked from #{origin.path})"
-        when :folder then "a trial from #{origin.path}"
+        when :folder then "#{installed ? "a trial" : "a test bundle"} from #{origin.path}"
         else "of unknown origin"
         end
       end

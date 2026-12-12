@@ -3,6 +3,7 @@
 require_relative "../plugin/loader"
 require_relative "../plugin/reload_words"
 require_relative "../plugin/runtime"
+require_relative "../installed_bundles"
 
 module Samagotchi
   class ReloadCommand
@@ -22,14 +23,16 @@ module Samagotchi
         @runtime = runtime
       end
 
-      # From Plugin::Runtime#state's rows: only the installed ones (a
-      # plugin that runs but left the disk was never listed), in their
-      # order; failed to load and not loaded alike are "not loaded".
+      # From Plugin::Runtime#state's rows: the installed ones, in their
+      # order, then a test bundle that runs (plan J1: not installed, and
+      # step 1 lets it reload: one this worker loaded from a folder). A
+      # plugin from the start that left the disk is not listed. Failed to
+      # load and not loaded alike are "not loaded".
       # @return [String]
       def all
         return "this session loads no plugins" unless @runtime
 
-        rows = @runtime.state.select(&:installed).map { |state_row| row(state_row) }
+        rows = @runtime.state.select { |state_row| listed?(state_row) }.map { |state_row| row(state_row) }
         return "no installed bundle has a plugin" if rows.empty?
 
         ["the plugins in this worker (`#{NAME} NAME --list` shows one's kept versions):", *rows].join("\n")
@@ -50,13 +53,18 @@ module Samagotchi
         list = versions.list(name)
         return nil if list.empty?
 
+        installed = !InstalledBundles.standing(name).nil?
         running = versions.running(name)&.code_hash
         count = "#{list.size} version#{"s" unless list.size == 1}"
         ["#{name}: #{count} kept in this worker, the newest run first:",
-         *list.map { |version| "- #{version.code_hash[0, SHOWN]} #{states(version, running).join(", ")}" }].join("\n")
+         *list.map { |version| "- #{version.code_hash[0, SHOWN]} #{states(version, running, installed).join(", ")}" }].join("\n")
       end
 
       private
+
+      def listed?(state_row)
+        state_row.installed || (state_row.state == "running" && state_row.reload[:can])
+      end
 
       # One bundle of bare /reload's list (a Plugin::Runtime::Row).
       def row(state_row)
@@ -64,12 +72,21 @@ module Samagotchi
         return "- #{name}: not loaded in this worker" unless state_row.state == "running"
 
         hash = state_row.code_hash
+        unless state_row.installed
+          words = Plugin::ReloadWords.origin_words(origin(state_row.origin), installed: false)
+          return "- #{name}@#{hash[0, SHOWN]}, #{words} (not installed)#{failed(state_row).map { |part| "; #{part}" }.join}"
+        end
+
         parts = ["- #{name}@#{hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(origin(state_row.origin))}"]
         disk = state_row.installed[:hash]
         parts << "on disk #{disk[0, SHOWN]}" if disk && disk != hash
+        parts.concat(failed(state_row)).join("; ")
+      end
+
+      # ["marked failed (HOOK)"] for a row whose running version a hook failure marked, else [].
+      def failed(state_row)
         failure = state_row.failure
-        parts << "marked failed (#{failure[:hook]})" if failure && failure[:kind] == "hook"
-        parts.join("; ")
+        failure && failure[:kind] == "hook" ? ["marked failed (#{failure[:hook]})"] : []
       end
 
       # A row's origin ({kind:, path:}) as the Plugin::Origin the words take.
@@ -80,7 +97,7 @@ module Samagotchi
       # What a kept version is, in order: running or loaded, failed,
       # refused, asked, its bytes dropped; where it came from; when it last
       # became the running one.
-      def states(version, running)
+      def states(version, running, installed)
         words = []
         if version.code_hash == running then words << "running"
         elsif version.loaded? then words << "loaded"
@@ -92,7 +109,7 @@ module Samagotchi
         end
         words << "read, never loaded" if words.empty?
         words << "its bytes dropped" if version.dropped?
-        words << Plugin::ReloadWords.origin_words(version.origin)
+        words << Plugin::ReloadWords.origin_words(version.origin, installed: installed)
         words << "ran #{version.ran_at.strftime("%H:%M:%S")}" if version.ran_at
         words
       end

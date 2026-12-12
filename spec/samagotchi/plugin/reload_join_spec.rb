@@ -1,0 +1,261 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "tmpdir"
+require "fileutils"
+require "yaml"
+require "digest"
+require "samagotchi/engine"
+require "samagotchi/session_commands"
+require "samagotchi/reload_command"
+require "samagotchi/memory_bundle/installer"
+
+# Plan J1 in a real Engine: a test bundle (a bundle folder that is not
+# installed) loaded into a running session with /reload NAME --from PATH,
+# and what it refuses, changing nothing.
+RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH, not installed)" do
+  let(:tmpdir) { Dir.mktmpdir("plugin-reload-join-") }
+  let(:client) { instance_double(Samagotchi::Client, complete: nil) }
+  let(:loader) { Samagotchi::Plugin::Loader }
+
+  around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
+
+  around { |example| with_env("SAMAGOTCHI_DEFAULT_MODEL" => "Gemma-4B-it") { example.run } }
+
+  before do
+    FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir)
+    allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
+  end
+
+  after { FileUtils.rm_rf(tmpdir) }
+
+  # A plugin of version +word+: a command, a tool, a before_turn hook that
+  # marks the event (+raises+: raises instead), and +extra+ in #register.
+  def version(word, command: "/probe", tool: "probe_ping", raises: false, extra: "")
+    hook = raises ? "raise 'boom #{word}'" : "(event[:marks] ||= []) << '#{word}'"
+    <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.command(#{command.inspect}, "probe") { |_args, _ctx| "probe #{word}" }
+          chi.tool(#{tool.inspect}, "ping", params: { text: { type: "string" } }) { |_args, _ctx| "pong #{word}" }
+          chi.on(:before_turn) { |event| #{hook} }
+          #{extra}
+        end
+      end
+    RUBY
+  end
+
+  def manifest(name, source, required: false, extra: {})
+    plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(source)}" }
+    plugin["required"] = true if required
+    YAML.dump({ "name" => name, "version" => "1.0.0", "files" => {}, "plugin" => plugin }.merge(extra))
+  end
+
+  def folder(path, name, source, required: false, extra: {})
+    FileUtils.mkdir_p(path)
+    File.write(File.join(path, "plugin.rb"), source)
+    File.write(File.join(path, "manifest.yml"), manifest(name, source, required: required, extra: extra))
+    path
+  end
+
+  def install(name, source)
+    src = folder(File.join(tmpdir, "src-#{name}"), name, source)
+    Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
+    src
+  end
+
+  def uninstall(name) = FileUtils.rm_rf(File.join(Samagotchi::InstalledBundles.dir, name))
+
+  def build_engine = Samagotchi::Engine.new(client: client)
+
+  def reload(engine, line, user_ui: true)
+    output, status, changed, ask = Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: user_ui)
+    { output: output, status: status, changed: changed, confirm: ask }
+  end
+
+  def fire(engine)
+    event = {}
+    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    event[:marks]
+  end
+
+  def tools(engine) = engine.instance_variable_get(:@tools)
+
+  def command(engine, name = "/probe") = engine.command_registry.lookup(name)&.handler&.call("")
+
+  def code_hash(source) = Digest::SHA256.hexdigest("plugin.rb #{Digest::SHA256.hexdigest(source)}\n")
+
+  def short(source) = code_hash(source)[0, 8]
+
+  def loads(name) = loader.namespace_for(name).constants.grep(/\APluginLoad/)
+
+  def work = File.join(tmpdir, "work", "probe")
+
+  # What the registries, the list and the state hold: a refusal leaves it as it was.
+  def snapshot(engine)
+    hooks = engine.instance_variable_get(:@hooks).instance_variable_get(:@bundle_hooks)
+    [engine.command_registry.entries.map { |entry| [entry.name, entry.source] },
+     tools(engine).registered.map { |entry| [entry.name, entry.source] },
+     hooks.transform_values { |list| list.map { |hook| hook[:bundle] } },
+     reload(engine, "")[:output], engine.plugin_runtime.state.map(&:to_h)]
+  end
+
+  describe "in, an edit, back" do
+    it "loads a folder that is not installed: its command, tool and hook, a test bundle's row, and the way out" do
+      install("alpha", version("alpha", command: "/alpha", tool: "alpha_ping"))
+      engine = build_engine
+      folder(work, "probe", version("A"))
+
+      answer = reload(engine, "probe --from #{work}")
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output].lines.first.chomp)
+        .to eq("probe@#{short(version("A"))} is in, a test bundle from #{work}: 1 command, 1 tool, 1 hook. " \
+               "/reload probe --out takes it out")
+      expect(answer[:output]).to include("`chi bundle try #{work}` runs a bundle in a sandbox with a cost cap")
+      expect(answer[:changed]).to include(:commands)
+      expect(command(engine)).to eq("probe A")
+      expect(tools(engine)["probe_ping"].source).to eq("probe")
+      expect(fire(engine)).to include("A")
+
+      record = engine.plugin_runtime.record("probe")
+      expect(record.origin).to eq(Samagotchi::Plugin::Origin.new(kind: :folder, path: work))
+      row = engine.plugin_runtime.state.last
+      expect(row.to_h).to include(bundle: "probe", state: "running", installed: nil, reload: { can: true },
+                                  origin: { kind: "folder", path: work })
+      expect(reload(engine, "")[:output]).to eq(<<~TEXT.chomp)
+        the plugins in this worker (`/reload NAME --list` shows one's kept versions):
+        - alpha@#{short(version("alpha", command: "/alpha", tool: "alpha_ping"))}, the version this worker started on
+        - probe@#{short(version("A"))}, a test bundle from #{work} (not installed)
+      TEXT
+    end
+
+    it "loads a new version after an edit, keeps the first: --back loads it, --list shows both" do
+      engine = build_engine
+      folder(work, "probe", version("A"))
+      reload(engine, "probe --from #{work}")
+      folder(work, "probe", version("B"))
+
+      edit = reload(engine, "probe --from #{work}")
+      expect(edit[:output]).to start_with("probe@#{short(version("B"))}, a test bundle from #{work}; was " \
+                                          "#{short(version("A"))}, a test bundle from #{work}, 1 command, 1 tool, 1 hook. " \
+                                          "From the next turn on.")
+      expect(command(engine)).to eq("probe B")
+
+      back = reload(engine, "probe --back")
+      expect(back[:output]).to start_with("probe@#{short(version("A"))} again (a test bundle from #{work}); was #{short(version("B"))}")
+      expect([command(engine), fire(engine)]).to eq(["probe A", ["A"]])
+      list = reload(engine, "probe --list")[:output]
+      expect(list).to include("#{short(version("A"))} running, a test bundle from #{work}")
+      expect(list).to include("#{short(version("B"))} loaded, a test bundle from #{work}")
+      expect(loads("probe").size).to eq(1)
+    end
+
+    it "names the manifest keys a test bundle does not load, and a data folder its name already has" do
+      engine = build_engine
+      FileUtils.mkdir_p(Samagotchi::Paths.plugin_data_dir("probe"))
+      folder(work, "probe", version("A"), extra: { "settings" => { "level" => { "type" => "string" } }, "rules" => ["r.yml"] })
+
+      answer = reload(engine, "probe --from #{work}")[:output]
+      expect(answer).to include("Its folder's manifest.yml also has files, rules, settings: a test bundle loads only the plugin's code.")
+      expect(answer).to include("Its data folder #{Samagotchi::Paths.plugin_data_dir("probe")} is there already: it reads what " \
+                                "a bundle named probe left there.")
+    end
+
+    it "says a failed build of a test bundle is not loaded, with its file's full path, and nothing changed" do
+      engine = build_engine
+      before = snapshot(engine)
+      folder(work, "probe", "class Plugin\n  def register(chi\nend\n")
+
+      answer = reload(engine, "probe --from #{work}")
+      expect(answer[:status]).to eq(:error)
+      expect(answer[:output]).to match(%r{\Aprobe not loaded: SyntaxError: .*\(#{Regexp.escape(File.realpath(work))}/plugin.rb:\d+\)\z})
+      expect(snapshot(engine)).to eq(before)
+      expect(loads("probe")).to be_empty
+    end
+
+    it "answers plain /reload NAME for a running test bundle with the ways it has, loading nothing" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      answer = reload(engine, "probe")
+      expect(answer[:output]).to eq("no bundle named probe is installed: probe runs as a test bundle (`/reload probe --from PATH` " \
+                                    "loads a new version of it, `/reload probe --out` takes it out)")
+      expect(command(engine)).to eq("probe A")
+    end
+  end
+
+  describe "what it refuses, changing nothing" do
+    it "refuses chi's own names before any byte of the folder is read, and the index's tools stay" do
+      engine = build_engine
+      before = snapshot(engine)
+      allow(Samagotchi::Plugin::TrialFolder).to receive(:read).and_call_original
+      %w[core index].each do |name|
+        answer = reload(engine, "#{name} --from #{folder(File.join(tmpdir, name), name, version(name))}")
+        expect(answer[:output]).to eq("#{name} is one of chi's own names: no plugin loads under it")
+      end
+      expect(Samagotchi::Plugin::TrialFolder).not_to have_received(:read)
+      expect(snapshot(engine)).to eq(before)
+    end
+
+    it "refuses another bundle's folder, required: true, a fail-closed hook, services, a taken name and a fallback's" do
+      install("alpha", version("alpha", command: "/alpha", tool: "alpha_ping"))
+      engine = build_engine
+      before = snapshot(engine)
+      cases = {
+        folder(File.join(tmpdir, "o"), "other", version("O")) => "probe not tried: that folder is bundle other (#{tmpdir}/o)",
+        folder(File.join(tmpdir, "g"), "probe", version("G"), required: true) =>
+          "probe not tried: its folder's manifest.yml marks the plugin required: true (a guard)",
+        folder(File.join(tmpdir, "f"), "probe", version("F", extra: "chi.on(:before_tool_call, on_error: :fail_closed) { |_e| }")) =>
+          "probe not loaded: it has a fail-closed hook (a guard), which never comes in on the fly: install it and start a new session",
+        folder(File.join(tmpdir, "s"), "probe", version("S", extra: "chi.service('s') { sleep }")) =>
+          "probe can't be loaded on the fly yet (it has services): install it and start a new session",
+        folder(File.join(tmpdir, "t"), "probe", version("T", tool: "alpha_ping")) =>
+          "probe not loaded: ArgumentError: tool alpha_ping is already registered (alpha)",
+        folder(File.join(tmpdir, "c"), "probe", version("C", command: "/alpha")) =>
+          "probe not loaded: ArgumentError: command /alpha is already registered (alpha)",
+        folder(File.join(tmpdir, "share"), "probe", version("SH", command: "/share")) =>
+          "probe not loaded: command /share is already registered (core)"
+      }
+      cases.each do |path, words|
+        answer = reload(engine, "probe --from #{path}")
+        expect(answer[:status]).to eq(:error)
+        expect(answer[:output]).to start_with(words)
+        expect(snapshot(engine)).to eq(before)
+      end
+      expect(engine.command_registry.lookup("/share").fallback).not_to be_nil
+      expect(loads("probe")).to be_empty
+    end
+
+    it "is refused for a sender that isn't a person at a UI, reading no byte of the folder" do
+      engine = build_engine
+      allow(Samagotchi::Plugin::TrialFolder).to receive(:read).and_call_original
+      allow(File).to receive(:binread).and_call_original
+      expect(reload(engine, "probe --from #{folder(work, "probe", version("A"))}", user_ui: false)[:output])
+        .to eq(Samagotchi::ReloadCommand::REFUSED)
+      expect(Samagotchi::Plugin::TrialFolder).not_to have_received(:read)
+      expect(File).not_to have_received(:binread).with(File.join(work, "plugin.rb"))
+      expect(engine.plugin_runtime.record("probe")).to be_nil
+    end
+
+    it "leaves a plugin from the start that was uninstalled since, a guard among them, removed for every form" do
+      install("gone", version("g0", command: "/gone", tool: "gone_ping"))
+      guard = version("w0", command: "/warden", tool: "warden_ping", extra: "chi.on(:before_tool_call, on_error: :fail_closed) { |_e| }")
+      install("warden", guard)
+      engine = build_engine
+      expect(engine.plugin_runtime.record("warden").guard).to be true
+      %w[gone warden].each { |name| uninstall(name) }
+      before = snapshot(engine)
+      allow(Samagotchi::Plugin::TrialFolder).to receive(:read).and_call_original
+
+      %w[gone warden].each do |name|
+        hash = engine.plugin_runtime.record(name).code_hash
+        ["--from #{folder(File.join(tmpdir, "new-#{name}"), name, version("N"))}", "--back", "--to #{hash[0, 8]}",
+         "--to #{hash[0, 8]} --yes"].each do |form|
+          answer = reload(engine, "#{name} #{form}")
+          expect(answer[:output]).to start_with("#{name} was uninstalled after this session started"), "#{name} #{form}"
+        end
+      end
+      expect(Samagotchi::Plugin::TrialFolder).not_to have_received(:read)
+      expect(snapshot(engine)).to eq(before)
+    end
+  end
+end
