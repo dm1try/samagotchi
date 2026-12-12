@@ -4,6 +4,7 @@ require "time"
 require_relative "kept_versions"
 require_relative "loader"
 require_relative "reload_check"
+require_relative "reload_words"
 require_relative "start_lines"
 require_relative "../installed_bundles"
 require_relative "../log"
@@ -32,6 +33,11 @@ module Samagotchi
     # Lock order: this mutex, then KeptVersions' lock, then LoadFailures'.
     # Nothing under it announces an event or takes the Engine's event lock,
     # and #state is never called with the event lock held.
+    #
+    # It also keeps the agent's switches that wait for their turn's end
+    # (plan D: #park, #take_waiting, #drop_waiting), changed only inside
+    # #switching; each holds its hash in KeptVersions (#hold) until the
+    # worker ran it or dropped it.
     class Runtime
       # What a reader ignores is safe to add; nothing is renamed (v: 1).
       VERSION = 1
@@ -60,10 +66,26 @@ module Samagotchi
       #               left (the start line), nil
       #   installed   {version:, hash:, dev:, path:}, nil when not installed
       #   reload      {can: true} or {can: false, why:, detail:} (ReloadCheck)
+      #   waiting     the agent's switch that waits for its turn's end
+      #               ({form:, hash:, asked_by: "agent"}; hash nil for an
+      #               out), nil (plan D)
       Row = Data.define(:bundle, :state, :code_hash, :origin, :since, :registered, :guard, :failure, :back, :kept, :left,
-                        :installed, :reload) do
+                        :installed, :reload, :waiting) do
         # The wire's shape (JSON keys).
         def to_wire = to_h.transform_keys { |key| key == :code_hash ? :hash : key }
+      end
+
+      # An agent's switch, approved, that waits for its turn's end (plan D):
+      # +form+ the form the agent named (:installed, :from, :back, :to,
+      # :out), +code_hash+ the full hash that loads (nil for an out),
+      # +running+ the hash that ran at the ask, +test+ whether the name had
+      # no standing on disk then, +at+ when it was parked. The turn's end
+      # runs `/reload NAME --to FULLHASH --yes` (or `--out --yes`).
+      Waiting = Data.define(:bundle, :form, :code_hash, :running, :test, :at) do
+        def out? = form == :out
+
+        # The line a person would type for it.
+        def line = out? ? "#{ReloadWords::NAME} #{bundle} --out --yes" : "#{ReloadWords::NAME} #{bundle} --to #{code_hash} --yes"
       end
 
       # @return [KeptVersions] the versions this Engine read
@@ -80,7 +102,53 @@ module Samagotchi
         @pending = {}.freeze
         @start_lines = {}.freeze
         @out = [].freeze
+        @waiting = {}.freeze
         @mutex = Mutex.new
+      end
+
+      # Park an approved switch (Plugin::AgentSwitch): it waits for the
+      # turn's end. Its hash is held already (the ask's read); one that waited
+      # for the same bundle is replaced and its hash released.
+      # @param waiting [Waiting]
+      # @return [Waiting, nil] the one it replaced
+      def park(waiting)
+        switching do
+          old = @waiting[waiting.bundle]
+          @waiting = @waiting.merge(waiting.bundle => waiting).freeze
+          release(old) if old
+          old
+        end
+      end
+
+      # The switches that wait, in the order they were parked, taken off the
+      # list; their hashes stay held until the caller #release-s each.
+      # @return [Array<Waiting>]
+      def take_waiting
+        switching do
+          taken = @waiting.values
+          @waiting = {}.freeze
+          taken
+        end
+      end
+
+      # The switches that wait, dropped (a canceled or failed turn), their
+      # hashes released.
+      # @return [Array<Waiting>]
+      def drop_waiting
+        take_waiting.each { |waiting| release(waiting) }
+      end
+
+      # Whether a switch waits (Worker's next_turn_waiting); lock-free.
+      def waiting? = !@waiting.empty?
+
+      # The switch that waits for +bundle+, nil; lock-free.
+      # @return [Waiting, nil]
+      def waiting(bundle) = @waiting[bundle.to_s]
+
+      # A taken switch is done with: its hash's hold ends.
+      def release(waiting)
+        @versions.release(waiting.bundle, waiting.code_hash) if waiting.code_hash
+        nil
       end
 
       # What +bundle+'s plugin load left (LoadRecord), nil when it didn't load.
@@ -188,7 +256,8 @@ module Samagotchi
 
       # Every plugin as it is now, one Row per installed bundle with a
       # plugin in InstalledBundles.standings' order, then one per plugin
-      # that runs but is no longer installed with one. The disk is read
+      # that runs but is no longer installed with one, or that an agent's
+      # switch waits to load. The disk is read
       # first, outside the mutex; the running half under it (with the
       # cached manifests ReloadCheck reads).
       # @return [Array<Row>] frozen
@@ -196,12 +265,13 @@ module Samagotchi
         standings = InstalledBundles.standings(holding: :plugin).to_a
         disk = standings.to_h { |standing| [standing.name, installed(standing)] }
         # A plugin that runs but left the disk (or its plugin): its record now, if any.
-        elsewhere = (@records.keys - disk.keys).to_h { |name| [name, InstalledBundles.standing(name)] }
+        # And a test bundle an agent's switch waits to load (plan D).
+        elsewhere = ((@records.keys | @waiting.keys) - disk.keys).to_h { |name| [name, InstalledBundles.standing(name)] }
         @mutex.synchronize do
           records = @records
           rows = standings.map { |standing| row(standing.name, standing, disk[standing.name], records[standing.name]) }
           # One loaded since the read above (rare) reads its record here.
-          rows += (records.keys - disk.keys).map do |name|
+          rows += ((records.keys | @waiting.keys) - disk.keys).map do |name|
             row(name, elsewhere.fetch(name) { InstalledBundles.standing(name) }, nil, records[name])
           end
           rows.freeze
@@ -247,7 +317,14 @@ module Samagotchi
                         registered: record ? record.counts.select { |_, count| count.to_i.positive? } : {},
                         guard: record&.guard ? true : false, failure: failure(name, record, kept),
                         back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
-                        left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing)))
+                        left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing),
+                        waiting: waiting_of(name)))
+      end
+
+      def waiting_of(name)
+        waiting = @waiting[name] or return nil
+
+        { form: waiting.form, hash: waiting.code_hash, asked_by: "agent" }
       end
 
       def state_of(name, record)

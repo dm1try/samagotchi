@@ -638,6 +638,7 @@ stripped of surrounding whitespace, except file text, an edit's
 | `delegate_result` | — | — | `session`, `timeout` |
 | `ask_user_question` | `question` | — | `question`, `options`, `header`, `multi_select`, `allow_freeform` |
 | `objectives` | `note` | — | `action`, `id`, `note`, `evidence`, `state`, `change`, `text` |
+| `plugin_reload` | `bundle` | — | `from`, `back`, `to`, `out` |
 | `forget_outputs` | `note` | — | `ids`, `note`, `keep`, `restore` |
 
 A `write`'s `content:` is the file text; an `edit` carries `old_text:` and

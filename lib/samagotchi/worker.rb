@@ -50,6 +50,7 @@ require_relative "worker/block_fixes"
 require_relative "worker/senders"
 require_relative "worker/mail"
 require_relative "worker/turn_drain"
+require_relative "worker/plugin_switches"
 
 module Samagotchi
   # The loop of a background session worker, once it owns the session (see
@@ -83,7 +84,7 @@ module Samagotchi
   # signal is cut: the session is saved as it is and the signal raised in
   # the loop's thread, as Ruby's default would (the teardown still runs).
   #
-  # This file keeps the loop, the wiring and the prompt turns. Eleven
+  # This file keeps the loop, the wiring and the prompt turns. Twelve
   # concerns are parts, lib/samagotchi/worker/<concern>.rb holding
   # Worker::<Concern>Part, included here (they share Worker's ivars):
   # LeavePart (exit and leave), WakeTurnsPart (the turns nobody typed),
@@ -105,6 +106,7 @@ module Samagotchi
     include SendersPart
     include MailPart
     include TurnDrainPart
+    include PluginSwitchesPart
 
     FALLBACK_TICK_SECONDS = 5
     # A worker just started runs no wake turn for delegate reports this
@@ -354,13 +356,14 @@ module Samagotchi
       # a command queued mid-turn (/thinking, /model, /llm-context) changes
       # what it starts with: no turn-end warm-up then.
       @engine.next_turn_waiting = lambda {
-        !@command_queue.empty? || SessionInbox.find_new_input_files(@session_dir).any? || wake_due? || @task_wakes.due?
+        !@command_queue.empty? || SessionInbox.find_new_input_files(@session_dir).any? || wake_due? || @task_wakes.due? ||
+          switch_waiting?
       }
       @turn_flow = TurnFlow.new(engine: @engine)
       # Its question's answer is queued as the matching /continue (the
       # Bridge exists by the time anyone answers).
       @continue_offer = ContinueOffer.new(engine: @engine, event_log: @event_log, turn_state: @turn_state,
-                                          question_desk: @question_desk, turn_flow: @turn_flow, run_turn: method(:run_engine_turn),
+                                          question_desk: @question_desk, turn_flow: @turn_flow, run_turn: method(:run_continue_engine_turn),
                                           max_iterations: method(:max_iterations),
                                           participant_refused: @participant_gate.method(:refusal),
                                           save: -> { save_or_log(:command) { save_session } },
@@ -379,6 +382,7 @@ module Samagotchi
                                         awaiting_continue: -> { @turn_flow.awaiting_continue? },
                                         idle: -> { nothing_queued? && !@exit_claim.taken? },
                                         save: -> { save_or_log(:task_notes) { save_session } })
+      build_switch_wakes
       @event_log.subscribe(observer: lambda { |event|
         if Events::TURN_END.include?(event[:type])
           @turn_end_seq = event[:event_seq]
@@ -629,6 +633,7 @@ module Samagotchi
     def idle_pass
       return if run_wake_turn
       return if run_task_wake
+      return if run_switch_wake
       return if run_due_reminders
       return left(:scratch_left) if scratch_unattended? && !@turn_state.running? && leave_scratch
       return left(:idle_exit) if @idle_exit.due? && leave_idle
@@ -824,6 +829,7 @@ module Samagotchi
       absorb_context(before_turn: true)
       absorb_mail(hold: :before_turn)
       @task_wakes.absorb
+      @switch_wakes&.absorb
       user_input(origin.client_id)
       @continue_offer.drop(origin)
       @turn_flow.before_prompt_turn
@@ -907,6 +913,7 @@ module Samagotchi
         @checkpoint.end_turn
         refuse_queued_commands
       end
+      tail_done = false
       settle_peer_turn(turn_args[:id], result, error) { yield result, error }
       response = result&.output
       # A turn that ran out of iterations and asks whether to continue left
@@ -924,6 +931,11 @@ module Samagotchi
       settle_child_reports(rolled_back: @turn_flow.restores != restores || merges_lost?(error))
       ring_parent_after_turn
       forward_fresh_verdicts(verdicts_before)
+      tail_done = true
+    ensure
+      # The agent's approved switches (PluginSwitchesPart): run at a turn's
+      # end, dropped (their holds released) when the turn or its end raised.
+      run_waiting_switches(result, tail_done ? error : (error || :aborted))
     end
 
     # WorkerInbound.save_or_log: a failed save between turns is logged.

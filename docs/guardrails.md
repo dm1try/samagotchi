@@ -6,7 +6,8 @@ loops (native and chat hosts). The verdict is **allow**, **ask** or
 voter. Of two asks the first one names the rule, except a rule only the
 user may allow (`chi-config`, `chi-home`, `chi-shim`, `chi-hooks`, `shell-touches-chi`,
 `chi-context-cmd`, `chi-broadcast`, `prompt-memory-write`, `model-overlay-write`,
-`chi-answer-piped`, `chi-answer-http`, `bundle-secrets-shell`, `chi-schedule-if`): it takes over, and only the
+`chi-answer-piped`, `chi-answer-http`, `chi-command-http`, `bundle-secrets-shell`, `chi-schedule-if`,
+`plugin-switch`): it takes over, and only the
 scopes both asks offer are offered. When a second YAML rule with another id asks about the same call (`git merge y && git push`), no
 [rule grant](#approvals) answers it and none is offered.
 
@@ -254,8 +255,10 @@ with `only the user can allow it`. The same holds for the guardrails bundle's
 other user-only rules (`chi-context-cmd`, `chi-broadcast`,
 `prompt-memory-write`, `model-overlay-write`, and `chi-answer-piped` /
 `chi-answer-http`, which answer a grandchild's question as the user,
+`chi-command-http`, a session command posted as if the user typed it,
 `chi-schedule-if`, a schedule's condition the tick runs unattended), and core's
-`bundle-secrets-shell` (a command naming a bundle's secrets).
+`bundle-secrets-shell` (a command naming a bundle's secrets) and
+`plugin-switch` (the agent's `plugin_reload`, below).
 
 `child-boundary` isn't one of them: an ask before a delegate child acts outside
 its folder follows the level, so a `soft` parent may give Allow once. If that
@@ -343,6 +346,23 @@ older chi, a Bridge `POST /turn` without `client_id`) is nobody's: its `/word` l
 (`POST /command`, a UI's or a card's explicit command line): that route must name its sender (without `client_id` 400
 `missing_client_id`), and from any other sender (a participant, a delegate, a plugin, an unknown id) it answers 403
 `command_not_permitted` (`CommandIntake::COMMAND_REFUSED`; a `!` line's is `REFUSED`) and runs nothing.
+`switch:NAME` is one of those senders: the worker runs the agent's approved plugin switch under that id itself (the
+next section), and a post naming itself so gets the 403.
+
+## The agent's plugin switch: `plugin-switch`
+
+The agent's `plugin_reload` tool ([plugins.md](plugins.md#loading-and-when-it-fails)) asks before every switch, new
+version, `back`, `to` and `out` alike, through the approval card with rule `plugin-switch` (source `chi`, decided by
+core, `Allow once` or `Deny`, a fresh ask every time: no grant answers it). It asks with guardrails off too: the seat
+(`Plugin::AgentSwitch`) calls `GuardrailWiring#request_approval` itself. The rule is user-only
+(`Verdict::PROTECTED_RULES`: a parent's `chi answer` is refused) and never System 1's (`SelfProtect::NEVER_AUTO`); a
+participant's turn, a delegate session and a one-turn run have no switch at all. This approval is the accident guard
+every tool approval is, on a trusted model: it shows you the facts (the hash, the files, where they came from, the
+name's data and secrets) before code you didn't type runs in chi with your rights, and it is no new boundary. An agent
+could reach the same rights in other ways your rules don't stop (`chi bundle install --dev` and a restart, a shell
+line that edits an installed plugin). One accident rule is new beside it: `chi-command-http` (the guardrails
+bundle) asks the user before a shell line posts to a session's `/command`, `/turn` or `/ask` route (a `/reload` line
+there runs as a person's; the rule is a pattern, so it holds accidents, not a determined agent).
 
 ## Protected paths
 
@@ -1252,10 +1272,11 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
 2. the ask's rule is in `guardrails.system_one.rules` — `"git-push|git-rebase"`
    or a YAML list, read like `guardrails.small_models`. Nothing is auto-allowed
    by default: the user names the rules they want;
-3. the rule is not one of the three that let an agent answer chi's own
-   questions — `chi-answer-piped`, `chi-answer-http`, `chi-broadcast` — nor
-   `chi-schedule-if` (a schedule's condition, which the tick runs unattended,
-   is the owner's): these are never auto-allowed, even when listed
+3. the rule is not one of those that let an agent answer chi's own
+   questions — `chi-answer-piped`, `chi-answer-http`, `chi-command-http`,
+   `chi-broadcast` — nor `chi-schedule-if` (a schedule's condition, which the
+   tick runs unattended, is the owner's), nor `plugin-switch` (plugin code the
+   agent asks to load): these are never auto-allowed, even when listed
    (`SystemOne::SelfProtect::NEVER_AUTO`);
 4. the call does not change chi itself (`SystemOne::SelfProtect.refuse?`), by
    its own set of chi's dirs (`Guardrails::ChiDirs.self_protect`: the dirs whose
@@ -1421,7 +1442,9 @@ questions around `chi answer`: `chi --attach` or `chi -p` with stdin from a
 pipe, a here-string or a file, not `/dev/null` (`chi-answer-piped`, which also sees
 `chi --remote NAME --attach|--resume|-p` and `CHI_REMOTE=NAME chi …`), and `curl`/`wget` to a
 session's `/answer` route (`chi-answer-http`), both once or for the session, and only by the
-user (a parent agent allowing one would answer as the user).
+user (a parent agent allowing one would answer as the user); and `curl`/`wget` posting to a session's `/command`, `/turn` or
+`/ask` route (`chi-command-http`: a session command, `/reload` among them, as if the user typed it in a web tab), once,
+only by the user.
 `chi answer` itself isn't asked about. It denies writes into `.git/hooks`.
 
 In strict mode (`guardrails: { mode: strict }`) it also asks before `git

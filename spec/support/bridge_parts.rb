@@ -32,6 +32,7 @@ module BridgeParts
                                         cancel_controller: -> {}, interface: -> {}, user_input: ->(_) {})
     { event_log: Samagotchi::SessionObserver.new, turn_state: Samagotchi::TurnState.new(clock: clock),
       question_desk: desk, steer_cut: Samagotchi::SteerCut.new(clock: clock, controller: -> {}, cut_after: -> { 0.0 }),
-      audience_declarations: nil }
+      # No plugins: no agent's plugin switch waits at a turn's end (plan D).
+      audience_declarations: nil, plugin_runtime: nil }
   end
 end

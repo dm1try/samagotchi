@@ -464,7 +464,7 @@ RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
     end
 
     it "asks for the rules that answer chi's own questions, even when listed" do
-      %w[chi-broadcast chi-answer-piped chi-answer-http].each do |rule|
+      %w[chi-broadcast chi-answer-piped chi-answer-http chi-command-http plugin-switch].each do |rule|
         _, verdict, asked, line = run_on({ "rules" => rule, "threshold" => 0.8, "min_record" => 5 },
                                          rule: rule, call: { name: "execute", content: "chi broadcast 'note for everyone'" })
         expect(asked.size).to eq(1)

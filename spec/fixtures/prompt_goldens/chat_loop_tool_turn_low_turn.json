@@ -110,7 +110,8 @@
       "delegate",
       "delegate_result",
       "ask_user_question",
-      "objectives"
+      "objectives",
+      "plugin_reload"
     ],
     "tool_choice": "auto",
     "reasoning_effort": "low",
@@ -249,7 +250,8 @@
       "delegate",
       "delegate_result",
       "ask_user_question",
-      "objectives"
+      "objectives",
+      "plugin_reload"
     ],
     "tool_choice": "auto",
     "reasoning_effort": "low",

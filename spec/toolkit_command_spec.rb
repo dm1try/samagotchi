@@ -32,11 +32,11 @@ RSpec.describe Samagotchi::ToolkitCommand do
     expect(lines[2]).to eq("  groups: all")
     expect(lines[3]).to eq("  reachable (find_tools): register_reminder, cancel_reminder, list_reminders, " \
                            "schedule_task, list_schedules, cancel_schedule, list_sessions, send_note, ask_session, delegate, " \
-                           "delegate_result, objectives")
+                           "delegate_result, objectives, plugin_reload")
     expect(lines[4]).to eq("  removed: none")
     expect(lines[5]).to eq("  toolkits: full, lean, child; /toolkit [NAME | add TOOL | remove TOOL] changes it")
     expect(command.run("child")[0].lines[3..4].map(&:chomp))
-      .to eq(["  reachable (find_tools): register_reminder, cancel_reminder, list_reminders, schedule_task, list_schedules, cancel_schedule, list_sessions, objectives",
+      .to eq(["  reachable (find_tools): register_reminder, cancel_reminder, list_reminders, schedule_task, list_schedules, cancel_schedule, list_sessions, objectives, plugin_reload",
               "  removed: memory_write, ask_session, delegate, delegate_result"])
     session.toolkit = Samagotchi::Toolkit.new(name: "lean", remove: ["call_tool"])
     expect(command.run("")[0].lines[3]).to start_with("  not loaded: register_reminder, ")

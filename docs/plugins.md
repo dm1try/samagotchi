@@ -2564,8 +2564,35 @@ list above:
 - The session's agent sees the same facts when it asks: `chi self plugins`
   (from its `execute`) names the trial's hash and folder, the hash on disk,
   a failed mark with the hook and its error, and the ways back; `chi self
-  plugins NAME` adds the kept versions. It cannot switch anything: only you
-  type `/reload`.
+  plugins NAME` adds the kept versions.
+
+The agent can ask for a switch too, with its `plugin_reload` tool (a
+built-in on every kit: the full kit declares it, lean and a delegate reach
+it through `find_tools`): `plugin_reload(bundle: NAME)` for the installed
+version, `from: PATH` for a folder, `back: true`, `to: HASH` (a version that
+ran here) and `out: true` (a test bundle, or a plugin uninstalled since the
+session started). Every one of them opens an approval card for you, also
+with guardrails off, and only you answer it: not a parent's `chi answer`,
+not System 1, not "for the session". It is an accident guard, as every tool
+approval is: a shell line that posts `/reload` to a session's HTTP routes
+(`/command`, `/turn`, `/ask`) is held only by a pattern rule, the guardrails
+bundle's `chi-command-http` ([guardrails.md](guardrails.md)). The card shows the bundle, the hash,
+where the bytes came from, the files the manifest lists with their sizes,
+what runs now, whether the name has a data folder or stored secrets (names
+only), and that the code runs inside chi with your rights. Nothing of the
+new version runs before your OK: chi reads and keeps the bytes, builds
+nothing, and after your tap loads exactly those bytes when the agent's turn
+ends (`/reload NAME --to FULLHASH --yes`, from client `switch:NAME`), so a
+folder edited after the tap changes nothing. Its answer reaches the agent
+as a context note that starts a short turn (session.task_wakes: wake; a
+plain note for its next turn otherwise; [sessions.md](sessions.md)). A
+Deny leaves the kept bytes, which the agent cannot load (`back`/`to` name
+a version that ran here). A Stop of the turn, or a turn that fails, loads
+nothing. A participant's turn, a delegate session and a one-turn run have
+no switch. One limit: the card's files are the ones the manifest lists; a
+file the plugin loads with `require_relative` and the manifest doesn't
+list is read when the version is built, after your OK, from the folder as
+it is then.
 
 A brand-new bundle, never installed, joins a running session the same way: a
 test bundle. `/reload NAME --from PATH` loads its plugin (`NAME@9f3e21aa is

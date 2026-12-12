@@ -514,7 +514,7 @@ KernelLoop has its own `Turn` struct, a run's.
   (after a chat turn the kernel's still hold the last native run's): **a reader outside the turn uses
   `Engine#turn_context` / `#last_turn_context`**.
 - What lasts the Engine's life is not in it: `KernelLoop::Services` (hooks, tools, reminder store, mutes, the
-  question handler, peers, the gate, warm-up, the generation guard), one frozen value given at
+  question handler, peers, the gate, warm-up, the generation guard, the plugin switch), one frozen value given at
   `KernelLoop.new(services:)` or `#attach`. **No turn field goes in Services, no Engine-lifetime one in
   TurnContext.**
 - Specs: `run_context(settings: …)` and `attach_services(kernel, tools: …)` (spec/support/test_kernel.rb).
@@ -688,8 +688,9 @@ edit must keep:
   registers `find_tools` + `call_tool` (source "index", not core), declared per toolkit by `Registry#declared?`
   (`Toolkit::Resolved#declares?` treats built-ins and plugin tools alike, but for a plugin tool's `declare:`).
 - `wire_kernel` gives the kernel one `KernelLoop::Services` (Engine-lifetime: hooks, tools, reminder store, mutes,
-  question handler, peers, gate, warm-up, generation guard); the client is no service (a model switch swaps it,
-  `sync_kernel_client!`).
+  question handler, peers, gate, warm-up, generation guard, and `plugin_switch`: the agent's `plugin_reload` seat,
+  `Plugin::AgentSwitch`, nil without plugins; its handler reads it with the turn through `ToolContext#plugin_switch`
+  and `#turn`); the client is no service (a model switch swaps it, `sync_kernel_client!`).
 - `@hooks.runtime = @hook_routes.runtime`: what a hook or plugin does reaches the UIs (`HookRoutes`, built first).
 - `EngineSnapshots` is built last: nothing reads a snapshot while the Engine is built.
 

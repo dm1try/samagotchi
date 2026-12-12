@@ -198,10 +198,14 @@ module Samagotchi
       # @return [Array(SessionCommands::Result, Array<Hash>)] the result, and
       #   the cards and notices it showed, held: they follow its command_ran,
       #   as its output
-      def run_command_line(command)
+      # +confirm+ and +user_ui+ come from the client id; only the line the
+      # worker runs for the agent's approved plugin switch (PluginSwitchesPart)
+      # passes them itself, with +asked_by+ :agent.
+      def run_command_line(command, confirm: confirm?(command), user_ui: user_ui?(command), asked_by: nil)
         @engine.holding_announcements do
           command_result(command) do
-            @commands.run(command.run_line, confirm: confirm?(command), as_parent: as_parent?(command), user_ui: user_ui?(command))
+            @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
+                                            **(asked_by ? { asked_by: asked_by } : {}))
           end
         end
       end

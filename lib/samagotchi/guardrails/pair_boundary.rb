@@ -36,7 +36,7 @@ module Samagotchi
     #     tool): what speaks or acts in the owner's name beyond this turn (a
     #     delegate, a reminder, a schedule, a note to another session, a
     #     background task, a forgotten output, the session's loaded tools, a
-    #     move on the owner's objectives); the tools that read the owner's
+    #     move on the owner's objectives, a plugin switch); the tools that read the owner's
     #     background tasks (:owner_tasks); the readers of the owner's other
     #     sessions, reminders and schedules and of the session's attached
     #     context (:owner_reader: list_sessions, list_reminders,
@@ -87,7 +87,7 @@ module Samagotchi
         "cancel_reminder" => :owner_voiced, "send_note" => :owner_voiced, "ask_session" => :owner_voiced,
         "forget_outputs" => :owner_voiced, "task_create" => :owner_voiced, "task_stop" => :owner_voiced,
         "find_tools" => :owner_voiced, "objectives" => :owner_voiced, "schedule_task" => :owner_voiced,
-        "cancel_schedule" => :owner_voiced
+        "cancel_schedule" => :owner_voiced, "plugin_reload" => :owner_voiced
       }.freeze
       OWNER_VOICED_PREFIX = "delegate_"
       WRITE_TOOLS = %w[write edit].freeze

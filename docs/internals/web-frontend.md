@@ -172,7 +172,7 @@ column of `ClientId::ROWS`, by default `!human`), never a DOM default.
 | `spawn:first` (`chi send --new`'s first prompt, the helper's New session), `card:answer`, none (an older chi's, a one-shot's) | open |
 | `cli:send` (terminal `chi send` and the desktop helper: one id, so both) | closed |
 | `agent:`, `session:`, `delegate:`, `system:schedule:`, `plugin`, `cli:answer`, `cli:restart`, `relay:`, an id chi doesn't know | closed |
-| `child:`, `context:`, `peer:`, `task:`, `system:reminder` | closed, but they run as continue turns: no opening bubble (their notes and reports are `quiet`/`row`) |
+| `child:`, `context:`, `peer:`, `task:`, `switch:`, `system:reminder` | closed, but they run as continue turns: no opening bubble (their notes and reports are `quiet`/`row`) |
 
 A new sender in `ClientId::ROWS` chooses: `spec/client_id_spec.rb` lists every row. chi's answer to a turn a closed
 sender opened stays open (it is for the owner). A line sent into a running turn stays open whoever sent it (the

@@ -8,6 +8,7 @@ require_relative "../cache_confirm"
 require_relative "../client_id"
 require_relative "../installed_bundles"
 require_relative "../log"
+require_relative "../plugin/agent_switch"
 require_relative "../plugin/context"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload"
@@ -55,11 +56,7 @@ module Samagotchi
       # (warnings_changed).
       # @return [Plugin::Reload::Outcome]
       def reload_plugin(bundle, ask:, from: nil, back: false, to: nil, out: false)
-        outcome = Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime,
-                                     failures: @plugin_failures, hook_routes: @hook_routes,
-                                     settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
-                                     after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
-                                .call(bundle, ask: ask, from: from, back: back, to: to, out: out)
+        outcome = plugin_reloader.call(bundle, ask: ask, from: from, back: back, to: to, out: out)
         return outcome unless %i[reloaded out].include?(outcome.kind)
 
         if (dir = plugin_session_dir)
@@ -92,6 +89,33 @@ module Samagotchi
         Log.warn(:plugins, "plugin_note_failed", sid: id.to_s[0, 8], error: e.class.name, msg: e.message)
         nil
       end
+
+      # A Plugin::Reload over this Engine's plugins (#reload_plugin's, and
+      # the agent's switch's read).
+      def plugin_reloader
+        Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime, failures: @plugin_failures,
+                           hook_routes: @hook_routes, settings: @extension_load.bundle_settings,
+                           guard_failures: @guardrail_failures,
+                           after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
+      end
+      private :plugin_reloader
+
+      # The agent's plugin_reload seat (Plugin::AgentSwitch, plan D;
+      # KernelLoop::Services#plugin_switch), nil when no plugin loaded: it
+      # reads and keeps with a fresh Plugin::Reload, asks the user on the
+      # approval card (GuardrailWiring#request_approval, directly) and parks
+      # an approved switch in the runtime for the turn's end.
+      # @return [Plugin::AgentSwitch, nil]
+      def agent_switch
+        return nil unless @plugin_runtime
+
+        Plugin::AgentSwitch.new(runtime: @plugin_runtime, reader: -> { plugin_reloader },
+                                approve: ->(verdict, turn) { @guardrail_wiring.request_approval(verdict, turn) },
+                                words: ->(outcome, line) { ReloadCommand.new(engine: self).words(outcome, line) },
+                                failures: @plugin_failures, guard_failures: @guardrail_failures,
+                                session: -> { @session }, interface: -> { interface })
+      end
+      private :agent_switch
 
       # A worker's start: the start lines of the session's trial file
       # (Plugin::Runtime#take_start_lines: a bundle that ran another version

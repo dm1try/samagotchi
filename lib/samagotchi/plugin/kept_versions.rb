@@ -67,6 +67,9 @@ module Samagotchi
     # newest by their last run, question or read stay listed; older ones
     # are forgotten (the list and every answer that carries it stay
     # bounded); never the three kept ones.
+    # A held hash (#hold: an agent's switch that waits for its turn's end,
+    # plan D) keeps its bytes and its line until it is released, whatever
+    # the cap and a refusal say.
     # Thread-safe: a hook failure marks from any thread.
     class KeptVersions
       # How many versions besides the three kept ones keep their bytes, per
@@ -86,8 +89,39 @@ module Samagotchi
         @lock = Mutex.new
         @versions = Hash.new { |hash, bundle| hash[bundle] = {} }
         @running = {}
+        # bundle => {code_hash => how many holds}
+        @held = Hash.new { |hash, bundle| hash[bundle] = Hash.new(0) }
         @seq = 0
       end
+
+      # Hold +code_hash+'s bytes (an agent's switch from its read until it
+      # ran, was denied or dropped, plan D): #trim and #refused leave it as
+      # it is. Holds count: each #hold wants its own #release.
+      # @return [void]
+      def hold(bundle, code_hash)
+        @lock.synchronize { @held[bundle.to_s][code_hash.to_s] += 1 }
+        nil
+      end
+
+      # One hold of +code_hash+ ends; the cap applies to it again once none
+      # is left. A release with no hold does nothing.
+      # @return [void]
+      def release(bundle, code_hash)
+        @lock.synchronize do
+          bundle = bundle.to_s
+          holds = @held[bundle]
+          next unless holds.key?(code_hash.to_s)
+
+          holds[code_hash.to_s] -= 1
+          holds.delete(code_hash.to_s) unless holds[code_hash.to_s].positive?
+          @held.delete(bundle) if holds.empty?
+          trim(bundle)
+        end
+        nil
+      end
+
+      # Whether +code_hash+ is held (#hold).
+      def held?(bundle, code_hash) = @lock.synchronize { @held.key?(bundle.to_s) && @held[bundle.to_s].key?(code_hash.to_s) }
 
       # Keep +source+'s bytes before they are evaluated (read → hash →
       # keep → evaluate). A version kept before keeps its facts and origin,
@@ -137,12 +171,13 @@ module Samagotchi
 
       # The version was refused (a syntax error, out of scope, a guard): it
       # drops its bytes and keeps its line, with why. One that loaded before
-      # stays as it was: the refusal isn't about its bytes.
+      # stays as it was: the refusal isn't about its bytes; so does a held
+      # one (#hold: its switch's own answer says why).
       # @param why [String]
       # @return [KeptVersion, nil]
       def refused(bundle, code_hash, why)
         update(bundle, code_hash) do |version|
-          version.loaded? ? version : version.with(refused: why.to_s[0, TEXT], files: nil, asked: false)
+          version.loaded? || held_locked?(version.bundle, code_hash) ? version : version.with(refused: why.to_s[0, TEXT], files: nil, asked: false)
         end
       end
 
@@ -230,6 +265,8 @@ module Samagotchi
         @versions[bundle][hash]
       end
 
+      def held_locked?(bundle, code_hash) = @held.key?(bundle) && @held[bundle].key?(code_hash)
+
       # No version of +bundle+ has a question open (under the lock).
       def clear_asked(bundle)
         @versions[bundle].each_value { |version| put(version.with(asked: false)) if version.asked }
@@ -270,15 +307,16 @@ module Samagotchi
 
       def next_seq = (@seq += 1)
 
-      # The cap: the start, the running and the --back version keep their
-      # bytes; of the others, the KEEP most recent.
+      # The cap: the start, the running, the --back and the held versions
+      # keep their bytes; of the others, the KEEP most recent.
       def trim(bundle)
         versions = @versions[bundle]
         running = @running[bundle]
         back = last_good_in(versions, running)&.code_hash
-        holders = versions.values.select(&:files).reject { |version| version.at_start || [running, back].include?(version.code_hash) }
+        kept = [running, back, *(@held.key?(bundle) ? @held[bundle].keys : [])]
+        holders = versions.values.select(&:files).reject { |version| version.at_start || kept.include?(version.code_hash) }
         holders.sort_by { |version| -version.recent }.drop(@keep).each { |version| put(version.with(files: nil)) }
-        bare = versions.values.reject { |version| version.files || version.at_start || [running, back].include?(version.code_hash) }
+        bare = versions.values.reject { |version| version.files || version.at_start || kept.include?(version.code_hash) }
         bare.sort_by { |version| -version.recent }.drop(@listed).each { |version| versions.delete(version.code_hash) }
       end
     end

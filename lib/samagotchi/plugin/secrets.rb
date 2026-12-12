@@ -38,6 +38,17 @@ module Samagotchi
       MAX_BYTES = 16 * 1024
       LOCK_TIMEOUT = 30
 
+      # Whether +bundle+'s secrets folder (FileStore, in its data folder)
+      # holds a value: its file names only, never a value (J1's coming-in
+      # words, the agent's switch card).
+      def self.stored?(bundle)
+        Dir.children(File.join(Paths.plugin_data_dir(bundle), "secrets")).any? do |entry|
+          !entry.start_with?(".") && !entry.end_with?(".tmp")
+        end
+      rescue SystemCallError # degrade-ok: no secrets folder reads as none
+        false
+      end
+
       # @param store [FileStore, MemoryStore] the bundle's own
       def initialize(store)
         @store = store

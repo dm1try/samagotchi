@@ -47,6 +47,12 @@ module Samagotchi
     # A turn chi ran because a background task this session started
     # finished unseen: task:<task id> (Worker's task finish wake).
     TASK_PREFIX = "task:"
+    # The line a worker runs at a turn's end for the agent's approved plugin
+    # switch (plan D: /reload NAME --to HASH --yes), and the wake turn its
+    # result starts: switch:<bundle>. Never interactive nor the owner's: a
+    # sender naming itself so at a Bridge's /command is refused, as any
+    # unknown id is; only the worker passes the line's two flags itself.
+    SWITCH_PREFIX = "switch:"
     # chi's own turns; system:reminder, the turn queued when reminders are due.
     SYSTEM_PREFIX = "system:"
     REMINDER = "system:reminder"
@@ -140,6 +146,7 @@ module Samagotchi
       Sender.new(match: CONTEXT_PREFIX, **unattended, origin: "context"),
       Sender.new(match: PEER_PREFIX, **unattended, origin: "peer", label: "peer"),
       Sender.new(match: TASK_PREFIX, **unattended, origin: "task"),
+      Sender.new(match: SWITCH_PREFIX, **unattended, origin: "switch", label: "plugin switch"),
       Sender.new(match: SYSTEM_PREFIX, **unattended, label: "reminder"),
       Sender.new(match: REMINDER, **unattended, origin: "reminder", label: "reminder"),
       Sender.new(match: SCHEDULE_PREFIX, **unattended, wake: :schedule, origin: "schedule", label: "schedule"),
@@ -179,7 +186,7 @@ module Samagotchi
     # What sent a turn: "delegate" (a delegating parent), "delegate_report"
     # (a child's report), "context" (a context wake), "peer" (a peer's
     # message, a mail wake), "task" (a task finish
-    # wake), "participant", "reminder", "schedule" (a durable
+    # wake), "switch" (a plugin switch's wake), "participant", "reminder", "schedule" (a durable
     # schedule's firing), else "client" (the owner, chi send, a plugin, nil).
     # @return [String]
     def origin(client_id) = sender(client_id).origin
@@ -268,6 +275,10 @@ module Samagotchi
     # The client id a delegating parent's task and follow-ups carry:
     # delegate:<parent8>.
     def delegate(parent_id) = "#{DELEGATE_PREFIX}#{parent_id.to_s[0, 8]}"
+
+    # The client id of a worker's line and wake turn for the agent's plugin
+    # switch: switch:<bundle>.
+    def switch(bundle) = "#{SWITCH_PREFIX}#{bundle}"
 
     # The client id a durable schedule's turn carries: system:schedule:<id>.
     def schedule(schedule_id) = "#{SCHEDULE_PREFIX}#{schedule_id}"

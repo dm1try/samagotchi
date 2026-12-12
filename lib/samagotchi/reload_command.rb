@@ -5,6 +5,7 @@ require_relative "installed_bundles"
 require_relative "paths"
 require_relative "plugin/kept_versions"
 require_relative "plugin/reload_words"
+require_relative "plugin/secrets"
 require_relative "plugin/trial_folder"
 
 module Samagotchi
@@ -35,7 +36,8 @@ module Samagotchi
 
     NAME = Plugin::ReloadWords::NAME
     USAGE = Line::ERRORS[:usage]
-    REFUSED = "only you reload a plugin, at a chi terminal or a web tab (not chi send, an agent or a schedule)"
+    REFUSED = "only you reload a plugin, at a chi terminal or a web tab (not chi send, an agent or a schedule); " \
+              "an agent asks with the plugin_reload tool"
     # A card's or a chi-ui block's button (a plugin's or the model's) never
     # reloads: it would skip the cache question.
     CARD_REFUSED = "a button doesn't reload a plugin: type #{NAME} NAME yourself".freeze
@@ -53,11 +55,15 @@ module Samagotchi
     # @param confirm [Boolean] ask before a cache restart (a person at a UI;
     #   false with +user_ui+: a card's action, refused)
     # @param user_ui [Boolean] a person at a UI typed it
+    # @param asked_by [Symbol, nil] :agent for the line the worker runs at a
+    #   turn's end for the agent's approved switch (plan D): the worker
+    #   writes its note, so this writes none
     # @return [Array(String, Symbol, Array<Symbol>, CacheConfirm::Confirm|nil)]
     #   the reply, :ok or :error, what changed (:commands: the session's
     #   command list; :plugin_warnings: a standing plugins line went), and
     #   the confirm it asks for (nothing changed then)
-    def run(args, confirm:, user_ui:)
+    def run(args, confirm:, user_ui:, asked_by: nil)
+      @asked_by = asked_by
       line = Line.parse(args)
       return [Line::ERRORS.fetch(line.error), :error, [], nil] if line.error
       return [REFUSED, :error, [], nil] unless user_ui
@@ -72,6 +78,11 @@ module Samagotchi
       else switch(line)
       end
     end
+
+    # A person's answer for +outcome+ (a refusal, :same) of +line+'s form:
+    # the agent's plugin_reload gets the same words (Plugin::AgentSwitch).
+    # @return [String]
+    def words(outcome, line) = answer(outcome, line, nil, again: false).first
 
     private
 
@@ -103,7 +114,7 @@ module Samagotchi
       answer(outcome, line, before, again: again, earlier: earlier).tap do |reply|
         # The model is told what the user got (Engine#plugin_note); an out counts as a switch.
         note = { reloaded: Plugin::ReloadWords::SWITCH_NOTE, out: Plugin::ReloadWords::OUT_NOTE }[outcome.kind]
-        @engine.plugin_note("#{reply.first}\n#{note}") if note
+        @engine.plugin_note("#{reply.first}\n#{note}") if note && @asked_by != :agent
       end
     end
 
@@ -224,7 +235,10 @@ module Samagotchi
         if @secrets_there
           lines << "A bundle named #{name} stored secrets there too (ctx.secrets: tokens, a sign-in's): this one can read them."
         end
-        lines << "It runs in this session with your rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
+        # The agent's switch (plan D): its answer becomes the agent's note,
+        # which says "the user", never "you".
+        whose = @asked_by == :agent ? "the user's" : "your"
+        lines << "It runs in this session with #{whose} rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
                  "bundle in a sandbox with a cost cap."
       end
       lines.concat(after_switch_lines(outcome)).compact.join("\n")
@@ -232,11 +246,7 @@ module Samagotchi
 
     # Whether +name+'s secrets folder (Plugin::Secrets::FileStore, in its
     # data folder) holds a value: its file names only, never a value.
-    def stored_secrets?(name)
-      Dir.children(File.join(Paths.plugin_data_dir(name), "secrets")).any? { |entry| !entry.start_with?(".") && !entry.end_with?(".tmp") }
-    rescue SystemCallError # degrade-ok: no secrets folder reads as none
-      false
-    end
+    def stored_secrets?(name) = Plugin::Secrets.stored?(name)
 
     # The folder's other manifest keys (Outcome#differs), nil for none.
     def differs_line(outcome)

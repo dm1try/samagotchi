@@ -68,7 +68,9 @@
   shows installed + available; `chi bundle install <name>`. Settings: config.yml `bundles: <name>:`
   (`config_modification_protocol`), read at session start: after a settings change,
   tell the user to restart the session. An install, an upgrade or an edit of a `--dev` plugin is loaded by the user's
-  `/reload NAME` (only the user types it; a plugin with services or a guard needs a restart); `chi self plugins`
+  `/reload NAME` (a plugin with services or a guard needs a restart). To load a version into my session I call
+  `plugin_reload`: my user approves on a card, it loads when my turn ends, and I am started again with the result;
+  going back and taking a test bundle out are asked the same way. `chi self plugins`
   says what my worker runs (a trial's hash, a failed mark) and what can reload; a trial ends when my worker
   leaves. A bundle folder that is not installed joins as a test bundle by the user's `/reload NAME --from PATH`
   (`--out` takes it out). The plugin API: `docs/plugins.md`; what each shipped bundle does: `docs/bundles.md`. Writing one: read

@@ -124,14 +124,16 @@ module Samagotchi
     #   /parent-answers
     # @param values [Hash, nil] a params: command's fields sent by name (a
     #   form's), with +line+ the name alone
+    # @param asked_by [Symbol, nil] :agent: the worker's line for the agent's
+    #   approved plugin switch (plan D), passed to ReloadCommand#run
     # @return [Result, nil] nil when +line+ is not one of these commands
-    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil)
+    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil)
       text = line.to_s.strip
       entry = @registry.lookup(text)
       return nil unless entry&.handler
 
       # A card it shows names it (Engine#running_command).
-      @engine.running_command(entry.name) { dispatch(entry, text, confirm:, as_parent:, user_ui:, values:) }
+      @engine.running_command(entry.name) { dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:) }
     end
 
     # /continue [yes|no|no, <reason>]: the continue offer's answer.
@@ -172,7 +174,7 @@ module Samagotchi
 
     private
 
-    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil)
+    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil)
       return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values) unless entry.source == "core"
       # A fallback (Entry#fallback) answers its words, with values too.
       return reply("#{entry.name} takes no fields", status: :error) unless values.nil? || entry.fallback
@@ -184,7 +186,7 @@ module Samagotchi
       return continue_command(text, as_parent: as_parent) if entry.id == :continue
       return parent_answers(text, user_ui: user_ui) if entry.id == :parent_answers
       return driver(text, user_ui: user_ui) if entry.id == :driver
-      return reload(text, confirm: confirm, user_ui: user_ui) if entry.id == :reload
+      return reload(text, confirm: confirm, user_ui: user_ui, asked_by: asked_by) if entry.id == :reload
       return callback(text, as_parent: as_parent) if entry.id == :callback
 
       instance_exec(text, &entry.handler)
@@ -544,8 +546,9 @@ module Samagotchi
     end
 
     # /reload (ReloadCommand): a user's at a UI, asking before a cache restart.
-    def reload(text, confirm: false, user_ui: false)
-      output, status, changed, ask = ReloadCommand.new(engine: @engine).run(text.delete_prefix(RELOAD_COMMAND), confirm:, user_ui:)
+    def reload(text, confirm: false, user_ui: false, asked_by: nil)
+      output, status, changed, ask = ReloadCommand.new(engine: @engine).run(text.delete_prefix(RELOAD_COMMAND), confirm:, user_ui:,
+                                                                                                                  asked_by:)
       reply(output, status: status, changed: changed, confirm: ask)
     end
 

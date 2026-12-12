@@ -128,7 +128,7 @@ RSpec.describe Samagotchi::Guardrails::ParentPolicy do
         "only Allow once (guardrails.parent_answers: soft) can be given here: " \
         "deny it (--option Deny --text WHY), and tell your user"
       )
-      expect(message(:user_only, approval, "soft")).to start_with("this call changes chi's own config")
+      expect(message(:user_only, approval, "soft")).to start_with("only the user can allow it: deny it")
       expect(message(:permit, approval, "standard", typed: true)).to end_with("deny it (n; WHY), and tell your user")
       %i[permit permit_wide user_only].each { |reason| expect(message(reason, approval, "soft")).not_to include("--attach", "web") }
     end
@@ -158,8 +158,11 @@ RSpec.describe Samagotchi::Guardrails::ParentPolicy do
       expect(described_class.user_only?(pending_of(approval.merge(user_only: true, relay: { id: "r1" })))).to be(true)
     end
 
-    it "says only the user can allow it" do
-      expect(message(:user_only, config, "soft")).to include("only the user can allow")
+    it "says only the user can allow it, naming the rule, nothing about chi's config" do
+      expect(message(:user_only, config, "soft")).to start_with("only the user can allow it (rule chi-config): ")
+      switch = config.merge(approval: config[:approval].merge(rule: "plugin-switch"))
+      expect(message(:user_only, switch, "soft")).to start_with("only the user can allow it (rule plugin-switch): ")
+      expect(message(:user_only, switch, "soft")).not_to include("config")
     end
   end
 

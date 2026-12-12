@@ -162,7 +162,7 @@ RSpec.describe Samagotchi::WorkerInbound do
         plugins_note("spikey@aaaaaaaa, a trial; was bbbbbbbb.\n#{tail}", now: now + 1)
         plugins_note("other reloaded: 11111111 → 22222222, 1 command. From the next turn on.\n#{tail}", now: now + 2)
         plugins_note("spikey reloaded: aaaaaaaa → cccccccc, 1 hook. From the next turn on.\n#{tail}", now: now + 3)
-        plugins_note("plugin.rb (bundle spikey) before_turn hook failed (RuntimeError: x). Only the user types /reload.",
+        plugins_note("plugin.rb (bundle spikey) before_turn hook failed (RuntimeError: x). The user types /reload; the agent asks with plugin_reload.",
                      now: now + 4)
 
         inbound.absorb_notes

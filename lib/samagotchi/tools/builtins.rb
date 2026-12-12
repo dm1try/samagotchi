@@ -30,6 +30,7 @@ require_relative "delegate_result"
 require_relative "ask_user_question"
 require_relative "forget_outputs"
 require_relative "objectives_tool"
+require_relative "plugin_reload"
 require_relative "../guardrails/parent_approvals"
 require_relative "../guardrails/pair_boundary"
 require_relative "../model_profile"
@@ -68,7 +69,8 @@ module Samagotchi
         Delegate,
         DelegateResult,
         AskUserQuestion,
-        ObjectivesTool
+        ObjectivesTool,
+        PluginReload
       ].freeze
       # The built-ins an LLM context layer adds (offered only under it).
       LAYER_CLASSES = [ForgetOutputs].freeze
@@ -140,6 +142,7 @@ module Samagotchi
         end,
         AskUserQuestion::NAME => ->(call, kctx) { kctx.ask_user_question(call) },
         ObjectivesTool::NAME => ->(call, kctx) { ObjectivesTool.call(call, peers: kctx.peers) },
+        PluginReload::NAME => ->(call, kctx) { PluginReload.call(call, switch: kctx.plugin_switch, turn: kctx.turn) },
         ForgetOutputs::NAME => ->(call, kctx) { kctx.forget_outputs(call) }
       }.freeze
 

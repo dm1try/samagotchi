@@ -133,7 +133,14 @@ module Samagotchi
       end
 
       def row_lines(row)
-        ["- #{row_head(row)}", "  can reload: #{reload_words(row)}"]
+        ["- #{row_head(row)}", "  can reload: #{reload_words(row)}", waiting_line(row)].compact
+      end
+
+      # The agent's approved switch that waits for its turn's end (plan D).
+      def waiting_line(row)
+        waiting = row["waiting"] or return nil
+        what = waiting["form"].to_s == "out" ? "going out" : waiting["hash"].to_s[0, SHOWN]
+        "  #{row["bundle"]}: #{what} waits for the turn's end (the agent asked; the user approved)"
       end
 
       def row_head(row)
@@ -178,7 +185,7 @@ module Samagotchi
           back = row["back"] ? "; --back loads #{row["back"][0, SHOWN]}" : ""
           # Installed after the worker started (plan J2): nothing built yet.
           back = Plugin::ReloadWords::START_ONLY if row["state"] == "not_loaded"
-          return "yes (only the user types #{NAME} #{name}#{back})"
+          return "yes (the user types #{NAME} #{name}; the agent asks with plugin_reload#{back})"
         end
 
         "no, #{refusal_words(reload["why"], reload["detail"], name)}"
@@ -189,8 +196,8 @@ module Samagotchi
         when "removed" then "it was uninstalled after this worker started: a session restart drops it"
         # Plan J2: a plugin from the start or an install, uninstalled since.
         when "out_only"
-          "it was uninstalled after this worker started: only the user's #{NAME} #{name} --out takes it out " \
-            "(a session restart drops it too)"
+          "it was uninstalled after this worker started: the user's #{NAME} #{name} --out takes it out, or the " \
+            "agent asks with plugin_reload(out: true) (a session restart drops it too)"
         when "reserved" then "it has one of chi's own names, which no plugin loads under"
         when "not_at_start" then "it was installed after this worker started: a session restart loads it"
         when "no_plugin" then "its installed bundle has no plugin: a session restart drops it"

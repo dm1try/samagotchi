@@ -36,6 +36,7 @@
       { "client_id": "task:3f9a2c1d-0000-4000-8000-000000000000", "expected": "task 3f9a2c1d finished" },
       { "client_id": "task:20261019164550-0e055c67", "expected": "task 0e055c67 finished" },
       { "client_id": "task:", "expected": "automatic" },
+      { "client_id": "switch:probe", "expected": "plugin switch" },
       { "client_id": "cli:send", "expected": "chi send" },
       { "client_id": "cli:answer", "expected": "chi answer" },
       { "client_id": "plugin", "expected": "plugin" },
