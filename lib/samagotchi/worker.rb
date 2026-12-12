@@ -363,7 +363,7 @@ module Samagotchi
       # Its question's answer is queued as the matching /continue (the
       # Bridge exists by the time anyone answers).
       @continue_offer = ContinueOffer.new(engine: @engine, event_log: @event_log, turn_state: @turn_state,
-                                          question_desk: @question_desk, turn_flow: @turn_flow, run_turn: method(:run_engine_turn),
+                                          question_desk: @question_desk, turn_flow: @turn_flow, run_turn: method(:run_continue_engine_turn),
                                           max_iterations: method(:max_iterations),
                                           participant_refused: @participant_gate.method(:refusal),
                                           save: -> { save_or_log(:command) { save_session } },

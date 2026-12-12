@@ -306,6 +306,27 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     expect(engine.plugin_runtime.record("probe")).not_to be_nil
   end
 
+  it "runs the switch of a turn stopped at its step limit, and the /continue turn reads its result" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    scripts["try it"] = [ask_from(work)]
+    results << Samagotchi::LLM::ModelResult.new(
+      text: "", conversation: session.messages + [{ role: "model", content: "calling it" }, { role: "tool_response", content: "ok" }],
+      exhausted: true, pending_tool_calls: true, canceled: false, tool_activity: [{ tool: "plugin_reload", status: "ok", params: "" }]
+    )
+    start_worker
+    run_prompt("try it")
+    wait_for("the switch to load") { engine.plugin_runtime.record("probe") }
+    loop_rounds
+    expect(turns).to be_empty # the open offer holds the wake
+
+    Samagotchi::SessionManager.write_turn_input(session.id, prompt: "/continue yes", client_id: "web:tab1", state_dir: state_dir)
+    prompt, kwargs, last = pop!(turns, "the continue turn", timeout: 15)
+    expect([prompt, kwargs[:continue]]).to eq([nil, true])
+    expect(last).to include(role: "system", kind: "note")
+    expect(last[:content]).to include(Samagotchi::WorkerSwitchWakes::APPROVED)
+    expect(last).not_to include(:turn_start)
+  end
+
   it "drops a test bundle's switch when the name was installed meanwhile" do
     work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
     install = lambda do |_|
