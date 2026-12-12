@@ -59,6 +59,46 @@ RSpec.describe Samagotchi::Plugin::Runtime do
     expect([runtime.pending_load("b"), runtime.runs?("b", fresh)]).to eq([nil, false])
   end
 
+  describe "the agent's waiting switches (plan D)" do
+    def waiting(bundle, text, form: :from)
+      hash = source(text).code_hash
+      runtime.versions.keep(bundle, source(text), origin: Samagotchi::Plugin::Origin.new(kind: :folder, path: "/x"))
+      runtime.versions.hold(bundle, hash)
+      described_class::Waiting.new(bundle: bundle, form: form, code_hash: hash, running: nil, test: true, at: Time.now)
+    end
+
+    it "parks one per bundle: a second replaces the first and releases its hash" do
+      first = waiting("probe", "class Plugin # 1\nend\n")
+      second = waiting("probe", "class Plugin # 2\nend\n")
+      expect(runtime.park(first)).to be_nil
+      expect(runtime.park(second)).to eq(first)
+
+      expect(runtime.versions.held?("probe", first.code_hash)).to be false
+      expect(runtime.versions.held?("probe", second.code_hash)).to be true
+      expect([runtime.waiting?, runtime.waiting("probe")]).to eq([true, second])
+      expect(second.line).to eq("/reload probe --to #{second.code_hash} --yes")
+    end
+
+    it "takes them all off the list, holds kept; drops them all with their holds released" do
+      one = waiting("probe", "class Plugin # 1\nend\n")
+      runtime.park(one)
+      expect(runtime.take_waiting).to eq([one])
+      expect(runtime.waiting?).to be false
+      expect(runtime.versions.held?("probe", one.code_hash)).to be true
+      runtime.release(one)
+
+      two = waiting("probe", "class Plugin # 2\nend\n")
+      runtime.park(two)
+      expect(runtime.drop_waiting).to eq([two])
+      expect([runtime.waiting?, runtime.versions.held?("probe", two.code_hash)]).to eq([false, false])
+    end
+
+    it "words an out's line with no hash" do
+      out = described_class::Waiting.new(bundle: "probe", form: :out, code_hash: nil, running: "ab", test: true, at: Time.now)
+      expect(out.line).to eq("/reload probe --out --yes")
+    end
+  end
+
   describe "#unloaded (a test bundle taken out)" do
     it "drops the record and counts no load of the bundle as running until its next load, a pending one first" do
       old = Module.new
@@ -209,8 +249,23 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(beta.failure).to eq(kind: "load", reason: ("SyntaxError: x" * 100)[0, 500], location: "plugin.rb:1")
       expect(gamma.to_h).to include(state: "not_loaded", failure: nil, reload: { can: true })
       expect(gone.to_h).to include(state: "running", installed: nil, reload: { can: false, why: "out_only", detail: nil })
-      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered guard failure back kept left installed reload])
+      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered guard failure back kept left installed reload waiting])
       expect(alpha.to_wire[:hash]).to eq(alpha.code_hash)
+    end
+
+    it "shows the agent's waiting switch on its row, a test bundle that runs nothing yet too (plan D)" do
+      install("alpha", "class Plugin; end\n")
+      runtime.loaded(installed_record("alpha"))
+      text = "class Plugin # probe\nend\n"
+      runtime.versions.keep("probe", source(text), origin: Samagotchi::Plugin::Origin.new(kind: :folder, path: "/x"))
+      runtime.park(described_class::Waiting.new(bundle: "probe", form: :from, code_hash: source(text).code_hash, running: nil,
+                                                test: true, at: Time.now))
+
+      alpha, probe = runtime.state
+      expect(alpha.waiting).to be_nil
+      expect(probe.to_h).to include(bundle: "probe", state: "not_loaded", installed: nil)
+      expect(probe.waiting).to eq(form: "from", hash: source(text).code_hash, asked_by: "agent")
+      expect(probe.to_h.reject { |_, v| deep_frozen?(v) }.keys).to eq([])
     end
 
     # Every string, hash and array in +value+ is frozen.

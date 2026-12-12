@@ -342,4 +342,42 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
     expect(versions.start_version("spikey").failure).not_to be_nil
     expect(versions.list("spikey").size).to eq(11)
   end
+
+  describe "#hold (plan D: an agent's switch waits for its turn's end)" do
+    let(:small) { described_class.new(keep: 2, listed: 2) }
+
+    def ask(word, versions = small) = versions.keep("spikey", source(word), origin: origin.new(kind: :folder, path: "/work"))
+
+    it "keeps a held hash's bytes and line through many reads past the cap, until it is released" do
+      ask("held")
+      small.hold("spikey", hash_of("held"))
+      25.times { |n| ask("other#{n}") }
+
+      held = small.matching("spikey", hash_of("held")).first
+      expect(held.files).not_to be_nil
+      expect(small.held?("spikey", hash_of("held"))).to be true
+
+      small.release("spikey", hash_of("held"))
+      expect(small.held?("spikey", hash_of("held"))).to be false
+      expect(small.matching("spikey", hash_of("held"))).to eq([])
+    end
+
+    it "counts holds: two holds want two releases" do
+      ask("held")
+      2.times { small.hold("spikey", hash_of("held")) }
+      small.release("spikey", hash_of("held"))
+      expect(small.held?("spikey", hash_of("held"))).to be true
+      small.release("spikey", hash_of("held"))
+      expect(small.held?("spikey", hash_of("held"))).to be false
+      small.release("spikey", hash_of("held")) # one too many does nothing
+    end
+
+    it "leaves a held hash alone when it is refused" do
+      ask("held")
+      small.hold("spikey", hash_of("held"))
+      small.refused("spikey", hash_of("held"), "SyntaxError")
+      held = small.matching("spikey", hash_of("held")).first
+      expect([held.refused, held.files.nil?]).to eq([nil, false])
+    end
+  end
 end
