@@ -160,6 +160,8 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
         - b2b2b2b2 refused (manifest.yml does not read), a trial from /w
       TEXT
       expect(client).to have_received(:get).with("plugins?bundle=alpha")
+      # A worker that takes longer is said not to answer (never the client's 30 s).
+      expect(Samagotchi::BridgeClient).to have_received(:for_sidecar).with(id, anything, hash_including(read_timeout: 2)).at_least(:once)
       expect(described_class.text("nope", env: env)).to eq("no plugin named nope runs in this session's worker or is installed")
     end
 
