@@ -8,6 +8,12 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The agent can ask to switch a plugin's version (`plugin_reload`: a test bundle from a folder, back, to a hash that
+  ran, or out). Every switch shows a card with the exact version, only you can allow it, and it loads at the turn's
+  end; the agent then gets the result (docs/plugins.md, Loading, and when it fails).
+
 ### Changed
 
 - `chi home set` lists what should follow the move (the desktop helper to upgrade, the chi script tools run), as `chi home doctor` does.
