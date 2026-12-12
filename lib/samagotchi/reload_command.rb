@@ -135,7 +135,7 @@ module Samagotchi
       lambda do |code_hash|
         next nil if %i[to out].include?(line.form) && line.yes
         if line.form == :out
-          next CacheConfirm.ask(line: "#{NAME} #{name} --out", cost: :full, changed: true, engine: @engine, kind: :reload,
+          next CacheConfirm.ask(line: "#{NAME} #{name} --out", cost: :full, changed: true, engine: @engine, kind: :out,
                                 subject: name, apply: "#{NAME} #{name} --out --yes")
         end
 

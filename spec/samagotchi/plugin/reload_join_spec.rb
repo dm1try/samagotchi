@@ -334,6 +334,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       asked = reload(engine, "probe --out")
       expect(asked[:output]).to start_with("Taking probe out (#{short(version("A"))}) drops probe_ping.")
       expect(asked[:confirm].line).to eq("/reload probe --out --yes")
+      expect([asked[:confirm].title, asked[:confirm].button]).to eq(["Take probe out?", "Take out"])
       expect(snapshot(engine)).to eq(before)
 
       done = reload(engine, "probe --out --yes")
