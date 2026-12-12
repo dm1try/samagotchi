@@ -292,6 +292,20 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     expect(note).not_to include(:turn_start)
   end
 
+  it "says what is known when the switch raises after its line ran" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    scripts["try it"] = [ask_from(work)]
+    allow_any_instance_of(described_class).to receive(:announce_command).and_raise(RuntimeError, "announce boom")
+    start_worker
+    run_prompt("try it")
+
+    _, _, last = pop!(turns, "the switch's wake turn", timeout: 15)
+    expect(last[:content]).to include("probe: the switch raised after it ran (its answer: probe@",
+                                      "(RuntimeError: announce boom); `chi self plugins` says what runs now")
+    expect(last[:content]).not_to include("nothing changed")
+    expect(engine.plugin_runtime.record("probe")).not_to be_nil
+  end
+
   it "drops a test bundle's switch when the name was installed meanwhile" do
     work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
     install = lambda do |_|

@@ -65,6 +65,7 @@ module Samagotchi
           return changed
         end
 
+        result = nil
         command = QueuedCommand.mint(waiting.line, client_id: ClientId.switch(waiting.bundle))
         result, shown = run_command_line(command, confirm: true, user_ui: true, asked_by: :agent)
         @event_log.synchronize do
@@ -76,7 +77,10 @@ module Samagotchi
         "#{result.output}\n#{WorkerSwitchWakes::APPROVED}"
       rescue StandardError => e
         Log.exception(:plugins, "plugin_switch_failed", e, bundle: waiting.bundle)
-        "#{waiting.bundle}: the switch failed (#{e.class}: #{e.message}); nothing changed"
+        # Say what is known: a raise after the line ran (its announcement,
+        # the save) leaves its answer standing.
+        where = result ? "after it ran (its answer: #{result.output.to_s.lines.first.to_s.strip})" : "before it ran"
+        "#{waiting.bundle}: the switch raised #{where} (#{e.class}: #{e.message}); `chi self plugins` says what runs now"
       end
 
       # Why the switch no longer holds (installed or uninstalled since the
