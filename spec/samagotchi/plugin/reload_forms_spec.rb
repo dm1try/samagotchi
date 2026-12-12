@@ -214,6 +214,20 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
   end
 
   describe "--save" do
+    it "names the files it wrote when a write fails half way" do
+      install("spikey", version("v0"))
+      engine = build_engine
+      out = File.join(tmpdir, "saved-partly")
+      allow(File).to receive(:write).and_call_original
+      allow(File).to receive(:write).with(File.join(out, "reload-version.txt"), anything).and_raise(Errno::ENOSPC)
+      expect(reload(engine, "spikey --save #{out}")[:output])
+        .to eq("partly written: plugin.rb (then No space left on device); remove the folder #{out} and try again")
+
+      allow(File).to receive(:binwrite).and_raise(Errno::EACCES)
+      expect(reload(engine, "spikey --save #{File.join(tmpdir, "saved-none")}")[:output])
+        .to eq("not written: Permission denied")
+    end
+
     it "writes a kept version's exact files after the folder moved on, and the copy back is already running" do
       install("spikey", version("v0"))
       engine = build_engine

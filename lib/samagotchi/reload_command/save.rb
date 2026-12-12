@@ -48,13 +48,16 @@ module Samagotchi
         why = refusal(dir, version)
         return error("not written: #{why}") if why
 
-        write(dir, version)
+        written = []
+        write(dir, version, written)
         files = version.files.size
         ["wrote #{name}@#{version.code_hash[0, SHOWN]} to #{dir}: #{files} file#{"s" unless files == 1} and #{INFO}. " \
          "It is the plugin's files, not a bundle folder (no manifest.yml): to try them, copy them into a bundle " \
          "folder and `#{NAME} #{name} --from` it.", :ok, [], nil]
       rescue SystemCallError => e
-        error("not written: #{e.message}")
+        return error("not written: #{e.message}") if written.nil? || written.empty?
+
+        error("partly written: #{written.join(", ")} (then #{e.message}); remove the folder #{dir} and try again")
       end
 
       private
@@ -90,9 +93,14 @@ module Samagotchi
         Guardrails::PathResolve.reals(dir).any? { |real| own.any? { |root| Guardrails::PathResolve.under?(real, root) } }
       end
 
-      def write(dir, version)
+      # Each file written is added to +written+ (a failure half way names
+      # them).
+      def write(dir, version, written)
         Dir.mkdir(dir) unless File.directory?(dir)
-        version.files.each { |file| File.binwrite(File.join(dir, file.name), file.bytes) }
+        version.files.each do |file|
+          File.binwrite(File.join(dir, file.name), file.bytes)
+          written << file.name
+        end
         File.write(File.join(dir, INFO), info(version))
       end
 
