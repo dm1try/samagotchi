@@ -239,7 +239,8 @@ after `register` is stopped at shutdown), then the new counts, a fail-closed hoo
 staged section's block called once on the build's context, `PromptSections.strict`, `Api#prompt_section_entries`; a
 raise of any class but a `SignalException`, a non-String or text over `MAX` refuses the version as `:failed`,
 `prompt section NAME: why`; the running ones read by `PromptSections#peek`, which writes no last good text and no
-warn; `Reload::PromptChange.between` compares them, a running block that fails now counting as a change), and
+warn, and counts a block that gives no text now with the text the last build kept for it (its last good text, else
+its seed), so dropping a section the prompt still holds asks and rebuilds; `Reload::PromptChange.between` compares them, a running block that fails now counting as a change), and
 `ToolSpec.differs?` (the swap's own rule, `ToolSpec.unchanged?`): a tool or prompt text change asks the command's
 `ask` once (`Outcome#tools` and `#prompt`; CacheConfirm,
 kind `:reload`, its line `/reload NAME --to <hash8> --yes` for every form: the asked bytes are kept, so Apply loads
@@ -256,7 +257,9 @@ reset when a declared tool or a prompt text changed: `Reload#publish` passes `pr
 only a switch that stands reaches it; never with neither, since a reset reads AGENTS.md and the memory indexes again):
 a raise there keeps the switch, and the answer says "reloaded" and what failed (`Outcome#trouble`).
 `PromptSections#evaluate` writes a last good text only for a section still registered (the same object), so a build
-that ran across a swap writes nothing for the new version; every build runs on the worker loop today. The result names
+that ran across a swap writes nothing for the new version; every build runs on the worker loop today. A raise after
+the swap stood (the record, a namespace, the forgotten lines) still publishes it and rebuilds the prompt
+(`Reload#after_swap_publishes`), then raises on. The result names
 `:commands` in `changed` when the listing differs (the worker's `command_ran` then carries `commands:`, which both UIs
 take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which `Bridge::CardStore` keeps in place of
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a
