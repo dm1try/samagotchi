@@ -1177,7 +1177,7 @@ installed (`chi bundle install --dev PATH`, then a new session), a plugin file t
 chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
 line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
 any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
-Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
+The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.`), and so does that first failure line of a version this worker switched to (with `Only the user types /reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
 that isn't empty, one whose parent folder doesn't exist, and one inside chi's own folders.
 
 Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that
