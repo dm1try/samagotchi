@@ -179,7 +179,8 @@ module Samagotchi
     # a batch only the newest goes in: each is a whole list, so the older
     # ones (edits made during a turn) would only be sent for nothing.
     # A note from plugins an earlier worker wrote is dropped
-    # (#from_this_worker). The predecessor's late notes come first
+    # (#from_this_worker), and of a bundle's switch notes only the newest
+    # goes in (#newest_switches). The predecessor's late notes come first
     # (#adopt_notes).
     def absorb_notes
       adopt_notes
@@ -190,7 +191,7 @@ module Samagotchi
       # pending file, so it must see this whole step or none of it.
       Objectives.with_lock(@session_dir) do
         claimed = files.filter_map { |file| SessionInbox.claim_note_file(file) }
-        notes = from_this_worker(claimed.filter_map { |file| SessionInbox.read_note(file) })
+        notes = newest_switches(from_this_worker(claimed.filter_map { |file| SessionInbox.read_note(file) }))
         newest_list = notes.reverse.find { |note| note[:objectives] }
         notes.each do |note|
           @engine.add_context_note(@session, note) if !note[:objectives] || note.equal?(newest_list)
@@ -214,6 +215,24 @@ module Samagotchi
       kept
     end
     private :from_this_worker
+
+    # Of a batch's switch notes from plugins, only the newest per bundle
+    # (several /reload NAME with no pass between, as a running turn's end
+    # runs them): it says what runs now. One already in the conversation
+    # stays (history only grows at its end).
+    def newest_switches(notes)
+      newest = {}
+      notes.each { |note| (bundle = switch_bundle(note)) && newest[bundle] = note }
+      kept = notes.reject { |note| (bundle = switch_bundle(note)) && !newest[bundle].equal?(note) }
+      Log.info(:worker, "plugin_switch_notes_merged", sid: @session.id.to_s[0, 8], count: notes.size - kept.size) if kept.size < notes.size
+      kept
+    end
+    private :newest_switches
+
+    def switch_bundle(note)
+      Plugin::ReloadWords.switch_note_bundle(note[:text]) if note[:source] == Plugin::ReloadWords::NOTE_SOURCE
+    end
+    private :switch_bundle
 
     # The attached context's notes (ContextAbsorber), between turns. Not
     # into a session with no turn yet (+before_turn+: one is about to

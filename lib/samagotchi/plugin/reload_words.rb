@@ -25,6 +25,15 @@ module Samagotchi
       SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now."
       HOOK_NOTE = "Only the user types #{NAME}.".freeze
 
+      # The bundle a switch's note is about (ReloadCommand: the answer,
+      # which starts with the bundle's name, then SWITCH_NOTE), nil for any
+      # other note's text.
+      # @return [String, nil]
+      def self.switch_note_bundle(text)
+        text = text.to_s
+        text.end_with?(SWITCH_NOTE) ? text[/\A[^\s@:]+/] : nil
+      end
+
       # The ways back from a version whose hook failed, for the first failure
       # line of that version (HookRoutes#plugin_hook_failed's also:), nil
       # when there is nowhere to go: --back's version, when this worker has
