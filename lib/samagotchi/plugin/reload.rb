@@ -416,7 +416,8 @@ module Samagotchi
           built[:live].call
           begin
             @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                    counts: api.counts.freeze, guard: false, source: source, origin: origin))
+                                                    counts: api.counts.freeze, guard: false, source: source, origin: origin,
+                                                    names: api.names))
           ensure
             @registries.pending&.call(bundle, nil)
           end

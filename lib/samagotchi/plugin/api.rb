@@ -704,6 +704,27 @@ module Samagotchi
                      tool_sources: @tool_source ? 1 : 0, peers: @peers.size, audiences: @audiences.size,
                      judgments: @judgments.size }
 
+      # The most names #names keeps of one kind (a bound for the wire).
+      NAMES_MAX = 200
+
+      # What it registered, by name (plan C3), the same moment as #counts:
+      # a key only for a kind with entries, each a frozen list of new frozen
+      # strings (never the plugin's own objects, nothing of the load kept),
+      # at most NAMES_MAX a kind. Testing::Install.registered's naming:
+      # commands as "/name", hooks the event names (each once; how many
+      # hooks is in #counts), services "bundle:name", judgments
+      # "bundle.name", inits and the tool source their labels.
+      # @return [Hash{Symbol=>Array<String>}]
+      def names
+        {
+          commands: @commands.map { |cmd| cmd[:name] }, tools: @tools.map(&:name),
+          hooks: @hooks.map { |hook| hook[:event].to_s }.uniq, prompt_sections: @prompt_sections.map { |item| item[:name] },
+          toolkits: @toolkits.map(&:name), peers: @peers, audiences: @audiences.map(&:name), judgments: @judgments.map(&:name),
+          services: @services.map(&:name), inits: @inits.map { |init| init[:label] },
+          tool_sources: @tool_source ? [@tool_source.label] : []
+        }.reject { |_, list| list.empty? }.transform_values { |list| list.first(NAMES_MAX).map { |name| name.to_s.dup.freeze }.freeze }.freeze
+      end
+
       # Each annotation's command is one #command staged.
       def check_annotations!
         names = @commands.map { |cmd| cmd[:name] }
