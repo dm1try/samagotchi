@@ -47,9 +47,6 @@ module Samagotchi
     #    switch: the outcome is still :reloaded, its +trouble+ says what
     #    failed.
     class Reload
-      # Api#counts keys a reloadable plugin has none of (ReloadCheck's).
-      OUT_OF_SCOPE = ReloadCheck::OUT_OF_SCOPE
-
       # What a reload came to (ReloadCommand words it). +kind+:
       #   :no_plugins (this Engine loads none), :unknown, :removed (installed
       #   at the start, gone now), :not_at_start (installed since), :no_plugin,
