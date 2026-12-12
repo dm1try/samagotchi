@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "loader"
+
 module Samagotchi
   module Plugin
     # Step 1 of a reload asked as a question (Plugin::Reload's refusal, and
@@ -13,7 +15,7 @@ module Samagotchi
       OUT_OF_SCOPE = %i[services inits toolkits prompt_sections tool_sources peers audiences judgments].freeze
 
       # The answer: +kind+ :ok, or the Reload::Outcome kind step 1 refuses
-      # with (:unknown, :removed, :refused, :no_plugin, :guard,
+      # with (:reserved, :unknown, :removed, :refused, :no_plugin, :guard,
       # :not_at_start, :out_of_scope), +detail+ as that Outcome's (the
       # verdict's text, :failed_at_start, the counts' keys); +start_failures+
       # the failure lines the bundle's plugin left at the start (:ok only).
@@ -34,6 +36,8 @@ module Samagotchi
       #   plugin's start failure went
       # @return [Verdict]
       def call(bundle, running:, standing:, failures:, guard_failures: nil)
+        # chi's own names (Loader::RESERVED_NAMES): never a plugin's.
+        return Verdict.new(kind: :reserved) if Loader.reserved?(bundle)
         return Verdict.new(kind: running ? :removed : :unknown) unless standing
 
         start_failures = failure_lines(failures, bundle)

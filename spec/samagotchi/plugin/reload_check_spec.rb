@@ -38,6 +38,15 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     expect(check(running: running, standing: standing(required: true)).kind).to eq(:guard)
   end
 
+  it "refuses chi's own names first, installed, running or neither" do
+    %w[core index].each do |name|
+      [[nil, nil], [running, standing]].each do |run, stand|
+        verdict = described_class.call(name, running: run, standing: stand, failures: failures, guard_failures: guard_failures)
+        expect(verdict.kind).to eq(:reserved)
+      end
+    end
+  end
+
   it "finds the bundle's own lines by the loader's label, never another bundle's" do
     failures.add(Samagotchi::Plugin::Loader.failure_label("b", "plugin.rb"), "SyntaxError", required: false)
     failures.add(Samagotchi::Plugin::Loader.failure_label("bb", "plugin.rb"), "x", required: false)

@@ -161,6 +161,13 @@ module Samagotchi
     # hooks deny the call they raise on (Api#on).
     module Loader
       TAG = :plugins
+      # The source labels chi's registries hold for what is not a bundle:
+      # "core" (chi's own commands and tools) and "index"
+      # (Tools::ToolIndex::SOURCE: the search tool and the call tool). A
+      # plugin is never loaded under one of them, at a start, a reload or a
+      # test load (/reload refuses one before any folder byte is read:
+      # ReloadCheck). The shipped bundle "core" has no plugin.
+      RESERVED_NAMES = %w[core index].freeze
 
       module_function
 
@@ -205,6 +212,8 @@ module Samagotchi
         # (its sha, requires_chi, a raise) denies every tool call.
         required = standing.unreadable? ? unreadable_required?(bundle_name) : bundle.manifest.plugin_required
         into = required ? guardrail_failures || failures : failures
+        return failed(bundle_name, basename, reserved_text(bundle_name), into, required: required) if reserved?(bundle_name)
+
         refusal = standing.refusal
         source = Source.read(installed.plugin_files(bundle)) unless refusal
         refusal ||= installed.plugin_refusal(bundle, read: source)
@@ -280,6 +289,8 @@ module Samagotchi
       #   started (Api#abort!)
       def build(bundle_name, source, registries, settings:, namespace:, api_class: Api, reload: false)
         api = nil
+        raise ArgumentError, reserved_text(bundle_name) if reserved?(bundle_name)
+
         plugin = instantiate_source(bundle_name, source, settings, namespace: namespace)
         yield plugin if block_given?
         plugin_label = label(bundle_name, File.basename(source.files.last.path))
@@ -292,6 +303,11 @@ module Samagotchi
         api&.abort!
         raise
       end
+
+      # Whether +bundle_name+ is one of chi's own names (RESERVED_NAMES).
+      def reserved?(bundle_name) = RESERVED_NAMES.include?(bundle_name.to_s)
+
+      def reserved_text(bundle_name) = "#{bundle_name} is one of chi's own names"
 
       # What a plugin's hooks, notices and failures are named by.
       def label(bundle_name, basename) = "#{basename} (bundle #{bundle_name})"

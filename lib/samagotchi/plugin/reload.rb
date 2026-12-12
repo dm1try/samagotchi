@@ -49,7 +49,8 @@ module Samagotchi
     #    failed.
     class Reload
       # What a reload came to (ReloadCommand words it). +kind+:
-      #   :no_plugins (this Engine loads none), :unknown, :removed (installed
+      #   :no_plugins (this Engine loads none), :reserved (one of chi's own
+      #   names: Loader::RESERVED_NAMES), :unknown, :removed (installed
       #   at the start, gone now), :not_at_start (installed since), :no_plugin,
       #   :out_of_scope (+detail+ the counts' keys; +built+ when the new
       #   version's), :guard (+detail+ :failed_at_start for a required
@@ -208,7 +209,7 @@ module Samagotchi
                                            guard_failures: @guard_failures)
         return [standing, verdict.start_failures] if verdict.ok?
         # Not installed: no hash to say (a removed one keeps running, unnamed).
-        return Outcome.new(kind: verdict.kind, bundle: bundle) if %i[removed unknown].include?(verdict.kind)
+        return Outcome.new(kind: verdict.kind, bundle: bundle) if %i[removed unknown reserved].include?(verdict.kind)
 
         Outcome.new(kind: verdict.kind, bundle: bundle, running: running&.code_hash, detail: verdict.detail)
       end

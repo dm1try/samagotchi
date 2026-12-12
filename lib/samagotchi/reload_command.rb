@@ -256,6 +256,7 @@ module Samagotchi
       name = outcome.bundle
       case outcome.kind
       when :no_plugins then "this session loads no plugins"
+      when :reserved then "#{name} is one of chi's own names: no plugin loads under it"
       when :unknown then unknown(name, line)
       when :no_plugin then "bundle #{name} has no plugin"
       when :removed then "#{name} was uninstalled after this session started: #{restart} to drop its plugin"
