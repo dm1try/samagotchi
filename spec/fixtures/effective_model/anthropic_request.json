@@ -59,9 +59,10 @@
       "delegate",
       "delegate_result",
       "ask_user_question",
-      "objectives"
+      "objectives",
+      "plugin_reload"
     ],
-    "digest": "sha256:7932b87a66279a591437f1a337db1a24208dad8593e0d00a713cd715da59e2d6"
+    "digest": "sha256:deee2a3712ecdac59d91108703c770eb0cf45d90eb8dbb7645aa8d5273c16312"
   },
   "tool_choice": {
     "type": "auto"

@@ -110,7 +110,8 @@
       "delegate",
       "delegate_result",
       "ask_user_question",
-      "objectives"
+      "objectives",
+      "plugin_reload"
     ],
     "tool_choice": "auto",
     "chat_template_kwargs": {
@@ -251,7 +252,8 @@
       "delegate",
       "delegate_result",
       "ask_user_question",
-      "objectives"
+      "objectives",
+      "plugin_reload"
     ],
     "tool_choice": "auto",
     "chat_template_kwargs": {

@@ -1,0 +1,311 @@
+# frozen_string_literal: true
+
+require "time"
+require_relative "reload_check"
+require_relative "reload_words"
+require_relative "runtime"
+require_relative "secrets"
+require_relative "../installed_bundles"
+require_relative "../log"
+require_relative "../paths"
+require_relative "../tool_names"
+require_relative "../guardrails/targets"
+require_relative "../guardrails/verdict"
+
+module Samagotchi
+  autoload :ReloadCommand, File.expand_path("../reload_command", __dir__)
+
+  module Plugin
+    # The agent's plugin_reload (plan D), on the turn's thread: every switch
+    # the agent asks for is asked of the user on the usual approval card,
+    # and an approved one waits in the runtime (Runtime#park) for the
+    # turn's end, where the worker runs it as the line a person would type
+    # (`/reload NAME --to FULLHASH --yes`, `--out --yes`). Nothing of a new
+    # version is evaluated here: its bytes are read and kept
+    # (Reload#read_version) and held (KeptVersions#hold) from the read on,
+    # so what loads is what the card showed. There is no switch without a
+    # card (r5): a new version, going back, a kept version and an out each
+    # ask, for a test bundle, an installed one and a --dev one alike.
+    #
+    # It holds no Engine: the runtime, a reader (a fresh Plugin::Reload),
+    # the approver (GuardrailWiring#request_approval, called directly: the
+    # Gate's settle_ask would drop the ask with guardrails disabled), the
+    # words of a person's /reload, and what the session is.
+    class AgentSwitch
+      TOOL = ToolNames::PluginReload::NAME
+      RULE = "plugin-switch"
+      SOURCE = "chi"
+      SHOWN = ReloadWords::SHOWN
+      NOT_HERE = "not here: %s"
+      RIGHTS = "Its code runs inside chi with your rights; tool approvals do not apply to it."
+      USAGE = "#{TOOL} takes a bundle and at most one of from (a folder), back, to (a kept version's hash) or out".freeze
+
+      # @param runtime [Runtime]
+      # @param reader [#call] → a Plugin::Reload (its #read_version)
+      # @param approve [#call] (verdict, turn) → the settled verdict
+      # @param words [#call] (outcome, line) → a person's /reload answer
+      #   for +outcome+ (ReloadCommand#words)
+      # @param failures [Guardrails::LoadFailures] the plugin failures
+      # @param guard_failures [Guardrails::LoadFailures, nil]
+      # @param session [#call] → the Session (Session#delegate?)
+      # @param interface [#call] → the Engine's interface (:non_interactive:
+      #   a one-turn run, nobody to tap)
+      def initialize(runtime:, reader:, approve:, words:, failures:, session:, interface:, guard_failures: nil)
+        @runtime = runtime
+        @versions = runtime.versions
+        @reader = reader
+        @approve = approve
+        @words = words
+        @failures = failures
+        @guard_failures = guard_failures
+        @session = session
+        @interface = interface
+      end
+
+      # @param turn [TurnContext, nil] the call's turn
+      # @return [String] the tool's answer
+      def call(bundle:, from: nil, back: nil, to: nil, out: nil, turn: nil)
+        if (where = not_here(turn))
+          return format(NOT_HERE, where)
+        end
+
+        line = line_of(bundle, from, back, to, out)
+        return line if line.is_a?(String)
+
+        ask(line, turn)
+      end
+
+      private
+
+      # Why this session can't ask (a participant's turn, a delegate's
+      # session, a one-turn run), nil when it can.
+      def not_here(turn)
+        return "a participant's turn can't switch a plugin" if turn.respond_to?(:participant?) && turn.participant?
+        return "a delegate's session can't switch a plugin; your parent's user can" if @session.call&.delegate?
+        return "a one-turn run can't switch a plugin (nobody is there to approve it)" if @interface.call == :non_interactive
+
+        nil
+      end
+
+      # The person's line the agent's arguments mean (ReloadCommand::Line,
+      # its checks: a name, a path with no control character or flag after
+      # it, a hash), or the refusal's words.
+      def line_of(bundle, from, back, to, out)
+        name = bundle.to_s.strip
+        flags = { from: !from.to_s.strip.empty?, back: truthy?(back), to: !to.to_s.strip.empty?, out: truthy?(out) }
+        return USAGE if name.empty? || flags.values.count(true) > 1
+
+        text = if flags[:from] then "#{name} --from #{from}"
+               elsif flags[:back] then "#{name} --back"
+               elsif flags[:to] then "#{name} --to #{to.to_s.strip}"
+               elsif flags[:out] then "#{name} --out"
+               else name
+               end
+        line = ReloadCommand::Line.parse(text)
+        return ReloadCommand::Line::ERRORS.fetch(line.error) if line.error
+
+        line
+      end
+
+      def truthy?(value) = value == true || value.to_s.strip.casecmp?("true")
+
+      # Steps 1 to 5.
+      def ask(line, turn)
+        name = line.name
+        running = @runtime.record(name)
+        standing = InstalledBundles.standing(name)
+        verdict = ReloadCheck.call(name, running: running, standing: standing, failures: @failures,
+                                         guard_failures: @guard_failures, form: line.form,
+                                         kept: !@versions.list(name).empty?)
+        return refusal(verdict, line, running) unless verdict.ok?
+        # A bundle installed since that has not loaded: its first load is the
+        # installed bytes (J2); a person's --back or --to is refused one step
+        # later, the agent's here, before a card.
+        return not_at_start(name) if verdict.since && %i[back to].include?(line.form)
+
+        held = nil
+        parked = false
+        begin
+          version = bytes(line, running)
+          return version if version.is_a?(String)
+
+          held = version && version[:hash]
+          @versions.hold(name, held) if held
+          approval = @approve.call(approval_verdict(line, running, standing, version), turn)
+          return approval.deny_text unless approval.allow?
+
+          waiting = Runtime::Waiting.new(bundle: name, form: line.form, code_hash: held, running: running&.code_hash,
+                                         test: standing.nil?, at: Time.now)
+          replaced = @runtime.park(waiting)
+          parked = true
+          Log.info(:plugins, "plugin_switch_parked", bundle: name, form: line.form, code_hash: held)
+          approved(waiting, version, replaced)
+        ensure
+          # A Deny, a canceled turn while the card waited, a raise: no hash
+          # stays held for the worker's life (a parked one is the runtime's).
+          @versions.release(name, held) if held && !parked
+        end
+      end
+
+      # Step 3: the bytes. {hash:, files:, origin:, ran: Boolean} of the
+      # version that would load, nil for an out (it reads nothing), or the
+      # refusal's words. A new version is read and kept, never built.
+      def bytes(line, running)
+        name = line.name
+        case line.form
+        when :out then nil
+        when :from, :installed
+          path = nil
+          if line.form == :from
+            path, why = ReloadCommand::Line.expand(line.path, cwd: @session.call&.working_directory)
+            return why unless path
+          end
+          read = @reader.call.read_version(name, from: path)
+          return @words.call(read, line) if read.is_a?(Reload::Outcome)
+
+          { hash: read.source.code_hash, files: read.source.files.map { |file| [file.name, file.raw.bytesize] },
+            origin: read.origin, ran: false }
+        else kept(line, running)
+        end
+      end
+
+      # back and to: a kept version that ran in this worker (KeptVersion#loaded?).
+      def kept(line, running)
+        name = line.name
+        version = if line.form == :back
+                    @versions.last_good(name) or
+                      return "this worker has no earlier good version of #{name} to go back to"
+                  else
+                    found = @versions.matching(name, line.prefix)
+                    return "more than one version of #{name} starts with #{line.prefix}: give more of its hash" if found.size > 1
+                    return "no version of #{name} this worker kept starts with #{line.prefix}" if found.empty?
+
+                    found.first
+                  end
+        return "#{name}@#{short(version.code_hash)} never ran here: only a version that ran can be named; a new one comes from its folder" unless version.loaded?
+        return "#{name}@#{short(version.code_hash)} dropped its bytes (the cap of versions kept)" if version.files.nil?
+        return "#{name}: already running that version (#{short(version.code_hash)})" if version.code_hash == running&.code_hash
+
+        { hash: version.code_hash, files: version.files.map { |file| [file.name, file.bytes.bytesize] },
+          origin: version.origin, ran: true }
+      end
+
+      # Step 1's refusal, in a person's words but where the agent's differ.
+      def refusal(verdict, line, running)
+        name = line.name
+        case verdict.kind
+        when :out_installed then "#{name} is installed: your user removes it with chi bundle uninstall #{name}"
+        when :not_at_start then not_at_start(name)
+        else
+          outcome = Reload::Outcome.new(kind: verdict.kind, bundle: name, running: running&.code_hash, detail: verdict.detail,
+                                        since: verdict.since)
+          @words.call(outcome, line)
+        end
+      end
+
+      def not_at_start(name)
+        "#{name} was installed after this session started: #{TOOL}(bundle: #{name.inspect}) loads the installed version"
+      end
+
+      # Step 4's verdict: tool plugin_reload, rule plugin-switch, a fresh
+      # ask (no stored approval and no System 1 answers it), once only; its
+      # targets carry the card's line, its reason the facts.
+      def approval_verdict(line, running, standing, version)
+        verdict = Guardrails::Verdict.new(call: { name: TOOL, args: { "bundle" => line.name } })
+        verdict.ask!(reason(line, running, standing, version), scopes: %w[once], rule: RULE, source: SOURCE, decided_by: "core")
+        verdict.fresh_ask = true
+        verdict.targets = Guardrails::Targets.new(tool: TOOL, command: card_line(line, version), paths: [],
+                                                  cwd: @session.call&.working_directory, repo_root: nil)
+        verdict
+      end
+
+      # The card's line: "probe from /path", "probe back to 77aa01bc",
+      # "probe to 77aa01bc", "probe out", "probe (installed)".
+      def card_line(line, version)
+        name = line.name
+        case line.form
+        when :from then "#{name} from #{shown_path(version[:origin]&.path)}"
+        when :back then "#{name} back to #{short(version[:hash])}"
+        when :to then "#{name} to #{short(version[:hash])}"
+        when :out then "#{name} out"
+        else "#{name} (the installed version)"
+        end
+      end
+
+      # The reason line, from facts only.
+      def reason(line, running, standing, version)
+        name = line.name
+        now = running ? "#{name}@#{short(running.code_hash)} runs now, #{origin_words(running.origin, standing)}" : "nothing of #{name} runs now"
+        if line.form == :out
+          if running.origin&.kind != :folder
+            return "takes #{name} out of this session (uninstalled since it started); #{now}; nothing of it runs after, and a " \
+                   "restart does not bring it back"
+          end
+
+          return "takes #{name} out of this session; #{now}; nothing of it runs after"
+        end
+
+        what = "#{name}@#{short(version[:hash])}"
+        head = if version[:ran]
+                 "#{line.form == :back ? "goes back to" : "loads"} #{what} (#{origin_words(version[:origin], standing)}; ran here before)"
+               else
+                 "loads #{what} into this session, #{new_words(version[:origin], standing)}"
+               end
+        files = version[:files].map { |file, size| "#{file} #{size_words(size)}" }.join(", ")
+        parts = ["#{head}: the files the manifest lists: #{files}", now]
+        parts << data_words(name) if standing.nil?
+        "#{parts.compact.join("; ")}. #{RIGHTS}"
+      end
+
+      def new_words(origin, standing)
+        case origin&.kind
+        when :folder then "#{standing ? "a trial" : "a test bundle (not installed)"} from #{shown_path(origin.path)}"
+        when :dev then "the installed version (linked from #{shown_path(origin.path)})"
+        else "the installed version"
+        end
+      end
+
+      def origin_words(origin, standing)
+        words = ReloadWords.origin_words(origin, installed: !standing.nil?)
+        origin&.kind == :folder ? words.sub(origin.path.to_s, shown_path(origin.path)) : words
+      end
+
+      # A test bundle's name picks whose data it reads (Paths.plugin_data_dir).
+      def data_words(name)
+        dir = Paths.plugin_data_dir(name)
+        return nil unless File.directory?(dir)
+
+        secrets = Secrets.stored?(name) ? " and the secrets stored for it" : ""
+        "it reads the data#{secrets} kept for the name #{name} (#{shown_path(dir)})"
+      end
+
+      # A folder's real path, its control characters escaped.
+      def shown_path(path)
+        return "?" if path.nil?
+
+        real = begin
+          File.realpath(path)
+        rescue SystemCallError
+          path
+        end
+        real.to_s.gsub(/[[:cntrl:]]/) { |char| char.inspect[1..-2] }
+      end
+
+      def size_words(bytes) = bytes < 1024 ? "#{bytes} B" : format("%.1f KB", bytes / 1024.0)
+
+      def approved(waiting, version, replaced)
+        name = waiting.bundle
+        text = case waiting.form
+               when :out then "approved: #{name} goes out of this session when this turn ends"
+               when :back then "approved: #{name} goes back to #{short(version[:hash])} when this turn ends"
+               else "approved: #{name}@#{short(version[:hash])} loads when this turn ends"
+               end
+        return text unless replaced
+
+        "#{text} (in place of the switch that waited for it)"
+      end
+
+      def short(hash) = hash.to_s[0, SHOWN]
+    end
+  end
+end

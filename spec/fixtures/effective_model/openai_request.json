@@ -60,9 +60,10 @@
       "delegate",
       "delegate_result",
       "ask_user_question",
-      "objectives"
+      "objectives",
+      "plugin_reload"
     ],
-    "digest": "sha256:b1e859962ec3234e6c0fe0a03edf6dedc9c2f8bc076581a3e664b7d73087c3f3"
+    "digest": "sha256:c6155cc988c72377cd56dec7ac7cb330213cf418348a2c5d23c9e592ffb7d7aa"
   },
   "tool_choice": "auto",
   "chat_template_kwargs": {

@@ -22,7 +22,7 @@ RSpec.describe Samagotchi::Toolkit do
       resolved = described_class.new(name: "lean").resolve(kits)
       expect(builtins - declared(resolved)).to eq(%w[register_reminder cancel_reminder list_reminders
                                                      schedule_task list_schedules cancel_schedule list_sessions
-                                                     send_note ask_session delegate delegate_result objectives])
+                                                     send_note ask_session delegate delegate_result objectives plugin_reload])
       expect(resolved.fallback).to be_nil
     end
 

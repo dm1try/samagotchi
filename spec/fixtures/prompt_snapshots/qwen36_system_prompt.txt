@@ -606,6 +606,38 @@ You are Chi (pronounced "chee"), the friendly name for the Samagotchi assistant 
         "note"
       ]
     }
+  },
+  {
+    "name": "plugin_reload",
+    "description": "Load a version of a bundle's plugin into this session, as your user's /reload does: a bundle folder (from), what is installed (no form), the version that ran before it (back), a version kept here (to), or take a test bundle out (out). Your user approves each on a card that shows the version; it loads when your turn ends, and chi starts your next turn with the result. `chi self plugins` shows what runs and what can reload.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "type": "string",
+          "description": "The bundle's name"
+        },
+        "from": {
+          "type": "string",
+          "description": "A bundle folder to load (its manifest.yml names the bundle)"
+        },
+        "back": {
+          "type": "boolean",
+          "description": "Go back to the version that ran here before"
+        },
+        "to": {
+          "type": "string",
+          "description": "A kept version's hash (or its start) that ran here"
+        },
+        "out": {
+          "type": "boolean",
+          "description": "Take a test bundle (not installed) out of this session"
+        }
+      },
+      "required": [
+        "bundle"
+      ]
+    }
   }
 ]
 </tools>

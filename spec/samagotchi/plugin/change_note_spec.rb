@@ -151,7 +151,7 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       expect(failure.size).to eq(1)
       expect(failure.first[:source]).to eq("plugins")
       expect(failure.first[:text]).to match(
-        %r{\Aplugin\.rb \(bundle spikey\) before_turn hook failed \(RuntimeError: boom A\): .*\. spikey@#{short(version("A", raises: true))} is marked failed: `/reload spikey --back` loads #{short(version("v0"))}; `/reload spikey` loads the installed one\. Only the user types /reload\.\z}
+        %r{\Aplugin\.rb \(bundle spikey\) before_turn hook failed \(RuntimeError: boom A\): .*\. spikey@#{short(version("A", raises: true))} is marked failed: `/reload spikey --back` loads #{short(version("v0"))}; `/reload spikey` loads the installed one\. The user types /reload; the agent asks with plugin_reload\.\z}
       )
     end
 

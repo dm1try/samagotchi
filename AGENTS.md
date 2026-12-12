@@ -117,7 +117,8 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - Bundle install, upgrade and build → `docs/internals/bundles.md`; `/reload NAME` (`ReloadCommand`, `Plugin::Reload`,
   `Plugin::Swap`, `Engine#reload_plugin`, `Plugin::Runtime`, `Plugin::ReloadCheck`) → `docs/internals/bundles.md` (`/reload NAME`);
   the agent's read (`chi self plugins`, `SelfReport::Plugins`, the Bridge's `GET /plugins`, `Bridge::PluginsRoute`) →
-  `docs/internals/bundles.md` (The agent's read)
+  `docs/internals/bundles.md` (The agent's read); the agent's switch (`plugin_reload`, `Plugin::AgentSwitch`, rule
+  `plugin-switch`, `Worker::PluginSwitchesPart`, `WorkerSwitchWakes`) → `docs/internals/bundles.md` (The agent's `plugin_reload`)
 - Session files, context notes, sending, chains, delegating, deleting (`SessionChain::Delete`, `SessionProtection`, `delete_plan`, `SessionManager::DelegateRule`, `RunningTasks::Policy.stop(only:)`, `--dry-run`) → `docs/sessions.md`
 - Durable schedules (`chi schedule`, `Schedules`, `ScheduleDisplay`, the tick's busy check, `schedule.*`) → `docs/scheduling.md`; the CLI section → `docs/cli.md` (Durable schedules)
 - Remote sessions (`chi --remote`, `SessionAccess`, chi web's session routes) → `docs/internals/remote-sessions.md`

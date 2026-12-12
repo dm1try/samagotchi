@@ -27,7 +27,8 @@ module Samagotchi
       SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now."
       # An out's (a test bundle taken out: plan J1), which counts as a switch.
       OUT_NOTE = "The user took it out. `chi self plugins` says what runs now."
-      HOOK_NOTE = "Only the user types #{NAME}.".freeze
+      # The ways the hook failure note names (plan D: the agent asks too).
+      HOOK_NOTE = "The user types #{NAME}; the agent asks with plugin_reload.".freeze
       # The limit of /reload NAME for a bundle installed after a worker
       # started, said where it is offered before anything is built (chi
       # bundle install's Plugin line, chi self plugins' row): plan J2.

@@ -847,6 +847,42 @@
     {
       "type": "function",
       "function": {
+        "name": "plugin_reload",
+        "description": "Load a version of a bundle's plugin into this session, as your user's /reload does: a bundle folder (from), what is installed (no form), the version that ran before it (back), a version kept here (to), or take a test bundle out (out). Your user approves each on a card that shows the version; it loads when your turn ends, and chi starts your next turn with the result. `chi self plugins` shows what runs and what can reload.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "type": "string",
+              "description": "The bundle's name"
+            },
+            "from": {
+              "type": "string",
+              "description": "A bundle folder to load (its manifest.yml names the bundle)"
+            },
+            "back": {
+              "type": "boolean",
+              "description": "Go back to the version that ran here before"
+            },
+            "to": {
+              "type": "string",
+              "description": "A kept version's hash (or its start) that ran here"
+            },
+            "out": {
+              "type": "boolean",
+              "description": "Take a test bundle (not installed) out of this session"
+            }
+          },
+          "required": [
+            "bundle"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
         "name": "forget_outputs",
         "description": "Forget tool outputs you no longer need, to free context. Every tool output starts with an id like [#t42]: list ids to forget, and each output is replaced in place by a stub with your note (the call stays). Policy: Tidy at subtask boundaries: once a subtask is done, forget its tool outputs and note what it established; keep anything you'll still edit against.\nThe note is required and is all that stays of them, so write it for your future self: the facts you carry forward, quoted (file:line; values marked VERIFIED or UNVERIFIED); what you ruled out, with the reason and \"do not retry\"; the exact commands you tried; a last line NEXT: what you do next. Never \"not needed\".\nGood candidates: settled exploration, dead ends, long logs and test runs whose result the note keeps, listings, reads of files you're done with. Keep what you'll still edit against (edit needs the exact text): leave it, or forget it but keep its lines with keep. Outputs from your last few steps can't be forgotten yet.\nCost: a forget makes the server read again everything after the earliest output it touches, so forget in one batch at a natural break, prefer older outputs, and skip small ones. The result says whether the stubs go out at once or at the turn's end. restore brings a forgotten output back (for a read, read the file again).",
         "parameters": {

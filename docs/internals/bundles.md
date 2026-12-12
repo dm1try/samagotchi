@@ -238,6 +238,24 @@ take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which 
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a
 plugin's old classes live until they end.
 
+**The agent's `plugin_reload`** (plan D; the user's words: [cli.md](../cli.md#session-commands), the approval:
+[guardrails.md](../guardrails.md#the-agents-plugin-switch-plugin-switch)). The tool (`Tools::PluginReload`, thin)
+hands its arguments and the turn to `Plugin::AgentSwitch` (`KernelLoop::Services#plugin_switch`, built by
+`Engine#agent_switch`), which, on the turn thread: (1) refuses a participant's turn, a delegate session
+(`Session#delegate?`) and a one-turn run; (2) parses the person's line (`ReloadCommand::Line`); (3) asks
+`ReloadCheck` with the form the agent named and `kept:`, its refusals in `ReloadCommand#words` (a since-bundle's
+`back`/`to` names `plugin_reload(bundle: NAME)`); (4) gets the bytes: `from`/installed by `Plugin::Reload#read_version`
+(read and kept, no build, no `KeptVersions#asked`), `back`/`to` from a kept version that `loaded?` (a prefix naming two
+is refused); (5) holds that hash (`KeptVersions#hold`: `trim` and `#refused` skip held hashes, counted per hold) from
+the read on, released in an `ensure` unless parked, and asks `GuardrailWiring#request_approval` directly (rule
+`plugin-switch`, `fresh_ask`, scope once, `targets` the card's line); an Allow parks a `Runtime::Waiting` (inside
+`switching`; a newer ask for the same bundle replaces it and releases its hold). The state row's `waiting` key shows
+it. At the turn's end `Worker::PluginSwitchesPart` takes the waiting switches (dropped after a canceled or failed
+turn, or a bundle installed or uninstalled meanwhile), runs each as `/reload NAME --to FULLHASH --yes` minted from
+`switch:NAME` through `run_command_line(confirm: true, user_ui: true, asked_by: :agent)` (the only caller of those
+overrides; `asked_by: :agent` writes no C2 note), and puts the answer in `WorkerSwitchWakes` (due?/take/absorb, as
+`WorkerTaskWakes`): the wake note (fresh turn id, turn start) or a plain note for the next prompt.
+
 The model is told (plan C2): `Engine#plugin_note` writes a context note from `plugins`
 (`Plugin::ReloadWords::NOTE_SOURCE`) through `SessionInbox.write_note`, which the worker loop absorbs on its next
 pass (`WorkerInbound#absorb_notes`, `Engine#add_context_note`): a tail message, the prompt's stable part unchanged.

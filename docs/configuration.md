@@ -1655,7 +1655,9 @@ toolkit:
 - **Plugin tools** (a bundle's `chi.tool`, such as web-search's `web_search`) follow a kit's list as built-ins do:
   `full` (and every kit on `base: full`, the `kits:` default) declares them, another kit leaves them **reachable**
   (below) unless its `remove:` names them, and `add:` declares one (`search: { base: lean, add: [web_search] }`).
-  `forget_outputs` is declared in every toolkit under the `forget` layer, unless removed. A `kits:` entry takes
+  `forget_outputs` is declared in every toolkit under the `forget` layer, unless removed. `plugin_reload` (the
+  agent asks for a plugin switch, which you approve on a card: [plugins](plugins.md#loading-and-when-it-fails)) is a
+  built-in `full` declares; on `lean` and `child` it is reachable in the `chi` group. A `kits:` entry takes
   `base:` (default `full`), `add:`, `remove:`, `prompt:`, `groups:` and `description:` (any other key, a typo or a `tools:` list, is ignored with a warning); it can't reuse a built-in's name
   (`full`, `lean`, `child`; `review` is an ordinary name since there is no review kit). A bundle declares its own with `chi.toolkit`
   ([plugins](plugins.md#chitoolkitname-base-add--remove--prompt-nil-groups-nil-description-nil)).
@@ -2435,7 +2437,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `session.split_messages` | `true` | | Save a session's messages in their own file beside `<id>.json` (appended per save); a session read that way stays so. chi 0.201.0 and older show such a session as empty. Set `false` to save new sessions inline. `chi sessions migrate` converts saved sessions; see [sessions.md](sessions.md#messages-file). |
 | `session.max_children` | `4` | | Running delegated sessions one session may have. |
 | `session.delegate_reports` | `wake` | | When a delegate child ends a turn, its reply reaches the parent: `wake` runs an idle parent's turn for it, `queue` waits for the parent's next turn, `off` leaves it to `delegate_result`. |
-| `session.task_wakes` | `wake` | | When a background task the session started (`task_create`, an `execute` handed over at its limit) finishes and the model hasn't seen it finish: `wake` runs an idle session's turn opened by a `TASK FINISHED` note, `queue` leaves the note for the next turn, `off` leaves it to `task_wait`. See [Finish wake](internals/background-tasks.md#finish-wake). |
+| `session.task_wakes` | `wake` | | When a background task the session started (`task_create`, an `execute` handed over at its limit) finishes and the model hasn't seen it finish: `wake` runs an idle session's turn opened by a `TASK FINISHED` note, `queue` leaves the note for the next turn, `off` leaves it to `task_wait`. See [Finish wake](internals/background-tasks.md#finish-wake). The result of a plugin switch the agent asked for (`plugin_reload`) follows it too: `wake` starts a turn, `queue` and `off` leave a plain note for the next turn ([sessions.md](sessions.md)). |
 | `session.max_wakes` | `10` | | Wake turns a session runs in a row with no human input: for delegate reports, finished background tasks, attached context and peer answers, and a visitor's turns (an agent's message in a session it doesn't drive, another session's `ask_session`); past it reports wait for the next turn, task finishes and context updates arrive as notes, and a visitor's message is refused (`max_wakes`). Your message, or the session's driver's, resets it. |
 | `session.retention_days` | `14` | yes | Delete sessions not updated for N days; `0` = forever. See [Sessions](sessions.md). |
 | `session.max_count` | `500` | yes | Keep the newest N; `0` = uncapped. |

@@ -2933,8 +2933,12 @@ RSpec.describe Samagotchi::Bridge do
         queued = []
         start_bridge(on_command: ->(command) { queued << command })
 
-        %w[participant:p_1 review:p_1 delegate:abcd1234 plugin system:schedule:s1 other:1].each do |client_id|
+        # switch:probe too: the worker's own line for the agent's plugin switch
+        # (plan D) never comes in from outside, /reload least of all.
+        %w[participant:p_1 review:p_1 delegate:abcd1234 plugin system:schedule:s1 other:1 switch:probe].each do |client_id|
           status, resp = post_command(JSON.generate(line: "/model", client_id: client_id))
+          _, reload = post_command(JSON.generate(line: "/reload probe --to abcd --yes", client_id: client_id))
+          expect(reload["detail"]).to eq(Samagotchi::CommandIntake::COMMAND_REFUSED), client_id
           expect([status, resp]).to eq([403, { "error" => Samagotchi::CommandIntake::REFUSED_ERROR,
                                                "detail" => Samagotchi::CommandIntake::COMMAND_REFUSED }]), client_id
           _, shell = post_command(JSON.generate(line: "!ls", client_id: client_id))

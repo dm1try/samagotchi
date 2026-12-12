@@ -83,6 +83,11 @@ module Samagotchi
       # The memory overlay key (TurnContext#model_key, frozen at the turn's
       # generate).
       def model_key = @context.model_key
+      # The call's turn (TurnContext): the agent's plugin switch asks its
+      # card on it (Plugin::AgentSwitch).
+      def turn = @context
+      # Plugin::AgentSwitch (Services#plugin_switch), nil without plugins.
+      def plugin_switch = @kernel.services.plugin_switch
 
       # memory_read with the session's mutes applied: a blank name (the index)
       # loses the muted memories' lines; a muted name in a comma list is
@@ -160,17 +165,20 @@ module Samagotchi
     #   TurnContext, before the before_generation hook; the Engine's check
     #   that may stop the turn (a pair turn past its participant's cap,
     #   Engine#guard_participant_spend); nil: none
+    # - plugin_switch: the agent's plugin_reload seat (Plugin::AgentSwitch:
+    #   asks the user, parks the switch for the turn's end); nil without
+    #   plugins
     #
     # The client is not one of them: a model switch swaps it
     # (#client=, Engine#sync_kernel_client!).
     Services = Data.define(:hooks, :tools, :reminder_store, :muted_memory_names, :question_handler, :peers, :gate,
-                           :warmup, :generation_guard) do
+                           :warmup, :generation_guard, :plugin_switch) do
       # A bare kernel's (specs, a kernel built without its Engine): the
       # built-in tools and nothing else, or the +fields+ given.
       # @return [Services]
       def self.none(**fields)
         new(hooks: nil, tools: Tools::Builtins.default, reminder_store: nil, muted_memory_names: nil,
-            question_handler: nil, peers: nil, gate: nil, warmup: nil, generation_guard: nil).with(**fields)
+            question_handler: nil, peers: nil, gate: nil, warmup: nil, generation_guard: nil, plugin_switch: nil).with(**fields)
       end
     end
 

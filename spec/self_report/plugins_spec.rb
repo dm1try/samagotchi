@@ -130,7 +130,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(described_class.text(env: env)).to eq(<<~TEXT.chomp)
         plugins in this session's worker:
         - knowledge@b2b2b2b2, a trial from /w/knowledge; on disk a1a1a1a1; marked failed (plugin.rb (bundle knowledge) before_tool_call hook: RuntimeError: boom)
-          can reload: yes (only the user types /reload knowledge; --back loads a1a1a1a1)
+          can reload: yes (the user types /reload knowledge; the agent asks with plugin_reload; --back loads a1a1a1a1)
         - mcp@a1a1a1a1, the version this worker started on
           can reload: no, a change needs a session restart (services, tool sources)
         - cost-cap@a1a1a1a1, the version this worker started on
@@ -138,7 +138,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
         - later: not loaded in this worker (installed after it started)
           can reload: no, it was installed after this worker started: a session restart loads it
         - broken: failed to load in this worker (SyntaxError: x at plugin.rb:3)
-          can reload: yes (only the user types /reload broken)
+          can reload: yes (the user types /reload broken; the agent asks with plugin_reload)
         - gone@a1a1a1a1, the version this worker started on; not installed with a plugin now
           can reload: no, it was uninstalled after this worker started: a session restart drops it
         - bare@a1a1a1a1, the version this worker started on; not installed with a plugin now
@@ -155,10 +155,19 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(described_class.text("probe", env: env)).to eq(<<~TEXT.chomp)
         plugins in this session's worker:
         - probe@a1a1a1a1, a test bundle from /w/probe; not installed
-          can reload: yes (only the user types /reload probe; --back loads b2b2b2b2)
+          can reload: yes (the user types /reload probe; the agent asks with plugin_reload; --back loads b2b2b2b2)
         probe: 1 version kept in this worker, the newest run first:
         - a1a1a1a1 running, a test bundle from /w/probe
       TEXT
+    end
+
+    it "says the agent's approved switch that waits for the turn's end (plan D)" do
+      answers("v" => 1, "plugins" => [row("probe", waiting: { "form" => "from", "hash" => "9f3e21aa#{"0" * 56}", "asked_by" => "agent" }),
+                                      row("old", waiting: { "form" => "out", "hash" => nil, "asked_by" => "agent" })])
+
+      lines = described_class.text(env: env).lines.map(&:chomp)
+      expect(lines).to include("  probe: 9f3e21aa waits for the turn's end (the agent asked; the user approved)",
+                               "  old: going out waits for the turn's end (the agent asked; the user approved)")
     end
 
     it "asks one bundle with its kept versions, and says a bundle it doesn't know" do
@@ -172,7 +181,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(described_class.text("alpha", env: env)).to eq(<<~TEXT.chomp)
         plugins in this session's worker:
         - alpha@a1a1a1a1, the version this worker started on
-          can reload: yes (only the user types /reload alpha)
+          can reload: yes (the user types /reload alpha; the agent asks with plugin_reload)
         alpha: 2 versions kept in this worker, the newest run first:
         - a1a1a1a1 running, the version this worker started on
         - b2b2b2b2 refused (manifest.yml does not read), a trial from /w
@@ -203,7 +212,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(described_class.text(env: env)).to eq(<<~TEXT.chomp)
         plugins in this session's worker:
         - later: not loaded in this worker (installed after it started)
-          can reload: yes (only the user types /reload later; a plugin with services or other start-only parts still needs a restart)
+          can reload: yes (the user types /reload later; the agent asks with plugin_reload; a plugin with services or other start-only parts still needs a restart)
       TEXT
     end
 
@@ -217,7 +226,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
 
       expect(described_class.text(env: env)).to eq(
         "plugins in this session's worker:\n- solo@#{src.code_hash[0, 8]}, the version this worker started on; not installed with a plugin now\n  " \
-        "can reload: no, it was uninstalled after this worker started: only the user's /reload solo --out takes it out " \
+        "can reload: no, it was uninstalled after this worker started: the user's /reload solo --out takes it out, or the agent asks with plugin_reload(out: true) " \
         "(a session restart drops it too)"
       )
     end

@@ -211,3 +211,13 @@ rules:
     verdict: ask
     scopes: [once, session]
     reason: posts an answer to a chi session's question directly, around chi answer
+  # A POST to a Bridge's or the web's /command route runs a session command
+  # as if a person typed it in a web tab or the TUI (a /reload among them):
+  # an agent has no reason to post one, and asks for a plugin switch with
+  # plugin_reload (plan D). User-only, as the answer route.
+  - id: chi-command-http
+    tool: shell
+    command: '\b(curl|wget|http|xh)\b[^;&|\n]*/command\b'
+    verdict: ask
+    scopes: [once]
+    reason: posts a command to a chi session's command route, as if the user typed it

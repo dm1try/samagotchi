@@ -288,15 +288,15 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
       chi = index.all_groups(now).first
       expect(chi.name).to eq("chi")
       expect(chi.tools.map(&:name)).to eq(%w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session
-                                             delegate delegate_result objectives])
+                                             delegate delegate_result objectives plugin_reload])
       expect(find_entry.schema[:description]).to end_with(
-        "\nGroups:\n- chi: chi's and its bundles' tools not declared in this session (12 tools)"
+        "\nGroups:\n- chi: chi's and its bundles' tools not declared in this session (13 tools)"
       )
 
       registry.toolkit = kit("child")
       expect(index.all_groups(now).first.tools.map(&:name)).to eq(%w[register_reminder cancel_reminder list_reminders
                                                                      schedule_task list_schedules cancel_schedule
-                                                                     list_sessions objectives])
+                                                                     list_sessions objectives plugin_reload])
       registry.toolkit = kit(remove: %w[delegate])
       expect(index.all_groups(now).first.tools.map(&:name)).not_to include("delegate", "forget_outputs")
       registry.toolkit = nil
@@ -310,8 +310,8 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
       lean!
       chi = index.all_groups(now).first
       expect(chi.tools.map(&:name)).to eq(%w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session
-                                             delegate delegate_result objectives web_search])
-      expect(find_entry.schema[:description]).to end_with("bundles' tools not declared in this session (13 tools)")
+                                             delegate delegate_result objectives plugin_reload web_search])
+      expect(find_entry.schema[:description]).to end_with("bundles' tools not declared in this session (14 tools)")
       expect(index.find("search web", surface: now)).to include("chi/web_search: Search the web for a query.")
       expect(index.find("search web", surface: now).loaded).to include("web_search")
       expect(index.find("tools", surface: now).to_s).not_to include("chi/find_tools", "chi/call_tool")
@@ -404,7 +404,7 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
       registry.toolkit = kit
       index.refresh!
       first = registry[find_name].schema[:description]
-      expect(first).to end_with("\n- chi: chi's and its bundles' tools not declared in this session (12 tools)\n- fs (1 tool)")
+      expect(first).to end_with("\n- chi: chi's and its bundles' tools not declared in this session (13 tools)\n- fs (1 tool)")
 
       again = described_class.new.tap { |i| i.add(fs) }
       other = Samagotchi::Tools::Builtins.registry

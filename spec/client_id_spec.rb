@@ -20,6 +20,7 @@ RSpec.describe Samagotchi::ClientId do
       "child:1234abcd" => false,
       "context:pr-123" => false,
       "task:3f9a2c1d" => false,
+      "switch:probe" => false,
       "system:reminder" => false,
       "plugin" => false,
       "relay:1234abcd" => false,
@@ -81,7 +82,7 @@ RSpec.describe Samagotchi::ClientId do
         "web:" => false, "web:restart" => false, "web:create" => false, "web:unnamed" => false, "tui:" => false,
         "spawn:first" => false, "card:answer" => false, "participant:" => false,
         "cli:send" => true, "cli:answer" => true, "cli:restart" => true, "delegate:" => true, "child:" => true,
-        "context:" => true, "peer:" => true, "task:" => true, "system:" => true, "system:reminder" => true,
+        "context:" => true, "peer:" => true, "task:" => true, "switch:" => true, "system:" => true, "system:reminder" => true,
         "system:schedule:" => true, "plugin" => true, "relay:" => true, "agent:" => true, "session:" => true
       }
     end
@@ -133,6 +134,15 @@ RSpec.describe Samagotchi::ClientId do
     end
   end
 
+  describe ".switch (plan D: the worker's line for the agent's plugin switch)" do
+    it "is no human's, never the owner's, never interactive: a sender naming itself so gets nothing a person has" do
+      id = described_class.switch("probe")
+      expect(id).to eq("switch:probe")
+      expect([described_class.human?(id), described_class.owner?(id), described_class.interactive?(id)]).to eq([false, false, false])
+      expect(described_class.wake_kind(id)).to eq(:automatic)
+    end
+  end
+
   describe ".delegate" do
     it "makes a delegating parent's id from its first 8 characters" do
       expect(described_class.delegate("0123abcd-ffff")).to eq("delegate:0123abcd")
@@ -159,7 +169,7 @@ RSpec.describe Samagotchi::ClientId do
   describe ".origin" do
     it "names the turns chi runs on its own by their sender, and every other sender client" do
       origins = { "delegate:ab12cd34" => "delegate", "child:ab12cd34" => "delegate_report", "context:gh" => "context",
-                  "task:t1" => "task", "system:reminder" => "reminder", "system:other" => "client", "web:x" => "client",
+                  "task:t1" => "task", "switch:probe" => "switch", "system:reminder" => "reminder", "system:other" => "client", "web:x" => "client",
                   "cli:send" => "client", "plugin" => "client", nil => "client", "participant:p_0123abcd" => "participant" }
       expect(origins.keys.to_h { |id| [id, described_class.origin(id)] }).to eq(origins)
     end

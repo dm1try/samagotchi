@@ -149,6 +149,10 @@ module Samagotchi
       DONE = "done"
     end
 
+    module PluginReload
+      NAME = "plugin_reload"
+    end
+
     module ForgetOutputs
       NAME = "forget_outputs"
     end

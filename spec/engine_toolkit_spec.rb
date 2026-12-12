@@ -233,7 +233,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
   it "names the call_tool route alone when the toolkit removes find_tools" do
     allow(kernel).to receive(:run).and_return(result)
     turn(session(Samagotchi::Toolkit.new(name: "lean", remove: ["find_tools"])))
-    expect(engine.system_prompt).to include("delegate_result, objectives. Call one with call_tool(tool: \"chi/<name>\", args: {…}). " \
+    expect(engine.system_prompt).to include("delegate_result, objectives, plugin_reload. Call one with call_tool(tool: \"chi/<name>\", args: {…}). " \
                                             "Removed (toolkit lean): find_tools. Only the user can load it")
   end
 
@@ -320,7 +320,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     sess = session(Samagotchi::Toolkit.new(name: "lean"))
     turn(sess)
     expect(kernel.tools.names).not_to include("web_search")
-    expect(engine.system_prompt).to match(/Not declared in this session \(toolkit lean\): [^\n]*objectives, web_search\. /)
+    expect(engine.system_prompt).to match(/Not declared in this session \(toolkit lean\): [^\n]*objectives, plugin_reload, web_search\. /)
     expect(engine.toolkit_explained.reachable).to include("web_search")
 
     sess.toolkit = Samagotchi::Toolkit.new(name: "full")
@@ -344,14 +344,14 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
       expect(kernel.tools.names).to include("find_tools", "call_tool")
       expect(kernel.tools.names).not_to include("late_tool")
       expect(kernel.tools.reachable_names).to include("late_tool")
-      expect(kernel.tools["find_tools"].schema[:description]).to include("tools not declared in this session (13 tools)")
+      expect(kernel.tools["find_tools"].schema[:description]).to include("tools not declared in this session (14 tools)")
       expect(events.select { |e| e[:type] == :hook_notice && e[:level] == :warn }).to eq([])
     end
 
     it "doesn't bring find_tools and call_tool in on a kit that needed none, says so once, and /toolkit add declares it" do
       allow(kernel).to receive(:run).and_return(result)
       left_out = %w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session delegate delegate_result
-                    objectives]
+                    objectives plugin_reload]
       sess = session(Samagotchi::Toolkit.new(name: "lean", add: left_out))
       turn(sess)
       before = kernel.tools.names
@@ -403,7 +403,7 @@ RSpec.describe Samagotchi::Engine, "toolkit" do
     it "keeps find_tools and call_tool declared, its chi group now empty: the declared tools stay for the session" do
       allow(kernel).to receive(:run).and_return(result)
       left_out = %w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session delegate delegate_result
-                    objectives]
+                    objectives plugin_reload]
       sess = session(Samagotchi::Toolkit.new(name: "lean", add: left_out))
       turn(sess)
       expect(kernel.tools.names).to include("find_tools", "call_tool")

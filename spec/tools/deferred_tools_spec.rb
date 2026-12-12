@@ -36,7 +36,7 @@ RSpec.describe Samagotchi::Tools::DeferredTools do
     toolkit!
 
     expect(names).to eq(%w[register_reminder cancel_reminder list_reminders schedule_task list_schedules cancel_schedule list_sessions send_note ask_session delegate
-                           delegate_result objectives mcp_fs_read mcp_fs_write])
+                           delegate_result objectives plugin_reload mcp_fs_read mcp_fs_write])
     first = described_class.list(surface, []).first
     expect(first.description).to start_with("Register a periodic reminder.")
     expect(first.schema).to include(type: "object")
