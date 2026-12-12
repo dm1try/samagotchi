@@ -201,11 +201,12 @@ module Samagotchi
       end
 
       # A field as a screen draws it (reply_drawer.js): choices as [value,
-      # label] pairs (an enum's values when it has no choices:).
+      # label] pairs (an enum's values when it has no choices:); description
+      # behind the field's ⓘ.
       def self.field_spec(field, value)
         choices = field.choices&.map { |key, label| [key, label] } || field.enum&.map { |key| [key, key.to_s] }
         { name: field.name, type: field.type, label: field.label, placeholder: field.placeholder, help: field.help,
-          required: field.required, max: field.max, choices: choices, input: field.input,
+          description: field.description, required: field.required, max: field.max, choices: choices, input: field.input,
           value: value.nil? ? field.default : value }
       end
 

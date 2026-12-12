@@ -20,7 +20,8 @@ RSpec.describe Samagotchi::Plugin::Reply do
                                            "/x", action: { enum: %w[list cap], default: "list" }, who: {},
                                                  dollars: { type: "number", label: "Cap $" },
                                                  expires: { choices: { "1d" => "1 day", "7d" => "7 days" }, label: "Expires" },
-                                                 account: { placeholder: "Their account", input: "email", max: 80 }
+                                                 account: { placeholder: "Their account", input: "email", max: 80,
+                                                            description: "Where the invite goes" }
                                          )) { |_values| nil }
       registry.register("/pub", "public", source: "b",
                                           params: Samagotchi::Commands::Params.build("/pub", who: {})) { |_values| nil }
@@ -33,7 +34,7 @@ RSpec.describe Samagotchi::Plugin::Reply do
   # What reply_drawer.js reads (its header).
   row_keys = %i[title note sub dot state group].freeze
   action_keys = %i[label row primary confirm open command private values ask url].freeze
-  field_keys = %i[name type label placeholder help required max choices input value].freeze
+  field_keys = %i[name type label placeholder help description required max choices input value].freeze
 
   it "puts every key of the drawer's wire shape on each part, nil where not given" do
     wire = build(title: "T", rows: [{ title: "Alex" }], actions: [{ label: "Go", command: "/plain" },
@@ -66,12 +67,12 @@ RSpec.describe Samagotchi::Plugin::Reply do
 
     expect(action).to include(command: "/x", private: true, values: { "action" => "cap", "who" => "p_1" })
     expect(action[:ask]).to eq([
-      { name: "dollars", type: "number", label: "Cap $", placeholder: nil, help: nil, required: false,
+      { name: "dollars", type: "number", label: "Cap $", placeholder: nil, help: nil, description: nil, required: false,
         max: nil, choices: nil, input: nil, value: 2.5 },
-      { name: "expires", type: "string", label: "Expires", placeholder: nil, help: nil, required: false,
+      { name: "expires", type: "string", label: "Expires", placeholder: nil, help: nil, description: nil, required: false,
         max: nil, choices: [["1d", "1 day"], ["7d", "7 days"]], input: nil, value: "7d" },
       { name: "account", type: "string", label: nil, placeholder: "Their account", help: nil,
-        required: false, max: 80, choices: nil, input: "email", value: nil }
+        description: "Where the invite goes", required: false, max: 80, choices: nil, input: "email", value: nil }
     ])
     # nil or a blank text is not given: the field starts empty (a row with no cap yet).
     none = build(actions: [{ command: "/x", values: { who: "p_1", dollars: nil, account: " " }, ask: %w[dollars] }]).actions.first

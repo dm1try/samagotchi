@@ -231,7 +231,7 @@ max:, rest:, input:}`, every key optional:
 - `enum:` lists the values it takes; `choices:` (`{ "3d" => "3 days" }`) gives a form's picker its words, and a value
   outside it is still taken (use `enum:` to refuse one). `default:` fills a field not given, and is checked as a value.
 - `label`, `placeholder`, `help` (a line under a form's field) and `description` (what the field is for, shown by
-  `/help NAME`) are texts of at most 200 characters. `max:` is a text's most characters.
+  `/help NAME` and behind an ⓘ next to the field in chi web's forms) are texts of at most 200 characters. `max:` is a text's most characters.
 - `rest: true` (a text, one field at most) takes every loose word left when its turn comes in the declared order.
 - `input: "email"` (a text's only value) is a hint for a screen alone: a phone shows its email keyboard, with no
   capitals and no spell check; chi checks nothing by it and a terminal ignores it.
