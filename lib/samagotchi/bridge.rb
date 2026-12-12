@@ -24,6 +24,7 @@ require_relative "bridge/event_id"
 require_relative "bridge/file_observers"
 require_relative "bridge/private_commands"
 require_relative "bridge/question_routes"
+require_relative "bridge/recap_route"
 require_relative "bridge/ring_buffer"
 require_relative "bridge/sse_writer"
 require_relative "bridge/turn_accumulator"
@@ -74,6 +75,7 @@ module Samagotchi
     include BlockFixRoute
     include PrivateCommands
     include QuestionRoutes
+    include RecapRoute
 
     ENGINE_CALLS = {
       command_registry: "startup-built registry",
@@ -843,19 +845,6 @@ module Samagotchi
     rescue StandardError => e
       Log.exception(:bridge, "handler_failed", e)
       [{}, 500, { error: "bridge_error", detail: e.message }]
-    end
-
-    # /recap in an attached TUI: the saved recap, and a new one asked for at
-    # once (it arrives as :recap_ready). Answers mid-turn too.
-    # 200 {enabled:, saved:, request:, min_user_turns:}; off, session_off:
-    # whether the session's own setting (/recap off) turned it off.
-    # Returns [headers, status, body].
-    def handle_recap(_session_id, _body = nil)
-      recap = @engine.recap
-      return [{}, 200, { enabled: false, session_off: @engine.recap_override == false }] unless recap
-
-      saved = @engine.saved_recap
-      [{}, 200, { enabled: true, saved: saved, request: @engine.request_recap.to_s, min_user_turns: recap.min_user_turns }]
     end
 
     # Cancel the active turn on this session's engine, if any.
