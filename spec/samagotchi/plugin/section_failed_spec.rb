@@ -127,6 +127,9 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
     expect(reload(engine, "probe --list")).to include("#{short("A")} ") &
                                               include("failed (prompt section teach (bundle probe): RuntimeError: boom A)")
 
+    row = engine.plugin_runtime.state.find { |item| item.bundle == "probe" }
+    expect(row.failure).to eq(kind: "hook", hook: "prompt section teach (bundle probe)", error: "RuntimeError: boom A")
+
     reload(engine, "probe")
     expect(routes(engine).hook_failures_message).to be_nil
   end
@@ -206,7 +209,7 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
       .to eq([routes(engine).hook_failures_message])
   end
 
-  it "tells a failure at a build outside a turn (the warm-up's: record: false) as a line between turns and a note" do
+  it "tells a failure at a build outside a turn (record: false, as the warm-up builds) as a line and a note" do
     install("v0")
     engine = worker_engine
     reload(engine, "probe --from #{trial("A")}")
