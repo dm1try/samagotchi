@@ -1,0 +1,9 @@
+{
+  "delay": 0.02,
+  "nudge_counts": true,
+  "iterations": [
+    {"text": "Asking to load the new version.", "tools": [{"name": "plugin_reload", "arguments": {"bundle": "e2e-reload"}}]},
+    {"text": "It loads when this turn ends."},
+    {"text": "The new version runs now."}
+  ]
+}

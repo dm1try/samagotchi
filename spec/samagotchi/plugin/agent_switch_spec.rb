@@ -262,6 +262,17 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       expect(asked.map(&:rule).uniq).to eq(["plugin-switch"])
     end
 
+    it "asks for a --dev bundle's edited folder in the plain form (the installed version)" do
+      src = install("devbox", version("dev"), dev: true)
+      engine = build_engine
+      File.write(File.join(src, "plugin.rb"), version("dev2"))
+      File.write(File.join(src, "manifest.yml"), manifest("devbox", version("dev2")))
+      answers << :allow
+
+      expect(seat(engine).call(bundle: "devbox")).to eq("approved: devbox@#{code_hash(version("dev2"))[0, 8]} loads when this turn ends")
+      expect(asked.last.targets.command).to eq("devbox (the installed version)")
+    end
+
     it "case 1: a folder asked and denied, the same bytes installed, the plain form allowed, uninstalled: out and back ask" do
       install("dummy", version("dummy"))
       source = version("cap")

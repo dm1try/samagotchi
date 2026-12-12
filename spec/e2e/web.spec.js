@@ -3310,6 +3310,46 @@ test("/reload runs a bundle's new version: its answer shows, and its new command
   }
 });
 
+// The agent's plugin_reload (plan D): its ask opens an approval card for the user (rule plugin-switch, Allow once or
+// Deny); after Allow the switch runs when the turn ends, as /reload NAME --to HASH --yes from switch:NAME, and its
+// answer starts a wake turn opened by a note from plugins. The --dev copy's file is rewritten first, as in /reload's.
+test("the agent's plugin_reload: the user allows it on a card, it loads at the turn's end, and the result wakes the agent", async ({ page, script, chi }) => {
+  // The worker starts on the version on disk.
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  const file = path.join(chi.reloadDir, "plugin.rb");
+  const before = fs.readFileSync(file, "utf8");
+  try {
+    fs.writeFileSync(file, before.replace('"e2e-reload v1" }', '"e2e-reload v2" }\n' +
+      '    chi.command("/e2e-switched", "the agent\'s version\'s own command") { |_args, _ctx| "e2e-switched v2" }'));
+    script("plugin_switch");
+    await send(page, "Load the new version");
+    const card = page.locator(`${H} .bubble.question.approval`);
+    await expect(card).toContainText("e2e-reload (the installed version)");
+    await expect(card).toContainText("plugin-switch");
+    // Allow once only: no session-wide allow for a plugin switch (Deny is the card's own way out).
+    await expect(card.locator(".question-option")).toHaveText([/Allow once/]);
+    await card.locator(".question-option input").first().check();
+    await card.locator(".question-option input").first().press("Enter");
+    await expect(card.locator(".question-result")).toContainText("Allow");
+    // The turn, then the wake turn the switch's answer starts.
+    await turnEnded(page, 3);
+    // The worker's own line, labelled as the switch's, and the answer of the version the card showed.
+    const ran = page.locator("#history .bubble.command", { hasText: "plugin switch> /reload e2e-reload --to " });
+    await expect(ran).toHaveCount(1);
+    await expect(ran).toContainText(/e2e-reload@[0-9a-f]{8} .*; was [0-9a-f]{8}, the version this worker started on, 2 commands/);
+    await expect(page.locator("#history > .bubble.note.turn-start")).toHaveCount(1);
+    await expect(answer(page)).toHaveText("The new version runs now.");
+    // What loaded is the agent's version: its command runs.
+    await page.locator("#prompt").fill("/e2e-switched");
+    await page.locator("#actionBtn").click();
+    await expect(page.locator("#history .bubble.command", { hasText: "e2e-switched v2" })).toHaveCount(1);
+  } finally {
+    fs.writeFileSync(file, before);
+  }
+});
+
 // A 1×1 PNG: an image prompt runs as its own next turn (steering merges
 // text only), so B queues behind A.
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
