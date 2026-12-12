@@ -222,6 +222,25 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
       expect(versions.last_good("spikey").code_hash).to eq(hash_of("v0"))
     end
 
+    it "forgets the versions holding no bytes past the newest listed ones, never the start, running or --back one" do
+      versions = described_class.new(keep: 2, listed: 3)
+      versions.ran(record("v0", kind: :start))
+      versions.keep("spikey", source("good"), origin: origin.new(kind: :folder))
+      versions.ran(record("good", kind: :folder))
+      %w[a b c d e f g].each do |word|
+        versions.keep("spikey", source(word), origin: origin.new(kind: :folder))
+        versions.ran(record(word, kind: :folder))
+        versions.failed("spikey", hash_of(word), hook: "h", error: "x")
+      end
+      versions.keep("spikey", source("bad"), origin: origin.new(kind: :folder))
+      versions.refused("spikey", hash_of("bad"), "SyntaxError")
+      listed = versions.list("spikey")
+      expect(listed.map(&:code_hash)).to match_array(%w[v0 good g f e d bad].map { |word| hash_of(word) })
+      expect(listed.reject(&:files).map(&:code_hash)).to contain_exactly(hash_of("e"), hash_of("d"), hash_of("bad"))
+      expect(versions.matching("spikey", hash_of("c")) + versions.matching("spikey", hash_of("a"))).to be_empty
+      expect(versions.last_good("spikey").code_hash).to eq(hash_of("good"))
+    end
+
     it "holds the bytes again when a dropped version is read again" do
       versions.ran(record("v0", kind: :start))
       %w[a b c d e].each { |word| run(word) }

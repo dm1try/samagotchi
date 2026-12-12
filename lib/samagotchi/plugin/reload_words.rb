@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+module Samagotchi
+  module Plugin
+    # /reload's words that more than the command says (hot reload B): the
+    # command's name, how many of a hash's characters an answer shows, the
+    # ways back a version's first hook failure names (the Engine's
+    # hook_failed reads them without loading ReloadCommand), and where a
+    # version came from.
+    module ReloadWords
+      NAME = "/reload"
+      # The hash's first characters an answer shows (and a question's line
+      # names).
+      SHOWN = 8
+
+      # The ways back from a version whose hook failed, for the first failure
+      # line of that version (HookRoutes#plugin_hook_failed's also:), nil
+      # when there is nowhere to go: --back's version, when this worker has
+      # one, and the installed one, when the running version came from a
+      # trial folder and the installed one loaded at this worker's start.
+      # @param versions [Plugin::KeptVersions, nil]
+      # @return [String, nil]
+      def self.ways_back(versions, bundle)
+        running = versions&.running(bundle) or return nil
+
+        ways = []
+        back = versions.last_good(bundle)
+        ways << "`#{NAME} #{bundle} --back` loads #{back.code_hash[0, SHOWN]}" if back
+        ways << "`#{NAME} #{bundle}` loads the installed one" if running.origin.kind == :folder && versions.start_version(bundle)
+        return nil if ways.empty?
+
+        "#{bundle}@#{running.code_hash[0, SHOWN]} is marked failed: #{ways.join("; ")}"
+      end
+
+      # Where a version came from, in an answer's words ("a trial from
+      # /path", "the version this worker started on").
+      # @param origin [Plugin::Origin, nil]
+      def self.origin_words(origin)
+        case origin&.kind
+        when :start then "the version this worker started on"
+        when :installed then "the installed one"
+        when :dev then "the installed one (linked from #{origin.path})"
+        when :folder then "a trial from #{origin.path}"
+        else "of unknown origin"
+        end
+      end
+    end
+  end
+end

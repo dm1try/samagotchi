@@ -12,9 +12,18 @@ module Samagotchi
     # manifest names that isn't there is refused too. Nothing is read: the
     # caller reads the paths (Plugin::Source.read takes #plugin_entries).
     module SourceFiles
-      # A file the manifest names is missing or a link: the install's words
-      # (AssetInstaller raises them as Installer::InstallError).
-      class Refused < StandardError; end
+      # A file the manifest names is missing or a link, in words both
+      # readers share; each caller adds its own ending for a link
+      # (+linked+): the install's "(not installed)" (AssetInstaller raises
+      # them as Installer::InstallError), a trial's "(not tried)".
+      class Refused < StandardError
+        attr_reader :linked
+
+        def initialize(message = nil, linked: false)
+          super(message)
+          @linked = linked
+        end
+      end
 
       module_function
 
@@ -41,7 +50,7 @@ module Samagotchi
 
         src = File.join(bundle_dir, plugin[:file])
         raise Refused, "the manifest names plugin #{plugin[:file]}, which the bundle doesn't have" unless File.file?(src)
-        raise Refused, "plugin #{plugin[:file]} is a symlink (not installed)" if linked?(src, bundle_dir)
+        raise Refused.new("plugin #{plugin[:file]} is a symlink", linked: true) if linked?(src, bundle_dir)
 
         src
       end
@@ -54,7 +63,7 @@ module Samagotchi
           part = part.to_s
           src = File.join(bundle_dir, part)
           raise Refused, BundleManifest.missing_part(part) unless File.file?(src)
-          raise Refused, "plugin part #{part} is a symlink (not installed)" if linked?(src, bundle_dir)
+          raise Refused.new("plugin part #{part} is a symlink", linked: true) if linked?(src, bundle_dir)
 
           [part, src]
         end

@@ -29,6 +29,8 @@ module Samagotchi
     #                is about it (display only): cleared by a newer question
     #                or a switch of the bundle; a question nobody answers
     #                gives no signal, so it stays until one of those
+    #   was_asked    a question was about it once (stays): a --to HASH
+    #                --yes for it later applies an earlier question
     # A refused version has none of the three, only +refused+ (why).
     #   origin       Origin: where its bytes were first read from
     #   files        its KeptFiles in load order, nil when it holds none:
@@ -38,7 +40,7 @@ module Samagotchi
     #                a read moves it too: what is being tried now stays)
     #   at_start     the version the Engine started on
     KeptVersion = Data.define(:bundle, :code_hash, :origin, :files, :plugin_file, :ran, :ran_at, :failure, :asked,
-                              :refused, :recent, :at_start) do
+                              :was_asked, :refused, :recent, :at_start) do
       def loaded? = !ran.nil?
 
       # Its bytes went with the cap (a refused one never kept them).
@@ -61,19 +63,26 @@ module Samagotchi
     # the one --back would load now (#last_good); of the others, the KEEP
     # that ran or were asked about most recently keep theirs, and an older
     # one drops its bytes and stays in the list (KeptVersion#dropped?).
+    # Of the versions holding no bytes (dropped, or refused), the LISTED
+    # newest by their last run, question or read stay listed; older ones
+    # are forgotten (the list and every answer that carries it stay
+    # bounded); never the three kept ones.
     # Thread-safe: a hook failure marks from any thread.
     class KeptVersions
       # How many versions besides the three kept ones keep their bytes, per
       # bundle.
       KEEP = 20
+      # How many versions holding no bytes stay listed, per bundle.
+      LISTED = 50
 
       # The most characters of a refusal's why or a failure's hook and
       # error a version keeps: its line stays after its bytes drop, so its
       # text is bounded.
       TEXT = 500
 
-      def initialize(keep: KEEP)
+      def initialize(keep: KEEP, listed: LISTED)
         @keep = keep
+        @listed = listed
         @lock = Mutex.new
         @versions = Hash.new { |hash, bundle| hash[bundle] = {} }
         @running = {}
@@ -128,7 +137,7 @@ module Samagotchi
       def asked(bundle, code_hash)
         update(bundle, code_hash) do |version|
           clear_asked(version.bundle) # a newer question replaces the one before
-          version.with(asked: true, refused: nil, recent: next_seq)
+          version.with(asked: true, was_asked: true, refused: nil, recent: next_seq)
         end
       end
 
@@ -194,6 +203,7 @@ module Samagotchi
                   else
                     KeptVersion.new(bundle: bundle, code_hash: hash, origin: origin, files: files_of(source),
                                     plugin_file: source.files.last&.name, ran: nil, ran_at: nil, failure: nil, asked: false,
+                                    was_asked: false,
                                     refused: nil, recent: next_seq, at_start: at_start && @versions[bundle].values.none?(&:at_start))
                   end
         put(version)
@@ -247,6 +257,8 @@ module Samagotchi
         back = last_good_in(versions, running)&.code_hash
         holders = versions.values.select(&:files).reject { |version| version.at_start || [running, back].include?(version.code_hash) }
         holders.sort_by { |version| -version.recent }.drop(@keep).each { |version| put(version.with(files: nil)) }
+        bare = versions.values.reject { |version| version.files || version.at_start || [running, back].include?(version.code_hash) }
+        bare.sort_by { |version| -version.recent }.drop(@listed).each { |version| versions.delete(version.code_hash) }
       end
     end
   end

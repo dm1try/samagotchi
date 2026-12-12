@@ -128,7 +128,7 @@ module Samagotchi
 
       # Announce what failed to load and what plugins showed while loading,
       # once, as soon as the owner can show it (the worker's Bridge is up):
-      # the guardrail and plugin warnings, an orphaned
+      # the guardrail and plugin warnings, the plugins' start lines, an orphaned
       # project memory folder (label: "memory", MemoryOrphans), then the
       # held notices (between_turns) and cards (in_turn: false, so late
       # joiners get them). Without this call the first turn announces them
@@ -142,6 +142,10 @@ module Samagotchi
           announce({ type: :guardrail_warning, message: message }) if message
           plugins = @plugin_failures.message
           announce({ type: :guardrail_warning, message: plugins, label: "plugins" }) if plugins
+          # A bundle that ran another version until the session's last
+          # worker left (Plugin::StartLines): its start line.
+          start = (dir = plugin_session_dir) && plugin_start_lines!(dir)
+          announce({ type: :guardrail_warning, message: start, label: "plugins" }) if start
           memory_load_warnings.each { |event| announce(event) }
           @extension_load.held_events.each do |event|
             announce(event[:type] == :card ? event.merge(in_turn: false) : event.merge(between_turns: true))

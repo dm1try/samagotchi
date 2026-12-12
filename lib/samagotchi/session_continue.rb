@@ -15,6 +15,7 @@ require_relative "starting_marker"
 require_relative "context_move"
 require_relative "note_move"
 require_relative "peer_continue"
+require_relative "plugin/start_lines"
 require_relative "archive_store"
 require_relative "continue_intent"
 require_relative "continue_repair_backoff"
@@ -142,6 +143,11 @@ module Samagotchi
       # written into the link only (NoteMove::CONTINUE_SOURCES: never given
       # back), which goes with its delete.
       CarryStep.new(name: :objectives, store: :session_files, carry: :carry_objectives, undo: {}, files: []),
+      # A bundle's version a new worker would not load (Plugin::StartLines' file), so the new
+      # link's worker says the start line too; the previous link keeps its
+      # own copy. No undo: a copy, gone with the link's delete.
+      CarryStep.new(name: :plugin_trials, store: :session_files, carry: :carry_plugin_trials, undo: {},
+                    files: [Plugin::StartLines::FILE]),
       # The peers' pairings, copied (PeerContinue: the peer does nothing),
       # then the messages it hadn't read, as one note; the messages stay with
       # the previous link (their store rows say so). No undo: the copies are
@@ -535,6 +541,16 @@ module Samagotchi
 
     private_class_method def self.carry_context(ctx)
       ContextMove.call(from: ctx.previous.id, to: ctx.to, mode: :continue, state_dir: ctx.state_dir)
+    end
+
+    private_class_method def self.carry_plugin_trials(ctx)
+      from = File.join(Session.session_dir(ctx.previous.id, state_dir: ctx.state_dir), Plugin::StartLines::FILE)
+      return false unless File.file?(from)
+
+      to_dir = Session.session_dir(ctx.to, state_dir: ctx.state_dir)
+      FileUtils.mkdir_p(to_dir)
+      FileUtils.cp(from, File.join(to_dir, Plugin::StartLines::FILE))
+      true
     end
 
     private_class_method def self.carry_objectives(ctx)

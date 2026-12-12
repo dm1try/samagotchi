@@ -187,7 +187,9 @@ hash; (3) `Loader.build(…, reload: true)` in a fresh namespace against a copy 
 switch (the new `Api` keeps the copy for good; once live, its `services` is the Engine's, so a `chi.service` called
 after `register` is stopped at shutdown), then the new counts, a fail-closed hook, and
 `ToolSpec.differs?` (the swap's own rule, `ToolSpec.unchanged?`): a change asks the command's `ask` (CacheConfirm,
-kind `:reload`, its line `/reload NAME --yes <hash8>`; a `--yes` with another hash, or none, asks again); a build thrown away
+kind `:reload`, its line `/reload NAME --to <hash8> --yes` for every form: the asked bytes are kept, so Apply loads
+exactly them; `--yes` is taken only with `--to`, and A2's `/reload NAME --yes [HASH]` is read as plain `/reload NAME`,
+never skipping the question); a build thrown away
 is `Api#abort!`ed and its namespace removed, also when the question or the comparison raises; (4) `Plugin::Swap`; (5) the record replaced, the old namespace removed, the failure lines forgotten, then
 `Engine#after_plugin_switch` (the old version's staged `replace_tools` set dropped, `ToolIndex#refresh!` and the
 prompts' reset only when a declared tool changed, `publish_tools!`): a raise there keeps the switch, and the answer
@@ -197,7 +199,7 @@ take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which 
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a
 plugin's old classes live until they end.
 
-The versions an Engine read (hot reload B's groundwork; B's forms, `--from`, `--back`, `--to`, come with it).
+The versions an Engine read (hot reload B: the forms below load and list them).
 `Plugin::KeptVersions` (`Engine#plugin_versions`) keeps, per bundle, each version by its code hash, in the worker's
 memory only: plain data (`KeptVersion`: its origin, its files as `KeptFile`s with their raw bytes and the path to
 show, and three separate facts: `ran`/`ran_at`, the last time it became the running version; `failure`, a
@@ -215,7 +217,9 @@ its bytes, not marked failed. The cap: the start version, the running one and `#
 of the others the 20 that ran, were asked about or were read most recently (`KEEP`; a read counts, else old bytes
 read again would be dropped by the trim inside `#keep` at once, and a question's `--to HASH --yes` would name a
 dropped version); an older one drops its bytes and stays
-listed (`#dropped?`). `KeptVersion#source` loads a version again through `Source.of_texts` from its raw bytes, so it
+listed (`#dropped?`). Of the versions holding no bytes (dropped or refused), the 50 newest by their last run,
+question or read stay listed (`LISTED`); older ones are forgotten, so the list and the answers that carry it stay
+bounded (a forgotten version read again is a new one, with no failed mark). `KeptVersion#source` loads a version again through `Source.of_texts` from its raw bytes, so it
 hashes the same with an internal encoding set (`SourceFile#raw`).
 
 A load that no longer runs. Each `Plugin::Api` knows its load (`code_hash:`, `namespace:` from `Loader.build`);
@@ -236,7 +240,54 @@ would land over the new version's tools; `Engine#after_plugin_switch` still drop
 A bundle source folder's plugin files are read through `MemoryBundle::SourceFiles` (`plugin_entries`: the plugin
 file, then the parts are checked, then listed in load order for `Source.read`; `linked?`): the install
 (`AssetInstaller`, which raises its `Refused` as `InstallError`) and a plugin trial refuse a missing file, a link or
-a file resolving outside the folder in the same words.
+a file resolving outside the folder in the same words; a link's refusal is marked `Refused#linked`, and each reader
+adds its own ending (the install's "(not installed)", a trial's "(not tried)").
+
+**B's forms** (the user's words: [cli.md](../cli.md#session-commands)). `ReloadCommand::Line.parse` reads the line:
+a path (after `--from` or `--save`) is the rest of the raw line, taken before anything is split and never through
+`CacheConfirm.split`; one with a control character, or with ` --` in it (a flag typed after the path), is refused;
+`Line.expand` makes it full (`~`, `~/…`; a relative one from `session.working_directory`, refused when that folder is
+gone, never the process's own folder). The sender gate (`user_ui`, `confirm`) comes before any form reads a folder.
+`Plugin::Reload#call(bundle, ask:, from:, back:, to:)` keeps step 1 and steps 3 to 5 and changes step 2, where the
+bytes come from: `read` (installed, as A2), `read_folder` (`Plugin::TrialFolder.read`: the folder and its
+`manifest.yml` read with `BundleManifest.tolerant`, a problem in `name`, `plugin` or `requires_chi` refusing; the
+name must be NAME; the installed place itself is refused, so a `--dev` install's linked folder passes; `plugin:`;
+`required: true` in the folder is a guard; `requires_chi`; only then `SourceFiles.plugin_entries` and `Source.read`;
+the other top-level keys that differ from the kept `manifest.yml` are named in the answer, `Outcome#differs`), or
+`read_kept` (`KeptVersions#last_good` for `--back`, `#matching` for `--to`: none, several, refused or dropped is an
+`Outcome` `:no_match`, no good earlier one `:no_back`; the version's `#source` from its kept bytes, no folder read).
+The same hash as running is `:same` for every form. The bytes are kept before the build (`KeptVersions#keep`, with
+`Origin` `:folder` and the path for a trial, the kept version's own origin for `--back`/`--to`). A build error
+names the installed copy's file by its name and any other by its full path (a trial's folder, a dev link's target).
+The answer (`ReloadCommand`) says where the version came from (`Plugin::ReloadWords.origin_words`) and what ran before.
+`ReloadCommand::Lists` is bare `/reload` (every installed bundle with a plugin: `Engine#plugin_load`'s hash, its
+kept origin, the installed hash read now when it differs, a failed mark) and `NAME --list` (`KeptVersions#list`).
+`ReloadCommand::Save` writes a kept version's `KeptFile` raw bytes (`File.binwrite`) and `reload-version.txt` into a
+new DIR: DIR empty or missing with its parent there, not under `Guardrails::ChiDirs.self_protect` (a worker's own
+write passes no guard), every name matching `BundleManifest::PLUGIN_FILE` (a start version's names come from the
+record, unchecked) before anything is written; no `manifest.yml`.
+
+The ways back. `Api#hook_failed` passes `first_of: <bundle>` when `KeptVersions#failed` marked the version just now
+(its first failure), and the Engine's `hook_failed` callable gives `HookRoutes#plugin_hook_failed` an `also:`
+sentence from `Plugin::ReloadWords.ways_back`: `--back`'s version when there is one, and the installed one when the
+running version's origin is `:folder` and a start version exists (the installed one loaded at this worker's start).
+Nothing when there is nowhere to go, so a session that never reloaded sees the old line.
+
+The start line. `Plugin::StartLines` keeps `plugin_trials.json` in the session's folder: `Engine#reload_plugin`
+notes each `:reloaded` switch (`trial:` for `--from`, `--back` and `--to`, which the bundle's hash replaces, unless
+the hash is the installed one as it is now (`StartLines.trial?`, which reads the installed files; the version this
+worker started on counts as another once the install moved on, a `--dev` folder edited since): that, and a plain
+`/reload NAME`, drop the bundle), and removes the file when it names none; a write that fails is logged
+(`plugin_trials_write_failed`: it runs after the point of no return). `Engine#announce_load_events!` (the worker's
+start, after the plugins' load warning) takes it (`StartLines.take`: a bundle name of an installed bundle with a
+plugin and a hex hash only, so a file edited by hand shows no path or command; nothing for the very hash this
+worker loaded), removes it, keeps the lines (`@plugin_start_lines`) and announces them as one `guardrail_warning`
+labelled `plugins`, which `Bridge::CardStore` keeps for UIs that join later. They are part of `Engine#plugin_warning`
+(`#plugin_start_text`, beside the load failures and the hook failure lines), which the restate rebuilds the kept
+card from; the bundle's first `:reloaded` switch drops its line and sets `warnings_changed`, so the switch names
+`plugin_warnings` when any of the bundle's standing lines (load failure, hook failure lines, start line) went; a
+`:same` answer and another bundle's switch keep it. A one-shot run never calls `announce_load_events!` and says no
+start line. A continue copies the file (`SessionContinue` `:plugin_trials`; `SessionStores` row).
 
 Plugin parts (`plugin:` `parts:`, docs/plugins.md "A plugin in several files"). `BundleManifest#plugin_files` is the
 one ordered list (parts as listed, then the file; nothing sorts it: not the parser, `Provenance#write` or the

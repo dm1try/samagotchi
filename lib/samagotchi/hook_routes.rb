@@ -106,9 +106,11 @@ module Samagotchi
     # @param hook [String] "<file> (bundle <name>) <event> hook"
     # @param failed [String] "Class: message"
     # @param effect [Symbol] the hook's policy, for what the line says it does
-    def plugin_hook_failed(hook, failed, effect: :log)
+    # @param also [String, nil] a sentence the line ends with (the ways
+    #   back from a version that failed: Plugin::ReloadWords.ways_back)
+    def plugin_hook_failed(hook, failed, effect: :log, also: nil)
       line = "#{hook} failed (#{failed.lines.first.to_s.strip[0, HOOK_FAILURE_CHARS]}): " \
-             "#{HOOK_FAILURE_EFFECTS[effect] || HOOK_FAILURE_EFFECTS[:log]}"
+             "#{HOOK_FAILURE_EFFECTS[effect] || HOOK_FAILURE_EFFECTS[:log]}#{". #{also}" if also}"
       first = @hook_failures_lock.synchronize { @hook_failures.key?(hook) ? false : (@hook_failures[hook] = line) }
       guardrail_notify(line, label: "plugins") if first
       nil

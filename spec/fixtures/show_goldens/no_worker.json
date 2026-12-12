@@ -383,7 +383,7 @@
     },
     {
       "name": "/reload",
-      "description": "run a bundle's plugin as it is on disk now (NAME)",
+      "description": "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them",
       "anytime": false,
       "mid_turn": "queue",
       "local": false,

@@ -110,7 +110,7 @@ module Samagotchi
       # typed during a turn it runs at the turn's end (the turn ends on the
       # old version). A user's at a UI, and it may ask (#run's user_ui:,
       # confirm:).
-      registry.register(RELOAD_COMMAND, "run a bundle's plugin as it is on disk now (NAME)", id: :reload, mid_turn: :queue) do |text|
+      registry.register(RELOAD_COMMAND, "switch a bundle's plugin: NAME (as installed), --from PATH, --back, --to HASH; alone, list them", id: :reload, mid_turn: :queue) do |text|
         reload(text)
       end
       # Only a name: renaming a running session doesn't wait for its turn.

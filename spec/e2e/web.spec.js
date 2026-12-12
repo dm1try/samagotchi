@@ -3251,6 +3251,33 @@ test("a bundle's chip: set by its command, its card, a button that runs a comman
   await expect(chip).toHaveText("probe · next");
 });
 
+// /reload NAME --from PATH (hot reload B): a trial from a copy of the bundle's folder answers where it came from,
+// and the trial's hook that raises in the next turn shows the failure line with the way back to the version the
+// worker started on. The copy is the test's own: the installed bundle's files are not touched.
+test("/reload --from tries a folder: its answer shows, and its failing hook's line says the ways back", async ({ page, script, chi }) => {
+  script("plain");
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  const trial = fs.mkdtempSync(`${chi.reloadDir}-trial-`);
+  try {
+    fs.cpSync(chi.reloadDir, trial, { recursive: true });
+    const file = path.join(trial, "plugin.rb");
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace('"e2e-reload v1" }', '"e2e-reload trial" }\n' +
+      '    chi.on(:before_turn) { |_event| raise "e2e trial boom" }'));
+    await page.locator("#prompt").fill(`/reload e2e-reload --from ${trial}`);
+    await page.locator("#actionBtn").click();
+    await expect(page.locator("#history .bubble.command", { hasText: `, a trial from ${trial}; was ` }))
+      .toContainText(/e2e-reload@[0-9a-f]{8}, a trial from .*; was [0-9a-f]{8}, the version this worker started on, 1 command, 1 hook/);
+
+    await send(page, "Say pong");
+    await turnEnded(page, 2);
+    await expect(page.locator(".bubble.guardrail-warning", { hasText: "before_turn hook failed (RuntimeError: e2e trial boom)" }))
+      .toContainText(/is marked failed: .*\/reload e2e-reload --back.* loads [0-9a-f]{8}.*\/reload e2e-reload.* loads the installed one/);
+  } finally {
+    fs.rmSync(trial, { recursive: true, force: true });
+  }
+});
+
 // /reload NAME (hot reload): the --dev bundle's file is rewritten, /reload answers in the page, and the command the
 // new version adds is offered by the / list and runs as one word, with no page reload (the command_ran's list).
 test("/reload runs a bundle's new version: its answer shows, and its new command is offered and runs", async ({ page, script, chi }) => {

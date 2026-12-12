@@ -1144,12 +1144,52 @@ claude-peer…) or one marked as a guard (`required: true` or a fail-closed hook
 installed or removed after the session started needs a restart too, and so does a change to config.yml's `bundles:`
 settings (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
 turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
-first (below), with the hash it asked about: `/reload NAME --yes 9f3e21aa` applies only those bytes; edited again
-since (or a `--yes` with no hash), it asks again. Every open terminal and web tab offers the new command list at once. Only you reload, at an
-attached terminal or the web: `chi send`, an agent, a schedule and a card's or block's button are refused. What the reloaded version doesn't
+first (below), naming the version's hash: `/reload NAME --to 9f3e21aa --yes` applies exactly the bytes it asked
+about, even if the files changed since (chi kept them), also after a later question (the answer then adds
+`(from an earlier question)`). That is the one line that applies after the question: `/reload NAME --yes` (with or
+without a hash) asks as `/reload NAME` does, and a `--yes` with `--from`, `--back`, `--save` or `--list` is refused
+(`--yes goes only with --to HASH`), nothing done. Every open terminal and web tab offers the new command list at once. Only you reload, at an
+attached terminal or the web: `chi send`, an agent, a schedule and a card's or block's button are refused. A
+`chi --remote` terminal can reload too; a `--from` path, `~` and a `--save` DIR are then on the worker's machine. What the reloaded version doesn't
 get: `session_start` (a worker's first turn only); its `before_turn` runs at the next turn. A version whose hook
 raises is skipped and says so once, as at a start: a reload of cost-cap, work-cap or loop-guard with a broken hook
 no longer caps.
+
+Trying a version, and going back (a bundle that is installed, `--dev` or not, with the same first scope):
+
+| You type | The session does |
+|---|---|
+| `/reload NAME --from PATH` | tries the plugin as it is in the bundle folder PATH (its `manifest.yml` names the files): `spikey@9f3e21aa, a trial from /Users/me/work/spikey; was 1a2b3c4d, the version this worker started on` |
+| `/reload NAME --back` | goes back to the good version that ran before this one (one that loaded and whose hooks didn't fail) |
+| `/reload NAME --to HASH` | loads a version this worker kept, by the first letters of its hash |
+| `/reload NAME` | loads what is installed (for a normal install, back to the original) |
+| `/reload NAME [--to HASH] --save DIR` | writes the running version's plugin files (or that kept one's) into the new folder DIR, with a `reload-version.txt` naming the hash; no `manifest.yml`, so it is not a bundle |
+| `/reload` | lists the plugins: the version that runs, where it came from, the version on disk when it is another, a failed mark |
+| `/reload NAME --list` | lists the versions of NAME this worker kept: hash, running or loaded, failed (with the hook and the error), refused (why), an open question, where it came from, when it last ran |
+
+A path is the last thing on the line, as typed (two spaces, a folder named `-y`): flags go before it
+(`--to HASH --save DIR`; `--save DIR --to HASH` is refused, nothing made). A path with a newline, a character you
+can't see (a direction mark, a line separator) or a space other than a plain one (a no-break space) is refused. `~` is your home folder and a relative
+path is taken from the session's working folder. A trial is the plugin's code only: the answer says when the
+folder's `manifest.yml` also differs in other keys (rules, scripts, memories, settings), which are not loaded. It
+refuses a folder of another bundle, the installed copy itself (`/reload NAME` loads that), a bundle that isn't
+installed (`chi bundle install --dev PATH`, then a new session), a plugin file that is a link, a `requires_chi` this
+chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
+line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
+any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
+Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
+that isn't empty, one whose parent folder doesn't exist, and one inside chi's own folders.
+
+Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that
+ran or were read most recently keep their files; older ones are listed as dropped, and past 50 such lines, the
+oldest are forgotten). After a restart, an idle exit
+or a continue, the session runs what is installed and, when the version that ran was another (a trial, or a
+`--back` or `--to` to a version that is no longer the installed one), says so once in every terminal and tab that joins (`spikey
+ran another version (9f3e21aa) until its worker left; this worker runs the installed one (1a2b3c4d)`), until that
+bundle's next switch; `--back` then has nothing to go to. Keep a version longer with `--save`, or in your own folder.
+A trial runs code from that folder in this session with your rights and config, as `chi bundle install --dev` and a
+new session would: `chi bundle try` is the road with a sandbox and a cost cap. Another session of the same bundle
+sees nothing of a trial, and `chi bundle status` reads the disk: in the session, `/reload` is the list that is true.
 
 `/title` shows the session's title (`title: Coordinator`, or without one what names
 the session, read from the same `recap.json` the cards read: `title: none (shows the
