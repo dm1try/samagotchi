@@ -3,6 +3,7 @@
 require_relative "builtin_calls"
 require_relative "deferred_tools"
 require_relative "registry"
+require_relative "tool_index"
 
 module Samagotchi
   module Tools
@@ -160,8 +161,10 @@ module Samagotchi
         if via && declared_entry(name)
           "Error: #{name} is declared#{in_toolkit}; call it directly. Available: #{names.join(", ")}"
         elsif !via && indexed_entry(name)
-          "Error: #{name} isn't declared#{in_toolkit}; call it with #{BuiltinCalls::VIA}(tool: \"chi/#{name}\", args: {…}) " \
-            "(find_tools gives its inputSchema). Available: #{names.join(", ")}"
+          # find_tools named only while declared (--no-tool find_tools removes it).
+          schema = " (#{ToolIndex::FIND_NAME} gives its inputSchema)" if names.include?(ToolIndex::FIND_NAME)
+          "Error: #{name} isn't declared#{in_toolkit}; call it with #{BuiltinCalls::VIA}(tool: \"chi/#{name}\", args: {…})" \
+            "#{schema}. Available: #{names.join(", ")}"
         elsif left_out?(name)
           "Error: #{name} isn't loaded#{in_toolkit} and can't be loaded from " \
             "here; only the user can (/toolkit add #{name}). Available: #{names.join(", ")}"

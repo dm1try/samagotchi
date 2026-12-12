@@ -1444,7 +1444,11 @@ pipe, a here-string or a file, not `/dev/null` (`chi-answer-piped`, which also s
 session's `/answer` route (`chi-answer-http`), both once or for the session, and only by the
 user (a parent agent allowing one would answer as the user); and `curl`/`wget` posting to a session's `/command`, `/turn` or
 `/ask` route (`chi-command-http`: a session command, `/reload` among them, as if the user typed it in a web tab), once,
-only by the user.
+only by the user. Both match a tool run as a command word (`curl`, `wget`, HTTPie's `http`/`https`, `xh`/`xhs`, any case:
+`curl …`, `$(curl …)`, `sudo curl …`, a line continued past a trailing `\`) or a URL to chi's own server
+(`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, or any host's `/api/sessions/`), so a one-line script such as
+`python3 -c "…urlopen('http://127.0.0.1:4567/api/sessions/x/ask')"` asks too. A foreign URL in a command that
+isn't an HTTP tool (`git clone http://host/turn`, `echo http://x/ask`) doesn't.
 `chi answer` itself isn't asked about. It denies writes into `.git/hooks`.
 
 In strict mode (`guardrails: { mode: strict }`) it also asks before `git

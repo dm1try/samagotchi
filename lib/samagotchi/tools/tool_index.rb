@@ -552,14 +552,18 @@ module Samagotchi
 
       # The call tool's row label for +call+ (a call_tool call): the label
       # of the source whose tool it calls (an MCP server's: "mcp"), nil for
-      # a miss or one of the index's own (a chi tool). +surface+: the
-      # turn's (the runner's). Never waits for a start.
+      # a miss or one of the index's own (a chi tool). A tool not indexed
+      # yet because its group is :starting (its server still starting) is
+      # labelled from the name alone (#claimed_source), as #call_targets
+      # names it; a ready group's miss stays nil. +surface+: the turn's (the
+      # runner's). Never waits for a start.
       # @return [String, nil]
       def call_label(call, surface)
         args = call[:args].is_a?(Hash) ? call[:args] : {}
         tool = lookup_quietly(args["tool"].to_s, surface)
-        label = tool && source_of(tool.group)&.label.to_s.strip
-        label.nil? || label.empty? ? nil : label
+        source = tool ? source_of(tool.group) : claimed_source(args["tool"].to_s.strip, surface)
+        label = source&.label.to_s.strip
+        label.empty? ? nil : label
       end
 
       # The call tool's activity row: <group>/<tool> and its arguments, as
@@ -933,18 +937,41 @@ module Samagotchi
           return [name, "#{own.name}: #{name}"]
         end
 
-        named = all.select { |group| name.start_with?("#{group.name}/") }
-        group = named.find { |g| g.tools.any? { |t| t.name == name.delete_prefix("#{g.name}/") } } || named.first
-        if group
+        if (group = claimed_group(name, all))
           rest = name.delete_prefix("#{group.name}/")
           # A group of the index's own has no source: its tools act as
           # themselves.
           source = source_of(group.name)
           [source ? source.acts_as(group.name, rest) : rest, "#{group.name}: #{rest}"]
-        elsif @sources.any? { |source| source.prefix && name.start_with?(source.prefix) }
+        elsif prefixed_source(name)
           [name, nil]
         end
       end
+
+      # The source +name+ claims from the name alone (#claimed's) while its
+      # tool may still come: its group's, by the <group>/ prefix, when that
+      # group is :starting; else the first source whose prefix it starts
+      # with, when one of that source's groups is :starting. Nil for a group
+      # of the index's own, a miss in a group in any other state (ready,
+      # failed, needing the user: its tools won't come by themselves) and
+      # any other miss.
+      def claimed_source(name, surface)
+        if (group = claimed_group(name, all_groups(surface)))
+          return group.state == :starting ? source_of(group.name) : nil
+        end
+
+        source = prefixed_source(name)
+        source if source&.groups&.any? { |g| g.state == :starting }
+      end
+
+      # The known group +name+ names by its <group>/ prefix: the one that has
+      # the tool, else the first whose name it starts with.
+      def claimed_group(name, groups)
+        named = groups.select { |group| name.start_with?("#{group.name}/") }
+        named.find { |g| g.tools.any? { |t| t.name == name.delete_prefix("#{g.name}/") } } || named.first
+      end
+
+      def prefixed_source(name) = @sources.find { |source| source.prefix && name.start_with?(source.prefix) }
 
       # The inner arguments as a Hash typed by +tool+'s schema (a JSON text
       # parsed; untyped without a tool), nil when they aren't an object;

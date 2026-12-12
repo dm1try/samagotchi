@@ -13,7 +13,7 @@ and commands may change between minor versions. How releases are made:
 - The agent can ask to switch a plugin's version (`plugin_reload`: a test bundle from a folder, back, to a hash that
   ran, or out). Every switch shows a card with the exact version, only you can allow it, and it loads at the turn's
   end; the agent then gets the result (docs/plugins.md, Loading, and when it fails). The card says the plugin may add
-  prompt text.
+  prompt text. A delegate can't ask (its parent's user switches), and the `child` toolkit removes the tool.
 - `chi self plugins NAME` names what that plugin registered when it loaded: its commands, tools, hooks and the rest,
   so the agent can check what a test bundle brought in.
 - `/reload NAME` loads a plugin with prompt sections (inline-widgets, mermaid, a test bundle that teaches the model its
@@ -26,12 +26,13 @@ and commands may change between minor versions. How releases are made:
 - chi web's forms show a field's `description:` behind an ⓘ next to it (tap or hover).
 - The coordinator bundle (0.13.0) no longer declares `objectives` or asks the model to use it: a coordinator gives its children their goals in the delegate prompt.
 - `call_tool` on a tool the session declares (`call_tool(tool: "knowledge_search")`, `chi/knowledge_search`, `forget_outputs`) runs it as the direct call, through the same guardrails, approvals and hooks, instead of refusing it; `tools.call_tool_declared: reject` keeps the refusal ("call it directly"), now for `forget_outputs` too instead of a list of unrelated tools.
-- A `call_tool` row's label names the source of the tool it calls (an MCP tool's `mcp`), none for chi's own tools and misses; it used to say `mcp` for every call.
+- A `call_tool` row's label names the source of the tool it calls (an MCP tool's `mcp`, also while its server still starts), none for chi's own tools and misses; it used to say `mcp` for every call.
 - `call_tool` with no tool name says how to call it, and names the declared tool whose arguments it was given ("call forget_outputs(…) directly").
 - The guardrails bundle (0.10.0) asks before a `curl`, `wget`, `http` or `xh` line posts to a session's `/command`, `/turn` or `/ask` route (rule `chi-command-http`, once, only you answer it): such a post runs a session command, `/reload` among them, as if you typed it.
 
 ### Fixed
 
+- The guardrails bundle (0.10.0) no longer asks about a line that only names a foreign `http://` URL ending in `/answer`, `/turn`, `/ask` or `/command` (`git clone http://host/turn`, `echo http://x/ask`). `chi-answer-http` and `chi-command-http` ask for an HTTP tool run as a command (`curl`, `wget`, `http`/`https`, `xh`/`xhs`, any case, also continued over lines) or for a URL to chi's own server (localhost or `/api/sessions/`), so a `python3 -c`, `node -e` or `ruby -e` line posting there asks too.
 - **cost-cap** 0.3.1: a check that raises with a cap set (a bug, a surprising cost) stops the turn the way the
   cap does, with a card and a log line, instead of letting the generation go on with the cap not enforced;
   with no cap it logs only. Run `chi update`
