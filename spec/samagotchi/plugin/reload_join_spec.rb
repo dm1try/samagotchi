@@ -211,6 +211,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       end
       expect(Samagotchi::Plugin::TrialFolder).not_to have_received(:read)
       expect(snapshot(engine)).to eq(before)
+      expect(%w[find_tools call_tool].map { |name| tools(engine).key?(name) }).to eq([true, true])
     end
 
     it "refuses another bundle's folder, required: true, a fail-closed hook, services, a taken name and a fallback's" do
