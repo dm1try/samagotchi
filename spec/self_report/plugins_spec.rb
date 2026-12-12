@@ -197,6 +197,15 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
     end
   end
 
+  it "leaves plain chi self's row out, with one log line, for an answer it can't read" do
+    live
+    answers("v" => 1, "plugins" => ["not a row", 3])
+    allow(Samagotchi::Log).to receive(:warn)
+
+    expect(Samagotchi::SelfReport.plugins_row(env)).to eq([])
+    expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "self_plugins_row_failed", hash_including(:error))
+  end
+
   it "leaves plain chi self's row out with no worker to ask" do
     expect(described_class.summary(env: {})).to be_nil
     expect(described_class.summary(env: env)).to be_nil

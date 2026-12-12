@@ -510,10 +510,14 @@ module Samagotchi
 
     # Inside a session whose worker answers, and only when a plugin runs
     # another version than the installed one or failed: one row
-    # (Plugins.summary). [] otherwise.
+    # (Plugins.summary). [] otherwise, and when the answer can't be read:
+    # plain chi self never fails for this row (one log line).
     def plugins_row(env)
       summary = Plugins.summary(env: env)
       summary ? [["plugins", summary]] : []
+    rescue StandardError => e
+      Log.warn(:plugins, "self_plugins_row_failed", error: e.class.name, msg: e.message.to_s[0, 300])
+      []
     end
 
     # "samagotchi-system 0.1.5 (shipped 0.1.5), other 1.0.0"
