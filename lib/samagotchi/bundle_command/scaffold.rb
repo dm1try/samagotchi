@@ -29,6 +29,8 @@ module Samagotchi
 
       # @return [String] the bundle's folder
       attr_reader :dir
+      # @return [String] the bundle's name
+      attr_reader :name
 
       def initialize(name, parent: ".")
         @name = name

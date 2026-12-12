@@ -328,10 +328,14 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(command(engine, "/spikey")).to eq("spikey v1")
     end
 
-    it "answers restart for a bundle installed after the session started" do
+    it "loads a bundle installed after the session started with /reload NAME (plan J2), and tries no folder of it" do
       engine = build_engine
       install("later", version("v1"))
-      expect(reload(engine, "later")[:output]).to eq("later was installed after this session started: restart the session to load it")
+      trial = File.join(tmpdir, "later-trial")
+      FileUtils.mkdir_p(trial)
+      expect(reload(engine, "later --from #{trial}")[:output])
+        .to eq("later was installed after this session started: `/reload later` loads it, or restart the session")
+      expect(reload(engine, "later")[:output]).to start_with("later@#{code_hash(version("v1"))[0, 8]} is in, the installed version")
     end
   end
 

@@ -39,7 +39,7 @@ RSpec.describe "chi bundle with plugin parts" do
     out, _, code = chi("install", source)
     expect(code).to eq(0)
     expect(out).to include("Installed: helpers.rb, shout.rb, plugin.rb\n")
-    expect(out).to include("Plugin: plugin.rb + 2 parts (loads at the next chi start)\n")
+    expect(out).to include("Plugin: plugin.rb + 2 parts (loads at the next chi start, or with /reload plugin-parts in a running session; a plugin with services or other start-only parts still needs a restart)\n")
   end
 
   it "names a part that won't load under the status's Plugin: line, and counts it once in the listing" do

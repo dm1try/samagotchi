@@ -18,11 +18,14 @@ module Samagotchi
       # with (:reserved, :unknown, :removed, :refused, :no_plugin, :guard,
       # :not_at_start, :out_of_scope, :out_installed), +detail+ as that
       # Outcome's (the verdict's text, :failed_at_start, the counts' keys;
-      # :out_installed's :trial when a test version of it runs);
-      # +start_failures+ the failure lines the bundle's plugin left at the
-      # start (:ok only).
-      Verdict = Data.define(:kind, :detail, :start_failures) do
-        def initialize(kind:, detail: nil, start_failures: [])
+      # :out_installed's :trial when a test version of it runs; :removed's
+      # :out when --out takes it out, else :guard or the counts' keys); with
+      # no form, :out_only for a plugin uninstalled since that only --out
+      # reaches (plan J2); +start_failures+ the failure lines the bundle's
+      # plugin left at the start (:ok only); +since+ an :ok or a :guard for a
+      # bundle installed after the start (nothing of it ran, no start line).
+      Verdict = Data.define(:kind, :detail, :start_failures, :since) do
+        def initialize(kind:, detail: nil, start_failures: [], since: false)
           super
         end
 
@@ -54,20 +57,28 @@ module Samagotchi
         if running.nil? && guard_failures && !failure_lines(guard_failures, bundle).empty?
           return Verdict.new(kind: :guard, detail: :failed_at_start)
         end
-        return Verdict.new(kind: :not_at_start) if running.nil? && start_failures.empty?
+
+        # Installed after the start (plan J2): plain /reload NAME loads it,
+        # and so does a question's apply line (--to HASH --yes, kept bytes).
+        since = running.nil? && start_failures.empty?
+        return Verdict.new(kind: :not_at_start) if since && !installed_form?(form, kept)
 
         keys = running ? out_of_scope(running.counts) : []
         return Verdict.new(kind: :out_of_scope, detail: keys) unless keys.empty?
-        return Verdict.new(kind: :guard) if running&.guard || standing.record.manifest.plugin_required
+        return Verdict.new(kind: :guard, since: since) if running&.guard || standing.record.manifest.plugin_required
 
-        Verdict.new(kind: :ok, start_failures: start_failures)
+        Verdict.new(kind: :ok, start_failures: start_failures, since: since)
       end
+
+      # The forms that load a bundle installed after the start: plain
+      # /reload NAME (and the state's ask, no form), and a kept version.
+      def installed_form?(form, kept) = form.nil? || form == :installed || (kept && %i[back to].include?(form))
 
       # A bundle with no standing on disk (plan J1): a new test bundle, or
       # one this worker loaded from a folder (a test load, or a trial whose
       # bundle was uninstalled since), whose running record the guard and
       # scope checks read. A plugin that came from the start or an install
-      # and was uninstalled since stays :removed for every form (J2's). An
+      # and was uninstalled since (#uninstalled, plan J2) only goes out. An
       # :ok carries the name's start failure lines, which the switch forgets
       # (a test bundle under a name whose plugin failed at the start).
       def not_on_disk(bundle, running, failures, guard_failures, form, kept)
@@ -81,7 +92,7 @@ module Samagotchi
           return Verdict.new(kind: :ok, start_failures: start_failures)
         end
         return Verdict.new(kind: :unknown) if running.nil?
-        return Verdict.new(kind: :removed) unless test_load?(running)
+        return uninstalled(running, form) unless test_load?(running)
 
         keys = out_of_scope(running.counts)
         return Verdict.new(kind: :out_of_scope, detail: keys) unless keys.empty?
@@ -90,6 +101,23 @@ module Samagotchi
         return Verdict.new(kind: :unknown) if form == :installed
 
         Verdict.new(kind: :ok, start_failures: start_failures)
+      end
+
+      # A plugin from the start or an install, uninstalled since (plan J2):
+      # --out takes it out when it is in the first scope and not a guard;
+      # every other form stays :removed, with :out as its detail then (the
+      # answer names --out), else why it stays until a restart. With no
+      # form (the state's ask): :out_only.
+      def uninstalled(running, form)
+        keys = out_of_scope(running.counts)
+        why = if !keys.empty? then keys
+              elsif running.guard then :guard
+              end
+        return Verdict.new(kind: :removed, detail: why) if why
+        return Verdict.new(kind: :ok) if form == :out
+        return Verdict.new(kind: :out_only) if form.nil?
+
+        Verdict.new(kind: :removed, detail: :out)
       end
 
       # Whether +running+ (a LoadRecord) came from a bundle folder.

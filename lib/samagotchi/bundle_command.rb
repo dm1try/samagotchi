@@ -4,6 +4,7 @@ require_relative "cli/flags"
 require_relative "cli/exit"
 require_relative "live_versions"
 require_relative "memory_bundle"
+require_relative "plugin/reload_words"
 
 module Samagotchi
   # `chi bundle`: install, upgrade, uninstall, status, diff, list and build
@@ -366,14 +367,22 @@ module Samagotchi
       "#{bundle_name} #{version}#{" (already current)" if current}"
     end
 
+    # What /reload NAME can't load (a reload's first scope is hooks,
+    # commands and tools: Plugin::ReloadCheck::OUT_OF_SCOPE).
+    START_ONLY = Plugin::ReloadWords::START_ONLY
+
     def print_plugin(manifest, plugin: true)
       return unless plugin && manifest&.plugin
 
       # Installed with --force past its requires_chi: the Engine won't load it.
       failure = Samagotchi::BundleManifest.requires_chi_failure(manifest.requires_chi, Samagotchi::VERSION)
       parts = manifest.plugin_parts.size
+      # A running session loads it with /reload NAME (plan J2), but a guard
+      # (required: true) loads only at a start.
+      loads = "loads at the next chi start"
+      loads = "#{loads}, or with /reload #{manifest.name} in a running session#{START_ONLY}" unless manifest.plugin[:required]
       @stdout.puts "Plugin: #{manifest.plugin[:file]}#{" + #{parts} part#{"s" unless parts == 1}" if parts.positive?} " \
-                   "(#{failure ? "won't load on this chi: #{failure}" : "loads at the next chi start"})"
+                   "(#{failure ? "won't load on this chi: #{failure}" : loads})"
     end
 
     # @return [Integer] 0
@@ -404,7 +413,8 @@ module Samagotchi
     # @param manifest [BundleManifest, nil] the manifest this run
     #   installed; nil for an uninstall
     # @param installer [Installer, nil] the run, for what it wrote to the plugin
-    def restart_hint(before, manifest = nil, installer = nil)
+    # @param uninstall [Boolean] an uninstall: the line names /reload NAME --out
+    def restart_hint(before, manifest = nil, installer = nil, uninstall: false)
       return if before.nil? || before.error?
 
       plugin_files = ([before.plugin&.file, *before.plugin&.parts&.keys] + (manifest&.plugin_files || []).map(&:first)).compact.uniq
@@ -419,8 +429,11 @@ module Samagotchi
       return if ids.empty?
 
       commands = ids.map { |id| "chi sessions restart #{id}" }
+      # An uninstall: /reload NAME --out takes the plugin out of a running
+      # session (plan J2), not a guard's.
+      out = " (or /reload #{before.name} --out in a running session)" if uninstall && !before.manifest.plugin_required
       @stdout.puts "#{ids.size} session#{"s" unless ids.size == 1} " \
-                   "#{ids.size == 1 ? "runs" : "run"} the old code: #{commands.join(", ")}"
+                   "#{ids.size == 1 ? "runs" : "run"} the old code: #{commands.join(", ")}#{out}"
     end
 
     # An upgrade that kept edited files: launch an agent to merge them
@@ -510,7 +523,7 @@ module Samagotchi
         @stdout.puts uninstaller.trash_copy_line if uninstaller.trash_copy_line
         @stdout.puts "Removed: #{uninstaller.removed_files.join(", ")}" unless uninstaller.removed_files.empty?
         uninstaller.warnings.each { |w| @stdout.puts w }
-        restart_hint(record)
+        restart_hint(record, uninstall: true)
         0
       rescue Samagotchi::MemoryBundle::Uninstaller::UninstallError => e
         @stderr.puts "Uninstall failed: #{e.message}"; 1
@@ -996,7 +1009,8 @@ module Samagotchi
         Next: cd #{shown}, edit plugin.rb and the test, then
           chi bundle test           its tests, on chi's Ruby and lib
           chi bundle check --fix    shas, requires_chi, an install and load in a sandbox
-          chi bundle install .      then a new session loads it
+          /reload #{scaffold.name} --from #{scaffold.dir}   in a running session, tries it there as a test bundle
+          chi bundle install .      then /reload #{scaffold.name} in a running session, or a new session, loads it
       TEXT
       CLI::Exit::OK
     end

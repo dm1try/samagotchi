@@ -166,13 +166,47 @@ module Samagotchi
 
     def reloaded(outcome, line, before, again, earlier)
       return came_in(outcome, again, earlier) if test_bundle?(outcome.bundle) && outcome.running.nil?
+      return installed_since(outcome, earlier) if outcome.since
 
       head = head(outcome, line, before, again)
       head = "#{head} (from an earlier question)" if earlier
       lines = ["#{head}, #{registered(outcome.counts)}. From the next turn on."]
       lines << differs_line(outcome)
+      lines << only_out(outcome.bundle) if only_out?(outcome)
       lines.concat(after_switch_lines(outcome)).compact.join("\n")
     end
+
+    # A bundle installed after this session started that came in (plan J2):
+    # NAME@hash is in, what it registers, and what of it waits for a
+    # restart: its settings (config.yml's bundles: is read once, at the
+    # start) and, unless a tool change rebuilt the prompt, its memories'
+    # lines in the prompt's memory index (the files read at once). Its rules
+    # need nothing (GuardrailWiring#rules reads every installed bundle's
+    # again when one changed), and a plugin with a toolkit is refused whole.
+    def installed_since(outcome, earlier)
+      name = outcome.bundle
+      head = "#{name}@#{short(outcome.code_hash)} is in, the installed version (installed after this session started)"
+      head = "#{head} (from an earlier question)" if earlier
+      waits = "Its settings wait for a restart (this session keeps what config.yml held at its start)."
+      if !outcome.tools_changed && memories?(name)
+        waits = "#{waits} Its memories can be read now (memory_read); the prompt's memory index lists them after a " \
+                "restart, or sooner when the prompt is rebuilt."
+      end
+      ["#{head}: #{registered(outcome.counts)}. From the next turn on.", waits, *after_switch_lines(outcome)].join("\n")
+    end
+
+    # Whether +name+'s installed record lists a memory file: the record's
+    # files are the memories the install copied (MemoryBundle::MemoryFiles:
+    # files: lists them, else every *.md but README and the like).
+    def memories?(name)
+      InstalledBundles.standing(name)&.record&.files&.keys&.any? { |key| key.end_with?(".md") } || false
+    end
+
+    # A version of a bundle uninstalled since, from its start or an install,
+    # runs (--back or --to after a trial): only --out reaches it now.
+    def only_out?(outcome) = test_bundle?(outcome.bundle) && outcome.origin && outcome.origin.kind != :folder
+
+    def only_out(name) = "#{name} was uninstalled after this session started: `#{NAME} #{name} --out` takes its plugin out"
 
     # A test bundle that came in (nothing of it ran): NAME@hash is in, where
     # from, what it registers and the way out; what it doesn't load, the
@@ -354,9 +388,13 @@ module Samagotchi
         "#{name} is installed: chi bundle uninstall #{name}, then #{restart}"
       when :unknown then unknown(name, line)
       when :no_plugin then "bundle #{name} has no plugin"
-      when :removed then "#{name} was uninstalled after this session started: #{restart} to drop its plugin"
-      when :not_at_start then "#{name} was installed after this session started: #{restart} to load it"
+      when :removed then removed(outcome)
+      when :not_at_start then "#{name} was installed after this session started: `#{NAME} #{name}` loads it, or #{restart}"
       when :out_of_scope
+        if outcome.since
+          return "#{name} was installed after this session started and can't load on the fly (its version on disk has " \
+                 "#{outcome.detail.map { |key| plural(key) }.join(", ")}): #{restart} to load it"
+        end
         if outcome.built && test_bundle?(name)
           return "#{name} can't be loaded on the fly yet (it has #{outcome.detail.map { |key| plural(key) }.join(", ")}): " \
                  "install it and start a new session#{still(outcome)}"
@@ -373,11 +411,26 @@ module Samagotchi
           "didn't link: run chi bundle install --dev PATH again, then #{NAME} #{name}#{still(outcome)}"
       when :failed
         verb = if line.form == :out then "not taken out"
-               elsif test_bundle?(name) && !outcome.running then "not loaded"
+               elsif (test_bundle?(name) || outcome.since) && !outcome.running then "not loaded"
                else "not reloaded"
                end
         "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}"
       else "#{name} not reloaded: #{outcome.detail}#{still(outcome)}"
+      end
+    end
+
+    # A plugin uninstalled since this session started that runs from its
+    # start or an install (plan J2): --out takes it out (+detail+ :out), or
+    # why it stays until a restart (a guard, kinds out of the first scope).
+    def removed(outcome)
+      name = outcome.bundle
+      case outcome.detail
+      when :out then only_out(name)
+      when :guard then "#{name} was uninstalled after this session started and is a guard: #{restart} to drop its plugin"
+      when Array
+        "#{name} was uninstalled after this session started and has #{outcome.detail.map { |key| plural(key) }.join(", ")}, " \
+          "which don't go on the fly: #{restart} to drop its plugin"
+      else "#{name} was uninstalled after this session started: #{restart} to drop its plugin"
       end
     end
 
@@ -396,6 +449,13 @@ module Samagotchi
 
     def guard(outcome)
       name = outcome.bundle
+      if outcome.since
+        # Installed after the start (plan J2), its manifest's required: true
+        # or the version on disk's fail-closed hook: nothing of it ran.
+        return "#{name} was installed after this session started and is a guard (required: true or a fail-closed hook): " \
+               "#{restart} to load it"
+      end
+
       case outcome.detail
       when :failed_at_start then "#{name} is a required plugin that failed to load at this session's start: #{restart} to load it"
       when Plugin::TrialFolder::Refusal

@@ -106,6 +106,14 @@ RSpec.describe "Bundle guardrail rule files" do
       expect(evaluate(engine, "ls")).to be_allow
     end
 
+    it "votes with the rules of a bundle installed after it started, with no reload (plan J2's words say so)" do
+      eng = engine
+      expect(evaluate(eng, "git push origin main")).to be_allow
+      install(write_bundle("g", { "rules.yml" => push_rules }), "g")
+      v = evaluate(eng, "git push origin main")
+      expect([v.decision, v.rule, v.source]).to eq([:ask, "git-push", "bundle g"])
+    end
+
     it "orders bundles by name after the config's rules" do
       deny = { "rules" => [{ "id" => "b-rule", "tool" => "shell", "verdict" => "ask" }] }
       install(write_bundle("b", { "r.yml" => deny }), "b")

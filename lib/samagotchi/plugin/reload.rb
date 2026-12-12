@@ -20,8 +20,9 @@ module Samagotchi
     # --out, #take_out). Runs on the worker loop with no turn running (the command is mid_turn: :queue), in this order, and every
     # step but the switch changes nothing:
     #
-    # 1. What runs: an unknown bundle, no plugin, one installed or removed
-    #    after the start, the running version out of scope (its kept
+    # 1. What runs: an unknown bundle, no plugin, one installed after the
+    #    start (plain /reload NAME loads it, plan J2) or removed since (only
+    #    --out reaches it), the running version out of scope (its kept
     #    Api#counts), a guard mark. No new code has run yet.
     # 2. The bytes, and their verdict. Installed: InstalledBundles::Standing,
     #    Dir#plugin_refusal on the bytes read once (Source), a --dev install
@@ -51,7 +52,8 @@ module Samagotchi
       # What a reload came to (ReloadCommand words it). +kind+:
       #   :no_plugins (this Engine loads none), :reserved (one of chi's own
       #   names: Loader::RESERVED_NAMES), :unknown, :removed (installed
-      #   at the start, gone now), :not_at_start (installed since), :no_plugin,
+      #   at the start, gone now), :not_at_start (installed since, a form
+      #   other than plain /reload NAME), :no_plugin,
       #   :out_of_scope (+detail+ the counts' keys; +built+ when the new
       #   version's), :guard (+detail+ :failed_at_start for a required
       #   plugin that failed at the start), :refused (+detail+ the verdict's text),
@@ -66,12 +68,16 @@ module Samagotchi
       #   and :out_installed (+detail+ :trial when a test version of it runs).
       # +running+ the hash that runs (nil: none), +code_hash+ the bytes',
       # +origin+ where they came from (Origin), +differs+ a trial folder's
-      # manifest keys that differ from the installed one.
+      # manifest keys that differ from the installed one, +since+ the bundle
+      # was installed after this session started and nothing of it ran yet
+      # (plan J2: plain /reload NAME loads it). A :removed's +detail+ is :out
+      # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
-                            :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs) do
+                            :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
+                            :since) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
-                       trouble: nil, origin: nil, differs: [])
+                       trouble: nil, origin: nil, differs: [], since: false)
           super
         end
       end
@@ -123,7 +129,7 @@ module Samagotchi
         refused = refusal_by_what_runs(bundle, running, form)
         return refused if refused.is_a?(Outcome)
 
-        standing, start_failures = refused
+        standing, start_failures, since = refused
         return take_out(bundle, running, ask) if out
 
         # No record: a test bundle (plan J1), which nothing installed stands for.
@@ -133,11 +139,16 @@ module Samagotchi
                                   else [read(bundle, standing, running), origin(record)]
                                   end
         return source if source.is_a?(Outcome)
+        # Installed since (plan J2): its first load is the installed bytes
+        # (a question's apply line keeps them), never a version kept from
+        # before this install (a test bundle's, an old start version's, an
+        # earlier install's).
+        return Outcome.new(kind: :not_at_start, bundle: bundle) if since && (back || to) && !installed_bytes?(record, source)
 
         # Kept before it is evaluated: what runs is what is kept.
         @versions&.keep(bundle, source, origin: origin)
         outcome = build_and_switch(bundle, record, source, running, start_failures, ask, origin)
-        note(outcome.with(origin: origin, differs: differs || []), source)
+        note(outcome.with(origin: origin, differs: differs || [], since: since), source)
       end
 
       private
@@ -162,6 +173,14 @@ module Samagotchi
         origin = Origin.new(kind: :folder, path: path)
         same = same(bundle, read.source, hash, origin)
         same ? [same] : [read.source, origin, read.differs]
+      end
+
+      # Whether +source+ (a kept version's bytes) are the installed plugin's
+      # now: the same code hash as its files read from disk.
+      def installed_bytes?(record, source)
+        Source.read(InstalledBundles::Dir.new(name: record.name).plugin_files(record)).code_hash == source.code_hash
+      rescue StandardError # degrade-ok: installed files that don't read are not these bytes
+        false
       end
 
       # Step 2 for a kept version (--back, --to HASH): [Source, its Origin],
@@ -216,18 +235,20 @@ module Samagotchi
       end
 
       # Step 1 (ReloadCheck, the question Runtime#state asks too). [standing,
-      # the failure lines it left at the start] when it may go on, else the
-      # Outcome.
+      # the failure lines it left at the start, whether it was installed
+      # since] when it may go on, else the Outcome.
       def refusal_by_what_runs(bundle, running, form)
         standing = InstalledBundles.standing(bundle)
         kept = !@versions.nil? && !@versions.list(bundle).empty?
         verdict = ReloadCheck.call(bundle, running: running, standing: standing, failures: @failures,
                                            guard_failures: @guard_failures, form: form, kept: kept)
-        return [standing, verdict.start_failures] if verdict.ok?
+        return [standing, verdict.start_failures, verdict.since] if verdict.ok?
         # Not installed: no hash to say (a removed one keeps running, unnamed).
-        return Outcome.new(kind: verdict.kind, bundle: bundle) if %i[removed unknown reserved].include?(verdict.kind)
+        if %i[removed unknown reserved].include?(verdict.kind)
+          return Outcome.new(kind: verdict.kind, bundle: bundle, detail: verdict.detail)
+        end
 
-        Outcome.new(kind: verdict.kind, bundle: bundle, running: running&.code_hash, detail: verdict.detail)
+        Outcome.new(kind: verdict.kind, bundle: bundle, running: running&.code_hash, detail: verdict.detail, since: verdict.since)
       end
 
       # Step 2: the bytes on disk (Source), or the Outcome that refuses them.
@@ -266,9 +287,10 @@ module Samagotchi
         []
       end
 
-      # Steps 3 to 5. +record+ nil: a test bundle, which may not take a
-      # name core holds as a fallback (plan J1: it never stands in for a
-      # bundle that isn't installed).
+      # Steps 3 to 5. A test bundle (no record, from a folder) may not take
+      # a name core holds as a fallback (plan J1: it never stands in for a
+      # bundle that isn't installed); a start version of a bundle
+      # uninstalled since, back after an out (plan J2), takes its own again.
       def build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         hash = running&.code_hash
         built = build(bundle, record, source, origin)
@@ -277,7 +299,7 @@ module Samagotchi
         api = built[:api]
         namespace = built[:namespace]
         begin
-          if record.nil? && (name = fallback_taken(api))
+          if record.nil? && origin&.kind == :folder && (name = fallback_taken(api))
             return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
                                            detail: "command #{name} is already registered (core)")
           end
