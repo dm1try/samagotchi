@@ -294,9 +294,11 @@ RSpec.describe "chi bundle (CLI)" do
       )
     end
 
-    def restart_hint(*ids) = "#{ids.size} session#{"s" unless ids.size == 1} " \
-                            "#{ids.size == 1 ? "runs" : "run"} the old code: " \
-                            "#{ids.map { |id| "chi sessions restart #{id}" }.join(", ")}\n"
+    # +out+: an uninstall's bundle name (plan J2: /reload NAME --out takes it out of a running session).
+    def restart_hint(*ids, out: nil) = "#{ids.size} session#{"s" unless ids.size == 1} " \
+                                      "#{ids.size == 1 ? "runs" : "run"} the old code: " \
+                                      "#{ids.map { |id| "chi sessions restart #{id}" }.join(", ")}" \
+                                      "#{" (or /reload #{out} --out in a running session)" if out}\n"
 
     it "after an upgrade or uninstall that changed a bundle with a plugin, names the sessions to restart" do
       live_workers("aaaa1111", "bbbb2222")
@@ -315,7 +317,7 @@ RSpec.describe "chi bundle (CLI)" do
       expect(chi("upgrade", v2))
         .to eq(["live 1.0.0 → 2.0.0\nSource changes: #{v1} → #{v2}\nUpdated: plugin.rb\n#{live_line}#{provenance_line("live")}#{hint}", "", 0])
       expect(chi("uninstall", "live"))
-        .to eq(["Uninstalled bundle 'live'\nRemoved: plugin/plugin.rb\n#{hint}", "", 0])
+        .to eq(["Uninstalled bundle 'live'\nRemoved: plugin/plugin.rb\n#{restart_hint("aaaa1111", "bbbb2222", out: "live")}", "", 0])
     end
 
     # Only the plugin stays in a worker's memory: its rules reload by their
@@ -364,7 +366,7 @@ RSpec.describe "chi bundle (CLI)" do
       out, err, code = chi("uninstall", "added")
       expect([err, code]).to eq(["", 0])
       expect(out).to include("Removed: plugin/plugin.rb")
-      expect(out).to end_with(restart_hint("eeee5555"))
+      expect(out).to end_with(restart_hint("eeee5555", out: "added"))
     end
 
     it "leaves out a worker whose chi cannot restart it" do
@@ -384,7 +386,7 @@ RSpec.describe "chi bundle (CLI)" do
       )
       out, _err, code = chi("uninstall", "norestart")
       expect(code).to eq(0)
-      expect(out).to end_with(restart_hint("gggg7777"))
+      expect(out).to end_with(restart_hint("gggg7777", out: "norestart"))
     end
 
     it "promises no /reload for a required plugin (a guard loads only at a start)" do
@@ -393,6 +395,10 @@ RSpec.describe "chi bundle (CLI)" do
       out, err, code = chi("install", src)
       expect([err, code]).to eq(["", 0])
       expect(out).to include("Plugin: plugin.rb (loads at the next chi start)\n")
+      live_workers("hhhh8888")
+      out, _err, code = chi("uninstall", "warden")
+      expect(code).to eq(0)
+      expect(out).to end_with(restart_hint("hhhh8888"))
     end
 
     it "says nothing about restarting with no live worker, or a bundle with no plugin" do

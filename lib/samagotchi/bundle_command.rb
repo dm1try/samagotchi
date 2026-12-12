@@ -413,7 +413,8 @@ module Samagotchi
     # @param manifest [BundleManifest, nil] the manifest this run
     #   installed; nil for an uninstall
     # @param installer [Installer, nil] the run, for what it wrote to the plugin
-    def restart_hint(before, manifest = nil, installer = nil)
+    # @param uninstall [Boolean] an uninstall: the line names /reload NAME --out
+    def restart_hint(before, manifest = nil, installer = nil, uninstall: false)
       return if before.nil? || before.error?
 
       plugin_files = ([before.plugin&.file, *before.plugin&.parts&.keys] + (manifest&.plugin_files || []).map(&:first)).compact.uniq
@@ -428,8 +429,11 @@ module Samagotchi
       return if ids.empty?
 
       commands = ids.map { |id| "chi sessions restart #{id}" }
+      # An uninstall: /reload NAME --out takes the plugin out of a running
+      # session (plan J2), not a guard's.
+      out = " (or /reload #{before.name} --out in a running session)" if uninstall && !before.manifest.plugin_required
       @stdout.puts "#{ids.size} session#{"s" unless ids.size == 1} " \
-                   "#{ids.size == 1 ? "runs" : "run"} the old code: #{commands.join(", ")}"
+                   "#{ids.size == 1 ? "runs" : "run"} the old code: #{commands.join(", ")}#{out}"
     end
 
     # An upgrade that kept edited files: launch an agent to merge them
@@ -519,7 +523,7 @@ module Samagotchi
         @stdout.puts uninstaller.trash_copy_line if uninstaller.trash_copy_line
         @stdout.puts "Removed: #{uninstaller.removed_files.join(", ")}" unless uninstaller.removed_files.empty?
         uninstaller.warnings.each { |w| @stdout.puts w }
-        restart_hint(record)
+        restart_hint(record, uninstall: true)
         0
       rescue Samagotchi::MemoryBundle::Uninstaller::UninstallError => e
         @stderr.puts "Uninstall failed: #{e.message}"; 1
