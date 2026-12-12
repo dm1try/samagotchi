@@ -127,13 +127,40 @@ module Samagotchi
         end
         return "this session's worker runs no plugins, and no installed bundle has one" if rows.empty?
 
-        lines = ["plugins in this session's worker:", *rows.flat_map { |row| row_lines(row) }]
+        lines = ["plugins in this session's worker:", *rows.flat_map { |row| row_lines(row, names: !bundle.nil?) }]
         lines.concat(versions_lines(bundle, body["versions"], installed: !rows.first["installed"].nil?)) if bundle
         lines.join("\n")
       end
 
-      def row_lines(row)
-        ["- #{row_head(row)}", "  can reload: #{reload_words(row)}", waiting_line(row)].compact
+      def row_lines(row, names: false)
+        ["- #{row_head(row)}", "  can reload: #{reload_words(row)}", waiting_line(row), *(names ? name_lines(row) : [])].compact
+      end
+
+      # The most names of one kind `chi self plugins NAME` shows.
+      NAMES_SHOWN = 40
+
+      # What the running version registered at its load, by name (plan C3:
+      # the row's names; none from an older worker's row, which has no
+      # key). A plugin with init tasks may register more after its load.
+      def name_lines(row)
+        names = row["names"]
+        return [] unless names.is_a?(Hash) && !names.empty?
+
+        lines = names.map { |kind, list| "#{kind.to_s.tr("_", " ")}: #{shown_names(Array(list))}" }
+        return lines.map { |line| "  #{line}" } unless names.key?("inits")
+
+        ["  registered at load:", *lines.map { |line| "    #{line}" }]
+      end
+
+      # The first NAMES_SHOWN of +list+, then how many more the list has;
+      # each name on one line as its bytes are (control and format
+      # characters escaped).
+      def shown_names(list)
+        shown = list.first(NAMES_SHOWN).map do |name|
+          name.to_s.gsub(/[[:cntrl:]]|\p{Cf}/) { |char| char.match?(/\p{Cf}/) ? format("\\u%04X", char.ord) : char.inspect[1..-2] }
+        end
+        more = list.size - shown.size
+        more.positive? ? "#{shown.join(", ")}, …and #{more} more" : shown.join(", ")
       end
 
       # The agent's approved switch that waits for its turn's end (plan D).
