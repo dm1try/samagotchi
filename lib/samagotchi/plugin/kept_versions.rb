@@ -25,7 +25,10 @@ module Samagotchi
     #                list and the cap go by it
     #   failure      HookFailure, nil: a hook of it raised (stays while the
     #                worker runs)
-    #   asked        a question about a tool change is open for it
+    #   asked        the last question about a tool change for this bundle
+    #                is about it (display only): cleared by a newer question
+    #                or a switch of the bundle; a question nobody answers
+    #                gives no signal, so it stays until one of those
     # A refused version has none of the three, only +refused+ (why).
     #   origin       Origin: where its bytes were first read from
     #   files        its KeptFiles in load order, nil when it holds none:
@@ -101,7 +104,8 @@ module Samagotchi
           version = keep_locked(bundle, record.source, origin, at_start: origin.kind == :start)
           @running[bundle] = version.code_hash
           seq = next_seq
-          put(version.with(ran: seq, ran_at: Time.now, asked: false, refused: nil, recent: seq))
+          clear_asked(bundle) # the bundle switched: no question of it stands
+          put(@versions[bundle][version.code_hash].with(ran: seq, ran_at: Time.now, refused: nil, recent: seq))
           trim(bundle)
           @versions[bundle][version.code_hash]
         end
@@ -122,7 +126,10 @@ module Samagotchi
       # so applying the question loads exactly them.
       # @return [KeptVersion, nil]
       def asked(bundle, code_hash)
-        update(bundle, code_hash) { |version| version.with(asked: true, refused: nil, recent: next_seq) }
+        update(bundle, code_hash) do |version|
+          clear_asked(version.bundle) # a newer question replaces the one before
+          version.with(asked: true, refused: nil, recent: next_seq)
+        end
       end
 
       # A hook of +code_hash+'s load raised: mark the version failed, once.
@@ -181,7 +188,9 @@ module Samagotchi
         hash = source.code_hash
         old = @versions[bundle][hash]
         version = if old
-                    old.with(files: old.files || files_of(source), recent: next_seq)
+                    # Its bytes held again: no longer refused (a refusal
+                    # keeps no bytes), until its next outcome says so.
+                    old.with(files: old.files || files_of(source), refused: old.files ? old.refused : nil, recent: next_seq)
                   else
                     KeptVersion.new(bundle: bundle, code_hash: hash, origin: origin, files: files_of(source),
                                     plugin_file: source.files.last&.name, ran: nil, ran_at: nil, failure: nil, asked: false,
@@ -190,6 +199,11 @@ module Samagotchi
         put(version)
         trim(bundle)
         @versions[bundle][hash]
+      end
+
+      # No version of +bundle+ has a question open (under the lock).
+      def clear_asked(bundle)
+        @versions[bundle].each_value { |version| put(version.with(asked: false)) if version.asked }
       end
 
       def files_of(source)

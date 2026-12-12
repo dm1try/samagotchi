@@ -95,6 +95,27 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
     expect(versions.start_version("spikey").files).not_to be_nil
   end
 
+  it "has one question open per bundle: a newer one or a switch clears it" do
+    versions.ran(record("v0", kind: :start))
+    %w[t u].each { |word| versions.keep("spikey", source(word), origin: origin.new(kind: :folder)) }
+    versions.asked("spikey", hash_of("t"))
+    versions.asked("spikey", hash_of("u"))
+    expect(versions.list("spikey").select(&:asked).map(&:code_hash)).to eq([hash_of("u")])
+    run("w")
+    expect(versions.list("spikey").select(&:asked)).to eq([])
+  end
+
+  it "is no longer refused once its bytes are read again, and refused again by its next refusal" do
+    versions.ran(record("v0", kind: :start))
+    versions.keep("spikey", source("bad"), origin: origin.new(kind: :folder))
+    versions.refused("spikey", hash_of("bad"), "SyntaxError")
+    again = versions.keep("spikey", source("bad"), origin: origin.new(kind: :folder))
+    expect([again.refused, again.files.nil?]).to eq([nil, false])
+    versions.refused("spikey", hash_of("bad"), "RuntimeError: still")
+    bad = versions.matching("spikey", hash_of("bad")).first
+    expect([bad.refused, bad.files]).to eq(["RuntimeError: still", nil])
+  end
+
   it "keeps at most TEXT characters of a refusal's why and a failure's hook and error" do
     versions.ran(record("v0", kind: :start))
     versions.failed("spikey", hash_of("v0"), hook: "h" * 900, error: "e" * 900)
