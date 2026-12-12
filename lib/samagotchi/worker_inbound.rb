@@ -17,6 +17,7 @@ require_relative "session_inbox"
 require_relative "steer"
 require_relative "turn_origin"
 require_relative "participants"
+require_relative "plugin/reload_words"
 require_relative "tools/task_record"
 require_relative "worker_wakes"
 require_relative "worker_inbound/mail"
@@ -108,7 +109,9 @@ module Samagotchi
     # @param cache_ttl [#call, nil] the host's prompt-cache TTL in seconds,
     #   nil when its requests carry no breakpoints (Engine#remote_cache_ttl:
     #   the cold hold)
-    # @param wall_clock [#call] the time now (the cold hold's)
+    # @param wall_clock [#call] the time now (the cold hold's; read once
+    #   here as this worker's start, which a note from plugins is older than
+    #   when an earlier worker wrote it: #from_this_worker)
     def initialize(session:, state_dir:, session_dir:, engine:, event_log:, turn_state:, context_absorber:, wakes:,
                    awaiting_continue:, stopped:, queue_command:, peer_registry: nil, peer_receipts: nil, mail_cap: nil,
                    cache_ttl: nil, wall_clock: -> { Time.now })
@@ -128,6 +131,9 @@ module Samagotchi
       @mail_cap = mail_cap
       @cache_ttl = cache_ttl
       @wall_clock = wall_clock
+      # A note file's name starts with its writer's time to the nanosecond
+      # (SessionInbox.write_note), in this form.
+      @started_stamp = wall_clock.call.strftime("%Y%m%d%H%M%S%9N")
       @initial_prompt_taken = false
       @context_wake_waiting = false
       # The link this one continues, when its notes may still come here
@@ -172,7 +178,9 @@ module Samagotchi
     # starts a turn nor keeps an idle worker up. Of the objectives notes in
     # a batch only the newest goes in: each is a whole list, so the older
     # ones (edits made during a turn) would only be sent for nothing.
-    # The predecessor's late notes come first (#adopt_notes).
+    # A note from plugins an earlier worker wrote is dropped
+    # (#from_this_worker). The predecessor's late notes come first
+    # (#adopt_notes).
     def absorb_notes
       adopt_notes
       files = SessionInbox.find_new_note_files(@session_dir)
@@ -182,7 +190,7 @@ module Samagotchi
       # pending file, so it must see this whole step or none of it.
       Objectives.with_lock(@session_dir) do
         claimed = files.filter_map { |file| SessionInbox.claim_note_file(file) }
-        notes = claimed.filter_map { |file| SessionInbox.read_note(file) }
+        notes = from_this_worker(claimed.filter_map { |file| SessionInbox.read_note(file) })
         newest_list = notes.reverse.find { |note| note[:objectives] }
         notes.each do |note|
           @engine.add_context_note(@session, note) if !note[:objectives] || note.equal?(newest_list)
@@ -192,6 +200,20 @@ module Samagotchi
         claimed.each { |file| FileUtils.rm_f(file) }
       end
     end
+
+    # The notes but those from plugins (Plugin::ReloadWords::NOTE_SOURCE)
+    # written before this worker started: a trial ends with its worker, so
+    # an earlier worker's switch or hook failure is false for this one (a
+    # note a continue moved here, one adopted, one left when a worker left).
+    # Their files go with the batch's; one log record.
+    def from_this_worker(notes)
+      old, kept = notes.partition do |note|
+        note[:source] == Plugin::ReloadWords::NOTE_SOURCE && note[:note_id].to_s < @started_stamp
+      end
+      Log.info(:worker, "plugin_notes_dropped", sid: @session.id.to_s[0, 8], count: old.size) unless old.empty?
+      kept
+    end
+    private :from_this_worker
 
     # The attached context's notes (ContextAbsorber), between turns. Not
     # into a session with no turn yet (+before_turn+: one is about to

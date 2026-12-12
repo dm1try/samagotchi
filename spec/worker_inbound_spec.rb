@@ -133,6 +133,29 @@ RSpec.describe Samagotchi::WorkerInbound do
       end
     end
 
+    describe "notes from plugins" do
+      def plugins_note(text, now:)
+        Samagotchi::SessionInbox.write_note(session.id, text: text, source: "plugins", state_dir: tmpdir, now: now)
+      end
+
+      it "drops one an earlier worker wrote (with its file and a log record), and adds one this worker wrote" do
+        started = Time.now
+        inbound # this worker's start
+        plugins_note("spikey@aaaaaaaa, a trial; was bbbbbbbb", now: started - 5)
+        Samagotchi::SessionInbox.write_note(session.id, text: "an old cli note", state_dir: tmpdir, now: started - 4)
+        plugins_note("spikey@cccccccc, a trial; was bbbbbbbb", now: started + 1)
+        allow(Samagotchi::Log).to receive(:info).and_call_original
+
+        inbound.absorb_notes
+
+        texts = session.messages.map { |m| Samagotchi::ContextNote.text_of(m) }
+        expect(texts).to include("spikey@cccccccc, a trial; was bbbbbbbb", "an old cli note", "the build is red")
+        expect(texts).not_to include("spikey@aaaaaaaa, a trial; was bbbbbbbb")
+        expect(Samagotchi::SessionInbox.find_new_note_files(session_dir)).to be_empty
+        expect(Samagotchi::Log).to have_received(:info).with(:worker, "plugin_notes_dropped", hash_including(count: 1))
+      end
+    end
+
     it "keeps the claimed files when the save fails" do
       failing_save
       inbound.absorb_notes
