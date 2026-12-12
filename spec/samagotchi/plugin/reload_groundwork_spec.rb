@@ -101,6 +101,24 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
         .to eq(commands: ["/spikey"], tools: ["spikey_pong"], hooks: ["after_turn"])
     end
 
+    it "keeps the running version's names on its record and row when a new version raises in register" do
+      src = install("spikey", version(1), dev: true)
+      built = engine
+      File.write(File.join(src, "plugin.rb"), <<~RUBY)
+        class Plugin
+          def register(chi)
+            chi.tool("spikey_other", "other", params: {}) { |_args, _ctx| "" }
+            raise "half done"
+          end
+        end
+      RUBY
+
+      expect(built.reload_plugin("spikey", ask: ->(_hash) {}).kind).not_to eq(:reloaded)
+      v1 = { commands: ["/spikey"], tools: ["spikey_ping"], hooks: ["before_turn"] }
+      expect(built.plugin_runtime.record("spikey").names).to eq(v1)
+      expect(built.plugin_runtime.state.find { |row| row.bundle == "spikey" }.names).to eq(v1)
+    end
+
     it "marks a required plugin a guard" do
       install("guarded", version(1), required: true)
       expect(engine.plugin_runtime.record("guarded").guard).to be true
