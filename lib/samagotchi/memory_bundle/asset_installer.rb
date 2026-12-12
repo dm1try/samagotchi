@@ -6,6 +6,7 @@ require_relative "file_actions"
 require_relative "../installed_bundles/file_digest"
 require_relative "../bundle_manifest"
 require_relative "provenance"
+require_relative "source_files"
 require_relative "../version"
 
 module Samagotchi
@@ -125,20 +126,6 @@ module Samagotchi
                       plugin_parts: plugin_set.except(@manifest&.plugin&.dig(:file)))
       end
 
-      # Whether the bundle file +src+ reads through a symlink: it is one, or
-      # it (or its dir, hooks/ say) resolves outside +bundle_dir+. A tar,
-      # zip or git repo keeps links; copying through one would install any
-      # file the user can read. MemoryFiles skips linked memories the same
-      # way. ShippedUpdate's plan reads it too.
-      def self.linked?(src, bundle_dir)
-        return true if File.symlink?(src)
-
-        root = File.realpath(bundle_dir)
-        !File.realpath(src).start_with?("#{root}/")
-      rescue SystemCallError
-        true
-      end
-
       private
 
       # The hooks/ an older chi installed (class-file hooks, which no longer
@@ -186,28 +173,19 @@ module Samagotchi
         part_sources.merge(plugin[:file] => src)
       end
 
-      # The manifest's plugin file in the source, checked; nil without one.
-      def plugin_source
-        plugin = @manifest&.plugin
-        return unless plugin
-
-        src = File.join(@bundle_dir, plugin[:file])
-        raise Installer::InstallError, "the manifest names plugin #{plugin[:file]}, which the bundle doesn't have" unless File.file?(src)
-        raise Installer::InstallError, "plugin #{plugin[:file]} is a symlink (not installed)" if linked?(src)
-
-        src
-      end
+      # The manifest's plugin file in the source, checked; nil without one
+      # (SourceFiles: a plugin trial reads a folder the same way).
+      def plugin_source = source_files { SourceFiles.plugin_file(@bundle_dir, @manifest) }
 
       # The manifest's plugin parts in the source, checked, in load order.
       # @return [Hash{String => String}] part name => the source file
-      def part_sources
-        (@manifest&.plugin_parts || {}).keys.to_h do |part|
-          src = File.join(@bundle_dir, part)
-          raise Installer::InstallError, BundleManifest.missing_part(part) unless File.file?(src)
-          raise Installer::InstallError, "plugin part #{part} is a symlink (not installed)" if linked?(src)
+      def part_sources = source_files { SourceFiles.plugin_parts(@bundle_dir, @manifest) }
 
-          [part, src]
-        end
+      # SourceFiles' refusal as the Installer's.
+      def source_files
+        yield
+      rescue SourceFiles::Refused => e
+        raise Installer::InstallError, e.message
       end
 
       # The manifest's scripts in the source, checked.
@@ -331,8 +309,8 @@ module Samagotchi
         @dev ? File.symlink(File.realpath(src), dest) : FileUtils.cp(src, dest)
       end
 
-      # AssetInstaller.linked? for this bundle's source.
-      def linked?(src) = self.class.linked?(src, @bundle_dir)
+      # SourceFiles.linked? for this bundle's source.
+      def linked?(src) = SourceFiles.linked?(src, @bundle_dir)
 
       # linked? with a "<label> is a symlink (not installed)" warning.
       def linked_out?(src, label)

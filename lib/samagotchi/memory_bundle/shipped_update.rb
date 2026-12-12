@@ -10,6 +10,7 @@ require_relative "merger"
 require_relative "profile"
 require_relative "provenance"
 require_relative "remerge"
+require_relative "source_files"
 require_relative "source"
 require_relative "status"
 require_relative "system_bundle"
@@ -307,7 +308,7 @@ module Samagotchi
       def trash_bound(name, bundle, manifest, source_dir)
         provenance = Provenance.new(name: name)
         rules = Dir.glob(File.join(source_dir, "guardrails", "*.yml")).sort
-                   .reject { |file| AssetInstaller.linked?(file, source_dir) }
+                   .reject { |file| SourceFiles.linked?(file, source_dir) }
         plugin = manifest.plugin_files.to_h { |file, _| [file, File.join(source_dir, file)] }
         scripts = manifest.scripts.keys.to_h { |file| [file, File.join(source_dir, "scripts", file)] }
         assets = AssetState.in(provenance.guardrails_dir, kind_of_file: :rule, recorded: bundle.guardrails,

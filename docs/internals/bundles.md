@@ -262,7 +262,7 @@ shas to trust; `chi update`, `SystemBundle` and a profile pass nothing and keep 
 4. `AssetInstaller#run`: guardrails, plugin, scripts (`#install_set` each: its `AssetState`s and the `ASSET_*` table),
    then `#retire_hooks` (an older record's `hooks/`); each set replaces the previous version's, an edited file copied to
    the trash first. requires_chi warnings for the plugin and
-   rules. A file that is a symlink or resolves outside the bundle dir (`AssetInstaller#linked?`) is skipped with a
+   rules. A file that is a symlink or resolves outside the bundle dir (`SourceFiles.linked?`) is skipped with a
    warning (a rule) or raises `InstallError` (the plugin, a script).
 5. An upgrade's `prune_dropped_files`: each dropped file's `FileState` (`shipped: false`) and its `UPGRADE` / `FORCE` row: unchanged (`#edited?` false) → trash; edited → kept (`kept_pruned`); owned by another bundle → kept.
 6. `verify_memory_checksums` (strict except a dev install, whose own tree may have stale shas; the warning only, since a
