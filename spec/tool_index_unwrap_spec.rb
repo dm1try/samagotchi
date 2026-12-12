@@ -335,6 +335,45 @@ RSpec.describe "call_tool on a built-in" do
     end
   end
 
+  # A call_tool with no tool key, its arguments a tool's own (session
+  # 95cade57: call_tool's wire arguments "{\"ids\":[…],\"note\":…}").
+  describe "with no tool name" do
+    let(:forget_layers) do
+      Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[stale forget], strategy: %i[stale forget], source: :config,
+                                                   apply: :next_request, protect_steps: 3)
+    end
+
+    def run_lean(args)
+      context = run_context(tools: kernel.tools, settings: kernel.turn_settings.with(llm_context: forget_layers))
+      Samagotchi::ToolRunner.new(kernel).run({ name: "call_tool", args: args }, context: context, iteration: 1, call_index: 1,
+                                                                                call_count: 1, on_stream_event: ->(e) { events << e },
+                                                                                max_tool_output_chars: nil).output
+    end
+
+    before { toolkit! }
+
+    it "says how to call it" do
+      expect(run_lean({})).to eq("[call_tool]\nError: call_tool needs tool: \"<name>\" and args: {…}.")
+    end
+
+    it "names the one declared tool whose arguments it was given, top level or as args, and runs nothing" do
+      hint = "[call_tool]\nError: call_tool needs tool: \"<name>\" and args: {…}; these look like forget_outputs' " \
+             "arguments: call forget_outputs(…) directly."
+      expect(run_lean({ "ids" => %w[t39 t43], "note" => "failed attempts" })).to eq(hint)
+      expect(run_lean({ "args" => '{"ids":["t39"],"note":"x"}' })).to eq(hint)
+      expect(run_lean({ "path" => "a.rb" })).to end_with("these look like read's arguments: call read(…) directly.")
+      expect(ran).to eq([])
+      expect(seen).to eq([["call_tool", nil]] * 3)
+    end
+
+    it "names none when the arguments fit no declared tool, or more than one" do
+      plain = "[call_tool]\nError: call_tool needs tool: \"<name>\" and args: {…}."
+      expect(run_lean({ "zebra" => 1 })).to eq(plain)
+      expect(run_lean({ "command" => "ls" })).to eq(plain) # execute and task_create
+      expect(run_lean({ "args" => "not json" })).to eq(plain)
+    end
+  end
+
   it "runs an MCP tool or a miss as call_tool, as before" do
     toolkit!
     expect(run(via("zebra/nope")).output).to start_with("[call_tool]\nError: no tool zebra/nope.")

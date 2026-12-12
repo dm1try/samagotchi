@@ -401,7 +401,11 @@ module Samagotchi
       # guardrails were given (#claimed) is refused, and so is one of the
       # index's own (a chi tool runs as itself, #unwrap, or not at all).
       # +surface+: the turn's (the handler's).
-      def call(name, args, surface:)
+      # +rest+: the call's arguments beside tool and args (a model that put
+      # a tool's own arguments there, #missing_tool).
+      def call(name, args, surface:, rest: {})
+        return missing_tool(args, rest, surface) if name.strip.empty?
+
         tool = lookup(name, surface)
         if tool.is_a?(String)
           # A declared tool #unwrap didn't forward as its arguments weren't
@@ -624,7 +628,7 @@ module Samagotchi
       def call_spec
         Plugin::ToolSpec.build(CALL_NAME, CALL_DESCRIPTION, params: CALL_PARAMS,
                                                            label: @sources.first&.label) do |args, turn|
-          call(args["tool"].to_s, args["args"], surface: turn)
+          call(args["tool"].to_s, args["args"], surface: turn, rest: args.except("tool", "args"))
         end
       end
 
@@ -689,6 +693,35 @@ module Samagotchi
 
       # The registered chi tool chi/<name> names (a built-in or a plugin's,
       # never the index's own), reachable or not.
+      # A call with no tool name: how to call, and, when the arguments it
+      # was given (beside tool and args, else its args: an object or its
+      # JSON) are exactly one declared tool's (its required keys there, no
+      # key it doesn't take), that tool, to be called directly. Never runs
+      # it.
+      # @return [String]
+      def missing_tool(args, rest, surface)
+        text = "Error: #{CALL_NAME} needs tool: \"<name>\" and args: {…}"
+        given = rest.is_a?(Hash) && !rest.empty? ? rest : inner_args(args, nil)
+        tool = given.nil? || given.empty? ? nil : arguments_of(given, surface)
+        return "#{text}." unless tool
+
+        possessive = tool.name.end_with?("s") ? "#{tool.name}'" : "#{tool.name}'s"
+        "#{text}; these look like #{possessive} arguments: call #{tool.name}(…) directly."
+      end
+
+      # The one tool +surface+ declares (the index's own two aside) whose
+      # arguments +given+ can be: every required key there, none it doesn't
+      # take. Nil for none or more than one.
+      # @return [Tool, nil]
+      def arguments_of(given, surface)
+        keys = given.keys.map(&:to_s)
+        matches = surface.declared.reject { |entry| entry.source == SOURCE }.map { |entry| chi_tool(entry) }.select do |tool|
+          properties = tool.schema["properties"].is_a?(Hash) ? tool.schema["properties"].keys : []
+          (keys - properties).empty? && (Array(tool.schema["required"]) - keys).empty?
+        end
+        matches.one? ? matches.first : nil
+      end
+
       # The entry a call_tool of +name+ (bare or chi/<name>) runs as its
       # direct call (#unwrap): a tool +surface+ declares, the index's own
       # two aside, when tools.call_tool_declared is forward. Nil otherwise.
