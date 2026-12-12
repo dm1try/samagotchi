@@ -6,6 +6,7 @@ require_relative "line"
 require_relative "../bundle_manifest"
 require_relative "../guardrails/chi_dirs"
 require_relative "../guardrails/path_resolve"
+require_relative "../plugin/reload_words"
 
 module Samagotchi
   class ReloadCommand
@@ -21,6 +22,9 @@ module Samagotchi
     # is checked (BundleManifest::PLUGIN_FILE) before anything is written:
     # a start version's names come from the install record, unchecked.
     class Save
+      NAME = Plugin::ReloadWords::NAME
+      SHOWN = Plugin::ReloadWords::SHOWN
+
       # The text file beside the plugin's files (not a plugin file name:
       # those end in .rb).
       INFO = "reload-version.txt"
@@ -95,7 +99,7 @@ module Samagotchi
       def info(version)
         <<~TEXT
           #{version.bundle}@#{version.code_hash}
-          from: #{ReloadCommand.origin_words(version.origin)}
+          from: #{Plugin::ReloadWords.origin_words(version.origin)}
           files, in load order: #{version.files.map(&:name).join(", ")}
           saved: #{Time.now.utc.iso8601} by /reload --save (the plugin's files, not a bundle folder)
         TEXT

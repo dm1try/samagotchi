@@ -2,6 +2,7 @@
 
 require_relative "../installed_bundles"
 require_relative "../plugin/loader"
+require_relative "../plugin/reload_words"
 
 module Samagotchi
   class ReloadCommand
@@ -12,6 +13,9 @@ module Samagotchi
     # session these are what is true: chi self and chi bundle status read
     # the disk and know no trial.
     class Lists
+      NAME = Plugin::ReloadWords::NAME
+      SHOWN = Plugin::ReloadWords::SHOWN
+
       # @param engine [Engine] #plugin_registries, #plugin_load, #plugin_versions
       def initialize(engine:)
         @engine = engine
@@ -57,7 +61,7 @@ module Samagotchi
         return "- #{name}: not loaded in this worker" unless running
 
         kept = @engine.plugin_versions&.running(name)
-        parts = ["- #{name}@#{running.code_hash[0, SHOWN]}, #{ReloadCommand.origin_words(kept&.origin || running.origin)}"]
+        parts = ["- #{name}@#{running.code_hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(kept&.origin || running.origin)}"]
         disk = on_disk(standing)
         parts << "on disk #{disk[0, SHOWN]}" if disk && disk != running.code_hash
         parts << "marked failed (#{kept.failure.hook})" if kept&.failure
@@ -89,7 +93,7 @@ module Samagotchi
         end
         words << "read, never loaded" if words.empty?
         words << "its bytes dropped" if version.dropped?
-        words << ReloadCommand.origin_words(version.origin)
+        words << Plugin::ReloadWords.origin_words(version.origin)
         words << "ran #{version.ran_at.strftime("%H:%M:%S")}" if version.ran_at
         words
       end

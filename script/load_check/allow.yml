@@ -96,3 +96,11 @@
   reason: >-
     tool_runner.rb (ToolRun) reaches tool_response.rb through its requires; every
     entry point that loads tool_response.rb loads tool_runner.rb too.
+- rule: 3
+  file: lib/samagotchi/session_commands.rb
+  constant: Samagotchi::ReloadCommand
+  reason: >-
+    reload_command.rb requires its parts (reload_command/line, lists, save)
+    inside its class body, once ReloadCommand is defined, and no file outside
+    it requires a part (specs require reload_command.rb). Firing the autoload
+    loads the whole command; the Engine's words come from plugin/reload_words.

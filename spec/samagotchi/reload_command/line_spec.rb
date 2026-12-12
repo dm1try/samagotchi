@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-require "samagotchi/reload_command/line"
+require "samagotchi/reload_command"
 
 RSpec.describe Samagotchi::ReloadCommand::Line do
   def parse(args) = described_class.parse(args).to_h.compact.except(:yes).merge(yes: described_class.parse(args).yes)

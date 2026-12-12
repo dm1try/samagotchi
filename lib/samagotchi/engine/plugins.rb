@@ -13,7 +13,7 @@ require_relative "../plugin/kept_versions"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload"
 require_relative "../plugin/start_lines"
-require_relative "../reload_command"
+require_relative "../plugin/reload_words"
 require_relative "../session_chips"
 require_relative "../session_setup"
 
@@ -182,7 +182,7 @@ module Samagotchi
           # The failure that marked its version failed (first_of: its
           # bundle) also says the ways back, when there are any.
           hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
-            also = ReloadCommand.ways_back(@plugin_versions, first_of) if first_of
+            also = Plugin::ReloadWords.ways_back(@plugin_versions, first_of) if first_of
             @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
           },
           loaded: lambda { |record|

@@ -2,6 +2,7 @@
 
 require_relative "cache_confirm"
 require_relative "plugin/kept_versions"
+require_relative "plugin/reload_words"
 require_relative "plugin/trial_folder"
 
 module Samagotchi
@@ -28,51 +29,22 @@ module Samagotchi
     require_relative "reload_command/lists"
     require_relative "reload_command/save"
 
-    NAME = "/reload"
+    NAME = Plugin::ReloadWords::NAME
     USAGE = Line::ERRORS[:usage]
     REFUSED = "only you reload a plugin, at a chi terminal or a web tab (not chi send, an agent or a schedule)"
     # A card's or a chi-ui block's button (a plugin's or the model's) never
     # reloads: it would skip the cache question.
     CARD_REFUSED = "a button doesn't reload a plugin: type #{NAME} NAME yourself".freeze
-    # The hash's first characters an answer shows (and a question's line
-    # names).
-    SHOWN = 8
+    SHOWN = Plugin::ReloadWords::SHOWN
     # Api#counts' words, for what a reload registered and what keeps one out.
     COUNT_WORDS = { commands: "command", tools: "tool", hooks: "hook", annotations: "annotation", services: "service",
                     inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
                     tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
 
-    # The ways back from a version whose hook failed, for the first failure
-    # line of that version (HookRoutes#plugin_hook_failed's also:), nil
-    # when there is nowhere to go: --back's version, when this worker has
-    # one, and the installed one, when the running version came from a
-    # trial folder and the installed one loaded at this worker's start.
-    # @param versions [Plugin::KeptVersions, nil]
-    # @return [String, nil]
-    def self.ways_back(versions, bundle)
-      running = versions&.running(bundle) or return nil
-
-      ways = []
-      back = versions.last_good(bundle)
-      ways << "`#{NAME} #{bundle} --back` loads #{back.code_hash[0, SHOWN]}" if back
-      ways << "`#{NAME} #{bundle}` loads the installed one" if running.origin.kind == :folder && versions.start_version(bundle)
-      return nil if ways.empty?
-
-      "#{bundle}@#{running.code_hash[0, SHOWN]} is marked failed: #{ways.join("; ")}"
-    end
-
-    # Where a version came from, in an answer's words ("a trial from
-    # /path", "the version this worker started on").
-    # @param origin [Plugin::Origin, nil]
-    def self.origin_words(origin)
-      case origin&.kind
-      when :start then "the version this worker started on"
-      when :installed then "the installed one"
-      when :dev then "the installed one (linked from #{origin.path})"
-      when :folder then "a trial from #{origin.path}"
-      else "of unknown origin"
-      end
-    end
+    # The ways back and the origin words: Plugin::ReloadWords (the Engine
+    # reads them without loading this command).
+    def self.ways_back(...) = Plugin::ReloadWords.ways_back(...)
+    def self.origin_words(...) = Plugin::ReloadWords.origin_words(...)
 
     # @param engine [Engine] #reload_plugin, #plugin_versions, #session,
     #   #history? (CacheConfirm)
