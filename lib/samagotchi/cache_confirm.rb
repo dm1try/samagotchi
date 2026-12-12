@@ -26,6 +26,7 @@ module Samagotchi
       llm_context: { title: "Change the LLM context?", button: "Change LLM context" },
       toolkit: { title: "Change the toolkit?", button: "Change toolkit" },
       reload: { title: "Reload %<subject>s?", button: "Reload" },
+      out: { title: "Take %<subject>s out?", button: "Take out" },
       plugin: { title: "Apply change?", button: "Apply" }
     }.freeze
     # The body's last sentence: nothing is applied before the button.

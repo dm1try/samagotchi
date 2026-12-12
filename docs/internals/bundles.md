@@ -317,6 +317,45 @@ new DIR: DIR empty or missing with its parent there, not under `Guardrails::ChiD
 write passes no guard), every name matching `BundleManifest::PLUGIN_FILE` (a start version's names come from the
 record, unchecked) before anything is written; no `manifest.yml`.
 
+**A test bundle** (plan J1; the user's words: [cli.md](../cli.md#session-commands)): a name with no standing on
+disk (`InstalledBundles.standing` nil). Step 1 (`ReloadCheck.call(…, form:, kept:)`, `#not_on_disk`): chi's own
+names come first for every name (`Loader::RESERVED_NAMES`, `core` and `index` = `Tools::ToolIndex::SOURCE`: refused
+before a folder byte is read; the loader refuses such a bundle at a start, `plugin not loaded: NAME is one of chi's
+own names`, and `Loader.build` raises, so no reload or test kit loads one); a required plugin's start failure is a
+guard; nothing runs: `from:` goes on, `back:`/`to:` when the worker kept a version, else `:unknown`; the running
+record's origin is `:folder` (a test load, or a trial whose bundle was uninstalled since): the scope and guard checks
+on it, then every form but plain `/reload NAME` goes on; any other origin: `:removed` for every form (J2's). For a
+bundle with a standing, `out:` is `:out_installed`. `Runtime#state`'s `reload` asks with no form, so a test
+bundle's row says `{can: true}`. `Reload#call`, `#read_folder`, `#build_and_switch`, `#failed` and
+`TrialFolder.read` take a nil record (no installed copy to tell apart; `differs` names every key the manifest has that
+is not loaded). A test bundle's build is refused (`:failed`, `command /share is already registered (core)`) when a
+command takes a name in `Commands::Registry#fallback_names` (core's fallbacks, kept after a bundle took one's place):
+it never stands in for a bundle that isn't installed. Any swap puts back a core fallback whose name no command holds
+any more (`Commands::Registry#with_fallbacks`: a later version without `/share`, an out, `--back` to a start version
+without it), and the swap's undo takes it away again. **`--out`** (`Line` form `:out`, `--out --yes`;
+`Reload#take_out`): the question when it holds
+a tool (`ask.call(nil)`: `ReloadCommand#ask`'s out line, apply `/reload NAME --out --yes`); `Swap.out` (the three
+steps with an empty new side, the same undo); inside `runtime.switching`: `Runtime#unloaded` (the record goes, and
+an out mark that only `#runs?` reads: no load of the bundle runs, but a pending one, until `#loaded` clears it; so a
+late hook of the load that left shows no line and its `replace_tools` stages nothing; a late failure still marks its
+kept version), `KeptVersions#out` (no version runs: `#last_good` is the one that left, the cap keeps its bytes), the
+namespace removed, its hook failure lines and start line forgotten; then `after_switch`. Outcome `:out`;
+`Engine#reload_plugin` drops the name from the trial file; `ReloadCommand#switch` writes the note with
+`ReloadWords::OUT_NOTE`, which `switch_note_bundle` reads as a switch too. What an out does not stop: a thread
+the plugin started itself (in `register`, or later from a command or a hook) can still call `ctx.notify`, `ctx.steer`
+or `ctx.chips`, and a service such a thread started after `register` (a server, a child process, a timer: not one
+declared with `chi.service`, which step 1 refuses) keeps running until the worker leaves. The same holds for a version
+a reload switched away. The words: `origin_words(…, installed:
+false)` is "a test bundle from PATH"; bare `/reload` lists a running row that is not installed and can reload with
+`(not installed)` (a plugin from the start that left the disk stays unlisted); `ways_back` offers `--out` in place
+of "the installed one"; `StartLines.note` lists a name that is not installed when noted under the file's `"tests"`
+(written only when it names one; an older chi's file has none), and `StartLines.take_left` gives such a name the fixed
+line `NAME (a test bundle, HASH) ran until its worker left; it is not loaded now`, and any other name that is not
+installed now (a trial whose bundle was uninstalled before its worker left) `NAME ran another version (HASH) until its
+worker left; it was uninstalled since and is not loaded now`. The file keeps at most 20 such names
+(`StartLines::MAX_TEST_NAMES`, the newest; a trial moves to the end): `note` and `take_left` drop the oldest, with one
+`plugin_trials_capped` log line.
+
 The ways back. `Api#hook_failed` passes `first_of: <bundle>` when `KeptVersions#failed` marked the version just now
 (its first failure), and the Engine's `hook_failed` callable gives `HookRoutes#plugin_hook_failed` an `also:`
 sentence from `Plugin::ReloadWords.ways_back`: `--back`'s version when there is one, and the installed one when the
@@ -329,8 +368,8 @@ the hash is the installed one as it is now (`StartLines.trial?`, which reads the
 worker started on counts as another once the install moved on, a `--dev` folder edited since): that, and a plain
 `/reload NAME`, drop the bundle), and removes the file when it names none; a write that fails is logged
 (`plugin_trials_write_failed`: it runs after the point of no return). `Engine#announce_load_events!` (the worker's
-start, after the plugins' load warning) takes it (`StartLines.take_left`: a bundle name of an installed bundle with a
-plugin and a hex hash only, so a file edited by hand shows no path or command; nothing for the very hash this
+start, after the plugins' load warning) takes it (`StartLines.take_left`: a bundle name (an installed bundle with a
+plugin, else the test bundle's line) and a hex hash only, so a file edited by hand shows no path or command; nothing for the very hash this
 worker loaded), removes it, keeps the lines (`Plugin::Runtime#take_start_lines`) and announces them as one `guardrail_warning`
 labelled `plugins`, which `Bridge::CardStore` keeps for UIs that join later. They are part of `Engine#plugin_warning`
 (`Plugin::Runtime#start_text`, beside the load failures and the hook failure lines), which the restate rebuilds the kept

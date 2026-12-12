@@ -126,6 +126,29 @@ RSpec.describe Samagotchi::Plugin::Loader do
       expect_not_loaded(eng, /requires chi/)
     end
 
+    it "never loads a plugin under one of chi's own names, the tool index's source among them, and keeps its tools" do
+      expect(described_class::RESERVED_NAMES).to include("core", Samagotchi::Tools::ToolIndex::SOURCE)
+      install_plugin("index", hook_plugin.sub("def register(chi)", "def register(chi)\n    chi.tool('index_probe', 'p') { 'x' }"))
+      eng = nil
+      allow(Samagotchi::Plugin::Source).to receive(:read).and_call_original
+      expect { eng = engine }.to output(/bundle 'index' plugin 'plugin.rb' not loaded: index is one of chi's own names/).to_stderr
+      expect(Samagotchi::Plugin::Source).not_to have_received(:read)
+      expect(eng.plugin_failures.list.map { |f| [f.what, f.reason] })
+        .to eq([["plugin plugin.rb (bundle index)", "index is one of chi's own names"]])
+      expect(fire_before_turn(eng)[:marks]).to be_nil
+      expect(eng.instance_variable_get(:@tools)["index_probe"]).to be_nil
+      expect(eng.plugin_runtime.record("index")).to be_nil
+    end
+
+    it "refuses a test kit's build under a reserved name before evaluating a byte" do
+      file = File.join(tmpdir, "plugin.rb")
+      File.write(file, "raise 'evaluated'")
+      registries = Samagotchi::Plugin::Registries.new(commands: Samagotchi::Commands::Registry.new, tools: Samagotchi::Tools::Registry.new,
+                                                      hooks: Samagotchi::Hooks::Registry.new)
+      expect { described_class.register_file("core", file, registries) }
+        .to raise_error(ArgumentError, "core is one of chi's own names")
+    end
+
     it "reports a syntax error" do
       install_plugin("marker", "class Plugin\n  def register(chi\nend\n")
       eng = nil

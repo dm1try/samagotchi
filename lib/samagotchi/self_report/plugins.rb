@@ -118,11 +118,17 @@ module Samagotchi
       def worker_text(body, bundle)
         rows = body["plugins"]
         rows = rows.select { |row| row["bundle"] == bundle } if bundle
-        return "no plugin named #{bundle} runs in this session's worker or is installed" if bundle && rows.empty?
+        if bundle && rows.empty?
+          none = "no plugin named #{bundle} runs in this session's worker or is installed"
+          # A test bundle taken out (plan J1) leaves its kept versions.
+          return none if Array(body["versions"]).empty?
+
+          return [none, *versions_lines(bundle, body["versions"], installed: false)].join("\n")
+        end
         return "this session's worker runs no plugins, and no installed bundle has one" if rows.empty?
 
         lines = ["plugins in this session's worker:", *rows.flat_map { |row| row_lines(row) }]
-        lines.concat(versions_lines(bundle, body["versions"])) if bundle
+        lines.concat(versions_lines(bundle, body["versions"], installed: !rows.first["installed"].nil?)) if bundle
         lines.join("\n")
       end
 
@@ -141,9 +147,10 @@ module Samagotchi
 
       def running_head(row)
         hash = row["hash"].to_s
-        parts = ["#{row["bundle"]}@#{hash[0, SHOWN]}, #{origin_words(row["origin"])}"]
+        parts = ["#{row["bundle"]}@#{hash[0, SHOWN]}, #{origin_words(row["origin"], installed: !row["installed"].nil?)}"]
         disk = row.dig("installed", "hash")
-        parts << if row["installed"].nil? then "not installed with a plugin now"
+        parts << if row["installed"].nil? && row.dig("origin", "kind") == "folder" then "not installed" # a test bundle (plan J1)
+                 elsif row["installed"].nil? then "not installed with a plugin now"
                  elsif disk && disk != hash then "on disk #{disk[0, SHOWN]}"
                  end
         failure = row["failure"]
@@ -158,8 +165,9 @@ module Samagotchi
         " (#{failure["reason"]}#{" at #{failure["location"]}" if failure["location"]})"
       end
 
-      def origin_words(origin)
-        Plugin::ReloadWords.origin_words(origin && Plugin::Origin.new(kind: origin["kind"].to_sym, path: origin["path"]))
+      def origin_words(origin, installed: true)
+        Plugin::ReloadWords.origin_words(origin && Plugin::Origin.new(kind: origin["kind"].to_sym, path: origin["path"]),
+                                         installed: installed)
       end
 
       # The row's reload key (Plugin::ReloadCheck's answer) in words.
@@ -177,6 +185,7 @@ module Samagotchi
       def refusal_words(why, detail)
         case why
         when "removed" then "it was uninstalled after this worker started: a session restart drops it"
+        when "reserved" then "it has one of chi's own names, which no plugin loads under"
         when "not_at_start" then "it was installed after this worker started: a session restart loads it"
         when "no_plugin" then "its installed bundle has no plugin: a session restart drops it"
         when "refused" then "its installed bundle can't be read (#{detail})"
@@ -193,17 +202,17 @@ module Samagotchi
         "#{Plugin::ReloadWords::COUNT_WORDS.fetch(key.to_s.to_sym, key.to_s)}s"
       end
 
-      def versions_lines(bundle, versions)
+      def versions_lines(bundle, versions, installed: true)
         versions = Array(versions)
         return ["this worker kept no version of #{bundle}"] if versions.empty?
 
         count = "#{versions.size} version#{"s" unless versions.size == 1}"
         ["#{bundle}: #{count} kept in this worker, the newest run first:",
-         *versions.map { |version| "- #{version["hash"].to_s[0, SHOWN]} #{version_words(bundle, version).join(", ")}" }]
+         *versions.map { |version| "- #{version["hash"].to_s[0, SHOWN]} #{version_words(bundle, version, installed).join(", ")}" }]
       end
 
       # What a kept version is, in /reload NAME --list's order.
-      def version_words(bundle, version)
+      def version_words(bundle, version, installed)
         words = []
         words << version["state"] if %w[running loaded].include?(version["state"])
         failure = version["failure"]
@@ -214,7 +223,7 @@ module Samagotchi
         end
         words << "read, never loaded" if words.empty?
         words << "its bytes dropped" if version["dropped"]
-        words << origin_words(version["origin"])
+        words << origin_words(version["origin"], installed: installed)
         words << "ran #{ran_time(version["ran_at"])}" if version["ran_at"]
         words
       end

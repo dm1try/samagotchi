@@ -22,7 +22,7 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
   def hash_of(word) = source(word).code_hash
 
   # A load that ran: kept first (S4), then recorded as running.
-  def run(word, kind: :folder)
+  def run(word, kind: :folder, versions: self.versions)
     versions.keep("spikey", source(word), origin: origin.new(kind: kind, path: "/work/spikey"))
     versions.ran(record(word, kind: kind))
   end
@@ -88,6 +88,34 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
       run("a") # --to a
       expect(versions.running("spikey").failure).to eq(Samagotchi::Plugin::HookFailure.new(hook: "h", error: "RuntimeError: x"))
       expect(versions.last_good("spikey").code_hash).to eq(hash_of("b"))
+    end
+  end
+
+  describe "#out" do
+    it "says nothing runs: the version that left is --back's, keeps its bytes, and the list names none running" do
+      versions = described_class.new(keep: 1)
+      %w[a b].each { |word| run(word, versions: versions) }
+      versions.keep("spikey", source("c"), origin: origin.new(kind: :folder))
+      versions.keep("spikey", source("d"), origin: origin.new(kind: :folder))
+      versions.asked("spikey", hash_of("d"))
+
+      versions.out("spikey")
+      expect(versions.running("spikey")).to be_nil
+      expect(versions.list_and_running("spikey").last).to be_nil
+      expect(versions.last_good("spikey").code_hash).to eq(hash_of("b"))
+      # The cap: --back's version (the one that left) keeps its bytes, of the others the newest one.
+      expect(versions.list("spikey").reject(&:dropped?).map(&:code_hash)).to contain_exactly(hash_of("b"), hash_of("d"))
+      expect(versions.list("spikey").map(&:asked)).to all(be(false))
+      expect(versions.list("spikey").size).to eq(4)
+    end
+
+    it "leaves another bundle as it was, and a later run makes a version the running one again" do
+      run("a")
+      versions.out("other")
+      expect(versions.running("spikey").code_hash).to eq(hash_of("a"))
+      versions.out("spikey")
+      run("a")
+      expect(versions.running("spikey").code_hash).to eq(hash_of("a"))
     end
   end
 

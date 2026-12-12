@@ -311,7 +311,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       engine = build_engine
       expect(reload(engine, "spikey --from /tmp/a\nb")[:output]).to start_with("not done: a path is the last thing on the line, on one line")
       expect(reload(engine, "spikey --to xyz")[:output]).to start_with("--to takes the first letters of a kept version's hash")
-      expect(reload(engine, "spikey --back --yes")[:output]).to eq("--yes goes only with --to HASH (the line a question names)")
+      expect(reload(engine, "spikey --back --yes")[:output]).to eq("--yes goes only with --to HASH or --out (the line a question names)")
     end
   end
 
@@ -336,7 +336,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(reload(engine, "spikey --from #{folder(File.join(tmpdir, "o"), "other", version("O"))}")[:output])
         .to start_with("spikey not tried: that folder is bundle other")
       expect(reload(engine, "nope --from #{work}")[:output])
-        .to eq("only an installed bundle can be tried, and no bundle named nope is installed: chi bundle install --dev PATH, then a new session")
+        .to eq("nope not tried: there is no folder #{work}") # a test bundle's folder (plan J1), refused before any byte
       expect(reload(engine, "spikey --from #{folder(File.join(tmpdir, "new"), "spikey", version("N"), extra: { "requires_chi" => ">= 999.0" })}")[:output])
         .to start_with("spikey not tried: ").and include("999.0")
       expect(reload(engine, "spikey --from #{folder(File.join(tmpdir, "g"), "spikey", version("G"), required: true)}")[:output])

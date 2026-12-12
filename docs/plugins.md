@@ -2564,6 +2564,25 @@ list above:
   plugins NAME` adds the kept versions. It cannot switch anything: only you
   type `/reload`.
 
+A brand-new bundle, never installed, joins a running session the same way: a
+test bundle. `/reload NAME --from PATH` loads its plugin (`NAME@9f3e21aa is
+in, a test bundle from PATH`), the forms above work on it, and `/reload NAME
+--out` takes it out again; it is gone when the session's worker leaves
+([cli.md](cli.md#session-commands)). Beyond the list above:
+- Only the plugin's code loads, with hooks, commands and tools only: no
+  services, init tasks, toolkits, prompt sections, tool source, peers,
+  audiences or judgments, no fail-closed hook, and nothing else its manifest
+  declares (rules, memories, settings, panels, block renderers). It reads
+  config.yml's `bundles: NAME:` as the session read it at its start.
+- It may not take a name another bundle or chi holds, `/share` and
+  `/participants` included, nor the bundle names `core` and `index`.
+- `ctx.data_dir` and the secrets go by the bundle's name: a name a bundle
+  had before reads what that one left. After `--out` its files stay; a
+  thread it started itself can still call `ctx.notify`, `ctx.steer` or
+  `ctx.chips`.
+- chi web hides the chips of a bundle that is not installed (its writes stay
+  in the session's file).
+
 ## Trust
 
 A plugin is Ruby code that runs inside chi with your permissions.

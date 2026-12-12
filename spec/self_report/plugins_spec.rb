@@ -146,6 +146,21 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       TEXT
     end
 
+    it "words a test bundle (a folder's, not installed) and its kept versions as one" do
+      folder = { "kind" => "folder", "path" => "/w/probe" }
+      answers("v" => 1, "plugins" => [row("probe", origin: folder, installed: nil, back: hash_b)],
+              "versions" => [{ "hash" => hash_a, "state" => "running", "failure" => nil, "refused" => nil, "asked" => false,
+                               "dropped" => false, "origin" => folder, "ran_at" => nil }])
+
+      expect(described_class.text("probe", env: env)).to eq(<<~TEXT.chomp)
+        plugins in this session's worker:
+        - probe@a1a1a1a1, a test bundle from /w/probe; not installed
+          can reload: yes (only the user types /reload probe; --back loads b2b2b2b2)
+        probe: 1 version kept in this worker, the newest run first:
+        - a1a1a1a1 running, a test bundle from /w/probe
+      TEXT
+    end
+
     it "asks one bundle with its kept versions, and says a bundle it doesn't know" do
       answers("v" => 1, "plugins" => [row("alpha"), row("beta")],
               "versions" => [{ "hash" => hash_a, "state" => "running", "failure" => nil, "refused" => nil, "asked" => false,
@@ -165,7 +180,22 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(client).to have_received(:get).with("plugins?bundle=alpha")
       # A worker that takes longer is said not to answer (never the client's 30 s).
       expect(Samagotchi::BridgeClient).to have_received(:for_sidecar).with(id, anything, hash_including(read_timeout: 2)).at_least(:once)
+      # The worker's ?bundle=nope answer: nope's kept versions, none.
+      answers("v" => 1, "plugins" => [row("alpha"), row("beta")], "versions" => [])
       expect(described_class.text("nope", env: env)).to eq("no plugin named nope runs in this session's worker or is installed")
+    end
+
+    it "says the kept versions of a test bundle taken out, which has no row" do
+      folder = { "kind" => "folder", "path" => "/w/probe" }
+      answers("v" => 1, "plugins" => [],
+              "versions" => [{ "hash" => hash_a, "state" => "loaded", "failure" => nil, "refused" => nil, "asked" => false,
+                               "dropped" => false, "origin" => folder, "ran_at" => nil }])
+
+      expect(described_class.text("probe", env: env)).to eq(<<~TEXT.chomp)
+        no plugin named probe runs in this session's worker or is installed
+        probe: 1 version kept in this worker, the newest run first:
+        - a1a1a1a1 loaded, a test bundle from /w/probe
+      TEXT
     end
 
     it "reads the rows the runtime's state puts on the wire" do

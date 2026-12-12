@@ -49,6 +49,28 @@ module Samagotchi
         undo.reverse_each(&:call)
         raise
       end
+
+      # Take +bundle+'s plugin out (a test bundle's /reload NAME --out):
+      # the same three steps with nothing on the new side, and the same
+      # undo. Core's fallback a command of it replaced comes back
+      # (Commands::Registry#swap_source).
+      # @return [Result]
+      # @raise [Exception] whatever a step raised, after undoing the others
+      def out(registries, bundle:)
+        undo = []
+        commands = registries.commands.swap_source(bundle, [])
+        undo << -> { registries.commands.restore_source(bundle, commands) }
+        tools = ToolSpec.swap(registries.tools, bundle, [], nil)
+        undo << tools[:undo]
+        index = registries.tools.refresh_index_loaded!(bundle)
+        undo << -> { registries.tools.index = index }
+        hooks = registries.hooks.swap_bundle(bundle, [])
+        Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
+                   skipped: [])
+      rescue Exception # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
+        undo.reverse_each(&:call)
+        raise
+      end
     end
   end
 end

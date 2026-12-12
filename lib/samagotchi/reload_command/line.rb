@@ -20,6 +20,8 @@ module Samagotchi
     #               applies it without asking (the line a question names)
     #   :save       /reload NAME [--to HASH] --save DIR
     #   :list       /reload NAME --list
+    #   :out        /reload NAME --out [--yes]: a test bundle taken out;
+    #               --yes applies it without asking (its question's line)
     # +error+ is set (and nothing else matters) for a line that is none of
     # these: ReloadCommand answers it as written.
     class Line < Data.define(:form, :name, :path, :prefix, :yes, :error)
@@ -32,9 +34,10 @@ module Samagotchi
 
       # The words of a line that isn't one of the forms, by what is wrong.
       ERRORS = {
-        usage: "usage: /reload [NAME [--from PATH | --back | --to HASH [--yes] | [--to HASH] --save DIR | --list]]",
+        usage: "usage: /reload [NAME [--from PATH | --back | --to HASH [--yes] | [--to HASH] --save DIR | --list | " \
+               "--out [--yes]]]",
         hash: "--to takes the first letters of a kept version's hash (0-9, a-f): /reload NAME --list shows them",
-        yes: "--yes goes only with --to HASH (the line a question names)",
+        yes: "--yes goes only with --to HASH or --out (the line a question names)",
         no_path: "--from and --save take a folder: /reload NAME --from PATH",
         control: "not done: a path is the last thing on the line, on one line (it holds a newline or another control character)",
         unseen: "not done: the path holds a character you can't see or that looks like a space (a line or paragraph " \
@@ -45,7 +48,7 @@ module Samagotchi
       # The flags a path ends the line after.
       PATH_FLAGS = %w[--from --save].freeze
       # A line's flags that take no word.
-      FLAGS = %w[--back --list].freeze
+      FLAGS = %w[--back --list --out].freeze
 
       # @param args [String] what follows /reload, as typed (only the
       #   line's ends were trimmed on the way)
@@ -96,7 +99,8 @@ module Samagotchi
 
       def self.flags_line(name, seen)
         return new(form: :installed, name: name) if seen.empty? || seen.keys == ["--yes"]
-        return new(error: :yes) if seen.key?("--yes") && !seen.key?("--to")
+        return new(error: :yes) if seen.key?("--yes") && !seen.key?("--to") && !seen.key?("--out")
+        return new(form: :out, name: name, yes: seen.key?("--yes")) if seen.key?("--out") && (seen.keys - %w[--out --yes]).empty?
         return new(error: :usage) if seen.size > 1 && !(seen.keys - %w[--to --yes]).empty?
 
         if seen.key?("--to")

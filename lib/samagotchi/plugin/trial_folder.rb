@@ -39,7 +39,10 @@ module Samagotchi
 
       # @param bundle [String] NAME
       # @param path [String] the folder, full (ReloadCommand::Line.expand)
-      # @param record [InstalledBundles::Record] NAME's installed record
+      # @param record [InstalledBundles::Record, nil] NAME's installed
+      #   record; nil for a test bundle (plan J1): no installed copy to tell
+      #   apart, and #differs names every key the manifest has that it does
+      #   not load
       # @return [Read, Refusal]
       def read(bundle, path, record)
         return Refusal.new(kind: :no_folder, path: path) unless File.directory?(path)
@@ -80,7 +83,7 @@ module Samagotchi
       # --dev install's installed place holds links into the user's folder,
       # which is the one to try.
       def installed_copy?(path, record)
-        dir = record.dir or return false
+        dir = record&.dir or return false
         real = File.realpath(path)
         installed = File.realpath(dir)
         real == installed || real.start_with?("#{installed}/")
@@ -90,10 +93,11 @@ module Samagotchi
 
       # The top-level keys whose value differs between the folder's
       # manifest.yml and the installed one (rules, scripts, memories,
-      # settings…), and the ones the tolerant reader had a problem with.
+      # settings…), and the ones the tolerant reader had a problem with. An
+      # empty value (files: {}) counts as no key.
       def differs(manifest_path, record, problems)
-        mine = raw(manifest_path)
-        theirs = record.kept_manifest_path ? raw(record.kept_manifest_path) : {}
+        mine = filled(raw(manifest_path))
+        theirs = record&.kept_manifest_path ? filled(raw(record.kept_manifest_path)) : {}
         keys = (mine.keys | theirs.keys) - READ_KEYS
         (keys.reject { |key| mine[key] == theirs[key] } | problems.keys).sort
       end
@@ -103,6 +107,10 @@ module Samagotchi
         data.is_a?(Hash) ? data.transform_keys(&:to_s) : {}
       rescue StandardError # degrade-ok: a manifest that doesn't read differs in nothing we can name
         {}
+      end
+
+      def filled(manifest)
+        manifest.reject { |_key, value| value.nil? || (value.respond_to?(:empty?) && value.empty?) }
       end
     end
   end

@@ -16,12 +16,13 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     Samagotchi::InstalledBundles::Standing.new(name: "b", record: record, refusal: refusal)
   end
 
-  def running(counts: { hooks: 1 }, guard: false)
-    Samagotchi::Plugin::LoadRecord.new(bundle: "b", code_hash: "ab" * 32, namespace: Module.new, counts: counts, guard: guard)
+  def running(counts: { hooks: 1 }, guard: false, origin: nil)
+    Samagotchi::Plugin::LoadRecord.new(bundle: "b", code_hash: "ab" * 32, namespace: Module.new, counts: counts, guard: guard,
+                                       origin: origin && Samagotchi::Plugin::Origin.new(kind: origin, path: "/w/b"))
   end
 
-  def check(running: nil, standing: nil)
-    described_class.call("b", running: running, standing: standing, failures: failures, guard_failures: guard_failures)
+  def check(running: nil, standing: nil, **form)
+    described_class.call("b", running: running, standing: standing, failures: failures, guard_failures: guard_failures, **form)
   end
 
   it "says ok for a running plugin in scope, and each kind step 1 refuses with" do
@@ -36,6 +37,60 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
       .to have_attributes(kind: :out_of_scope, detail: [:services])
     expect(check(running: running(guard: true), standing: standing).kind).to eq(:guard)
     expect(check(running: running, standing: standing(required: true)).kind).to eq(:guard)
+  end
+
+  it "refuses chi's own names first, installed, running or neither" do
+    %w[core index].each do |name|
+      [[nil, nil], [running, standing]].each do |run, stand|
+        verdict = described_class.call(name, running: run, standing: stand, failures: failures, guard_failures: guard_failures)
+        expect(verdict.kind).to eq(:reserved)
+      end
+    end
+  end
+
+  describe "a bundle not on disk (plan J1)" do
+    it "lets a new folder in, and a kept version back, else nothing runs" do
+      expect(check(form: :from).kind).to eq(:ok)
+      expect([check(form: :back).kind, check(form: :to).kind, check(form: :out).kind, check(form: :installed).kind])
+        .to eq(%i[unknown unknown unknown unknown])
+      expect([check(form: :back, kept: true).kind, check(form: :to, kept: true).kind]).to eq(%i[ok ok])
+    end
+
+    it "carries the name's start failure lines on an ok, for the switch to forget" do
+      failures.add(Samagotchi::Plugin::Loader.failure_label("b", "plugin.rb"), "SyntaxError", required: false)
+      expect(check(form: :from)).to have_attributes(kind: :ok, start_failures: [have_attributes(reason: "SyntaxError")])
+      expect(check(running: running(origin: :folder), form: :from).start_failures.size).to eq(1)
+    end
+
+    it "touches only a load from a folder, with the guard and scope checks on its record" do
+      folder = running(origin: :folder)
+      expect(%i[from back to out].map { |form| check(running: folder, form: form).kind }).to all(eq(:ok))
+      expect(check(running: folder).kind).to eq(:ok)
+      expect(check(running: folder, form: :installed).kind).to eq(:unknown)
+      expect(check(running: running(origin: :folder, guard: true), form: :out).kind).to eq(:guard)
+      expect(check(running: running(origin: :folder, counts: { services: 1 }), form: :from))
+        .to have_attributes(kind: :out_of_scope, detail: [:services])
+    end
+
+    it "leaves a plugin from the start or an install removed for every form, a guard among them" do
+      [running, running(origin: :start), running(origin: :installed), running(origin: :dev),
+       running(origin: :start, guard: true)].each do |run|
+        [nil, :installed, :from, :back, :to, :out].each do |form|
+          expect(check(running: run, form: form, kept: true).kind).to eq(:removed)
+        end
+      end
+    end
+
+    it "refuses a name whose required plugin failed at the start as a guard" do
+      guard_failures.add(Samagotchi::Plugin::Loader.failure_label("b", "plugin.rb"), "boom", required: true)
+      expect(check(form: :from)).to have_attributes(kind: :guard, detail: :failed_at_start)
+    end
+  end
+
+  it "refuses --out for an installed bundle, saying whether a test version of it runs" do
+    expect(check(running: running(origin: :folder), standing: standing, form: :out)).to have_attributes(kind: :out_installed, detail: :trial)
+    expect(check(running: running(origin: :start), standing: standing, form: :out)).to have_attributes(kind: :out_installed, detail: nil)
+    expect(check(standing: standing, form: :out).kind).to eq(:out_installed)
   end
 
   it "finds the bundle's own lines by the loader's label, never another bundle's" do

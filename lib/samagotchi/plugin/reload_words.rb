@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../installed_bundles"
+
 module Samagotchi
   module Plugin
     # /reload's words that more than the command says (hot reload B): the
@@ -23,22 +25,26 @@ module Samagotchi
       # the line each ends with after the words the user got.
       NOTE_SOURCE = "plugins"
       SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now."
+      # An out's (a test bundle taken out: plan J1), which counts as a switch.
+      OUT_NOTE = "The user took it out. `chi self plugins` says what runs now."
       HOOK_NOTE = "Only the user types #{NAME}.".freeze
 
       # The bundle a switch's note is about (ReloadCommand: the answer,
-      # which starts with the bundle's name, then SWITCH_NOTE), nil for any
-      # other note's text.
+      # which starts with the bundle's name, then SWITCH_NOTE or an out's
+      # OUT_NOTE), nil for any other note's text.
       # @return [String, nil]
       def self.switch_note_bundle(text)
         text = text.to_s
-        text.end_with?(SWITCH_NOTE) ? text[/\A[^\s@:]+/] : nil
+        text.end_with?(SWITCH_NOTE, OUT_NOTE) ? text[/\A[^\s@:]+/] : nil
       end
 
       # The ways back from a version whose hook failed, for the first failure
       # line of that version (HookRoutes#plugin_hook_failed's also:), nil
       # when there is nowhere to go: --back's version, when this worker has
       # one, and the installed one, when the running version came from a
-      # trial folder and the installed one loaded at this worker's start.
+      # trial folder and the installed one loaded at this worker's start;
+      # for a test bundle (from a folder, not installed: plan J1) the way
+      # out in its place.
       # +code_hash+: the version that failed (the marking failure's own),
       # which in a reload's window is not yet the running one; the running
       # one without it.
@@ -51,21 +57,27 @@ module Samagotchi
         ways = []
         back = versions.last_good(bundle, except: failed.code_hash)
         ways << "`#{NAME} #{bundle} --back` loads #{back.code_hash[0, SHOWN]}" if back
-        ways << "`#{NAME} #{bundle}` loads the installed one" if failed.origin.kind == :folder && versions.start_version(bundle)
+        if failed.origin.kind == :folder
+          if InstalledBundles.standing(bundle).nil? then ways << "`#{NAME} #{bundle} --out` takes it out"
+          elsif versions.start_version(bundle) then ways << "`#{NAME} #{bundle}` loads the installed one"
+          end
+        end
         return nil if ways.empty?
 
         "#{bundle}@#{failed.code_hash[0, SHOWN]} is marked failed: #{ways.join("; ")}"
       end
 
       # Where a version came from, in an answer's words ("a trial from
-      # /path", "the version this worker started on").
+      # /path", "the version this worker started on"; a folder's of a bundle
+      # that is not installed, "a test bundle from /path": plan J1).
       # @param origin [Plugin::Origin, nil]
-      def self.origin_words(origin)
+      # @param installed [Boolean] the bundle is installed
+      def self.origin_words(origin, installed: true)
         case origin&.kind
         when :start then "the version this worker started on"
         when :installed then "the installed one"
         when :dev then "the installed one (linked from #{origin.path})"
-        when :folder then "a trial from #{origin.path}"
+        when :folder then "#{installed ? "a trial" : "a test bundle"} from #{origin.path}"
         else "of unknown origin"
         end
       end
