@@ -6,6 +6,7 @@ require "tmpdir"
 require "fileutils"
 require "date"
 require "json"
+require "samagotchi/memory_index/entry_size"
 
 RSpec.describe Samagotchi::Tools::MemoryRead do
   let(:project_memories_dir) { Dir.mktmpdir }

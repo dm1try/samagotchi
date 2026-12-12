@@ -8,6 +8,7 @@ require "samagotchi/session_retention"
 require "samagotchi/owner_lock"
 require "samagotchi/schedules"
 require_relative "support/task_dirs"
+require "samagotchi/grants"
 
 RSpec.describe Samagotchi::SessionRetention do
   let(:root) { Dir.mktmpdir("session-retention-spec") }

@@ -5,6 +5,7 @@ require "samagotchi/tools/builtins"
 require "samagotchi/tools/builtin_calls"
 require "samagotchi/toolkit"
 require "samagotchi/tool_activity"
+require "samagotchi/objectives_edit"
 
 RSpec.describe Samagotchi::Tools::ObjectivesTool do
   let(:list) do

@@ -5,6 +5,7 @@ require "tmpdir"
 require "samagotchi/guardrail_wiring"
 require "samagotchi/system_one"
 require_relative "../support/engine_turn_context"
+require "samagotchi/chi_home"
 
 RSpec.describe "GuardrailWiring: System 1 on an approval (audit)" do
   S1 = Samagotchi::SystemOne

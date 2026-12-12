@@ -3,6 +3,7 @@
 require "samagotchi/turn_endings"
 require "samagotchi/image_store"
 require "samagotchi/model_profile"
+require "samagotchi/last_turn"
 
 RSpec.describe Samagotchi::TurnEndings do
   describe ".failure_line" do

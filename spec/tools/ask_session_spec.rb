@@ -10,6 +10,7 @@ require "samagotchi/owner_lock"
 require "samagotchi/pending_question"
 require "samagotchi/session_access/local"
 require "samagotchi/tools/ask_session"
+require "samagotchi/session_access/exchange"
 
 # ask_session on a real Local backend over a temp state dir; the worker is
 # a double of its delivery (#deliver_turn), as the MCP tools' spec's.

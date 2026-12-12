@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "samagotchi/plugin/api"
+require "samagotchi/tools/registry"
 
 RSpec.describe Samagotchi::Plugin::ToolSpec do
   describe ".result_text" do
