@@ -671,7 +671,8 @@ module Samagotchi
       # marked failed (Registries#versions), then a load that runs tells
       # Registries#hook_failed (a fail-closed one's notice says it denies:
       # effect: :deny; the failure that marked its version names the bundle,
-      # first_of:, so the line can say the ways back once); a load that no
+      # first_of:, and its hash, version:, so the line can say the ways back
+      # once, of this version); a load that no
       # longer runs only writes a log record: a line of a version that is
       # gone would read as the running one's, and take its shown-once slot.
       def hook_failed(policy)
@@ -683,7 +684,7 @@ module Samagotchi
 
           options = {}
           options[:effect] = :deny if policy == :deny
-          options[:first_of] = @bundle if marked
+          options.merge!(first_of: @bundle, version: @code_hash) if marked
           told.call(label, failed, **options)
         end
       end

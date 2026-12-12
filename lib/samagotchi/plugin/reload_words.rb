@@ -39,18 +39,22 @@ module Samagotchi
       # when there is nowhere to go: --back's version, when this worker has
       # one, and the installed one, when the running version came from a
       # trial folder and the installed one loaded at this worker's start.
+      # +code_hash+: the version that failed (the marking failure's own),
+      # which in a reload's window is not yet the running one; the running
+      # one without it.
       # @param versions [Plugin::KeptVersions, nil]
       # @return [String, nil]
-      def self.ways_back(versions, bundle)
-        running = versions&.running(bundle) or return nil
+      def self.ways_back(versions, bundle, code_hash: nil)
+        failed = code_hash ? versions&.matching(bundle, code_hash)&.first : versions&.running(bundle)
+        return nil unless failed
 
         ways = []
-        back = versions.last_good(bundle)
+        back = versions.last_good(bundle, except: failed.code_hash)
         ways << "`#{NAME} #{bundle} --back` loads #{back.code_hash[0, SHOWN]}" if back
-        ways << "`#{NAME} #{bundle}` loads the installed one" if running.origin.kind == :folder && versions.start_version(bundle)
+        ways << "`#{NAME} #{bundle}` loads the installed one" if failed.origin.kind == :folder && versions.start_version(bundle)
         return nil if ways.empty?
 
-        "#{bundle}@#{running.code_hash[0, SHOWN]} is marked failed: #{ways.join("; ")}"
+        "#{bundle}@#{failed.code_hash[0, SHOWN]} is marked failed: #{ways.join("; ")}"
       end
 
       # Where a version came from, in an answer's words ("a trial from

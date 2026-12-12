@@ -172,11 +172,11 @@ module Samagotchi
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,
           # The failure that marked its version failed (first_of: its
-          # bundle) also says the ways back, when there are any: only a
+          # bundle, version: its hash) also says the ways back, when there are any: only a
           # version this worker switched to has one, and only its line goes
           # to the model too (#plugin_note), never a start version's.
-          hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
-            also = Plugin::ReloadWords.ways_back(runtime.versions, first_of) if first_of
+          hook_failed: lambda { |hook, failed, effect: :log, first_of: nil, version: nil|
+            also = Plugin::ReloadWords.ways_back(runtime.versions, first_of, code_hash: version) if first_of
             line = @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also, marked: !first_of.nil?)
             plugin_note("#{line}. #{Plugin::ReloadWords::HOOK_NOTE}") if line && also
           },

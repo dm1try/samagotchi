@@ -171,7 +171,13 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       reload(engine, "spikey --from #{trial("C", raises: true)}")
 
       expect(routes).to have_received(:guardrail_notify).with(/boom C/, label: "plugins")
-      expect(notes(engine).map { |note| note[:text] }.grep(/\Aplugin\.rb .*boom C/).size).to eq(1)
+      window = notes(engine).map { |note| note[:text] }.grep(/\Aplugin\.rb .*boom C/)
+      expect(window.size).to eq(1)
+      # The version that failed and its real way back, not the one running
+      # until the record (B, failed too: --back skips it).
+      expect(window.first).to include("spikey@#{short(version("C", raises: true))} is marked failed: " \
+                                      "`/reload spikey --back` loads #{short(version("v0"))}; " \
+                                      "`/reload spikey` loads the installed one.")
     end
 
     it "adds nothing for a hook that raises in a session that never reloaded" do
