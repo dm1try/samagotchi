@@ -11,6 +11,7 @@ require_relative "../log"
 require_relative "../paths"
 require_relative "../reload_command"
 require_relative "../tool_names"
+require_relative "../guardrails/context"
 require_relative "../guardrails/targets"
 require_relative "../guardrails/verdict"
 
@@ -214,8 +215,11 @@ module Samagotchi
         verdict = Guardrails::Verdict.new(call: { name: TOOL, args: { "bundle" => line.name } })
         verdict.ask!(reason(line, running, standing, version), scopes: %w[once], rule: RULE, source: SOURCE, decided_by: "core")
         verdict.fresh_ask = true
-        verdict.targets = Guardrails::Targets.new(tool: TOOL, command: card_line(line, version), paths: [],
-                                                  cwd: @session.call&.working_directory, repo_root: nil)
+        cwd = @session.call&.working_directory
+        # The card's "in DIR (repo …, branch …)" line names the session's folder.
+        verdict.context = Guardrails::Context.new(cwd: cwd || Dir.pwd)
+        verdict.targets = Guardrails::Targets.new(tool: TOOL, command: card_line(line, version), paths: [], cwd: cwd,
+                                                  repo_root: cwd && verdict.context.repo_root(cwd))
         verdict
       end
 

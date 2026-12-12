@@ -60,9 +60,6 @@ module Samagotchi
       nil
     end
 
-    # Whether a result waits.
-    def pending? = !@pending.empty?
-
     # Whether a result would start a wake turn now (next_turn_waiting).
     def due? = TaskWatch.mode == "wake" && @pending.any?(&:wake) && @wakes.task_open?(awaiting_continue: @awaiting_continue.call)
 

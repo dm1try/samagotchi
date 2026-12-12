@@ -40,8 +40,14 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     end
   end
   let(:session_dir) { Samagotchi::Session.session_dir(session.id, state_dir: state_dir) }
+  # Whether probe is installed before the Engine loads its plugins.
+  let(:preinstall) { false }
   let!(:engine) do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
+    if preinstall
+      src = write_folder(File.join(tmpdir, "src-start"), "probe", version("start"))
+      Samagotchi::MemoryBundle::Installer.new(source: src, name: "probe", scope: "system", strict: true).run
+    end
     Samagotchi::Engine.new(client: test_client, kernel: test_kernel)
   end
   let(:turns) { Queue.new }
@@ -188,6 +194,101 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     expect(turns).to be_empty
     expect(engine.plugin_runtime.record("probe")).to be_nil
     expect(engine.plugin_runtime.waiting?).to be false
+  end
+
+  # A person's line in the turn (what the user may type between asks).
+  def person(line) = ->(_) { Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: true) }
+
+  def ask_out = ->(_) { expect(seat.call(bundle: "probe", out: true)).to eq("approved: probe goes out of this session when this turn ends") }
+
+  it "takes an allowed out of a test bundle at the turn's end" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    scripts["try it"] = [person("probe --from #{work}"), ask_out]
+    start_worker
+    run_prompt("try it")
+
+    _, kwargs, last = pop!(turns, "the switch's wake turn", timeout: 15)
+    expect(kwargs[:origin]).to have_attributes(client_id: "switch:probe")
+    expect(last[:content]).to include("probe is out", Samagotchi::WorkerSwitchWakes::APPROVED)
+    expect(engine.plugin_runtime.record("probe")).to be_nil
+    expect(switch_ran.first[:command] || switch_ran.first[:line]).to include("/reload probe --out --yes")
+  end
+
+  context "with probe installed when the worker started" do
+    let(:preinstall) { true }
+
+    it "takes an allowed out of the plugin uninstalled since at the turn's end" do
+      expect(engine.plugin_runtime.record("probe")).not_to be_nil
+      FileUtils.rm_rf(File.join(Samagotchi::InstalledBundles.dir, "probe"))
+      scripts["try it"] = [ask_out]
+      start_worker
+      run_prompt("try it")
+
+      _, kwargs, last = pop!(turns, "the switch's wake turn", timeout: 15)
+      expect(kwargs[:origin]).to have_attributes(client_id: "switch:probe")
+      expect(last[:content]).to include(Samagotchi::WorkerSwitchWakes::APPROVED)
+      expect(engine.plugin_runtime.record("probe")).to be_nil
+    end
+  end
+
+  it "says an allowed out was not taken after a canceled turn" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    scripts["try it"] = [person("probe --from #{work}"), ask_out]
+    results << canceled
+    start_worker
+    run_prompt("try it")
+    loop_rounds
+    expect(engine.plugin_runtime.record("probe")).not_to be_nil
+
+    run_prompt("next")
+    expect(last_note[:content]).to include("the turn was stopped: probe was not taken out; ask again")
+  end
+
+  it "puts a build that fails at the turn's end in the result, and loads nothing" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", "class Plugin\n  def register(_chi) = raise(\"boom at build\")\nend\n")
+    scripts["try it"] = [ask_from(work)]
+    start_worker
+    run_prompt("try it")
+
+    _, kwargs, last = pop!(turns, "the switch's wake turn", timeout: 15)
+    expect(kwargs[:origin]).to have_attributes(client_id: "switch:probe")
+    expect(last[:content]).to include("boom at build", Samagotchi::WorkerSwitchWakes::APPROVED)
+    expect(engine.plugin_runtime.record("probe")).to be_nil
+  end
+
+  it "gives the result to a prompt typed before the turn ended, as a plain note, and starts no wake" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    typed = lambda do |_|
+      Samagotchi::SessionManager.write_turn_input(session.id, prompt: "typed", client_id: "web:tab1", state_dir: state_dir)
+    end
+    scripts["try it"] = [ask_from(work), typed]
+    start_worker
+    run_prompt("try it")
+
+    prompt, = pop!(turns, "the typed prompt's turn", timeout: 15)
+    expect(prompt).to eq("typed")
+    expect(pop!(turns_done, "typed's turn to finish", timeout: 15)).to eq("typed")
+    loop_rounds
+    expect(turns).to be_empty
+    expect(last_note[:content]).to include(Samagotchi::WorkerSwitchWakes::APPROVED)
+    expect(last_note).not_to include(:turn_start)
+  end
+
+  it "keeps the result as a plain note when its wake turn fails, and wakes no more" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    scripts["try it"] = [ask_from(work)]
+    scripts[nil] = [->(_) { @fail_next = true }]
+    start_worker
+    run_prompt("try it")
+    expect(pop!(turns, "the switch's wake turn", timeout: 15).first).to be_nil
+    expect(turns_done.pop(timeout: 15)).to be_nil
+    loop_rounds
+    expect(turns).to be_empty
+
+    note = last_note
+    expect(note[:content]).to include(Samagotchi::WorkerSwitchWakes::APPROVED)
+    expect(note[:content]).not_to include(Samagotchi::WorkerSwitchWakes::WAKE_TEXT)
+    expect(note).not_to include(:turn_start)
   end
 
   it "drops a test bundle's switch when the name was installed meanwhile" do

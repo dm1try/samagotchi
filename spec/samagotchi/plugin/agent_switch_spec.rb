@@ -358,14 +358,14 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
   describe "the card through the real GuardrailWiring" do
     let(:questions) { [] }
 
-    def wired(engine)
+    def wired(engine, session: nil)
       wiring = engine.instance_variable_get(:@guardrail_wiring)
       wiring.interface = :worker
       wiring.instance_variable_set(:@ask, lambda { |payload|
         questions << payload
         Samagotchi::QuestionAnswer.new(id: "q#{questions.size}", selected: ["Allow once"], selected_indices: [0])
       })
-      seat(engine, approve: ->(verdict, turn) { wiring.request_approval(verdict, turn) })
+      seat(engine, session: session, approve: ->(verdict, turn) { wiring.request_approval(verdict, turn) })
     end
 
     it "opens with guardrails disabled, user_only, its second line never empty, and asks again each time" do
@@ -383,6 +383,18 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       expect(payload[:options]).to eq(["Allow once", "Deny"])
       expect(payload[:question].lines.first.strip).to eq("plugin_reload: probe from #{File.realpath(work)}")
       expect(payload[:question]).to include("(rule plugin-switch, chi)")
+    end
+
+    it "names the session's folder and its repo on the card's second line" do
+      repo = File.join(tmpdir, "repo")
+      FileUtils.mkdir_p(repo)
+      system("git", "init", "-q", repo, exception: true)
+      session = instance_double(Samagotchi::Session, working_directory: repo, delegate?: false)
+      engine = build_engine
+
+      wired(engine, session: session).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(questions.first[:question].lines[1].strip).to start_with("in #{repo} (repo repo")
     end
   end
 end
