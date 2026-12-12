@@ -67,11 +67,13 @@ module Samagotchi
         @guardrail_failures.message if @guardrail_failures_announced
       end
 
-      # The plugins' load warning the first turn announced, likewise, and what
-      # their failed chi.on handlers told (HookRoutes#plugin_hook_failed).
+      # The plugins' load warning the first turn announced, likewise, what
+      # their failed chi.on handlers told (HookRoutes#plugin_hook_failed),
+      # and the start lines of a worker's start (#plugin_start_text: a
+      # bundle that ran a tried version until its worker left).
       def plugin_warning
         loaded = @plugin_failures.message if @guardrail_failures_announced
-        [loaded, @hook_routes.hook_failures_message].compact.join("; ").then { |text| text unless text.empty? }
+        [loaded, @hook_routes.hook_failures_message, plugin_start_text].compact.join("; ").then { |text| text unless text.empty? }
       end
 
       # Ask the user to approve a call the gate voted `ask` on

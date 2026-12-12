@@ -1,0 +1,102 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "json"
+require_relative "../log"
+
+module Samagotchi
+  module Plugin
+    # The one small file a worker keeps in the session's folder while a
+    # bundle runs a version a new worker would not load (hot reload B: a
+    # trial, or a kept version loaded with --back or --to), naming the
+    # bundle and the hash: {"bundles": {NAME: HASH}}. Removed when no bundle
+    # is in that state. A worker that finds it at its start says one line
+    # per bundle (#take: the start line, D2) and removes it. A continue
+    # copies it (SessionContinue :plugin_trials), so the new link says the
+    # line too.
+    #
+    # The file is in a folder an agent can write: a line is built from a
+    # bundle's name (an installed bundle's) and a hash (hex letters) only,
+    # so it never shows a path or a command taken from the file.
+    module StartLines
+      FILE = "plugin_trials.json"
+      # The most bytes of the file #take reads (a few bundles' names and
+      # hashes; anything bigger is not this file's).
+      MAX_BYTES = 64 * 1024
+      # The hash characters a line shows.
+      SHOWN = 8
+
+      module_function
+
+      # After a switch of +bundle+: kept in the file when it now runs a
+      # version a new worker would not load (+trial+), else dropped from
+      # it; the file goes when it names no bundle. Never raises: it runs
+      # after a reload's point of no return (logged).
+      # @param session_dir [String]
+      def note(session_dir, bundle, code_hash, trial:)
+        path = File.join(session_dir, FILE)
+        bundles = read(path)
+        return if !trial && !bundles.key?(bundle)
+
+        trial ? bundles[bundle] = code_hash : bundles.delete(bundle)
+        if bundles.empty?
+          FileUtils.rm_f(path)
+        else
+          FileUtils.mkdir_p(session_dir)
+          tmp = "#{path}.tmp-#{Process.pid}"
+          File.write(tmp, JSON.generate({ "bundles" => bundles }))
+          File.rename(tmp, path)
+        end
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_trials_write_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+      end
+
+      # At a worker's start: the line for each bundle the file names that
+      # this worker runs another hash of (none for the very hash that was
+      # tried), and the file removed.
+      # @param running [#call] bundle → the hash this worker runs, nil (it
+      #   could not load it)
+      # @param installed [#call] bundle → whether it is installed with a plugin
+      # @return [Hash{String => String}] bundle → its line
+      def take(session_dir, running:, installed:)
+        path = File.join(session_dir, FILE)
+        return {} unless File.file?(path)
+
+        bundles = read(path)
+        FileUtils.rm_f(path)
+        bundles.each_with_object({}) do |(bundle, hash), lines|
+          next unless bundle.match?(/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/) && hash.match?(/\A\h{8,64}\z/)
+          next unless installed.call(bundle)
+
+          now = running.call(bundle)
+          next if now == hash.downcase
+
+          lines[bundle] = line(bundle, hash, now)
+        end
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_trials_read_failed", error: e.class.name, msg: e.message.to_s[0, 300])
+        {}
+      end
+
+      # NAME ran a tried version (hash A) until its worker left; this
+      # worker runs the installed one (hash B) / could not load it.
+      def line(bundle, hash, now)
+        tail = now ? "this worker runs the installed one (#{now[0, SHOWN]})" : "this worker could not load it"
+        "#{bundle} ran a tried version (#{hash[0, SHOWN].downcase}) until its worker left; #{tail}"
+      end
+
+      # The file's bundles (name => hash, strings only), {} for none or a
+      # file that isn't this one's shape.
+      def read(path)
+        return {} unless File.file?(path) && File.size(path) <= MAX_BYTES
+
+        bundles = JSON.parse(File.read(path))["bundles"]
+        return {} unless bundles.is_a?(Hash)
+
+        bundles.select { |name, hash| name.is_a?(String) && hash.is_a?(String) }
+      rescue JSON::ParserError, TypeError, NoMethodError, SystemCallError
+        {}
+      end
+    end
+  end
+end

@@ -12,6 +12,7 @@ require_relative "../plugin/context"
 require_relative "../plugin/kept_versions"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload"
+require_relative "../plugin/start_lines"
 require_relative "../reload_command"
 require_relative "../session_chips"
 require_relative "../session_setup"
@@ -21,7 +22,8 @@ module Samagotchi
     # The Engine as the plugins' host: loading them (Plugin::Registries), their
     # init tasks and staged tool sets (PluginTasks), Plugin::Host's view of
     # the session, ctx.messages and ctx.http's cancel. Writes only
-    # @audience_declarations, @plugin_registries, @plugin_loads, @plugin_versions and @plugin_pending (at load and a reload); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
+    # @audience_declarations, @plugin_registries, @plugin_loads, @plugin_versions, @plugin_pending and
+    # @plugin_start_lines (at load, a worker's start and a reload); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
       # @return [Bridge::AudienceContract::Declared, nil] the audiences the
@@ -60,16 +62,54 @@ module Samagotchi
       # now, or as in the bundle folder +from+ (a trial), or a version this
       # worker kept (+back+, +to+ a hash prefix). +ask+ is (code_hash) → a
       # CacheConfirm::Confirm to answer instead of switching, asked when the
-      # new version changes a declared tool.
+      # new version changes a declared tool. A switch keeps the session's
+      # trial file (Plugin::StartLines) and takes the bundle's start line
+      # away (its standing lines changed: warnings_changed).
       # @return [Plugin::Reload::Outcome]
       def reload_plugin(bundle, ask:, from: nil, back: false, to: nil)
-        Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) },
-                           failures: @plugin_failures, hook_routes: @hook_routes,
-                           settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
-                           versions: @plugin_versions,
-                           after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
-                      .call(bundle, ask: ask, from: from, back: back, to: to)
+        outcome = Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) },
+                                     failures: @plugin_failures, hook_routes: @hook_routes,
+                                     settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
+                                     versions: @plugin_versions,
+                                     after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
+                                .call(bundle, ask: ask, from: from, back: back, to: to)
+        return outcome unless outcome.kind == :reloaded
+
+        if (dir = plugin_session_dir)
+          Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: !from.nil? || back || !to.nil?)
+        end
+        dropped = (@plugin_start_lines || {}).delete(outcome.bundle)
+        dropped ? outcome.with(warnings_changed: true) : outcome
       end
+
+      # A worker's start: the start lines of the session's trial file
+      # (Plugin::StartLines#take: a bundle that ran a tried version until
+      # its worker left), kept for #plugin_warning until that bundle's first
+      # switch, and the file removed.
+      # @return [String, nil] the lines to announce ("; "), nil for none
+      def plugin_start_lines!(session_dir)
+        lines = Plugin::StartLines.take(session_dir, running: ->(name) { plugin_load(name)&.code_hash },
+                                                     installed: ->(name) { InstalledBundles.standing(name)&.record&.plugin })
+        (@plugin_start_lines ||= {}).merge!(lines)
+        lines.each { |name, line| Log.info(:plugins, "plugin_start_line", bundle: name, line: line) }
+        lines.empty? ? nil : lines.values.join("; ")
+      end
+
+      # The start lines that stand ("; "), nil for none: part of
+      # #plugin_warning.
+      # @return [String, nil]
+      def plugin_start_text
+        lines = (@plugin_start_lines || {}).values
+        lines.empty? ? nil : lines.join("; ")
+      end
+
+      # The session's folder (the trial file's), nil without a session.
+      def plugin_session_dir
+        id = @session&.id or return nil
+
+        Session.session_dir(id, state_dir: session_state_dir)
+      end
+      private :plugin_session_dir
 
       # After a reload's switch, as #apply_staged_tools! after a set: the old
       # version's staged set dropped, the tool index's search line and the

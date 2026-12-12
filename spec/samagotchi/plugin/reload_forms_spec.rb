@@ -5,6 +5,7 @@ require "tmpdir"
 require "fileutils"
 require "yaml"
 require "digest"
+require "json"
 require "samagotchi/engine"
 require "samagotchi/session_commands"
 require "samagotchi/reload_command"
@@ -402,6 +403,74 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       kept = engine.plugin_versions.list("spikey").reject(&:dropped?)
       expect(kept.size).to eq(23)
       expect(kept.map(&:at_start)).to include(true)
+    end
+  end
+
+  describe "the start line" do
+    let(:state) { File.join(tmpdir, "state") }
+
+    # An Engine with a session folder (the trial file's place).
+    def session_engine(id = "sess-forms")
+      engine = build_engine
+      engine.instance_variable_set(:@session, instance_double(Samagotchi::Session, id: id, working_directory: tmpdir))
+      engine.instance_variable_set(:@session_state_dir, state)
+      engine
+    end
+
+    def trial_file(id = "sess-forms") = File.join(Samagotchi::Session.session_dir(id, state_dir: state), Samagotchi::Plugin::StartLines::FILE)
+
+    it "keeps the trial file while a tried version runs, and a plain /reload's switch removes it" do
+      install("spikey", version("v0"))
+      engine = session_engine
+      reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+      expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("A")) })
+      reload(engine, "spikey --back")
+      expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("v0")) })
+      reload(engine, "spikey --to #{short(version("A"))}")
+      reload(engine, "spikey")
+      expect(File.exist?(trial_file)).to be false
+    end
+
+    it "is announced at the worker's start beside another bundle's load failure, each a kept plugins line" do
+      install("spikey", version("v0"))
+      install("broken", "class Plugin\n  def register(_chi) = raise('boom')\nend\n")
+      reload(session_engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+
+      engine = session_engine
+      allow(engine).to receive(:announce).and_call_original
+      engine.announce_load_events!
+
+      expect(engine).to have_received(:announce).with(hash_including(label: "plugins", message: /bundle broken/))
+      expect(engine).to have_received(:announce)
+        .with(hash_including(label: "plugins", message: /\Aspikey ran a tried version \(#{short(version("A"))}\)/))
+      expect(engine.plugin_warning).to include("bundle broken").and include("spikey ran a tried version")
+      expect(File.exist?(trial_file)).to be false
+    end
+
+    it "stands in plugin_warning after an \"already running\" /reload and another bundle's switch, and goes at its own first switch" do
+      install("spikey", version("v0"))
+      other_src = install("other", version("o1").gsub("spikey", "other"))
+      first = session_engine
+      reload(first, "spikey --from #{folder(work, "spikey", version("A"))}")
+
+      engine = session_engine
+      message = engine.plugin_start_lines!(File.dirname(trial_file))
+      line = "spikey ran a tried version (#{short(version("A"))}) until its worker left; this worker runs the installed one " \
+             "(#{short(version("v0"))})"
+      expect(message).to eq(line)
+      expect(File.exist?(trial_file)).to be false
+      expect(engine.plugin_warning).to eq(line)
+
+      expect(reload(engine, "spikey")).to include(output: "spikey: already running what is on disk (#{short(version("v0"))})", changed: [])
+      expect(engine.plugin_warning).to eq(line)
+      folder(other_src, "other", version("o2").gsub("spikey", "other"))
+      Samagotchi::MemoryBundle::Installer.new(source: other_src, name: "other", scope: "system", strict: true, force: true).run
+      expect(reload(engine, "other")[:changed]).not_to include(:plugin_warnings)
+      expect(engine.plugin_warning).to eq(line)
+
+      switched = reload(engine, "spikey --from #{folder(work, "spikey", version("B"))}")
+      expect(switched[:changed]).to include(:plugin_warnings)
+      expect(engine.plugin_warning).to be_nil
     end
   end
 
