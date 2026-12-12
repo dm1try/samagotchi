@@ -28,11 +28,11 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
   it "says ok for a running plugin in scope, and each kind step 1 refuses with" do
     expect(check(running: running, standing: standing)).to have_attributes(kind: :ok, start_failures: [])
     expect(check.kind).to eq(:unknown)
-    expect(check(running: running).kind).to eq(:removed)
+    expect(check(running: running, form: :installed).kind).to eq(:removed)
     unreadable = Samagotchi::InstalledBundles::Refusal.new(kind: :unreadable, text: "it doesn't read", actual: nil, expected: nil)
     expect(check(running: running, standing: standing(refusal: unreadable))).to have_attributes(kind: :refused, detail: "it doesn't read")
     expect(check(running: running, standing: standing(plugin: false)).kind).to eq(:no_plugin)
-    expect(check(standing: standing).kind).to eq(:not_at_start)
+    expect(check(standing: standing, form: :from).kind).to eq(:not_at_start)
     expect(check(running: running(counts: { hooks: 1, services: 1, peers: 0 }), standing: standing))
       .to have_attributes(kind: :out_of_scope, detail: [:services])
     expect(check(running: running(guard: true), standing: standing).kind).to eq(:guard)
@@ -72,11 +72,20 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
         .to have_attributes(kind: :out_of_scope, detail: [:services])
     end
 
-    it "leaves a plugin from the start or an install removed for every form, a guard among them" do
-      [running, running(origin: :start), running(origin: :installed), running(origin: :dev),
-       running(origin: :start, guard: true)].each do |run|
+    it "lets a plugin from the start or an install only go out (plan J2), and names --out for the other forms" do
+      [running, running(origin: :start), running(origin: :installed), running(origin: :dev)].each do |run|
+        expect(check(running: run, form: :out, kept: true).kind).to eq(:ok)
+        expect(check(running: run, kept: true).kind).to eq(:out_only)
+        %i[installed from back to].each do |form|
+          expect(check(running: run, form: form, kept: true)).to have_attributes(kind: :removed, detail: :out)
+        end
+      end
+    end
+
+    it "leaves a guard or one out of scope from the start removed for every form, out too, saying why" do
+      [[running(origin: :start, guard: true), :guard], [running(origin: :start, counts: { services: 1 }), [:services]]].each do |run, why|
         [nil, :installed, :from, :back, :to, :out].each do |form|
-          expect(check(running: run, form: form, kept: true).kind).to eq(:removed)
+          expect(check(running: run, form: form, kept: true)).to have_attributes(kind: :removed, detail: why)
         end
       end
     end
@@ -84,6 +93,15 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     it "refuses a name whose required plugin failed at the start as a guard" do
       guard_failures.add(Samagotchi::Plugin::Loader.failure_label("b", "plugin.rb"), "boom", required: true)
       expect(check(form: :from)).to have_attributes(kind: :guard, detail: :failed_at_start)
+    end
+  end
+
+  describe "a bundle installed after the start (plan J2)" do
+    it "lets plain /reload NAME, the state's ask and the apply line of a question in; a folder's trial waits" do
+      expect([check(standing: standing).kind, check(standing: standing, form: :installed).kind]).to eq(%i[ok ok])
+      expect(check(standing: standing, form: :to, kept: true).kind).to eq(:ok)
+      expect(%i[from back to].map { |form| check(standing: standing, form: form).kind }).to all(eq(:not_at_start))
+      expect(check(standing: standing(required: true)).kind).to eq(:guard)
     end
   end
 

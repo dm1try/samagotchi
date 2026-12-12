@@ -208,7 +208,8 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
 
       expect(described_class.text(env: env)).to eq(
         "plugins in this session's worker:\n- solo@#{src.code_hash[0, 8]}, the version this worker started on; not installed with a plugin now\n  " \
-        "can reload: no, it was uninstalled after this worker started: a session restart drops it"
+        "can reload: no, it was uninstalled after this worker started: only the user's /reload solo --out takes it out " \
+        "(a session restart drops it too)"
       )
     end
 

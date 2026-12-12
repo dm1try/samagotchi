@@ -283,7 +283,8 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(engine.plugin_runtime.record("probe")).to be_nil
     end
 
-    it "leaves a plugin from the start that was uninstalled since, a guard among them, removed for every form" do
+    it "leaves a plugin from the start that was uninstalled since, a guard among them, removed for every form but " \
+       "the plain one's --out (plan J2)" do
       install("gone", version("g0", command: "/gone", tool: "gone_ping"))
       guard = version("w0", command: "/warden", tool: "warden_ping", extra: "chi.on(:before_tool_call, on_error: :fail_closed) { |_e| }")
       install("warden", guard)
@@ -295,8 +296,11 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
       %w[gone warden].each do |name|
         hash = engine.plugin_runtime.record(name).code_hash
-        ["--from #{folder(File.join(tmpdir, "new-#{name}"), name, version("N"))}", "--back", "--to #{hash[0, 8]}",
-         "--to #{hash[0, 8]} --yes", "--out", "--out --yes"].each do |form|
+        forms = ["--from #{folder(File.join(tmpdir, "new-#{name}"), name, version("N"))}", "--back", "--to #{hash[0, 8]}",
+                 "--to #{hash[0, 8]} --yes"]
+        # The guard is not taken out on the fly either (gone's --out is reload_since_spec's).
+        forms += ["--out", "--out --yes"] if name == "warden"
+        forms.each do |form|
           answer = reload(engine, "#{name} #{form}")
           expect(answer[:output]).to start_with("#{name} was uninstalled after this session started"), "#{name} #{form}"
         end

@@ -179,12 +179,16 @@ module Samagotchi
           return "yes (only the user types #{NAME} #{name}#{back})"
         end
 
-        "no, #{refusal_words(reload["why"], reload["detail"])}"
+        "no, #{refusal_words(reload["why"], reload["detail"], name)}"
       end
 
-      def refusal_words(why, detail)
+      def refusal_words(why, detail, name)
         case why
         when "removed" then "it was uninstalled after this worker started: a session restart drops it"
+        # Plan J2: a plugin from the start or an install, uninstalled since.
+        when "out_only"
+          "it was uninstalled after this worker started: only the user's #{NAME} #{name} --out takes it out " \
+            "(a session restart drops it too)"
         when "reserved" then "it has one of chi's own names, which no plugin loads under"
         when "not_at_start" then "it was installed after this worker started: a session restart loads it"
         when "no_plugin" then "its installed bundle has no plugin: a session restart drops it"

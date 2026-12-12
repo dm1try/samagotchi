@@ -207,9 +207,8 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(alpha.since).to match(/\A\d{4}-\d\d-\d\dT/)
       expect(beta.to_h).to include(state: "failed_to_load", code_hash: nil, origin: nil, registered: {}, reload: { can: true })
       expect(beta.failure).to eq(kind: "load", reason: ("SyntaxError: x" * 100)[0, 500], location: "plugin.rb:1")
-      expect(gamma.to_h).to include(state: "not_loaded", failure: nil,
-                                    reload: { can: false, why: "not_at_start", detail: nil })
-      expect(gone.to_h).to include(state: "running", installed: nil, reload: { can: false, why: "removed", detail: nil })
+      expect(gamma.to_h).to include(state: "not_loaded", failure: nil, reload: { can: true })
+      expect(gone.to_h).to include(state: "running", installed: nil, reload: { can: false, why: "out_only", detail: nil })
       expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered guard failure back kept left installed reload])
       expect(alpha.to_wire[:hash]).to eq(alpha.code_hash)
     end
