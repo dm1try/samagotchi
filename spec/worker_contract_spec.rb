@@ -143,6 +143,9 @@ RSpec.describe "Cross-version worker contract" do
     # A `chi schedule tick` asks a live worker what it is busy with (FR7).
     expect(Samagotchi::Bridge::ROUTES).to include(%w[GET activity] => :handle_activity)
     expect(Samagotchi::Bridge::FEATURES).to include("activity")
+    # `chi self plugins` asks its own worker what runs in its plugins (plan C1).
+    expect(Samagotchi::Bridge::ROUTES).to include(%w[GET plugins] => :handle_plugins)
+    expect(Samagotchi::Bridge::FEATURES).to include("plugins")
     expect(Samagotchi::ClientId::CLI_ANSWER).to eq("cli:answer")
     expect(Samagotchi::ClientId::RELAY_PREFIX).to eq("relay:")
   end

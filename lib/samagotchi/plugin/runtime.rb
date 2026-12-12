@@ -177,6 +177,32 @@ module Samagotchi
         end
       end
 
+      # The versions of +bundle+ this worker kept (KeptVersions#list, the
+      # newest run first), as plain frozen hashes in the wire's keys: the
+      # facts `/reload NAME --list` words, never bytes.
+      #   hash      the version's code hash
+      #   state     "running", "loaded" (ran before) or "read" (never loaded)
+      #   failure   nil or {hook:, error:}
+      #   refused   nil or why a reload refused it
+      #   asked     whether the open question about a tool change is about it
+      #   dropped   whether its bytes went with the cap
+      #   origin    {kind:, path:}
+      #   ran_at    when it last became the running one (ISO 8601), nil
+      # @return [Array<Hash>] frozen; [] for a bundle it kept none of
+      def kept(bundle)
+        running = @versions.running(bundle)&.code_hash
+        @versions.list(bundle).map do |version|
+          state = if version.code_hash == running then "running"
+                  elsif version.loaded? then "loaded"
+                  else "read"
+                  end
+          failure = version.failure && { hook: version.failure.hook, error: version.failure.error }
+          plain(hash: version.code_hash, state: state, failure: failure, refused: version.refused,
+                asked: version.asked ? true : false, dropped: version.dropped?, origin: origin(version.origin),
+                ran_at: version.ran_at&.getutc&.iso8601(3))
+        end.freeze
+      end
+
       private
 
       def row(name, standing, installed, record)
