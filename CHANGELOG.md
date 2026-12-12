@@ -13,7 +13,7 @@ and commands may change between minor versions. How releases are made:
 - The agent can ask to switch a plugin's version (`plugin_reload`: a test bundle from a folder, back, to a hash that
   ran, or out). Every switch shows a card with the exact version, only you can allow it, and it loads at the turn's
   end; the agent then gets the result (docs/plugins.md, Loading, and when it fails). The card says the plugin may add
-  prompt text.
+  prompt text. A delegate can't ask (its parent's user switches), and the `child` toolkit removes the tool.
 - `chi self plugins NAME` names what that plugin registered when it loaded: its commands, tools, hooks and the rest,
   so the agent can check what a test bundle brought in.
 - `/reload NAME` loads a plugin with prompt sections (inline-widgets, mermaid, a test bundle that teaches the model its

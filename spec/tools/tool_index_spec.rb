@@ -312,10 +312,11 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
         "\nGroups:\n- chi: chi's and its bundles' tools not declared in this session (13 tools)"
       )
 
+      # child removes plugin_reload (a delegate has no switch), so find_tools doesn't find it
       registry.toolkit = kit("child")
       expect(index.all_groups(now).first.tools.map(&:name)).to eq(%w[register_reminder cancel_reminder list_reminders
                                                                      schedule_task list_schedules cancel_schedule
-                                                                     list_sessions objectives plugin_reload])
+                                                                     list_sessions objectives])
       registry.toolkit = kit(remove: %w[delegate])
       expect(index.all_groups(now).first.tools.map(&:name)).not_to include("delegate", "forget_outputs")
       registry.toolkit = nil

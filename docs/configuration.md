@@ -1648,7 +1648,7 @@ toolkit:
 |---|---|
 | `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
 | `lean` | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
-| `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result` |
+| `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result`, `ask_session`, `plugin_reload` |
 | `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
@@ -1657,7 +1657,8 @@ toolkit:
   (below) unless its `remove:` names them, and `add:` declares one (`search: { base: lean, add: [web_search] }`).
   `forget_outputs` is declared in every toolkit under the `forget` layer, unless removed. `plugin_reload` (the
   agent asks for a plugin switch, which you approve on a card: [plugins](plugins.md#loading-and-when-it-fails)) is a
-  built-in `full` declares; on `lean` and `child` it is reachable in the `chi` group. A `kits:` entry takes
+  built-in `full` declares; on `lean` it is reachable in the `chi` group, and `child` removes it. A delegate session
+  has no switch on any kit (the tool refuses it): its parent's user switches. A `kits:` entry takes
   `base:` (default `full`), `add:`, `remove:`, `prompt:`, `groups:` and `description:` (any other key, a typo or a `tools:` list, is ignored with a warning); it can't reuse a built-in's name
   (`full`, `lean`, `child`; `review` is an ordinary name since there is no review kit). A bundle declares its own with `chi.toolkit`
   ([plugins](plugins.md#chitoolkitname-base-add--remove--prompt-nil-groups-nil-description-nil)).

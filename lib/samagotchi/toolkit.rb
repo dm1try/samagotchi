@@ -235,9 +235,11 @@ module Samagotchi
       Kit.new(name: LEAN, tools: LEAN_TOOLS, groups: :all),
       # A delegate child: it reports to its parent (send_note; the
       # delegated-by line names it) and leaves memory writes to it, and
-      # starts no children of its own, nor asks other sessions (ask_session)
-      # (removed: not even through call_tool).
-      Kit.new(name: CHILD, base: LEAN, add: %w[send_note], remove: %w[memory_write delegate delegate_result ask_session])
+      # starts no children of its own, nor asks other sessions (ask_session),
+      # nor switches a plugin (plugin_reload refuses a delegate's session:
+      # its parent's user switches) (removed: not even through call_tool).
+      Kit.new(name: CHILD, base: LEAN, add: %w[send_note],
+              remove: %w[memory_write delegate delegate_result ask_session plugin_reload])
     ].to_h { |kit| [kit.name, kit] }.freeze
 
     # What a toolkit declares, the Registry's filter: every registered tool,

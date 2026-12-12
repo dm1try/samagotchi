@@ -2581,8 +2581,9 @@ list above:
   with init tasks they say `registered at load:`.
 
 The agent can ask for a switch too, with its `plugin_reload` tool (a
-built-in on every kit: the full kit declares it, lean and a delegate reach
-it through `find_tools`): `plugin_reload(bundle: NAME)` for the installed
+built-in: the full kit declares it, lean reaches it through `find_tools`,
+and the child kit removes it; a delegate session has no switch on any kit,
+the tool refuses it, so its parent's user switches): `plugin_reload(bundle: NAME)` for the installed
 version, `from: PATH` for a folder, `back: true`, `to: HASH` (a version that
 ran here) and `out: true` (a test bundle, or a plugin uninstalled since the
 session started). Every one of them opens an approval card for you, also
