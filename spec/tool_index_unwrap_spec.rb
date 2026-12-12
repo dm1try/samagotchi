@@ -2,6 +2,7 @@
 
 require "tmpdir"
 require "samagotchi/tool_runner"
+require "samagotchi/llm/openai_chat"
 require "samagotchi/hooks"
 require "samagotchi/kernel_loop"
 require "samagotchi/guardrails"
@@ -242,6 +243,18 @@ RSpec.describe "call_tool on a built-in" do
       expect(started).to include(tool: "web_search", via: "call_tool", label: "searching the web", params: "q=ruby")
     end
 
+    it "runs as the direct web_search once the kit declares it, bare or chi/: the hook sees no via" do
+      rules({ "id" => "ask-ws", "tool" => "web_search", "verdict" => "ask", "reason" => "off-machine" })
+      toolkit!("lean", add: %w[web_search])
+      expect(registry.names).to include("web_search")
+      expect(run(via("web_search", { "query" => "ruby" })).output).to eq("[web_search]\nfound ruby")
+      expect(run(via("chi/web_search", { "query" => "go" })).output).to eq("[web_search]\nfound go")
+
+      expect(seen).to eq([["web_search", nil]] * 2)
+      expect(asked.map(&:last)).to eq(%w[ask-ws ask-ws])
+      expect(events.select { |e| e[:type] == :tool_call_started }.last).to include(tool: "web_search", label: "searching the web")
+    end
+
     it "is refused by its name once the kit removes it, before the gate" do
       toolkit!("lean", remove: %w[web_search])
       result = run(via("chi/web_search", { "query" => "ruby" }))
@@ -374,6 +387,12 @@ RSpec.describe "call_tool on a built-in" do
       expect(run_lean({ "path" => "a.rb" })).to end_with("these look like read's arguments: call read(…) directly.")
       expect(ran).to eq([])
       expect(seen).to eq([["call_tool", nil]] * 3)
+    end
+
+    it "reads the wire's arguments as the chat path parses them (OpenAIChat.parse_arguments)" do
+      wire = '{"ids":["t39","t43","t52"],"note":"Failed knowledge_search call_tool attempts"}'
+      call = Samagotchi::Tools::BuiltinCalls.build("call_tool", Samagotchi::LLM::OpenAIChat.parse_arguments(wire))
+      expect(run_lean(call[:args])).to end_with("these look like forget_outputs' arguments: call forget_outputs(…) directly.")
     end
 
     it "names none when the arguments fit no declared tool, or more than one" do
