@@ -271,8 +271,16 @@ module Samagotchi
       if outcome.tools_changed
         lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
       end
-      lines << "Its prompt text changed: the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
+      lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
       lines
+    end
+
+    # Each changed section's name and size now, for the answer the agent
+    # reads too (plan D: the card shows no section's text): "teach: 412
+    # characters, old: gone".
+    def prompt_now(prompt)
+      sizes = (prompt.added + prompt.changed + prompt.dropped).sort_by(&:name)
+      sizes.map { |size| "#{size.name}: #{size.after ? "#{characters(size.after)} characters" : "gone"}" }.join(", ")
     end
 
     # A test bundle taken out: what went, and the way back in.

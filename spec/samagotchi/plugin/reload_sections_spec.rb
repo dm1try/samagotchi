@@ -128,12 +128,40 @@ RSpec.describe "Plugin reload with prompt sections" do
       expect(applied[:output].lines.map(&:chomp)).to eq([
         "probe@#{short(new_source)} (the installed one (linked from #{src})); was #{short(version("OLD TEXT"))}, " \
         "the version this worker started on, 1 prompt section. From the next turn on.",
-        "Its prompt text changed: the next turn's prompt is rebuilt; the prompt cache restarts once."
+        "Its prompt text changed (teach: 16 characters): the next turn's prompt is rebuilt; the prompt cache restarts once."
       ])
       expect(engine).to have_received(:prompt_changed!).once
       prompt = engine.system_prompt
       expect(prompt).to include("From probe (teach):\nNEW TEXT, longer")
       expect(prompt).not_to include("OLD TEXT")
+    end
+
+    it "keeps the text the reload read when the new block fails at a later build, never the old version's" do
+      $k1_section_raises = false
+      src = install("probe", version("OLD TEXT"))
+      engine = build_engine
+      expect(engine.system_prompt).to include("OLD TEXT")
+      later = version(nil, block: "$k1_section_raises ? raise('later') : 'NEW TEXT'")
+      edit(src, later)
+      expect(reload(engine, "probe")[:confirm]).not_to be_nil
+      expect(reload(engine, "probe --to #{short(later)} --yes")[:status]).to eq(:ok) # no build since: no last good text
+      $k1_section_raises = true
+      allow(Samagotchi::Log).to receive(:warn)
+      engine.prompt_changed!
+
+      prompt = engine.system_prompt
+      expect(prompt).to include("From probe (teach):\nNEW TEXT")
+      expect(prompt).not_to include("OLD TEXT")
+    ensure
+      $k1_section_raises = nil
+    end
+
+    it "says the shipped inline-widgets can reload" do
+      shipped = File.expand_path("../../../lib/samagotchi/bundles/inline-widgets", __dir__)
+      Samagotchi::MemoryBundle::Installer.new(source: shipped, name: "inline-widgets", scope: "system", strict: true).run
+      engine = build_engine
+      row = engine.plugin_runtime.state.find { |state_row| state_row.bundle == "inline-widgets" }
+      expect(row.to_h).to include(state: "running", registered: { prompt_sections: 2 }, reload: { can: true })
     end
 
     it "words a 4-digit size with a comma" do
@@ -193,7 +221,7 @@ RSpec.describe "Plugin reload with prompt sections" do
       applied = reload(engine, "probe --to #{short(both)} --yes")
       expect(applied[:output].lines.drop(1).map(&:chomp)).to eq([
         "Its tools changed: the next turn declares them.",
-        "Its prompt text changed: the next turn's prompt is rebuilt; the prompt cache restarts once."
+        "Its prompt text changed (teach: 4 characters): the next turn's prompt is rebuilt; the prompt cache restarts once."
       ])
     end
 
@@ -241,6 +269,24 @@ RSpec.describe "Plugin reload with prompt sections" do
       expect(engine.system_prompt).not_to include("From probe")
     end
 
+    it "goes back to the version before with --back, asking first when its text differs" do
+      engine = build_engine
+      first = version("FIRST")
+      folder(work, "probe", first)
+      reload(engine, "probe --to #{short(first)} --yes") if reload(engine, "probe --from #{work}")[:confirm]
+      second = version("SECOND")
+      folder(work, "probe", second)
+      reload(engine, "probe --to #{short(second)} --yes") if reload(engine, "probe --from #{work}")[:confirm]
+      expect(engine.system_prompt).to include("From probe (teach):\nSECOND")
+
+      back = reload(engine, "probe --back")
+      expect(back[:output]).to start_with("probe's kept version (#{short(first)}) changes its prompt section teach (6 → 5 characters).")
+      reload(engine, back[:confirm].line.delete_prefix("/reload "))
+      expect(engine.system_prompt).to include("From probe (teach):\nFIRST")
+      reload(engine, "probe --out --yes")
+      expect(engine.system_prompt).not_to include("From probe")
+    end
+
     it "loads a section-only test bundle that adds its first section, and says its one section is gone at the out" do
       engine = build_engine
       only = version("ONLY")
@@ -259,7 +305,7 @@ RSpec.describe "Plugin reload with prompt sections" do
       asked = reload(engine, "probe")
       applied = reload(engine, asked[:confirm].line.delete_prefix("/reload "))
       expect(applied[:output]).not_to include("memories")
-      expect(applied[:output]).to include("Its prompt text changed: the next turn's prompt is rebuilt")
+      expect(applied[:output]).to include("Its prompt text changed (teach: 4 characters): the next turn's prompt is rebuilt")
       expect(engine.system_prompt).to include("From probe (teach):\nLATE")
     end
   end

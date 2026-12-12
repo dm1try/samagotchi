@@ -1152,7 +1152,7 @@ config.yml's `bundles:` settings needs a restart (the session keeps the ones it 
 turn ends on the old version. A new version that changes a declared tool or a prompt section's text restarts the
 prompt cache, so it asks first (below; one question for both: `inline-widgets's version on disk (9f3e21aa) changes its
 prompt section picks (1,870 → 1,902 characters).`), naming the version's hash; after it the answer says `Its prompt
-text changed: the next turn's prompt is rebuilt; the prompt cache restarts once.` (rebuilt: an AGENTS.md or memory
+text changed (picks: 1,902 characters): the next turn's prompt is rebuilt; the prompt cache restarts once.` (rebuilt: an AGENTS.md or memory
 edit made since the last build comes in with it). A code-only edit of a plugin with a section asks nothing and costs
 no cache restart. A new section that raises, returns something that is not text or more than 2,000 characters refuses
 the version (`probe not reloaded: prompt section teach: RuntimeError: boom; still running 1a2b3c4d`), where a
