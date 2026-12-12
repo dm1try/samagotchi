@@ -28,6 +28,10 @@ module Samagotchi
       # An out's (a test bundle taken out: plan J1), which counts as a switch.
       OUT_NOTE = "The user took it out. `chi self plugins` says what runs now."
       HOOK_NOTE = "Only the user types #{NAME}.".freeze
+      # The limit of /reload NAME for a bundle installed after a worker
+      # started, said where it is offered before anything is built (chi
+      # bundle install's Plugin line, chi self plugins' row): plan J2.
+      START_ONLY = "; a plugin with services or other start-only parts still needs a restart"
 
       # The bundle a switch's note is about (ReloadCommand: the answer,
       # which starts with the bundle's name, then SWITCH_NOTE or an out's

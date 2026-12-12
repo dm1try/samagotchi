@@ -198,6 +198,15 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       TEXT
     end
 
+    it "words an installed-since row that can reload with the start-only limit (plan J2)" do
+      answers("v" => 1, "plugins" => [row("later", state: "not_loaded", hash: nil, origin: nil, reload: { "can" => true })])
+      expect(described_class.text(env: env)).to eq(<<~TEXT.chomp)
+        plugins in this session's worker:
+        - later: not loaded in this worker (installed after it started)
+          can reload: yes (only the user types /reload later; a plugin with services or other start-only parts still needs a restart)
+      TEXT
+    end
+
     it "reads the rows the runtime's state puts on the wire" do
       runtime = Samagotchi::Plugin::Runtime.new(failures: Samagotchi::Guardrails::LoadFailures.new)
       src = Samagotchi::Plugin::Source.of_texts([["plugin.rb", "/x/plugin.rb", "class Plugin; end\n"]])

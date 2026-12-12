@@ -176,6 +176,8 @@ module Samagotchi
         name = row["bundle"]
         if reload["can"]
           back = row["back"] ? "; --back loads #{row["back"][0, SHOWN]}" : ""
+          # Installed after the worker started (plan J2): nothing built yet.
+          back = Plugin::ReloadWords::START_ONLY if row["state"] == "not_loaded"
           return "yes (only the user types #{NAME} #{name}#{back})"
         end
 

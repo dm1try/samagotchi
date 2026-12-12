@@ -228,7 +228,7 @@ RSpec.describe "chi bundle (CLI)" do
   def provenance_line(name) = "Provenance written to: #{memories}/.bundles/#{name}/\n"
 
   # The install's Plugin: line (plan J2: a running session loads it with /reload NAME).
-  def plugin_line(name) = "Plugin: plugin.rb (loads at the next chi start, or with /reload #{name} in a running session)\n"
+  def plugin_line(name) = "Plugin: plugin.rb (loads at the next chi start, or with /reload #{name} in a running session; a plugin with services or other start-only parts still needs a restart)\n"
 
   context "with a fresh sandbox per example" do
     # The core profile's version: a release raises it (release:bump).
