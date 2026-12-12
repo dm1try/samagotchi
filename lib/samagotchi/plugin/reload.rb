@@ -132,8 +132,9 @@ module Samagotchi
         running = @runtime&.record(bundle)
 
         if out
-          # Step 1 let only a test bundle this worker loaded from a folder
-          # through; no read, no build.
+          # Step 1 let only a test bundle this worker loaded from a folder,
+          # or a start plugin uninstalled since (plan J2), through; no read,
+          # no build.
           refused = refusal_by_what_runs(bundle, running, :out)
           return refused if refused.is_a?(Outcome)
 
@@ -173,7 +174,7 @@ module Samagotchi
       # and step 2 — the bytes read once and kept (@versions.keep) — and no
       # build. The installed form reads the installed copy (or a --dev
       # install's linked folder); +from+ reads a trial folder. Before the
-      # build there is only safe YAML reads, File.binread and hashing: no
+      # build there are only safe YAML reads, File.binread and hashing: no
       # require, no load, no eval. Returns an Outcome (a refusal, or :same,
       # which is an answer, not a refusal) or a Read — everything #call
       # uses after the read.
@@ -181,6 +182,8 @@ module Samagotchi
       # @return [Outcome, Read]
       def read_version(bundle, from: nil)
         bundle = bundle.to_s
+        return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
+
         running = @runtime&.record(bundle)
         refused = refusal_by_what_runs(bundle, running, from ? :from : :installed)
         return refused if refused.is_a?(Outcome)

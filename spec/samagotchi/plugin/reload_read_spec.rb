@@ -159,4 +159,35 @@ RSpec.describe "Plugin::Reload#read_version (plan D0)" do
       expect(outcome.kind).to eq(read.kind)
     end
   end
+
+  describe "called alone" do
+    it "keeps the bytes it read: kept, not loaded, held; the folder gone, --to loads them" do
+      engine = build_engine
+      work = folder(File.join(tmpdir, "work"), "spikey", version("alone"))
+
+      read = read_version(engine, "spikey", from: work)
+      hash = read.source.code_hash
+      kept = engine.plugin_runtime.versions.matching("spikey", hash)
+      expect(kept.size).to eq(1)
+      expect(kept.first.loaded?).to be false
+      expect(kept.first.files).not_to be_nil
+      expect(engine.plugin_runtime.record("spikey")).to be_nil
+
+      FileUtils.rm_rf(work)
+      outcome = call(engine, "spikey", to: hash)
+
+      expect(outcome.kind).to eq(:reloaded)
+      expect(outcome.code_hash).to eq(hash)
+      expect(engine.plugin_runtime.record("spikey").code_hash).to eq(hash)
+    end
+  end
+
+  describe "an Engine that loads no plugins" do
+    it "answers :no_plugins, as #call does" do
+      bare = Samagotchi::Plugin::Reload.new(registries: nil, runtime: nil, failures: nil, hook_routes: nil, settings: nil,
+                                            after_switch: ->(_name, _changed) {})
+      expect(bare.read_version("spikey", from: tmpdir).kind).to eq(:no_plugins)
+      expect(bare.call("spikey", ask: ->(_hash) {}).kind).to eq(:no_plugins)
+    end
+  end
 end

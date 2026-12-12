@@ -303,7 +303,7 @@ gone, never the process's own folder). The sender gate (`user_ui`, `confirm`) co
 `Plugin::Reload#call(bundle, ask:, from:, back:, to:)` keeps steps 3 to 5; the bytes come from step 2. For the
 installed and the `from:` forms, the public `Plugin::Reload#read_version(bundle, from: nil)` (plan D0) takes step 1
 and step 2 — the ReloadCheck, then the bytes read once and kept (`KeptVersions#keep`), with no build; before the
-build there is only safe YAML reads, `File.binread` and hashing (no `require`, `load` or eval). It reads the installed
+build there are only safe YAML reads, `File.binread` and hashing (no `require`, `load` or eval). It reads the installed
 copy (or a --dev install's linked folder) or a trial folder (`Plugin::TrialFolder.read`: the folder and its
 `manifest.yml` read with `BundleManifest.tolerant`, a problem in `name`, `plugin` or `requires_chi` refusing; the
 name must be NAME; the installed place itself is refused, so a `--dev` install's linked folder passes; `plugin:`;
