@@ -1649,7 +1649,7 @@ toolkit:
 | `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
 | `lean` | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
 | `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result` |
-| `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, `objectives`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
+| `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
 - **Plugin tools** (a bundle's `chi.tool`, such as web-search's `web_search`) follow a kit's list as built-ins do:
@@ -1687,7 +1687,9 @@ toolkit:
   kept in `toolkit_suggestions.jsonl`; `chi toolkit report` grades them against the session's tool calls. One ask
   runs at a time (a turn that comes while one still runs goes unasked, with an info line), and a kit that doesn't
   resolve (a missing base, a cycle) is left out of the candidates. A worker that exits waits about a second for a
-  running ask, so a one-shot `-p --non-interactive` run may end before its suggestion is logged.
+  running ask, so a one-shot `-p --non-interactive` run may end before its suggestion is logged. An empty
+  `chi toolkit report` names the first requirement that's missing — `toolkit.suggest.mode` is off, no
+  `system_one.host`, or fewer than two described kits besides the default — or stays silent when none is.
 - **On mode.** `toolkit.suggest.mode: on` asks the same question on the same eligible turns, but the turn waits for
   the answer before it declares any tool, for at most `system_one.timeout_ms` from the ask's start (it
   starts right after the turn does, so plugin and MCP start-up hide most of it). A described kit picked with

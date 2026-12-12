@@ -87,6 +87,8 @@ module Samagotchi
       end
       if records.empty?
         @stdout.puts("No toolkit suggestions in the last #{days} days.")
+        hint = empty_report_hint
+        @stdout.puts(hint) if hint
         return CLI::Exit::OK
       end
 
@@ -113,6 +115,33 @@ module Samagotchi
       end
       print_tallies(tallies)
       CLI::Exit::OK
+    end
+
+    # The one line naming why the ask can't run from the settings, the first
+    # of: mode off, no host, fewer than 2 described config kits besides the
+    # default; nil when none is (suggestions may simply not have come yet).
+    # Only the config's own kits are counted: bundle and memory kits may
+    # carry descriptions chi does not read here.
+    def empty_report_hint
+      mode = Config.get("toolkit.suggest.mode").to_s.strip.downcase
+      return "toolkit.suggest.mode is off: nothing is asked (audit logs suggestions without changing a session)" if mode == "off"
+
+      return "toolkit.suggest needs system_one.host: nothing is asked without it" if Config.get("system_one.host").to_s.strip.empty?
+
+      default = Toolkit.configured.name
+      described = 0
+      (Toolkit.config_kits || {}).each do |name, spec|
+        name = name.to_s
+        next if [default, ToolkitSuggest::UNDECIDED].include?(name)
+        next unless spec.is_a?(Hash)
+
+        description = spec["description"] || spec[:description]
+        described += 1 unless description.to_s.strip.empty?
+      end
+      return if described >= 2
+
+      "toolkit.suggest asks only when at least 2 kits besides the default (#{default}) have a description: " \
+        "(#{described} in config.yml toolkit.kits; bundle and memory kits can add more)"
     end
 
     def log

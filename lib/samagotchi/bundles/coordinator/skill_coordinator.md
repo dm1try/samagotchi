@@ -109,13 +109,6 @@ If the request is a new goal, say which handoffs are open (one line each) and go
    description to "DONE: …" and ask the user whether to remove it (memory_write name, scope and
    remove: true).
 
-## Objectives
-If this session has an OBJECTIVES note: when a branch's verdict, merge or blocker moves an objective, record it with
-`objectives` (action: move, the id, a one-line note, evidence: a sha or a test count), not per command.
-A move or a `done` is never approval to merge. A user's "not yet" on an objective a branch serves, or their changing
-what it asks, counts as "the user said to hold" that branch (step 6), until the user says otherwise; their marking it
-done isn't a hold. The user edits the list with /objectives; you don't.
-
 ## Watching what can change the scope
 An epic depends on things outside your branches: another team's PR, an issue, a pipeline, a planning
 page. When the plan or the user names one that can change while you work, attach it as context instead
@@ -202,3 +195,4 @@ Don't start, merge, stop or clean up anything here: a child still running stays 
   printing stable text, a summary in your own words, a wake rule), never poll it; "Watching:" in the handoff (0.10.0)
 - 2026-11-30 Knowledge sources: keep the epic's catalog with knowledge_add, a daily review's named catalog,
   search before asking (0.11.0)
+- 2026-12-12 Objectives section and the objectives tool dropped from the kit: children get their goals in the delegate prompt (0.13.0)
