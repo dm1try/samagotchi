@@ -14,6 +14,10 @@ module Samagotchi
     module VersionLines
       module_function
 
+      # The label of chi's own lines (VersionLines' lines, AttachedLoop's
+      # COMMAND_LABEL): one word, one home.
+      LABEL = "chi>"
+
       # @param worker [String, nil] the worker's chi_version (nil: a worker
       #   from before it said so; nothing is said then)
       # @param installed [String, nil] InstalledVersions#newest
@@ -33,13 +37,13 @@ module Samagotchi
         restart = via.command("sessions restart #{id}")
         attach = "/detach, then #{via.attach(id)}"
         if worker_old && terminal_old
-          "chi> chi #{newest} is installed; this session's worker runs #{worker} and this terminal #{terminal}. " \
+          "#{LABEL} chi #{newest} is installed; this session's worker runs #{worker} and this terminal #{terminal}. " \
             "#{restart} moves the worker; #{attach} for the terminal."
         elsif worker_old
-          "chi> chi #{newest} is installed; this session's worker runs #{worker}. #{restart} moves it there " \
+          "#{LABEL} chi #{newest} is installed; this session's worker runs #{worker}. #{restart} moves it there " \
             "(this terminal follows)."
         else
-          "chi> chi #{newest} is installed; this terminal runs #{terminal}. #{attach} to use it."
+          "#{LABEL} chi #{newest} is installed; this terminal runs #{terminal}. #{attach} to use it."
         end
       end
 
@@ -63,12 +67,12 @@ module Samagotchi
                    "#{via.command("sessions restart #{session_id.to_s[0, 8]}")}"
         end
         lines << "#{worker_old ? "This" : "this"} terminal runs chi #{terminal} (#{via.remote} has #{there}): chi update here" if terminal_old
-        "chi> #{lines.join(". ")}"
+        "#{LABEL} #{lines.join(". ")}"
       end
 
       # After the stream moved to a new worker (a restart).
       def restarted(worker)
-        worker.to_s.empty? ? "chi> the session's worker restarted" : "chi> the session's worker restarted on chi #{worker}"
+        worker.to_s.empty? ? "#{LABEL} the session's worker restarted" : "#{LABEL} the session's worker restarted on chi #{worker}"
       end
     end
   end
