@@ -1649,7 +1649,7 @@ toolkit:
 | `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
 | `lean` | `execute`, `read`, `write`, `edit`, `memory_read`, `memory_write`, `task_create`, `task_wait`, `task_get`, `task_list`, `task_stop`, `ask_user_question`, `web_fetch`, `context_read` |
 | `child` | `lean` plus `send_note`, without `memory_write`, `delegate`, `delegate_result` |
-| `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, `objectives`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
+| `coordinator` | `lean` plus `delegate`, `delegate_result`, `list_sessions`, `send_note`, the knowledge bundle's `knowledge_add`, `knowledge_list`, `knowledge_remove`, and the peer bundles' `claude_send` and `codex_send` (declared by the coordinator bundle; a tool whose bundle isn't installed is not declared) |
 | `coding` | `child`, with the prompt text `- Be concise in your responses` / `- Show file paths clearly when working with files` (declared by the coordinator bundle, for build and fix children) |
 
 - **Plugin tools** (a bundle's `chi.tool`, such as web-search's `web_search`) follow a kit's list as built-ins do:

@@ -36,7 +36,7 @@
 #
 # The coordinator toolkit is lean plus the tools that run children
 # (delegate, delegate_result, list_sessions), send_note (a word to a
-# running child), objectives (the skill's moves), the knowledge bundle's
+# running child), the knowledge bundle's
 # catalog tools (knowledge_add, knowledge_list, knowledge_remove: the
 # skill's Knowledge sources) and the peer bundles' send tools (claude_send,
 # codex_send: coordinator sessions reached them through find_tools and
@@ -76,7 +76,7 @@ class Plugin
   # not, so pairing never changes the tools). An add: naming a tool no bundle
   # registered declares nothing (Toolkit::Resolved#declares? sees registered
   # entries only), so without a bundle the kit is as it was.
-  TOOLKIT_TOOLS = %w[delegate delegate_result list_sessions send_note objectives knowledge_add knowledge_list knowledge_remove
+  TOOLKIT_TOOLS = %w[delegate delegate_result list_sessions send_note knowledge_add knowledge_list knowledge_remove
                      claude_send codex_send].freeze
   CODING_TOOLKIT = "coding"
   CODING_PROMPT = "- Be concise in your responses\n- Show file paths clearly when working with files"
