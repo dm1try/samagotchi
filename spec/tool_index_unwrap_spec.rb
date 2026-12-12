@@ -313,6 +313,14 @@ RSpec.describe "call_tool on a built-in" do
         .to eq(Samagotchi::ToolRowFields.for("read", started[:call], cwd: Dir.pwd).slice(:called_as, :via))
     end
 
+    it "logs a forwarded call as tool_forwarded, never as an alias" do
+      allow(Samagotchi::Log).to receive(:info)
+      toolkit!("tiny")
+      run(via("chi/read", { "path" => "x" }))
+      expect(Samagotchi::Log).to have_received(:info).with(:turn, "tool_forwarded", name: "read", as: "call_tool")
+      expect(Samagotchi::Log).not_to have_received(:info).with(:turn, "tool_alias", anything)
+    end
+
     it "meets the rules and the approval key a direct call meets" do
       toolkit!("tiny")
       hooks.register(:before_tool_call) { |e| e[:guardrail].ask!("sure?", rule: "ask-read") if e[:call][:name] == "read" }
