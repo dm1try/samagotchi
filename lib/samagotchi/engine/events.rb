@@ -128,12 +128,14 @@ module Samagotchi
 
       # Announce what failed to load and what plugins showed while loading,
       # once, as soon as the owner can show it (the worker's Bridge is up):
-      # the guardrail and plugin warnings, the plugins' start lines, an orphaned
+      # the guardrail and plugin warnings, the plugins' start lines (also a
+      # note for the model: Engine#plugin_note), an orphaned
       # project memory folder (label: "memory", MemoryOrphans), then the
       # held notices (between_turns) and cards (in_turn: false, so late
       # joiners get them). Without this call the first turn announces them
       # (#announce_guardrail_failures).
       def announce_load_events!
+        start = nil
         synchronize_events do
           next if @guardrail_failures_announced
 
@@ -151,6 +153,10 @@ module Samagotchi
             announce(event[:type] == :card ? event.merge(in_turn: false) : event.merge(between_turns: true))
           end
         end
+        # The model is told too (#plugin_note's gate), outside the event
+        # lock: written before the loop's first pass, it is absorbed before
+        # the first turn this worker runs.
+        plugin_note(start) if start
         nil
       end
 

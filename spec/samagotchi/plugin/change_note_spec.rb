@@ -64,11 +64,13 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
   def trial(word, raises: false) = folder(File.join(tmpdir, "trial-#{word}"), version(word, raises: raises))
 
   # A worker's Engine on a saved session; +replied+: it has a model reply.
-  def worker_engine(replied: true, interface: :worker)
+  def worker_engine(replied: true, interface: :worker, session: nil)
     engine = Samagotchi::Engine.new(client: client)
-    session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)
-    session.messages = [{ role: "user", content: "hi" }, *([{ role: "model", content: "hello" }] if replied)]
-    session.save(state_dir: state)
+    unless session
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)
+      session.messages = [{ role: "user", content: "hi" }, *([{ role: "model", content: "hello" }] if replied)]
+      session.save(state_dir: state)
+    end
     engine.instance_variable_set(:@session, session)
     engine.session_state_dir = state
     engine.interface = interface
@@ -172,6 +174,34 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to include("boom A")
       expect(Samagotchi::Log).to have_received(:warn)
         .with(:plugins, "plugin_note_failed", hash_including(error: "Samagotchi::Session::NotFound"))
+    end
+  end
+
+  describe "a worker's start" do
+    it "tells the model the start line: the bundle ran another version until its worker left" do
+      install(version("v0"))
+      first = worker_engine
+      reload(first, "spikey --from #{trial("A")}")
+      dir = Samagotchi::Session.session_dir(first.session.id, state_dir: state)
+      Samagotchi::SessionInbox.find_new_note_files(dir).each { |file| File.delete(file) }
+
+      later = worker_engine(session: first.session)
+      later.announce_load_events!
+
+      expect(notes(later).map { |note| note.slice(:source, :text) }).to eq(
+        [{ source: "plugins", text: "spikey ran another version (#{short(version("A"))}) until its worker left; " \
+                                    "this worker runs the installed one (#{short(version("v0"))})" }]
+      )
+    end
+
+    it "writes no start note before the session's first model reply" do
+      install(version("v0"))
+      first = worker_engine(replied: false)
+      reload(first, "spikey --from #{trial("A")}")
+
+      later = worker_engine(session: first.session)
+      later.announce_load_events!
+      expect(notes(later)).to be_empty
     end
   end
 
