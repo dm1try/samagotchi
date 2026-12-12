@@ -143,6 +143,23 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
     expect(engine.plugin_runtime.record("probe").code_hash).to start_with(short("v0"))
   end
 
+  it "marks a kept version that ran, refused now for its section, so the next --back goes to the one before" do
+    install("v0")
+    engine = worker_engine
+    reload(engine, "probe --from #{trial("A")}")
+    build(engine)
+    reload(engine, "probe --from #{trial("B")}")
+    $k1b_raises["A"] = true
+
+    first = reload(engine, "probe --back")
+    expect(first).to eq("probe not reloaded: prompt section teach: RuntimeError: boom A; still running #{short("B")}")
+    expect(kept(engine, "A").failure.to_h).to eq(hook: "prompt section teach", error: "RuntimeError: boom A")
+    expect(kept(engine, "A").refused).to be_nil
+
+    reload(engine, "probe --back")
+    expect(engine.plugin_runtime.record("probe").code_hash).to start_with(short("v0"))
+  end
+
   it "leaves a version that never ran as refused, unmarked" do
     install("v0")
     engine = worker_engine
