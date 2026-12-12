@@ -177,7 +177,7 @@ module Samagotchi
           # to the model too (#plugin_note), never a start version's.
           hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
             also = Plugin::ReloadWords.ways_back(runtime.versions, first_of) if first_of
-            line = @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
+            line = @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also, marked: !first_of.nil?)
             plugin_note("#{line}. #{Plugin::ReloadWords::HOOK_NOTE}") if line && also
           },
           # Four members, never one runtime: a reload's copy of this struct

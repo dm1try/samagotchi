@@ -155,6 +155,25 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       )
     end
 
+    it "tells a new version's marking failure in the switch's window, where its label still holds the old line" do
+      install(version("v0"))
+      engine = worker_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      reload(engine, "spikey --from #{trial("B", raises: true)}")
+      fire(engine) # B's line holds the label now
+      allow(routes).to receive(:guardrail_notify).and_call_original
+      # The new hooks are live from the swap on; the old lines are forgotten
+      # only after the record: fire in between.
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        original.call(*args, **kwargs).tap { fire(engine) }
+      end
+
+      reload(engine, "spikey --from #{trial("C", raises: true)}")
+
+      expect(routes).to have_received(:guardrail_notify).with(/boom C/, label: "plugins")
+      expect(notes(engine).map { |note| note[:text] }.grep(/\Aplugin\.rb .*boom C/).size).to eq(1)
+    end
+
     it "adds nothing for a hook that raises in a session that never reloaded" do
       install(version("v0", raises: true))
       engine = worker_engine
