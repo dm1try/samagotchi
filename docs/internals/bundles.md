@@ -201,7 +201,9 @@ runtime), with `?bundle=NAME` also `versions: Runtime#kept(NAME)`. The sidecar n
 `chi self plugins [NAME]` (`SelfReport::Plugins`) runs in a session's `execute`: it resolves
 `SAMAGOTCHI_PARENT_SESSION`'s worker (`WorkerLink.resolve`, read-only) and asks the route with a 2 s read limit, then
 words the rows (the reasons for "can reload: no" are `ReloadCheck`'s kinds; the kinds' names are
-`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`). `chi self plugins NAME` adds the row's `names` as one
+`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`; a `not_loaded` row with no `installed` is a test bundle
+the agent's approved switch waits to load, `not loaded yet (a test bundle, not installed)`, and its `unknown` names
+both roads through `ReloadWords.way`). `chi self plugins NAME` adds the row's `names` as one
 line a kind (`tools: knowledge_search, knowledge_read`), the first 40 then `…and N more` counted from the list, under
 `registered at load:` when the plugin has init tasks (an init task or `chi.replace_tools` may add tools later, which
 neither the names nor the counts see); a row without `names` (an older worker's) gets none, and the list of all

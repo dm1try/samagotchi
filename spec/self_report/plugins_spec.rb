@@ -170,6 +170,31 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
                                "  old: going out waits for the turn's end (the agent asked; the user approved)")
     end
 
+    it "words a test bundle the agent's approved switch waits to load: not loaded yet, never unknown ()" do
+      # The row Runtime#state gives for it (no record, no standing).
+      answers("v" => 1, "plugins" => [row("probe", state: "not_loaded", hash: nil, origin: nil, registered: {}, installed: nil,
+                                                   reload: { "can" => false, "why" => "unknown", "detail" => nil },
+                                                   waiting: { "form" => "from", "hash" => "9f3e21aa#{"0" * 56}", "asked_by" => "agent" })])
+
+      expect(described_class.text(env: env)).to eq(<<~TEXT.chomp)
+        plugins in this session's worker:
+        - probe: not loaded yet (a test bundle, not installed)
+          can reload: no, nothing of it runs here: a folder loads with the user's /reload probe --from PATH or the agent's plugin_reload(bundle: "probe", from: "PATH")
+          probe: 9f3e21aa waits for the turn's end (the agent asked; the user approved)
+      TEXT
+    end
+
+    it "keeps installed-after words for a waiting name whose bundle is on disk without a plugin" do
+      answers("v" => 1, "plugins" => [row("bare", state: "not_loaded", hash: nil, origin: nil, installed: nil,
+                                                  reload: { "can" => false, "why" => "no_plugin", "detail" => nil })])
+      expect(described_class.text(env: env)).not_to include("a test bundle")
+    end
+
+    it "drops an empty () after a reason this chi has no words for" do
+      answers("v" => 1, "plugins" => [row("newer", reload: { "can" => false, "why" => "some_new_kind", "detail" => nil })])
+      expect(described_class.text(env: env)).to include("can reload: no, some_new_kind\n").or end_with("can reload: no, some_new_kind")
+    end
+
     it "asks one bundle with its kept versions, and says a bundle it doesn't know" do
       answers("v" => 1, "plugins" => [row("alpha"), row("beta")],
               "versions" => [{ "hash" => hash_a, "state" => "running", "failure" => nil, "refused" => nil, "asked" => false,
