@@ -396,6 +396,7 @@ firing counts it a skip; the web composer, a delegate follow-up, a plugin's send
 | revoke, peer unpair | none | Removals: a continue ends every grant at the archive, and an unpair of a continued id ends the live link's pairing too (`Local#peer_unpair`); refusing them would only make the owner retry. |
 | `Local#answer` / `#dismiss`, cancel (cut), the attached TUI's `post_turn`, `Bridge#enqueue_turn` (the input fallback) | worker-side | Bridge-only: the live worker's own session (a continue's archive stops that worker and `archivable!` refuses it busy or queued). Over `--remote` the TUI's turn is chi web's turn route, `deliver_turn`'s seat. |
 | The new link's boot (`ChildMove.adopt`, `NoteMove.adoption`, its objectives notes) | worker-side, none | Runs inside its creator's exclusive hold of the new link: a hold there would be refused until the continue ends. |
+| A worker's note from plugins (`Engine#plugin_note`: a `/reload` switch, a switched-to version's first hook failure) | worker-side | The live worker's own session; one still waiting at a continue moves with the other notes (`NoteMove.move`). |
 
 The raw `SessionInbox.write_*` sites are pinned with their hold in `spec/session_lifecycle_writers_spec.rb`. An older
 chi's (0.190.x) worker or chi web takes no hold: its arrivals go in as before, and the tolerance paths stay

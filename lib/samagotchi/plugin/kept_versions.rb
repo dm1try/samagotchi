@@ -174,10 +174,11 @@ module Samagotchi
       end
 
       # What --back loads: the version that was the running one most
-      # recently, other than the running one, that loaded, holds its bytes
-      # and is not marked failed. nil: none.
+      # recently, other than the running one (+except+: other than that
+      # hash, a version a reload is switching to), that loaded, holds its
+      # bytes and is not marked failed. nil: none.
       # @return [KeptVersion, nil]
-      def last_good(bundle) = read(bundle) { |versions, running| last_good_in(versions, running) }
+      def last_good(bundle, except: nil) = read(bundle) { |versions, running| last_good_in(versions, except || running) }
 
       # Every version of +bundle+ kept here: the ones that loaded by the
       # time they last became the running one, the newest first, then the

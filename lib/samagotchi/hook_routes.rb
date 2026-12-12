@@ -108,12 +108,20 @@ module Samagotchi
     # @param effect [Symbol] the hook's policy, for what the line says it does
     # @param also [String, nil] a sentence the line ends with (the ways
     #   back from a version that failed: Plugin::ReloadWords.ways_back)
-    def plugin_hook_failed(hook, failed, effect: :log, also: nil)
+    # @param marked [Boolean] this failure marked its version failed (once
+    #   per version): it tells even when its label already has a line, which
+    #   in a reload's window is the old version's (Plugin::Reload forgets the
+    #   bundle's lines only after the swap)
+    # @return [String, nil] the line when this failure told it (the first
+    #   of its label), nil when only the log has it
+    def plugin_hook_failed(hook, failed, effect: :log, also: nil, marked: false)
       line = "#{hook} failed (#{failed.lines.first.to_s.strip[0, HOOK_FAILURE_CHARS]}): " \
              "#{HOOK_FAILURE_EFFECTS[effect] || HOOK_FAILURE_EFFECTS[:log]}#{". #{also}" if also}"
-      first = @hook_failures_lock.synchronize { @hook_failures.key?(hook) ? false : (@hook_failures[hook] = line) }
-      guardrail_notify(line, label: "plugins") if first
-      nil
+      first = @hook_failures_lock.synchronize { @hook_failures.key?(hook) && !marked ? false : (@hook_failures[hook] = line) }
+      return nil unless first
+
+      guardrail_notify(line, label: "plugins")
+      line
     end
 
     # Forget +bundle+'s hook failure lines (a reload replaced its hooks): a

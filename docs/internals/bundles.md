@@ -236,6 +236,19 @@ take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which 
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a
 plugin's old classes live until they end.
 
+The model is told (plan C2): `Engine#plugin_note` writes a context note from `plugins`
+(`Plugin::ReloadWords::NOTE_SOURCE`) through `SessionInbox.write_note`, which the worker loop absorbs on its next
+pass (`WorkerInbound#absorb_notes`, `Engine#add_context_note`): a tail message, the prompt's stable part unchanged.
+Three callers: `Engine#announce_load_events!` with the worker's start line (outside the event lock, before the loop's first pass, so it is in the first turn's request), `ReloadCommand#switch` after a `:reloaded` outcome (the answer the person got and
+`ReloadWords::SWITCH_NOTE`), and the `hook_failed:` lambda of `Registries` when `HookRoutes#plugin_hook_failed`
+returns its line (the first of its label) and `ReloadWords.ways_back` gave it a sentence, which only a version this
+worker switched to has (`HOOK_NOTE` after it). It writes only with a session id, under a worker (`interface ==
+:worker`: a one-turn run has no loop to absorb it, and a later `--resume` would absorb a stale one) and once the
+session has a model reply (`#history?`: a waiting note alone makes a session not empty,
+`SessionManager.empty_session?`). On a hook's thread too: file I/O only, no runtime mutex, no event lock. It rescues
+everything and logs `plugin_note_failed`, so neither the switch nor the hook breaks. A note still waiting at a
+continue moves with the other waiting notes (`NoteMove.move`), but the next worker drops it: `WorkerInbound#absorb_notes` drops every `plugins` note written before that worker started (the note file's name holds its writer's time to the nanosecond; `plugin_notes_dropped`), since a trial ends with its worker, and of a batch's switch notes keeps only each bundle's newest (`ReloadWords.switch_note_bundle`, `plugin_switch_notes_merged`). `Objectives::NOT_OUTSIDE` holds the source, so the objectives audit asks nothing about such a note.
+
 The versions an Engine read (hot reload B: the forms below load and list them).
 `Plugin::KeptVersions` (`Plugin::Runtime#versions`) keeps, per bundle, each version by its code hash, in the worker's
 memory only: plain data (`KeptVersion`: its origin, its files as `KeptFile`s with their raw bytes and the path to

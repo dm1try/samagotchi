@@ -15,6 +15,7 @@ require_relative "../plugin/runtime"
 require_relative "../plugin/start_lines"
 require_relative "../plugin/reload_words"
 require_relative "../session_chips"
+require_relative "../session_inbox"
 require_relative "../session_setup"
 
 module Samagotchi
@@ -64,6 +65,29 @@ module Samagotchi
           Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
         outcome
+      end
+
+      # A context note from plugins (Plugin::ReloadWords::NOTE_SOURCE) for
+      # the model's next request, through the road `chi note` takes
+      # (SessionInbox.write_note; the worker loop absorbs it between turns:
+      # Engine#add_context_note): ReloadCommand's after a switch, the
+      # hook_failed lambda's after a switched-to version's first failure.
+      # Only under a worker (a one-turn run has no loop to absorb it, and a
+      # later --resume would absorb a stale one), with a session and once it
+      # has a model reply (#history?: a session with no turn stays as empty
+      # as it was, and the first request shows the tools as they are). On a
+      # hook's thread too: file I/O only, no lock of the Engine or the
+      # plugin runtime. It never raises: a note that can't be written is
+      # logged (plugin_note_failed), and the switch or the hook goes on.
+      # @return [String, nil] the note file's path, nil when none
+      def plugin_note(text)
+        id = @session&.id
+        return nil unless id && interface == :worker && history?
+
+        SessionInbox.write_note(id, text: text, source: Plugin::ReloadWords::NOTE_SOURCE, state_dir: session_state_dir)
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_note_failed", sid: id.to_s[0, 8], error: e.class.name, msg: e.message)
+        nil
       end
 
       # A worker's start: the start lines of the session's trial file
@@ -148,10 +172,13 @@ module Samagotchi
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,
           # The failure that marked its version failed (first_of: its
-          # bundle) also says the ways back, when there are any.
-          hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
-            also = Plugin::ReloadWords.ways_back(runtime.versions, first_of) if first_of
-            @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
+          # bundle, version: its hash) also says the ways back, when there are any: only a
+          # version this worker switched to has one, and only its line goes
+          # to the model too (#plugin_note), never a start version's.
+          hook_failed: lambda { |hook, failed, effect: :log, first_of: nil, version: nil|
+            also = Plugin::ReloadWords.ways_back(runtime.versions, first_of, code_hash: version) if first_of
+            line = @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also, marked: !first_of.nil?)
+            plugin_note("#{line}. #{Plugin::ReloadWords::HOOK_NOTE}") if line && also
           },
           # Four members, never one runtime: a reload's copy of this struct
           # drops only loaded (Plugin::Reload#build), and its Api keeps

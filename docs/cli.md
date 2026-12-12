@@ -1177,7 +1177,7 @@ installed (`chi bundle install --dev PATH`, then a new session), a plugin file t
 chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
 line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
 any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
-Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
+The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.`), and so does that first failure line of a version this worker switched to (with `Only the user types /reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
 that isn't empty, one whose parent folder doesn't exist, and one inside chi's own folders.
 
 Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that
@@ -1186,7 +1186,7 @@ oldest are forgotten). After a restart, an idle exit
 or a continue, the session runs what is installed and, when the version that ran was another (a trial, or a
 `--back` or `--to` to a version that is no longer the installed one), says so once in every terminal and tab that joins (`spikey
 ran another version (9f3e21aa) until its worker left; this worker runs the installed one (1a2b3c4d)`), until that
-bundle's next switch; `--back` then has nothing to go to. Keep a version longer with `--save`, or in your own folder.
+bundle's next switch, and tells the model with the same line as a note from `plugins` before its first turn (once the session has a model reply); `--back` then has nothing to go to. Keep a version longer with `--save`, or in your own folder.
 A trial runs code from that folder in this session with your rights and config, as `chi bundle install --dev` and a
 new session would: `chi bundle try` is the road with a sandbox and a cost cap. Another session of the same bundle
 sees nothing of a trial, and `chi bundle status` reads the disk: in the session, `/reload` is the list that is true,

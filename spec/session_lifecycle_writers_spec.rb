@@ -71,7 +71,10 @@ module SessionLifecycleWriterCalls
       "lib/samagotchi/objectives.rb#carry" => "token: a continue's carry into its new link.",
       "lib/samagotchi/peer_continue.rb#carry" => "token: a continue's carry of the unread peer mail into its new link.",
       "lib/samagotchi/session_manager/spawn.rb#spawn_session" =>
-        "token: a new session's first note, before its file (a continue's new link under the continue's hold)."
+        "token: a new session's first note, before its file (a continue's new link under the continue's hold).",
+      "lib/samagotchi/engine/plugins.rb#plugin_note" =>
+        "worker-side: a worker's Engine writes its own session's note from plugins (a switch, a switched-to version's " \
+        "hook failure); one still waiting at a continue moves with it (NoteMove)."
     },
     "SessionInbox.write_ring" => {
       "lib/samagotchi/child_reports.rb#ring" => "none: the ring row (no retry; ChildMove moves rings, return_rings gives them back)."

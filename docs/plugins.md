@@ -2547,6 +2547,10 @@ list above:
 - A backtrace names the file in your folder, whose text may have moved on
   since that version was read: the line carries the hash, and `/reload NAME
   --save DIR` writes that version's exact files.
+- The model sees each switch and the first hook failure of a version switched
+  to: a context note from `plugins` (the user's answer, or the failure line
+  with its ways back), from the session's first model reply on. A start
+  version's hook failure stays on the screen and in the log.
 - A hook already running at a switch finishes on the old version; the next
   fire runs the new one. A failure of the old version then marks it and shows
   no line.

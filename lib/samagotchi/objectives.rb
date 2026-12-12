@@ -13,6 +13,7 @@ require_relative "objectives_backing"
 require_relative "objectives_check"
 require_relative "objectives_edit"
 require_relative "objectives_track"
+require_relative "plugin/reload_words"
 require_relative "session"
 require_relative "session_chain"
 require_relative "session_inbox"
@@ -40,9 +41,10 @@ module Samagotchi
     NONE_LEFT = "(no objectives now)"
     # Cards a turn may leave: a model's proposals are for reading.
     PROPOSALS_PER_TURN = 3
-    # Notes that say nothing new from outside: the list's own, and a continue's
-    # carry note, which holds the agent's last answer (#outside_note?).
-    NOT_OUTSIDE = [SOURCE, SessionChain::NOTE_SOURCE].freeze
+    # Notes that say nothing new from outside: the list's own, a continue's
+    # carry note, which holds the agent's last answer, and plugins' (a
+    # /reload's answer, a hook's failure line) (#outside_note?).
+    NOT_OUTSIDE = [SOURCE, SessionChain::NOTE_SOURCE, Plugin::ReloadWords::NOTE_SOURCE].freeze
     # Beside the session's notes/: what #with_lock takes.
     LOCK_FILE = "objectives.lock"
     # Proposal cards answered, {card id => APPLIED | DISMISSED}, so that a repeat
