@@ -2564,7 +2564,11 @@ list above:
 - The session's agent sees the same facts when it asks: `chi self plugins`
   (from its `execute`) names the trial's hash and folder, the hash on disk,
   a failed mark with the hook and its error, and the ways back; `chi self
-  plugins NAME` adds the kept versions.
+  plugins NAME` adds the kept versions and what that plugin registered when
+  its running version loaded, by name (`commands: /knowledge`, `tools: …`,
+  `hooks: before_turn, after_turn`; the first 40 of a kind). A tool an init
+  task or `chi.replace_tools` adds later is not in these lines: for a plugin
+  with init tasks they say `registered at load:`.
 
 The agent can ask for a switch too, with its `plugin_reload` tool (a
 built-in on every kit: the full kit declares it, lean and a delegate reach

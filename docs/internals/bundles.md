@@ -179,7 +179,9 @@ new version's `Api` keeps the copy for good, so its `running` and `versions` mus
 built at the ask, a frozen list of `Runtime::Row`s of plain data (never a namespace, class, record, source, Proc or
 bytes), one per installed bundle with a plugin in `InstalledBundles.standings` order, then one per plugin that runs
 but left the disk: `state` (`running`, `failed_to_load`, `not_loaded`), `code_hash` (the wire's `hash`, `#to_wire`),
-`origin`, `since`, `registered`, `guard`, `failure` (load or hook), `back`, `kept`, `left` (the start line's hash),
+`origin`, `since`, `registered`, `names` (plan C3: the `LoadRecord`'s `Api#names`, what the running version's
+`register` staged, by name: frozen strings only, at most `Api::NAMES_MAX` 200 a kind; nil with no record or a record
+without it), `guard`, `failure` (load or hook), `back`, `kept`, `left` (the start line's hash),
 `installed` (the disk half, read first, outside the lock) and `reload` (`Plugin::ReloadCheck`, the question step 1
 of a reload asks too; it also holds the one match for a plugin's start failure lines). Threads: `#switching` and
 `#state` share one plain `Mutex`; `Plugin::Reload` runs its switch's fact changes inside it (the pending load, the
@@ -199,7 +201,13 @@ runtime), with `?bundle=NAME` also `versions: Runtime#kept(NAME)`. The sidecar n
 `chi self plugins [NAME]` (`SelfReport::Plugins`) runs in a session's `execute`: it resolves
 `SAMAGOTCHI_PARENT_SESSION`'s worker (`WorkerLink.resolve`, read-only) and asks the route with a 2 s read limit, then
 words the rows (the reasons for "can reload: no" are `ReloadCheck`'s kinds; the kinds' names are
-`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`). It never guesses: no session (no id, `chi`, not an id),
+`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`). `chi self plugins NAME` adds the row's `names` as one
+line a kind (`tools: knowledge_search, knowledge_read`), the first 40 then `…and N more` counted from the list, under
+`registered at load:` when the plugin has init tasks (an init task or `chi.replace_tools` may add tools later, which
+neither the names nor the counts see); a row without `names` (an older worker's) gets none, and the list of all
+plugins stays two lines a plugin. The names are those `Testing::Install.registered` uses: commands as `/name`, hooks
+by event (each once; how many is `registered`), services `bundle:name`, judgments `bundle.name`, inits and the tool
+source by their labels. It never guesses: no session (no id, `chi`, not an id),
 an older worker (no `plugins` feature, not asked), a one-turn run (the session's lock held as `tui`) and a worker that
 doesn't answer (any other outcome, a non-200, no reply) each print the plugins on disk and their own line. Plain
 `chi self` adds a `plugins` row (`SelfReport.plugins_row`) only when that worker answers and a plugin runs another
