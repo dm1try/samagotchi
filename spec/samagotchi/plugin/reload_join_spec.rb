@@ -382,7 +382,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise(RuntimeError, "hooks broke")
 
       answer = reload(engine, "probe --out")
-      expect(answer[:output]).to start_with("probe not reloaded: RuntimeError: hooks broke; still running #{short(version("A"))}")
+      expect(answer[:output]).to start_with("probe not taken out: RuntimeError: hooks broke; still running #{short(version("A"))}")
       expect(snapshot(engine)).to eq(before)
       expect([command(engine), engine.plugin_runtime.runs?("probe", engine.plugin_runtime.record("probe").namespace)]).to eq(["probe A", true])
     end

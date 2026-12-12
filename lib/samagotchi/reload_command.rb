@@ -363,7 +363,10 @@ module Samagotchi
         "#{name} not reloaded: its folder's manifest.yml names #{outcome.detail.join(", ")}, which the dev install " \
           "didn't link: run chi bundle install --dev PATH again, then #{NAME} #{name}#{still(outcome)}"
       when :failed
-        verb = test_bundle?(name) && !outcome.running ? "not loaded" : "not reloaded"
+        verb = if line.form == :out then "not taken out"
+               elsif test_bundle?(name) && !outcome.running then "not loaded"
+               else "not reloaded"
+               end
         "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}"
       else "#{name} not reloaded: #{outcome.detail}#{still(outcome)}"
       end
