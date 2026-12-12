@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "time"
+require_relative "reload"
 require_relative "reload_check"
 require_relative "reload_words"
 require_relative "runtime"
@@ -8,13 +9,12 @@ require_relative "secrets"
 require_relative "../installed_bundles"
 require_relative "../log"
 require_relative "../paths"
+require_relative "../reload_command"
 require_relative "../tool_names"
 require_relative "../guardrails/targets"
 require_relative "../guardrails/verdict"
 
 module Samagotchi
-  autoload :ReloadCommand, File.expand_path("../reload_command", __dir__)
-
   module Plugin
     # The agent's plugin_reload (plan D), on the turn's thread: every switch
     # the agent asks for is asked of the user on the usual approval card,
