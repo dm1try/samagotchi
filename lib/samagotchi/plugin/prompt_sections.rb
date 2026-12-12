@@ -210,7 +210,9 @@ module Samagotchi
           @mutex.synchronize { @last_good[key] = text if registered_now?(section) }
           text
         end
-      rescue StandardError => e
+      rescue Exception => e # rubocop:disable Lint/RescueException -- as .strict: a block's ScriptError or exit must not end the build
+        raise if e.is_a?(SignalException)
+
         keep_last_good(section, key, "#{e.class}: #{e.message}")
       end
 

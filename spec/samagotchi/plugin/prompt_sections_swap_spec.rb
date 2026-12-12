@@ -87,6 +87,19 @@ RSpec.describe Samagotchi::Plugin::PromptSections do
     end
   end
 
+  describe "a build whose block raises a ScriptError" do
+    it "keeps the last good text, as for any raise, and lets a SignalException through" do
+      error = nil
+      sections.add(bundle: "a", name: "x", context: nil) { error ? raise(error) : "GOOD" }
+      texts
+      allow(Samagotchi::Log).to receive(:warn)
+      error = NotImplementedError.new("later")
+      expect(texts).to eq("a/x" => "GOOD")
+      error = Interrupt.new
+      expect { texts }.to raise_error(Interrupt)
+    end
+  end
+
   describe "#swap_bundle and #restore_bundle" do
     it "swaps one bundle's sections in prompt order and leaves the others" do
       sections.add(bundle: "a", name: "x", context: nil) { "A-old" }
