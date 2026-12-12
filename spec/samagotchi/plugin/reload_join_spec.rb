@@ -327,6 +327,15 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(command(engine)).to be_nil
     end
 
+    it "is refused for a sender that isn't a person at a UI, taking nothing out" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      before = snapshot(engine)
+      expect(reload(engine, "probe --out", user_ui: false)[:output]).to eq(Samagotchi::ReloadCommand::REFUSED)
+      expect(reload(engine, "probe --out --yes", user_ui: false)[:output]).to eq(Samagotchi::ReloadCommand::REFUSED)
+      expect(snapshot(engine)).to eq(before)
+    end
+
     it "refuses an installed bundle, saying which way is left" do
       install("spikey", version("v0", command: "/spikey", tool: "spikey_ping"))
       engine = build_engine
