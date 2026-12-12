@@ -208,7 +208,9 @@ neither the names nor the counts see); a row without `names` (an older worker's)
 plugins stays two lines a plugin. The names are as `Testing::Install.registered` names the kinds it has (commands as
 `/name`, inits and the tool source by their labels), hooks by event (each once; how many is `registered`), services
 (`bundle:name`) and judgments (`bundle.name`) by their registry names; the kinds' words are `ReloadWords::COUNT_WORDS`
-(`init tasks:`, `tool sources:`). It never guesses: no session (no id, `chi`, not an id),
+(`init tasks:`, `tool sources:`; a key it has no words for as the key). Each name is valid UTF-8 (`Api#names` replaces
+an invalid byte) and shown through `ShownText.escape` (control characters, format characters, line separators and
+non-plain spaces escaped; plugin_reload's card path uses it too). It never guesses: no session (no id, `chi`, not an id),
 an older worker (no `plugins` feature, not asked), a one-turn run (the session's lock held as `tui`) and a worker that
 doesn't answer (any other outcome, a non-200, no reply) each print the plugins on disk and their own line. Plain
 `chi self` adds a `plugins` row (`SelfReport.plugins_row`) only when that worker answers and a plugin runs another
