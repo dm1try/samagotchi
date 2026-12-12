@@ -329,9 +329,11 @@ bundle with a standing, `out:` is `:out_installed`. `Runtime#state`'s `reload` a
 bundle's row says `{can: true}`. `Reload#call`, `#read_folder`, `#build_and_switch`, `#failed` and
 `TrialFolder.read` take a nil record (no installed copy to tell apart; `differs` names every key the manifest has that
 is not loaded). A test bundle's build is refused (`:failed`, `command /share is already registered (core)`) when a
-command takes a name in `Commands::Registry#fallback_names` (core's fallbacks, kept after a bundle took one's place),
-since an empty `swap_source` never puts a fallback back. **`--out`** (`Line` form `:out`, `--out --yes`;
-`Reload#take_out`): refused as `:fallback` when the bundle's commands hold a fallback name; the question when it holds
+command takes a name in `Commands::Registry#fallback_names` (core's fallbacks, kept after a bundle took one's place):
+it never stands in for a bundle that isn't installed. Any swap puts back a core fallback whose name no command holds
+any more (`Commands::Registry#with_fallbacks`: a later version without `/share`, an out, `--back` to a start version
+without it), and the swap's undo takes it away again. **`--out`** (`Line` form `:out`, `--out --yes`;
+`Reload#take_out`): the question when it holds
 a tool (`ask.call(nil)`: `ReloadCommand#ask`'s out line, apply `/reload NAME --out --yes`); `Swap.out` (the three
 steps with an empty new side, the same undo); inside `runtime.switching`: `Runtime#unloaded` (the record goes, and
 an out mark that only `#runs?` reads: no load of the bundle runs, but a pending one, until `#loaded` clears it; so a

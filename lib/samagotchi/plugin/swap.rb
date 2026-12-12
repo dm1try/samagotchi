@@ -52,8 +52,8 @@ module Samagotchi
 
       # Take +bundle+'s plugin out (a test bundle's /reload NAME --out):
       # the same three steps with nothing on the new side, and the same
-      # undo. Core's fallback a command of it replaced is not put back (the
-      # caller refuses such a bundle: Commands::Registry#fallback_names).
+      # undo. Core's fallback a command of it replaced comes back
+      # (Commands::Registry#swap_source).
       # @return [Result]
       # @raise [Exception] whatever a step raised, after undoing the others
       def out(registries, bundle:)

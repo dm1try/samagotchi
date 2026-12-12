@@ -63,8 +63,7 @@ module Samagotchi
       #   version's :no_back (no good earlier version) and :no_match
       #   (+detail+ :none, :several, :dropped or :refused); an out's :out
       #   (+running+ the hash that left, +counts+ what it had registered),
-      #   :out_installed (+detail+ :trial when a test version of it runs)
-      #   and :fallback (+detail+ the fallback names its commands hold).
+      #   and :out_installed (+detail+ :trial when a test version of it runs).
       # +running+ the hash that runs (nil: none), +code_hash+ the bytes',
       # +origin+ where they came from (Origin), +differs+ a trial folder's
       # manifest keys that differ from the installed one.
@@ -268,7 +267,8 @@ module Samagotchi
       end
 
       # Steps 3 to 5. +record+ nil: a test bundle, which may not take a
-      # name core holds as a fallback (an out could not give it back).
+      # name core holds as a fallback (plan J1: it never stands in for a
+      # bundle that isn't installed).
       def build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         hash = running&.code_hash
         built = build(bundle, record, source, origin)
@@ -374,19 +374,14 @@ module Samagotchi
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
-      # a folder through): refused when its commands hold a name core held
-      # as a fallback (nothing would give it back); else the question
-      # before a cache restart when it holds a tool, outside the switch;
+      # a folder through): the question before a cache restart when it
+      # holds a tool, outside the switch;
       # then, inside #switching, Swap.out, the record dropped with the out
       # mark (Runtime#unloaded), the kept versions told nothing runs
       # (KeptVersions#out), its namespace removed, its hook failure lines
       # and start line forgotten; its tools published after it.
       def take_out(bundle, running, ask)
         hash = running.code_hash
-        held = @registries.commands.entries.select { |entry| entry.source == bundle }.map(&:name) &
-               @registries.commands.fallback_names
-        return Outcome.new(kind: :fallback, bundle: bundle, running: hash, detail: held) unless held.empty?
-
         tools = @registries.tools.by_source(bundle).map(&:name).sort
         if !tools.empty? && (confirm = ask.call(nil))
           return Outcome.new(kind: :confirm, bundle: bundle, running: hash, confirm: confirm,

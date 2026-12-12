@@ -340,9 +340,6 @@ module Samagotchi
         return "#{name} is installed: `#{NAME} #{name}` loads the installed one" if outcome.detail == :trial
 
         "#{name} is installed: chi bundle uninstall #{name}, then #{restart}"
-      when :fallback
-        "#{name} can't be taken out on the fly (it holds #{outcome.detail.join(", ")}, which chi's own stand-in held before " \
-          "it): #{restart}"
       when :unknown then unknown(name, line)
       when :no_plugin then "bundle #{name} has no plugin"
       when :removed then "#{name} was uninstalled after this session started: #{restart} to drop its plugin"

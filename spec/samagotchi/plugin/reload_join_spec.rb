@@ -364,17 +364,38 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(snapshot(engine)).to eq(before)
     end
 
-    it "refuses a trial that took a fallback's name and was uninstalled since: nothing would give /share back" do
+    it "gives core's /share back when a trial that took it, uninstalled since, is taken out" do
       install("sharer", version("v0", command: "/share", tool: "sharer_ping"))
       engine = build_engine
       reload(engine, "sharer --from #{folder(File.join(tmpdir, "sh"), "sharer", version("A", command: "/share", tool: "sharer_ping"))}")
       uninstall("sharer")
-      before = snapshot(engine)
-
-      answer = reload(engine, "sharer --out")
-      expect(answer[:output]).to start_with("sharer can't be taken out on the fly (it holds /share, which chi's own stand-in held")
-      expect(snapshot(engine)).to eq(before)
       expect(command(engine, "/share")).to eq("probe A")
+
+      expect(reload(engine, "sharer --out")[:status]).to eq(:ok)
+      expect(engine.command_registry.lookup("/share")&.fallback).to be_a(String)
+    end
+
+    it "gives core's /share back when the next test version no longer has it (J1's --from)" do
+      install("sharer", version("v0", command: "/share", tool: "sharer_ping"))
+      engine = build_engine
+      reload(engine, "sharer --from #{folder(File.join(tmpdir, "sh"), "sharer", version("A", command: "/share", tool: "sharer_ping"))}")
+      uninstall("sharer")
+
+      answer = reload(engine, "sharer --from #{folder(File.join(tmpdir, "sh2"), "sharer", version("B", command: "/sharer", tool: "sharer_ping"))}")
+      expect(answer[:status]).to eq(:ok)
+      expect(command(engine, "/sharer")).to eq("probe B")
+      expect(engine.command_registry.lookup("/share")&.fallback).to be_a(String)
+    end
+
+    it "gives core's /share back on a plain --back to a start version without it" do
+      install("sharer", version("v0", command: "/sharer", tool: "sharer_ping"))
+      engine = build_engine
+      reload(engine, "sharer --from #{folder(File.join(tmpdir, "sh"), "sharer", version("A", command: "/share", tool: "sharer_ping"))}")
+      expect(command(engine, "/share")).to eq("probe A")
+
+      expect(reload(engine, "sharer --back")[:status]).to eq(:ok)
+      expect(command(engine, "/sharer")).to eq("probe v0")
+      expect(engine.command_registry.lookup("/share")&.fallback).to be_a(String)
     end
 
     it "leaves every registry as it was when a step raises half way, and the bundle still runs" do

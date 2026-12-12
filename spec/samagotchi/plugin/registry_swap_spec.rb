@@ -69,10 +69,22 @@ RSpec.describe "Swapping one bundle's registry entries" do
       expect(registry.entries.map(&:fallback).compact).to be_empty
       expect(registry.fallback_names).to eq(["/share"])
       registry.swap_source("participants", [])
-      expect(registry.lookup("/share")).to be_nil # an empty side never puts the fallback back
+      expect(registry.lookup("/share").fallback).to eq("needs the bundle") # no command holds /share: core's stand-in is back
       fresh = described_class.new
       fresh.register("/share", "share", fallback: "needs it") { "x" }
       expect(described_class.new(entries: fresh.entries).fallback_names).to eq(["/share"])
+    end
+
+    it "puts core's stand-in back when a later swap's new side no longer holds its name, and its undo takes it away" do
+      registry.register("/share", "core's stand-in", fallback: "install the participants bundle")
+      registry.register("/other", "core's other")
+      registry.swap_source("sharer", [bundle_entry("/share", "sharer"), bundle_entry("/s2", "sharer")])
+      with_share = registry.entries
+
+      removed = registry.swap_source("sharer", [bundle_entry("/s2", "sharer")])
+      expect(registry.entries.select { |entry| entry.name == "/share" }.map(&:fallback)).to eq(["install the participants bundle"])
+      registry.restore_source("sharer", removed)
+      expect(registry.entries).to eq(with_share)
     end
 
     it "never swaps core's" do

@@ -75,16 +75,16 @@ module Samagotchi
       def initialize(entries: [])
         @lock = Mutex.new
         @entries = [].freeze
-        @fallback_names = [].freeze
+        @fallbacks = {}.freeze
         entries.each { |entry| add(entry) }
       end
 
       # The names core ever held as a fallback (Entry#fallback), kept after a
-      # bundle's command took one's place: a plugin that took one can't be
-      # taken out on the fly (nothing puts the fallback back), and a test
-      # bundle may not take one (Plugin::Reload).
+      # bundle's command took one's place: a test bundle may not take one
+      # (Plugin::Reload), and #swap_source puts one back when no command
+      # holds its name any more.
       # @return [Array<String>] frozen
-      attr_reader :fallback_names
+      def fallback_names = @fallbacks.keys.freeze
 
       # A UI without an Engine (attached) learns the session's commands from
       # its snapshot (#listing): +base+'s entries as they are (their match
@@ -173,7 +173,8 @@ module Samagotchi
       # Make +source+'s commands +entries+ in one locked step: they take the
       # place of the source's first old entry (lookup is first match wins,
       # so a bundle's commands keep their place), or go last when it had
-      # none; core's fallback of a new entry's name goes, as with #register.
+      # none; core's fallback of a new entry's name goes, as with #register,
+      # and one whose name no command holds now comes back (#with_fallbacks).
       # A name another source holds raises, and nothing changed.
       # @param source [String] a bundle (never "core")
       # @param entries [Array<Entry>] #build's, of +source+
@@ -200,7 +201,7 @@ module Samagotchi
             raise ArgumentError, "command #{entry.name} is already registered (#{taken.source})" if taken
           end
           at ||= kept.size
-          @entries = (kept[0...at] + entries + kept[at..]).freeze
+          @entries = with_fallbacks(kept[0...at] + entries + kept[at..])
           removed
         end
       end
@@ -213,7 +214,7 @@ module Samagotchi
         @lock.synchronize do
           list = @entries.reject { |entry| entry.source == source }
           removed.sort_by(&:first).each { |index, entry| list.insert(index, entry) }
-          @entries = list.freeze
+          @entries = with_fallbacks(list)
         end
         nil
       end
@@ -333,7 +334,19 @@ module Samagotchi
 
       # Under the lock.
       def note_fallback(entry)
-        @fallback_names = (@fallback_names | [entry.name]).freeze if entry.fallback
+        @fallbacks = @fallbacks.merge(entry.name => entry).freeze if entry.fallback && !@fallbacks.key?(entry.name)
+      end
+
+      # Under the lock: +list+ with core's fallbacks as a swap leaves them,
+      # frozen. One whose name a command holds goes (the swap's undo puts
+      # back a command that had taken its place); one whose name no command
+      # holds comes back, last (a bundle's command that had taken its place
+      # left: a later version without it, an out, a start version via --back).
+      def with_fallbacks(list)
+        held = list.reject(&:fallback).map(&:name)
+        list = list.reject { |entry| entry.fallback && held.include?(entry.name) }
+        names = list.map(&:name)
+        (list + @fallbacks.values.reject { |entry| names.include?(entry.name) }).freeze
       end
 
       def name_free?(entries, name, local:, source:)
