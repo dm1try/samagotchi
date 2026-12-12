@@ -39,9 +39,11 @@ module Samagotchi
       SOURCE = "chi"
       SHOWN = ReloadWords::SHOWN
       NOT_HERE = "not here: %s"
-      RIGHTS = "Its code runs inside chi with your rights; tool approvals do not apply to it."
+      # Plan K1: one tap may also add prompt text (a section's text is not
+      # shown: nothing of the version runs before the tap).
+      RIGHTS = "Its code runs inside chi with your rights and may add prompt text; tool approvals do not apply to it."
       # RIGHTS as the agent reads it in a Deny's answer (the card is the user's).
-      AGENT_RIGHTS = "Its code runs inside chi with the user's rights; tool approvals do not apply to it."
+      AGENT_RIGHTS = "Its code runs inside chi with the user's rights and may add prompt text; tool approvals do not apply to it."
       USAGE = "#{TOOL} takes a bundle and at most one of from (a folder), back, to (a kept version's hash) or out".freeze
 
       # @param runtime [Runtime]

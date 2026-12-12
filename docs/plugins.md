@@ -2583,7 +2583,8 @@ approval is: a shell line that posts `/reload` to a session's HTTP routes
 bundle's `chi-command-http` ([guardrails.md](guardrails.md)). The card shows the bundle, the hash,
 where the bytes came from, the files the manifest lists with their sizes,
 what runs now, whether the name has a data folder or stored secrets (names
-only), and that the code runs inside chi with your rights. Nothing of the
+only), and that the code runs inside chi with your rights and may add
+prompt text (a section's text is not shown). Nothing of the
 new version runs before your OK: chi reads and keeps the bytes, builds
 nothing, and after your tap loads exactly those bytes when the agent's turn
 ends (`/reload NAME --to FULLHASH --yes`, from client `switch:NAME`), so a

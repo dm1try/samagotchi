@@ -1234,7 +1234,7 @@ test bundle, or a plugin uninstalled since the session started). Each one opens 
 off too, that only you answer (rule `plugin-switch`, `Allow once` or `Deny`; a parent's `chi answer`, System 1 and a
 session-wide allow can't): `plugin_reload: probe from /Users/me/work/probe`, and a reason with the hash, where it came
 from, the files the manifest lists with their sizes, what runs now, the name's data folder and stored secrets (names
-only) when it has them, and that the code runs inside chi with your rights. chi reads and keeps the bytes before
+only) when it has them, and that the code runs inside chi with your rights and may add prompt text. chi reads and keeps the bytes before
 the card and builds nothing; after your Allow the agent hears `approved: probe@9f3e21aa loads when this turn ends`,
 and at its turn's end the worker runs `/reload probe --to FULLHASH --yes` (`--out --yes` for an out) from client
 `switch:probe` (labelled `plugin switch`), so exactly the bytes the card showed load. The answer, a failure too,
