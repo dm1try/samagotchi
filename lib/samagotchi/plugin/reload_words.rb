@@ -102,7 +102,7 @@ module Samagotchi
       # one, and the installed one, when the running version came from a
       # trial folder and the installed one loaded at this worker's start;
       # for a test bundle (from a folder, not installed: plan J1) the way
-      # out in its place.
+      # out in its place. Each a person's #way (HOOK_NOTE names the agent's).
       # +code_hash+: the version that failed (the marking failure's own),
       # which in a reload's window is not yet the running one; the running
       # one without it.
@@ -114,10 +114,10 @@ module Samagotchi
 
         ways = []
         back = versions.last_good(bundle, except: failed.code_hash)
-        ways << "`#{NAME} #{bundle} --back` loads #{back.code_hash[0, SHOWN]}" if back
+        ways << "`#{way(bundle, :back, agent: false)}` loads #{back.code_hash[0, SHOWN]}" if back
         if failed.origin.kind == :folder
-          if InstalledBundles.standing(bundle).nil? then ways << "`#{NAME} #{bundle} --out` takes it out"
-          elsif versions.start_version(bundle) then ways << "`#{NAME} #{bundle}` loads the installed one"
+          if InstalledBundles.standing(bundle).nil? then ways << "`#{way(bundle, :out, agent: false)}` takes it out"
+          elsif versions.start_version(bundle) then ways << "`#{way(bundle, :installed, agent: false)}` loads the installed one"
           end
         end
         return nil if ways.empty?

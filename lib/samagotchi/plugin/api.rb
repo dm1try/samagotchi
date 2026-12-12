@@ -107,7 +107,8 @@ module Samagotchi
       #   version (Plugin::Swap): #command and #tool let a name pass that this
       #   bundle holds now; its entries go to a swap, not #commit!
       # @param code_hash [String, nil] the load's (Source#code_hash): what a
-      #   hook failure marks (Registries#versions)
+      #   hook failure or a prompt section's later failure marks
+      #   (Registries#versions; PromptSections::Section#version)
       # @param namespace [Module, nil] the load's PluginLoad<n>: which load
       #   this is (#runs?)
       def initialize(bundle:, label:, registries:, context: nil, reload: false, code_hash: nil, namespace: nil)
@@ -583,7 +584,7 @@ module Samagotchi
         end
         @registries.toolkits&.concat(@toolkits)
         @prompt_sections.each do |item|
-          @registries.prompt_sections.add(bundle: @bundle, name: item[:name], context: context, &item[:block])
+          @registries.prompt_sections.add(bundle: @bundle, name: item[:name], context: context, version: @code_hash, &item[:block])
         end
         @registries.tool_index.add(@tool_source) if @tool_source
         @peers.each { |name| @registries.peer_registry.declare(name, bundle: @bundle) }
@@ -643,8 +644,11 @@ module Samagotchi
 
       # The prompt sections #register staged, each with the build's context,
       # for a reload's strict read and its swap (Plugin::Reload, Plugin::Swap).
-      # @return [Array<Hash>] {name:, block:, context:}, in staged order
-      def prompt_section_entries = @prompt_sections.map { |item| { name: item[:name], block: item[:block], context: @context } }
+      # @return [Array<Hash>] {name:, block:, context:, version:} (version: the
+      #   load's code hash), in staged order
+      def prompt_section_entries
+        @prompt_sections.map { |item| { name: item[:name], block: item[:block], context: @context, version: @code_hash } }
+      end
 
       # The tools #register staged (ToolSpec), for Plugin::ToolSpec.swap.
       # @return [Array<ToolSpec>]

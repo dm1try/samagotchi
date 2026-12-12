@@ -344,6 +344,17 @@ finishes on the old version: the hook list was read before it; a thread of the p
 `plugin_hook_failed_retired` and shows no line, so it neither reads as the running version's failure nor takes that
 hook's shown-once slot. `chi.replace_tools` from such a load is dropped with `plugin_replace_tools_retired` (its set
 would land over the new version's tools; `Engine#after_plugin_switch` still drops a set staged before the switch).
+A prompt section's later failure takes the same road (plan K1b): `PromptSections::Section#version` is its load's code
+hash (`Api#commit!`, `#prompt_section_entries` → `#swap_bundle`); `PromptSections`' `failed:` callable runs when
+`#keep_last_good` writes its warn for a section still registered (once per section, session and problem), with the
+lock free, a raise in it logged (`prompt_section_failed_tell_failed`). `Engine#prompt_section_failed` marks the
+version (`KeptVersions#failed`, label `prompt section NAME (bundle B)`), tells `HookRoutes#plugin_hook_failed` with
+effect `:section` and the ways back, and writes the plugins note with `ReloadWords::HOOK_NOTE` when there is one; the
+note is a file the worker loop absorbs between turns, so the request being built doesn't change.
+`#forget_bundle_failures` drops a label ending in `(bundle B)` as one holding `(bundle B) `. `Reload#build_and_switch`
+marks a kept version that ran (`KeptVersion#loaded?`) and is refused now because a section does not read (label
+`prompt section NAME`), so the next `--back` skips it; one that never ran is only refused. No wire change: the mark is
+`failure: {kind: "hook", hook:, error:}`, its label a section's.
 
 A bundle source folder's plugin files are read through `MemoryBundle::SourceFiles` (`plugin_entries`: the plugin
 file, then the parts are checked, then listed in load order for `Source.read`; `linked?`): the install

@@ -397,7 +397,11 @@ module Samagotchi
           return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
 
           texts, unread = new_prompt_texts(api)
-          return discard(api, namespace, kind: :failed, bundle: bundle, running: hash, detail: unread) if unread
+          if unread
+            mark_ran_section_failed(bundle, source.code_hash, *unread)
+            return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
+                                           detail: "prompt section #{unread[0]}: #{unread[1]}")
+          end
 
           prompt = PromptChange.between(running_prompt_texts(bundle), texts)
           if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt) && (confirm = ask.call(source.code_hash))
@@ -415,18 +419,31 @@ module Samagotchi
 
       # Each staged section's text, its block read once on the build's
       # context (PromptSections.strict): [{name => text or nil}, nil], or
-      # [nil, "prompt section NAME: why"] for the first that does not read
-      # (the version is refused: in a reload the one experimenting hears it
-      # at once, where a start leaves such a section out with a warning).
+      # [nil, [NAME, Problem]] for the first that does not read (the version
+      # is refused, as "prompt section NAME: why": in a reload the one
+      # experimenting hears it at once, where a start leaves such a section
+      # out with a warning).
       def new_prompt_texts(api)
         texts = {}
         api.prompt_section_entries.each do |item|
           text = PromptSections.strict(item[:block], item[:context])
-          return [nil, "prompt section #{item[:name]}: #{text}"] if text.is_a?(PromptSections::Problem)
+          return [nil, [item[:name], text]] if text.is_a?(PromptSections::Problem)
 
           texts[item[:name]] = text
         end
         [texts, nil]
+      end
+
+      # A kept version that ran here, refused now because its section +name+
+      # does not read, is marked failed as a running section's failure marks
+      # it (plan K1b: Engine#prompt_section_failed), so the next --back goes
+      # to the good one before it; a version that never ran stays refused
+      # only (#note). Once: KeptVersions#failed.
+      def mark_ran_section_failed(bundle, code_hash, name, problem)
+        version = @versions&.matching(bundle, code_hash)&.first
+        return unless version&.loaded?
+
+        @versions.failed(bundle, code_hash, hook: "prompt section #{name}", error: problem.to_s)
       end
 
       # The running version's texts (PromptSections#peek: writes nothing; a

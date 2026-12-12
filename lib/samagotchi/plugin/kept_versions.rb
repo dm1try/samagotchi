@@ -6,7 +6,10 @@ module Samagotchi
   module Plugin
     # A hook failure that marked a version (KeptVersions#failed): the hook's
     # label and "Class: message", strings only (an error object may be of a
-    # class the old load defined, and would keep it alive).
+    # class the old load defined, and would keep it alive). The label may be
+    # a prompt section's ("prompt section NAME (bundle B)", or "prompt
+    # section NAME" from a reload's refusal: plan K1b); every reader prints
+    # it as a label, so the wire's kind stays "hook".
     HookFailure = Data.define(:hook, :error)
 
     # One file of a kept version: its +name+ as the manifest names it, the
@@ -23,8 +26,8 @@ module Samagotchi
     #   ran, ran_at  it loaded: the order and the time it last became the
     #                running version (nil: it never loaded); --back, the
     #                list and the cap go by it
-    #   failure      HookFailure, nil: a hook of it raised (stays while the
-    #                worker runs)
+    #   failure      HookFailure, nil: a hook or a prompt section of it
+    #                failed (stays while the worker runs)
     #   asked        the last question about a tool or prompt text change for this bundle
     #                is about it (display only): cleared by a newer question
     #                or a switch of the bundle; a question nobody answers
@@ -192,7 +195,8 @@ module Samagotchi
         end
       end
 
-      # A hook of +code_hash+'s load raised: mark the version failed, once.
+      # A hook (or a prompt section: plan K1b) of +code_hash+'s load failed:
+      # mark the version failed, once.
       # @return [Boolean] whether this marked it (false: marked before, or
       #   not a version kept here)
       def failed(bundle, code_hash, hook:, error:)

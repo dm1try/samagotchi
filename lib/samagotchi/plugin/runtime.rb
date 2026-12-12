@@ -63,7 +63,8 @@ module Samagotchi
       #               its record has none (plan C3)
       #   guard       whether the running version is a guard
       #   failure     nil, {kind: "load", reason:, location:} or
-      #               {kind: "hook", hook:, error:}
+      #               {kind: "hook", hook:, error:} (hook: a label, maybe a
+      #               prompt section's: KeptVersions::HookFailure)
       #   back        the hash --back would load, nil
       #   kept        how many versions this worker kept
       #   left        the hash of another version it ran until its worker

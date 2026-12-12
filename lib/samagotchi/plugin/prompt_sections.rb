@@ -18,6 +18,9 @@ module Samagotchi
     # text for this session (a skip on a transient error would break the
     # cache twice), with one warn; with no good text yet the section's seed
     # (the text a reload read for it: #swap_bundle), else it is left out.
+    # That first failure of a section still registered also calls +failed:+
+    # (plan K1b: the Engine marks the section's version failed and tells
+    # the user, as a hook's failure does).
     #
     # A reload (Plugin::Reload, Plugin::Swap) reads a bundle's texts with
     # .strict and #peek, which write nothing, and switches its sections with
@@ -29,9 +32,10 @@ module Samagotchi
 
       # +seed+: the text a reload's strict read gave (#swap_bundle), kept
       # when the block fails and the session has no last good text; nil for
-      # a section loaded at the start.
-      Section = Data.define(:bundle, :name, :block, :context, :seed) do
-        def initialize(bundle:, name:, block:, context:, seed: nil) = super
+      # a section loaded at the start. +version+: the code hash of the load
+      # that added it (Api's), nil when unknown (a test kit's).
+      Section = Data.define(:bundle, :name, :block, :context, :seed, :version) do
+        def initialize(bundle:, name:, block:, context:, seed: nil, version: nil) = super
       end
 
       # Why a block's text can't be used (.strict): its words, as the log's.
@@ -48,7 +52,11 @@ module Samagotchi
         def to_stats = { bundle: bundle, name: name }
       end
 
-      def initialize
+      # @param failed [#call, nil] (bundle, name, version, problem) at a
+      #   section's first failure for a session and problem (#keep_last_good),
+      #   called with the lock free; nil: none
+      def initialize(failed: nil)
+        @failed = failed
         @sections = []
         @mutex = Mutex.new
         # [session id, bundle, name] => the last good text (nil: none)
@@ -57,13 +65,13 @@ module Samagotchi
       end
 
       # @raise [ArgumentError] a (bundle, name) already added
-      def add(bundle:, name:, context:, &block)
+      def add(bundle:, name:, context:, version: nil, &block)
         @mutex.synchronize do
           if @sections.any? { |section| section.bundle == bundle && section.name == name }
             raise ArgumentError, "prompt section #{name} is registered twice (bundle #{bundle})"
           end
 
-          @sections << Section.new(bundle: bundle.to_s, name: name.to_s, block: block, context: context)
+          @sections << Section.new(bundle: bundle.to_s, name: name.to_s, block: block, context: context, version: version)
           @sections.sort_by! { |section| [section.bundle, section.name] }
         end
         nil
@@ -149,7 +157,7 @@ module Samagotchi
       end
 
       # A reload's switch: +bundle+'s sections out and +entries+ ({name:,
-      # block:, context:, seed:}) in, sorted as #add sorts, in one locked
+      # block:, context:, seed:, version:}) in, sorted as #add sorts, in one locked
       # step; the bundle's last good texts and warn marks go with the old
       # sections (else a new block that fails would show the old version's
       # text: its seed stands in).
@@ -161,7 +169,7 @@ module Samagotchi
           @sections -= old
           entries.each do |item|
             @sections << Section.new(bundle: bundle, name: item[:name].to_s, block: item[:block], context: item[:context],
-                                     seed: item[:seed])
+                                     seed: item[:seed], version: item[:version])
           end
           @sections.sort_by! { |section| [section.bundle, section.name] }
           last_good = @last_good.select { |key, _| key[1] == bundle }
@@ -230,18 +238,34 @@ module Samagotchi
 
       # One warn per section, session and problem; the last good text, else
       # the section's seed, or nil. "No last good text yet" (no key) is not
-      # "the last good was no section" (a nil value).
+      # "the last good was no section" (a nil value). The warn of a section
+      # still registered also calls +failed+ (#tell_failed); a swapped-out
+      # one's only warns.
       def keep_last_good(section, key, problem)
         kept = @mutex.synchronize do
-          first = registered_now?(section) ? @warned.add?([*key, problem]) : true
-          [@last_good.key?(key) ? @last_good[key] : section.seed, first]
+          registered = registered_now?(section)
+          first = registered ? @warned.add?([*key, problem]) : true
+          [@last_good.key?(key) ? @last_good[key] : section.seed, first, registered]
         end
-        text, first = kept
+        text, first, registered = kept
         if first
           Log.warn(:plugins, "prompt_section_failed", bundle: section.bundle, section: section.name,
                                                       error: problem.to_s[0, 200], kept: !text.nil?)
+          tell_failed(section, problem) if registered
         end
         text
+      end
+
+      # +failed+ with the lock free (it may read this object). A raise in it
+      # is logged and the build goes on: here, since a raise out of
+      # keep_last_good would land in #evaluate's rescue as the block's own.
+      def tell_failed(section, problem)
+        @failed&.call(section.bundle, section.name, section.version, problem.to_s)
+      rescue Exception => e # rubocop:disable Lint/RescueException -- as #evaluate: the build goes on
+        raise if e.is_a?(SignalException)
+
+        Log.warn(:plugins, "prompt_section_failed_tell_failed", bundle: section.bundle, section: section.name,
+                                                                error: "#{e.class}: #{e.message}"[0, 200])
       end
     end
   end

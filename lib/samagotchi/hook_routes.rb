@@ -25,7 +25,9 @@ module Samagotchi
     # (a chi.on handler :log, or :deny for an on_error: :fail_closed one).
     HOOK_FAILURE_EFFECTS = {
       log: "it's skipped, and only the log has its next failures",
-      deny: "it denies every tool call it guards, and its next failures are in each denial's reason"
+      deny: "it denies every tool call it guards, and its next failures are in each denial's reason",
+      # A prompt section's block (Engine#prompt_section_failed, plan K1b).
+      section: "the prompt keeps its last good text, if it has one"
     }.freeze
 
     # @param event_routes      [EventRoutes] where a notice goes
@@ -99,13 +101,16 @@ module Samagotchi
     end
 
     # A chi.on handler raised (Hooks.wrap; the log has
-    # every firing of a :log one). Its first failure on this Engine, so in
+    # every firing of a :log one), or a running prompt section's block
+    # failed at a build (Engine#prompt_section_failed). Its first failure on this Engine, so in
     # this worker, tells the user, as a plugin that failed to load does; then
     # only the log. One line per label — file, bundle and event — so a
     # handler on a stream can't nag.
-    # @param hook [String] "<file> (bundle <name>) <event> hook"
+    # @param hook [String] "<file> (bundle <name>) <event> hook", or a
+    #   failing prompt section's "prompt section <name> (bundle <name>)"
     # @param failed [String] "Class: message"
-    # @param effect [Symbol] the hook's policy, for what the line says it does
+    # @param effect [Symbol] the hook's policy (:section for a prompt
+    #   section), for what the line says it does
     # @param also [String, nil] a sentence the line ends with (the ways
     #   back from a version that failed: Plugin::ReloadWords.ways_back)
     # @param marked [Boolean] this failure marked its version failed (once
@@ -124,15 +129,16 @@ module Samagotchi
       line
     end
 
-    # Forget +bundle+'s hook failure lines (a reload replaced its hooks): a
-    # failure of the new version tells the user again, and a UI that joins
-    # later no longer sees the old line.
+    # Forget +bundle+'s hook failure lines (a reload replaced its hooks and
+    # prompt sections): a failure of the new version tells the user again,
+    # and a UI that joins later no longer sees the old line. A hook's label
+    # has "(bundle NAME) " inside, a prompt section's ends with "(bundle NAME)".
     # @return [Boolean] whether it had any
     def forget_bundle_failures(bundle)
-      mark = "(bundle #{bundle}) "
+      mark = "(bundle #{bundle})"
       @hook_failures_lock.synchronize do
         before = @hook_failures.size
-        @hook_failures.delete_if { |hook, _| hook.include?(mark) }
+        @hook_failures.delete_if { |hook, _| hook.include?("#{mark} ") || hook.end_with?(mark) }
         @hook_failures.size != before
       end
     end
