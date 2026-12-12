@@ -131,11 +131,21 @@ module Samagotchi
       end
 
       # What each of +bundle+'s running sections gives now (.strict), writing
-      # nothing: no last good text, no warn.
+      # nothing: no last good text, no warn. A block that gives no text now
+      # counts with the text the last build kept for it (its last good text
+      # in any session, else its seed): the built prompt may still carry it,
+      # so dropping that section must ask and rebuild, while a new version
+      # giving that text again stays equal. A Problem stays a Problem. Not
+      # covered: a block whose text drifted since the last build (T1 built,
+      # T2 now) and a code-only edit giving T2 reads as equal, and the prompt
+      # keeps T1 until its next rebuild, as without a reload.
       # @return [Hash{String => String, nil, Problem}] by name, in prompt order
       def peek(bundle)
         sections = @mutex.synchronize { @sections.select { |section| section.bundle == bundle.to_s } }
-        sections.to_h { |section| [section.name, PromptSections.strict(section.block, section.context)] }
+        sections.to_h do |section|
+          text = PromptSections.strict(section.block, section.context)
+          [section.name, text.nil? ? kept_text(section) : text]
+        end
       end
 
       # A reload's switch: +bundle+'s sections out and +entries+ ({name:,
@@ -185,7 +195,9 @@ module Samagotchi
       # is still registered (this very object): a build that ran a section a
       # reload swapped out meanwhile writes nothing for the new one. Every
       # build runs on the worker loop today, as a reload does; this keeps it
-      # right if a build ever moves to another thread.
+      # right if a build ever moves to another thread. Not covered: such a
+      # swapped-out section that fails mid-build reads the new version's
+      # last good text (same key); no build runs beside a swap today.
       def evaluate(section, session_id)
         key = [session_id, section.bundle, section.name]
         value = section.block.call(section.context)
@@ -200,6 +212,15 @@ module Samagotchi
         end
       rescue StandardError => e
         keep_last_good(section, key, "#{e.class}: #{e.message}")
+      end
+
+      # The text the last build kept for +section+ (its last good text in
+      # any session; nil when that was "no section"), else its seed.
+      def kept_text(section)
+        @mutex.synchronize do
+          kept = @last_good.select { |key, _| key[1] == section.bundle && key[2] == section.name }
+          kept.empty? ? section.seed : kept.values.last
+        end
       end
 
       # Under @mutex.

@@ -64,6 +64,29 @@ RSpec.describe Samagotchi::Plugin::PromptSections do
     end
   end
 
+  describe "#peek of a block that gives nothing now" do
+    it "counts the text the last build kept, else the seed, writing nothing; a Problem stays one" do
+      value = "BUILT"
+      sections.add(bundle: "a", name: "x", context: nil) { value }
+      texts
+      value = nil
+      expect(sections.peek("a")).to eq("x" => "BUILT")
+      expect(last_good.values).to eq(["BUILT"])
+
+      sections.swap_bundle("a", [entry("x", seed: "SEED") {}, entry("y") { raise "bad" }])
+      peeked = sections.peek("a")
+      expect(peeked["x"]).to eq("SEED")
+      expect(peeked["y"]).to be_a(described_class::Problem)
+      expect(last_good).to be_empty
+    end
+
+    it "keeps a built 'no section' as none" do
+      sections.add(bundle: "a", name: "x", context: nil) {}
+      texts
+      expect(sections.peek("a")).to eq("x" => nil)
+    end
+  end
+
   describe "#swap_bundle and #restore_bundle" do
     it "swaps one bundle's sections in prompt order and leaves the others" do
       sections.add(bundle: "a", name: "x", context: nil) { "A-old" }

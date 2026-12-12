@@ -164,6 +164,39 @@ RSpec.describe "Plugin reload with prompt sections" do
       expect(row.to_h).to include(state: "running", registered: { prompt_sections: 2 }, reload: { can: true })
     end
 
+    it "asks and rebuilds for a version that drops a section whose block gives nothing now but the prompt still holds" do
+      flag = File.join(tmpdir, "flag")
+      File.write(flag, "FILE TEXT")
+      src = install("probe", version(nil, block: "File.exist?(#{flag.inspect}) ? File.read(#{flag.inspect}) : nil"))
+      engine = build_engine
+      expect(engine.system_prompt).to include("FILE TEXT")
+      File.delete(flag)
+      dropped = version(nil, section: nil, command: "/probe")
+      edit(src, dropped)
+
+      asked = reload(engine, "probe")
+      expect(asked[:output]).to start_with("probe's version on disk (#{short(dropped)}) drops its prompt section teach.")
+      reload(engine, "probe --to #{short(dropped)} --yes")
+      expect(engine.system_prompt).not_to include("FILE TEXT")
+    end
+
+    it "stays equal when the running block gives nothing now and the new one gives the built text again" do
+      flag = File.join(tmpdir, "flag")
+      File.write(flag, "FILE TEXT")
+      src = install("probe", version(nil, block: "File.exist?(#{flag.inspect}) ? File.read(#{flag.inspect}) : nil"))
+      engine = build_engine
+      before = engine.system_prompt
+      File.delete(flag)
+      allow(engine).to receive(:prompt_changed!).and_call_original
+
+      edit(src, version("FILE TEXT"))
+      answer = reload(engine, "probe")
+      expect(answer[:confirm]).to be_nil
+      expect(answer[:output]).not_to include("prompt text changed")
+      expect(engine).not_to have_received(:prompt_changed!)
+      expect(engine.system_prompt).to eq(before)
+    end
+
     it "still rebuilds the prompt for a changed text when a step after the swap raises" do
       src = install("probe", version("OLD TEXT"))
       engine = build_engine
@@ -282,6 +315,22 @@ RSpec.describe "Plugin reload with prompt sections" do
         "Its prompt text is gone: the next turn's prompt is rebuilt; the prompt cache restarts once."
       ])
       expect(engine.system_prompt).not_to include("From probe")
+    end
+
+    it "asks to take out a section whose block gives nothing now but the prompt still holds, and removes it" do
+      flag = File.join(tmpdir, "flag")
+      File.write(flag, "TEXT FROM FILE")
+      engine = build_engine
+      from_file = version(nil, block: "File.exist?(#{flag.inspect}) ? File.read(#{flag.inspect}) : nil")
+      folder(work, "probe", from_file)
+      reload(engine, "probe --to #{short(from_file)} --yes") if reload(engine, "probe --from #{work}")[:confirm]
+      expect(engine.system_prompt).to include("TEXT FROM FILE")
+      File.delete(flag)
+
+      out = reload(engine, "probe --out")
+      expect(out[:output]).to start_with("Taking probe out (#{short(from_file)}) drops its prompt section teach.")
+      reload(engine, "probe --out --yes")
+      expect(engine.system_prompt).not_to include("TEXT FROM FILE")
     end
 
     it "goes back to the version before with --back, asking first when its text differs" do
