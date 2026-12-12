@@ -29,6 +29,9 @@ module Samagotchi
       MAX_BYTES = 64 * 1024
       # The hash characters a line shows.
       SHOWN = 8
+      # The most test bundles (names not installed) the file keeps for the
+      # next worker's lines: a newer one drops the oldest (logged).
+      MAX_TEST_NAMES = 20
 
       module_function
 
@@ -42,7 +45,9 @@ module Samagotchi
         bundles = read(path)
         return if !trial && !bundles.key?(bundle)
 
-        trial ? bundles[bundle] = code_hash : bundles.delete(bundle)
+        bundles.delete(bundle) # a trial goes last: the file's order is the newest last
+        bundles[bundle] = code_hash if trial
+        bundles = capped(bundles, ->(name) { installed?(name) })
         if bundles.empty?
           FileUtils.rm_f(path)
         else
@@ -92,7 +97,7 @@ module Samagotchi
         path = File.join(session_dir, FILE)
         return {} unless File.file?(path)
 
-        bundles = read(path)
+        bundles = capped(read(path), installed)
         FileUtils.rm_f(path)
         bundles.each_with_object({}) do |(bundle, hash), lines|
           next unless bundle.match?(/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/) && hash.match?(/\A\h{8,64}\z/)
@@ -110,6 +115,25 @@ module Samagotchi
       rescue StandardError => e
         Log.warn(:plugins, "plugin_trials_read_failed", error: e.class.name, msg: e.message.to_s[0, 300])
         {}
+      end
+
+      # +bundles+ with at most MAX_TEST_NAMES names +installed+ says no to,
+      # the newest (last) kept; one log line names the ones dropped.
+      def capped(bundles, installed)
+        tests = bundles.keys.reject { |name| installed.call(name) }
+        return bundles if tests.size <= MAX_TEST_NAMES
+
+        dropped = tests.first(tests.size - MAX_TEST_NAMES)
+        Log.info(:plugins, "plugin_trials_capped", kept: MAX_TEST_NAMES, dropped: dropped.first(50))
+        bundles.except(*dropped)
+      end
+
+      # Whether +bundle+ is installed with a plugin now.
+      def installed?(bundle)
+        standing = InstalledBundles.standing(bundle)
+        !!(standing&.usable? && standing.record.plugin)
+      rescue StandardError # degrade-ok: counted as a test bundle's name
+        false
       end
 
       # NAME ran another version (hash A) until its worker left; this

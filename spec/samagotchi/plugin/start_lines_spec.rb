@@ -46,6 +46,25 @@ RSpec.describe Samagotchi::Plugin::StartLines do
     expect(File.exist?(path)).to be false
   end
 
+  it "keeps the newest 20 test bundles' names, saying once which it dropped" do
+    allow(Samagotchi::Log).to receive(:info).and_call_original
+    22.times { |i| described_class.note(dir, "t#{i}", hash_a, trial: true) }
+    described_class.note(dir, "t5", hash_b, trial: true) # tried again: the newest
+
+    kept = JSON.parse(File.read(path))["bundles"]
+    expect(kept.keys).to eq([*((2..21).map { |i| "t#{i}" } - ["t5"]), "t5"])
+    expect(Samagotchi::Log).to have_received(:info).with(:plugins, "plugin_trials_capped", kept: 20, dropped: ["t0"]).once
+    expect(Samagotchi::Log).to have_received(:info).with(:plugins, "plugin_trials_capped", kept: 20, dropped: ["t1"]).once
+    expect(Samagotchi::Log).to have_received(:info).with(:plugins, "plugin_trials_capped", any_args).twice
+  end
+
+  it "says at most 20 test bundles' lines from a file edited by hand, the last ones, and every installed one" do
+    names = (0...30).to_h { |i| ["t#{i}", hash_a] }
+    File.write(path, JSON.generate("bundles" => { "spikey" => hash_a, **names }))
+    lines = take(running: { "spikey" => hash_b })
+    expect(lines.keys).to eq(["spikey", *(10...30).map { |i| "t#{i}" }])
+  end
+
   it "says the worker could not load it when it runs none" do
     described_class.note(dir, "spikey", hash_a, trial: true)
     expect(take.fetch("spikey")).to end_with("until its worker left; this worker could not load it")

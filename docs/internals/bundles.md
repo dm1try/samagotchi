@@ -343,7 +343,9 @@ namespace removed, its hook failure lines and start line forgotten; then `after_
 false)` is "a test bundle from PATH"; bare `/reload` lists a running row that is not installed and can reload with
 `(not installed)` (a plugin from the start that left the disk stays unlisted); `ways_back` offers `--out` in place
 of "the installed one"; `StartLines.take_left` gives a name that is not installed the fixed line `NAME (a test
-bundle, HASH) ran until its worker left; it is not loaded now`.
+bundle, HASH) ran until its worker left; it is not loaded now`. The file keeps at most 20 such names
+(`StartLines::MAX_TEST_NAMES`, the newest; a trial moves to the end): `note` and `take_left` drop the oldest, with one
+`plugin_trials_capped` log line.
 
 The ways back. `Api#hook_failed` passes `first_of: <bundle>` when `KeptVersions#failed` marked the version just now
 (its first failure), and the Engine's `hook_failed` callable gives `HookRoutes#plugin_hook_failed` an `also:`
