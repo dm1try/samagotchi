@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.210.0] - 2026-12-12
+
 ### Added
 
 - `/reload NAME` in a session runs bundle NAME's plugin as it is on disk now, from the next turn on: after
@@ -7674,7 +7676,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.209.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.210.0...HEAD
+[0.210.0]: https://github.com/dm1try/samagotchi/compare/v0.209.0...v0.210.0
 [0.209.0]: https://github.com/dm1try/samagotchi/compare/v0.208.0...v0.209.0
 [0.208.0]: https://github.com/dm1try/samagotchi/compare/v0.207.1...v0.208.0
 [0.207.1]: https://github.com/dm1try/samagotchi/compare/v0.207.0...v0.207.1
