@@ -37,9 +37,7 @@ module Samagotchi
     CARD_REFUSED = "a button doesn't reload a plugin: type #{NAME} NAME yourself".freeze
     SHOWN = Plugin::ReloadWords::SHOWN
     # Api#counts' words, for what a reload registered and what keeps one out.
-    COUNT_WORDS = { commands: "command", tools: "tool", hooks: "hook", annotations: "annotation", services: "service",
-                    inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
-                    tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
+    COUNT_WORDS = Plugin::ReloadWords::COUNT_WORDS
 
     # @param engine [Engine] #reload_plugin, #plugin_runtime (what runs),
     #   #session, #history? (CacheConfirm)
