@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "loader"
+require_relative "reload_check"
 require_relative "swap"
 require_relative "tool_spec"
 require_relative "trial_folder"
@@ -46,9 +47,8 @@ module Samagotchi
     #    switch: the outcome is still :reloaded, its +trouble+ says what
     #    failed.
     class Reload
-      # Api#counts keys a reloadable plugin has none of (the first scope:
-      # hooks, commands, tools and annotations only).
-      OUT_OF_SCOPE = %i[services inits toolkits prompt_sections tool_sources peers audiences judgments].freeze
+      # Api#counts keys a reloadable plugin has none of (ReloadCheck's).
+      OUT_OF_SCOPE = ReloadCheck::OUT_OF_SCOPE
 
       # What a reload came to (ReloadCommand words it). +kind+:
       #   :no_plugins (this Engine loads none), :unknown, :removed (installed
@@ -201,32 +201,18 @@ module Samagotchi
         outcome
       end
 
-      # Step 1. [standing, the failure lines it left at the start] when it
-      # may go on, else the Outcome.
+      # Step 1 (ReloadCheck, the question Runtime#state asks too). [standing,
+      # the failure lines it left at the start] when it may go on, else the
+      # Outcome.
       def refusal_by_what_runs(bundle, running)
         standing = InstalledBundles.standing(bundle)
-        return Outcome.new(kind: running ? :removed : :unknown, bundle: bundle) unless standing
+        verdict = ReloadCheck.call(bundle, running: running, standing: standing, failures: @failures,
+                                           guard_failures: @guard_failures)
+        return [standing, verdict.start_failures] if verdict.ok?
+        # Not installed: no hash to say (a removed one keeps running, unnamed).
+        return Outcome.new(kind: verdict.kind, bundle: bundle) if %i[removed unknown].include?(verdict.kind)
 
-        hash = running&.code_hash
-        start_failures = failure_lines(@failures, bundle)
-        return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: standing.refusal.text) if standing.unreadable?
-        return Outcome.new(kind: :no_plugin, bundle: bundle, running: hash) unless standing.record.plugin
-        # A required plugin's start failure is a guardrail line, not a plugin one.
-        if running.nil? && @guard_failures && !failure_lines(@guard_failures, bundle).empty?
-          return Outcome.new(kind: :guard, bundle: bundle, detail: :failed_at_start)
-        end
-        return Outcome.new(kind: :not_at_start, bundle: bundle) if running.nil? && start_failures.empty?
-
-        keys = running ? out_of_scope(running.counts) : []
-        return Outcome.new(kind: :out_of_scope, bundle: bundle, running: hash, detail: keys) unless keys.empty?
-        return Outcome.new(kind: :guard, bundle: bundle, running: hash) if running&.guard || standing.record.manifest.plugin_required
-
-        [standing, start_failures]
-      end
-
-      # The failure lines the bundle's plugin left in +failures+ at the start.
-      def failure_lines(failures, bundle)
-        failures.list.select { |failure| failure.what.start_with?("plugin ") && failure.what.end_with?("(bundle #{bundle})") }
+        Outcome.new(kind: verdict.kind, bundle: bundle, running: running&.code_hash, detail: verdict.detail)
       end
 
       # Step 2: the bytes on disk (Source), or the Outcome that refuses them.
@@ -395,9 +381,7 @@ module Samagotchi
         path
       end
 
-      def out_of_scope(counts)
-        OUT_OF_SCOPE.select { |key| counts.fetch(key, 0).to_i.positive? }
-      end
+      def out_of_scope(counts) = ReloadCheck.out_of_scope(counts)
 
       # What the new version's tools change against the running ones (by
       # ToolSpec.unchanged?, the swap's rule).
