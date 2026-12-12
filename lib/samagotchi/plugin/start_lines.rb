@@ -3,6 +3,8 @@
 require "fileutils"
 require "json"
 require_relative "../log"
+require_relative "../installed_bundles"
+require_relative "loader"
 
 module Samagotchi
   module Plugin
@@ -49,6 +51,26 @@ module Samagotchi
         end
       rescue StandardError => e
         Log.warn(:plugins, "plugin_trials_write_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+      end
+
+      # Whether running +code_hash+ of +bundle+ leaves a version a new
+      # worker would not load: not the version this worker started on
+      # (+start+), not the installed one as it is now (a --back or --to to
+      # either, or a trial whose bytes are the installed ones, is no trial).
+      def trial?(bundle, code_hash, start:)
+        code_hash != start && code_hash != installed_hash(bundle)
+      end
+
+      # The installed plugin's code hash now (a --dev install's linked
+      # folder as it is), nil when it doesn't read.
+      # @return [String, nil]
+      def installed_hash(bundle)
+        standing = InstalledBundles.standing(bundle)
+        return nil unless standing&.usable? && standing.record.plugin
+
+        Source.read(InstalledBundles::Dir.new(name: bundle).plugin_files(standing.record)).code_hash
+      rescue StandardError # degrade-ok: no hash read, compared as none
+        nil
       end
 
       # At a worker's start: the line for each bundle the file names that

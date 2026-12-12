@@ -3,6 +3,7 @@
 require_relative "../installed_bundles"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload_words"
+require_relative "../plugin/start_lines"
 
 module Samagotchi
   class ReloadCommand
@@ -62,20 +63,10 @@ module Samagotchi
 
         kept = @engine.plugin_versions&.running(name)
         parts = ["- #{name}@#{running.code_hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(kept&.origin || running.origin)}"]
-        disk = on_disk(standing)
+        disk = Plugin::StartLines.installed_hash(name)
         parts << "on disk #{disk[0, SHOWN]}" if disk && disk != running.code_hash
         parts << "marked failed (#{kept.failure.hook})" if kept&.failure
         parts.join("; ")
-      end
-
-      # The installed plugin's code hash now (a --dev install's linked
-      # folder as it is), nil when it doesn't read.
-      def on_disk(standing)
-        return nil unless standing.usable? && standing.record.plugin
-
-        Plugin::Source.read(InstalledBundles::Dir.new(name: standing.name).plugin_files(standing.record)).code_hash
-      rescue StandardError # degrade-ok: the list leaves out a hash it can't read
-        nil
       end
 
       # What a kept version is, in order: running or loaded, failed,

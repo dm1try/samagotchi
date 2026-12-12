@@ -424,10 +424,23 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       engine = session_engine
       reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
       expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("A")) })
-      reload(engine, "spikey --back")
-      expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("v0")) })
       reload(engine, "spikey --to #{short(version("A"))}")
       reload(engine, "spikey")
+      expect(File.exist?(trial_file)).to be false
+    end
+
+    it "writes no trial for --back or --to to the start version or the installed one, also after an upgrade" do
+      install("spikey", version("v0"))
+      engine = session_engine
+      reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+      install("spikey", version("v1"))
+      reload(engine, "spikey --back")
+      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v0")))
+      expect(File.exist?(trial_file)).to be false
+
+      reload(engine, "spikey --to #{short(version("A"))}")
+      expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("A")) })
+      reload(engine, "spikey --from #{folder(File.join(tmpdir, "copy"), "spikey", version("v1"))}")
       expect(File.exist?(trial_file)).to be false
     end
 

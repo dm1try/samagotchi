@@ -76,7 +76,10 @@ module Samagotchi
         return outcome unless outcome.kind == :reloaded
 
         if (dir = plugin_session_dir)
-          Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: !from.nil? || back || !to.nil?)
+          trial = (!from.nil? || back || !to.nil?) &&
+                  Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash,
+                                            start: @plugin_versions&.start_version(outcome.bundle)&.code_hash)
+          Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
         dropped = (@plugin_start_lines || {}).delete(outcome.bundle)
         dropped ? outcome.with(warnings_changed: true) : outcome
