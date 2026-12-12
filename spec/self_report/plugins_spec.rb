@@ -232,6 +232,13 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
         )
       end
 
+      it "words a kind this chi has no words for as its key, \"_\" as a space" do
+        answers("v" => 1, "plugins" => [row("newer", names: { "foo_bars" => ["x"], "init_tasks" => ["y"] })], "versions" => [])
+
+        lines = described_class.text("newer", env: env).lines.map(&:chomp)
+        expect(lines).to include("  foo bars: x", "  init tasks: y")
+      end
+
       it "has no name lines for an older worker's row (no names key) or a row with none" do
         answers("v" => 1, "plugins" => [row("alpha"), row("beta", names: nil)], "versions" => [])
 

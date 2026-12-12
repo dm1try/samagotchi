@@ -236,8 +236,11 @@ module Samagotchi
         end
       end
 
+      # A kind's words, plural ("init tasks"); a key this chi has no words
+      # for (a newer worker's) as it is, "_" as a space.
       def kind_words(key)
-        "#{Plugin::ReloadWords::COUNT_WORDS.fetch(key.to_s.to_sym, key.to_s)}s"
+        word = Plugin::ReloadWords::COUNT_WORDS[key.to_s.to_sym]
+        word ? "#{word}s" : key.to_s.tr("_", " ")
       end
 
       def versions_lines(bundle, versions, installed: true)
