@@ -64,6 +64,11 @@ module Samagotchi
       # bundle.
       KEEP = 20
 
+      # The most characters of a refusal's why or a failure's hook and
+      # error a version keeps: its line stays after its bytes drop, so its
+      # text is bounded.
+      TEXT = 500
+
       def initialize(keep: KEEP)
         @keep = keep
         @lock = Mutex.new
@@ -109,7 +114,7 @@ module Samagotchi
       # @return [KeptVersion, nil]
       def refused(bundle, code_hash, why)
         update(bundle, code_hash) do |version|
-          version.loaded? ? version : version.with(refused: why.to_s, files: nil, asked: false)
+          version.loaded? ? version : version.with(refused: why.to_s[0, TEXT], files: nil, asked: false)
         end
       end
 
@@ -129,7 +134,7 @@ module Samagotchi
           version = @versions.fetch(bundle, {})[code_hash]
           next false if version.nil? || version.failure
 
-          put(version.with(failure: HookFailure.new(hook: hook.to_s, error: error.to_s)))
+          put(version.with(failure: HookFailure.new(hook: hook.to_s[0, TEXT], error: error.to_s[0, TEXT])))
           trim(bundle) # the --back target may have changed
           true
         end

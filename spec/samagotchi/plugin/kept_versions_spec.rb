@@ -95,6 +95,16 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
     expect(versions.start_version("spikey").files).not_to be_nil
   end
 
+  it "keeps at most TEXT characters of a refusal's why and a failure's hook and error" do
+    versions.ran(record("v0", kind: :start))
+    versions.failed("spikey", hash_of("v0"), hook: "h" * 900, error: "e" * 900)
+    versions.keep("spikey", source("bad"), origin: origin.new(kind: :folder))
+    versions.refused("spikey", hash_of("bad"), "w" * 900)
+    failure = versions.start_version("spikey").failure
+    expect([failure.hook.size, failure.error.size]).to eq([described_class::TEXT] * 2)
+    expect(versions.matching("spikey", hash_of("bad")).first.refused.size).to eq(described_class::TEXT)
+  end
+
   it "keeps the bytes of a version a question is open for" do
     versions.keep("spikey", source("t"), origin: origin.new(kind: :folder))
     versions.asked("spikey", hash_of("t"))
