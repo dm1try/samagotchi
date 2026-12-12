@@ -695,15 +695,16 @@ module Samagotchi
       # The registered chi tool chi/<name> names (a built-in or a plugin's,
       # never the index's own), reachable or not.
       # A call with no tool name: how to call, and, when the arguments it
-      # was given (beside tool and args, else its args: an object or its
-      # JSON) are exactly one declared tool's (its required keys there, no
+      # was given (beside tool and args, then its args: an object or its
+      # JSON; the first that fits) are exactly one declared tool's (its required keys there, no
       # key it doesn't take), that tool, to be called directly. Never runs
       # it.
       # @return [String]
       def missing_tool(args, rest, surface)
         text = "Error: #{CALL_NAME} needs tool: \"<name>\" and args: {…}"
-        given = rest.is_a?(Hash) && !rest.empty? ? rest : inner_args(args, nil)
-        tool = given.nil? || given.empty? ? nil : arguments_of(given, surface)
+        tool = [(rest if rest.is_a?(Hash)), inner_args(args, nil)].lazy.filter_map do |given|
+          arguments_of(given, surface) unless given.nil? || given.empty?
+        end.first
         return "#{text}." unless tool
 
         possessive = tool.name.end_with?("s") ? "#{tool.name}'" : "#{tool.name}'s"

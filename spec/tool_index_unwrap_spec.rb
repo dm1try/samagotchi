@@ -393,8 +393,10 @@ RSpec.describe "call_tool on a built-in" do
       expect(run_lean({ "ids" => %w[t39 t43], "note" => "failed attempts" })).to eq(hint)
       expect(run_lean({ "args" => '{"ids":["t39"],"note":"x"}' })).to eq(hint)
       expect(run_lean({ "path" => "a.rb" })).to end_with("these look like read's arguments: call read(…) directly.")
+      # Stray keys beside args that fit nothing: args are tried next.
+      expect(run_lean({ "name" => "forget_outputs", "args" => { "ids" => %w[t1], "note" => "x" } })).to eq(hint)
       expect(ran).to eq([])
-      expect(seen).to eq([["call_tool", nil]] * 3)
+      expect(seen).to eq([["call_tool", nil]] * 4)
     end
 
     it "reads the wire's arguments as the chat path parses them (OpenAIChat.parse_arguments)" do
