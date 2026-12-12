@@ -141,12 +141,13 @@ RSpec.describe Samagotchi::ObjectivesAudit do
     expect(backend.calls).to eq(0)
   end
 
-  it "a note counts as incoming, but not the list's own or a continue's" do
+  it "a note counts as incoming, but not the list's own, a continue's or one from plugins" do
     on
     with_list("active")
 
     audit.note(session, { text: prompt, source: "objectives", objectives: {} })
     audit.note(session, { text: prompt, source: Samagotchi::SessionChain::NOTE_SOURCE })
+    audit.note(session, { text: prompt, source: Samagotchi::Plugin::ReloadWords::NOTE_SOURCE })
     settle
     expect(backend.calls).to eq(0)
 
