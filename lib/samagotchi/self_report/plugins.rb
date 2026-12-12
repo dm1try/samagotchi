@@ -141,7 +141,7 @@ module Samagotchi
         hash = row["hash"].to_s
         parts = ["#{row["bundle"]}@#{hash[0, SHOWN]}, #{origin_words(row["origin"])}"]
         disk = row.dig("installed", "hash")
-        parts << if row["installed"].nil? then "no longer installed"
+        parts << if row["installed"].nil? then "not installed with a plugin now"
                  elsif disk && disk != hash then "on disk #{disk[0, SHOWN]}"
                  end
         failure = row["failure"]

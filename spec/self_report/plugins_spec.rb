@@ -123,7 +123,8 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
                      reload: { "can" => false, "why" => "not_at_start", "detail" => nil }),
         row("broken", state: "failed_to_load", hash: nil, origin: nil,
                       failure: { "kind" => "load", "reason" => "SyntaxError: x", "location" => "plugin.rb:3" }),
-        row("gone", installed: nil, reload: { "can" => false, "why" => "removed", "detail" => nil })
+        row("gone", installed: nil, reload: { "can" => false, "why" => "removed", "detail" => nil }),
+        row("bare", installed: nil, reload: { "can" => false, "why" => "no_plugin", "detail" => nil })
       ])
 
       expect(described_class.text(env: env)).to eq(<<~TEXT.chomp)
@@ -138,8 +139,10 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
           can reload: no, it was installed after this worker started: a session restart loads it
         - broken: failed to load in this worker (SyntaxError: x at plugin.rb:3)
           can reload: yes (only the user types /reload broken)
-        - gone@a1a1a1a1, the version this worker started on; no longer installed
+        - gone@a1a1a1a1, the version this worker started on; not installed with a plugin now
           can reload: no, it was uninstalled after this worker started: a session restart drops it
+        - bare@a1a1a1a1, the version this worker started on; not installed with a plugin now
+          can reload: no, its installed bundle has no plugin: a session restart drops it
       TEXT
     end
 
@@ -174,7 +177,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       answers(JSON.parse(JSON.generate(v: 1, plugins: runtime.state.map(&:to_wire))))
 
       expect(described_class.text(env: env)).to eq(
-        "plugins in this session's worker:\n- solo@#{src.code_hash[0, 8]}, the version this worker started on; no longer installed\n  " \
+        "plugins in this session's worker:\n- solo@#{src.code_hash[0, 8]}, the version this worker started on; not installed with a plugin now\n  " \
         "can reload: no, it was uninstalled after this worker started: a session restart drops it"
       )
     end
