@@ -16,6 +16,11 @@ and commands may change between minor versions. How releases are made:
   A change to the plugin's tools asks first, as `/toolkit` does. Open terminals and web tabs offer the new commands
   at once.
 
+### Fixed
+
+- A terminal that attaches to a running session (or whose worker restarts) shows the warnings the worker gave at its
+  start, such as a `memory>` line, as the web does.
+
 ## [0.209.0] - 2026-12-11
 
 ### Changed

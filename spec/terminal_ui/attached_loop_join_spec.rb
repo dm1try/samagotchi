@@ -67,6 +67,24 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop do
       expect(screen.lines).to eq(["user> hi", "hello there", "chi> the session's worker restarted on chi 0.19.0"])
     end
 
+    it "shows a new worker's kept load warnings after the restarted line, even one the old worker had" do
+      allow(client).to receive(:host).and_return("127.0.0.1")
+      found = instance_double(Samagotchi::BridgeClient, session_id: "s-1234", port: 4321, host: "127.0.0.1")
+      allow(Samagotchi::WorkerLink).to receive(:resolve).and_return(live_link({ port: 4321 }, client: found))
+      allow(Samagotchi::Session).to receive(:stopped_marker?).and_return(false)
+      warning = { type: "guardrail_warning", message: "no project memories", label: "memory", turns_since: 0 }
+      first = snapshot
+      first[:snapshot][:cards] = [warning]
+      feed(first)
+      moved_snapshot = snapshot
+      moved_snapshot[:snapshot][:chi_version] = "0.19.0"
+      moved_snapshot[:snapshot][:cards] = [warning]
+      feed({ type: "worker_changed", port: 4321 }, moved_snapshot)
+
+      expect(screen.lines).to eq(["memory> no project memories", "chi> the session's worker restarted on chi 0.19.0",
+                                  "memory> no project memories"])
+    end
+
     describe "chi versions at the join" do
       def attach_with(installed:, worker:)
         loop = described_class.new(client: client, screen: screen, client_id: "tui:1", installed_version: -> { installed })

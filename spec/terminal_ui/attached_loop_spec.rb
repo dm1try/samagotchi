@@ -299,6 +299,54 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop do
                                     "plugins> plugin p.rb (bundle c) failed to load (y)")
   end
 
+  describe "the load warnings a worker kept (Bridge CardStore)" do
+    def kept(message, label = nil)
+      { type: "guardrail_warning", message: message, label: label, in_turn: false, turns_since: 0, current: false }.compact
+    end
+
+    def warning_lines = screen.lines.grep(/\A(guardrails|plugins|memory|parent_answers)> /)
+
+    it "shows each kept warning once when joining, and a snapshot field only when no kept one has its label" do
+      joined = snapshot
+      joined[:snapshot][:cards] = [kept("hook g.rb failed"), kept("plugin p.rb (bundle b) failed", "plugins"),
+                                   kept("no project memories in …", "memory"), kept("parent answers are off", "parent_answers")]
+      joined[:snapshot][:guardrail_warning] = "hook g.rb failed"
+      joined[:snapshot][:plugin_warning] = "plugin p.rb (bundle b) failed; hook h failed"
+      feed(joined)
+
+      expect(warning_lines).to eq(["guardrails> hook g.rb failed", "plugins> plugin p.rb (bundle b) failed",
+                                   "memory> no project memories in …", "parent_answers> parent answers are off"])
+    end
+
+    it "shows a kept plugins warning restated after a /reload as it stands, once" do
+      joined = snapshot
+      joined[:snapshot][:cards] = [kept("plugin q.rb (bundle c) failed", "plugins")]
+      joined[:snapshot][:plugin_warning] = "plugin q.rb (bundle c) failed"
+      feed(joined)
+
+      expect(warning_lines).to eq(["plugins> plugin q.rb (bundle c) failed"])
+    end
+
+    it "does not print a warning seen live again from a later snapshot, nor a kept one on a resync" do
+      feed({ type: :guardrail_warning, message: "no project memories in …", label: "memory" })
+      joined = snapshot
+      joined[:snapshot][:cards] = [kept("no project memories in …", "memory")]
+      feed(joined)
+      resync = snapshot(type: :reset)
+      resync[:snapshot][:cards] = [kept("no project memories in …", "memory"), kept("late", "memory")]
+      feed(resync)
+
+      expect(warning_lines).to eq(["memory> no project memories in …"])
+    end
+
+    it "prints a live warning that comes again (a toolkit line) each time" do
+      feed(snapshot)
+      2.times { feed({ type: :guardrail_warning, message: "tool x is gone", label: "toolkit" }) }
+
+      expect(screen.lines.grep(/\Atoolkit> /)).to eq(["toolkit> tool x is gone"] * 2)
+    end
+  end
+
   it "shows a hook's notice, live and from a snapshot's turn parts, one marked fallback_for too" do
     feed({ type: :hook_notice, hook: "known_names.rb (bundle known-names)", text: "rejected execute", level: "info" })
     expect(screen.lines.last).to eq("known-names> rejected execute")

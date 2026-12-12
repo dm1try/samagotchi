@@ -247,8 +247,9 @@ the "asking again" and steer-cut rows, ✂ rows and questions (with how they wer
   carries `command:` (the event's field, `show_card` adds it). The store keeps the first show's (a replacement keeps it, even
   none) and lists `label: "from /short"`, never `command`. The page draws it after a reload, where the command's line is gone.
 - **After a `/reload`.** A load warning can't be taken back live, and the web draws the kept `plugins` warnings before the
-  Engine's own `plugin_warning` (`session_view.js` `loadWarned`). So the reload's `command_ran`, when it names
-  `plugin_warnings` in `changed`, carries `plugin_warning:` (the Engine's line after it forgot that bundle's load and hook
+  Engine's own `plugin_warning` (`session_view.js` `loadWarned`; the attached TUI the same way when it joins or its
+  worker restarts, `AttachedLoop#render_load_warnings`: a line already printed from that worker is skipped, a live one
+  always prints). So the reload's `command_ran`, when it names `plugin_warnings` in `changed`, carries `plugin_warning:` (the Engine's line after it forgot that bundle's load and hook
   failure lines; nil: none stands), and the store replaces its kept `plugins` entries by one with that message, in the
   first one's place, or by none (`#restate_plugin_warnings`). A tab opened later draws what stands; no UI draws the
   restated line live (they don't read the field).
