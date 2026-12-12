@@ -353,7 +353,8 @@ or `ctx.chips`, and a service such a thread started after `register` (a server, 
 declared with `chi.service`, which step 1 refuses) keeps running until the worker leaves. The same holds for a version
 a reload switched away. The words: `origin_words(…, installed:
 false)` is "a test bundle from PATH"; bare `/reload` lists a running row that is not installed and can reload with
-`(not installed)` (a plugin from the start that left the disk stays unlisted); `ways_back` offers `--out` in place
+`(not installed)` (a plugin from the start that left the disk is listed `(uninstalled since; --out takes it out)` when `--out` reaches
+it, plan J2, else unlisted); `ways_back` offers `--out` in place
 of "the installed one"; `StartLines.note` lists a name that is not installed when noted under the file's `"tests"`
 (written only when it names one; an older chi's file has none), and `StartLines.take_left` gives such a name the fixed
 line `NAME (a test bundle, HASH) ran until its worker left; it is not loaded now`, and any other name that is not

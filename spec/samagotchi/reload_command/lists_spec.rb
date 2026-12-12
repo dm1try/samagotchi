@@ -111,15 +111,18 @@ RSpec.describe "ReloadCommand's lists (the bytes /reload prints)" do
     expect(reload(engine, "epsilon --list")).to eq(["this worker kept no version of epsilon", :error])
   end
 
-  it "prints no line for a plugin that runs but was uninstalled after the start" do
+  it "prints a plugin that runs but was uninstalled after the start with its way out (plan J2), never a guard" do
     install("alpha", version("alpha", "v1"))
     install("omega", version("omega", "v1"))
+    warden = version("warden", "v1").sub("chi.on(:before_turn)", "chi.on(:before_tool_call, on_error: :fail_closed) { |_e| }\n    chi.on(:before_turn)")
+    install("warden", warden)
     engine = Samagotchi::Engine.new(client: client)
-    FileUtils.rm_rf(File.join(Samagotchi::InstalledBundles.dir, "omega"))
+    %w[omega warden].each { |name| FileUtils.rm_rf(File.join(Samagotchi::InstalledBundles.dir, name)) }
 
     expect(reload(engine, "")).to eq([<<~TEXT.chomp, :ok])
       the plugins in this worker (`/reload NAME --list` shows one's kept versions):
       - alpha@#{short(version("alpha", "v1"))}, the version this worker started on
+      - omega@#{short(version("omega", "v1"))}, the version this worker started on (uninstalled since; --out takes it out)
     TEXT
   end
 

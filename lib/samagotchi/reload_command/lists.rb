@@ -25,9 +25,10 @@ module Samagotchi
 
       # From Plugin::Runtime#state's rows: the installed ones, in their
       # order, then a test bundle that runs (plan J1: not installed, and
-      # step 1 lets it reload: one this worker loaded from a folder). A
-      # plugin from the start that left the disk is not listed. Failed to
-      # load and not loaded alike are "not loaded".
+      # step 1 lets it reload: one this worker loaded from a folder), and a
+      # plugin from the start or an install that left the disk and --out
+      # reaches (plan J2: "uninstalled since"; a guard or one out of scope
+      # is not listed). Failed to load and not loaded alike are "not loaded".
       # @return [String]
       def all
         return "this session loads no plugins" unless @runtime
@@ -63,8 +64,12 @@ module Samagotchi
       private
 
       def listed?(state_row)
-        state_row.installed || (state_row.state == "running" && state_row.reload[:can])
+        state_row.installed || (state_row.state == "running" && (state_row.reload[:can] || out_only?(state_row)))
       end
+
+      # A plugin from the start or an install, uninstalled since, that
+      # only --out reaches (plan J2).
+      def out_only?(state_row) = state_row.reload[:why] == "out_only"
 
       # One bundle of bare /reload's list (a Plugin::Runtime::Row).
       def row(state_row)
@@ -74,7 +79,8 @@ module Samagotchi
         hash = state_row.code_hash
         unless state_row.installed
           words = Plugin::ReloadWords.origin_words(origin(state_row.origin), installed: false)
-          return "- #{name}@#{hash[0, SHOWN]}, #{words} (not installed)#{failed(state_row).map { |part| "; #{part}" }.join}"
+          where = out_only?(state_row) ? "uninstalled since; --out takes it out" : "not installed"
+          return "- #{name}@#{hash[0, SHOWN]}, #{words} (#{where})#{failed(state_row).map { |part| "; #{part}" }.join}"
         end
 
         parts = ["- #{name}@#{hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(origin(state_row.origin))}"]

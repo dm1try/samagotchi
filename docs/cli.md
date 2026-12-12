@@ -1146,7 +1146,8 @@ installed version (installed after this session started): 1 command, 1 hook`), w
 waits for a restart: its settings and, when no tool change rebuilt the prompt, its memories' lines in the prompt's
 memory index (`memory_read` reads them at once; its guardrail rules apply without a reload). A trial from a folder of
 such a bundle waits for that first load. A plugin from the session's start that was uninstalled since goes out with
-`/reload NAME --out` (as a test bundle does, below), unless it is a guard or has more than hooks, commands and
+`/reload NAME --out` (as a test bundle does, below; bare `/reload` lists it `(uninstalled since; --out takes it
+out)`), unless it is a guard or has more than hooks, commands and
 tools; any other form names `--out`. A folder that is not installed comes in as a test bundle (below). A change to
 config.yml's `bundles:` settings needs a restart (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
 turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
