@@ -91,6 +91,24 @@ module Samagotchi
         nil
       end
 
+      # A running section's first failure at a prompt build (PromptSections'
+      # failed:, plan K1b), told as a hook's (the hook_failed lambda's): its
+      # version marked failed, once; the line to the user, whose label holds
+      # "(bundle NAME)" so a reload of the bundle forgets it; the note to the
+      # model once the mark gives a way back. A note written here lands as a
+      # hook's: a file the worker loop absorbs between turns, never in the
+      # request being built.
+      def prompt_section_failed(bundle, name, version, problem)
+        label = "prompt section #{name} (bundle #{bundle})"
+        versions = @plugin_runtime&.versions
+        marked = version && versions ? versions.failed(bundle, version, hook: label, error: problem) : false
+        also = Plugin::ReloadWords.ways_back(versions, bundle, code_hash: version) if marked
+        line = @hook_routes.plugin_hook_failed(label, problem, effect: :section, also: also, marked: marked)
+        plugin_note("#{line}. #{Plugin::ReloadWords::HOOK_NOTE}") if line && also
+        nil
+      end
+      private :prompt_section_failed
+
       # A Plugin::Reload over this Engine's plugins (#reload_plugin's, and
       # the agent's switch's read).
       def plugin_reloader

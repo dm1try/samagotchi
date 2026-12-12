@@ -147,6 +147,17 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       expect(routes).to have_received(:guardrail_notify).thrice
     end
 
+    it "drops a prompt section's line too, whose label ends with the bundle, and not a longer name's (plan K1b)" do
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      routes.plugin_hook_failed("prompt section teach (bundle spikey)", "RuntimeError: x", effect: :section)
+      routes.plugin_hook_failed("prompt section teach (bundle spikey2)", "RuntimeError: y", effect: :section)
+
+      expect(routes.forget_bundle_failures("spikey")).to be(true)
+      expect(routes.hook_failures_message)
+        .to eq("prompt section teach (bundle spikey2) failed (RuntimeError: y): the prompt keeps its last good text, if it has one")
+    end
+
     it "drops one plugin's load failure line" do
       install("broken", "class Plugin\n  def register(_chi) = raise('boom')\nend\n")
       install("other", "class Plugin\n  def register(_chi) = raise('boom')\nend\n")

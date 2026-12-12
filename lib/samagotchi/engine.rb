@@ -409,8 +409,8 @@ module Samagotchi
       # path (WorkerInbound#absorb_mail) takes their messages.
       @peer_registry = PeerRegistry.new
       # The system-prompt text plugins add (chi.prompt_section), run when
-      # the prompt is built (#build_system_prompt's sections:).
-      @prompt_sections = Plugin::PromptSections.new
+      # the prompt is built (#build_system_prompt's sections:); a later failure: #prompt_section_failed.
+      @prompt_sections = Plugin::PromptSections.new(failed: method(:prompt_section_failed))
       load_plugins if load
       # Registered from what the sources published while they loaded, and
       # with no plugins too: a toolkit's left-out tools are reachable

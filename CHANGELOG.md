@@ -37,6 +37,10 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A plugin's prompt section that starts failing after its version loaded now marks that version failed, as a failing
+  hook does: you see one line (the prompt keeps the section's last good text), the model gets a note once when there
+  is a way back, and `/reload NAME --back` skips that version (`--list` and `chi self plugins` say
+  `marked failed (prompt section NAME …)`).
 - `chi self plugins` no longer says "installed after it started" and "unknown ()" for a test bundle the agent's
   approved switch waits to load: it says "not loaded yet (a test bundle, not installed)".
 - The guardrails bundle (0.10.0) no longer asks about a line that only names a foreign `http://` URL ending in `/answer`, `/turn`, `/ask` or `/command` (`git clone http://host/turn`, `echo http://x/ask`). `chi-answer-http` and `chi-command-http` ask for an HTTP tool run as a command (`curl`, `wget`, `http`/`https`, `xh`/`xhs`, any case, also continued over lines) or for a URL to chi's own server (localhost or `/api/sessions/`), so a `python3 -c`, `node -e` or `ruby -e` line posting there asks too.
