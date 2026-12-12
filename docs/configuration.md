@@ -1786,7 +1786,8 @@ toolkit:
   <name>).`
 - **Calls by name.** A direct call of a reachable tool is refused before the guardrails (no approval card), with
   the route: `Error: delegate isn't declared in this session (toolkit lean); call it with call_tool(tool:
-  "chi/delegate", args: {…}) (find_tools gives its inputSchema).` A removed tool's: `Error: memory_write isn't
+  "chi/delegate", args: {…}) (find_tools gives its inputSchema).` (the parenthesis only while `find_tools` is
+  declared). A removed tool's: `Error: memory_write isn't
   loaded in this session (toolkit child) and can't be loaded from here; only the user can (/toolkit add
   memory_write).` An MCP tool in an unreached group gets a toolkit-specific refusal before guardrails; a deferred
   stub for it points to the toolkit instead of suggesting a search. `/toolkit` lists group selectors and the

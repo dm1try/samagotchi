@@ -124,6 +124,15 @@ RSpec.describe Samagotchi::Tools::ToolSurface do
       expect(s.unknown_tool_error("nope")).to eq("Error: no such tool. Available: #{available}")
     end
 
+    it "names find_tools only while the session declares it" do
+      toolkit!(remove: %w[delegate find_tools])
+      names = registry.names
+      expect(names).not_to include("find_tools")
+      expect(surface.unknown_tool_error("register_reminder"))
+        .to eq("Error: register_reminder isn't declared in this session (toolkit lean); call it with " \
+               "call_tool(tool: \"chi/register_reminder\", args: {…}). Available: #{names.join(", ")}")
+    end
+
     it "names no toolkit on full" do
       registry.toolkit = nil
       expect(surface.unknown_tool_error("read", via: "call_tool")).to start_with("Error: read is declared in this session; ")
