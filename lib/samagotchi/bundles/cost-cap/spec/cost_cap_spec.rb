@@ -305,6 +305,37 @@ RSpec.describe "The cost-cap bundle", :bundle do
     end
   end
 
+  describe "a check that raises" do
+    it "stops the turn with a card when the check raises with a cap set" do
+      bundle = plugin(cost: -> { raise StandardError, "cost exploded" })
+      allow(bundle.ctx.log).to receive(:warn)
+      2.times { generation(bundle) }
+
+      expect(bundle.turn_stops.map(&:reason)).to eq(["cost cap check failed (StandardError)", "cost cap check failed (StandardError)"])
+      expect(bundle.cards.size).to eq(1)
+      card = bundle.cards.first
+      expect(card[:title]).to eq("cost-cap couldn't check the spend")
+      expect(card[:level]).to eq(:warn)
+      expect(card[:body]).to include("StandardError: cost exploded", "`/cap off` goes on without a cap")
+      expect(bundle.ctx.log).to have_received(:warn).twice
+                                                      .with(:cap_check_failed, error: "StandardError: cost exploded")
+    end
+
+    it "logs only and lets the turn go on when no cap is set" do
+      bundle = plugin({})
+      allow(bundle.ctx).to receive(:settings).and_raise(StandardError, "settings exploded")
+      allow(bundle.ctx.log).to receive(:warn)
+      generation(bundle)
+
+      expect(bundle.turn_stops).to be_empty
+      expect(bundle.cards).to be_empty
+      expect(bundle.questions).to be_empty
+      expect(bundle.notices).to be_empty
+      expect(bundle.ctx.log).to have_received(:warn)
+                                                     .with(:cap_check_failed, error: "StandardError: settings exploded")
+    end
+  end
+
   describe "/cap" do
     it "shows the spend and the cap, with the breakdown" do
       bundle = plugin(cost: { reported: 1.1, estimated: 0.1, side: 0.02 })

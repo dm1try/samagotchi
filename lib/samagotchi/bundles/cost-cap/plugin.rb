@@ -6,7 +6,9 @@
 # the cap: at warn_at of it the user (only) gets one notice, at the cap the
 # turn pauses on a question, Continue (the cap goes up by a step) or Stop
 # (the turn stops, with a card). With no one to ask it stops. The model
-# never sees any of it: no tool, no steer, no prompt text.
+# never sees any of it: no tool, no steer, no prompt text. A check that
+# raises (a bug) with a cap set stops the turn the way #at_cap does, with a
+# card; with no cap it can't be told either way, so it logs only.
 #
 # Settings (config.yml, bundles: cost-cap:), read at each use from
 # ctx.settings, never at load:
@@ -50,6 +52,7 @@ class Plugin
     @unknown_warned = nil  # the session id the "can't be enforced" notice was given for
     @unread_warned = nil   # the session id the "isn't a number" notice was given for
     @corrupt_warned = nil  # the session id the "state file doesn't read" notice was given for
+    @check_failed = nil    # the session id the "couldn't check" card was shown for
   end
 
   def register(chi)
@@ -112,6 +115,7 @@ class Plugin
   private
 
   def check(ctx)
+    resolved = nil
     resolved = resolve(ctx)
     unreadable(ctx, resolved)
     corrupt(ctx, resolved)
@@ -129,6 +133,29 @@ class Plugin
     return unless first_time?(:@warned, [resolved[:session], cap])
 
     ctx.notify("#{money(total)} of #{money(cap)} spent (#{(total / cap * 100).floor}%)", level: :warn)
+  rescue StandardError => e
+    handle_failure(ctx, resolved, e)
+  end
+
+  # An unexpected error while checking. With a cap resolved it fails closed
+  # the way #at_cap does: the turn stops with a card (the stop repeats every
+  # generation, the card once per session). Without a cap — or when resolving
+  # the cap itself raised and none is known — it can't be told either way, so
+  # it logs only and the turn goes on: a cost-cap bug must never block a
+  # session without a cap.
+  def handle_failure(ctx, resolved, error)
+    error_text = "#{error.class}: #{error.message.to_s[0, 200]}"
+    return ctx.log.warn(:cap_check_failed, error: error_text) unless resolved && resolved[:cap]
+
+    ctx.log.warn(:cap_check_failed, error: error_text)
+    return unless ctx.stop_turn("cost cap check failed (#{error.class})")
+    return unless first_time?(:@check_failed, resolved[:session])
+
+    ctx.card(title: "cost-cap couldn't check the spend",
+             body: "#{error_text}\n\n`/cap off` goes on without a cap.",
+             level: :warn)
+  rescue StandardError => e
+    ctx.log.warn(:cap_check_failed, error: "#{e.class}: #{e.message}")
   end
 
   # The session bar's chip, from the cap now and the spend: removed with
