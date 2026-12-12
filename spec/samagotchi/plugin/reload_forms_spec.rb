@@ -108,7 +108,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(line).to include("before_turn hook failed (RuntimeError: boom B)")
       expect(line).to end_with("spikey@#{short(version("B", raises: true))} is marked failed: `/reload spikey --back` loads " \
                                "#{short(version("A"))}; `/reload spikey` loads the installed one")
-      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom B")
+      expect(engine.plugin_runtime.versions.running("spikey").failure.error).to eq("RuntimeError: boom B")
 
       FileUtils.rm_rf(work)
       back = reload(engine, "spikey --back")
@@ -269,7 +269,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
     it "refuses a kept file name that isn't a plugin file name, writing nothing" do
       install("spikey", version("v0"))
       engine = build_engine
-      versions = engine.plugin_versions
+      versions = engine.plugin_runtime.versions
       running = versions.running("spikey")
       bad = running.with(files: [Samagotchi::Plugin::KeptFile.new(name: "../evil.rb", path: "/x", bytes: "".b)])
       versions.instance_variable_get(:@versions)["spikey"][running.code_hash] = bad
@@ -414,7 +414,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
         reload(engine, "spikey --back") if i.odd?
       end
       expect(loads("spikey").size).to eq(1)
-      kept = engine.plugin_versions.list("spikey").reject(&:dropped?)
+      kept = engine.plugin_runtime.versions.list("spikey").reject(&:dropped?)
       expect(kept.size).to eq(23)
       expect(kept.map(&:at_start)).to include(true)
     end
@@ -453,7 +453,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       reload(engine, "spikey --to #{short(version("A"))}")
       install("spikey", version("v1"))
       reload(engine, "spikey --back")
-      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v0")))
+      expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v0")))
       expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("v0")) })
       reload(engine, "spikey --from #{folder(File.join(tmpdir, "copy"), "spikey", version("v1"))}")
       expect(File.exist?(trial_file)).to be false # the bytes the install holds now
@@ -469,7 +469,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(command(engine)).to eq("spikey v1")
 
       later = session_engine
-      expect(later.plugin_load("spikey").code_hash).to eq(code_hash(version("v2", raises: true)))
+      expect(later.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2", raises: true)))
       expect(later.plugin_start_lines!(File.dirname(trial_file)))
         .to eq("spikey ran another version (#{short(version("v1"))}) until its worker left; this worker runs the installed " \
                "one (#{short(version("v2", raises: true))})")

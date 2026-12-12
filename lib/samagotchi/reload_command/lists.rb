@@ -17,14 +17,15 @@ module Samagotchi
       NAME = Plugin::ReloadWords::NAME
       SHOWN = Plugin::ReloadWords::SHOWN
 
-      # @param engine [Engine] #plugin_registries, #plugin_load, #plugin_versions
-      def initialize(engine:)
-        @engine = engine
+      # @param runtime [Plugin::Runtime, nil] what runs (Engine#plugin_runtime),
+      #   nil when the session loads no plugins
+      def initialize(runtime:)
+        @runtime = runtime
       end
 
       # @return [String]
       def all
-        return "this session loads no plugins" unless @engine.plugin_registries
+        return "this session loads no plugins" unless @runtime
 
         rows = InstalledBundles.standings(holding: :plugin).map { |standing| row(standing) }
         return "no installed bundle has a plugin" if rows.empty?
@@ -34,7 +35,7 @@ module Samagotchi
 
       # @return [Array(String, Symbol, Array, nil)] ReloadCommand#run's reply
       def versions(name)
-        return ["this session loads no plugins", :error, [], nil] unless @engine.plugin_registries
+        return ["this session loads no plugins", :error, [], nil] unless @runtime
 
         text = versions_text(name)
         text ? [text, :ok, [], nil] : ["this worker kept no version of #{name}", :error, [], nil]
@@ -43,7 +44,7 @@ module Samagotchi
       # The versions of +name+ this worker kept, one per line, nil for none.
       # @return [String, nil]
       def versions_text(name)
-        versions = @engine.plugin_versions or return nil
+        versions = @runtime&.versions or return nil
         list = versions.list(name)
         return nil if list.empty?
 
@@ -58,10 +59,10 @@ module Samagotchi
       # One bundle of bare /reload's list.
       def row(standing)
         name = standing.name
-        running = @engine.plugin_load(name)
+        running = @runtime.record(name)
         return "- #{name}: not loaded in this worker" unless running
 
-        kept = @engine.plugin_versions&.running(name)
+        kept = @runtime.versions.running(name)
         parts = ["- #{name}@#{running.code_hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(kept&.origin || running.origin)}"]
         disk = Plugin::StartLines.installed_hash(name)
         parts << "on disk #{disk[0, SHOWN]}" if disk && disk != running.code_hash

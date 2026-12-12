@@ -41,8 +41,8 @@ module Samagotchi
                     inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
                     tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
 
-    # @param engine [Engine] #reload_plugin, #plugin_versions, #session,
-    #   #history? (CacheConfirm)
+    # @param engine [Engine] #reload_plugin, #plugin_runtime (what runs),
+    #   #session, #history? (CacheConfirm)
     def initialize(engine:)
       @engine = engine
     end
@@ -64,14 +64,18 @@ module Samagotchi
       return [CARD_REFUSED, :error, [], nil] unless confirm
 
       case line.form
-      when :list_all then [Lists.new(engine: @engine).all, :ok, [], nil]
-      when :list then Lists.new(engine: @engine).versions(line.name)
-      when :save then Save.new(engine: @engine).call(line.name, line.path, line.prefix)
+      when :list_all then [Lists.new(runtime: runtime).all, :ok, [], nil]
+      when :list then Lists.new(runtime: runtime).versions(line.name)
+      when :save then Save.new(runtime: runtime, cwd: @engine.session&.working_directory).call(line.name, line.path, line.prefix)
       else switch(line)
       end
     end
 
     private
+
+    def runtime = @engine.plugin_runtime
+
+    def versions = runtime&.versions
 
     # :installed, :from, :back, :to.
     def switch(line)
@@ -81,7 +85,7 @@ module Samagotchi
         from, why = Line.expand(line.path, cwd: @engine.session&.working_directory)
         return [why, :error, [], nil] unless from
       end
-      before = @engine.plugin_versions&.running(name)
+      before = versions&.running(name)
       again = ran_before?(line)
       earlier = earlier_question?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
@@ -96,7 +100,7 @@ module Samagotchi
     def earlier_question?(line)
       return false unless line.form == :to && line.yes
 
-      found = @engine.plugin_versions&.matching(line.name, line.prefix) || []
+      found = versions&.matching(line.name, line.prefix) || []
       found.size == 1 && found.first.was_asked && !found.first.asked
     end
 
@@ -106,7 +110,7 @@ module Samagotchi
       return true if line.form == :back
       return false unless line.form == :to
 
-      found = @engine.plugin_versions&.matching(line.name, line.prefix) || []
+      found = versions&.matching(line.name, line.prefix) || []
       found.size == 1 && found.first.loaded?
     end
 
@@ -224,7 +228,7 @@ module Samagotchi
             else "version #{short(outcome.code_hash)} of #{name} dropped its bytes (this worker keeps " \
                  "#{Plugin::KeptVersions::KEEP} besides the one it started on, the running one and --back's)"
             end
-      [why, Lists.new(engine: @engine).versions_text(name)].compact.join("\n")
+      [why, Lists.new(runtime: runtime).versions_text(name)].compact.join("\n")
     end
 
     # A trial folder that isn't tried (Plugin::TrialFolder::Refusal), and

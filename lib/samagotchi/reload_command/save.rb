@@ -29,20 +29,23 @@ module Samagotchi
       # those end in .rb).
       INFO = "reload-version.txt"
 
-      # @param engine [Engine] #plugin_versions, #session
-      def initialize(engine:)
-        @engine = engine
+      # @param runtime [Plugin::Runtime, nil] what runs (its kept versions),
+      #   nil when the session loads no plugins
+      # @param cwd [String, nil] the session's working folder (a relative DIR)
+      def initialize(runtime:, cwd:)
+        @runtime = runtime
+        @cwd = cwd
       end
 
       # @return [Array(String, Symbol, Array, nil)] ReloadCommand#run's reply
       def call(name, path, hash)
-        versions = @engine.plugin_versions or return error("this session loads no plugins")
+        versions = @runtime&.versions or return error("this session loads no plugins")
 
         version = hash ? kept(versions, name, hash) : versions.running(name)
         return error(version) if version.is_a?(String)
         return error("no version of #{name} runs in this worker") unless version
 
-        dir, why = Line.expand(path, cwd: @engine.session&.working_directory)
+        dir, why = Line.expand(path, cwd: @cwd)
         return error(why) unless dir
 
         why = refusal(dir, version)

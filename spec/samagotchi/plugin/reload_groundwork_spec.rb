@@ -69,7 +69,7 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
   describe "the per-bundle load record" do
     it "keeps the code hash, the load's namespace, its counts and the guard mark" do
       install("spikey", version(1))
-      record = engine.plugin_load("spikey")
+      record = engine.plugin_runtime.record("spikey")
 
       expect(record.code_hash).to eq(Digest::SHA256.hexdigest("plugin.rb #{Digest::SHA256.hexdigest(version(1))}\n"))
       expect(record.namespace.name).to match(/\ASamagotchi::Bundles::B_spikey_\h{4}::PluginLoad\d+\z/)
@@ -80,13 +80,13 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
 
     it "marks a required plugin a guard" do
       install("guarded", version(1), required: true)
-      expect(engine.plugin_load("guarded").guard).to be true
+      expect(engine.plugin_runtime.record("guarded").guard).to be true
     end
 
     it "has no record for a plugin that failed, and keeps the registries for a later build" do
       install("broken", "class Plugin\n  def register(_chi) = raise('boom')\nend\n")
       built = engine
-      expect(built.plugin_load("broken")).to be_nil
+      expect(built.plugin_runtime.record("broken")).to be_nil
       expect(built.plugin_registries.commands).to be(built.instance_variable_get(:@command_registry))
     end
   end
@@ -157,7 +157,7 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       # keeps all 50 (51 x per_load).
       expect(load_classes(prefix)).to be <= 2 * per_load
       expect(loader.namespace_for("spikey").constants.grep(/\APluginLoad/).size).to eq(1)
-      expect(built.plugin_load("spikey").code_hash).to eq(Samagotchi::Plugin::Source.read(
+      expect(built.plugin_runtime.record("spikey").code_hash).to eq(Samagotchi::Plugin::Source.read(
         Samagotchi::InstalledBundles::Dir.new(name: "spikey").plugin_files
       ).code_hash)
       expect(fire_before_turn(built)).to eq(["v50"])
@@ -182,14 +182,14 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       gc
 
       expect(load_classes(prefix)).to be <= 2 * per_load
-      versions = built.plugin_versions
+      versions = built.plugin_runtime.versions
       list = versions.list("spikey")
       expect(list.size).to eq(26)
       holders = list.select(&:files)
       expect(holders.size).to eq(23) # the start, the running, the --back one and 20 others
       expect(versions.start_version("spikey").files).not_to be_nil
       expect(versions.start_version("spikey").origin.kind).to eq(:start)
-      expect(versions.running("spikey").code_hash).to eq(built.plugin_load("spikey").code_hash)
+      expect(versions.running("spikey").code_hash).to eq(built.plugin_runtime.record("spikey").code_hash)
       expect(versions.running("spikey").origin).to eq(Samagotchi::Plugin::Origin.new(kind: :dev, path: src))
       expect(list.count(&:dropped?)).to eq(3)
       expect(versions.last_good("spikey").code_hash).to eq(list[1].code_hash)
@@ -198,10 +198,10 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
     it "keeps the start version's bytes from its load record" do
       install("spikey", version(0), dev: true)
       built = engine
-      record = built.plugin_load("spikey")
+      record = built.plugin_runtime.record("spikey")
       expect(record.origin).to eq(Samagotchi::Plugin::Origin.new(kind: :start))
       expect(record.source.code_hash).to eq(record.code_hash)
-      expect(built.plugin_versions.start_version("spikey").files.map(&:bytes)).to eq(record.source.files.map(&:raw))
+      expect(built.plugin_runtime.versions.start_version("spikey").files.map(&:bytes)).to eq(record.source.files.map(&:raw))
     end
   end
 end

@@ -73,6 +73,10 @@ module Samagotchi
         nil
       end
 
+      # One bundle's start line: the hash it ran until its worker left
+      # (lowercase hex as the file names it), and the line said.
+      Left = Data.define(:code_hash, :line)
+
       # At a worker's start: the line for each bundle the file names that
       # this worker runs another hash of (none for the very hash that was
       # tried), and the file removed.
@@ -81,6 +85,12 @@ module Samagotchi
       # @param installed [#call] bundle → whether it is installed with a plugin
       # @return [Hash{String => String}] bundle → its line
       def take(session_dir, running:, installed:)
+        take_left(session_dir, running: running, installed: installed).transform_values(&:line)
+      end
+
+      # #take with the hash each line names (Plugin::Runtime keeps both).
+      # @return [Hash{String => Left}]
+      def take_left(session_dir, running:, installed:)
         path = File.join(session_dir, FILE)
         return {} unless File.file?(path)
 
@@ -93,7 +103,7 @@ module Samagotchi
           now = running.call(bundle)
           next if now == hash.downcase
 
-          lines[bundle] = line(bundle, hash, now)
+          lines[bundle] = Left.new(code_hash: hash.downcase, line: line(bundle, hash, now))
         end
       rescue StandardError => e
         Log.warn(:plugins, "plugin_trials_read_failed", error: e.class.name, msg: e.message.to_s[0, 300])
