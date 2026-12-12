@@ -5,6 +5,7 @@ require "tmpdir"
 require "fileutils"
 require "yaml"
 require "digest"
+require "json"
 require "samagotchi/engine"
 require "samagotchi/session_commands"
 require "samagotchi/reload_command"
@@ -249,13 +250,155 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       %w[gone warden].each do |name|
         hash = engine.plugin_runtime.record(name).code_hash
         ["--from #{folder(File.join(tmpdir, "new-#{name}"), name, version("N"))}", "--back", "--to #{hash[0, 8]}",
-         "--to #{hash[0, 8]} --yes"].each do |form|
+         "--to #{hash[0, 8]} --yes", "--out", "--out --yes"].each do |form|
           answer = reload(engine, "#{name} #{form}")
           expect(answer[:output]).to start_with("#{name} was uninstalled after this session started"), "#{name} #{form}"
         end
       end
       expect(Samagotchi::Plugin::TrialFolder).not_to have_received(:read)
       expect(snapshot(engine)).to eq(before)
+    end
+  end
+
+  describe "out" do
+    let(:state) { File.join(tmpdir, "state") }
+
+    # A worker's Engine on a saved session with a model reply (the note's and the trial file's place).
+    def worker_engine
+      engine = build_engine
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)
+      session.messages = [{ role: "user", content: "hi" }, { role: "model", content: "hello" }]
+      session.save(state_dir: state)
+      engine.instance_variable_set(:@session, session)
+      engine.session_state_dir = state
+      engine.interface = :worker
+      engine
+    end
+
+    def notes(engine)
+      dir = Samagotchi::Session.session_dir(engine.session.id, state_dir: state)
+      Samagotchi::SessionInbox.find_new_note_files(dir).map { |file| Samagotchi::SessionInbox.read_note(file) }
+    end
+
+    def trial_file(engine) = File.join(Samagotchi::Session.session_dir(engine.session.id, state_dir: state),
+                                       Samagotchi::Plugin::StartLines::FILE)
+
+    it "takes it out: its command, tool and hook go, no row, no record, and --back loads the version that left" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      folder(work, "probe", version("B"))
+      reload(engine, "probe --from #{work}")
+
+      out = reload(engine, "probe --out")
+      expect(out[:status]).to eq(:ok)
+      expect(out[:output]).to eq("probe is out (was #{short(version("B"))}): its 1 command, 1 tool, 1 hook are gone. " \
+                                 "/reload probe --back loads it again\nIts tools are no longer declared from the next turn on.")
+      expect(out[:changed]).to include(:commands)
+      expect([command(engine), tools(engine)["probe_ping"], fire(engine)]).to eq([nil, nil, nil])
+      expect(engine.plugin_runtime.record("probe")).to be_nil
+      expect(engine.plugin_runtime.state).to eq([])
+      expect(reload(engine, "")[:output]).to eq("no installed bundle has a plugin")
+      expect(loads("probe")).to be_empty
+      list = reload(engine, "probe --list")[:output]
+      expect(list).not_to include("running")
+      expect(list).to include("#{short(version("B"))} loaded, a test bundle from #{work}")
+
+      back = reload(engine, "probe --back")
+      expect(back[:output]).to start_with("probe@#{short(version("B"))} is in again, a test bundle from #{work}: 1 command, 1 tool, 1 hook.")
+      expect([command(engine), fire(engine)]).to eq(["probe B", ["B"]])
+      expect(reload(engine, "probe --out")[:status]).to eq(:ok)
+      expect(reload(engine, "probe --out")[:output]).to eq("probe is not loaded in this worker")
+    end
+
+    it "asks before a cache restart when it holds a tool, changing nothing; --out --yes applies it" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+      before = snapshot(engine)
+
+      asked = reload(engine, "probe --out")
+      expect(asked[:output]).to start_with("Taking probe out (#{short(version("A"))}) drops probe_ping.")
+      expect(asked[:confirm].line).to eq("/reload probe --out --yes")
+      expect(snapshot(engine)).to eq(before)
+
+      done = reload(engine, "probe --out --yes")
+      expect(done[:output]).to start_with("probe is out (was #{short(version("A"))})")
+      expect(done[:output]).to end_with("Its tools are no longer declared from the next turn on; the prompt cache restarts once.")
+      expect(command(engine)).to be_nil
+    end
+
+    it "refuses an installed bundle, saying which way is left" do
+      install("spikey", version("v0", command: "/spikey", tool: "spikey_ping"))
+      engine = build_engine
+      expect(reload(engine, "spikey --out")[:output]).to start_with("spikey is installed: chi bundle uninstall spikey, then restart the session")
+      reload(engine, "spikey --from #{folder(File.join(tmpdir, "sp"), "spikey", version("A", command: "/spikey", tool: "spikey_ping"))}")
+      before = snapshot(engine)
+      expect(reload(engine, "spikey --out")[:output]).to eq("spikey is installed: `/reload spikey` loads the installed one")
+      expect(snapshot(engine)).to eq(before)
+    end
+
+    it "refuses a trial that took a fallback's name and was uninstalled since: nothing would give /share back" do
+      install("sharer", version("v0", command: "/share", tool: "sharer_ping"))
+      engine = build_engine
+      reload(engine, "sharer --from #{folder(File.join(tmpdir, "sh"), "sharer", version("A", command: "/share", tool: "sharer_ping"))}")
+      uninstall("sharer")
+      before = snapshot(engine)
+
+      answer = reload(engine, "sharer --out")
+      expect(answer[:output]).to start_with("sharer can't be taken out on the fly (it holds /share, which chi's own stand-in held")
+      expect(snapshot(engine)).to eq(before)
+      expect(command(engine, "/share")).to eq("probe A")
+    end
+
+    it "leaves every registry as it was when a step raises half way, and the bundle still runs" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      before = snapshot(engine)
+      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise(RuntimeError, "hooks broke")
+
+      answer = reload(engine, "probe --out")
+      expect(answer[:output]).to start_with("probe not reloaded: RuntimeError: hooks broke; still running #{short(version("A"))}")
+      expect(snapshot(engine)).to eq(before)
+      expect([command(engine), engine.plugin_runtime.runs?("probe", engine.plugin_runtime.record("probe").namespace)]).to eq(["probe A", true])
+    end
+
+    it "keeps no class of an old load over 50 ins and outs" do
+      engine = build_engine
+      50.times do |i|
+        reload(engine, "probe --from #{folder(work, "probe", version("S#{i % 5}"))}")
+        reload(engine, "probe --out")
+      end
+      expect(loads("probe")).to be_empty
+      expect(engine.plugin_runtime.versions.list("probe").size).to eq(5)
+      expect(engine.plugin_runtime.versions.running("probe")).to be_nil
+    end
+
+    it "shows no line for a hook of the load that was taken out failing late" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A", raises: true))}")
+      hook = engine.instance_variable_get(:@hooks).instance_variable_get(:@bundle_hooks)[:before_turn].find { |h| h[:bundle] == "probe" }
+      reload(engine, "probe --out")
+
+      hook[:proc].call({})
+      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to be_nil
+      expect(engine.plugin_runtime.versions.list("probe").first.failure).not_to be_nil # the documented limit: its version is marked
+    end
+
+    it "asks before coming in with a tool; the apply lines load and take out; each writes its note, as switches" do
+      engine = worker_engine
+      asked = reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      expect(asked[:confirm].line).to eq("/reload probe --to #{short(version("A"))} --yes")
+      expect(notes(engine)).to eq([])
+      came = reload(engine, "probe --to #{short(version("A"))} --yes")[:output]
+      expect(came).to start_with("probe@#{short(version("A"))} is in, a test bundle from #{work}: 1 command, 1 tool, 1 hook.")
+      expect(JSON.parse(File.read(trial_file(engine)))["bundles"].keys).to eq(["probe"])
+      expect(reload(engine, "probe --out")[:confirm].line).to eq("/reload probe --out --yes")
+      out = reload(engine, "probe --out --yes")[:output]
+
+      expect(notes(engine).map { |note| note[:text] })
+        .to eq(["#{came}\n#{Samagotchi::Plugin::ReloadWords::SWITCH_NOTE}", "#{out}\n#{Samagotchi::Plugin::ReloadWords::OUT_NOTE}"])
+      expect(notes(engine).map { |note| Samagotchi::Plugin::ReloadWords.switch_note_bundle(note[:text]) }).to eq(%w[probe probe])
+      expect(File.exist?(trial_file(engine))).to be false
     end
   end
 end

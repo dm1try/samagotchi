@@ -16,6 +16,20 @@ RSpec.describe Samagotchi::ReloadCommand::Line do
     expect(parse("spikey --save ~/x y")).to eq(form: :save, name: "spikey", path: "~/x y", yes: false)
     expect(parse("spikey --to ab --save d")).to eq(form: :save, name: "spikey", path: "d", prefix: "ab", yes: false)
     expect(parse("spikey --list")).to eq(form: :list, name: "spikey", yes: false)
+    expect(parse("spikey --out")).to eq(form: :out, name: "spikey", yes: false)
+    expect(parse("spikey --out --yes")).to eq(form: :out, name: "spikey", yes: true)
+    expect(parse("--yes spikey --OUT")).to eq(form: :out, name: "spikey", yes: true)
+  end
+
+  it "refuses --out beside any other flag, and --yes away from --to and --out, in their words" do
+    ["spikey --out --back", "spikey --out --list", "spikey --out --to ab", "spikey --out --out", "spikey --out --from /x",
+     "spikey --out --save d"].each do |line|
+      expect(described_class.parse(line).error).to eq(:usage), line
+    end
+    expect(described_class.parse("spikey --back --yes").error).to eq(:yes)
+    expect(described_class::ERRORS[:yes]).to eq("--yes goes only with --to HASH or --out (the line a question names)")
+    expect(described_class::ERRORS[:usage]).to eq("usage: /reload [NAME [--from PATH | --back | --to HASH [--yes] | " \
+                                                  "[--to HASH] --save DIR | --list | --out [--yes]]]")
   end
 
   it "reads A2's --yes [HASH] as plain /reload NAME, a hash only beside a name" do

@@ -14,7 +14,8 @@ module Samagotchi
   # installed, plan A), NAME --from PATH (a trial from a bundle folder),
   # NAME --back and NAME --to HASH (a version this worker kept), NAME
   # [--to HASH] --save DIR (a version's files written out, Save), NAME
-  # --list and bare /reload (Lists). When it can't, it says why and nothing
+  # --list and bare /reload (Lists), NAME --out (a test bundle taken out:
+  # a bundle folder that is not installed, loaded with --from, plan J1). When it can't, it says why and nothing
   # changed. A person's at a chi terminal or a web tab only (+user_ui+, as
   # /driver): chi send, an agent, a schedule, a plugin and a card's button
   # are refused, before any folder is read. A new version that changes a
@@ -83,7 +84,7 @@ module Samagotchi
 
     def versions = runtime&.versions
 
-    # :installed, :from, :back, :to.
+    # :installed, :from, :back, :to, :out.
     def switch(line)
       name = line.name
       from = nil
@@ -95,10 +96,11 @@ module Samagotchi
       again = ran_before?(line)
       earlier = earlier_question?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
-                                            to: (line.prefix if line.form == :to))
+                                            to: (line.prefix if line.form == :to), out: line.form == :out)
       answer(outcome, line, before, again: again, earlier: earlier).tap do |reply|
-        # The model is told what the user got (Engine#plugin_note).
-        @engine.plugin_note("#{reply.first}\n#{Plugin::ReloadWords::SWITCH_NOTE}") if outcome.kind == :reloaded
+        # The model is told what the user got (Engine#plugin_note); an out counts as a switch.
+        note = { reloaded: Plugin::ReloadWords::SWITCH_NOTE, out: Plugin::ReloadWords::OUT_NOTE }[outcome.kind]
+        @engine.plugin_note("#{reply.first}\n#{note}") if note
       end
     end
 
@@ -124,11 +126,16 @@ module Samagotchi
     end
 
     # The question before a cache restart: never skipped but by `--to HASH
-    # --yes` (the typed hash is the user's OK for those kept bytes).
+    # --yes` (the typed hash is the user's OK for those kept bytes) and an
+    # out's `--out --yes` (its own line: an out has no hash).
     def ask(line)
       name = line.name
       lambda do |code_hash|
-        next nil if line.form == :to && line.yes
+        next nil if %i[to out].include?(line.form) && line.yes
+        if line.form == :out
+          next CacheConfirm.ask(line: "#{NAME} #{name} --out", cost: :full, changed: true, engine: @engine, kind: :reload,
+                                subject: name, apply: "#{NAME} #{name} --out --yes")
+        end
 
         CacheConfirm.ask(line: "#{NAME} #{name}", cost: :full, changed: true, engine: @engine, kind: :reload, subject: name,
                          apply: "#{NAME} #{name} --to #{short(code_hash)} --yes")
@@ -138,6 +145,7 @@ module Samagotchi
     def answer(outcome, line, before, again:, earlier: false)
       case outcome.kind
       when :reloaded then [reloaded(outcome, line, before, again, earlier), :ok, changed(outcome), nil]
+      when :out then [went_out(outcome), :ok, changed(outcome), nil]
       when :same then [same(outcome, line), :ok, [], nil]
       when :confirm then [[tools_line(outcome, line), outcome.confirm.text].join("\n"), :ok, [], outcome.confirm]
       when :no_back then [no_back(outcome.bundle), :error, [], nil]
@@ -202,6 +210,27 @@ module Samagotchi
       lines
     end
 
+    # A test bundle taken out: what went, and the way back in.
+    def went_out(outcome)
+      name = outcome.bundle
+      gone = registered(outcome.counts)
+      gone = if gone == "it registers nothing"
+               "it registered nothing"
+             else
+               "its #{gone} #{gone.match?(/\A1 \w+\z/) ? "is" : "are"} gone"
+             end
+      back = versions&.last_good(name)
+      again = if back&.code_hash == outcome.running then "#{NAME} #{name} --back loads it again"
+              else "#{NAME} #{name} --to #{short(outcome.running)} loads it again"
+              end
+      lines = ["#{name} is out (was #{short(outcome.running)}): #{gone}. #{again}"]
+      lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
+      if outcome.tools_changed
+        lines << "Its tools are no longer declared from the next turn on#{"; the prompt cache restarts once" if @engine.history?}."
+      end
+      lines.join("\n")
+    end
+
     # A2's head for plain /reload NAME; NAME@hash, where from, and what ran
     # before for B's forms.
     def head(outcome, line, before, again)
@@ -248,6 +277,8 @@ module Samagotchi
       parts << "declares #{change.added.join(", ")}" unless change.added.empty?
       parts << "drops #{change.removed.join(", ")}" unless change.removed.empty?
       parts << "changes #{change.changed.join(", ")}" unless change.changed.empty?
+      return "Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{change.removed.join(", ")}." if line.form == :out
+
       which = case line.form
               when :installed then "version on disk"
               when :from then "version in #{outcome.origin&.path}"
@@ -302,6 +333,13 @@ module Samagotchi
       case outcome.kind
       when :no_plugins then "this session loads no plugins"
       when :reserved then "#{name} is one of chi's own names: no plugin loads under it"
+      when :out_installed
+        return "#{name} is installed: `#{NAME} #{name}` loads the installed one" if outcome.detail == :trial
+
+        "#{name} is installed: chi bundle uninstall #{name}, then #{restart}"
+      when :fallback
+        "#{name} can't be taken out on the fly (it holds #{outcome.detail.join(", ")}, which chi's own stand-in held before " \
+          "it): #{restart}"
       when :unknown then unknown(name, line)
       when :no_plugin then "bundle #{name} has no plugin"
       when :removed then "#{name} was uninstalled after this session started: #{restart} to drop its plugin"
@@ -336,6 +374,7 @@ module Samagotchi
                "loads a new version of it, `#{NAME} #{name} --out` takes it out)"
       end
       return "no bundle named #{name} is installed, and this worker kept no version of it" if %i[back to].include?(line.form)
+      return "#{name} is not loaded in this worker" if line.form == :out
 
       "no bundle named #{name} is installed"
     end

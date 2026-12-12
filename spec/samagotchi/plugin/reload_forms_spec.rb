@@ -311,7 +311,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       engine = build_engine
       expect(reload(engine, "spikey --from /tmp/a\nb")[:output]).to start_with("not done: a path is the last thing on the line, on one line")
       expect(reload(engine, "spikey --to xyz")[:output]).to start_with("--to takes the first letters of a kept version's hash")
-      expect(reload(engine, "spikey --back --yes")[:output]).to eq("--yes goes only with --to HASH (the line a question names)")
+      expect(reload(engine, "spikey --back --yes")[:output]).to eq("--yes goes only with --to HASH or --out (the line a question names)")
     end
   end
 

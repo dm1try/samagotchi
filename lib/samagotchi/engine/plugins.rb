@@ -46,22 +46,25 @@ module Samagotchi
       # /reload's work (Plugin::Reload; ReloadCommand words it), on the
       # worker loop with no turn running: +bundle+'s plugin as it is on disk
       # now, or as in the bundle folder +from+ (a trial), or a version this
-      # worker kept (+back+, +to+ a hash prefix). +ask+ is (code_hash) → a
-      # CacheConfirm::Confirm to answer instead of switching, asked when the
-      # new version changes a declared tool. A switch keeps the session's
-      # trial file (Plugin::StartLines); Plugin::Reload takes the bundle's
-      # start line away inside the switch (warnings_changed).
+      # worker kept (+back+, +to+ a hash prefix), or a test bundle taken out
+      # (+out+). +ask+ is (code_hash) → a CacheConfirm::Confirm to answer
+      # instead of switching, asked when the new version changes a declared
+      # tool (an out's: nil, when it holds a tool). A switch keeps the
+      # session's trial file (Plugin::StartLines), an out drops its name;
+      # Plugin::Reload takes the bundle's start line away inside the switch
+      # (warnings_changed).
       # @return [Plugin::Reload::Outcome]
-      def reload_plugin(bundle, ask:, from: nil, back: false, to: nil)
+      def reload_plugin(bundle, ask:, from: nil, back: false, to: nil, out: false)
         outcome = Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime,
                                      failures: @plugin_failures, hook_routes: @hook_routes,
                                      settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
                                      after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
-                                .call(bundle, ask: ask, from: from, back: back, to: to)
-        return outcome unless outcome.kind == :reloaded
+                                .call(bundle, ask: ask, from: from, back: back, to: to, out: out)
+        return outcome unless %i[reloaded out].include?(outcome.kind)
 
         if (dir = plugin_session_dir)
-          trial = (!from.nil? || back || !to.nil?) && Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash)
+          trial = outcome.kind == :reloaded && (!from.nil? || back || !to.nil?) &&
+                  Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash)
           Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
         outcome

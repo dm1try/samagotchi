@@ -16,8 +16,8 @@ module Samagotchi
     # One bundle's plugin switched to other bytes (ReloadCommand words the
     # outcome): the bytes on disk now (hot reload A2, /reload NAME), a
     # bundle folder's (B, a trial: --from PATH) or a version this worker
-    # kept (B: --back, --to HASH). Runs on the worker loop with no turn
-    # running (the command is mid_turn: :queue), in this order, and every
+    # kept (B: --back, --to HASH), or a test bundle taken out (plan J1:
+    # --out, #take_out). Runs on the worker loop with no turn running (the command is mid_turn: :queue), in this order, and every
     # step but the switch changes nothing:
     #
     # 1. What runs: an unknown bundle, no plugin, one installed or removed
@@ -61,7 +61,10 @@ module Samagotchi
       #   "Class: message" when publishing its tools raised after the switch);
       #   a trial's :folder (+detail+ the TrialFolder::Refusal); a kept
       #   version's :no_back (no good earlier version) and :no_match
-      #   (+detail+ :none, :several, :dropped or :refused).
+      #   (+detail+ :none, :several, :dropped or :refused); an out's :out
+      #   (+running+ the hash that left, +counts+ what it had registered),
+      #   :out_installed (+detail+ :trial when a test version of it runs)
+      #   and :fallback (+detail+ the fallback names its commands hold).
       # +running+ the hash that runs (nil: none), +code_hash+ the bytes',
       # +origin+ where they came from (Origin), +differs+ a trial folder's
       # manifest keys that differ from the installed one.
@@ -104,13 +107,16 @@ module Samagotchi
       # @param from [String, nil] a bundle folder to try (full path)
       # @param back [Boolean] the good version that ran before this one
       # @param to [String, nil] a kept version's hash prefix (hex)
+      # @param out [Boolean] take a test bundle out: +ask+ gets nil (no
+      #   new hash) when it holds a tool
       # @return [Outcome]
-      def call(bundle, ask:, from: nil, back: false, to: nil)
+      def call(bundle, ask:, from: nil, back: false, to: nil, out: false)
         bundle = bundle.to_s
         return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
 
         running = @runtime&.record(bundle)
-        form = if from then :from
+        form = if out then :out
+               elsif from then :from
                elsif back then :back
                elsif to then :to
                else :installed
@@ -119,6 +125,8 @@ module Samagotchi
         return refused if refused.is_a?(Outcome)
 
         standing, start_failures = refused
+        return take_out(bundle, running, ask) if out
+
         # No record: a test bundle (plan J1), which nothing installed stands for.
         record = standing&.record
         source, origin, differs = if from then read_folder(bundle, from, record, running)
@@ -363,6 +371,49 @@ module Samagotchi
                     counts: api.counts, tools_changed: result.tools_changed,
                     commands_changed: listing != @registries.commands.listing,
                     warnings_changed: lines_gone, trouble: trouble)
+      end
+
+      # A test bundle taken out (step 1 let only one this worker loaded from
+      # a folder through): refused when its commands hold a name core held
+      # as a fallback (nothing would give it back); else the question
+      # before a cache restart when it holds a tool, outside the switch;
+      # then, inside #switching, Swap.out, the record dropped with the out
+      # mark (Runtime#unloaded), the kept versions told nothing runs
+      # (KeptVersions#out), its namespace removed, its hook failure lines
+      # and start line forgotten; its tools published after it.
+      def take_out(bundle, running, ask)
+        hash = running.code_hash
+        held = @registries.commands.entries.select { |entry| entry.source == bundle }.map(&:name) &
+               @registries.commands.fallback_names
+        return Outcome.new(kind: :fallback, bundle: bundle, running: hash, detail: held) unless held.empty?
+
+        tools = @registries.tools.by_source(bundle).map(&:name).sort
+        if !tools.empty? && (confirm = ask.call(nil))
+          return Outcome.new(kind: :confirm, bundle: bundle, running: hash, confirm: confirm,
+                             tools: ToolChange.new(added: [], removed: tools, changed: []))
+        end
+
+        listing = @registries.commands.listing
+        result, lines_gone = switching do
+          begin
+            swapped = Swap.out(@registries, bundle: bundle)
+          rescue Exception => e # rubocop:disable Lint/RescueException -- an out that fails changes nothing
+            raise if e.is_a?(SignalException)
+
+            return Outcome.new(kind: :failed, bundle: bundle, running: hash, detail: "#{e.class}: #{e.message}")
+          end
+          @runtime&.unloaded(bundle)
+          @versions&.out(bundle)
+          Loader.remove_namespace(running.namespace)
+          hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
+          start_line = @runtime&.drop_start_line(bundle)
+          [swapped, hooks_forgotten || !start_line.nil?]
+        end
+        trouble = publish(bundle, result.tools_changed)
+        Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed)
+        Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
+                    commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
+                    trouble: trouble, origin: running.origin)
       end
 
       # The block under the runtime's mutex (Runtime#switching), or as is
