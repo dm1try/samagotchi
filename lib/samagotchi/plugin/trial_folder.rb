@@ -93,10 +93,11 @@ module Samagotchi
 
       # The top-level keys whose value differs between the folder's
       # manifest.yml and the installed one (rules, scripts, memories,
-      # settings…), and the ones the tolerant reader had a problem with.
+      # settings…), and the ones the tolerant reader had a problem with. An
+      # empty value (files: {}) counts as no key.
       def differs(manifest_path, record, problems)
-        mine = raw(manifest_path)
-        theirs = record&.kept_manifest_path ? raw(record.kept_manifest_path) : {}
+        mine = filled(raw(manifest_path))
+        theirs = record&.kept_manifest_path ? filled(raw(record.kept_manifest_path)) : {}
         keys = (mine.keys | theirs.keys) - READ_KEYS
         (keys.reject { |key| mine[key] == theirs[key] } | problems.keys).sort
       end
@@ -106,6 +107,10 @@ module Samagotchi
         data.is_a?(Hash) ? data.transform_keys(&:to_s) : {}
       rescue StandardError # degrade-ok: a manifest that doesn't read differs in nothing we can name
         {}
+      end
+
+      def filled(manifest)
+        manifest.reject { |_key, value| value.nil? || (value.respond_to?(:empty?) && value.empty?) }
       end
     end
   end

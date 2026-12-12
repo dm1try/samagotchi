@@ -162,10 +162,11 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
     it "names the manifest keys a test bundle does not load, and a data folder its name already has" do
       engine = build_engine
       FileUtils.mkdir_p(Samagotchi::Paths.plugin_data_dir("probe"))
-      folder(work, "probe", version("A"), extra: { "settings" => { "level" => { "type" => "string" } }, "rules" => ["r.yml"] })
+      folder(work, "probe", version("A"), extra: { "settings" => { "level" => { "type" => "string" } }, "rules" => ["r.yml"],
+                                                   "memories" => [], "scripts" => {} })
 
       answer = reload(engine, "probe --from #{work}")[:output]
-      expect(answer).to include("Its folder's manifest.yml also has files, rules, settings: a test bundle loads only the plugin's code.")
+      expect(answer).to include("Its folder's manifest.yml also has rules, settings: a test bundle loads only the plugin's code.")
       expect(answer).to include("Its data folder #{Samagotchi::Paths.plugin_data_dir("probe")} is there already: it reads what " \
                                 "a bundle named probe left there.")
     end
