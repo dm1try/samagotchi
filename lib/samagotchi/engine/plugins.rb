@@ -137,7 +137,7 @@ module Samagotchi
           hook_failed: ->(hook, failed, effect: :log) { @hook_routes.plugin_hook_failed(hook, failed, effect: effect) },
           loaded: lambda { |record|
             @plugin_loads[record.bundle] = record
-            @plugin_versions.ran(record)
+            keep_plugin_version(record)
           },
           running: ->(bundle, namespace) { plugin_load_runs?(bundle, namespace) },
           pending: ->(bundle, namespace) { namespace ? @plugin_pending[bundle] = namespace : @plugin_pending.delete(bundle) },
@@ -151,6 +151,16 @@ module Samagotchi
           warn_bundle_settings
         end
       end
+
+      # Keep a load's version (KeptVersions#ran). It runs after a reload's
+      # point of no return: a raise here is logged, so it can't skip the old
+      # namespace's removal or the forgotten failure lines.
+      def keep_plugin_version(record)
+        @plugin_versions.ran(record)
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_version_keep_failed", bundle: record.bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+      end
+      private :keep_plugin_version
 
       # config.yml bundles: names and keys that do nothing (BundleSettingsCheck),
       # held like the judgments' line, for the same reason. Logged by every

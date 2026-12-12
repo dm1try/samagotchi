@@ -435,6 +435,22 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
     end
 
+    it "finishes the switch when keeping the version raises: the record, one namespace, the lines gone" do
+      src = install("spikey", raising("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      allow(engine.plugin_versions).to receive(:ran).and_raise(RuntimeError, "keep broke")
+      edit(src, version("v2"))
+
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v2")))
+      expect(loads("spikey").size).to eq(1)
+      expect(routes.hook_failures_message).to be_nil
+      expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "plugin_version_keep_failed", hash_including(bundle: "spikey"))
+    end
+
     it "clears the pending load when the switch is undone" do
       src = install("spikey", version("v1"))
       engine = build_engine
