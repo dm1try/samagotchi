@@ -1527,6 +1527,8 @@ keeps its version and the keys this chi doesn't know when the same home is set a
   never under `bundle exec`): of the desktop helper's Ruby (when its newest chi is at least the one running) and the
   Ruby chi runs on, the one with the newer chi. Nothing else ever overwrites it.
   `chi home` shows it; `chi home doctor` checks it (see [CLI](cli.md#commands)).
+  After setting, `chi home set` also lists the doctor's warnings that follow from the move
+  (e.g. the desktop helper to upgrade, the chi script tools run), each with its fix.
 - **What follows it.** Every session worker (whoever starts or wakes it: a terminal, `chi send`, chi web, a
   delegating session, a restart), chi web's restart and its **Update** button, `chi update` (from another Ruby it
   runs the home's `chi update`, and installs into the home's gems with the home's `gem`), `chi bootstrap`'s

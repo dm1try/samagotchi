@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- `chi home set` lists what should follow the move (the desktop helper to upgrade, the chi script tools run), as `chi home doctor` does.
+
 ## [0.210.0] - 2026-12-12
 
 ### Added
