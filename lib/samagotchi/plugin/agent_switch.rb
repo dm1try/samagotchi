@@ -91,10 +91,16 @@ module Samagotchi
       # The person's line the agent's arguments mean (ReloadCommand::Line,
       # its checks: a name, a path with no control character or flag after
       # it, a hash), or the refusal's words.
+      # The arguments name one form only: a bare bundle name (no space, no
+      # flag), a hex prefix for to:, and the parsed line's form the one the
+      # arguments named (a name or hash with words of its own could make a
+      # --save, --list or --yes line, whose card would show another form).
       def line_of(bundle, from, back, to, out)
         name = bundle.to_s.strip
         flags = { from: !from.to_s.strip.empty?, back: truthy?(back), to: !to.to_s.strip.empty?, out: truthy?(out) }
         return USAGE if name.empty? || flags.values.count(true) > 1
+        return USAGE if name.match?(/\s/) || name.start_with?("-")
+        return USAGE if flags[:to] && !to.to_s.strip.match?(/\A\h+\z/)
 
         text = if flags[:from] then "#{name} --from #{from}"
                elsif flags[:back] then "#{name} --back"
@@ -104,6 +110,7 @@ module Samagotchi
                end
         line = ReloadCommand::Line.parse(text)
         return ReloadCommand::Line::ERRORS.fetch(line.error) if line.error
+        return USAGE unless line.form == (flags.key(true) || :installed) && !line.yes
 
         line
       end

@@ -201,6 +201,19 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       expect(refused(engine, bundle: "warden", from: tmpdir)).to include("guard")
     end
 
+    it "refuses arguments that name a form the tool doesn't have: a name or hash with words of its own" do
+      install("capstone", version("cap"))
+      engine = build_engine
+      kept = code_hash(version("cap"))[0, 8] # the start version, kept
+      work = folder("probe", version("one"))
+      [{ bundle: "capstone --to #{kept} --save #{tmpdir}/out" }, { bundle: "capstone", to: "#{kept} --save #{tmpdir}/out" },
+       { bundle: "capstone --list" }, { bundle: "probe --from #{work}" }, { bundle: "probe --out --yes" },
+       { bundle: "capstone", to: "#{kept} --yes" }, { bundle: "--list" }, { bundle: "capstone", to: "zz" }].each do |args|
+        expect(refused(engine, **args)).to eq(described_class::USAGE), args.inspect
+      end
+      expect(Dir.exist?(File.join(tmpdir, "out"))).to be false
+    end
+
     it "refuses to: with a prefix that names two kept versions" do
       engine = build_engine
       versions = engine.plugin_runtime.versions
