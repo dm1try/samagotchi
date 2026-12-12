@@ -117,17 +117,44 @@ RSpec.describe "The guardrails bundle's rules" do
                         "chi --remote=studio broadcast", "CHI_REMOTE=studio chi broadcast -m x"],
     "chi-answer-http" => ["curl -s -X POST http://127.0.0.1:4567/session/abc/answer -d '{}'",
                           "curl -sX POST localhost:8080/api/sessions/abc/answer --data @a.json",
-                          "wget --post-data='{}' http://127.0.0.1:1/session/x/answer"],
+                          "wget --post-data='{}' http://127.0.0.1:1/session/x/answer",
+                          "http POST :4567/api/sessions/x/answer option=Deny", "/usr/bin/curl -X POST \"$BASE/answer\"",
+                          "out=$(curl -s -X POST \"$BASE/answer\")", "\\curl -s $BASE/answer", "'curl' -s $BASE/answer",
+                          "ruby -e 'require \"net/http\"; Net::HTTP.post(URI(\"http://127.0.0.1:4567/api/sessions/x/answer\"), \"{}\")'",
+                          "curl -s -X POST \\\n  \"$BASE/answer\""],
     "chi-command-http" => ["curl -s -X POST http://127.0.0.1:4567/command -d '{\"line\":\"/reload probe\"}'",
                            "curl -sX POST localhost:4567/api/sessions/abc/command --data @c.json",
                            "wget --post-data='{}' http://127.0.0.1:1/command",
                            "curl -X POST localhost:4567/api/sessions/abc/turn -d '{\"prompt\":\"/reload probe --to ab --yes\"}'",
                            "curl -s -X POST http://127.0.0.1:5001/session/abc/turn -d @t.json",
-                           "curl -sX POST localhost:4567/api/sessions/abc/ask --data '{\"prompt\":\"/reload probe\"}'"]
+                           "curl -sX POST localhost:4567/api/sessions/abc/ask --data '{\"prompt\":\"/reload probe\"}'",
+                           "curl -s -X POST http://127.0.0.1:4567/api/sessions/3fa2/ask -d @a.json",
+                           "curl -X POST \"$BASE/command\" -d @c.json", "http POST :4567/api/sessions/x/turn prompt=hi",
+                           "out=$(curl -s \"$BASE/ask\")", "out=`curl -s $BASE/ask`", "(curl -s $BASE/ask)",
+                           "echo x | xargs curl -s $BASE/command", "sudo curl -s $BASE/turn",
+                           "env X=1 http POST :4567/api/sessions/x/ask", "/usr/bin/curl -s $BASE/ask",
+                           "curl\t-s $BASE/ask", "cd /tmp\ncurl -s $BASE/ask", "ls && wget -q -O- $BASE/turn",
+                           "\"curl\" -X POST $BASE/ask", "'curl' -s $BASE/ask", "\\curl -s $BASE/ask",
+                           "bash -c \"curl -s $BASE/turn\"", "ssh h 'wget -q $BASE/command'",
+                           # a one-line script posting to chi's own server (a URL to it, no HTTP tool)
+                           "python3 -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:4567/api/sessions/x/ask', b'{}')\"",
+                           "python3 -c \"import requests; requests.post('http://localhost:4567/api/sessions/x/ask', json={})\"",
+                           "node -e \"fetch('http://localhost:4567/api/sessions/x/turn', {method: 'POST'})\"",
+                           "ruby -e 'require \"net/http\"; Net::HTTP.post(URI(\"http://127.0.0.1:4567/api/sessions/x/ask\"), \"{}\")'",
+                           "perl -MHTTP::Tiny -e 'HTTP::Tiny->new->post(\"http://[::1]:4567/command\")'",
+                           "php -r \"file_get_contents('http://0.0.0.0:4567/api/sessions/x/ask');\"",
+                           "python3 -c \"import requests; requests.post('https://chi.example.ts.net/api/sessions/x/turn')\"",
+                           # a line continued past a trailing backslash, HTTPie's https, xh's xhs, any case
+                           "curl -X POST \\\n  \"$BASE/ask\"", "https POST chi.example/api/sessions/x/ask",
+                           "xhs POST chi.example/api/sessions/x/turn", "CURL -s $BASE/ask", "Curl -s $BASE/command",
+                           "curl${IFS}-s${IFS}$BASE/ask"]
   }.freeze
 
   let_through = [
-    "curl -s https://example.com/commands/list", "curl -s https://example.com/turns/1", "git status", "git log --oneline", "git commit -m 'push the button'", "git pull", "git stash push",
+    "curl -s https://example.com/commands/list", "curl -s https://example.com/turns/1",
+    # a URL's http:// scheme is not the http tool (chi-command-http, chi-answer-http)
+    "git clone http://host/turn", "echo http://x/ask", "echo see http://host/answer", "open http://curl.se/ask",
+    "git remote add o http://xh.example/turn", "git status", "git log --oneline", "git commit -m 'push the button'", "git pull", "git stash push",
     "git reset HEAD~1", "git clean -n", "git branch -d merged", "git fetch --prune",
     "rm -rf build", "rm -rf ./tmp/cache", "rm -f /tmp/one-file", "rm -r ~/dir-without-force",
     # inside a tmp dir (approval-noise-log.md); /var/tmp, as the spec's repo may be in /tmp

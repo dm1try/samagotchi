@@ -328,7 +328,7 @@ with a "Machine-local" comment; the rest branch on `@access.remote?` (`SendComma
 - **Guardrails see through `--remote`.** The `chi-context-cmd` and `chi-broadcast` regexes in
   `bundles/guardrails/guardrails/rules.yml` allow `--remote NAME` / `--remote=NAME` (quoted, continued) between `chi`
   and the subcommand. `chi-answer-piped` already allowed any words there, and `chi-answer-http` matches any
-  curl/wget/http/xh line naming `/answer`, chi web's route included. `CHI_REMOTE=…` leaves the command words unchanged. Specs:
+  curl/wget/http/xh line naming `/answer` (and a URL to chi's own server naming it), chi web's route included. `CHI_REMOTE=…` leaves the command words unchanged. Specs:
   `spec/guardrails/shipped_bundle_spec.rb`.
 
 ## Testing

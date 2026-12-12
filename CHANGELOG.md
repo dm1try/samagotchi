@@ -32,6 +32,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- The guardrails bundle (0.10.0) no longer asks about a line that only names a foreign `http://` URL ending in `/answer`, `/turn`, `/ask` or `/command` (`git clone http://host/turn`, `echo http://x/ask`). `chi-answer-http` and `chi-command-http` ask for an HTTP tool run as a command (`curl`, `wget`, `http`/`https`, `xh`/`xhs`, any case, also continued over lines) or for a URL to chi's own server (localhost or `/api/sessions/`), so a `python3 -c`, `node -e` or `ruby -e` line posting there asks too.
 - **cost-cap** 0.3.1: a check that raises with a cap set (a bug, a surprising cost) stops the turn the way the
   cap does, with a card and a log line, instead of letting the generation go on with the cap not enforced;
   with no cap it logs only. Run `chi update`
