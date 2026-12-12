@@ -74,7 +74,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "input from a pipe" do
       expect(result).to eq(:detached)
       expect(commands).to eq(["/model fast"])
       expect(posts).to be_empty
-      expect(screen.lines).to include("> /model fast", "model> switched to fast")
+      expect(screen.lines).to include("> /model fast", "chi> switched to fast")
     end
   end
 

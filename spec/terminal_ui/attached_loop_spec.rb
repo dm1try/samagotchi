@@ -757,7 +757,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
 
         run_with(["/pecho NAMEMARK"], first: joined)
 
-        expect(screen.lines.join("\n")).to include("pecho answer: NAMEMARK")
+        expect(screen.lines.join("\n")).to include("chi> pecho answer: NAMEMARK")
         expect(attached).not_to have_received(:persist_recent_history)
       end
 
@@ -776,7 +776,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "#run" do
         text = screen.lines.join("\n")
         expect(text).to include("┌ /pecho", "Alex · spent $1", "→ /pecho NAME", "Alex's link:")
         expect(text.split("\n")).to include("https://h/j/LINKMARK")
-        expect(text).not_to include("model>")
+        expect(text.split("\n")).not_to include(match(/\Achi>\s*\z/))
       end
 
       it "says why it didn't run: busy, too slow (the Bridge's words alone), a worker that left" do
