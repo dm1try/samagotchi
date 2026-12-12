@@ -257,7 +257,7 @@ the other top-level keys that differ from the kept `manifest.yml` are named in t
 The same hash as running is `:same` for every form. The bytes are kept before the build (`KeptVersions#keep`, with
 `Origin` `:folder` and the path for a trial, the kept version's own origin for `--back`/`--to`). A build error
 names the installed copy's file by its name and any other by its full path (a trial's folder, a dev link's target).
-The answer (`ReloadCommand`) says where the version came from (`ReloadCommand.origin_words`) and what ran before.
+The answer (`ReloadCommand`) says where the version came from (`Plugin::ReloadWords.origin_words`) and what ran before.
 `ReloadCommand::Lists` is bare `/reload` (every installed bundle with a plugin: `Engine#plugin_load`'s hash, its
 kept origin, the installed hash read now when it differs, a failed mark) and `NAME --list` (`KeptVersions#list`).
 `ReloadCommand::Save` writes a kept version's `KeptFile` raw bytes (`File.binwrite`) and `reload-version.txt` into a
@@ -267,7 +267,7 @@ record, unchecked) before anything is written; no `manifest.yml`.
 
 The ways back. `Api#hook_failed` passes `first_of: <bundle>` when `KeptVersions#failed` marked the version just now
 (its first failure), and the Engine's `hook_failed` callable gives `HookRoutes#plugin_hook_failed` an `also:`
-sentence from `ReloadCommand.ways_back`: `--back`'s version when there is one, and the installed one when the
+sentence from `Plugin::ReloadWords.ways_back`: `--back`'s version when there is one, and the installed one when the
 running version's origin is `:folder` and a start version exists (the installed one loaded at this worker's start).
 Nothing when there is nowhere to go, so a session that never reloaded sees the old line.
 

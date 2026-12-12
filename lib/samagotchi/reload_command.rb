@@ -41,11 +41,6 @@ module Samagotchi
                     inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
                     tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
 
-    # The ways back and the origin words: Plugin::ReloadWords (the Engine
-    # reads them without loading this command).
-    def self.ways_back(...) = Plugin::ReloadWords.ways_back(...)
-    def self.origin_words(...) = Plugin::ReloadWords.origin_words(...)
-
     # @param engine [Engine] #reload_plugin, #plugin_versions, #session,
     #   #history? (CacheConfirm)
     def initialize(engine:)
@@ -130,7 +125,7 @@ module Samagotchi
     def same(outcome, line)
       return "#{outcome.bundle}: already running what is on disk (#{short(outcome.code_hash)})" if line.form == :installed
 
-      "#{outcome.bundle}: already running that version (#{short(outcome.code_hash)}, #{self.class.origin_words(outcome.origin)})"
+      "#{outcome.bundle}: already running that version (#{short(outcome.code_hash)}, #{Plugin::ReloadWords.origin_words(outcome.origin)})"
     end
 
     def reloaded(outcome, line, before, again)
@@ -155,7 +150,7 @@ module Samagotchi
         return "#{outcome.bundle} loaded (#{short(outcome.code_hash)}); its failure line goes"
       end
 
-      words = self.class.origin_words(outcome.origin)
+      words = Plugin::ReloadWords.origin_words(outcome.origin)
       now = "#{outcome.bundle}@#{short(outcome.code_hash)}"
       now = if line.form == :from then "#{now}, #{words}"
             elsif again then "#{now} again (#{words})"
@@ -168,7 +163,7 @@ module Samagotchi
       return "not loaded (its failure line goes)" unless outcome.running
       return short(outcome.running) unless before&.code_hash == outcome.running
 
-      "#{short(outcome.running)}, #{self.class.origin_words(before.origin)}"
+      "#{short(outcome.running)}, #{Plugin::ReloadWords.origin_words(before.origin)}"
     end
 
     def changed(outcome)
