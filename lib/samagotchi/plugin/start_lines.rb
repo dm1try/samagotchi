@@ -18,8 +18,10 @@ module Samagotchi
     # line too.
     #
     # The file is in a folder an agent can write: a line is built from a
-    # bundle's name (an installed bundle's) and a hash (hex letters) only,
-    # so it never shows a path or a command taken from the file.
+    # bundle's name and a hash (hex letters) only, both checked by their
+    # shapes, so it never shows a path or a command taken from the file. A
+    # name that is not installed gives the test bundle's line (plan J1): so
+    # an agent could make chi print that line for any name of that shape.
     module StartLines
       FILE = "plugin_trials.json"
       # The most bytes of the file #take_left reads (a few bundles' names and
@@ -79,8 +81,9 @@ module Samagotchi
 
       # At a worker's start: the line for each bundle the file names that
       # this worker runs another hash of (none for the very hash that was
-      # tried), with that hash (Plugin::Runtime keeps both), and the file
-      # removed.
+      # tried), and the test bundle's line for a name that is not installed
+      # (a test bundle's worker left: nothing loads it now), with that hash
+      # (Plugin::Runtime keeps both), and the file removed.
       # @param running [#call] bundle → the hash this worker runs, nil (it
       #   could not load it)
       # @param installed [#call] bundle → whether it is installed with a plugin
@@ -93,7 +96,11 @@ module Samagotchi
         FileUtils.rm_f(path)
         bundles.each_with_object({}) do |(bundle, hash), lines|
           next unless bundle.match?(/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/) && hash.match?(/\A\h{8,64}\z/)
-          next unless installed.call(bundle)
+
+          unless installed.call(bundle)
+            lines[bundle] = Left.new(code_hash: hash.downcase, line: test_line(bundle, hash))
+            next
+          end
 
           now = running.call(bundle)
           next if now == hash.downcase
@@ -110,6 +117,12 @@ module Samagotchi
       def line(bundle, hash, now)
         tail = now ? "this worker runs the installed one (#{now[0, SHOWN]})" : "this worker could not load it"
         "#{bundle} ran another version (#{hash[0, SHOWN].downcase}) until its worker left; #{tail}"
+      end
+
+      # A test bundle (not installed) ran until its worker left: fixed words,
+      # the name and the hash only.
+      def test_line(bundle, hash)
+        "#{bundle} (a test bundle, #{hash[0, SHOWN].downcase}) ran until its worker left; it is not loaded now"
       end
 
       # The file's bundles (name => hash, strings only), {} for none or a

@@ -143,7 +143,8 @@ module Samagotchi
         hash = row["hash"].to_s
         parts = ["#{row["bundle"]}@#{hash[0, SHOWN]}, #{origin_words(row["origin"], installed: !row["installed"].nil?)}"]
         disk = row.dig("installed", "hash")
-        parts << if row["installed"].nil? then "not installed with a plugin now"
+        parts << if row["installed"].nil? && row.dig("origin", "kind") == "folder" then "not installed" # a test bundle (plan J1)
+                 elsif row["installed"].nil? then "not installed with a plugin now"
                  elsif disk && disk != hash then "on disk #{disk[0, SHOWN]}"
                  end
         failure = row["failure"]

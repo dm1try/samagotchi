@@ -146,6 +146,21 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       TEXT
     end
 
+    it "words a test bundle (a folder's, not installed) and its kept versions as one" do
+      folder = { "kind" => "folder", "path" => "/w/probe" }
+      answers("v" => 1, "plugins" => [row("probe", origin: folder, installed: nil, back: hash_b)],
+              "versions" => [{ "hash" => hash_a, "state" => "running", "failure" => nil, "refused" => nil, "asked" => false,
+                               "dropped" => false, "origin" => folder, "ran_at" => nil }])
+
+      expect(described_class.text("probe", env: env)).to eq(<<~TEXT.chomp)
+        plugins in this session's worker:
+        - probe@a1a1a1a1, a test bundle from /w/probe; not installed
+          can reload: yes (only the user types /reload probe; --back loads b2b2b2b2)
+        probe: 1 version kept in this worker, the newest run first:
+        - a1a1a1a1 running, a test bundle from /w/probe
+      TEXT
+    end
+
     it "asks one bundle with its kept versions, and says a bundle it doesn't know" do
       answers("v" => 1, "plugins" => [row("alpha"), row("beta")],
               "versions" => [{ "hash" => hash_a, "state" => "running", "failure" => nil, "refused" => nil, "asked" => false,

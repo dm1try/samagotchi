@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../installed_bundles"
+
 module Samagotchi
   module Plugin
     # /reload's words that more than the command says (hot reload B): the
@@ -40,7 +42,9 @@ module Samagotchi
       # line of that version (HookRoutes#plugin_hook_failed's also:), nil
       # when there is nowhere to go: --back's version, when this worker has
       # one, and the installed one, when the running version came from a
-      # trial folder and the installed one loaded at this worker's start.
+      # trial folder and the installed one loaded at this worker's start;
+      # for a test bundle (from a folder, not installed: plan J1) the way
+      # out in its place.
       # +code_hash+: the version that failed (the marking failure's own),
       # which in a reload's window is not yet the running one; the running
       # one without it.
@@ -53,7 +57,11 @@ module Samagotchi
         ways = []
         back = versions.last_good(bundle, except: failed.code_hash)
         ways << "`#{NAME} #{bundle} --back` loads #{back.code_hash[0, SHOWN]}" if back
-        ways << "`#{NAME} #{bundle}` loads the installed one" if failed.origin.kind == :folder && versions.start_version(bundle)
+        if failed.origin.kind == :folder
+          if InstalledBundles.standing(bundle).nil? then ways << "`#{NAME} #{bundle} --out` takes it out"
+          elsif versions.start_version(bundle) then ways << "`#{NAME} #{bundle}` loads the installed one"
+          end
+        end
         return nil if ways.empty?
 
         "#{bundle}@#{failed.code_hash[0, SHOWN]} is marked failed: #{ways.join("; ")}"

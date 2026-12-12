@@ -401,4 +401,42 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(File.exist?(trial_file(engine))).to be false
     end
   end
+
+  describe "the words after it" do
+    let(:state) { File.join(tmpdir, "state") }
+
+    def session_engine(session)
+      engine = build_engine
+      engine.instance_variable_set(:@session, session)
+      engine.session_state_dir = state
+      engine
+    end
+
+    it "offers --back and the way out after a test bundle's hook fails, never the installed one" do
+      engine = build_engine
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      folder(work, "probe", version("B", raises: true))
+      reload(engine, "probe --from #{work}")
+      fire(engine)
+      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message)
+        .to end_with("probe@#{short(version("B", raises: true))} is marked failed: `/reload probe --back` loads " \
+                     "#{short(version("A"))}; `/reload probe --out` takes it out")
+    end
+
+    it "says the one line in the next worker, which lists the bundle no more" do
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)
+      session.save(state_dir: state)
+      first = session_engine(session)
+      reload(first, "probe --from #{folder(work, "probe", version("A"))}")
+
+      second = session_engine(session)
+      allow(second).to receive(:announce).and_call_original
+      second.announce_load_events!
+      line = "probe (a test bundle, #{short(version("A"))}) ran until its worker left; it is not loaded now"
+      expect(second).to have_received(:announce).with(hash_including(label: "plugins", message: line)).once
+      expect(second.plugin_warning).to include(line)
+      expect(reload(second, "")[:output]).to eq("no installed bundle has a plugin")
+      expect(second.plugin_runtime.record("probe")).to be_nil
+    end
+  end
 end

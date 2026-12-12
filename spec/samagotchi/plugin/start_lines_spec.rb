@@ -40,15 +40,22 @@ RSpec.describe Samagotchi::Plugin::StartLines do
     expect(take).to eq({})
   end
 
+  it "says a test bundle's line for a name that is not installed, with the hash it ran" do
+    described_class.note(dir, "probe", hash_b, trial: true)
+    expect(take(installed: [])).to eq("probe" => "probe (a test bundle, bbbbbbbb) ran until its worker left; it is not loaded now")
+    expect(File.exist?(path)).to be false
+  end
+
   it "says the worker could not load it when it runs none" do
     described_class.note(dir, "spikey", hash_a, trial: true)
     expect(take.fetch("spikey")).to end_with("until its worker left; this worker could not load it")
   end
 
-  it "shows no path or command from a file edited by hand, and no bundle that isn't installed" do
+  it "shows no path or command from a file edited by hand; a name not installed gets the test bundle's fixed line" do
     File.write(path, JSON.generate("bundles" => { "spikey" => "/etc/passwd; rm -rf ~", "../x" => hash_a, "gone" => hash_a,
-                                                  "other" => "#{hash_a[0, 8]}`touch x`" }))
-    expect(take).to eq({})
+                                                  "other" => "#{hash_a[0, 8]}`touch x`", "gone2" => "x; rm -rf ~" }))
+    # Plan J1: a test bundle's worker left (the name and the hash only, both checked by their shapes).
+    expect(take).to eq("gone" => "gone (a test bundle, aaaaaaaa) ran until its worker left; it is not loaded now")
     File.write(path, "not json")
     expect(take).to eq({})
   end
