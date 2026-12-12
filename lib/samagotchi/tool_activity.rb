@@ -6,6 +6,7 @@ require_relative "command_steps"
 require_relative "tool_view"
 require_relative "tool_names"
 require_relative "tools/registry"
+require_relative "tools/builtin_calls"
 require_relative "task_files"
 require_relative "tools/forget_outputs"
 require_relative "tools/objectives_tool"
@@ -45,7 +46,7 @@ module Samagotchi
     #   worker runs in its session's working directory)
     def tool_activity_event(tool_name, call, result, registry: nil, cwd: Dir.pwd, surface: nil)
       event = {
-        action: tool_activity_action(tool_name, registry: registry, call: call),
+        action: tool_activity_action(tool_name, registry: registry, call: call, surface: surface),
         tool: tool_name,
         params: tool_activity_params(tool_name, call, registry: registry, surface: surface),
         status: tool_activity_status(result, tool_name, command: call.is_a?(Hash) ? call[:content] : nil)
@@ -60,10 +61,12 @@ module Samagotchi
       event[:title] = title if title
       # The name the model used when an alias ran a built-in (called_as: "bash"
       # for an execute), for a UI that shows it.
-      event[:called_as] = call[:called_as] if call.is_a?(Hash) && call[:called_as]
       # The tool it was reached through (via: "call_tool", a built-in the
-      # toolkit doesn't declare): not an alias, the model named it.
-      event[:via] = call[:via] if call.is_a?(Hash) && call[:via]
+      # toolkit doesn't declare, or one it declares, Tools::BuiltinCalls.reached):
+      # not an alias, the model named it.
+      called_as, via = Tools::BuiltinCalls.reached(call)
+      event[:called_as] = called_as if called_as
+      event[:via] = via if via
       # The model's own words for a command, which the TUI's tool line
       # shows in place of the cut params.
       description = command_description(tool_name, call)
@@ -190,7 +193,12 @@ module Samagotchi
     end
 
     # @param call [Hash, nil] the call, for a label that depends on its form
-    def tool_activity_action(tool_name, registry: nil, call: nil)
+    # @param surface [Tools::ToolSurface, nil] the turn's: a call_tool's
+    #   label names the source of the tool it calls (Registry::Index#label_of)
+    def tool_activity_action(tool_name, registry: nil, call: nil, surface: nil)
+      index = surface&.index
+      return index.label_of(call, surface) || "calling tool" if index && call.is_a?(Hash) && tool_name == index.call_name
+
       case tool_name
       when ToolNames::Execute::NAME then "running command"
       when ToolNames::Read::NAME then "reading file"

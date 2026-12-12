@@ -13,6 +13,9 @@ and commands may change between minor versions. How releases are made:
 - `chi home set` lists what should follow the move (the desktop helper to upgrade, the chi script tools run), as `chi home doctor` does.
 - chi web's forms show a field's `description:` behind an ⓘ next to it (tap or hover).
 - The coordinator bundle (0.13.0) no longer declares `objectives` or asks the model to use it: a coordinator gives its children their goals in the delegate prompt.
+- `call_tool` on a tool the session declares (`call_tool(tool: "knowledge_search")`, `chi/knowledge_search`, `forget_outputs`) runs it as the direct call, through the same guardrails, approvals and hooks, instead of refusing it; `tools.call_tool_declared: reject` keeps the refusal ("call it directly"), now for `forget_outputs` too instead of a list of unrelated tools.
+- A `call_tool` row's label names the source of the tool it calls (an MCP tool's `mcp`), none for chi's own tools and misses; it used to say `mcp` for every call.
+- `call_tool` with no tool name says how to call it, and names the declared tool whose arguments it was given ("call forget_outputs(…) directly").
 
 ### Fixed
 

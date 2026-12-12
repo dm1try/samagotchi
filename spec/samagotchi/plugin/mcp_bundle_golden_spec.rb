@@ -39,7 +39,7 @@ RSpec.describe "The mcp bundle's texts" do
   end
 
   def find_tool = tools["find_tools"]
-  def call_entry = tools.entries.find { |entry| entry.label == "mcp" }
+  def call_entry = tools["call_tool"]
 
   before do
     engine # fake's first run: its tools are cached

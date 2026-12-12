@@ -92,14 +92,18 @@ module Samagotchi
       # +wrap+ ((call, surface) → the call_tool call a direct call of one
       # of them runs as, or nil) and +unreached+ ((name, surface) → a
       # source tool the toolkit doesn't reach) are nil when nothing reaches
-      # them; each is given the turn's Tools::ToolSurface.
-      Index = Data.define(:source, :call_name, :groups, :deferrable, :wrap, :unreached, :loaded) do
-        def initialize(source:, call_name:, groups:, deferrable: nil, wrap: nil, unreached: nil, loaded: nil)
+      # them; +label+ ((call, surface) → a call tool's call's row label:
+      # its tool's source's, or nil) is nil when there is none; each is
+      # given the turn's Tools::ToolSurface.
+      Index = Data.define(:source, :call_name, :groups, :deferrable, :wrap, :unreached, :loaded, :label) do
+        def initialize(source:, call_name:, groups:, deferrable: nil, wrap: nil, unreached: nil, loaded: nil, label: nil)
           super(source: source, call_name: call_name, groups: Array(groups).map(&:to_s).uniq.freeze,
-                deferrable: deferrable, wrap: wrap, unreached: unreached, loaded: loaded&.dup&.freeze)
+                deferrable: deferrable, wrap: wrap, unreached: unreached, loaded: loaded&.dup&.freeze, label: label)
         end
 
         def unreached_tool(name, surface) = unreached&.call(name, surface)
+
+        def label_of(call, surface) = label&.call(call, surface)
       end
 
       def initialize

@@ -1172,7 +1172,12 @@ module Samagotchi
 
       dump_log("tool_call", call[:content], model: model, tool: call[:name], path: call[:path], scope: call[:scope])
 
-      if call[:called_as]
+      if call[:called_as] == Tools::BuiltinCalls::VIA
+        # A call_tool of a declared tool, run as its direct call
+        # (Tools::ToolIndex#unwrap): its own record, so the alias rate
+        # below counts aliases only.
+        Log.info(:turn, "tool_forwarded", name: call[:name], as: call[:called_as])
+      elsif call[:called_as]
         # The model's spelling for a tool an alias ran (bash → execute); its
         # rate is what the alias exists for, so it goes in the log. Tag :turn
         # like the other per-call tool logs (there is no :tool tag).

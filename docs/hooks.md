@@ -643,11 +643,16 @@ stripped of surrounding whitespace, except file text, an edit's
 A `write`'s `content:` is the file text; an `edit` carries `old_text:` and
 `new_text:` (its `content:` is `""`). A plugin or MCP tool's call has its
 arguments whole on `args:` (string keys) instead, and its `content:` is those
-arguments as JSON. An MCP tool's call is chi's `call_tool` (its tool index's, which the mcp
+arguments as JSON. `call[:called_as]`, when there, is the name the model called the tool by: an alias's (`bash`
+for an `execute`), or `"call_tool"` for a forwarded call of a declared tool (below). An MCP tool's call is chi's `call_tool` (its tool index's, which the mcp
 bundle runs): `tool: "call_tool"`, with `args: {"tool" => "<server>/<tool>", "args" => {…}}`.
 A built-in or plugin tool reached through `call_tool` (`chi/delegate`, `chi/web_search`: a tool the
 session's toolkit doesn't declare) fires as that tool, its call built as a direct call's, with
 `call[:via] == "call_tool"`.
+A tool the session declares reached through `call_tool` (`call_tool(tool: "read")`, `chi/read`, a
+layer's `forget_outputs`) fires as a direct call of it, with no `via:` (one identity per tool), and
+`call[:called_as] == "call_tool"`; with `tools.call_tool_declared: reject` it is refused instead
+("read is declared …; call it directly"), with no hook ([configuration.md](configuration.md#toolkits)).
 A hook that drops `via:` or rewrites the call to a tool the toolkit removes gets the call refused
 by its name.
 On a Messages host (`api: anthropic`), the model may call those tools by their own names (they

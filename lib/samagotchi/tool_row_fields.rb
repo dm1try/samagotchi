@@ -3,6 +3,7 @@
 require_relative "tool_activity"
 require_relative "tool_view"
 require_relative "file_ref"
+require_relative "tools/builtin_calls"
 
 module Samagotchi
   # The fields a tool row shows beyond its params, built from the call in
@@ -38,10 +39,11 @@ module Samagotchi
     #   and ref (FileRef: the file a file tool touched), each only when
     #   there is one
     def for(tool_name, call, cwd:)
+      called_as, via = Tools::BuiltinCalls.reached(call)
       {
         title: ToolActivity.tool_title(tool_name, call, cwd: cwd),
-        called_as: call[:called_as],
-        via: call[:via],
+        called_as: called_as,
+        via: via,
         view: ToolView.for(tool_name, call)&.to_h,
         ref: FileRef.for(tool_name, call, cwd: cwd)&.to_h
       }.compact

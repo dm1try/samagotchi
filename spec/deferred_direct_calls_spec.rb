@@ -251,4 +251,30 @@ RSpec.describe "direct calls of deferred tools" do
       expect(result.output).to start_with("Error: no such tool.")
     end
   end
+
+  # The call_tool row's label names the source of the tool it calls: an MCP
+  # tool's ("mcp"), none for a chi tool or a miss (it used to be the first
+  # source's label for every call_tool row).
+  describe "the call_tool row's label" do
+    def started_label = events.select { |e| e[:type] == :tool_call_started }.last[:label]
+
+    it "is the MCP source's for an MCP tool" do
+      run(Samagotchi::Tools::BuiltinCalls.build("call_tool", { "tool" => "fs/read_file", "args" => { "path" => "a.txt" } }))
+      expect(started_label).to eq("mcp")
+      expect(events.last.dig(:activity, :action)).to eq("mcp")
+    end
+
+    it "is none for a miss or a chi tool the call_tool row keeps" do
+      run(Samagotchi::Tools::BuiltinCalls.build("call_tool", { "tool" => "zebra/nope" }))
+      expect(started_label).to be_nil
+      expect(events.last.dig(:activity, :action)).to eq("calling tool") # the TUI's line
+      with_env("SAMAGOTCHI_TOOLS_CALL_TOOL_DECLARED" => "reject") do
+        result = run(Samagotchi::Tools::BuiltinCalls.build("call_tool", { "tool" => "read", "args" => { "path" => "x" } }))
+        expect(result.output).to eq("[call_tool]\nError: read is declared; call it directly")
+      end
+      expect(started_label).to be_nil
+      expect(run(Samagotchi::Tools::BuiltinCalls.build("call_tool", { "tool" => "chi/delegate", "args" => "nope" })).shown_label)
+        .to be_nil
+    end
+  end
 end

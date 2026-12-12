@@ -942,7 +942,7 @@ one: the plugin publishes them into chi's **tool index**, and chi declares
 two tools in all, whatever the number of sources: `find_tools(query,
 group?)` (a keyword search that answers each match's `inputSchema`) and
 `call_tool(tool, args)` (calls one as `<group>/<tool>`; its row label is the
-first source's `label`). The index has one group of its own, **`chi`**: the
+`label` of the source whose tool it calls, none for a miss or a chi tool). The index has one group of its own, **`chi`**: the
 built-ins and plugin tools (`chi.tool`) the session's toolkit leaves out but
 doesn't remove ([toolkits](configuration.md#toolkits)), each with its
 registered schema; never `find_tools` and `call_tool` themselves.
@@ -972,8 +972,11 @@ turned into the `delegate` call itself before the guardrails, so rules on
 and after a reload. A plugin tool's the same: `chi/web_search` runs as
 `web_search`, with its `label:`, `preview:` and `targets:`. `tool:
 call_tool` rules see MCP calls and misses only. A `chi/` name the toolkit
-removes or declares, or any chi tool once `call_tool` itself is removed, is
-refused by its name before the guardrails (no hook, no card).
+removes, or any chi tool once `call_tool` itself is removed, is refused by
+its name before the guardrails (no hook, no card). A tool the session
+declares (bare or `chi/`) runs as its direct call, with no `via:` and
+`called_as: "call_tool"` (`tools.call_tool_declared: reject` refuses it by
+its name instead).
 
 **On a Messages host the model calls them by name too.** With `api:
 anthropic` (not Fireworks' dialect), every tool `call_tool` reaches goes in

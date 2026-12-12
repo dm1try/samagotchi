@@ -149,7 +149,7 @@ or `chi web` restart.
 |---|---|---|
 | `default.model` | New session | Existing sessions keep their saved model; change one with `/model`. |
 | `default.input`, `no_default_input`, `no_interrupt` | Next CLI run | These set up that run's first prompt or turn limit. |
-| `default.max_tokens`, `max_tool_output_chars`, `memory.read_max_chars`, `read.*`, `execute.*` except `execute.description`, `image.*` | Next matching request or tool use | An operation already in progress keeps its resolved limits. |
+| `default.max_tokens`, `max_tool_output_chars`, `memory.read_max_chars`, `read.*`, `execute.*` except `execute.description`, `image.*`, `tools.call_tool_declared` | Next matching request or tool use | An operation already in progress keeps its resolved limits. |
 | `server.host`, `server.port`, `hosts.*` | Worker start | Includes host addresses, APIs, declared models and host-level settings. Commands (`chi self`, `chi models`, the session lists) and chi web (its model picker, the session cards) read `hosts:` as it is now; a running worker keeps the hosts it started with until it restarts. |
 | `server.open_timeout`, `server.read_timeout`, `server.first_token_timeout`, `server.stream_idle_timeout` | Worker start | The worker's clients retain the timeouts set when they were built. |
 | `model_aliases` | Next model lookup | A session keeps its resolved model unless it is explicitly switched. |
@@ -1789,6 +1789,12 @@ toolkit:
   memory_write).` An MCP tool in an unreached group gets a toolkit-specific refusal before guardrails; a deferred
   stub for it points to the toolkit instead of suggesting a search. `/toolkit` lists group selectors and the
   change; the web's toolkit chip says its source-group scope in the tooltip.
+- **`call_tool` on a declared tool.** `call_tool(tool: "knowledge_search", args: {…})` (or `chi/knowledge_search`)
+  with `knowledge_search` declared runs as the direct call, by default: through the same guardrails, approvals and
+  hooks as a direct `knowledge_search`, with no `via:` (`called_as: "call_tool"`); its row says "(via call_tool)", live and after a reload. A layer's tool
+  (`forget_outputs`) the same. `tools.call_tool_declared: reject` refuses it instead (a layer's tool included, never a
+  list of the closest tools): `Error: knowledge_search is declared; call it directly` for a bare name, `Error:
+  knowledge_search is declared in this session (toolkit lean); call it directly. Available: …` for `chi/knowledge_search`.
 - **Applied at a turn's start.** A change (`/toolkit`, a plugin's `ctx.use_toolkit`) is saved at once and the next
   turn declares it, with its kit's prompt text and group filter; once the session has a model reply, `/toolkit`
   asks first ("Changes that restart the prompt cache"), also when only the group selectors change and the
@@ -2541,6 +2547,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `execute.timeout_sec` | `120` | yes | Seconds one `execute` command may run before `execute.on_timeout` applies. |
 | `execute.on_timeout` | `task` | yes | What happens to a command still running at that limit: `task` keeps it running as a background task (the result names its `task_id`; `task_wait` waits for it, `task_stop` stops it; also early, after 3 s, when a message from the user waits for the turn), `kill` stops it (and never hands over early) (`Error: command timed out after …s`). The `!cmd` bang always kills. See [Background tasks](internals/background-tasks.md). |
 | `execute.description` | `true` | | `execute` offers the model an optional `description` (a few words on what the command does), shown as the tool row's title in `chi web` and in place of the command in the TUI's tool line. `false`: the parameter isn't declared, and rows show the command's first step. |
+| `tools.call_tool_declared` | `forward` | | A `call_tool` of a tool the session declares (`call_tool(tool: "read")`, `chi/read`, a layer's `forget_outputs`): `forward` runs it as the direct call (the same guardrails, approvals and hooks, no `via:`), `reject` answers `Error: read is declared …; call it directly`. See Toolkits. |
 | `web.port` | `4567` | `--port` | `chi web`'s port. See [CLI](cli.md). |
 | `web.host` | `127.0.0.1` | yes | `127.0.0.1`, `::1` or `localhost`; `lan` (this machine's private IPv4 address) or one of its IPv4 addresses also opens `chi web` to the network, with an access token, asked of this machine's 127.0.0.1 too (its `Local:` link carries a one-time code; `chi web --new-token` replaces the token; it is chi web's one access token, also used by `--tunnel` and `web.public_url`/a proxy). Anything else binds `127.0.0.1` with a warning. See [CLI: chi web on your phone](cli.md#chi-web-on-your-phone). |
 | `web.markdown` | `false` | yes | Render answers as Markdown in `chi web`. |

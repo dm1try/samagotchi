@@ -5,6 +5,7 @@ require_relative "args"
 require_relative "builtin_calls"
 require_relative "index_hint"
 require_relative "registry"
+require_relative "../config"
 require_relative "../log"
 require_relative "../token_usage"
 require_relative "../tool_declarations"
@@ -334,7 +335,8 @@ module Samagotchi
       # its classes) alive for the session's life.
       def index_calls
         { deferrable: ->(surface) { deferrable(surface) }, wrap: ->(call, surface) { wrap(call, surface) },
-          unreached: ->(name, surface) { unreached_tool(name, surface) }, unwrap: ->(call, surface) { unwrap(call, surface) } }
+          unreached: ->(name, surface) { unreached_tool(name, surface) }, unwrap: ->(call, surface) { unwrap(call, surface) },
+          label: ->(call, surface) { call_label(call, surface) } }
       end
       private :index_calls
 
@@ -399,9 +401,21 @@ module Samagotchi
       # guardrails were given (#claimed) is refused, and so is one of the
       # index's own (a chi tool runs as itself, #unwrap, or not at all).
       # +surface+: the turn's (the handler's).
-      def call(name, args, surface:)
+      # +rest+: the call's arguments beside tool and args (a model that put
+      # a tool's own arguments there, #missing_tool).
+      def call(name, args, surface:, rest: {})
+        return missing_tool(args, rest, surface) if name.strip.empty?
+
         tool = lookup(name, surface)
-        return tool if tool.is_a?(String)
+        if tool.is_a?(String)
+          # A declared tool #unwrap didn't forward as its arguments weren't
+          # an object is told so.
+          declared = forwarded_entry(name, surface)
+          declared &&= chi_tool(declared)
+          return "Error: args must be an object.#{ToolIndex.schema_note(declared)}" if declared && !inner_args(args, declared)
+
+          return tool
+        end
 
         unless claimed(name.strip, surface)&.first == tool.acts_as
           # A bare acts_as of a source with no prefix: guardrails can't
@@ -431,9 +445,19 @@ module Samagotchi
       # (a bare one only while the toolkit reaches it), or chi/<name> for
       # any registered built-in or plugin tool: one the toolkit removes or declares
       # is then refused by its name before the gate (ToolRunner#left_out?),
-      # with no hook or card. Nil, so the call runs as call_tool, when the
-      # turn's +surface+ doesn't declare call_tool, for an MCP tool, a miss
-      # or arguments that aren't an object.
+      # with no hook or card.
+      #
+      # A tool the turn declares (a built-in, a plugin's, a layer's such as
+      # forget_outputs; bare or chi/<name>) runs, under
+      # tools.call_tool_declared: forward (the default), as its direct call:
+      # no via:, so hooks, rules, approvals and every guardrail boundary
+      # see exactly a direct call of it; called_as: "call_tool" keeps on the
+      # row and in the log how the model reached it. Under reject it gets
+      # via: as above and is refused ("declared; call it directly").
+      #
+      # Nil, so the call runs as call_tool, when the turn's +surface+
+      # doesn't declare call_tool, for an MCP tool, a miss or arguments that
+      # aren't an object.
       # @return [Hash, nil]
       def unwrap(call, surface)
         return nil unless surface.declared_entry(CALL_NAME)
@@ -441,11 +465,22 @@ module Samagotchi
         args = call[:args].is_a?(Hash) ? call[:args] : {}
         name = args["tool"].to_s.strip
         tool = lookup_quietly(name, surface)
+        if tool.nil? && (declared = forwarded_entry(name, surface))
+          inner = inner_args(args["args"], chi_tool(declared))
+          return inner && BuiltinCalls.build(declared.name, inner).merge(called_as: CALL_NAME)
+        end
+
         entry = tool&.entry || builtin_named(name, surface)
         return nil unless entry
 
         inner = inner_args(args["args"], tool)
         inner && BuiltinCalls.build(entry.name, inner).merge(via: CALL_NAME)
+      end
+
+      # What tools.call_tool_declared says a call_tool of a declared tool
+      # does: :forward or :reject.
+      def self.declared_call
+        Config.get("tools.call_tool_declared").to_s == "reject" ? :reject : :forward
       end
 
       # The sources' tools a host that loads tools may declare deferred
@@ -515,6 +550,18 @@ module Samagotchi
         BuiltinCalls.build(CALL_NAME, { "tool" => tool.full_name, "args" => args })
       end
 
+      # The call tool's row label for +call+ (a call_tool call): the label
+      # of the source whose tool it calls (an MCP server's: "mcp"), nil for
+      # a miss or one of the index's own (a chi tool). +surface+: the
+      # turn's (the runner's). Never waits for a start.
+      # @return [String, nil]
+      def call_label(call, surface)
+        args = call[:args].is_a?(Hash) ? call[:args] : {}
+        tool = lookup_quietly(args["tool"].to_s, surface)
+        label = tool && source_of(tool.group)&.label.to_s.strip
+        label.nil? || label.empty? ? nil : label
+      end
+
       # The call tool's activity row: <group>/<tool> and its arguments, as
       # +surface+ (the turn's) reaches it.
       def call_preview(args, surface)
@@ -578,10 +625,11 @@ module Samagotchi
       end
 
       # The call tool's declaration; its preview and targets are own_fields'.
+      # No label of its own: a row's is the called tool's source's
+      # (#call_label), an approval's its targets' (#call_targets).
       def call_spec
-        Plugin::ToolSpec.build(CALL_NAME, CALL_DESCRIPTION, params: CALL_PARAMS,
-                                                           label: @sources.first&.label) do |args, turn|
-          call(args["tool"].to_s, args["args"], surface: turn)
+        Plugin::ToolSpec.build(CALL_NAME, CALL_DESCRIPTION, params: CALL_PARAMS) do |args, turn|
+          call(args["tool"].to_s, args["args"], surface: turn, rest: args.except("tool", "args"))
         end
       end
 
@@ -646,6 +694,65 @@ module Samagotchi
 
       # The registered chi tool chi/<name> names (a built-in or a plugin's,
       # never the index's own), reachable or not.
+      # A call with no tool name: how to call, and, when the arguments it
+      # was given (beside tool and args, then its args: an object or its
+      # JSON; the first that fits) are exactly one declared tool's (its required keys there, no
+      # key it doesn't take), that tool, to be called directly. Never runs
+      # it.
+      # @return [String]
+      def missing_tool(args, rest, surface)
+        text = "Error: #{CALL_NAME} needs tool: \"<name>\" and args: {…}"
+        tool = [(rest if rest.is_a?(Hash)), inner_args(args, nil)].lazy.filter_map do |given|
+          arguments_of(given, surface) unless given.nil? || given.empty?
+        end.first
+        return "#{text}." unless tool
+
+        possessive = tool.name.end_with?("s") ? "#{tool.name}'" : "#{tool.name}'s"
+        "#{text}; these look like #{possessive} arguments: call #{tool.name}(…) directly."
+      end
+
+      # The one tool +surface+ declares (the index's own two aside) whose
+      # arguments +given+ can be: every required key there, none it doesn't
+      # take. Nil for none or more than one.
+      # @return [Tool, nil]
+      def arguments_of(given, surface)
+        keys = given.keys.map(&:to_s)
+        matches = surface.declared.reject { |entry| entry.source == SOURCE }.map { |entry| chi_tool(entry) }.select do |tool|
+          properties = tool.schema["properties"].is_a?(Hash) ? tool.schema["properties"].keys : []
+          (keys - properties).empty? && (Array(tool.schema["required"]) - keys).empty?
+        end
+        matches.one? ? matches.first : nil
+      end
+
+      # The entry a call_tool of +name+ (bare or chi/<name>) runs as its
+      # direct call (#unwrap): a tool +surface+ declares, the index's own
+      # two aside, when tools.call_tool_declared is forward. Nil otherwise.
+      # @return [Registry::Entry, nil]
+      def forwarded_entry(name, surface)
+        entry = declared_chi_entry(name, surface)
+        entry if entry && ToolIndex.declared_call == :forward
+      end
+
+      # The tool +surface+ declares that +name+ (bare or chi/<name>) names,
+      # the index's own two aside. Nil for an empty name and any other.
+      # @return [Registry::Entry, nil]
+      def declared_chi_entry(name, surface)
+        bare = name.to_s.strip.delete_prefix("#{CHI_GROUP}/")
+        return nil if bare.empty?
+
+        entry = surface.declared_entry(bare)
+        entry unless entry.nil? || entry.source == SOURCE
+      end
+
+      # +entry+ as a Tool of the index's own group: its schema the one a
+      # chat request declares, acting as itself.
+      # @return [Tool]
+      def chi_tool(entry)
+        schema = ToolDeclarations.chat_schemas([entry.schema]).first
+        Tool.new(group: CHI_GROUP, name: entry.name, acts_as: entry.name, description: schema[:description].to_s,
+                 schema: JSON.parse(JSON.generate(schema[:parameters])), entry: entry)
+      end
+
       def builtin_named(name, surface)
         return nil unless name.start_with?("#{CHI_GROUP}/")
 
@@ -666,11 +773,7 @@ module Samagotchi
         entries = entries.reject(&:kit_only?) if described
         return [] if entries.empty?
 
-        tools = entries.map do |entry|
-          schema = ToolDeclarations.chat_schemas([entry.schema]).first
-          Tool.new(group: CHI_GROUP, name: entry.name, acts_as: entry.name, description: schema[:description].to_s,
-                   schema: JSON.parse(JSON.generate(schema[:parameters])), entry: entry)
-        end
+        tools = entries.map { |entry| chi_tool(entry) }
         [Group.new(name: CHI_GROUP, summary: CHI_SUMMARY, tools: tools)]
       end
 
@@ -768,13 +871,11 @@ module Samagotchi
         return same.first if same.size == 1
         return "Error: #{name} names #{same.map(&:full_name).join(" and ")}; call one as <group>/<tool>" if same.size > 1
 
-        # A chi tool the session declares (a built-in or a plugin's) is no
-        # starting server's tool. A layer's tool (forget_outputs) isn't
-        # counted, as before the surface (the Registry was asked without
-        # the turn's layers).
-        declared = surface.declared_entry(name)
-        if declared && declared.source != SOURCE && declared.layer.nil?
-          return "Error: #{name} is declared; call it directly"
+        # A chi tool the session declares (a built-in, a plugin's or a
+        # layer's such as forget_outputs; bare or chi/<name>) is no starting
+        # server's tool: told to call it directly, never matched fuzzily.
+        if (declared = declared_chi_entry(name, surface))
+          return "Error: #{declared.name} is declared; call it directly"
         end
 
         # A name with a group's <group>/ waits for that group only; any

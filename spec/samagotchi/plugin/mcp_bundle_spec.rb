@@ -31,7 +31,7 @@ RSpec.describe "The mcp bundle" do
     call = tools["call_tool"]
     expect(call.schema[:parameters]).to include(required: ["tool"])
     expect(call.schema[:parameters][:properties][:args]).to include(type: "object")
-    expect(call.label).to eq("mcp")
+    expect(call.label).to be_nil # a row's label is the called tool's source's (ToolIndex#call_label)
     expect(call.source).to eq("index") # chi's tool index declares them, not the bundle
     expect(engine.apply_staged_tools!).to be(false)
   end
@@ -245,6 +245,20 @@ RSpec.describe "The mcp bundle" do
         pending = wait_for("the call's approval question") { engine.pending_question }
         expect(pending.approval).to include(tool: "call_tool", acts_as: "mcp_fake_echo", label: "fake: echo")
         expect(pending.question.lines.first).to eq("fake: echo: text=hi\n")
+        engine.cancel_question("dismissed", id: pending.id)
+        join!(thread, "the approval request")
+      end
+
+      it "asks about a call_tool of no server's tool by its name, never as mcp" do
+        gate = engine.instance_variable_get(:@kernel).guardrail_gate
+        call = { name: "call_tool", args: { "tool" => "zebra/nope" } }
+        verdict = gate.evaluate(call, context: engine_turn_context(engine), iteration: 1, params: "")
+        verdict.ask!("a hook asks", rule: "hook-ask", source: "config", scopes: %w[once])
+        engine.interface = :worker
+        thread = Thread.new { engine.request_approval(verdict) }
+        pending = wait_for("the miss's approval question") { engine.pending_question }
+        expect(pending.approval[:label]).not_to eq("mcp")
+        expect(pending.question.lines.first).not_to start_with("mcp")
         engine.cancel_question("dismissed", id: pending.id)
         join!(thread, "the approval request")
       end

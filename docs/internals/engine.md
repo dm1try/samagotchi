@@ -268,7 +268,8 @@ KernelLoop#dispatch_calls / ChatLoop::Run#dispatch
     → :tool_dispatch_started
     → per call: ToolRunner#run(call, context:, …)
         wrap (under loads_tools: a direct call of a source tool's acts_as → its call_tool call; Registry::Index#wrap)
-        unwrap (Registry::Entry#unwrap: call_tool of chi/<name> → that tool's call, via: "call_tool")
+        unwrap (Registry::Entry#unwrap: call_tool of chi/<name> → that tool's call, via: "call_tool"; of a declared
+          tool, bare or chi/, under tools.call_tool_declared: forward → its direct call, no via:, called_as: "call_tool")
         a tool the toolkit leaves out (ToolSurface#left_out) skips the gate: KernelLoop#dispatch answers it
         Guardrails::Gate#evaluate → :tool_call_started → Gate#settle_ask (an ask) → KernelLoop#dispatch_tool_call
           or the denial text → :tool_call_completed → :after_tool_call hook

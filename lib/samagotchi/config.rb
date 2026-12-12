@@ -397,6 +397,10 @@ module Samagotchi
       # Whether execute declares its optional description parameter (a few model-written words, a tool row's title).
       Entry.new(key: "execute.description",             yaml_path: %w[execute description],             type: :bool,    default: true,   expose: %i[env config], lifecycle: :worker_start),
 
+      # A call_tool of a tool the turn declares (Tools::ToolIndex#unwrap): forward runs it as the direct call (no
+      # via:, the same gate), reject answers "X is declared; call it directly".
+      Entry.new(key: "tools.call_tool_declared",        yaml_path: %w[tools call_tool_declared],        type: :enum,    default: "forward", expose: %i[env config], enum_values: %w[forward reject], lifecycle: :next_matching_use),
+
       Entry.new(key: "web.port",                 yaml_path: %w[web port],                 type: :integer, default: 4567,            expose: %i[env config cli], lifecycle: :web_start),
       Entry.new(key: "web.host",                 yaml_path: %w[web host],                 type: :string, default: "127.0.0.1",     expose: %i[env config cli], lifecycle: :web_start),
       Entry.new(key: "web.markdown",             yaml_path: %w[web markdown],             type: :bool,    default: false,           expose: %i[env config cli], lifecycle: :web_start),
