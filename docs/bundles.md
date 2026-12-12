@@ -1732,6 +1732,9 @@ this API (`lib/samagotchi/bundles/inline-widgets/plugin.rb`) and has no settings
   later doesn't change the prompt. `/stats` lists the sections a session's prompt holds: `picks (inline-widgets), walk
   (inline-widgets)`.
 - **Cost**: about 2,900 characters in the stable part of the prompt, the same at every build, so the prompt cache keeps.
+- **Upgrade**: after `chi bundle install inline-widgets --force` (or `chi update`), `/reload inline-widgets` in an open
+  session loads it; when a section's text changed it asks first (the prompt cache restarts once), and a code-only change
+  asks nothing.
 - **Uninstall**: `chi bundle uninstall inline-widgets` takes the sections out of new sessions' prompts (a session you
   have open needs `chi sessions restart ID`); blocks already in a history still draw, since the drawing is chi web's own.
 

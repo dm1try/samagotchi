@@ -1138,20 +1138,25 @@ names the code hash it ran and the new one (`spikey reloaded: 1a2b3c4d → 9f3e2
 says it already runs what is on disk. When it can't, it says why and the old version keeps running: an error in a
 file (with its file and line), today's refusal of an edited normal install (`differs from the installed one
 (reinstall the bundle)`) or of a too old chi, a `--dev` folder whose `manifest.yml` names a part the install didn't
-link (`chi bundle install --dev PATH` again, then `/reload NAME`), a plugin with more than hooks, commands and tools
-(services, init tasks, toolkits, prompt sections, a tool source, peers, audiences or judgments: mcp, participants,
+link (`chi bundle install --dev PATH` again, then `/reload NAME`), a plugin with more than hooks, commands, tools and
+prompt sections (services, init tasks, toolkits, a tool source, peers, audiences or judgments: mcp, participants,
 claude-peer…) or one marked as a guard (`required: true` or a fail-closed hook): restart the session. A bundle
 installed after the session started comes in the same way: `/reload NAME` loads it (`later@1a2b3c4d is in, the
 installed version (installed after this session started): 1 command, 1 hook`), with the same checks, and says what
-waits for a restart: its settings and, when no tool change rebuilt the prompt, its memories' lines in the prompt's
+waits for a restart: its settings and, when no tool or prompt text change rebuilt the prompt, its memories' lines in the prompt's
 memory index (`memory_read` reads them at once; its guardrail rules apply without a reload). A trial from a folder of
 such a bundle waits for that first load. A plugin from the session's start that was uninstalled since goes out with
 `/reload NAME --out` (as a test bundle does, below; bare `/reload` lists it `(uninstalled since; --out takes it
-out)`), unless it is a guard or has more than hooks, commands and
-tools; any other form names `--out`. A folder that is not installed comes in as a test bundle (below). A change to
+out)`), unless it is a guard or has more than hooks, commands, tools and prompt sections; any other form names `--out`. A folder that is not installed comes in as a test bundle (below). A change to
 config.yml's `bundles:` settings needs a restart (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
-turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
-first (below), naming the version's hash: `/reload NAME --to 9f3e21aa --yes` applies exactly the bytes it asked
+turn ends on the old version. A new version that changes a declared tool or a prompt section's text restarts the
+prompt cache, so it asks first (below; one question for both: `inline-widgets's version on disk (9f3e21aa) changes its
+prompt section picks (1,870 → 1,902 characters).`), naming the version's hash; after it the answer says `Its prompt
+text changed: the next turn's prompt is rebuilt; the prompt cache restarts once.` (rebuilt: an AGENTS.md or memory
+edit made since the last build comes in with it). A code-only edit of a plugin with a section asks nothing and costs
+no cache restart. A new section that raises, returns something that is not text or more than 2,000 characters refuses
+the version (`probe not reloaded: prompt section teach: RuntimeError: boom; still running 1a2b3c4d`), where a
+session's start would leave it out with a warning. The question names the version's hash: `/reload NAME --to 9f3e21aa --yes` applies exactly the bytes it asked
 about, even if the files changed since (chi kept them), also after a later question (the answer then adds
 `(from an earlier question)`). That is the one line that applies after the question: `/reload NAME --yes` (with or
 without a hash) asks as `/reload NAME` does, and a `--yes` with `--from`, `--back`, `--save` or `--list` is refused
@@ -1185,15 +1190,16 @@ forms, and goes out with `--out`:
 | `/reload probe --out` | takes it out: `probe is out (was 77aa01bc): its 1 command, 1 tool, 1 hook are gone. /reload probe --back loads it again` |
 | `/reload` | lists it after the installed ones: `- probe@77aa01bc, a test bundle from /Users/me/work/probe (not installed)` |
 
-A version that adds or takes away a tool asks first, as every reload does: `/reload probe --to 9f3e21aa --yes`
-applies coming in, `/reload probe --out --yes` going out. A test bundle is the plugin's code only: not its rules,
-memories, scripts, toolkits, prompt sections or settings (it runs with what config.yml's `bundles: probe:` held when
+A version that adds or takes away a tool or a prompt section's text asks first, as every reload does (`probe's version
+in PATH (9f3e21aa) declares probe_search; adds prompt section teach (412 characters).`): `/reload probe --to 9f3e21aa
+--yes` applies coming in, `/reload probe --out --yes` going out. A test bundle is the plugin's code only (its prompt
+sections are plugin code, so they load): not its rules, memories, scripts, toolkits or settings (it runs with what config.yml's `bundles: probe:` held when
 the session started), and nothing chi web draws from an installed manifest (panels, chip rows, block renderers,
 forms); the first answer names the keys its `manifest.yml` has that are not loaded, and says so when its data folder
 already exists, and when a bundle by that name stored secrets there (a plugin's data folder and secrets go by the
 bundle's name: one named like a bundle installed once reads what that one left). After `--out` the files it wrote stay; `--back` brings it in again. It refuses the names
 `core` and `index` (chi's own: no plugin loads under them, installed or not), a name that is installed (that is a
-trial), a plugin with more than hooks, commands and tools (`probe can't be loaded on the fly yet (it has services):
+trial), a plugin with more than hooks, commands, tools and prompt sections (`probe can't be loaded on the fly yet (it has services):
 install it and start a new session`), a fail-closed hook, a command or tool name somebody else holds, and the names
 of chi's stand-ins for the participants bundle (`/share`, `/participants`). `--out` refuses an installed bundle
 (`probe is installed: /reload probe loads the installed one` while a test version of it runs, else uninstall it and
