@@ -670,17 +670,21 @@ module Samagotchi
       # What a hook failure does (Hooks.wrap's on_failure): its version is
       # marked failed (Registries#versions), then a load that runs tells
       # Registries#hook_failed (a fail-closed one's notice says it denies:
-      # effect: :deny); a load that no longer runs only writes a log record:
-      # a line of a version that is gone would read as the running one's,
-      # and take its shown-once slot.
+      # effect: :deny; the failure that marked its version names the bundle,
+      # first_of:, so the line can say the ways back once); a load that no
+      # longer runs only writes a log record: a line of a version that is
+      # gone would read as the running one's, and take its shown-once slot.
       def hook_failed(policy)
         told = @registries.hook_failed
         lambda do |label, failed|
-          @registries.versions&.failed(@bundle, @code_hash, hook: label, error: failed) if @code_hash
+          marked = @registries.versions&.failed(@bundle, @code_hash, hook: label, error: failed) if @code_hash
           next retired("plugin_hook_failed_retired", hook: label, failed: failed) unless runs?
           next unless told
 
-          policy == :deny ? told.call(label, failed, effect: :deny) : told.call(label, failed)
+          options = {}
+          options[:effect] = :deny if policy == :deny
+          options[:first_of] = @bundle if marked
+          told.call(label, failed, **options)
         end
       end
       private :hook_failed

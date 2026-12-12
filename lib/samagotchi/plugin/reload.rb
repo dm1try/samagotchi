@@ -3,6 +3,7 @@
 require_relative "loader"
 require_relative "swap"
 require_relative "tool_spec"
+require_relative "trial_folder"
 require_relative "service"
 require_relative "../bundle_manifest"
 require_relative "../installed_bundles"
@@ -11,18 +12,24 @@ require_relative "../log"
 
 module Samagotchi
   module Plugin
-    # One bundle's plugin switched to the bytes on disk now (hot reload A2,
-    # /reload NAME: ReloadCommand words the outcome). Runs on the worker
-    # loop with no turn running (the command is mid_turn: :queue), in this
-    # order, and every step but the switch changes nothing:
+    # One bundle's plugin switched to other bytes (ReloadCommand words the
+    # outcome): the bytes on disk now (hot reload A2, /reload NAME), a
+    # bundle folder's (B, a trial: --from PATH) or a version this worker
+    # kept (B: --back, --to HASH). Runs on the worker loop with no turn
+    # running (the command is mid_turn: :queue), in this order, and every
+    # step but the switch changes nothing:
     #
     # 1. What runs: an unknown bundle, no plugin, one installed or removed
     #    after the start, the running version out of scope (its kept
     #    Api#counts), a guard mark. No new code has run yet.
-    # 2. The loader's verdict (InstalledBundles::Standing, Dir#plugin_refusal
-    #    on the bytes read once: Source), a --dev install whose folder names
-    #    a part the install didn't link, and the same bytes as running.
-    #    Never into the Engine's failures: the old version keeps running.
+    # 2. The bytes, and their verdict. Installed: InstalledBundles::Standing,
+    #    Dir#plugin_refusal on the bytes read once (Source), a --dev install
+    #    whose folder names a part the install didn't link. A folder:
+    #    TrialFolder (its manifest's refusals before any byte is read). A
+    #    kept version: KeptVersions#last_good or #matching, its kept bytes
+    #    (no folder is read). Then the same bytes as running. Never into
+    #    the Engine's failures: the old version keeps running. The bytes
+    #    are kept (KeptVersions#keep) before they are evaluated.
     # 3. The build (Loader.build, reload: true) in a fresh namespace,
     #    against a copy of the registries whose services, tools_changed and
     #    prompt_changed are stand-ins until the switch: a build that is
@@ -52,13 +59,18 @@ module Samagotchi
       #   :dev_stale (+detail+ the parts the install didn't link), :same,
       #   :failed (+detail+ "Class: message", +location+ file:line),
       #   :confirm (+confirm+, +tools+ the change), :reloaded (+trouble+
-      #   "Class: message" when publishing its tools raised after the switch)
-      # +running+ the hash that runs (nil: none), +code_hash+ the bytes'.
+      #   "Class: message" when publishing its tools raised after the switch);
+      #   a trial's :folder (+detail+ the TrialFolder::Refusal); a kept
+      #   version's :no_back (no good earlier version) and :no_match
+      #   (+detail+ :none, :several, :dropped or :refused).
+      # +running+ the hash that runs (nil: none), +code_hash+ the bytes',
+      # +origin+ where they came from (Origin), +differs+ a trial folder's
+      # manifest keys that differ from the installed one.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
-                            :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble) do
+                            :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
-                       trouble: nil)
+                       trouble: nil, origin: nil, differs: [])
           super
         end
       end
@@ -90,8 +102,11 @@ module Samagotchi
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
       #   instead of switching (a declared tool changes), or nil to go on
+      # @param from [String, nil] a bundle folder to try (full path)
+      # @param back [Boolean] the good version that ran before this one
+      # @param to [String, nil] a kept version's hash prefix (hex)
       # @return [Outcome]
-      def call(bundle, ask:)
+      def call(bundle, ask:, from: nil, back: false, to: nil)
         bundle = bundle.to_s
         return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
 
@@ -100,13 +115,16 @@ module Samagotchi
         return refused if refused.is_a?(Outcome)
 
         standing, start_failures = refused
-        source = read(bundle, standing, running)
+        source, origin, differs = if from then read_folder(bundle, from, standing, running)
+                                  elsif back || to then read_kept(bundle, to, running)
+                                  else [read(bundle, standing, running), origin(standing.record)]
+                                  end
         return source if source.is_a?(Outcome)
 
-        origin = origin(standing.record)
         # Kept before it is evaluated: what runs is what is kept.
         @versions&.keep(bundle, source, origin: origin)
-        note(build_and_switch(bundle, standing.record, source, running, start_failures, ask, origin), source)
+        outcome = build_and_switch(bundle, standing.record, source, running, start_failures, ask, origin)
+        note(outcome.with(origin: origin, differs: differs || []), source)
       end
 
       private
@@ -115,6 +133,57 @@ module Samagotchi
       # --dev install's linked folder.
       def origin(record)
         record.dev ? Origin.new(kind: :dev, path: record.source) : Origin.new(kind: :installed)
+      end
+
+      # Step 2 for a trial: [Source, its Origin, the manifest keys that
+      # differ], or the Outcome that refuses the folder.
+      def read_folder(bundle, path, standing, running)
+        hash = running&.code_hash
+        read = TrialFolder.read(bundle, path, standing.record)
+        if read.is_a?(TrialFolder::Refusal)
+          kind = read.kind == :guard ? :guard : :folder
+          return Outcome.new(kind: kind, bundle: bundle, running: hash, detail: read)
+        end
+
+        origin = Origin.new(kind: :folder, path: path)
+        same = same(bundle, read.source, hash, origin)
+        same ? [same] : [read.source, origin, read.differs]
+      end
+
+      # Step 2 for a kept version (--back, --to HASH): [Source, its Origin],
+      # or the Outcome that says there is none to load. No folder is read.
+      def read_kept(bundle, prefix, running)
+        hash = running&.code_hash
+        return Outcome.new(kind: :no_back, bundle: bundle, running: hash) unless @versions
+
+        version = prefix ? kept_match(bundle, prefix, hash) : @versions.last_good(bundle)
+        return version if version.is_a?(Outcome)
+        return Outcome.new(kind: :no_back, bundle: bundle, running: hash) unless version
+
+        same = same(bundle, version, hash, version.origin)
+        same ? [same] : [version.source, version.origin]
+      end
+
+      # The one kept version +prefix+ names, or the Outcome that says why
+      # not (none, several, its bytes dropped, refused).
+      def kept_match(bundle, prefix, hash)
+        found = @versions.matching(bundle, prefix)
+        detail = if found.empty? then :none
+                 elsif found.size > 1 then :several
+                 elsif found.first.refused then :refused
+                 elsif found.first.dropped? then :dropped
+                 end
+        return found.first unless detail
+
+        Outcome.new(kind: :no_match, bundle: bundle, running: hash, detail: detail, code_hash: found.first&.code_hash)
+      end
+
+      # The :same Outcome when +source+ (a Source or a KeptVersion) is what
+      # runs, else nil.
+      def same(bundle, source, hash, origin)
+        return nil unless hash && source.code_hash == hash
+
+        Outcome.new(kind: :same, bundle: bundle, running: hash, code_hash: hash, origin: origin)
       end
 
       # The kept version's state after +outcome+: refused (with why), a
@@ -199,7 +268,7 @@ module Samagotchi
       # Steps 3 to 5.
       def build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         hash = running&.code_hash
-        built = build(bundle, record, source)
+        built = build(bundle, record, source, origin)
         return Outcome.new(**built, running: hash) if built[:kind]
 
         api = built[:api]
@@ -224,7 +293,7 @@ module Samagotchi
 
       # Step 3: {api:, namespace:, live:} (live: the stand-ins forward from
       # now on), or {kind: :failed, …} for a build that raised.
-      def build(bundle, record, source)
+      def build(bundle, record, source, origin)
         live = false
         copy = @registries.dup
         # A throwaway list: an eager service of a refused build stops with
@@ -248,7 +317,7 @@ module Samagotchi
         raise if e.is_a?(SignalException)
 
         Loader.remove_namespace(namespace)
-        failed(bundle, record, source, e)
+        failed(bundle, record, source, e, origin)
       end
 
       # Steps 4 and 5.
@@ -304,14 +373,15 @@ module Samagotchi
         Outcome.new(**fields)
       end
 
-      # A build that raised: its error, and where (the file the user edits:
-      # a --dev link's target).
-      def failed(bundle, record, source, error)
+      # A build that raised: its error, and where: the installed copy's
+      # file by its name, any other by its full path (the file the user
+      # edits: a --dev link's target, a trial folder's file).
+      def failed(bundle, record, source, error, origin)
         dir = File.dirname(source.files.last.path)
         location = Guardrails::LoadFailures.location(error, dir)
         if location
           path, line = location.split(/:(?=\d+\z)/)
-          shown = record.dev ? link_target(path) : path.delete_prefix("#{File.expand_path(dir)}/")
+          shown = record.dev || origin&.kind != :installed ? link_target(path) : path.delete_prefix("#{File.expand_path(dir)}/")
           location = "#{shown}:#{line}"
         end
         Log.warn(:plugins, "plugin_reload_failed", bundle: bundle, error: error.class.name, msg: error.message.to_s[0, 300])

@@ -240,7 +240,6 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "says so for no such bundle, no plugin, or bad words" do
       engine = build_engine
       expect(reload(engine, "nope")[:output]).to eq("no bundle named nope is installed")
-      expect(reload(engine, "")[:output]).to eq(Samagotchi::ReloadCommand::USAGE)
       expect(reload(engine, "a b")[:output]).to eq(Samagotchi::ReloadCommand::USAGE)
       expect(reload(engine, "../x")[:output]).to eq(Samagotchi::ReloadCommand::USAGE)
     end
@@ -500,7 +499,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
   describe "the question before a cache restart" do
     before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000) }
 
-    it "asks first when a declared tool changes, naming the hash; --yes with it applies" do
+    it "asks first when a declared tool changes, naming the hash; --to HASH --yes applies" do
       src = install("spikey", version("v1"))
       engine = build_engine
       edit(src, version("v2", tool: "spikey_pong"))
@@ -510,30 +509,33 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(asked[:status]).to eq(:ok)
       expect(asked[:output]).to start_with("spikey's version on disk (#{short}) declares spikey_pong; drops spikey_ping.\n" \
                                            "The next turn starts without a prompt cache")
-      expect(asked[:confirm].line).to eq("/reload spikey --yes #{short}")
+      expect(asked[:confirm].line).to eq("/reload spikey --to #{short} --yes")
       expect(asked[:confirm].button).to eq("Reload")
       expect(engine.published_tools["spikey_ping"]).not_to be_nil
       expect(loads("spikey").size).to eq(1)
       asked_version = engine.plugin_versions.matching("spikey", short).first
       expect([asked_version.asked, asked_version.loaded?, asked_version.files.nil?]).to eq([true, false, false])
 
-      applied = reload(engine, "spikey --yes #{short}")
+      applied = reload(engine, "spikey --to #{short} --yes")
       expect(applied[:output]).to end_with("Its tools changed: the next turn declares them; the prompt cache restarts once.")
       expect(engine.published_tools["spikey_pong"]).not_to be_nil
       expect(engine.published_tools["spikey_ping"]).to be_nil
     end
 
-    it "applies nothing and asks again when the bytes changed after the question" do
+    it "applies the bytes the question named, not an edit made after it, reading no disk" do
       src = install("spikey", version("v1"))
       engine = build_engine
       edit(src, version("v2", wide: true))
       first = reload(engine, "spikey")[:confirm].line
 
       edit(src, version("v3", wide: true))
-      again = reload(engine, first.delete_prefix("/reload "))
+      allow(Samagotchi::Plugin::Source).to receive(:read).and_call_original
+      applied = reload(engine, first.delete_prefix("/reload "))
 
-      expect(again[:confirm].line).to eq("/reload spikey --yes #{code_hash(version("v3", wide: true))[0, 8]}")
-      expect(ping(engine)).to eq("pong v1")
+      expect(applied[:output]).to start_with("spikey@#{code_hash(version("v2", wide: true))[0, 8]} again (the installed one " \
+                                             "(linked from #{src}))")
+      expect(Samagotchi::Plugin::Source).not_to have_received(:read)
+      expect(ping(engine)).to eq("pong v2")
     end
 
     it "takes a lone word after --yes as the bundle's name, never as a hash" do
@@ -545,14 +547,15 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(command(engine, "/cafe")).to eq("spikey v2")
     end
 
-    it "asks again for a --yes that names no hash: a yes applies only bytes a question named" do
+    it "reads --yes, with or without a hash, as plain /reload NAME: it never skips the question" do
       src = install("spikey", version("v1"))
       engine = build_engine
       edit(src, version("v2", wide: true))
+      short = code_hash(version("v2", wide: true))[0, 8]
 
-      bare = reload(engine, "spikey --yes")
-
-      expect(bare[:confirm].line).to eq("/reload spikey --yes #{code_hash(version("v2", wide: true))[0, 8]}")
+      ["spikey --yes", "spikey --yes #{short}", "spikey -y #{short}"].each do |line|
+        expect(reload(engine, line)[:confirm].line).to eq("/reload spikey --to #{short} --yes")
+      end
       expect(ping(engine)).to eq("pong v1")
     end
 

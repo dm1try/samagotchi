@@ -12,6 +12,7 @@ require_relative "../plugin/context"
 require_relative "../plugin/kept_versions"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload"
+require_relative "../reload_command"
 require_relative "../session_chips"
 require_relative "../session_setup"
 
@@ -54,16 +55,20 @@ module Samagotchi
       end
       private :plugin_load_runs?
 
-      # /reload NAME's work (Plugin::Reload; ReloadCommand words it), on the
+      # /reload's work (Plugin::Reload; ReloadCommand words it), on the
       # worker loop with no turn running: +bundle+'s plugin as it is on disk
-      # now. +ask+ is (code_hash) → a CacheConfirm::Confirm to answer instead
-      # of switching, asked when the new version changes a declared tool.
+      # now, or as in the bundle folder +from+ (a trial), or a version this
+      # worker kept (+back+, +to+ a hash prefix). +ask+ is (code_hash) → a
+      # CacheConfirm::Confirm to answer instead of switching, asked when the
+      # new version changes a declared tool.
       # @return [Plugin::Reload::Outcome]
-      def reload_plugin(bundle, ask:)
-        Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) }, failures: @plugin_failures,
-                           hook_routes: @hook_routes, settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
+      def reload_plugin(bundle, ask:, from: nil, back: false, to: nil)
+        Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) },
+                           failures: @plugin_failures, hook_routes: @hook_routes,
+                           settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
                            versions: @plugin_versions,
-                           after_switch: ->(name, changed) { after_plugin_switch(name, changed) }).call(bundle, ask: ask)
+                           after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
+                      .call(bundle, ask: ask, from: from, back: back, to: to)
       end
 
       # After a reload's switch, as #apply_staged_tools! after a set: the old
@@ -134,7 +139,12 @@ module Samagotchi
           prompt_sections: @prompt_sections,
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,
-          hook_failed: ->(hook, failed, effect: :log) { @hook_routes.plugin_hook_failed(hook, failed, effect: effect) },
+          # The failure that marked its version failed (first_of: its
+          # bundle) also says the ways back, when there are any.
+          hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
+            also = ReloadCommand.ways_back(@plugin_versions, first_of) if first_of
+            @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
+          },
           loaded: lambda { |record|
             @plugin_loads[record.bundle] = record
             keep_plugin_version(record)
