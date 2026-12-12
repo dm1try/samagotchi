@@ -217,7 +217,9 @@ its bytes, not marked failed. The cap: the start version, the running one and `#
 of the others the 20 that ran, were asked about or were read most recently (`KEEP`; a read counts, else old bytes
 read again would be dropped by the trim inside `#keep` at once, and a question's `--to HASH --yes` would name a
 dropped version); an older one drops its bytes and stays
-listed (`#dropped?`). `KeptVersion#source` loads a version again through `Source.of_texts` from its raw bytes, so it
+listed (`#dropped?`). Of the versions holding no bytes (dropped or refused), the 50 newest by their last run,
+question or read stay listed (`LISTED`); older ones are forgotten, so the list and the answers that carry it stay
+bounded (a forgotten version read again is a new one, with no failed mark). `KeptVersion#source` loads a version again through `Source.of_texts` from its raw bytes, so it
 hashes the same with an internal encoding set (`SourceFile#raw`).
 
 A load that no longer runs. Each `Plugin::Api` knows its load (`code_hash:`, `namespace:` from `Loader.build`);

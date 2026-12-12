@@ -61,19 +61,26 @@ module Samagotchi
     # the one --back would load now (#last_good); of the others, the KEEP
     # that ran or were asked about most recently keep theirs, and an older
     # one drops its bytes and stays in the list (KeptVersion#dropped?).
+    # Of the versions holding no bytes (dropped, or refused), the LISTED
+    # newest by their last run, question or read stay listed; older ones
+    # are forgotten (the list and every answer that carries it stay
+    # bounded); never the three kept ones.
     # Thread-safe: a hook failure marks from any thread.
     class KeptVersions
       # How many versions besides the three kept ones keep their bytes, per
       # bundle.
       KEEP = 20
+      # How many versions holding no bytes stay listed, per bundle.
+      LISTED = 50
 
       # The most characters of a refusal's why or a failure's hook and
       # error a version keeps: its line stays after its bytes drop, so its
       # text is bounded.
       TEXT = 500
 
-      def initialize(keep: KEEP)
+      def initialize(keep: KEEP, listed: LISTED)
         @keep = keep
+        @listed = listed
         @lock = Mutex.new
         @versions = Hash.new { |hash, bundle| hash[bundle] = {} }
         @running = {}
@@ -247,6 +254,8 @@ module Samagotchi
         back = last_good_in(versions, running)&.code_hash
         holders = versions.values.select(&:files).reject { |version| version.at_start || [running, back].include?(version.code_hash) }
         holders.sort_by { |version| -version.recent }.drop(@keep).each { |version| put(version.with(files: nil)) }
+        bare = versions.values.reject { |version| version.files || version.at_start || [running, back].include?(version.code_hash) }
+        bare.sort_by { |version| -version.recent }.drop(@listed).each { |version| versions.delete(version.code_hash) }
       end
     end
   end
