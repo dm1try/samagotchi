@@ -336,6 +336,16 @@ RSpec.describe AffectedSpecs::Picker do
     end
   end
 
+  it "picks the prompt golden when a system bundle memory changes" do
+    files["spec/engine_turn_golden_spec.rb"] = ""
+    changed = "lib/samagotchi/bundles/system/self_map.md"
+
+    picked = pick(changed).ruby.find { |entry| entry.path == "spec/engine_turn_golden_spec.rb" }
+
+    expect(picked&.reason).to eq("rule: the goldens embed the system memory index, each memory with its byte size " \
+                               "(#{changed})")
+  end
+
   it "picks the pages skill spec and prompt golden when the shipped skill changes" do
     expected = %w[spec/pages_skill_spec.rb spec/engine_turn_golden_spec.rb]
     expected.each { |path| files[path] = "" }
