@@ -194,7 +194,7 @@ module Samagotchi
     end
 
     SESSION_MODEL_ENV = "SAMAGOTCHI_SESSION_MODEL"
-    PARENT_SESSION_ENV = "SAMAGOTCHI_PARENT_SESSION"
+    # PARENT_SESSION_ENV is set in self_report/plugins.rb (loaded above), which reads it too.
     # The session's own thinking level, beside its model (Builtins.parent_env).
     SESSION_THINKING_ENV = "SAMAGOTCHI_SESSION_THINKING"
     # The session's own reasoning_history level (Builtins.parent_env).

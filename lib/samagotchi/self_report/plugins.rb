@@ -18,10 +18,12 @@ module Samagotchi
     # plain `chi self`. It never guesses: without an answer it prints the
     # bundles on disk and one line saying why (no session, an older worker,
     # a one-turn run, a worker that didn't answer).
+    # The session id a command of an execute runs under
+    # (Tools::Builtins.parent_env; "chi" for an Engine with no session):
+    # chi self's and chi self plugins' one name for it.
+    PARENT_SESSION_ENV = "SAMAGOTCHI_PARENT_SESSION"
+
     module Plugins
-      # The session id a command of an execute runs under
-      # (Tools::Builtins.parent_env; "chi" for an Engine with no session).
-      PARENT_SESSION_ENV = "SAMAGOTCHI_PARENT_SESSION"
       # How long to wait for the worker's answer: it answers in milliseconds,
       # even mid-turn; a worker that takes longer is said not to answer.
       READ_TIMEOUT = 2
