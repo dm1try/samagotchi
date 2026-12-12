@@ -27,6 +27,11 @@ and commands may change between minor versions. How releases are made:
     continue), the next one runs the installed version and says so once.
   - After a question about a tool change, the line that applies it is `/reload NAME --to HASH --yes`.
 
+### Changed
+
+- In a terminal, a session command's answer (`/thinking`, `/toolkit`, `/reload`, a bundle's command) starts with a dim
+  `chi>`, no longer the cyan `model>`: the model did not write it.
+
 ### Fixed
 
 - A terminal that attaches to a running session (or whose worker restarts) shows the warnings the worker gave at its

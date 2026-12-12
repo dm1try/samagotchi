@@ -80,13 +80,16 @@ module Samagotchi
         def held_answer(line, json)
           drawn = json["reply"]
           output = json["output"].to_s
-          @screen.commit("#{paint("model>", 36)} #{output}") unless drawn.is_a?(Hash) && output.empty?
+          @screen.commit(command_answer(output)) unless drawn.is_a?(Hash) && output.empty?
           return unless drawn.is_a?(Hash)
 
           registry = command_registry
           @screen.commit(reply_block_or_secret(drawn, name: registry.command_name(line).to_s, params_for: ->(name) { registry.lookup(name)&.params },
                                             qr: $stdout.tty?))
         end
+
+        # A command's answer as one line: COMMAND_LABEL, then its text.
+        def command_answer(output) = "#{paint(COMMAND_LABEL, 2)} #{output}"
 
         def command_ran(event)
           @own_turns.command_ran(event[:command_id])
@@ -101,7 +104,7 @@ module Samagotchi
             @screen.commit(output)
             put_back_busy_command(event) if event[:status] == "busy"
           else
-            @screen.commit("#{paint("model>", 36)} #{output}")
+            @screen.commit(command_answer(output))
           end
           prefill_confirm(event)
           # A /reload from any client changed the session's commands: Tab,

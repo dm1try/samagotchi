@@ -76,10 +76,10 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
 
   before { feed(joined) }
 
-  it "shows its own command's output: model> lines, a !cmd's own output as is" do
+  it "shows its own command's output: chi> lines, a !cmd's own output as is" do
     feed(ran(line: "/model", output: "runtime model: m1 (profile=qwen36)"), ran(line: "!ls", output: "a\nb\n"))
 
-    expect(screen.lines).to eq(["model> runtime model: m1 (profile=qwen36)", "a\nb\n"])
+    expect(screen.lines).to eq(["chi> runtime model: m1 (profile=qwen36)", "a\nb\n"])
   end
 
   it "takes a /reload's new command list from any client's command_ran: Tab, routing and the hint follow" do
@@ -99,7 +99,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
   it "shows another UI's command with who sent it" do
     feed(ran(client_id: "web:tab", line: "/model x", output: "runtime model set to x (profile=qwen36)", changed: ["model"]))
 
-    expect(screen.lines).to eq(["web> /model x", "model> runtime model set to x (profile=qwen36)"])
+    expect(screen.lines).to eq(["web> /model x", "chi> runtime model set to x (profile=qwen36)"])
     expect(attached.model_name).to eq("m1")
   end
 
@@ -134,7 +134,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
     feed(ran(command_id: "c1", line: "/model x", output: "runtime model set to x", changed: ["model"], queued: true),
          ran(command_id: "c2", client_id: "web:tab", line: "!ls", status: "dropped", queued: true,
              output: "turn canceled: !ls not run; send it again"))
-    expect(screen.lines.drop(2)).to eq(["model> runtime model set to x", "turn canceled: !ls not run; send it again"])
+    expect(screen.lines.drop(2)).to eq(["chi> runtime model set to x", "turn canceled: !ls not run; send it again"])
     expect(reader).not_to have_received(:prefill)
   end
 
@@ -164,7 +164,7 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop, "commands and the continue 
          ran(client_id: "web:tab", line: "/thinking low", output: "asks", confirm: { line: "/thinking low --yes", text: "t" }))
 
     expect(reader).to have_received(:prefill).once.with("/reasoning-history all --yes")
-    expect(screen.lines.first).to start_with("model> reasoning history: turn (default)")
+    expect(screen.lines.first).to start_with("chi> reasoning history: turn (default)")
   end
 
   it "points to the history when the prompt already holds text" do
