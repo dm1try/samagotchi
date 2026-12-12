@@ -48,7 +48,8 @@ end
 # `chi self`: print version, source dir, config/memory/session paths, model and
 # bundles (read-only, offline) — lets the agent find its own code and state.
 if ARGV[0] == "self"
-  if %w[-h --help help].include?(ARGV[1])
+  # `chi self plugins --help` too: its NAME is never a flag.
+  if %w[-h --help help].include?(ARGV[1]) || (ARGV[1] == "plugins" && %w[-h --help].include?(ARGV[2]))
     puts "Usage: chi self [--model]"
     puts "       chi self plugins [NAME]"
     puts "  Print version, source dir, config/memory/session paths, model/host and bundles."
