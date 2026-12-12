@@ -187,8 +187,7 @@ swap, the record, the old namespace removed, the failure lines forgotten) and pu
 Every other reader is lock-free (hooks' threads call `#runs?` during a switch; the Bridge's snapshot reads
 `#start_text` with the event log held): nothing inside a switch may take the mutex again, nothing under it announces
 an event or takes the event lock, and `#state` is never called with the event lock held (its caller, `/reload`, runs
-on the worker loop outside it). One `#state` with 21 to 22 installed plugins: about 2 to 3 ms (9 ms the first time in
-a worker).
+on the worker loop outside it).
 
 **`/reload NAME`** (hot reload; the user's words: [cli.md](../cli.md#session-commands)). `ReloadCommand` (the
 words, the sender check, the question) over `Engine#reload_plugin`, which builds a `Plugin::Reload` with the Engine's

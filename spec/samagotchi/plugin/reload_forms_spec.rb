@@ -388,6 +388,28 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(none[:output]).to include("- #{short(version("v0"))} running, the version this worker started on, ran ")
     end
 
+    it "still lists a running plugin whose install record no longer reads" do
+      install("spikey", version("v0"))
+      engine = build_engine
+      File.write(File.join(Samagotchi::InstalledBundles.dir, "spikey", "manifest.json"), "{not json")
+
+      expect(reload(engine, "")[:output]).to eq("the plugins in this worker (`/reload NAME --list` shows one's kept versions):\n" \
+                                                "- spikey@#{short(version("v0"))}, the version this worker started on")
+      expect(engine.plugin_runtime.state.first.reload).to include(can: false, why: "refused")
+    end
+
+    it "lists the same local times after a bare /reload read the state, away from UTC" do
+      with_env("TZ" => "Asia/Tokyo") do
+        install("spikey", version("v0"))
+        engine = build_engine
+        reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+        before = reload(engine, "spikey --list")[:output]
+        reload(engine, "")
+        expect(reload(engine, "spikey --list")[:output]).to eq(before)
+        expect(before).to include("ran #{engine.plugin_runtime.versions.running("spikey").ran_at.localtime.strftime("%H:%M:%S")}")
+      end
+    end
+
     it "keeps the start, the running and --back's bytes after 25 failing trials, and lists the oldest as dropped" do
       install("spikey", version("v0"))
       engine = build_engine

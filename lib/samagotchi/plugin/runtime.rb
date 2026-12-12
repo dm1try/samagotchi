@@ -153,18 +153,20 @@ module Samagotchi
       # Every plugin as it is now, one Row per installed bundle with a
       # plugin in InstalledBundles.standings' order, then one per plugin
       # that runs but is no longer installed with one. The disk is read
-      # first, outside the mutex; the running half under it.
+      # first, outside the mutex; the running half under it (with the
+      # cached manifests ReloadCheck reads).
       # @return [Array<Row>] frozen
       def state
         standings = InstalledBundles.standings(holding: :plugin).to_a
         disk = standings.to_h { |standing| [standing.name, installed(standing)] }
+        # A plugin that runs but left the disk (or its plugin): its record now, if any.
+        elsewhere = (@records.keys - disk.keys).to_h { |name| [name, InstalledBundles.standing(name)] }
         @mutex.synchronize do
           records = @records
-          gone = records.keys - disk.keys
           rows = standings.map { |standing| row(standing.name, standing, disk[standing.name], records[standing.name]) }
-          rows += gone.map do |name|
-            standing = InstalledBundles.standing(name)
-            row(name, standing, nil, records[name])
+          # One loaded since the read above (rare) reads its record here.
+          rows += (records.keys - disk.keys).map do |name|
+            row(name, elsewhere.fetch(name) { InstalledBundles.standing(name) }, nil, records[name])
           end
           rows.freeze
         end
@@ -175,7 +177,7 @@ module Samagotchi
       def row(name, standing, installed, record)
         kept = @versions.running(name)
         Row.new(bundle: name, state: state_of(name, record), code_hash: record&.code_hash,
-                origin: record && origin(kept&.origin || record.origin), since: kept&.ran_at&.utc&.iso8601(3),
+                origin: record && origin(kept&.origin || record.origin), since: kept&.ran_at&.getutc&.iso8601(3),
                 registered: record ? plain(record.counts.select { |_, count| count.to_i.positive? }) : {}.freeze,
                 guard: record&.guard ? true : false, failure: failure(name, record, kept),
                 back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
