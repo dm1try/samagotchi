@@ -227,6 +227,9 @@ RSpec.describe "chi bundle (CLI)" do
 
   def provenance_line(name) = "Provenance written to: #{memories}/.bundles/#{name}/\n"
 
+  # The install's Plugin: line (plan J2: a running session loads it with /reload NAME).
+  def plugin_line(name) = "Plugin: plugin.rb (loads at the next chi start, or with /reload #{name} in a running session)\n"
+
   context "with a fresh sandbox per example" do
     # The core profile's version: a release raises it (release:bump).
     def btw_version = YAML.safe_load_file(File.expand_path("../lib/samagotchi/bundles/btw/manifest.yml", __dir__))["version"]
@@ -270,7 +273,7 @@ RSpec.describe "chi bundle (CLI)" do
       expect(chi("install", File.join(BUNDLE_FIXTURES, "sample_memory_bundle")))
         .to eq(["sample-memory-bundle 1.0.0\nInstalled: identity.md\n#{provenance_line("sample-memory-bundle")}", "", 0])
       expect(chi("install", File.join(BUNDLE_FIXTURES, "sample_plugin_bundle")))
-        .to eq(["sample-plugin 1.0.0\nInstalled: plugin.rb\nPlugin: plugin.rb (loads at the next chi start)\n#{provenance_line("sample-plugin")}", "", 0])
+        .to eq(["sample-plugin 1.0.0\nInstalled: plugin.rb\n#{plugin_line("sample-plugin")}#{provenance_line("sample-plugin")}", "", 0])
     end
 
     it "names the plugin removed by an uninstall with no memories or hooks" do
@@ -300,17 +303,17 @@ RSpec.describe "chi bundle (CLI)" do
       v1 = self.class.make_plugin_bundle(File.join(@root, "p1"), name: "live", version: "1.0.0")
       v2 = self.class.make_plugin_bundle(File.join(@root, "p2"), name: "live", version: "2.0.0", body: "chi.on(:turn) { puts 1 }\n")
       hint = restart_hint("aaaa1111", "bbbb2222")
-      plugin_line = "Plugin: plugin.rb (loads at the next chi start)\n"
+      live_line = plugin_line("live")
 
-      expect(chi("install", v1)).to eq(["live 1.0.0\nInstalled: plugin.rb\n#{plugin_line}#{provenance_line("live")}", "", 0])
+      expect(chi("install", v1)).to eq(["live 1.0.0\nInstalled: plugin.rb\n#{live_line}#{provenance_line("live")}", "", 0])
       # Nothing changed: no line.
       expect(chi("upgrade", "live"))
-        .to eq(["Upgrading live from #{v1}\nlive 1.0.0 (already current)\n#{plugin_line}#{provenance_line("live")}", "", 0])
+        .to eq(["Upgrading live from #{v1}\nlive 1.0.0 (already current)\n#{live_line}#{provenance_line("live")}", "", 0])
       # A dry run writes nothing: no line either.
       expect(chi("upgrade", v2, "--dry-run"))
         .to eq(["live 1.0.0 → 2.0.0\nSource changes: #{v1} → #{v2}\nWould update: plugin.rb\n(dry-run: no changes written)\n", "", 0])
       expect(chi("upgrade", v2))
-        .to eq(["live 1.0.0 → 2.0.0\nSource changes: #{v1} → #{v2}\nUpdated: plugin.rb\n#{plugin_line}#{provenance_line("live")}#{hint}", "", 0])
+        .to eq(["live 1.0.0 → 2.0.0\nSource changes: #{v1} → #{v2}\nUpdated: plugin.rb\n#{live_line}#{provenance_line("live")}#{hint}", "", 0])
       expect(chi("uninstall", "live"))
         .to eq(["Uninstalled bundle 'live'\nRemoved: plugin/plugin.rb\n#{hint}", "", 0])
     end
@@ -384,13 +387,21 @@ RSpec.describe "chi bundle (CLI)" do
       expect(out).to end_with(restart_hint("gggg7777"))
     end
 
+    it "promises no /reload for a required plugin (a guard loads only at a start)" do
+      src = self.class.make_plugin_bundle(File.join(@root, "guard"), name: "warden", version: "1.0.0")
+      File.write(File.join(src, "manifest.yml"), File.read(File.join(src, "manifest.yml")).sub("  file: plugin.rb\n", "  file: plugin.rb\n  required: true\n"))
+      out, err, code = chi("install", src)
+      expect([err, code]).to eq(["", 0])
+      expect(out).to include("Plugin: plugin.rb (loads at the next chi start)\n")
+    end
+
     it "says nothing about restarting with no live worker, or a bundle with no plugin" do
       live_workers
       src = self.class.make_plugin_bundle(File.join(@root, "q"), name: "qplug", version: "1.0.0")
       expect(chi("install", src))
-        .to eq(["qplug 1.0.0\nInstalled: plugin.rb\nPlugin: plugin.rb (loads at the next chi start)\n#{provenance_line("qplug")}", "", 0])
+        .to eq(["qplug 1.0.0\nInstalled: plugin.rb\n#{plugin_line("qplug")}#{provenance_line("qplug")}", "", 0])
       expect(chi("upgrade", src))
-        .to eq(["qplug 1.0.0 (already current)\nPlugin: plugin.rb (loads at the next chi start)\n#{provenance_line("qplug")}", "", 0])
+        .to eq(["qplug 1.0.0 (already current)\n#{plugin_line("qplug")}#{provenance_line("qplug")}", "", 0])
       expect(chi("uninstall", "qplug")).to eq(["Uninstalled bundle 'qplug'\nRemoved: plugin/plugin.rb\n", "", 0])
 
       live_workers("cccc3333")
@@ -531,11 +542,11 @@ RSpec.describe "chi bundle (CLI)" do
     end
 
     it "upgrades a shipped bundle by name from chi's own copy, not from its record" do
-      expect(chi("install", "btw")).to eq(["btw #{btw_version}\nInstalled: plugin.rb\nPlugin: plugin.rb (loads at the next chi start)\n#{provenance_line("btw")}", "", 0])
+      expect(chi("install", "btw")).to eq(["btw #{btw_version}\nInstalled: plugin.rb\n#{plugin_line("btw")}#{provenance_line("btw")}", "", 0])
 
       out, err, code = chi("upgrade", "btw")
       expect([err, code]).to eq(["", 0])
-      expect(out).to eq("btw #{btw_version} (already current)\nPlugin: plugin.rb (loads at the next chi start)\n#{provenance_line("btw")}")
+      expect(out).to eq("btw #{btw_version} (already current)\n#{plugin_line("btw")}#{provenance_line("btw")}")
       record = JSON.parse(File.read(File.join(memories, ".bundles", "btw", "manifest.json")))
       expect(record["source"]).to eq(File.expand_path("../lib/samagotchi/bundles/btw", __dir__))
     end
@@ -968,7 +979,7 @@ Removed: hooks/guardrails.rb\n\z})
     it "links the plugin to PATH, so an edit applies with no re-install and its sha isn't checked" do
       out, err, code = chi("install", "--dev", @plugin_src)
       expect([err, code]).to eq(["", 0])
-      expect(out).to include("Plugin: plugin.rb (loads at the next chi start)")
+      expect(out).to include(plugin_line("sample-plugin"))
 
       plugin = File.join(bundle_dir("sample-plugin"), "plugin", "plugin.rb")
       expect(File.symlink?(plugin)).to be(true)

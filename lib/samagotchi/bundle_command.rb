@@ -372,8 +372,12 @@ module Samagotchi
       # Installed with --force past its requires_chi: the Engine won't load it.
       failure = Samagotchi::BundleManifest.requires_chi_failure(manifest.requires_chi, Samagotchi::VERSION)
       parts = manifest.plugin_parts.size
+      # A running session loads it with /reload NAME (plan J2), but a guard
+      # (required: true) loads only at a start.
+      loads = "loads at the next chi start"
+      loads = "#{loads}, or with /reload #{manifest.name} in a running session" unless manifest.plugin[:required]
       @stdout.puts "Plugin: #{manifest.plugin[:file]}#{" + #{parts} part#{"s" unless parts == 1}" if parts.positive?} " \
-                   "(#{failure ? "won't load on this chi: #{failure}" : "loads at the next chi start"})"
+                   "(#{failure ? "won't load on this chi: #{failure}" : loads})"
     end
 
     # @return [Integer] 0
