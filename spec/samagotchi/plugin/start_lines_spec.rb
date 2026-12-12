@@ -14,7 +14,8 @@ RSpec.describe Samagotchi::Plugin::StartLines do
   after { FileUtils.rm_rf(dir) }
 
   def take(running: {}, installed: %w[spikey other])
-    described_class.take(dir, running: ->(name) { running[name] }, installed: ->(name) { installed.include?(name) })
+    described_class.take_left(dir, running: ->(name) { running[name] }, installed: ->(name) { installed.include?(name) })
+                   .transform_values(&:line)
   end
 
   it "keeps a tried bundle's hash, drops it after a plain switch, and removes the file when it names none" do

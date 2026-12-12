@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "loader"
+require_relative "reload_check"
 require_relative "swap"
 require_relative "tool_spec"
 require_relative "trial_folder"
@@ -41,15 +42,12 @@ module Samagotchi
     #    on a raise). The new load is the pending one (Registries#pending)
     #    from just before it until its record is written: it runs.
     # 5. After it: the load record updated, the old namespace removed, the
-    #    bundle's load and hook failure lines forgotten, then the tools
+    #    bundle's load and hook failure lines and its start line
+    #    (Runtime#drop_start_line) forgotten, then the tools
     #    published (+after_switch+). A raise in that last part keeps the
     #    switch: the outcome is still :reloaded, its +trouble+ says what
     #    failed.
     class Reload
-      # Api#counts keys a reloadable plugin has none of (the first scope:
-      # hooks, commands, tools and annotations only).
-      OUT_OF_SCOPE = %i[services inits toolkits prompt_sections tool_sources peers audiences judgments].freeze
-
       # What a reload came to (ReloadCommand words it). +kind+:
       #   :no_plugins (this Engine loads none), :unknown, :removed (installed
       #   at the start, gone now), :not_at_start (installed since), :no_plugin,
@@ -79,20 +77,20 @@ module Samagotchi
       ToolChange = Data.define(:added, :removed, :changed)
 
       # @param registries [Registries, nil] the Engine's (Engine#plugin_registries)
-      # @param record [#call] bundle → its LoadRecord, nil
+      # @param runtime [Runtime, nil] what runs (Engine#plugin_runtime): the
+      #   load records and the kept versions (the bytes are kept before
+      #   they are evaluated, and the outcome noted); the switch's facts
+      #   change inside its #switching
       # @param failures [Guardrails::LoadFailures] the Engine's plugin failures
       # @param guard_failures [Guardrails::LoadFailures, nil] where a required
       #   plugin's start failure went (the Engine's guardrail failures)
       # @param hook_routes [HookRoutes] #forget_bundle_failures
       # @param settings [Hash{String => Hash}] config.yml bundles:, as read at start
       # @param after_switch [#call] (bundle, tools_changed) → publishes the tools
-      # @param versions [KeptVersions, nil] the Engine's: the bytes are kept
-      #   before they are evaluated, and the outcome noted
-      def initialize(registries:, record:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil,
-                     versions: nil)
+      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil)
         @registries = registries
-        @versions = versions
-        @record = record
+        @runtime = runtime
+        @versions = runtime&.versions
         @failures = failures
         @guard_failures = guard_failures
         @hook_routes = hook_routes
@@ -110,7 +108,7 @@ module Samagotchi
         bundle = bundle.to_s
         return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
 
-        running = @record.call(bundle)
+        running = @runtime&.record(bundle)
         refused = refusal_by_what_runs(bundle, running)
         return refused if refused.is_a?(Outcome)
 
@@ -201,32 +199,18 @@ module Samagotchi
         outcome
       end
 
-      # Step 1. [standing, the failure lines it left at the start] when it
-      # may go on, else the Outcome.
+      # Step 1 (ReloadCheck, the question Runtime#state asks too). [standing,
+      # the failure lines it left at the start] when it may go on, else the
+      # Outcome.
       def refusal_by_what_runs(bundle, running)
         standing = InstalledBundles.standing(bundle)
-        return Outcome.new(kind: running ? :removed : :unknown, bundle: bundle) unless standing
+        verdict = ReloadCheck.call(bundle, running: running, standing: standing, failures: @failures,
+                                           guard_failures: @guard_failures)
+        return [standing, verdict.start_failures] if verdict.ok?
+        # Not installed: no hash to say (a removed one keeps running, unnamed).
+        return Outcome.new(kind: verdict.kind, bundle: bundle) if %i[removed unknown].include?(verdict.kind)
 
-        hash = running&.code_hash
-        start_failures = failure_lines(@failures, bundle)
-        return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: standing.refusal.text) if standing.unreadable?
-        return Outcome.new(kind: :no_plugin, bundle: bundle, running: hash) unless standing.record.plugin
-        # A required plugin's start failure is a guardrail line, not a plugin one.
-        if running.nil? && @guard_failures && !failure_lines(@guard_failures, bundle).empty?
-          return Outcome.new(kind: :guard, bundle: bundle, detail: :failed_at_start)
-        end
-        return Outcome.new(kind: :not_at_start, bundle: bundle) if running.nil? && start_failures.empty?
-
-        keys = running ? out_of_scope(running.counts) : []
-        return Outcome.new(kind: :out_of_scope, bundle: bundle, running: hash, detail: keys) unless keys.empty?
-        return Outcome.new(kind: :guard, bundle: bundle, running: hash) if running&.guard || standing.record.manifest.plugin_required
-
-        [standing, start_failures]
-      end
-
-      # The failure lines the bundle's plugin left in +failures+ at the start.
-      def failure_lines(failures, bundle)
-        failures.list.select { |failure| failure.what.start_with?("plugin ") && failure.what.end_with?("(bundle #{bundle})") }
+        Outcome.new(kind: verdict.kind, bundle: bundle, running: running&.code_hash, detail: verdict.detail)
       end
 
       # Step 2: the bytes on disk (Source), or the Outcome that refuses them.
@@ -320,33 +304,42 @@ module Samagotchi
         failed(bundle, record, source, e, origin)
       end
 
-      # Steps 4 and 5.
+      # Steps 4 and 5. What changes the facts (the pending load, the swap,
+      # the record, the old namespace, the forgotten failure lines, the
+      # bundle's start line) runs
+      # inside the runtime's #switching, so Runtime#state sees all of it or
+      # none; publishing the tools (+after_switch+) runs after, outside it.
       def switch(bundle, source, running, start_failures, built, origin)
         api = built[:api]
         listing = @registries.commands.listing
-        # The new load runs from its first swapped entry on, though its
-        # record comes after the switch (a failed one changes nothing).
-        @registries.pending&.call(bundle, built[:namespace])
-        begin
-          result = Swap.call(@registries, bundle: bundle, api: api)
-        rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
-          @registries.pending&.call(bundle, nil)
-          raise if e.is_a?(SignalException)
+        result, lines_gone = switching do
+          # The new load runs from its first swapped entry on, though its
+          # record comes after the switch (a failed one changes nothing).
+          @registries.pending&.call(bundle, built[:namespace])
+          begin
+            swapped = Swap.call(@registries, bundle: bundle, api: api)
+          rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
+            @registries.pending&.call(bundle, nil)
+            raise if e.is_a?(SignalException)
 
-          api.abort!
-          Loader.remove_namespace(built[:namespace])
-          return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
+            api.abort!
+            Loader.remove_namespace(built[:namespace])
+            return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
+          end
+          built[:live].call
+          begin
+            @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
+                                                    counts: api.counts.freeze, guard: false, source: source, origin: origin))
+          ensure
+            @registries.pending&.call(bundle, nil)
+          end
+          Loader.remove_namespace(running.namespace) if running
+          start_failures.each { |failure| @failures.forget(failure.what) }
+          hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
+          # Its start line goes with the switch (a state read sees both or neither).
+          start_line = @runtime&.drop_start_line(bundle)
+          [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
         end
-        built[:live].call
-        begin
-          @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                  counts: api.counts.freeze, guard: false, source: source, origin: origin))
-        ensure
-          @registries.pending&.call(bundle, nil)
-        end
-        Loader.remove_namespace(running.namespace) if running
-        start_failures.each { |failure| @failures.forget(failure.what) }
-        hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
         trouble = publish(bundle, result.tools_changed)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
@@ -354,8 +347,12 @@ module Samagotchi
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: api.counts, tools_changed: result.tools_changed,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: !start_failures.empty? || hooks_forgotten, trouble: trouble)
+                    warnings_changed: lines_gone, trouble: trouble)
       end
+
+      # The block under the runtime's mutex (Runtime#switching), or as is
+      # without a runtime.
+      def switching(&) = @runtime ? @runtime.switching(&) : yield
 
       # The switched version's tools published (+after_switch+): nil, or
       # "Class: message" when that raised (the switch stands).
@@ -395,9 +392,7 @@ module Samagotchi
         path
       end
 
-      def out_of_scope(counts)
-        OUT_OF_SCOPE.select { |key| counts.fetch(key, 0).to_i.positive? }
-      end
+      def out_of_scope(counts) = ReloadCheck.out_of_scope(counts)
 
       # What the new version's tools change against the running ones (by
       # ToolSpec.unchanged?, the swap's rule).

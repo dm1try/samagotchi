@@ -93,7 +93,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       src = install("spikey", version("v1"))
       engine = build_engine
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v1"], "spikey v1", "pong v1"])
-      old_namespace = engine.plugin_load("spikey").namespace
+      old_namespace = engine.plugin_runtime.record("spikey").namespace
 
       edit(src, version("v2"))
       answer = reload(engine, " spikey")
@@ -102,8 +102,8 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(answer[:output]).to start_with("spikey reloaded: #{code_hash(version("v1"))[0, 8]} → #{code_hash(version("v2"))[0, 8]}, " \
                                             "1 command, 1 tool, 1 hook. From the next turn on.")
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v2"], "spikey v2", "pong v2"])
-      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v2")))
-      expect(loads("spikey")).to eq([engine.plugin_load("spikey").namespace.name.split("::").last.to_sym])
+      expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2")))
+      expect(loads("spikey")).to eq([engine.plugin_runtime.record("spikey").namespace.name.split("::").last.to_sym])
       expect(old_namespace.name).not_to be_nil # the module object lives on, unnamed in its parent
       expect(loader.namespace_for("spikey").const_defined?(old_namespace.name.split("::").last, false)).to be false
     end
@@ -161,9 +161,9 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v1"], "spikey v1", "pong v1"])
       expect(loads("spikey").size).to eq(1)
       # Kept before it ran (hot reload B1), then listed as refused without its bytes.
-      refused = engine.plugin_versions.list("spikey").reject(&:loaded?).first
+      refused = engine.plugin_runtime.versions.list("spikey").reject(&:loaded?).first
       expect([refused.refused, refused.files, refused.loaded?]).to eq(["RuntimeError: boom from v2", nil, false])
-      expect(engine.plugin_versions.running("spikey").code_hash).to eq(code_hash(version("v1")))
+      expect(engine.plugin_runtime.versions.running("spikey").code_hash).to eq(code_hash(version("v1")))
     end
 
     it "says a syntax error's line" do
@@ -199,7 +199,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(answer[:status]).to eq(:ok)
       expect(answer[:output]).to start_with("spikey reloaded: #{code_hash(version("v1"))[0, 8]} → #{code_hash(version("v2"))[0, 8]}")
       expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
-      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v2")))
+      expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2")))
       expect([marks(engine), command(engine, "/spikey"), loads("spikey").size]).to eq([["v2"], "spikey v2", 1])
 
       allow(engine).to receive(:publish_tools!).and_call_original
@@ -401,17 +401,17 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
       expect(routes).not_to have_received(:guardrail_notify)
       expect(routes.hook_failures_message).to be_nil
-      old = engine.plugin_versions.matching("spikey", code_hash(blocking("v1"))).first
+      old = engine.plugin_runtime.versions.matching("spikey", code_hash(blocking("v1"))).first
       expect(old.failure.error).to eq("RuntimeError: late boom v1")
       expect(old.failure.hook).to eq("plugin.rb (bundle spikey) after_turn hook")
-      expect(engine.plugin_versions.running("spikey").failure).to be_nil
+      expect(engine.plugin_runtime.versions.running("spikey").failure).to be_nil
       expect(Samagotchi::Log).to have_received(:warn).with(
         :plugins, "plugin_hook_failed_retired", hash_including(bundle: "spikey", code_hash: code_hash(blocking("v1")))
       )
 
       hooks.fire(:after_turn, {})
       expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins").once
-      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v2")
+      expect(engine.plugin_runtime.versions.running("spikey").failure.error).to eq("RuntimeError: boom v2")
     end
 
     it "counts the new load as running between its switch and its record: a hook failure there shows its line" do
@@ -423,7 +423,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
         result = original.call(*args, **kwargs)
         # Inside the window: swapped, the old record still current.
-        expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v1")))
+        expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v1")))
         join!(Thread.new { hooks.fire(:after_turn, {}) }, "the hook in the window") # thread-ok: joined here
         result
       end
@@ -431,7 +431,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(reload(engine, "spikey")[:status]).to eq(:ok)
 
       expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins")
-      expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
+      expect(engine.plugin_runtime.pending_load("spikey")).to be_nil
     end
 
     it "finishes the switch when keeping the version raises: the record, one namespace, the lines gone" do
@@ -440,11 +440,11 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       routes = engine.instance_variable_get(:@hook_routes)
       allow(routes).to receive(:guardrail_notify)
       engine.instance_variable_get(:@hooks).fire(:after_turn, {})
-      allow(engine.plugin_versions).to receive(:ran).and_raise(RuntimeError, "keep broke")
+      allow(engine.plugin_runtime.versions).to receive(:ran).and_raise(RuntimeError, "keep broke")
       edit(src, version("v2"))
 
       expect(reload(engine, "spikey")[:status]).to eq(:ok)
-      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v2")))
+      expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2")))
       expect(loads("spikey").size).to eq(1)
       expect(routes.hook_failures_message).to be_nil
       expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "plugin_version_keep_failed", hash_including(bundle: "spikey"))
@@ -456,7 +456,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       allow(Samagotchi::Plugin::Swap).to receive(:call).and_raise(RuntimeError, "half way")
       edit(src, version("v2"))
       expect(reload(engine, "spikey")[:status]).to eq(:error)
-      expect(engine.instance_variable_get(:@plugin_pending)).to be_empty
+      expect(engine.plugin_runtime.pending_load("spikey")).to be_nil
     end
 
     it "marks the running version on its own hook failure, with today's line" do
@@ -466,7 +466,22 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       allow(routes).to receive(:guardrail_notify)
       engine.instance_variable_get(:@hooks).fire(:after_turn, {})
       expect(routes).to have_received(:guardrail_notify).with(/boom v1/, label: "plugins")
-      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v1")
+      expect(engine.plugin_runtime.versions.running("spikey").failure.error).to eq("RuntimeError: boom v1")
+    end
+
+    it "marks a reloaded version on its hook failure: the registries' copy kept running and versions" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      edit(src, raising("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+
+      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      expect(engine.plugin_runtime.versions.running("spikey")).to have_attributes(
+        code_hash: code_hash(raising("v2")), failure: have_attributes(error: "RuntimeError: boom v2")
+      )
+      expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins").once
     end
 
     it "drops a chi.replace_tools from a switched-away version, with a log record" do
@@ -513,7 +528,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(asked[:confirm].button).to eq("Reload")
       expect(engine.published_tools["spikey_ping"]).not_to be_nil
       expect(loads("spikey").size).to eq(1)
-      asked_version = engine.plugin_versions.matching("spikey", short).first
+      asked_version = engine.plugin_runtime.versions.matching("spikey", short).first
       expect([asked_version.asked, asked_version.loaded?, asked_version.files.nil?]).to eq([true, false, false])
 
       applied = reload(engine, "spikey --to #{short} --yes")
@@ -630,6 +645,30 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
       expect(seen).not_to be_empty
       expect(seen.uniq.map { |pair| pair.map { |mark| mark.delete_suffix("b") }.uniq.size }.uniq).to eq([1])
+    end
+
+    it "gives a state asked from another thread during a switch the list of after it, never half of one" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      runtime = engine.plugin_runtime
+      expect(runtime.state.first.code_hash).to eq(code_hash(version("v1")))
+      reader = nil
+      waited = nil
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        # Swapped, the record not yet written: the read waits. Asserted
+        # after the reload (a raise here would read as a failed swap).
+        reader = Thread.new { runtime.state.first.to_h } # thread-ok: a spec's own thread, joined below
+        waited = reader.join(0.2)
+        result
+      end
+      edit(src, version("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      expect(waited).to be_nil
+
+      row = join!(reader, "the state reader").value
+      expect(row).to include(state: "running", code_hash: code_hash(version("v2")), kept: 2)
+      expect(row[:origin]).to eq(kind: "dev", path: src)
     end
 
     it "calls ctx helpers from a reloaded command and hook, reading the state the old version wrote" do

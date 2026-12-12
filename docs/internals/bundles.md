@@ -145,7 +145,7 @@ Each load gets a fresh `PluginLoad<n>` module under the bundle's; a load that fa
 What a load leaves for a later reload (`/reload NAME`, below). `load_bundle` calls `Registries#loaded`
 with a `Plugin::LoadRecord` (its code hash, its `PluginLoad<n>` namespace, `Api#counts`, `guard`: `required: true`
 or a fail-closed hook, the `Source` it evaluated and its `Plugin::Origin`: `:start`, `:installed`, `:dev` with the
-linked folder, `:folder` for a trial), which the Engine keeps per bundle (`Engine#plugin_load`) beside the `Plugin::Registries`
+linked folder, `:folder` for a trial), which the Engine's `Plugin::Runtime` keeps per bundle (`Engine#plugin_runtime.record`, below) beside the `Plugin::Registries`
 it loaded into (`#plugin_registries`: its registries and the plugin host's contexts). A new version is built with
 `Loader.build(…, reload: true)`: `Plugin::Api(reload: true)` lets a name its bundle holds now pass and commits
 nothing; its staged entries (`#command_entries`, `#hook_entries`, `#tool_specs`, the same ones `#commit!`
@@ -169,15 +169,35 @@ spec's shape). A load failure carries `LoadFailures::Failure#location` (the firs
 bundle, or a SyntaxError's own line), which `Install` maps from the installed copy (`.bundles/<name>/plugin/`)
 back to the source dir.
 
+**What runs: `Plugin::Runtime`** (`lib/samagotchi/plugin/runtime.rb`, `Engine#plugin_runtime`, made in
+`load_plugins`; nil without plugins). It owns the facts of what runs in a worker: the `LoadRecord` per bundle
+(`#record`, written by `#loaded`, which also keeps the version), a reload's pending load (`#pending`,
+`#pending_load`), the `KeptVersions` (`#versions`) and the start lines (`#take_start_lines`, `#drop_start_line`,
+`#start_text`). It holds no Proc into the Engine. `Plugin::Registries` keeps its four members (`loaded`,
+`running`, `pending`, `versions`), given from the runtime: a reload's copy of the struct drops only `loaded`, and the
+new version's `Api` keeps the copy for good, so its `running` and `versions` must stay. `#state` is the one read:
+built at the ask, a frozen list of `Runtime::Row`s of plain data (never a namespace, class, record, source, Proc or
+bytes), one per installed bundle with a plugin in `InstalledBundles.standings` order, then one per plugin that runs
+but left the disk: `state` (`running`, `failed_to_load`, `not_loaded`), `code_hash` (the wire's `hash`, `#to_wire`),
+`origin`, `since`, `registered`, `guard`, `failure` (load or hook), `back`, `kept`, `left` (the start line's hash),
+`installed` (the disk half, read first, outside the lock) and `reload` (`Plugin::ReloadCheck`, the question step 1
+of a reload asks too; it also holds the one match for a plugin's start failure lines). Threads: `#switching` and
+`#state` share one plain `Mutex`; `Plugin::Reload` runs its switch's fact changes inside it (the pending load, the
+swap, the record, the old namespace removed, the failure lines and the start line forgotten) and publishes the tools after, outside.
+Every other reader is lock-free (hooks' threads call `#runs?` during a switch; the Bridge's snapshot reads
+`#start_text` with the event log held): nothing inside a switch may take the mutex again, nothing under it announces
+an event or takes the event lock, and `#state` is never called with the event lock held (its caller, `/reload`, runs
+on the worker loop outside it). Bare `/reload` builds a row (the installed hash, the reload check) per installed plugin.
+
 **`/reload NAME`** (hot reload; the user's words: [cli.md](../cli.md#session-commands)). `ReloadCommand` (the
 words, the sender check, the question) over `Engine#reload_plugin`, which builds a `Plugin::Reload` with the Engine's
-registries, its load records, `@plugin_failures`, `HookRoutes` and the `bundles:` settings read at start. It runs on
+registries, its `Plugin::Runtime`, `@plugin_failures`, `HookRoutes` and the `bundles:` settings read at start. It runs on
 the worker loop with no turn running: the catalog registers it `mid_turn: :queue`, and `SessionCommands#dispatch`
 gives it both `confirm:` and `user_ui:` (a sender that isn't a person at a UI gets `ReloadCommand::REFUSED`, a card's or chi-ui button, a person's line
 with no `confirm:`, `ReloadCommand::CARD_REFUSED`: a button would skip the question). Its
 steps, each but the switch changing nothing: (1) what runs: an unknown bundle, no plugin, one installed since the
 start (no record and no start failure line) or removed since, the running version's kept counts out of scope
-(`Reload::OUT_OF_SCOPE`: anything but hooks, commands, annotations and tools), a guard (the record's `guard`, or the
+(`ReloadCheck::OUT_OF_SCOPE`: anything but hooks, commands, annotations and tools), a guard (the record's `guard`, or the
 installed manifest's `required: true`; a required plugin that failed at the start, whose line is in the guardrail
 failures, is answered as one); (2) the verdict on bytes read once (`Standing#refusal`,
 `Dir#plugin_refusal(read:)`, never into the Engine's failures: the old version keeps running), a `--dev` folder whose
@@ -200,7 +220,7 @@ its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and
 plugin's old classes live until they end.
 
 The versions an Engine read (hot reload B: the forms below load and list them).
-`Plugin::KeptVersions` (`Engine#plugin_versions`) keeps, per bundle, each version by its code hash, in the worker's
+`Plugin::KeptVersions` (`Plugin::Runtime#versions`) keeps, per bundle, each version by its code hash, in the worker's
 memory only: plain data (`KeptVersion`: its origin, its files as `KeptFile`s with their raw bytes and the path to
 show, and three separate facts: `ran`/`ran_at`, the last time it became the running version; `failure`, a
 `HookFailure` of strings; `asked`, the last question about a tool change for the bundle is about it, display only,
@@ -209,7 +229,7 @@ none of them, only `refused`, and no bytes; reading its bytes again clears `refu
 refusal's why and a failure's hook and error are kept to `KeptVersions::TEXT` (500) characters: a line stays after
 its bytes drop. Never the namespace or an object of the plugin, so keeping a version keeps no class
 (`reload_groundwork_spec.rb` switches 50 times, half the bytes again). The same bytes are kept once. The Engine's
-`Registries#loaded` hands each `LoadRecord` to `#ran` (through `Engine#keep_plugin_version`, which logs a raise
+`Registries#loaded` hands each `LoadRecord` to `#ran` (through `Plugin::Runtime#loaded`, which logs a raise
 as `plugin_version_keep_failed`: it runs after a reload's point of no return) (the first one of the start is the start version, `#start_version`); `Reload`
 keeps the bytes before it evaluates them (read → hash → keep → evaluate) and notes a refused or asked version.
 `#list` goes by `ran` (the newest first, then the versions that never loaded). `#last_good` (what `--back` loads) is the version that ran most recently other than the running one, loaded, holding
@@ -223,7 +243,7 @@ bounded (a forgotten version read again is a new one, with no failed mark). `Kep
 hashes the same with an internal encoding set (`SourceFile#raw`).
 
 A load that no longer runs. Each `Plugin::Api` knows its load (`code_hash:`, `namespace:` from `Loader.build`);
-`Api#runs?` asks `Registries#running` (the Engine's `plugin_load_runs?`, `LoadRecord#load?`): the load no longer
+`Api#runs?` asks `Registries#running` (`Plugin::Runtime#runs?`, `LoadRecord#load?`): the load no longer
 runs only when the bundle has a running record whose namespace is another one and that is not the pending one, so
 it is one test per load, not per hash (a hash loaded again is a new load). No record runs: the test kit's
 `register_file` never makes one. The pending one: a failed switch must change nothing, so the record comes after
@@ -260,7 +280,7 @@ The same hash as running is `:same` for every form. The bytes are kept before th
 `Origin` `:folder` and the path for a trial, the kept version's own origin for `--back`/`--to`). A build error
 names the installed copy's file by its name and any other by its full path (a trial's folder, a dev link's target).
 The answer (`ReloadCommand`) says where the version came from (`Plugin::ReloadWords.origin_words`) and what ran before.
-`ReloadCommand::Lists` is bare `/reload` (every installed bundle with a plugin: `Engine#plugin_load`'s hash, its
+`ReloadCommand::Lists` is bare `/reload` (`Plugin::Runtime#state`'s rows of the installed bundles: the running hash, its
 kept origin, the installed hash read now when it differs, a failed mark) and `NAME --list` (`KeptVersions#list`).
 `ReloadCommand::Save` writes a kept version's `KeptFile` raw bytes (`File.binwrite`) and `reload-version.txt` into a
 new DIR: DIR empty or missing with its parent there, not under `Guardrails::ChiDirs.self_protect` (a worker's own
@@ -279,12 +299,12 @@ the hash is the installed one as it is now (`StartLines.trial?`, which reads the
 worker started on counts as another once the install moved on, a `--dev` folder edited since): that, and a plain
 `/reload NAME`, drop the bundle), and removes the file when it names none; a write that fails is logged
 (`plugin_trials_write_failed`: it runs after the point of no return). `Engine#announce_load_events!` (the worker's
-start, after the plugins' load warning) takes it (`StartLines.take`: a bundle name of an installed bundle with a
+start, after the plugins' load warning) takes it (`StartLines.take_left`: a bundle name of an installed bundle with a
 plugin and a hex hash only, so a file edited by hand shows no path or command; nothing for the very hash this
-worker loaded), removes it, keeps the lines (`@plugin_start_lines`) and announces them as one `guardrail_warning`
+worker loaded), removes it, keeps the lines (`Plugin::Runtime#take_start_lines`) and announces them as one `guardrail_warning`
 labelled `plugins`, which `Bridge::CardStore` keeps for UIs that join later. They are part of `Engine#plugin_warning`
-(`#plugin_start_text`, beside the load failures and the hook failure lines), which the restate rebuilds the kept
-card from; the bundle's first `:reloaded` switch drops its line and sets `warnings_changed`, so the switch names
+(`Plugin::Runtime#start_text`, beside the load failures and the hook failure lines), which the restate rebuilds the kept
+card from; the bundle's first `:reloaded` switch drops its line inside `Reload`'s switch and sets `warnings_changed`, so the switch names
 `plugin_warnings` when any of the bundle's standing lines (load failure, hook failure lines, start line) went; a
 `:same` answer and another bundle's switch keep it. A one-shot run never calls `announce_load_events!` and says no
 start line. A continue copies the file (`SessionContinue` `:plugin_trials`; `SessionStores` row).

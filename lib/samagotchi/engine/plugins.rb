@@ -9,9 +9,9 @@ require_relative "../client_id"
 require_relative "../installed_bundles"
 require_relative "../log"
 require_relative "../plugin/context"
-require_relative "../plugin/kept_versions"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload"
+require_relative "../plugin/runtime"
 require_relative "../plugin/start_lines"
 require_relative "../plugin/reload_words"
 require_relative "../session_chips"
@@ -22,8 +22,9 @@ module Samagotchi
     # The Engine as the plugins' host: loading them (Plugin::Registries), their
     # init tasks and staged tool sets (PluginTasks), Plugin::Host's view of
     # the session, ctx.messages and ctx.http's cancel. Writes only
-    # @audience_declarations, @plugin_registries, @plugin_loads, @plugin_versions, @plugin_pending and
-    # @plugin_start_lines (at load, a worker's start and a reload); reads @plugin_tasks, @extension_load, @hook_routes, @tools,
+    # @audience_declarations, @plugin_registries and @plugin_runtime (at
+    # load; what runs is the runtime's: Plugin::Runtime); reads @plugin_tasks,
+    # @plugin_failures, @guardrail_failures, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
       # @return [Bridge::AudienceContract::Declared, nil] the audiences the
@@ -31,31 +32,15 @@ module Samagotchi
       #   plugin loaded
       attr_reader :audience_declarations
 
-      # What +bundle+'s plugin load left (Plugin::LoadRecord: its code hash,
-      # namespace, counts, guard mark), nil when it didn't load. Kept for a
-      # reload (hot reload A2), which builds against #plugin_registries.
-      # @return [Plugin::LoadRecord, nil]
-      def plugin_load(bundle) = (@plugin_loads || {})[bundle.to_s]
+      # What runs (Plugin::Runtime: the load records, a reload's pending
+      # load, the kept versions, the start lines), nil when no plugin
+      # loaded. A reload builds against #plugin_registries.
+      # @return [Plugin::Runtime, nil]
+      attr_reader :plugin_runtime
 
       # The Plugin::Registries the plugins loaded into (the Engine's
       # registries and the plugin host's contexts), nil when none loaded.
       attr_reader :plugin_registries
-
-      # The versions of each plugin this Engine read (Plugin::KeptVersions,
-      # hot reload B: the start one, each reload's), nil when none loaded.
-      # @return [Plugin::KeptVersions, nil]
-      attr_reader :plugin_versions
-
-      # Whether +load+'s plugin load (its namespace) is the one that runs
-      # now for its bundle: the one test for a load that no longer runs
-      # (Plugin::Api#runs?). No record (a plugin the test kit loaded) runs;
-      # so does a reload's new load between its switch and its record (the
-      # pending one, Registries#pending).
-      def plugin_load_runs?(bundle, namespace)
-        record = plugin_load(bundle)
-        record.nil? || record.load?(namespace) || (@plugin_pending || {})[bundle.to_s].equal?(namespace)
-      end
-      private :plugin_load_runs?
 
       # /reload's work (Plugin::Reload; ReloadCommand words it), on the
       # worker loop with no turn running: +bundle+'s plugin as it is on disk
@@ -63,14 +48,13 @@ module Samagotchi
       # worker kept (+back+, +to+ a hash prefix). +ask+ is (code_hash) → a
       # CacheConfirm::Confirm to answer instead of switching, asked when the
       # new version changes a declared tool. A switch keeps the session's
-      # trial file (Plugin::StartLines) and takes the bundle's start line
-      # away (its standing lines changed: warnings_changed).
+      # trial file (Plugin::StartLines); Plugin::Reload takes the bundle's
+      # start line away inside the switch (warnings_changed).
       # @return [Plugin::Reload::Outcome]
       def reload_plugin(bundle, ask:, from: nil, back: false, to: nil)
-        outcome = Plugin::Reload.new(registries: @plugin_registries, record: ->(name) { plugin_load(name) },
+        outcome = Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime,
                                      failures: @plugin_failures, hook_routes: @hook_routes,
                                      settings: @extension_load.bundle_settings, guard_failures: @guardrail_failures,
-                                     versions: @plugin_versions,
                                      after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
                                 .call(bundle, ask: ask, from: from, back: back, to: to)
         return outcome unless outcome.kind == :reloaded
@@ -79,30 +63,15 @@ module Samagotchi
           trial = (!from.nil? || back || !to.nil?) && Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash)
           Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
-        dropped = (@plugin_start_lines || {}).delete(outcome.bundle)
-        dropped ? outcome.with(warnings_changed: true) : outcome
+        outcome
       end
 
       # A worker's start: the start lines of the session's trial file
-      # (Plugin::StartLines#take: a bundle that ran another version until
-      # its worker left), kept for #plugin_warning until that bundle's first
-      # switch, and the file removed.
+      # (Plugin::Runtime#take_start_lines: a bundle that ran another version
+      # until its worker left), kept for #plugin_warning until that bundle's
+      # first switch, and the file removed. Nil without plugins.
       # @return [String, nil] the lines to announce ("; "), nil for none
-      def plugin_start_lines!(session_dir)
-        lines = Plugin::StartLines.take(session_dir, running: ->(name) { plugin_load(name)&.code_hash },
-                                                     installed: ->(name) { InstalledBundles.standing(name)&.record&.plugin })
-        (@plugin_start_lines ||= {}).merge!(lines)
-        lines.each { |name, line| Log.info(:plugins, "plugin_start_line", bundle: name, line: line) }
-        lines.empty? ? nil : lines.values.join("; ")
-      end
-
-      # The start lines that stand ("; "), nil for none: part of
-      # #plugin_warning.
-      # @return [String, nil]
-      def plugin_start_text
-        lines = (@plugin_start_lines || {}).values
-        lines.empty? ? nil : lines.join("; ")
-      end
+      def plugin_start_lines!(session_dir) = @plugin_runtime&.take_start_lines(session_dir)
 
       # The session's folder (the trial file's), nil without a session.
       def plugin_session_dir
@@ -158,9 +127,7 @@ module Samagotchi
 
       def load_plugins
         host = plugin_host
-        @plugin_loads = {}
-        @plugin_versions = Plugin::KeptVersions.new
-        @plugin_pending = {}
+        runtime = @plugin_runtime = Plugin::Runtime.new(failures: @plugin_failures, guard_failures: @guardrail_failures)
         @plugin_registries = Plugin::Registries.new(
           commands: @command_registry, tools: @tools, hooks: @hooks,
           context_for: lambda { |bundle, settings, label|
@@ -183,16 +150,16 @@ module Samagotchi
           # The failure that marked its version failed (first_of: its
           # bundle) also says the ways back, when there are any.
           hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
-            also = Plugin::ReloadWords.ways_back(@plugin_versions, first_of) if first_of
+            also = Plugin::ReloadWords.ways_back(runtime.versions, first_of) if first_of
             @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
           },
-          loaded: lambda { |record|
-            @plugin_loads[record.bundle] = record
-            keep_plugin_version(record)
-          },
-          running: ->(bundle, namespace) { plugin_load_runs?(bundle, namespace) },
-          pending: ->(bundle, namespace) { namespace ? @plugin_pending[bundle] = namespace : @plugin_pending.delete(bundle) },
-          versions: @plugin_versions
+          # Four members, never one runtime: a reload's copy of this struct
+          # drops only loaded (Plugin::Reload#build), and its Api keeps
+          # running and versions for good.
+          loaded: runtime.method(:loaded),
+          running: runtime.method(:runs?),
+          pending: runtime.method(:pending),
+          versions: runtime.versions
         )
         # What plugins show while they load (an MCP server that didn't
         # start) waits for the first turn, beside the load warnings: no UI
@@ -202,16 +169,6 @@ module Samagotchi
           warn_bundle_settings
         end
       end
-
-      # Keep a load's version (KeptVersions#ran). It runs after a reload's
-      # point of no return: a raise here is logged, so it can't skip the old
-      # namespace's removal or the forgotten failure lines.
-      def keep_plugin_version(record)
-        @plugin_versions.ran(record)
-      rescue StandardError => e
-        Log.warn(:plugins, "plugin_version_keep_failed", bundle: record.bundle, error: e.class.name, msg: e.message.to_s[0, 300])
-      end
-      private :keep_plugin_version
 
       # config.yml bundles: names and keys that do nothing (BundleSettingsCheck),
       # held like the judgments' line, for the same reason. Logged by every

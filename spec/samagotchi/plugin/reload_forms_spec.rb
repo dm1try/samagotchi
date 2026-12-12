@@ -108,7 +108,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(line).to include("before_turn hook failed (RuntimeError: boom B)")
       expect(line).to end_with("spikey@#{short(version("B", raises: true))} is marked failed: `/reload spikey --back` loads " \
                                "#{short(version("A"))}; `/reload spikey` loads the installed one")
-      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom B")
+      expect(engine.plugin_runtime.versions.running("spikey").failure.error).to eq("RuntimeError: boom B")
 
       FileUtils.rm_rf(work)
       back = reload(engine, "spikey --back")
@@ -269,7 +269,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
     it "refuses a kept file name that isn't a plugin file name, writing nothing" do
       install("spikey", version("v0"))
       engine = build_engine
-      versions = engine.plugin_versions
+      versions = engine.plugin_runtime.versions
       running = versions.running("spikey")
       bad = running.with(files: [Samagotchi::Plugin::KeptFile.new(name: "../evil.rb", path: "/x", bytes: "".b)])
       versions.instance_variable_get(:@versions)["spikey"][running.code_hash] = bad
@@ -388,6 +388,28 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(none[:output]).to include("- #{short(version("v0"))} running, the version this worker started on, ran ")
     end
 
+    it "still lists a running plugin whose install record no longer reads" do
+      install("spikey", version("v0"))
+      engine = build_engine
+      File.write(File.join(Samagotchi::InstalledBundles.dir, "spikey", "manifest.json"), "{not json")
+
+      expect(reload(engine, "")[:output]).to eq("the plugins in this worker (`/reload NAME --list` shows one's kept versions):\n" \
+                                                "- spikey@#{short(version("v0"))}, the version this worker started on")
+      expect(engine.plugin_runtime.state.first.reload).to include(can: false, why: "refused")
+    end
+
+    it "lists the same local times after a bare /reload read the state, away from UTC" do
+      with_env("TZ" => "Asia/Tokyo") do
+        install("spikey", version("v0"))
+        engine = build_engine
+        reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+        before = reload(engine, "spikey --list")[:output]
+        reload(engine, "")
+        expect(reload(engine, "spikey --list")[:output]).to eq(before)
+        expect(before).to include("ran #{engine.plugin_runtime.versions.running("spikey").ran_at.localtime.strftime("%H:%M:%S")}")
+      end
+    end
+
     it "keeps the start, the running and --back's bytes after 25 failing trials, and lists the oldest as dropped" do
       install("spikey", version("v0"))
       engine = build_engine
@@ -414,7 +436,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
         reload(engine, "spikey --back") if i.odd?
       end
       expect(loads("spikey").size).to eq(1)
-      kept = engine.plugin_versions.list("spikey").reject(&:dropped?)
+      kept = engine.plugin_runtime.versions.list("spikey").reject(&:dropped?)
       expect(kept.size).to eq(23)
       expect(kept.map(&:at_start)).to include(true)
     end
@@ -453,7 +475,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       reload(engine, "spikey --to #{short(version("A"))}")
       install("spikey", version("v1"))
       reload(engine, "spikey --back")
-      expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v0")))
+      expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v0")))
       expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("v0")) })
       reload(engine, "spikey --from #{folder(File.join(tmpdir, "copy"), "spikey", version("v1"))}")
       expect(File.exist?(trial_file)).to be false # the bytes the install holds now
@@ -469,7 +491,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(command(engine)).to eq("spikey v1")
 
       later = session_engine
-      expect(later.plugin_load("spikey").code_hash).to eq(code_hash(version("v2", raises: true)))
+      expect(later.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2", raises: true)))
       expect(later.plugin_start_lines!(File.dirname(trial_file)))
         .to eq("spikey ran another version (#{short(version("v1"))}) until its worker left; this worker runs the installed " \
                "one (#{short(version("v2", raises: true))})")
@@ -515,6 +537,24 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       switched = reload(engine, "spikey --from #{folder(work, "spikey", version("B"))}")
       expect(switched[:changed]).to include(:plugin_warnings)
       expect(engine.plugin_warning).to be_nil
+    end
+
+    it "drops the start line inside the switch: a state read during it sees the new hash with no line left" do
+      install("spikey", version("v0"))
+      reload(session_engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+      engine = session_engine
+      engine.plugin_start_lines!(File.dirname(trial_file))
+      runtime = engine.plugin_runtime
+      expect(runtime.state.first.left).to eq(code_hash(version("A")))
+      reader = nil
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        reader = Thread.new { runtime.state.first } # thread-ok: a spec's own thread, joined below
+        result
+      end
+
+      expect(reload(engine, "spikey --from #{folder(work, "spikey", version("B"))}")[:changed]).to include(:plugin_warnings)
+      expect(join!(reader, "the state reader").value).to have_attributes(code_hash: code_hash(version("B")), left: nil)
     end
   end
 

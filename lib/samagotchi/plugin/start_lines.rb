@@ -13,7 +13,7 @@ module Samagotchi
     # trial, or a kept version loaded with --back or --to), naming the
     # bundle and the hash: {"bundles": {NAME: HASH}}. Removed when no bundle
     # is in that state. A worker that finds it at its start says one line
-    # per bundle (#take: the start line, D2) and removes it. A continue
+    # per bundle (#take_left: the start line, D2) and removes it. A continue
     # copies it (SessionContinue :plugin_trials), so the new link says the
     # line too.
     #
@@ -22,7 +22,7 @@ module Samagotchi
     # so it never shows a path or a command taken from the file.
     module StartLines
       FILE = "plugin_trials.json"
-      # The most bytes of the file #take reads (a few bundles' names and
+      # The most bytes of the file #take_left reads (a few bundles' names and
       # hashes; anything bigger is not this file's).
       MAX_BYTES = 64 * 1024
       # The hash characters a line shows.
@@ -73,14 +73,19 @@ module Samagotchi
         nil
       end
 
+      # One bundle's start line: the hash it ran until its worker left
+      # (lowercase hex as the file names it), and the line said.
+      Left = Data.define(:code_hash, :line)
+
       # At a worker's start: the line for each bundle the file names that
       # this worker runs another hash of (none for the very hash that was
-      # tried), and the file removed.
+      # tried), with that hash (Plugin::Runtime keeps both), and the file
+      # removed.
       # @param running [#call] bundle → the hash this worker runs, nil (it
       #   could not load it)
       # @param installed [#call] bundle → whether it is installed with a plugin
-      # @return [Hash{String => String}] bundle → its line
-      def take(session_dir, running:, installed:)
+      # @return [Hash{String => Left}]
+      def take_left(session_dir, running:, installed:)
         path = File.join(session_dir, FILE)
         return {} unless File.file?(path)
 
@@ -93,7 +98,7 @@ module Samagotchi
           now = running.call(bundle)
           next if now == hash.downcase
 
-          lines[bundle] = line(bundle, hash, now)
+          lines[bundle] = Left.new(code_hash: hash.downcase, line: line(bundle, hash, now))
         end
       rescue StandardError => e
         Log.warn(:plugins, "plugin_trials_read_failed", error: e.class.name, msg: e.message.to_s[0, 300])

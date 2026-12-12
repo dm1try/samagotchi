@@ -1,9 +1,8 @@
 # frozen_string_literal: true
 
-require_relative "../installed_bundles"
 require_relative "../plugin/loader"
 require_relative "../plugin/reload_words"
-require_relative "../plugin/start_lines"
+require_relative "../plugin/runtime"
 
 module Samagotchi
   class ReloadCommand
@@ -17,16 +16,20 @@ module Samagotchi
       NAME = Plugin::ReloadWords::NAME
       SHOWN = Plugin::ReloadWords::SHOWN
 
-      # @param engine [Engine] #plugin_registries, #plugin_load, #plugin_versions
-      def initialize(engine:)
-        @engine = engine
+      # @param runtime [Plugin::Runtime, nil] what runs (Engine#plugin_runtime),
+      #   nil when the session loads no plugins
+      def initialize(runtime:)
+        @runtime = runtime
       end
 
+      # From Plugin::Runtime#state's rows: only the installed ones (a
+      # plugin that runs but left the disk was never listed), in their
+      # order; failed to load and not loaded alike are "not loaded".
       # @return [String]
       def all
-        return "this session loads no plugins" unless @engine.plugin_registries
+        return "this session loads no plugins" unless @runtime
 
-        rows = InstalledBundles.standings(holding: :plugin).map { |standing| row(standing) }
+        rows = @runtime.state.select(&:installed).map { |state_row| row(state_row) }
         return "no installed bundle has a plugin" if rows.empty?
 
         ["the plugins in this worker (`#{NAME} NAME --list` shows one's kept versions):", *rows].join("\n")
@@ -34,7 +37,7 @@ module Samagotchi
 
       # @return [Array(String, Symbol, Array, nil)] ReloadCommand#run's reply
       def versions(name)
-        return ["this session loads no plugins", :error, [], nil] unless @engine.plugin_registries
+        return ["this session loads no plugins", :error, [], nil] unless @runtime
 
         text = versions_text(name)
         text ? [text, :ok, [], nil] : ["this worker kept no version of #{name}", :error, [], nil]
@@ -43,7 +46,7 @@ module Samagotchi
       # The versions of +name+ this worker kept, one per line, nil for none.
       # @return [String, nil]
       def versions_text(name)
-        versions = @engine.plugin_versions or return nil
+        versions = @runtime&.versions or return nil
         list = versions.list(name)
         return nil if list.empty?
 
@@ -55,18 +58,23 @@ module Samagotchi
 
       private
 
-      # One bundle of bare /reload's list.
-      def row(standing)
-        name = standing.name
-        running = @engine.plugin_load(name)
-        return "- #{name}: not loaded in this worker" unless running
+      # One bundle of bare /reload's list (a Plugin::Runtime::Row).
+      def row(state_row)
+        name = state_row.bundle
+        return "- #{name}: not loaded in this worker" unless state_row.state == "running"
 
-        kept = @engine.plugin_versions&.running(name)
-        parts = ["- #{name}@#{running.code_hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(kept&.origin || running.origin)}"]
-        disk = Plugin::StartLines.installed_hash(name)
-        parts << "on disk #{disk[0, SHOWN]}" if disk && disk != running.code_hash
-        parts << "marked failed (#{kept.failure.hook})" if kept&.failure
+        hash = state_row.code_hash
+        parts = ["- #{name}@#{hash[0, SHOWN]}, #{Plugin::ReloadWords.origin_words(origin(state_row.origin))}"]
+        disk = state_row.installed[:hash]
+        parts << "on disk #{disk[0, SHOWN]}" if disk && disk != hash
+        failure = state_row.failure
+        parts << "marked failed (#{failure[:hook]})" if failure && failure[:kind] == "hook"
         parts.join("; ")
+      end
+
+      # A row's origin ({kind:, path:}) as the Plugin::Origin the words take.
+      def origin(origin)
+        origin && Plugin::Origin.new(kind: origin[:kind].to_sym, path: origin[:path])
       end
 
       # What a kept version is, in order: running or loaded, failed,
