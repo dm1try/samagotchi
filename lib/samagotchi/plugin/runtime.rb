@@ -25,8 +25,8 @@ module Samagotchi
     # Threads: a switch (Plugin::Reload) runs its registry change and its
     # bookkeeping inside #switching, and #state takes the same mutex, so a
     # read sees the facts of before a switch or of after it. Nothing else
-    # takes it: #record, #loaded, #pending, #runs?, #versions and the start
-    # lines are lock-free (hooks' threads call #runs? during a switch; the
+    # takes it: #record, #loaded, #pending, #runs?, #versions, #kept and the
+    # start lines are lock-free (hooks' threads call #runs? during a switch; the
     # Bridge reads #start_text with the event log held). Their hashes are
     # replaced, never changed in place, by the one writer (the worker loop).
     # Lock order: this mutex, then KeptVersions' lock, then LoadFailures'.
@@ -175,6 +175,34 @@ module Samagotchi
           end
           rows.freeze
         end
+      end
+
+      # The versions of +bundle+ this worker kept (KeptVersions#list, the
+      # newest run first), as plain frozen hashes in the wire's keys: the
+      # facts `/reload NAME --list` words, never bytes. One read under KeptVersions'
+      # lock, no runtime mutex: a read beside #state is a second moment, so a switch
+      # between the two may land in only one of them.
+      #   hash      the version's code hash
+      #   state     "running", "loaded" (ran before) or "read" (never loaded)
+      #   failure   nil or {hook:, error:}
+      #   refused   nil or why a reload refused it
+      #   asked     whether the open question about a tool change is about it
+      #   dropped   whether its bytes went with the cap
+      #   origin    {kind:, path:}
+      #   ran_at    when it last became the running one (ISO 8601), nil
+      # @return [Array<Hash>] frozen; [] for a bundle it kept none of
+      def kept(bundle)
+        list, running = @versions.list_and_running(bundle)
+        list.map do |version|
+          state = if version.code_hash == running then "running"
+                  elsif version.loaded? then "loaded"
+                  else "read"
+                  end
+          failure = version.failure && { hook: version.failure.hook, error: version.failure.error }
+          plain(hash: version.code_hash, state: state, failure: failure, refused: version.refused,
+                asked: version.asked ? true : false, dropped: version.dropped?, origin: origin(version.origin),
+                ran_at: version.ran_at&.getutc&.iso8601(3))
+        end.freeze
       end
 
       private

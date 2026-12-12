@@ -22,8 +22,10 @@ require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
 require_relative "bridge/event_id"
 require_relative "bridge/file_observers"
+require_relative "bridge/plugins_route"
 require_relative "bridge/private_commands"
 require_relative "bridge/question_routes"
+require_relative "bridge/recap_route"
 require_relative "bridge/ring_buffer"
 require_relative "bridge/sse_writer"
 require_relative "bridge/turn_accumulator"
@@ -72,8 +74,10 @@ module Samagotchi
     include AudienceRoutes
     include AcceptLoop
     include BlockFixRoute
+    include PluginsRoute
     include PrivateCommands
     include QuestionRoutes
+    include RecapRoute
 
     ENGINE_CALLS = {
       command_registry: "startup-built registry",
@@ -83,6 +87,7 @@ module Samagotchi
       last_answer_message: "message snapshot under event lock",
       messages_checkpoint: "replace-only message copy",
       objectives_view: "objectives snapshot under event lock",
+      plugin_runtime: "the state is built under the runtime's mutex, which a switch holds",
       plugin_warning: "warning-state reader",
       recap: "recap-job reference",
       recap_override: "session-setting reader",
@@ -776,6 +781,7 @@ module Samagotchi
     # Engine checks it at the stamp (ParticipantRevise): what chi web needs
     # to pass one on (ReviseAnchor::PARTICIPANT_FEATURE).
     # activity: GET /activity answers with Worker#activity_snapshot (chi schedule tick asks a live worker's).
+    # plugins: GET /plugins answers with Plugin::Runtime#state (chi self plugins asks its own worker's).
     # participant_client_id: the previous release's chi web checks this before
     # sending a participant's client id as participant:<id>.
     # working_set_item: GET working_set/item answers one item's timeline,
@@ -788,7 +794,7 @@ module Samagotchi
                 Delivery::CANCEL_TURN_ID_FEATURE, ReviseAnchor::PARTICIPANT_FEATURE, Delivery::PARTICIPANT_ID_FEATURE,
                 WorkingSet::ITEM_FEATURE, BlockFix::FEATURE, Delivery::AGENT_FEATURE,
                 Delivery::ASK_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE,
-                Delivery::PARTICIPANT_ROLE_FEATURE].freeze
+                Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE].freeze
 
     # The routes, by method and what follows /session/:id/: a handler takes
     # the session id and the request body and returns [headers, status, body].
@@ -810,7 +816,7 @@ module Samagotchi
       %w[POST relay] => :handle_relay,
       %w[POST relay/status] => :handle_relay_status,
       %w[POST tasks/stop] => :handle_task_stop,
-      %w[GET state] => :handle_state,
+      %w[GET state] => :handle_state, %w[GET plugins] => :handle_plugins,
       %w[GET stats] => :handle_stats,
       %w[GET snapshot] => :handle_snapshot,
       %w[GET tail] => :handle_tail,
@@ -820,7 +826,7 @@ module Samagotchi
     ROUTE_PATH = %r{\A/session/([^/]+)/(.+)\z}u
     # The handlers that take the request's query string as a third
     # argument (#dispatch); every other one gets the id and the body only.
-    QUERY_HANDLERS = %i[handle_tail handle_working_set_item].freeze
+    QUERY_HANDLERS = %i[handle_tail handle_working_set_item handle_plugins].freeze
 
     # @return [Array(Symbol, String), nil] the handler and the session id, or
     #   nil when no route takes this method and path
@@ -843,19 +849,6 @@ module Samagotchi
     rescue StandardError => e
       Log.exception(:bridge, "handler_failed", e)
       [{}, 500, { error: "bridge_error", detail: e.message }]
-    end
-
-    # /recap in an attached TUI: the saved recap, and a new one asked for at
-    # once (it arrives as :recap_ready). Answers mid-turn too.
-    # 200 {enabled:, saved:, request:, min_user_turns:}; off, session_off:
-    # whether the session's own setting (/recap off) turned it off.
-    # Returns [headers, status, body].
-    def handle_recap(_session_id, _body = nil)
-      recap = @engine.recap
-      return [{}, 200, { enabled: false, session_off: @engine.recap_override == false }] unless recap
-
-      saved = @engine.saved_recap
-      [{}, 200, { enabled: true, saved: saved, request: @engine.request_recap.to_s, min_user_turns: recap.min_user_turns }]
     end
 
     # Cancel the active turn on this session's engine, if any.

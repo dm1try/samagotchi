@@ -28,11 +28,12 @@ module WorkerLinkContract
         %w[GET stream], %w[POST cancel], %w[POST answer], %w[POST question/dismiss], %w[POST guardrails/wrong],
         %w[POST turn], %w[POST turn/dequeue], %w[POST command], %w[POST exit], %w[GET holds], %w[POST holds/stop],
         %w[GET activity], %w[POST recap], %w[POST relay], %w[POST relay/status], %w[POST tasks/stop], %w[GET state],
-        %w[GET stats], %w[GET snapshot], %w[GET tail], %w[GET working_set/item], %w[POST blocks/fix]
+        %w[GET stats], %w[GET snapshot], %w[GET tail], %w[GET working_set/item], %w[POST blocks/fix], %w[GET plugins]
       ],
       features: %w[restart task_stop reparent delivery turn_ids verify revise unqueue review_turns pair_turns
                    turn_drawings activity objectives_track participant_steer cancel_turn_id participant_revise
-                   participant_client_id working_set_item block_fix agent_sender ask_session reply_for peer_mail]
+                   participant_client_id working_set_item block_fix agent_sender ask_session reply_for peer_mail
+                   plugins]
     }
   }.freeze
 

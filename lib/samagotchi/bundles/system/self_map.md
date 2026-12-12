@@ -67,7 +67,10 @@
   keeps older versions of `skill_*` memories). `chi bundle list`
   shows installed + available; `chi bundle install <name>`. Settings: config.yml `bundles: <name>:`
   (`config_modification_protocol`), read at session start: after an install or a settings change,
-  tell the user to restart the session. The plugin API: `docs/plugins.md`; what each shipped bundle does: `docs/bundles.md`. Writing one: read
+  tell the user to restart the session. An upgrade or an edit of a `--dev` plugin is loaded by the user's
+  `/reload NAME` (only the user types it; a plugin with services or a guard needs a restart); `chi self plugins`
+  says what my worker runs (a trial's hash, a failed mark) and what can reload; a trial ends when my worker
+  leaves. The plugin API: `docs/plugins.md`; what each shipped bundle does: `docs/bundles.md`. Writing one: read
   `docs/bundle-authoring.md` in my source dir first.
 
 - Pages: `chi page run|list|rm` runs, lists and removes pages, Ruby scripts in the `pages/` folder beside the

@@ -53,6 +53,11 @@ module Samagotchi
     # is an older chi's, and asking it would only cost a 404.
     ACTIVITY_FEATURE = "activity"
 
+    # A worker whose sidecar publishes this answers GET /plugins (what runs
+    # in its plugins: Plugin::Runtime#state; `chi self plugins` asks it): a
+    # sidecar without it is an older chi's, whose /reload is the only list.
+    PLUGINS_FEATURE = "plugins"
+
     # Seconds a worker may hold the lock without publishing its Bridge before
     # Starting is stuck (SessionManager::WORKER_START_GRACE).
     START_LIMIT = 30.0

@@ -12,6 +12,11 @@ module Samagotchi
       # The hash's first characters an answer shows (and a question's line
       # names).
       SHOWN = 8
+      # Api#counts' words, one of each (what a reload registered, what keeps
+      # one out; `chi self plugins` says the same).
+      COUNT_WORDS = { commands: "command", tools: "tool", hooks: "hook", annotations: "annotation", services: "service",
+                      inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
+                      tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
 
       # The ways back from a version whose hook failed, for the first failure
       # line of that version (HookRoutes#plugin_hook_failed's also:), nil

@@ -186,8 +186,25 @@ of a reload asks too; it also holds the one match for a plugin's start failure l
 swap, the record, the old namespace removed, the failure lines and the start line forgotten) and publishes the tools after, outside.
 Every other reader is lock-free (hooks' threads call `#runs?` during a switch; the Bridge's snapshot reads
 `#start_text` with the event log held): nothing inside a switch may take the mutex again, nothing under it announces
-an event or takes the event lock, and `#state` is never called with the event lock held (its caller, `/reload`, runs
-on the worker loop outside it). Bare `/reload` builds a row (the installed hash, the reload check) per installed plugin.
+an event or takes the event lock, and `#state` is never called with the event lock held (its callers: `/reload`, on
+the worker loop outside it, and the Bridge's `GET /plugins` on a request thread, where `Bridge#dispatch` holds no lock).
+Bare `/reload` builds a row (the installed hash, the reload check) per installed plugin. `#kept(bundle)` is the kept
+versions of one bundle as plain frozen hashes (`hash`, `state` running/loaded/read, `failure`, `refused`, `asked`,
+`dropped`, `origin`, `ran_at`; never bytes).
+
+**The agent's read: `GET /plugins` and `chi self plugins`.** The Bridge's `GET /session/:id/plugins`
+(`Bridge::PluginsRoute`, a `QUERY_HANDLERS` handler) answers `{v: 1, plugins: [Row#to_wire…]}` (`[]` without a
+runtime), with `?bundle=NAME` also `versions: Runtime#kept(NAME)`. The sidecar names the feature `plugins`
+(`WorkerLink::PLUGINS_FEATURE`). chi web has no route to it (participants and remote readers reach nothing new).
+`chi self plugins [NAME]` (`SelfReport::Plugins`) runs in a session's `execute`: it resolves
+`SAMAGOTCHI_PARENT_SESSION`'s worker (`WorkerLink.resolve`, read-only) and asks the route with a 2 s read limit, then
+words the rows (the reasons for "can reload: no" are `ReloadCheck`'s kinds; the kinds' names are
+`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`). It never guesses: no session (no id, `chi`, not an id),
+an older worker (no `plugins` feature, not asked), a one-turn run (the session's lock held as `tui`) and a worker that
+doesn't answer (any other outcome, a non-200, no reply) each print the plugins on disk and their own line. Plain
+`chi self` adds a `plugins` row (`SelfReport.plugins_row`) only when that worker answers and a plugin runs another
+version than the one on disk or failed. A child of `execute` asking its own worker while the turn runs was tried
+in a real worker before the route was built: the Bridge answers in milliseconds (each connection has its own thread).
 
 **`/reload NAME`** (hot reload; the user's words: [cli.md](../cli.md#session-commands)). `ReloadCommand` (the
 words, the sender check, the question) over `Engine#reload_plugin`, which builds a `Plugin::Reload` with the Engine's

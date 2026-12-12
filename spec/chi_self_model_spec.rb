@@ -30,6 +30,15 @@ RSpec.describe "chi self --model" do
     expect(out).to eq("spec-model\n")
   end
 
+  it "prints the usage for chi self plugins --help and -h, not a bundle named --help" do
+    %w[--help -h].each do |flag|
+      out, _err, status = fork_chi("self", "plugins", flag)
+
+      expect(status.exitstatus).to eq(0)
+      expect(out).to start_with("Usage: chi self [--model]\n       chi self plugins [NAME]\n")
+    end
+  end
+
   it "prints an alias default as the ref it resolves to, as `chi models` names it" do
     FileUtils.mkdir_p(File.join(tmp, "config", "samagotchi"))
     File.write(File.join(tmp, "config", "samagotchi", "config.yml"),

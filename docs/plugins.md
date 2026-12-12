@@ -2554,6 +2554,11 @@ list above:
   a continue the session runs the installed version and says so once. A
   `chi bundle upgrade NAME` during a trial changes nothing until
   `/reload NAME`.
+- The session's agent sees the same facts when it asks: `chi self plugins`
+  (from its `execute`) names the trial's hash and folder, the hash on disk,
+  a failed mark with the hook and its error, and the ways back; `chi self
+  plugins NAME` adds the kept versions. It cannot switch anything: only you
+  type `/reload`.
 
 ## Trust
 

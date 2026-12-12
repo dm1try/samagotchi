@@ -101,6 +101,31 @@ RSpec.describe Samagotchi::Plugin::Runtime do
     end
   end
 
+  it "lists a bundle's kept versions as plain data: running, loaded, read, refused, asked, never bytes" do
+    first = record("b")
+    runtime.loaded(first)
+    runtime.loaded(trial = record("b", text: "class Plugin; end # trial\n"))
+    read = source("class Plugin; end # read\n")
+    runtime.versions.keep("b", read, origin: Samagotchi::Plugin::Origin.new(kind: :folder, path: "/w/b"))
+    runtime.versions.refused("b", read.code_hash, "manifest.yml does not read")
+    asked = source("class Plugin; end # asked\n")
+    runtime.versions.keep("b", asked, origin: Samagotchi::Plugin::Origin.new(kind: :installed))
+    runtime.versions.asked("b", asked.code_hash)
+
+    rows = runtime.kept("b")
+    expect(rows).to be_frozen
+    expect(rows.map { |row| row.values_at(:hash, :state) }).to eq(
+      [[trial.code_hash, "running"], [first.code_hash, "loaded"], *rows.drop(2).map { |row| [row[:hash], "read"] }]
+    )
+    expect(rows.first.keys).to eq(%i[hash state failure refused asked dropped origin ran_at])
+    expect(rows.first[:ran_at]).to match(/\A\d{4}-\d\d-\d\dT.*Z\z/)
+    expect(rows.find { |row| row[:hash] == read.code_hash })
+      .to include(refused: "manifest.yml does not read", dropped: false, ran_at: nil, origin: { kind: "folder", path: "/w/b" })
+    expect(rows.find { |row| row[:hash] == asked.code_hash }).to include(asked: true, origin: { kind: "installed", path: nil })
+    expect(rows.flat_map(&:values)).to all(satisfy { |value| !value.is_a?(String) || value.frozen? })
+    expect(runtime.kept("other")).to eq([])
+  end
+
   describe "#state" do
     let(:tmpdir) { Dir.mktmpdir("runtime-state-") }
 
