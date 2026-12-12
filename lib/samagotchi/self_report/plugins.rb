@@ -8,6 +8,7 @@ require_relative "../plugin/loader"
 require_relative "../plugin/reload_words"
 require_relative "../plugin/start_lines"
 require_relative "../session_paths"
+require_relative "../shown_text"
 require_relative "../worker_link"
 
 module Samagotchi
@@ -153,12 +154,9 @@ module Samagotchi
       end
 
       # The first NAMES_SHOWN of +list+, then how many more the list has;
-      # each name on one line as its bytes are (control and format
-      # characters escaped).
+      # each name on one line as its bytes are (ShownText.escape).
       def shown_names(list)
-        shown = list.first(NAMES_SHOWN).map do |name|
-          name.to_s.gsub(/[[:cntrl:]]|\p{Cf}/) { |char| char.match?(/\p{Cf}/) ? format("\\u%04X", char.ord) : char.inspect[1..-2] }
-        end
+        shown = list.first(NAMES_SHOWN).map { |name| ShownText.escape(name) }
         more = list.size - shown.size
         more.positive? ? "#{shown.join(", ")}, …and #{more} more" : shown.join(", ")
       end

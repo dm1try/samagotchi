@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../cache_confirm"
+require_relative "../shown_text"
 
 module Samagotchi
   class ReloadCommand
@@ -30,7 +31,7 @@ module Samagotchi
       # Unicode format characters (direction overrides, zero-width ones),
       # line and paragraph separators, and any space but a plain one (a
       # no-break space before "--yes" would pass the flag-after check).
-      UNSEEN = /[\p{Cf}\p{Zl}\p{Zp}[\p{Zs}&&[^ ]]]/
+      UNSEEN = ShownText::UNSEEN
 
       # The words of a line that isn't one of the forms, by what is wrong.
       ERRORS = {
