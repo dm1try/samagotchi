@@ -179,8 +179,8 @@ module Samagotchi
 
       # The versions of +bundle+ this worker kept (KeptVersions#list, the
       # newest run first), as plain frozen hashes in the wire's keys: the
-      # facts `/reload NAME --list` words, never bytes. Lock-free (KeptVersions'
-      # own lock): a read beside #state is a second moment, so a switch
+      # facts `/reload NAME --list` words, never bytes. One read under KeptVersions'
+      # lock, no runtime mutex: a read beside #state is a second moment, so a switch
       # between the two may land in only one of them.
       #   hash      the version's code hash
       #   state     "running", "loaded" (ran before) or "read" (never loaded)
@@ -192,8 +192,8 @@ module Samagotchi
       #   ran_at    when it last became the running one (ISO 8601), nil
       # @return [Array<Hash>] frozen; [] for a bundle it kept none of
       def kept(bundle)
-        running = @versions.running(bundle)&.code_hash
-        @versions.list(bundle).map do |version|
+        list, running = @versions.list_and_running(bundle)
+        list.map do |version|
           state = if version.code_hash == running then "running"
                   elsif version.loaded? then "loaded"
                   else "read"

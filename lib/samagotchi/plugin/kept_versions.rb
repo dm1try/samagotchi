@@ -183,9 +183,12 @@ module Samagotchi
       # time they last became the running one, the newest first, then the
       # others (refused, or read and not loaded) by their last read.
       # @return [Array<KeptVersion>]
-      def list(bundle)
-        read(bundle) { |versions, _| versions.values.sort_by { |version| [version.ran ? 0 : 1, -(version.ran || version.recent)] } }
-      end
+      def list(bundle) = read(bundle) { |versions, _| sorted(versions) }
+
+      # #list and the running version's hash, read as one moment (a switch
+      # or a refusal between two reads would show in only one).
+      # @return [Array(Array<KeptVersion>, String)] the list, and nil when none runs
+      def list_and_running(bundle) = read(bundle) { |versions, running| [sorted(versions), running] }
 
       # The bundles with a version kept here.
       # @return [Array<String>]
@@ -235,6 +238,8 @@ module Samagotchi
           @versions[bundle][code_hash]
         end
       end
+
+      def sorted(versions) = versions.values.sort_by { |version| [version.ran ? 0 : 1, -(version.ran || version.recent)] }
 
       def read(bundle)
         @lock.synchronize do

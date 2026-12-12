@@ -44,6 +44,14 @@ RSpec.describe Samagotchi::Plugin::KeptVersions do
     expect([kept.loaded?, kept.asked, kept.refused, kept.failure, kept.origin.path]).to eq([false, false, nil, nil, "/work/spikey"])
   end
 
+  it "reads the list and the running hash together" do
+    expect(versions.list_and_running("spikey")).to eq([[], nil])
+    run("a")
+    run("b")
+
+    expect(versions.list_and_running("spikey")).to eq([versions.list("spikey"), hash_of("b")])
+  end
+
   describe "#last_good" do
     before { versions.ran(record("v0", kind: :start)) }
 
