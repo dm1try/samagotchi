@@ -204,7 +204,10 @@ module Samagotchi
 
           "a parent agent may not pick #{tagged_labels(pending, SPEND)} here (#{strategy.label}): #{instead(deny, typed, "answer")}"
         when :user_only
-          "this call changes chi's own config, hooks or guardrails, and only the user can allow it: #{instead(deny, typed)}"
+          # Neutral words: the user-only rules are more than chi's config
+          # (a plugin switch, an answer around chi answer, a schedule's --if).
+          rule = ApprovalFacts.from_h(pending.approval)&.rule
+          "only the user can allow it#{" (rule #{rule})" if rule}: #{instead(deny, typed)}"
         when :permit_wide
           # An approval whose scopes don't fit its options has no permit
           # option: its once is still what a parent may give.
