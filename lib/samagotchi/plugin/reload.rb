@@ -42,7 +42,8 @@ module Samagotchi
     #    on a raise). The new load is the pending one (Registries#pending)
     #    from just before it until its record is written: it runs.
     # 5. After it: the load record updated, the old namespace removed, the
-    #    bundle's load and hook failure lines forgotten, then the tools
+    #    bundle's load and hook failure lines and its start line
+    #    (Runtime#drop_start_line) forgotten, then the tools
     #    published (+after_switch+). A raise in that last part keeps the
     #    switch: the outcome is still :reloaded, its +trouble+ says what
     #    failed.
@@ -304,13 +305,14 @@ module Samagotchi
       end
 
       # Steps 4 and 5. What changes the facts (the pending load, the swap,
-      # the record, the old namespace, the forgotten failure lines) runs
+      # the record, the old namespace, the forgotten failure lines, the
+      # bundle's start line) runs
       # inside the runtime's #switching, so Runtime#state sees all of it or
       # none; publishing the tools (+after_switch+) runs after, outside it.
       def switch(bundle, source, running, start_failures, built, origin)
         api = built[:api]
         listing = @registries.commands.listing
-        result, hooks_forgotten = switching do
+        result, lines_gone = switching do
           # The new load runs from its first swapped entry on, though its
           # record comes after the switch (a failed one changes nothing).
           @registries.pending&.call(bundle, built[:namespace])
@@ -333,7 +335,10 @@ module Samagotchi
           end
           Loader.remove_namespace(running.namespace) if running
           start_failures.each { |failure| @failures.forget(failure.what) }
-          [swapped, @hook_routes.forget_bundle_failures(bundle)]
+          hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
+          # Its start line goes with the switch (a state read sees both or neither).
+          start_line = @runtime&.drop_start_line(bundle)
+          [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
         end
         trouble = publish(bundle, result.tools_changed)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
@@ -342,7 +347,7 @@ module Samagotchi
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: api.counts, tools_changed: result.tools_changed,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: !start_failures.empty? || hooks_forgotten, trouble: trouble)
+                    warnings_changed: lines_gone, trouble: trouble)
       end
 
       # The block under the runtime's mutex (Runtime#switching), or as is

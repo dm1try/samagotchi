@@ -183,7 +183,7 @@ but left the disk: `state` (`running`, `failed_to_load`, `not_loaded`), `code_ha
 `installed` (the disk half, read first, outside the lock) and `reload` (`Plugin::ReloadCheck`, the question step 1
 of a reload asks too; it also holds the one match for a plugin's start failure lines). Threads: `#switching` and
 `#state` share one plain `Mutex`; `Plugin::Reload` runs its switch's fact changes inside it (the pending load, the
-swap, the record, the old namespace removed, the failure lines forgotten) and publishes the tools after, outside.
+swap, the record, the old namespace removed, the failure lines and the start line forgotten) and publishes the tools after, outside.
 Every other reader is lock-free (hooks' threads call `#runs?` during a switch; the Bridge's snapshot reads
 `#start_text` with the event log held): nothing inside a switch may take the mutex again, nothing under it announces
 an event or takes the event lock, and `#state` is never called with the event lock held (its caller, `/reload`, runs
@@ -304,7 +304,7 @@ plugin and a hex hash only, so a file edited by hand shows no path or command; n
 worker loaded), removes it, keeps the lines (`Plugin::Runtime#take_start_lines`) and announces them as one `guardrail_warning`
 labelled `plugins`, which `Bridge::CardStore` keeps for UIs that join later. They are part of `Engine#plugin_warning`
 (`Plugin::Runtime#start_text`, beside the load failures and the hook failure lines), which the restate rebuilds the kept
-card from; the bundle's first `:reloaded` switch drops its line and sets `warnings_changed`, so the switch names
+card from; the bundle's first `:reloaded` switch drops its line inside `Reload`'s switch and sets `warnings_changed`, so the switch names
 `plugin_warnings` when any of the bundle's standing lines (load failure, hook failure lines, start line) went; a
 `:same` answer and another bundle's switch keep it. A one-shot run never calls `announce_load_events!` and says no
 start line. A continue copies the file (`SessionContinue` `:plugin_trials`; `SessionStores` row).

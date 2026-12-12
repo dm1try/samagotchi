@@ -48,8 +48,8 @@ module Samagotchi
       # worker kept (+back+, +to+ a hash prefix). +ask+ is (code_hash) → a
       # CacheConfirm::Confirm to answer instead of switching, asked when the
       # new version changes a declared tool. A switch keeps the session's
-      # trial file (Plugin::StartLines) and takes the bundle's start line
-      # away (its standing lines changed: warnings_changed).
+      # trial file (Plugin::StartLines); Plugin::Reload takes the bundle's
+      # start line away inside the switch (warnings_changed).
       # @return [Plugin::Reload::Outcome]
       def reload_plugin(bundle, ask:, from: nil, back: false, to: nil)
         outcome = Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime,
@@ -63,7 +63,7 @@ module Samagotchi
           trial = (!from.nil? || back || !to.nil?) && Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash)
           Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
-        @plugin_runtime&.drop_start_line(outcome.bundle) ? outcome.with(warnings_changed: true) : outcome
+        outcome
       end
 
       # A worker's start: the start lines of the session's trial file

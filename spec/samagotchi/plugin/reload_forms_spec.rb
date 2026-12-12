@@ -538,6 +538,24 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(switched[:changed]).to include(:plugin_warnings)
       expect(engine.plugin_warning).to be_nil
     end
+
+    it "drops the start line inside the switch: a state read during it sees the new hash with no line left" do
+      install("spikey", version("v0"))
+      reload(session_engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+      engine = session_engine
+      engine.plugin_start_lines!(File.dirname(trial_file))
+      runtime = engine.plugin_runtime
+      expect(runtime.state.first.left).to eq(code_hash(version("A")))
+      reader = nil
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        reader = Thread.new { runtime.state.first } # thread-ok: a spec's own thread, joined below
+        result
+      end
+
+      expect(reload(engine, "spikey --from #{folder(work, "spikey", version("B"))}")[:changed]).to include(:plugin_warnings)
+      expect(join!(reader, "the state reader").value).to have_attributes(code_hash: code_hash(version("B")), left: nil)
+    end
   end
 
   describe "the question before a cache restart" do
