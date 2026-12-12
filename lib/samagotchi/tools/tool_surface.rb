@@ -150,7 +150,9 @@ module Samagotchi
       # it that way) or that only the user can load it. A call reached
       # through call_tool (+via+) of a tool the toolkit declares is told to
       # call it directly: the model's call_tool(tool: "chi/read") with read
-      # declared, or a hook's rewrite (a direct call can't carry via:).
+      # declared under tools.call_tool_declared: reject (forward runs it as
+      # the direct call, ToolIndex#unwrap), or a hook's rewrite (a direct
+      # call can't carry via:).
       # @return [String]
       def unknown_tool_error(name, via: nil)
         names = declared_names

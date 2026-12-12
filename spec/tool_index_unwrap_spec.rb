@@ -174,12 +174,15 @@ RSpec.describe "call_tool on a built-in" do
       expect([seen, asked, ran]).to eq([[], [], []])
     end
 
-    it "a chi/ call of a tool the toolkit declares, told to call it directly" do
+    it "a chi/ call of a tool the toolkit declares, told to call it directly (tools.call_tool_declared: reject)" do
       toolkit!("tiny")
       registry["read"].handler = ->(*) { raise "never" }
-      expect(run(via("chi/read", { "path" => "x" })).output).to start_with("Error: read is declared in this session " \
-                                                                             "(toolkit tiny); call it directly.")
-      expect(seen).to eq([])
+      with_env("SAMAGOTCHI_TOOLS_CALL_TOOL_DECLARED" => "reject") do
+        expect(run(via("chi/read", { "path" => "x" })).output).to start_with("Error: read is declared in this session " \
+                                                                               "(toolkit tiny); call it directly.")
+        expect(run(via("read", { "path" => "x" })).output).to eq("[call_tool]\nError: read is declared; call it directly")
+      end
+      expect(seen).to eq([["call_tool", nil]])
     end
   end
 
@@ -244,6 +247,90 @@ RSpec.describe "call_tool on a built-in" do
       result = run(via("chi/web_search", { "query" => "ruby" }))
       expect(result.output).to start_with("Error: web_search isn't loaded in this session (toolkit lean)")
       expect(seen).to eq([])
+      expect(ran).to eq([])
+    end
+  end
+
+  # tools.call_tool_declared: forward (the default): a call_tool of a tool
+  # the turn declares runs as its direct call, with no via:.
+  describe "a tool the turn declares" do
+    let(:forget_layers) do
+      Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[stale forget], strategy: %i[stale forget], source: :config,
+                                                   apply: :next_request, protect_steps: 3)
+    end
+
+    before do
+      %w[read forget_outputs].each do |name|
+        registry[name].handler = lambda { |call, _kctx|
+          ran << [name, call[:via]]
+          "ran #{name}"
+        }
+      end
+    end
+
+    def forget_context
+      run_context(tools: kernel.tools, settings: kernel.turn_settings.with(llm_context: forget_layers))
+    end
+
+    def run_in(call, context)
+      Samagotchi::ToolRunner.new(kernel).run(call, context: context, iteration: 1, call_index: 1, call_count: 1,
+                                                   on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
+    end
+
+    it "runs chi/read and a bare read as the direct read: the hook sees read and no via, the row says call_tool" do
+      toolkit!("tiny")
+      expect(run(via("chi/read", { "path" => "x" })).output).to eq("[read]\nran read")
+      expect(run(via("read", { "path" => "y" })).output).to eq("[read]\nran read")
+
+      expect(seen).to eq([["read", nil]] * 2)
+      expect(ran).to eq([["read", nil]] * 2)
+      started = events.find { |e| e[:type] == :tool_call_started }
+      expect(started).to include(tool: "read", called_as: "call_tool")
+      expect(started).not_to have_key(:via)
+      expect(started[:call]).to include(name: "read", content: "x")
+    end
+
+    it "meets the rules and the approval key a direct call meets" do
+      toolkit!("tiny")
+      hooks.register(:before_tool_call) { |e| e[:guardrail].ask!("sure?", rule: "ask-read") if e[:call][:name] == "read" }
+      run({ name: "read", content: "x", path: "x" })
+      run(via("chi/read", { "path" => "x" }))
+      expect(asked.size).to eq(2)
+      expect(asked.uniq.size).to eq(1)
+      expect(asked.first).to include("read", "ask-read")
+    end
+
+    it "runs a layer's tool (forget_outputs) as its direct call, bare or chi/, never a fuzzy miss" do
+      toolkit!
+      args = { "ids" => %w[t1], "note" => "done" }
+      expect(run_in(via("forget_outputs", args), forget_context).output).to eq("[forget_outputs]\nran forget_outputs")
+      expect(run_in(via("chi/forget_outputs", args), forget_context).output).to eq("[forget_outputs]\nran forget_outputs")
+      expect(seen).to eq([["forget_outputs", nil]] * 2)
+    end
+
+    it "under tools.call_tool_declared: reject tells a layer's tool to be called directly, not the closest tools" do
+      toolkit!
+      with_env("SAMAGOTCHI_TOOLS_CALL_TOOL_DECLARED" => "reject") do
+        expect(run_in(via("forget_outputs", { "note" => "x" }), forget_context).output)
+          .to eq("[call_tool]\nError: forget_outputs is declared; call it directly")
+        chi = run_in(via("chi/forget_outputs", { "note" => "x" }), forget_context).output
+        expect(chi).to include("Error: forget_outputs is declared").and include("call it directly")
+        expect(chi).not_to include("Closest")
+      end
+      expect(ran).to eq([])
+    end
+
+    it "keeps a participant's boundary: an owner-voiced tool forwarded is denied by its name" do
+      checks << Samagotchi::Guardrails::PairBoundary.new(author: -> { "p:p_0123abcd" })
+      toolkit!
+      result = run_in(via("forget_outputs", { "ids" => %w[t1], "note" => "x" }), forget_context)
+      expect(result.output).to start_with("[forget_outputs] Error: denied by guardrail (rule pair-boundary")
+      expect(ran).to eq([])
+    end
+
+    it "answers arguments that aren't an object as before, with the tool's schema" do
+      toolkit!("tiny")
+      expect(run(via("read", "nope")).output).to start_with("[call_tool]\nError: args must be an object.\n\nchi/read's inputSchema:")
       expect(ran).to eq([])
     end
   end
