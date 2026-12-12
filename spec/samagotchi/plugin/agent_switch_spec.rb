@@ -128,6 +128,19 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       expect(asked.first.reason).not_to include("s3cret")
     end
 
+    it "says, after a Deny of a second ask, that the switch approved earlier still loads" do
+      first = version("one")
+      engine = build_engine
+      answers << :allow
+      seat(engine).call(bundle: "probe", from: folder("probe", first))
+
+      answer = seat(engine).call(bundle: "probe", from: folder("probe", version("two"), dir: File.join(tmpdir, "w2")))
+
+      expect(answer).to start_with("The user declined this call.")
+      expect(answer).to end_with("The switch approved earlier stays: probe@#{code_hash(first)[0, 8]} still loads when this turn ends.")
+      expect(engine.plugin_runtime.waiting("probe").code_hash).to eq(code_hash(first))
+    end
+
     it "after a Deny keeps the bytes unheld, never parked, and the agent's to: and back: can't reach them" do
       source = version("one")
       engine = build_engine

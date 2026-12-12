@@ -142,7 +142,7 @@ module Samagotchi
           held = version && version[:hash]
           @versions.hold(name, held) if held
           approval = @approve.call(approval_verdict(line, running, standing, version), turn)
-          return approval.deny_text.sub(RIGHTS, AGENT_RIGHTS) unless approval.allow?
+          return denied(approval, name) unless approval.allow?
 
           waiting = Runtime::Waiting.new(bundle: name, form: line.form, code_hash: held, running: running&.code_hash,
                                          test: standing.nil?, at: Time.now)
@@ -316,6 +316,15 @@ module Samagotchi
         return text unless replaced
 
         "#{text} (in place of the switch that waited for it)"
+      end
+
+      # A Deny's answer for the agent; an approved switch that waited for
+      # the turn's end still does, and the answer says so.
+      def denied(approval, name)
+        text = approval.deny_text.sub(RIGHTS, AGENT_RIGHTS)
+        earlier = @runtime.waiting(name) or return text
+        what = earlier.out? ? "#{name} still goes out" : "#{name}@#{short(earlier.code_hash)} still loads"
+        "#{text} The switch approved earlier stays: #{what} when this turn ends."
       end
 
       def short(hash) = hash.to_s[0, SHOWN]
