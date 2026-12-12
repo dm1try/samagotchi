@@ -277,7 +277,7 @@ RSpec.describe "call_tool on a built-in" do
                                                    on_stream_event: ->(e) { events << e }, max_tool_output_chars: nil)
     end
 
-    it "runs chi/read and a bare read as the direct read: the hook sees read and no via, the row says call_tool" do
+    it "runs chi/read and a bare read as the direct read: the hook sees read and no via, the row reads via call_tool" do
       toolkit!("tiny")
       expect(run(via("chi/read", { "path" => "x" })).output).to eq("[read]\nran read")
       expect(run(via("read", { "path" => "y" })).output).to eq("[read]\nran read")
@@ -285,9 +285,19 @@ RSpec.describe "call_tool on a built-in" do
       expect(seen).to eq([["read", nil]] * 2)
       expect(ran).to eq([["read", nil]] * 2)
       started = events.find { |e| e[:type] == :tool_call_started }
-      expect(started).to include(tool: "read", called_as: "call_tool")
-      expect(started).not_to have_key(:via)
-      expect(started[:call]).to include(name: "read", content: "x")
+      expect(started[:call]).to include(name: "read", content: "x", called_as: "call_tool")
+      expect(started[:call]).not_to have_key(:via)
+      # The row and the record read as a reload does (BuiltinCalls.unwrap_saved): via call_tool, not an alias.
+      expect(started).to include(tool: "read", via: "call_tool")
+      expect(started).not_to have_key(:called_as)
+      completed = events.find { |e| e[:type] == :tool_call_completed }
+      expect(completed[:activity]).to include(via: "call_tool")
+      expect(completed[:activity]).not_to have_key(:called_as)
+      saved = Samagotchi::Tools::BuiltinCalls.unwrap_saved(
+        Samagotchi::Tools::BuiltinCalls.build("call_tool", { "tool" => "chi/read", "args" => { "path" => "x" } }), "[read]\nran read"
+      )
+      expect(Samagotchi::ToolRowFields.for("read", saved, cwd: Dir.pwd).slice(:called_as, :via))
+        .to eq(Samagotchi::ToolRowFields.for("read", started[:call], cwd: Dir.pwd).slice(:called_as, :via))
     end
 
     it "meets the rules and the approval key a direct call meets" do

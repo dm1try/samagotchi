@@ -1791,7 +1791,7 @@ toolkit:
   change; the web's toolkit chip says its source-group scope in the tooltip.
 - **`call_tool` on a declared tool.** `call_tool(tool: "knowledge_search", args: {…})` (or `chi/knowledge_search`)
   with `knowledge_search` declared runs as the direct call, by default: through the same guardrails, approvals and
-  hooks as a direct `knowledge_search`, with no `via:`; its row says "(called as call_tool)". A layer's tool
+  hooks as a direct `knowledge_search`, with no `via:` (`called_as: "call_tool"`); its row says "(via call_tool)", live and after a reload. A layer's tool
   (`forget_outputs`) the same. `tools.call_tool_declared: reject` answers instead `Error: knowledge_search is declared
   in this session (toolkit lean); call it directly.` (a layer's tool included, never a list of the closest tools).
 - **Applied at a turn's start.** A change (`/toolkit`, a plugin's `ctx.use_toolkit`) is saved at once and the next

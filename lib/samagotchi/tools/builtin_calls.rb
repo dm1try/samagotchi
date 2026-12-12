@@ -173,6 +173,19 @@ module Samagotchi
         build(name, saved_args(call[:args]["args"])).merge(via: VIA)
       end
 
+      # How a call's row and its record name the way the model reached it:
+      # [called_as, via]. A call_tool of a declared tool runs as the direct
+      # call with called_as: "call_tool" and no via: (ToolIndex#unwrap), and
+      # reads as via: "call_tool", as its reload does (#unwrap_saved), not
+      # as an alias.
+      # @return [Array(String, String)] either may be nil
+      def reached(call)
+        return [nil, nil] unless call.is_a?(Hash)
+        return [nil, VIA] if call[:called_as] == VIA
+
+        [call[:called_as], call[:via]]
+      end
+
       # A saved direct call of a deferred source tool (an MCP tool by its
       # acts_as, on a host that loads tools) as the call_tool call it ran as
       # (ToolIndex#wrap): a name that is no built-in, object args, and a
