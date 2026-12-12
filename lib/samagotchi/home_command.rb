@@ -120,10 +120,25 @@ module Samagotchi
 
       ChiHome.write!(home, path: @path)
       @stdout.puts("chi home set to #{home.ruby} (chi #{home.newest_version}); new workers and launches boot it")
+      print_followups(home)
       CLI::Exit::OK
     rescue SystemCallError => e
       error_line("#{command_name}: couldn't write #{Paths.tilde(@path)}: #{e.message}")
       CLI::Exit::FAILED
+    end
+
+    # The doctor's warn/fail rows for the record just written, as `chi home
+    # doctor` says them: what to do after the move. A courtesy, never a
+    # failure: any error in building it or its rows prints nothing more and
+    # `set` still exits OK.
+    def print_followups(home)
+      rows = @doctor.call(home).rows.select { |row| %i[warn fail].include?(row.status) }
+      return if rows.empty?
+
+      @stdout.puts("then:")
+      rows.each { |row| @stdout.puts("  #{row}") }
+    rescue StandardError # degrade-ok: the follow-up list is a courtesy; the home was written
+      nil
     end
 
     # The home a --ruby names: this one's (with this shell's gem path) when

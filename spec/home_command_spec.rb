@@ -89,6 +89,45 @@ RSpec.describe Samagotchi::HomeCommand do
       expect(Samagotchi::ChiHome.read(path: path)).to eq(home)
     end
 
+    def set_with_doctor(rows)
+      allow(Samagotchi::ChiHome).to receive(:from_running).and_return(home)
+      fake = ->(_record) { Struct.new(:rows).new(rows) }
+      out.truncate(0)
+      out.rewind
+      described_class.new(["set"], stdout: out, stderr: err, path: path, env: {}, probe: probe,
+                                                 doctor: fake, bundler: false).run
+    end
+
+    it "prints the doctor's warn rows after the set line, ok rows not" do
+      warn_row = Samagotchi::HomeDoctor::Row.new(status: :warn, text: "the desktop helper boots the chi home as it was: chi desktop upgrade")
+      ok_row = Samagotchi::HomeDoctor::Row.new(status: :ok, text: "the home runs chi 1.2.3")
+      expect(set_with_doctor([warn_row, ok_row])).to eq(0)
+      expect(out.string).to eq("chi home set to #{ruby} (chi 1.2.3); new workers and launches boot it\n" + "then:\n" + "  warn  #{warn_row.text}\n")
+    end
+
+    it "prints nothing more when the doctor has only ok rows" do
+      ok_row = Samagotchi::HomeDoctor::Row.new(status: :ok, text: "the home runs chi 1.2.3")
+      expect(set_with_doctor([ok_row])).to eq(0)
+      expect(out.string).to eq("chi home set to #{ruby} (chi 1.2.3); new workers and launches boot it\n")
+    end
+
+    it "prints the set line and exits OK when the doctor raises" do
+      allow(Samagotchi::ChiHome).to receive(:from_running).and_return(home)
+      raise_doctor = ->(_record) { raise StandardError, "boom" }
+      out.truncate(0)
+      out.rewind
+      command = described_class.new(["set"], stdout: out, stderr: err, path: path, env: {}, probe: probe,
+                                                         doctor: raise_doctor, bundler: false)
+      expect(command.run).to eq(0)
+      expect(out.string).to eq("chi home set to #{ruby} (chi 1.2.3); new workers and launches boot it\n")
+    end
+
+    it "prints a fail row and still exits OK" do
+      fail_row = Samagotchi::HomeDoctor::Row.new(status: :fail, text: "the last worker failed to boot the home")
+      expect(set_with_doctor([fail_row])).to eq(0)
+      expect(out.string).to eq("chi home set to #{ruby} (chi 1.2.3); new workers and launches boot it\n" + "then:\n" + "  fail  #{fail_row.text}\n")
+    end
+
     it "records another Ruby, asked for its own gem dirs" do
       other = File.join(tmp, "other-ruby").tap { |f| File.write(f, "") && File.chmod(0o755, f) }
       seen = []
