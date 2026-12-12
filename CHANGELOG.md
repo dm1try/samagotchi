@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Changed
 
 - `chi home set` lists what should follow the move (the desktop helper to upgrade, the chi script tools run), as `chi home doctor` does.
+- chi web's forms show a field's `description:` behind an ⓘ next to it (tap or hover).
 - The coordinator bundle (0.13.0) no longer declares `objectives` or asks the model to use it: a coordinator gives its children their goals in the delegate prompt.
 
 Update with `chi update` (the coordinator bundle moves to 0.13.0).
