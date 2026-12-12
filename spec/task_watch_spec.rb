@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "samagotchi/task_watch"
+require "samagotchi/tools/execute"
 
 # The background tasks a worker's session started and hasn't seen finish
 # (docs/internals/background-tasks.md, Finish wake), fed by the Engine's

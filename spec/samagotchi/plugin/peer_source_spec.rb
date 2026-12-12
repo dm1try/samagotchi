@@ -5,6 +5,7 @@ require "samagotchi/plugin/api"
 require "samagotchi/plugin/loader"
 require "samagotchi/commands/registry"
 require "samagotchi/hooks/registry"
+require "samagotchi/tools/registry"
 
 # chi.peer_source is gone (a peer's answers come through its mailbox:
 # chi.peer). It stays as a method that raises how to upgrade, so an

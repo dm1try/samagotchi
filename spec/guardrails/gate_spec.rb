@@ -3,6 +3,7 @@
 require "samagotchi/turn_context"
 require "samagotchi/guardrails"
 require "samagotchi/hooks"
+require "samagotchi/cancellation_controller"
 
 RSpec.describe Samagotchi::Guardrails::Gate do
   let(:hooks) { Samagotchi::Hooks::Registry.new }

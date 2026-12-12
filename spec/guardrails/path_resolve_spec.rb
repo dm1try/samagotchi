@@ -4,6 +4,7 @@ require "fileutils"
 require "tmpdir"
 require "samagotchi/guardrails/path_resolve"
 require "samagotchi/guardrails/protected_paths"
+require "samagotchi/guardrails/shell_paths"
 
 # The shared path primitives. Their answers through every surface are
 # pinned in path_consistency_spec.rb and protected_paths_spec.rb; this
