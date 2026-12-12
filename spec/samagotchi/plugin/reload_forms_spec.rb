@@ -519,8 +519,22 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(reload(engine, "spikey --to #{short(version("A"))}")[:confirm].line).to eq(back[:confirm].line)
       expect(reload(engine, "spikey --list")[:output])
         .to include("#{short(version("A"))} loaded, a question is open (`/reload spikey --to #{short(version("A"))} --yes` applies it)")
-      reload(engine, back[:confirm].line.delete_prefix("/reload "))
+      applied = reload(engine, back[:confirm].line.delete_prefix("/reload "))
+      expect(applied[:output]).not_to include("earlier question")
       expect(command(engine)).to eq("spikey A")
+    end
+
+    it "applies --to HASH --yes for a version that isn't the open question's, and says so" do
+      install("spikey", version("v0"))
+      engine = build_engine
+      renamed = version("B", tool: "spikey_pong")
+      asked_b = reload(engine, "spikey --from #{folder(work, "spikey", renamed)}")
+      other = version("C", tool: "spikey_other")
+      reload(engine, "spikey --from #{folder(work, "spikey", other)}") # now C's question is the open one
+      applied = reload(engine, asked_b[:confirm].line.delete_prefix("/reload "))
+      expect(applied[:output]).to start_with("spikey@#{short(renamed)} (a trial from #{work}); was ")
+      expect(applied[:output].lines.first).to include("(from an earlier question)")
+      expect(command(engine)).to eq("spikey B")
     end
   end
 end
