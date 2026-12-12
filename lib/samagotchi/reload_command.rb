@@ -195,7 +195,9 @@ module Samagotchi
       ["#{head}: #{registered(outcome.counts)}. From the next turn on.", waits, *after_switch_lines(outcome)].join("\n")
     end
 
-    # Whether +name+'s installed record lists a memory file.
+    # Whether +name+'s installed record lists a memory file: the record's
+    # files are the memories the install copied (MemoryBundle::MemoryFiles:
+    # files: lists them, else every *.md but README and the like).
     def memories?(name)
       InstalledBundles.standing(name)&.record&.files&.keys&.any? { |key| key.end_with?(".md") } || false
     end

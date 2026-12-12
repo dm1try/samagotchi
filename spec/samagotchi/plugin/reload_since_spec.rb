@@ -135,6 +135,19 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
       expect(command(engine)).to eq("late M")
     end
 
+    it "says nothing of memories for a bundle whose only .md is its README (the install records memories only)" do
+      engine = build_engine
+      only_command = "class Plugin\n  def register(chi)\n    chi.command('/late', 'late') { |_a, _c| 'late R' }\n  end\nend\n"
+      src = folder(File.join(tmpdir, "src-readme"), "late", only_command)
+      File.write(File.join(src, "README.md"), "# late\n")
+      Samagotchi::MemoryBundle::Installer.new(source: src, name: "late", scope: "system", strict: true).run
+      expect(Samagotchi::InstalledBundles.standing("late").record.files.keys).to eq([])
+
+      answer = reload(engine, "late")
+      expect(answer[:output].lines.map(&:chomp).drop(1))
+        .to eq(["Its settings wait for a restart (this session keeps what config.yml held at its start)."])
+    end
+
     it "asks before a cache restart for its tool, changing nothing; the apply line loads it with the same words" do
       engine = build_engine
       install("late", version("L"))
