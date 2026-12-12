@@ -37,6 +37,8 @@ and commands may change between minor versions. How releases are made:
 - A terminal that attaches to a running session (or whose worker restarts) shows the warnings the worker gave at its
   start, such as a `memory>` line, as the web does.
 
+Update with `chi update`.
+
 ## [0.209.0] - 2026-12-11
 
 ### Changed
