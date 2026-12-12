@@ -344,8 +344,11 @@ namespace removed, its hook failure lines and start line forgotten; then `after_
 `ReloadWords::OUT_NOTE`, which `switch_note_bundle` reads as a switch too. The words: `origin_words(…, installed:
 false)` is "a test bundle from PATH"; bare `/reload` lists a running row that is not installed and can reload with
 `(not installed)` (a plugin from the start that left the disk stays unlisted); `ways_back` offers `--out` in place
-of "the installed one"; `StartLines.take_left` gives a name that is not installed the fixed line `NAME (a test
-bundle, HASH) ran until its worker left; it is not loaded now`. The file keeps at most 20 such names
+of "the installed one"; `StartLines.note` lists a name that is not installed when noted under the file's `"tests"`
+(written only when it names one; an older chi's file has none), and `StartLines.take_left` gives such a name the fixed
+line `NAME (a test bundle, HASH) ran until its worker left; it is not loaded now`, and any other name that is not
+installed now (a trial whose bundle was uninstalled before its worker left) `NAME ran another version (HASH) until its
+worker left; it was uninstalled since and is not loaded now`. The file keeps at most 20 such names
 (`StartLines::MAX_TEST_NAMES`, the newest; a trial moves to the end): `note` and `take_left` drop the oldest, with one
 `plugin_trials_capped` log line.
 

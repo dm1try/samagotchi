@@ -11,7 +11,9 @@ module Samagotchi
     # The one small file a worker keeps in the session's folder while a
     # bundle runs a version a new worker would not load (hot reload B: a
     # trial, or a kept version loaded with --back or --to), naming the
-    # bundle and the hash: {"bundles": {NAME: HASH}}. Removed when no bundle
+    # bundle and the hash: {"bundles": {NAME: HASH}, "tests": [NAME]} ("tests"
+    # the names that were not installed when noted: test bundles, plan J1;
+    # an older chi's file has none). Removed when no bundle
     # is in that state. A worker that finds it at its start says one line
     # per bundle (#take_left: the start line, D2) and removes it. A continue
     # copies it (SessionContinue :plugin_trials), so the new link says the
@@ -45,15 +47,20 @@ module Samagotchi
         bundles = read(path)
         return if !trial && !bundles.key?(bundle)
 
+        tests = read_tests(path) - [bundle]
         bundles.delete(bundle) # a trial goes last: the file's order is the newest last
-        bundles[bundle] = code_hash if trial
+        if trial
+          bundles[bundle] = code_hash
+          tests << bundle unless installed?(bundle)
+        end
         bundles = capped(bundles, ->(name) { installed?(name) })
         if bundles.empty?
           FileUtils.rm_f(path)
         else
           FileUtils.mkdir_p(session_dir)
           tmp = "#{path}.tmp-#{Process.pid}"
-          File.write(tmp, JSON.generate({ "bundles" => bundles }))
+          tests &= bundles.keys
+          File.write(tmp, JSON.generate({ "bundles" => bundles, "tests" => (tests unless tests.empty?) }.compact))
           File.rename(tmp, path)
         end
       rescue StandardError => e
@@ -98,12 +105,14 @@ module Samagotchi
         return {} unless File.file?(path)
 
         bundles = capped(read(path), installed)
+        tests = read_tests(path)
         FileUtils.rm_f(path)
         bundles.each_with_object({}) do |(bundle, hash), lines|
           next unless bundle.match?(/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\z/) && hash.match?(/\A\h{8,64}\z/)
 
           unless installed.call(bundle)
-            lines[bundle] = Left.new(code_hash: hash.downcase, line: test_line(bundle, hash))
+            words = tests.include?(bundle) ? test_line(bundle, hash) : gone_line(bundle, hash)
+            lines[bundle] = Left.new(code_hash: hash.downcase, line: words)
             next
           end
 
@@ -147,6 +156,24 @@ module Samagotchi
       # the name and the hash only.
       def test_line(bundle, hash)
         "#{bundle} (a test bundle, #{hash[0, SHOWN].downcase}) ran until its worker left; it is not loaded now"
+      end
+
+      # An installed bundle's trial (or kept version) whose bundle was
+      # uninstalled before its worker left: fixed words, the name and the
+      # hash only.
+      def gone_line(bundle, hash)
+        "#{bundle} ran another version (#{hash[0, SHOWN].downcase}) until its worker left; it was uninstalled since " \
+          "and is not loaded now"
+      end
+
+      # The file's names noted as test bundles (strings), [] for none.
+      def read_tests(path)
+        return [] unless File.file?(path) && File.size(path) <= MAX_BYTES
+
+        tests = JSON.parse(File.read(path))["tests"]
+        tests.is_a?(Array) ? tests.grep(String) : []
+      rescue JSON::ParserError, TypeError, NoMethodError, SystemCallError
+        []
       end
 
       # The file's bundles (name => hash, strings only), {} for none or a

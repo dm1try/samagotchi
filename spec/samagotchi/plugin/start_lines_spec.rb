@@ -19,6 +19,7 @@ RSpec.describe Samagotchi::Plugin::StartLines do
   end
 
   it "keeps a tried bundle's hash, drops it after a plain switch, and removes the file when it names none" do
+    allow(described_class).to receive(:installed?).and_return(true) # trials of installed bundles: no "tests"
     described_class.note(dir, "spikey", hash_a, trial: true)
     described_class.note(dir, "other", hash_b, trial: true)
     expect(JSON.parse(File.read(path))).to eq("bundles" => { "spikey" => hash_a, "other" => hash_b })
@@ -65,16 +66,35 @@ RSpec.describe Samagotchi::Plugin::StartLines do
     expect(lines.keys).to eq(["spikey", *(10...30).map { |i| "t#{i}" }])
   end
 
+  it "words a trial whose bundle was uninstalled before its worker left as a trial, an older chi's file too" do
+    allow(described_class).to receive(:installed?).and_return(true)
+    described_class.note(dir, "spikey", hash_a, trial: true)
+    described_class.note(dir, "probe", hash_b, trial: true)
+    allow(described_class).to receive(:installed?).with("probe").and_return(false)
+    described_class.note(dir, "probe", hash_b, trial: true)
+    expect(JSON.parse(File.read(path))["tests"]).to eq(["probe"])
+
+    expect(take(installed: [])).to eq(
+      "spikey" => "spikey ran another version (aaaaaaaa) until its worker left; it was uninstalled since and is not loaded now",
+      "probe" => "probe (a test bundle, bbbbbbbb) ran until its worker left; it is not loaded now"
+    )
+  end
+
   it "says the worker could not load it when it runs none" do
     described_class.note(dir, "spikey", hash_a, trial: true)
     expect(take.fetch("spikey")).to end_with("until its worker left; this worker could not load it")
   end
 
-  it "shows no path or command from a file edited by hand; a name not installed gets the test bundle's fixed line" do
+  it "shows no path or command from a file edited by hand; a name not installed gets a fixed line" do
     File.write(path, JSON.generate("bundles" => { "spikey" => "/etc/passwd; rm -rf ~", "../x" => hash_a, "gone" => hash_a,
-                                                  "other" => "#{hash_a[0, 8]}`touch x`", "gone2" => "x; rm -rf ~" }))
-    # Plan J1: a test bundle's worker left (the name and the hash only, both checked by their shapes).
-    expect(take).to eq("gone" => "gone (a test bundle, aaaaaaaa) ran until its worker left; it is not loaded now")
+                                                  "other" => "#{hash_a[0, 8]}`touch x`", "gone2" => "x; rm -rf ~",
+                                                  "left" => hash_b },
+                                   "tests" => ["gone", "/etc/passwd", 7]))
+    # Plan J1: a test bundle's worker left; a trial's bundle uninstalled since (the name and the hash only, both
+    # checked by their shapes).
+    expect(take).to eq("gone" => "gone (a test bundle, aaaaaaaa) ran until its worker left; it is not loaded now",
+                       "left" => "left ran another version (bbbbbbbb) until its worker left; it was uninstalled since " \
+                                 "and is not loaded now")
     File.write(path, "not json")
     expect(take).to eq({})
   end
