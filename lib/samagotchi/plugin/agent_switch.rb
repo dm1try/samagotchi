@@ -292,7 +292,9 @@ module Samagotchi
         "it reads the data#{secrets} kept for the name #{name} (#{shown_path(dir)})"
       end
 
-      # A folder's real path, its control characters escaped.
+      # A folder's real path, its control and format characters (a bidi
+      # override as U+202E, zero-width ones) escaped, so the card shows the
+      # path as its bytes are.
       def shown_path(path)
         return "?" if path.nil?
 
@@ -301,7 +303,7 @@ module Samagotchi
         rescue SystemCallError
           path
         end
-        real.to_s.gsub(/[[:cntrl:]]/) { |char| char.inspect[1..-2] }
+        real.to_s.gsub(/[[:cntrl:]]|\p{Cf}/) { |char| char.match?(/\p{Cf}/) ? format("\\u%04X", char.ord) : char.inspect[1..-2] }
       end
 
       def size_words(bytes) = bytes < 1024 ? "#{bytes} B" : format("%.1f KB", bytes / 1024.0)

@@ -141,6 +141,20 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       expect(engine.plugin_runtime.waiting("probe").code_hash).to eq(code_hash(first))
     end
 
+    it "shows a folder's real path with its bidi override and control characters escaped" do
+      # The typed path refuses them (ReloadCommand::Line); a link's target
+      # is where they still reach the card.
+      engine = build_engine
+      real = folder("probe", version("one"), dir: File.join(tmpdir, "w\u202Ebr.rb\e[2J"))
+      link = File.join(tmpdir, "plain")
+      File.symlink(real, link)
+      answer = seat(engine).call(bundle: "probe", from: link)
+      expect(asked.size).to eq(1), answer
+
+      expect(asked.first.reason).to include("w\\u202Ebr.rb\\e[2J")
+      expect(asked.first.reason).not_to match(/\u202E|\e/)
+    end
+
     it "after a Deny keeps the bytes unheld, never parked, and the agent's to: and back: can't reach them" do
       source = version("one")
       engine = build_engine
