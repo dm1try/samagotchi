@@ -31,6 +31,7 @@ require_relative "web/running"
 require_relative "chi_home"
 require_relative "home_notice"
 require_relative "project_env"
+require_relative "self_report/plugins"
 
 module Samagotchi
   # `chi self`: where this chi lives and what it is configured to use.
@@ -79,6 +80,7 @@ module Samagotchi
         ["served model", model ? served_model_for(model, env) : "-"],
         ["context window", context_window(env, model)],
         ["bundles", bundles_summary],
+        *plugins_row(env),
         ["desktop", desktop_summary(env)],
         ["chi web", web_summary(env)]
       ]
@@ -504,6 +506,14 @@ module Samagotchi
       when "none" then "none (#{detail})"
       else "- (not run by a session's worker)"
       end
+    end
+
+    # Inside a session whose worker answers, and only when a plugin runs
+    # another version than the installed one or failed: one row
+    # (Plugins.summary). [] otherwise.
+    def plugins_row(env)
+      summary = Plugins.summary(env: env)
+      summary ? [["plugins", summary]] : []
     end
 
     # "samagotchi-system 0.1.5 (shipped 0.1.5), other 1.0.0"

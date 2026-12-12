@@ -50,11 +50,18 @@ end
 if ARGV[0] == "self"
   if %w[-h --help help].include?(ARGV[1])
     puts "Usage: chi self [--model]"
+    puts "       chi self plugins [NAME]"
     puts "  Print version, source dir, config/memory/session paths, model/host and bundles."
     puts "  --model  print only the model a new session starts on, an alias resolved (exit 1 when none is configured)"
+    puts "  plugins  what runs in the plugins of the session this runs in (asked from its worker) and what can reload;"
+    puts "           NAME adds the versions of that bundle the worker kept. Outside a session: the plugins on disk."
     exit 0
   end
   require "samagotchi/self_report"
+  if ARGV[1] == "plugins"
+    puts Samagotchi::SelfReport::Plugins.text(ARGV[2])
+    exit 0
+  end
   # The desktop helper's hint for its "New session" row: offline and quick.
   if ARGV[1] == "--model"
     model = Samagotchi::SelfReport.model_ref_name
