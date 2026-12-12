@@ -1687,7 +1687,9 @@ toolkit:
   kept in `toolkit_suggestions.jsonl`; `chi toolkit report` grades them against the session's tool calls. One ask
   runs at a time (a turn that comes while one still runs goes unasked, with an info line), and a kit that doesn't
   resolve (a missing base, a cycle) is left out of the candidates. A worker that exits waits about a second for a
-  running ask, so a one-shot `-p --non-interactive` run may end before its suggestion is logged.
+  running ask, so a one-shot `-p --non-interactive` run may end before its suggestion is logged. An empty
+  `chi toolkit report` names the first requirement that's missing — `toolkit.suggest.mode` is off, no
+  `system_one.host`, or fewer than two described kits besides the default — or stays silent when none is.
 - **On mode.** `toolkit.suggest.mode: on` asks the same question on the same eligible turns, but the turn waits for
   the answer before it declares any tool, for at most `system_one.timeout_ms` from the ask's start (it
   starts right after the turn does, so plugin and MCP start-up hide most of it). A described kit picked with

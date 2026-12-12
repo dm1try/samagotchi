@@ -12,8 +12,19 @@ RSpec.describe Samagotchi::ToolkitReportCommand do
   let(:stderr) { StringIO.new }
   let(:now) { Time.utc(2026, 10, 27, 13) }
 
-  def command(argv = ["report"])
-    described_class.new(argv, stdout: stdout, stderr: stderr, sessions_dir: sessions_dir, log: log, now: now)
+  def command(argv = ["report"], empty_log: false)
+    described_class.new(argv, stdout: stdout, stderr: stderr, sessions_dir: sessions_dir,
+                        log: empty_log ? double(records: []) : log, now: now)
+  end
+
+  # The empty report's suggestion settings: what the empty-branch hint reads.
+  def stub_suggest(mode:, host:, kits: nil, default: nil)
+    allow(Samagotchi::Config).to receive(:get).and_call_original
+    allow(Samagotchi::Config).to receive(:get).with("session.retention_days").and_return(14)
+    allow(Samagotchi::Config).to receive(:get).with("toolkit.suggest.mode").and_return(mode)
+    allow(Samagotchi::Config).to receive(:get).with("system_one.host").and_return(host)
+    allow(Samagotchi::Config).to receive(:get).with("toolkit.default").and_return(default)
+    allow(Samagotchi::Toolkit).to receive(:config_kits).and_return(kits) if kits
   end
 
   it "grades the kit on mode would run against the tools used from that turn on, against narrower logged kits" do
@@ -109,6 +120,48 @@ RSpec.describe Samagotchi::ToolkitReportCommand do
     stdout.truncate(0)
     expect(command(["report", "--days", "0"]).run).to eq(Samagotchi::CLI::Exit::USAGE)
     expect(stderr.string).to include("--days takes a positive whole number")
+  end
+
+  it "names the missing requirement on an empty report: toolkit.suggest.mode is off" do
+    stub_suggest(mode: "off", host: "judge")
+
+    expect(command(["report"], empty_log: true).run).to eq(Samagotchi::CLI::Exit::OK)
+    expect(stdout.string).to eq("No toolkit suggestions in the last 14 days.\n" \
+                                "toolkit.suggest.mode is off: nothing is asked (audit logs suggestions without changing a session)\n")
+  end
+
+  it "names the missing requirement on an empty report: no system_one.host" do
+    stub_suggest(mode: "audit", host: nil)
+
+    expect(command(["report"], empty_log: true).run).to eq(Samagotchi::CLI::Exit::OK)
+    expect(stdout.string).to eq("No toolkit suggestions in the last 14 days.\n" \
+                                "toolkit.suggest needs system_one.host: nothing is asked without it\n")
+  end
+
+  it "names the missing requirement on an empty report: fewer than 2 described config kits" do
+    stub_suggest(mode: "audit", host: "judge", default: nil, kits: {
+      "web" => { "base" => "lean", "description" => "browsing the web" },
+      "plain" => { "base" => "lean" },
+      "undecided" => { "base" => "lean", "description" => "defer" }
+    })
+
+    expect(command(["report"], empty_log: true).run).to eq(Samagotchi::CLI::Exit::OK)
+    expect(stdout.string).to eq("No toolkit suggestions in the last 14 days.\n" \
+                                "toolkit.suggest asks only when at least 2 kits besides the default (full) " \
+                                "have a description: (1 in config.yml toolkit.kits; bundle and memory kits can add more)\n")
+  end
+
+  it "stays terse on an empty report when the ask can run (2 described config kits and a host)" do
+    stub_suggest(mode: "audit", host: "judge", default: "lean", kits: {
+      "web" => { "base" => "lean", "description" => "browsing the web" },
+      "docs" => { "base" => "lean", "description" => "writing docs" },
+      "plain" => { "base" => "lean" },
+      "undecided" => { "base" => "lean", "description" => "defer" },
+      "lean" => { "base" => "lean", "description" => "the default kit" }
+    })
+
+    expect(command(["report"], empty_log: true).run).to eq(Samagotchi::CLI::Exit::OK)
+    expect(stdout.string).to eq("No toolkit suggestions in the last 14 days.\n")
   end
 
   it "includes the fixture's archived session when building the report set" do
