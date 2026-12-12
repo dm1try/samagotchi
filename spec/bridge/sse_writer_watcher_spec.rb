@@ -68,7 +68,7 @@ RSpec.describe Samagotchi::Bridge::SSEWriter do
   end
 
   it "keeps the watcher dead across 50 quick open/close cycles" do
-    baseline = Thread.list.size
+    baseline = Thread.list
     50.times do
       w = writer
       watchers = captured_watchers(w)
@@ -77,7 +77,10 @@ RSpec.describe Samagotchi::Bridge::SSEWriter do
       w.close!
       join!(serve, "serve!")
       expect(watcher).not_to be_alive
-      expect(Thread.list.size).to eq(baseline)
     end
+    # The baseline is the threads alive at the start, not a count: a thread
+    # another example left exiting mid-example can't fail this, while one
+    # of this example's is still alive.
+    expect((Thread.list - baseline).select { |thread| thread.alive? }).to be_empty
   end
 end
