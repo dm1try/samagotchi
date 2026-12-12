@@ -327,6 +327,22 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     expect(last).not_to include(:turn_start)
   end
 
+  it "drops the waiting switch, its hash released, when the turn's end raises" do
+    work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
+    scripts["try it"] = [ask_from(work)]
+    worker = nil
+    allow_any_instance_of(described_class).to receive(:ring_parent_after_turn) do |instance|
+      worker = instance
+      raise "ring boom"
+    end
+    start_worker
+    run_prompt("try it")
+    wait_for("the turn's end to raise") { worker }
+    wait_for("the waiting switch to go") { !engine.plugin_runtime.waiting? }
+    expect(engine.plugin_runtime.versions.held?("probe", code_hash(version("one")))).to be false
+    expect(engine.plugin_runtime.record("probe")).to be_nil
+  end
+
   it "drops a test bundle's switch when the name was installed meanwhile" do
     work = write_folder(File.join(tmpdir, "work"), "probe", version("one"))
     install = lambda do |_|

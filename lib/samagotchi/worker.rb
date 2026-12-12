@@ -913,6 +913,7 @@ module Samagotchi
         @checkpoint.end_turn
         refuse_queued_commands
       end
+      tail_done = false
       settle_peer_turn(turn_args[:id], result, error) { yield result, error }
       response = result&.output
       # A turn that ran out of iterations and asks whether to continue left
@@ -930,7 +931,11 @@ module Samagotchi
       settle_child_reports(rolled_back: @turn_flow.restores != restores || merges_lost?(error))
       ring_parent_after_turn
       forward_fresh_verdicts(verdicts_before)
-      run_waiting_switches(result, error)
+      tail_done = true
+    ensure
+      # The agent's approved switches (PluginSwitchesPart): run at a turn's
+      # end, dropped (their holds released) when the turn or its end raised.
+      run_waiting_switches(result, tail_done ? error : (error || :aborted))
     end
 
     # WorkerInbound.save_or_log: a failed save between turns is logged.
