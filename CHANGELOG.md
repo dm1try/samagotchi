@@ -16,6 +16,7 @@ and commands may change between minor versions. How releases are made:
 - `call_tool` on a tool the session declares (`call_tool(tool: "knowledge_search")`, `chi/knowledge_search`, `forget_outputs`) runs it as the direct call, through the same guardrails, approvals and hooks, instead of refusing it; `tools.call_tool_declared: reject` keeps the refusal ("call it directly"), now for `forget_outputs` too instead of a list of unrelated tools.
 - A `call_tool` row's label names the source of the tool it calls (an MCP tool's `mcp`), none for chi's own tools and misses; it used to say `mcp` for every call.
 - `call_tool` with no tool name says how to call it, and names the declared tool whose arguments it was given ("call forget_outputs(…) directly").
+- The guardrails bundle (0.10.0) asks before a `curl`, `wget`, `http` or `xh` line posts to a session's `/command`, `/turn` or `/ask` route (rule `chi-command-http`, once, only you answer it): such a post runs a session command, `/reload` among them, as if you typed it.
 
 ### Fixed
 
@@ -24,7 +25,7 @@ and commands may change between minor versions. How releases are made:
   with no cap it logs only. Run `chi update`
   ([docs/bundles.md](docs/bundles.md#the-cost-cap-bundle)).
 
-Update with `chi update` (cost-cap 0.3.1, the coordinator bundle moves to 0.13.0).
+Update with `chi update` (cost-cap 0.3.1, the coordinator bundle moves to 0.13.0, guardrails to 0.10.0).
 
 ## [0.210.0] - 2026-12-12
 
