@@ -341,7 +341,11 @@ late hook of the load that left shows no line and its `replace_tools` stages not
 kept version), `KeptVersions#out` (no version runs: `#last_good` is the one that left, the cap keeps its bytes), the
 namespace removed, its hook failure lines and start line forgotten; then `after_switch`. Outcome `:out`;
 `Engine#reload_plugin` drops the name from the trial file; `ReloadCommand#switch` writes the note with
-`ReloadWords::OUT_NOTE`, which `switch_note_bundle` reads as a switch too. The words: `origin_words(…, installed:
+`ReloadWords::OUT_NOTE`, which `switch_note_bundle` reads as a switch too. What an out does not stop: a thread
+the plugin started itself (in `register`, or later from a command or a hook) can still call `ctx.notify`, `ctx.steer`
+or `ctx.chips`, and a service such a thread started after `register` (a server, a child process, a timer: not one
+declared with `chi.service`, which step 1 refuses) keeps running until the worker leaves. The same holds for a version
+a reload switched away. The words: `origin_words(…, installed:
 false)` is "a test bundle from PATH"; bare `/reload` lists a running row that is not installed and can reload with
 `(not installed)` (a plugin from the start that left the disk stays unlisted); `ways_back` offers `--out` in place
 of "the installed one"; `StartLines.note` lists a name that is not installed when noted under the file's `"tests"`
