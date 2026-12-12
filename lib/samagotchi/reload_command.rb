@@ -115,9 +115,20 @@ module Samagotchi
         return [why, :error, [], nil] unless from
       end
       before = @engine.plugin_versions&.running(name)
+      again = ran_before?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
                                             to: (line.prefix if line.form == :to))
-      answer(outcome, line, before)
+      answer(outcome, line, before, again: again)
+    end
+
+    # Whether the version --back or --to loads ran in this worker before
+    # (asked about only, it loads for the first time).
+    def ran_before?(line)
+      return true if line.form == :back
+      return false unless line.form == :to
+
+      found = @engine.plugin_versions&.matching(line.name, line.prefix) || []
+      found.size == 1 && found.first.loaded?
     end
 
     # The question before a cache restart: never skipped but by `--to HASH
@@ -132,9 +143,9 @@ module Samagotchi
       end
     end
 
-    def answer(outcome, line, before)
+    def answer(outcome, line, before, again:)
       case outcome.kind
-      when :reloaded then [reloaded(outcome, line, before), :ok, changed(outcome), nil]
+      when :reloaded then [reloaded(outcome, line, before, again), :ok, changed(outcome), nil]
       when :same then [same(outcome, line), :ok, [], nil]
       when :confirm then [[tools_line(outcome, line), outcome.confirm.text].join("\n"), :ok, [], outcome.confirm]
       when :no_back then [no_back(outcome.bundle), :error, [], nil]
@@ -150,8 +161,8 @@ module Samagotchi
       "#{outcome.bundle}: already running that version (#{short(outcome.code_hash)}, #{self.class.origin_words(outcome.origin)})"
     end
 
-    def reloaded(outcome, line, before)
-      lines = ["#{head(outcome, line, before)}, #{registered(outcome.counts)}. From the next turn on."]
+    def reloaded(outcome, line, before, again)
+      lines = ["#{head(outcome, line, before, again)}, #{registered(outcome.counts)}. From the next turn on."]
       unless outcome.differs.empty?
         lines << "Its folder's manifest.yml also differs in #{outcome.differs.join(", ")}: not part of the trial " \
                  "(only the plugin's code is tried)."
@@ -165,7 +176,7 @@ module Samagotchi
 
     # A2's head for plain /reload NAME; NAME@hash, where from, and what ran
     # before for B's forms.
-    def head(outcome, line, before)
+    def head(outcome, line, before, again)
       if line.form == :installed
         return "#{outcome.bundle} reloaded: #{short(outcome.running)} → #{short(outcome.code_hash)}" if outcome.running
 
@@ -174,7 +185,10 @@ module Samagotchi
 
       words = self.class.origin_words(outcome.origin)
       now = "#{outcome.bundle}@#{short(outcome.code_hash)}"
-      now = line.form == :from ? "#{now}, #{words}" : "#{now} again (#{words})"
+      now = if line.form == :from then "#{now}, #{words}"
+            elsif again then "#{now} again (#{words})"
+            else "#{now} (#{words})"
+            end
       "#{now}; was #{was(outcome, before)}"
     end
 

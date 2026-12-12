@@ -532,7 +532,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       allow(Samagotchi::Plugin::Source).to receive(:read).and_call_original
       applied = reload(engine, first.delete_prefix("/reload "))
 
-      expect(applied[:output]).to start_with("spikey@#{code_hash(version("v2", wide: true))[0, 8]} again (the installed one " \
+      expect(applied[:output]).to start_with("spikey@#{code_hash(version("v2", wide: true))[0, 8]} (the installed one " \
                                              "(linked from #{src}))")
       expect(Samagotchi::Plugin::Source).not_to have_received(:read)
       expect(ping(engine)).to eq("pong v2")
