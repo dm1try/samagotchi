@@ -1141,14 +1141,15 @@ file (with its file and line), today's refusal of an edited normal install (`dif
 link (`chi bundle install --dev PATH` again, then `/reload NAME`), a plugin with more than hooks, commands and tools
 (services, init tasks, toolkits, prompt sections, a tool source, peers, audiences or judgments: mcp, participants,
 claude-peer…) or one marked as a guard (`required: true` or a fail-closed hook): restart the session. A bundle
-installed or removed after the session started needs a restart too, and so does a change to config.yml's `bundles:`
+installed or removed after the session started needs a restart too (a folder that is not installed comes in as a
+test bundle: below), and so does a change to config.yml's `bundles:`
 settings (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
 turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
 first (below), naming the version's hash: `/reload NAME --to 9f3e21aa --yes` applies exactly the bytes it asked
 about, even if the files changed since (chi kept them), also after a later question (the answer then adds
 `(from an earlier question)`). That is the one line that applies after the question: `/reload NAME --yes` (with or
 without a hash) asks as `/reload NAME` does, and a `--yes` with `--from`, `--back`, `--save` or `--list` is refused
-(`--yes goes only with --to HASH`), nothing done. Every open terminal and web tab offers the new command list at once. Only you reload, at an
+(`--yes goes only with --to HASH or --out`), nothing done. Every open terminal and web tab offers the new command list at once. Only you reload, at an
 attached terminal or the web: `chi send`, an agent, a schedule and a card's or block's button are refused. A
 `chi --remote` terminal can reload too; a `--from` path, `~` and a `--save` DIR are then on the worker's machine. What the reloaded version doesn't
 get: `session_start` (a worker's first turn only); its `before_turn` runs at the next turn. A version whose hook
@@ -1167,13 +1168,41 @@ Trying a version, and going back (a bundle that is installed, `--dev` or not, wi
 | `/reload` | lists the plugins: the version that runs, where it came from, the version on disk when it is another, a failed mark |
 | `/reload NAME --list` | lists the versions of NAME this worker kept: hash, running or loaded, failed (with the hook and the error), refused (why), an open question, where it came from, when it last ran |
 
+A test bundle: a bundle folder you (or the agent) made that is not installed comes into this session with the same
+forms, and goes out with `--out`:
+
+| You type | The session does |
+|---|---|
+| `/reload probe --from ~/work/probe` | loads it: `probe@9f3e21aa is in, a test bundle from /Users/me/work/probe: 1 command, 1 tool, 1 hook. /reload probe --out takes it out` |
+| the same line after an edit | a new version, as a trial: `probe@77aa01bc, a test bundle from /Users/me/work/probe; was 9f3e21aa, …` |
+| `/reload probe --back`, `--to HASH`, `--list`, `--save DIR` | as for a trial |
+| `/reload probe --out` | takes it out: `probe is out (was 77aa01bc): its 1 command, 1 tool, 1 hook are gone. /reload probe --back loads it again` |
+| `/reload` | lists it after the installed ones: `- probe@77aa01bc, a test bundle from /Users/me/work/probe (not installed)` |
+
+A version that adds or takes away a tool asks first, as every reload does: `/reload probe --to 9f3e21aa --yes`
+applies coming in, `/reload probe --out --yes` going out. A test bundle is the plugin's code only: not its rules,
+memories, scripts, toolkits, prompt sections or settings (it runs with what config.yml's `bundles: probe:` held when
+the session started), and nothing chi web draws from an installed manifest (panels, chip rows, block renderers,
+forms); the first answer names the keys its `manifest.yml` has that are not loaded, and says so when its data folder
+already exists (a plugin's data folder and secrets go by the bundle's name: one named like a bundle installed once
+reads what that one left). After `--out` the files it wrote stay; `--back` brings it in again. It refuses the names
+`core` and `index` (chi's own: no plugin loads under them, installed or not), a name that is installed (that is a
+trial), a plugin with more than hooks, commands and tools (`probe can't be loaded on the fly yet (it has services):
+install it and start a new session`), a fail-closed hook, a command or tool name somebody else holds, and the names
+of chi's stand-ins for the participants bundle (`/share`, `/participants`). `--out` refuses an installed bundle
+(`probe is installed: /reload probe loads the installed one` while a test version of it runs, else uninstall it and
+restart), and a plugin from the session's start that was uninstalled since stays as it is (`was uninstalled after
+this session started`). When its worker leaves (a restart, the idle exit, a continue) the test bundle is gone, and
+the next worker says once: `probe (a test bundle, 77aa01bc) ran until its worker left; it is not loaded now`. The
+agent can't load or take out one (only you type `/reload`); `chi self plugins` lists its row, and the note after
+each in and out tells it (an out's ends `The user took it out.`).
+
 A path is the last thing on the line, as typed (two spaces, a folder named `-y`): flags go before it
 (`--to HASH --save DIR`; `--save DIR --to HASH` is refused, nothing made). A path with a newline, a character you
 can't see (a direction mark, a line separator) or a space other than a plain one (a no-break space) is refused. `~` is your home folder and a relative
 path is taken from the session's working folder. A trial is the plugin's code only: the answer says when the
 folder's `manifest.yml` also differs in other keys (rules, scripts, memories, settings), which are not loaded. It
-refuses a folder of another bundle, the installed copy itself (`/reload NAME` loads that), a bundle that isn't
-installed (`chi bundle install --dev PATH`, then a new session), a plugin file that is a link, a `requires_chi` this
+refuses a folder of another bundle, the installed copy itself (`/reload NAME` loads that), a plugin file that is a link, a `requires_chi` this
 chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
 line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
 any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
