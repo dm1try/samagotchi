@@ -161,6 +161,25 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
           .to eq("fs/echo n=3")
       end
 
+      it "names the row by its source's label while the tool's server still starts, never waiting for it" do
+        expect(fs).not_to receive(:wait)
+        expect(index.call_label({ args: { "tool" => "slow/wait" } }, now)).to eq("mcp")
+        expect(index.call_label({ args: { "tool" => "mcp_slow_wait" } }, now)).to eq("mcp")
+        expect(index.call_label({ args: { "tool" => "chi/read" } }, now)).to be_nil
+        expect(index.call_label({ args: { "tool" => "nope/x" } }, now)).to be_nil
+        expect(index.call_label({ args: { "tool" => "nope" } }, now)).to be_nil
+        # a ready group's miss stays nil, and a prefixed name once no group starts
+        expect(index.call_label({ args: { "tool" => "fs/nope" } }, now)).to be_nil
+        fs.publish([fs.groups.first])
+        expect(index.call_label({ args: { "tool" => "mcp_slow_wait" } }, now)).to be_nil
+        # a failed or needs-user group's tools won't come by themselves: no label, by either name
+        %i[failed needs_user].each do |state|
+          fs.publish([fs.groups.first, described_class::Group.new(name: "slow", state: state, error: "x")])
+          expect(index.call_label({ args: { "tool" => "slow/wait" } }, now)).to be_nil, state.to_s
+          expect(index.call_label({ args: { "tool" => "mcp_typo" } }, now)).to be_nil, state.to_s
+        end
+      end
+
       it "declares flat schemas to the native prompts" do
         schemas = Samagotchi::ToolDeclarations.native_schemas(Samagotchi::Tools::ToolSurface.for(registry)).select { |s| [find_name, call_name].include?(s[:name]) }
         expect(schemas).to eq([call_entry, find_entry].map { |e| Samagotchi::ToolDeclarations.flat_schema(e.schema) })
