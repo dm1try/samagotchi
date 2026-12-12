@@ -429,7 +429,8 @@ module Samagotchi
         [texts, nil]
       end
 
-      # The running version's texts (PromptSections#peek: writes nothing).
+      # The running version's texts (PromptSections#peek: writes nothing; a
+      # block that gives none now counts with the text the last build kept).
       def running_prompt_texts(bundle) = @registries.prompt_sections&.peek(bundle) || {}
 
       # Step 3: {api:, namespace:, live:} (live: the stand-ins forward from
@@ -474,33 +475,36 @@ module Samagotchi
         counts = api.counts.freeze
         names = api.names
         listing = @registries.commands.listing
-        result, lines_gone = switching do
-          # The new load runs from its first swapped entry on, though its
-          # record comes after the switch (a failed one changes nothing).
-          @registries.pending&.call(bundle, built[:namespace])
-          begin
-            swapped = Swap.call(@registries, bundle: bundle, api: api, seeds: seeds)
-          rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
-            @registries.pending&.call(bundle, nil)
-            raise if e.is_a?(SignalException)
+        swapped = nil
+        result, lines_gone = after_swap_publishes(bundle, -> { swapped }, prompt) do
+          switching do
+            # The new load runs from its first swapped entry on, though its
+            # record comes after the switch (a failed one changes nothing).
+            @registries.pending&.call(bundle, built[:namespace])
+            begin
+              swapped = Swap.call(@registries, bundle: bundle, api: api, seeds: seeds)
+            rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
+              @registries.pending&.call(bundle, nil)
+              raise if e.is_a?(SignalException)
 
-            api.abort!
-            Loader.remove_namespace(built[:namespace])
-            return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
+              api.abort!
+              Loader.remove_namespace(built[:namespace])
+              return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
+            end
+            built[:live].call
+            begin
+              @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
+                                                      counts: counts, guard: false, source: source, origin: origin, names: names))
+            ensure
+              @registries.pending&.call(bundle, nil)
+            end
+            Loader.remove_namespace(running.namespace) if running
+            start_failures.each { |failure| @failures.forget(failure.what) }
+            hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
+            # Its start line goes with the switch (a state read sees both or neither).
+            start_line = @runtime&.drop_start_line(bundle)
+            [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
           end
-          built[:live].call
-          begin
-            @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                    counts: counts, guard: false, source: source, origin: origin, names: names))
-          ensure
-            @registries.pending&.call(bundle, nil)
-          end
-          Loader.remove_namespace(running.namespace) if running
-          start_failures.each { |failure| @failures.forget(failure.what) }
-          hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
-          # Its start line goes with the switch (a state read sees both or neither).
-          start_line = @runtime&.drop_start_line(bundle)
-          [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
         end
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
@@ -514,8 +518,8 @@ module Samagotchi
 
       # A test bundle taken out (step 1 let only one this worker loaded from
       # a folder through): the question before a cache restart when it
-      # holds a tool or a prompt section with text now (#peek; one that
-      # does not read counts), outside the switch;
+      # holds a tool or a prompt section with text (#peek, which counts the
+      # last build's text; one that does not read counts), outside the switch;
       # then, inside #switching, Swap.out, the record dropped with the out
       # mark (Runtime#unloaded), the kept versions told nothing runs
       # (KeptVersions#out), its namespace removed, its hook failure lines
@@ -530,20 +534,23 @@ module Samagotchi
         end
 
         listing = @registries.commands.listing
-        result, lines_gone = switching do
-          begin
-            swapped = Swap.out(@registries, bundle: bundle)
-          rescue Exception => e # rubocop:disable Lint/RescueException -- an out that fails changes nothing
-            raise if e.is_a?(SignalException)
+        swapped = nil
+        result, lines_gone = after_swap_publishes(bundle, -> { swapped }, prompt) do
+          switching do
+            begin
+              swapped = Swap.out(@registries, bundle: bundle)
+            rescue Exception => e # rubocop:disable Lint/RescueException -- an out that fails changes nothing
+              raise if e.is_a?(SignalException)
 
-            return Outcome.new(kind: :failed, bundle: bundle, running: hash, detail: "#{e.class}: #{e.message}")
+              return Outcome.new(kind: :failed, bundle: bundle, running: hash, detail: "#{e.class}: #{e.message}")
+            end
+            @runtime&.unloaded(bundle)
+            @versions&.out(bundle)
+            Loader.remove_namespace(running.namespace)
+            hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
+            start_line = @runtime&.drop_start_line(bundle)
+            [swapped, hooks_forgotten || !start_line.nil?]
           end
-          @runtime&.unloaded(bundle)
-          @versions&.out(bundle)
-          Loader.remove_namespace(running.namespace)
-          hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
-          start_line = @runtime&.drop_start_line(bundle)
-          [swapped, hooks_forgotten || !start_line.nil?]
         end
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
@@ -552,6 +559,19 @@ module Samagotchi
                     prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
                     trouble: trouble, origin: running.origin)
+      end
+
+      # The switch's block (+swapped+ → the Swap::Result once the swap
+      # stood): a raise after the swap (the record, a namespace, the
+      # forgotten lines) still publishes the tools and, when +prompt+
+      # changed, rebuilds the prompt, so the new sections never sit with the
+      # old prompt; then it raises on.
+      def after_swap_publishes(bundle, swapped, prompt)
+        yield
+      rescue Exception # rubocop:disable Lint/RescueException -- whatever raised, a swap that stood is published
+        result = swapped.call
+        publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?) if result
+        raise
       end
 
       # The block under the runtime's mutex (Runtime#switching), or as is

@@ -164,6 +164,21 @@ RSpec.describe "Plugin reload with prompt sections" do
       expect(row.to_h).to include(state: "running", registered: { prompt_sections: 2 }, reload: { can: true })
     end
 
+    it "still rebuilds the prompt for a changed text when a step after the swap raises" do
+      src = install("probe", version("OLD TEXT"))
+      engine = build_engine
+      expect(engine.system_prompt).to include("OLD TEXT")
+      new_source = version("NEW TEXT")
+      edit(src, new_source)
+      reload(engine, "probe")
+      allow(engine.plugin_registries).to receive(:loaded).and_return(->(*) { raise "record broke" })
+
+      expect { reload(engine, "probe --to #{short(new_source)} --yes") }.to raise_error(RuntimeError, "record broke")
+      prompt = engine.system_prompt
+      expect(prompt).to include("From probe (teach):\nNEW TEXT")
+      expect(prompt).not_to include("OLD TEXT")
+    end
+
     it "words a 4-digit size with a comma" do
       src = install("probe", version("a" * 1870))
       engine = build_engine
