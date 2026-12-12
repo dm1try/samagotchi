@@ -33,6 +33,11 @@ RSpec.describe Samagotchi::ReloadCommand::Line do
     expect(described_class.parse("spikey -y --from /x").error).to eq(:yes)
     expect(described_class.parse("spikey --from").error).to eq(:no_path)
     expect(described_class.parse("spikey --from /a\nb").error).to eq(:control)
+    ["/a\u00A0--yes", "/a\u2028b", "/a\u2029b", "/a\u202Eb", "/a\u200Bb", "/a\u3000b"].each do |path|
+      expect(described_class.parse("spikey --from #{path}").error).to eq(:unseen), path.inspect
+      expect(described_class.parse("spikey --save #{path}").error).to eq(:unseen), path.inspect
+    end
+    expect(described_class.parse("spikey --from /a  b/ü").path).to eq("/a  b/ü")
     expect(described_class.parse("spikey --save d --to ab").error).to eq(:flag_after)
     expect(described_class.parse("spikey --back --to ab").error).to eq(:usage)
     expect(described_class.parse("spikey --back --back").error).to eq(:usage)

@@ -25,6 +25,11 @@ module Samagotchi
     class Line < Data.define(:form, :name, :path, :prefix, :yes, :error)
       def initialize(form: nil, name: nil, path: nil, prefix: nil, yes: false, error: nil) = super
 
+      # Unicode format characters (direction overrides, zero-width ones),
+      # line and paragraph separators, and any space but a plain one (a
+      # no-break space before "--yes" would pass the flag-after check).
+      UNSEEN = /[\p{Cf}\p{Zl}\p{Zp}[\p{Zs}&&[^ ]]]/
+
       # The words of a line that isn't one of the forms, by what is wrong.
       ERRORS = {
         usage: "usage: /reload [NAME [--from PATH | --back | --to HASH [--yes] | [--to HASH] --save DIR | --list]]",
@@ -32,6 +37,8 @@ module Samagotchi
         yes: "--yes goes only with --to HASH (the line a question names)",
         no_path: "--from and --save take a folder: /reload NAME --from PATH",
         control: "not done: a path is the last thing on the line, on one line (it holds a newline or another control character)",
+        unseen: "not done: the path holds a character you can't see or that looks like a space (a line or paragraph " \
+                "separator, a direction mark, a no-break space): type it with plain spaces",
         flag_after: "not done: flags go before the path; a path is the last thing on the line"
       }.freeze
 
@@ -104,6 +111,7 @@ module Samagotchi
       def self.path_line(name, flag, path, seen)
         return new(error: :no_path) if path.strip.empty?
         return new(error: :control) if path.match?(/[[:cntrl:]]/)
+        return new(error: :unseen) if path.match?(UNSEEN)
         return new(error: :flag_after) if path.match?(/(\A|\s)--/)
         return new(error: :yes) if seen.key?("--yes")
         return new(form: :from, name: name, path: path) if flag == "--from" && seen.empty?

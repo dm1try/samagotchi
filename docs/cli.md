@@ -1165,7 +1165,8 @@ Trying a version, and going back (a bundle that is installed, `--dev` or not, wi
 | `/reload NAME --list` | lists the versions of NAME this worker kept: hash, running or loaded, failed (with the hook and the error), refused (why), an open question, where it came from, when it last ran |
 
 A path is the last thing on the line, as typed (two spaces, a folder named `-y`): flags go before it
-(`--to HASH --save DIR`; `--save DIR --to HASH` is refused, nothing made). `~` is your home folder and a relative
+(`--to HASH --save DIR`; `--save DIR --to HASH` is refused, nothing made). A path with a newline, a character you
+can't see (a direction mark, a line separator) or a space other than a plain one (a no-break space) is refused. `~` is your home folder and a relative
 path is taken from the session's working folder. A trial is the plugin's code only: the answer says when the
 folder's `manifest.yml` also differs in other keys (rules, scripts, memories, settings), which are not loaded. It
 refuses a folder of another bundle, the installed copy itself (`/reload NAME` loads that), a bundle that isn't
