@@ -165,7 +165,7 @@ The loop for a bundle you're writing (the whole path: [bundle-authoring.md](bund
   then forces), `install` (each Installer warning, a `needs` one as warn, and each plugin load failure at
   the source `file:line`; skipped while a placeholder sha is unfilled), `registered` (info: each command, tool,
   hook with its priority, init, toolkit, tool source, peer and prompt section), `panel` (info: each declared `panels:` panel, its slot and which roles see it), `privilege` (info: each privilege a panel's `visible_to` names and which roles hold it), `hook-event` (warn: a `chi.on` event chi
-  never fires), `fail-closed` (warn: a `chi.on(..., on_error: :fail_closed)` in a plugin whose manifest `plugin:` lacks `required: true`, so a load failure would not deny tool calls; not on an installed bundle's re-check), `settings` (warn: a `--set` the manifest's `settings:` rules out, as config.yml's `bundles:` is told), `api` (warn: a `ctx.*` / `chi.*` call or a keyword this chi's API lacks, read from the source with
+  never fires), `require-relative` (warn: a plugin file or part calls `require_relative`, whose file an install doesn't hash, plugin_reload's card doesn't show and a `/reload` keeps its first copy of: list it under `plugin: parts:`), `fail-closed` (warn: a `chi.on(..., on_error: :fail_closed)` in a plugin whose manifest `plugin:` lacks `required: true`, so a load failure would not deny tool calls; not on an installed bundle's re-check), `settings` (warn: a `--set` the manifest's `settings:` rules out, as config.yml's `bundles:` is told), `api` (warn: a `ctx.*` / `chi.*` call or a keyword this chi's API lacks, read from the source with
   Prism against the API's own classes, on a path that never runs too; written on a local `ctx` / `chi` itself, so a
   `s = ctx.sessions` variable isn't followed; a name the plugin guards with `respond_to?` is left), `boundary` (warn: a `Samagotchi::` name outside "Stable for bundles"; a shipped bundle's listed
   exceptions aside. On an installed bundle (`chi update`) only a name this chi no longer has is a row: the constant
@@ -1240,7 +1240,8 @@ installed version), `from: PATH`, `back: true`, `to: HASH` (a version that ran i
 test bundle, or a plugin uninstalled since the session started). Each one opens an approval card, with guardrails
 off too, that only you answer (rule `plugin-switch`, `Allow once` or `Deny`; a parent's `chi answer`, System 1 and a
 session-wide allow can't): `plugin_reload: probe from /Users/me/work/probe`, and a reason with the hash, where it came
-from, the files the manifest lists with their sizes, what runs now, the name's data folder and stored secrets (names
+from, the files the manifest lists with their sizes, as a hint the files its code names in a literal `require_relative`
+(not shown, and a second load keeps their first copy; a plain path only, else "another file", at most 3), what runs now, the name's data folder and stored secrets (names
 only) when it has them, and that the code runs inside chi with your rights and may add prompt text. chi reads and keeps the bytes before
 the card and builds nothing; after your Allow the agent hears `approved: probe@9f3e21aa loads when this turn ends`,
 and at its turn's end the worker runs `/reload probe --to FULLHASH --yes` (`--out --yes` for an out) from client

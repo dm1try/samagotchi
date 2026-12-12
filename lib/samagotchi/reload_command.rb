@@ -274,7 +274,8 @@ module Samagotchi
     end
 
     # What the switch did beyond the swap: publishing that failed, and the
-    # cache restart a changed tool or prompt text costs (said once).
+    # cache restart a changed tool or prompt text costs (said once); the
+    # files its code names in a require_relative (a hint).
     def after_switch_lines(outcome)
       lines = []
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
@@ -283,7 +284,19 @@ module Samagotchi
         lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
       end
       lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
-      lines
+      lines << helpers_line(outcome.bundle)
+      lines.compact
+    end
+
+    # The files the version now running names in a literal require_relative
+    # (Loader::Source#relative_requires; the plugin's text, so only plain
+    # paths show: ReloadWords.helper_names): Ruby keeps the first copy it
+    # loaded of each. Nil for none.
+    def helpers_line(name)
+      names = Plugin::ReloadWords.helper_names(runtime&.record(name)&.source&.relative_requires) or return nil
+
+      "Its code names #{names} in a require_relative: a second load in this worker keeps the first copy of a file " \
+        "loaded that way (a restart loads it fresh)."
     end
 
     # Each changed section's name and size now, for the answer the agent

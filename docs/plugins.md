@@ -117,7 +117,9 @@ plugin:
 - A part that reopens `class Plugin` before a plugin file that declares `class Plugin < Base` raises "superclass
   mismatch": the part must name the same superclass (and so must load after the file that defines `Base`).
 - Not `require_relative`: a file pulled in that way skips the sha256 check, is cached by Ruby across reloads (a
-  reload would keep the old classes) and defines its constants outside the bundle's namespace.
+  reload would keep the old classes) and defines its constants outside the bundle's namespace. `chi bundle check`
+  warns of one (`require-relative`), and `/reload`'s answer and `plugin_reload`'s card name the files a literal
+  `require_relative` gives, as a hint.
 - A bundle that uses `parts:` should require a chi that reads them (`requires_chi`): an older chi would install the
   plugin file alone. `chi bundle check` warns of a `requires_chi` below 0.183.0, the
   release that brings parts. A record written that way is refused at load with `bundle NAME's

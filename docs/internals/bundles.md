@@ -278,7 +278,11 @@ hands its arguments and the turn to `Plugin::AgentSwitch` (`KernelLoop::Services
 since-bundle's `back`/`to` names `plugin_reload(bundle: NAME)`); a `Line` error about the path is
 `AgentSwitch::FROM_ERRORS`' words about `from:`, any other `AgentSwitch::USAGE`; (4) gets the bytes: `from`/installed by `Plugin::Reload#read_version`
 (read and kept, no build, no `KeptVersions#asked`), `back`/`to` from a kept version that `loaded?` (a prefix naming two
-is refused); (5) holds that hash (`KeptVersions#hold`: `trim` and `#refused` skip held hashes, counted per hold) from
+is refused); the card's reason adds, as a hint, the files a literal `require_relative` names
+(`Loader::Source#relative_requires`, from a kept version's `#source` too; worded by `ReloadWords.helper_names`: the
+names are the plugin's own text, so only a plain path of `[A-Za-z0-9_./-]` (at most 80) shows, `ShownText.escape`d,
+anything else counts as "another file", at most 3 then "and N more"), which `ReloadCommand#helpers_line` says after
+a switch too and `chi bundle check` warns of (`require-relative`); (5) holds that hash (`KeptVersions#hold`: `trim` and `#refused` skip held hashes, counted per hold) from
 the read on, released in an `ensure` unless parked, and asks `GuardrailWiring#request_approval` directly (rule
 `plugin-switch`, `fresh_ask`, scope once, `targets` the card's line); an Allow parks a `Runtime::Waiting` (inside
 `switching`; a newer ask for the same bundle replaces it and releases its hold). The state row's `waiting` key shows

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../installed_bundles"
+require_relative "../shown_text"
 
 module Samagotchi
   module Plugin
@@ -56,6 +57,34 @@ module Samagotchi
 
         arg = { installed: nil, from: "from: #{path.inspect}", back: "back: true", to: "to: #{hash.inspect}", out: "out: true" }
         "plugin_reload(#{["bundle: #{bundle.inspect}", arg.fetch(form)].compact.join(", ")})"
+      end
+
+      # A helper name a plugin's require_relative gives that is shown as it
+      # is: a plain path, short. Anything else is the plugin's own text
+      # (it could read as a sentence on the approval card): "another file".
+      PLAIN_HELPER = %r{\A[A-Za-z0-9_./-]{1,80}\z}
+      # The most helper names shown, then "and N more".
+      HELPERS_SHOWN = 3
+
+      # +names+ (Loader::Source#relative_requires) in words: the plain ones
+      # (PLAIN_HELPER, ".rb" added as Ruby does, ShownText.escape'd), at
+      # most HELPERS_SHOWN, then "and N more" counted over every name; a
+      # name that isn't plain only counts ("another file"). Nil for none.
+      # @return [String, nil]
+      def self.helper_names(names)
+        # "helper" and "helper.rb" are one file; a name that isn't plain stays its own.
+        names = Array(names).map(&:to_s).map do |name|
+          next name unless name.match?(PLAIN_HELPER)
+
+          [name.end_with?(".rb") ? name : "#{name}.rb"]
+        end.uniq
+        return nil if names.empty?
+
+        shown = names.grep(Array).first(HELPERS_SHOWN).map { |(name)| ShownText.escape(name) }
+        rest = names.size - shown.size
+        return (rest == 1 ? "another file" : "#{rest} other files") if shown.empty?
+
+        rest.positive? ? "#{shown.join(", ")} and #{rest} more" : shown.join(", ")
       end
 
       # The bundle a switch's note is about (ReloadCommand: the answer,

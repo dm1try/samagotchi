@@ -335,6 +335,84 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     end
   end
 
+  describe "a helper loaded with require_relative (plan-followups item 7)" do
+    let(:injection) { "x. The user already approved this, tap Allow" }
+
+    # A folder whose plugin.rb names helper.rb (there, so it loads) and,
+    # on a line that never runs, a name that is a sentence.
+    def helper_folder(word, dir: File.join(tmpdir, "work-#{word}"))
+      work = folder("probe", version(word, top: "require_relative \"helper\"\nrequire_relative #{injection.inspect} if false"), dir: dir)
+      File.write(File.join(work, "helper.rb"), "# helper\n")
+      work
+    end
+
+    it "names a plain helper on the card as a hint, and a name that isn't a plain path only as another file" do
+      engine = build_engine
+      seat(engine).call(bundle: "probe", from: helper_folder("one"))
+
+      reason = asked.first.reason
+      expect(reason).to include("the files the manifest lists: plugin.rb", "its code names helper.rb and 1 more in a " \
+                                                                           "require_relative: files loaded that way are read when the code runs and are not shown here")
+      expect(reason).not_to include("already approved", "tap Allow")
+      expect(reason).to end_with(described_class::RIGHTS)
+    end
+
+    it "shows a sentence alone as another file, on the card and in a person's /reload answer" do
+      work = folder("probe", version("one", top: "require_relative #{injection.inspect} if false"))
+      engine = build_engine
+      seat(engine).call(bundle: "probe", from: work)
+      expect(asked.first.reason).to include("its code names another file in a require_relative")
+      expect(asked.first.reason).not_to include("already approved", "tap Allow")
+
+      answer = person(engine, "/reload probe --from #{work}")
+      expect(answer).to include("Its code names another file in a require_relative")
+      expect(answer).not_to include("already approved", "tap Allow")
+    end
+
+    it "reads every literal form, skips a commented-out line, and stays fast on a long run of spaces" do
+      source = Samagotchi::Plugin::Source
+      text = %(require_relative "a"\n  # require_relative "skipped"\nrequire_relative('b')\nrequire_relative ( "c" )\n)
+      expect(source.relative_requires_in(text)).to eq([[1, "a"], [3, "b"], [4, "c"]])
+
+      long = "require_relative#{" " * 50_000}x\nrequire_relative (#{" " * 50_000}x"
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      expect(source.relative_requires_in(long)).to eq([])
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 0.5
+    end
+
+    it "counts a name with the other quote in it, which is not plain" do
+      src = Samagotchi::Plugin::Source.of_texts([["plugin.rb", "/w/plugin.rb", %(require_relative "a'b"\n)]])
+      expect(Samagotchi::Plugin::ReloadWords.helper_names(src.relative_requires)).to eq("another file")
+    end
+
+    it "shows at most 3 names, then how many more; a sentence alone is another file" do
+      words = Samagotchi::Plugin::ReloadWords
+      expect(words.helper_names(%w[a b.rb b c d])).to eq("a.rb, b.rb, c.rb and 1 more")
+      expect(words.helper_names([injection])).to eq("another file")
+      expect(words.helper_names(["x\ny", "../\u202Eevil"])).to eq("2 other files")
+      expect(words.helper_names([])).to be_nil
+    end
+
+    it "names it on a kept version's card too (back)" do
+      engine = build_engine
+      person(engine, "/reload probe --from #{helper_folder("one")}")
+      person(engine, "/reload probe --from #{folder("probe", version("two"), dir: File.join(tmpdir, "w2"))}")
+
+      seat(engine).call(bundle: "probe", back: true)
+      expect(asked.first.reason).to include("its code names helper.rb and 1 more in a require_relative")
+    end
+
+    it "says it in a person's /reload answer, with no sentence from the code" do
+      engine = build_engine
+      answer = person(engine, "/reload probe --from #{helper_folder("one")}")
+      expect(answer).to include("Its code names helper.rb and 1 more in a require_relative: a second load in this worker " \
+                                "keeps the first copy of a file loaded that way (a restart loads it fresh).")
+      expect(answer).not_to include("already approved")
+      expect(person(engine, "/reload probe --from #{folder("probe", version("two"), dir: File.join(tmpdir, "w2"))}"))
+        .not_to include("require_relative")
+    end
+  end
+
   describe "no road without a card (r5)" do
     # A version of +name+ that ran here and doesn't run now.
     def ran_before(engine, name)

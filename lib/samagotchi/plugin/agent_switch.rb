@@ -168,8 +168,8 @@ module Samagotchi
         end
       end
 
-      # Step 3: the bytes. {hash:, files:, origin:, ran: Boolean} of the
-      # version that would load, nil for an out (it reads nothing), or the
+      # Step 3: the bytes. {hash:, files:, origin:, ran: Boolean, helpers:
+      # (Source#relative_requires)} of the version that would load, nil for an out (it reads nothing), or the
       # refusal's words. A new version is read and kept, never built.
       def bytes(line, running)
         name = line.name
@@ -185,7 +185,7 @@ module Samagotchi
           return @words.call(read, line) if read.is_a?(Reload::Outcome)
 
           { hash: read.source.code_hash, files: read.source.files.map { |file| [file.name, file.raw.bytesize] },
-            origin: read.origin, ran: false }
+            origin: read.origin, ran: false, helpers: read.source.relative_requires }
         else kept(line, running)
         end
       end
@@ -208,7 +208,7 @@ module Samagotchi
         return "#{name}: already running that version (#{short(version.code_hash)})" if version.code_hash == running&.code_hash
 
         { hash: version.code_hash, files: version.files.map { |file| [file.name, file.bytes.bytesize] },
-          origin: version.origin, ran: true }
+          origin: version.origin, ran: true, helpers: version.source.relative_requires }
       end
 
       # Step 1's refusal, in the agent's words (ReloadCommand#words).
@@ -276,7 +276,7 @@ module Samagotchi
                  "loads #{what} into this session, #{new_words(version[:origin], standing)}"
                end
         files = version[:files].map { |file, size| "#{file} #{size_words(size)}" }.join(", ")
-        parts = ["#{head}: the files the manifest lists: #{files}", now]
+        parts = ["#{head}: the files the manifest lists: #{files}", helper_words(version[:helpers]), now]
         parts << data_words(name) if standing.nil?
         "#{parts.compact.join("; ")}. #{RIGHTS}"
       end
@@ -292,6 +292,16 @@ module Samagotchi
       def origin_words(origin, standing)
         words = ReloadWords.origin_words(origin, installed: !standing.nil?)
         origin&.kind == :folder ? words.sub(origin.path.to_s, shown_path(origin.path)) : words
+      end
+
+      # A hint (the scan sees only a literal require_relative): the files
+      # its code names that way are not among those shown. The names are
+      # the plugin's text, so only plain paths show (ReloadWords.helper_names).
+      def helper_words(helpers)
+        names = ReloadWords.helper_names(helpers) or return nil
+
+        "its code names #{names} in a require_relative: files loaded that way are read when the code runs and are not " \
+          "shown here, and a second load in this worker keeps their first copy"
       end
 
       # A test bundle's name picks whose data it reads (Paths.plugin_data_dir).

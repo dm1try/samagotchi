@@ -126,6 +126,34 @@ module Samagotchi
         end)
       end
 
+      # What the files name in a literal require_relative, each once, as
+      # written (the plugin's own text: ReloadWords.helper_names shows
+      # them). A hint only: `load`, `require File.join(__dir__, …)` or a
+      # name built at run time are not seen. Such a file is not one of the
+      # Source's (not hashed, not kept), and a second load in one process
+      # keeps Ruby's first copy of it.
+      # @return [Array<String>]
+      def relative_requires
+        files.flat_map do |item|
+          next [] unless item.raw
+
+          Source.relative_requires_in(item.raw).map(&:last)
+        end.uniq
+      end
+
+      # [line number, name] for each literal require_relative in +text+
+      # (bytes, scrubbed: a plugin's file may hold any), one line at a
+      # time; a line whose first non-blank character is # is a comment and
+      # skipped. chi bundle check's warning reads it too.
+      # @return [Array<Array(Integer, String)>]
+      def self.relative_requires_in(text)
+        text.to_s.dup.force_encoding(Encoding::UTF_8).scrub("?").each_line.with_index(1).flat_map do |line, number|
+          next [] if line.match?(/\A\s*#/)
+
+          line.scan(Source::RELATIVE_REQUIRE).map { |_quote, name| [number, name] }
+        end
+      end
+
       # The hex of +name+'s bytes as read, nil when it was missing or isn't
       # one of the files.
       def digest(name) = files.find { |item| item.name == name }&.sha
@@ -137,6 +165,11 @@ module Samagotchi
         Digest::SHA256.hexdigest(files.map { |item| "#{item.name} #{item.sha}\n" }.join)
       end
     end
+    # A literal `require_relative "x"` (or 'x', or in parentheses):
+    # Source#relative_requires, chi bundle check's warning.
+    # One \s* run before the quote, never two that overlap (a long run of
+    # spaces stays linear: the backreference turns off memoization).
+    Source::RELATIVE_REQUIRE = /\brequire_relative\s*(?:\(\s*)?(["'])((?:(?!\1)[^\n])*)\1/
 
     # Loads installed bundles' plugins (manifest plugin: {file:, sha256:})
     # into an Engine's registries (docs/plugins.md).
