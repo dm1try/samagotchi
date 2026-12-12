@@ -398,6 +398,9 @@ module Samagotchi
       # none; publishing the tools (+after_switch+) runs after, outside it.
       def switch(bundle, source, running, start_failures, built, origin)
         api = built[:api]
+        # Read before the swap: a raise here leaves nothing live without a record.
+        counts = api.counts.freeze
+        names = api.names
         listing = @registries.commands.listing
         result, lines_gone = switching do
           # The new load runs from its first swapped entry on, though its
@@ -416,7 +419,7 @@ module Samagotchi
           built[:live].call
           begin
             @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                    counts: api.counts.freeze, guard: false, source: source, origin: origin))
+                                                    counts: counts, guard: false, source: source, origin: origin, names: names))
           ensure
             @registries.pending&.call(bundle, nil)
           end
@@ -430,9 +433,9 @@ module Samagotchi
         trouble = publish(bundle, result.tools_changed)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
-                                              tools_changed: result.tools_changed, **api.counts)
+                                              tools_changed: result.tools_changed, **counts)
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
-                    counts: api.counts, tools_changed: result.tools_changed,
+                    counts: counts, tools_changed: result.tools_changed,
                     commands_changed: listing != @registries.commands.listing,
                     warnings_changed: lines_gone, trouble: trouble)
       end

@@ -241,7 +241,8 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(rows).to be_frozen
       expect(rows.map(&:bundle)).to eq(%w[alpha beta gamma gone])
       alpha, beta, gamma, gone = rows
-      expect(alpha.to_h).to include(state: "running", origin: { kind: "start", path: nil }, registered: { hooks: 2 }, guard: false,
+      expect(alpha.to_h).to include(state: "running", origin: { kind: "start", path: nil }, registered: { hooks: 2 }, names: nil,
+                                    guard: false,
                                     failure: nil, back: nil, kept: 1, left: nil, reload: { can: true })
       expect(alpha.installed).to eq(version: "1.2.0", hash: alpha.code_hash, dev: false, path: nil)
       expect(alpha.since).to match(/\A\d{4}-\d\d-\d\dT/)
@@ -249,8 +250,22 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(beta.failure).to eq(kind: "load", reason: ("SyntaxError: x" * 100)[0, 500], location: "plugin.rb:1")
       expect(gamma.to_h).to include(state: "not_loaded", failure: nil, reload: { can: true })
       expect(gone.to_h).to include(state: "running", installed: nil, reload: { can: false, why: "out_only", detail: nil })
-      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered guard failure back kept left installed reload waiting])
+      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered names guard failure back kept left installed reload waiting])
       expect(alpha.to_wire[:hash]).to eq(alpha.code_hash)
+    end
+
+    it "names what a test bundle registered on its row, as plain frozen strings (plan C3)" do
+      text = "class Plugin # probe\nend\n"
+      names = { commands: ["/probe"], tools: %w[probe_search probe_read], hooks: ["before_turn"] }
+      runtime.loaded(Samagotchi::Plugin::LoadRecord.new(
+        bundle: "probe", code_hash: source(text).code_hash, namespace: Module.new, counts: { commands: 1, tools: 2, hooks: 2 },
+        guard: false, source: source(text), origin: Samagotchi::Plugin::Origin.new(kind: :folder, path: "/x"), names: names
+      ))
+
+      probe = runtime.state.find { |row| row.bundle == "probe" }
+      expect(probe.names).to eq(names)
+      expect(probe.to_wire).to include(registered: { commands: 1, tools: 2, hooks: 2 }, names: names)
+      expect(deep_frozen?(probe.names)).to be true
     end
 
     it "shows the agent's waiting switch on its row, a test bundle that runs nothing yet too (plan D)" do

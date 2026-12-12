@@ -562,6 +562,10 @@ module Samagotchi
       # anything is registered: a raise here leaves the registries as they were.
       def commit!
         check!
+        # What the load record keeps, read before anything is registered: a
+        # raise here leaves nothing live without a record.
+        @names = names
+        @counts = counts
         context = @context
         each_command { |name, description, fields, handler| @registries.commands.register(name, description, **fields, &handler) }
         @tools.each { |tool| @registries.tools.register(tool.name, source: @bundle, **tool.entry_fields(context)) }
@@ -697,12 +701,57 @@ module Samagotchi
       end
       private :retired
 
-      # @return [Hash] how many of each it registered (for the log)
-      def counts = { commands: @commands.size, annotations: @annotations.size, tools: @tools.size, hooks: @hooks.size,
-                     services: @services.size, inits: @inits.size, toolkits: @toolkits.size,
-                     prompt_sections: @prompt_sections.size,
-                     tool_sources: @tool_source ? 1 : 0, peers: @peers.size, audiences: @audiences.size,
-                     judgments: @judgments.size }
+      # @return [Hash] how many of each it registered (for the log), as read
+      #   at #commit! once it ran
+      def counts = @counts || count_all
+
+      def count_all = { commands: @commands.size, annotations: @annotations.size, tools: @tools.size, hooks: @hooks.size,
+                        services: @services.size, inits: @inits.size, toolkits: @toolkits.size,
+                        prompt_sections: @prompt_sections.size,
+                        tool_sources: @tool_source ? 1 : 0, peers: @peers.size, audiences: @audiences.size,
+                        judgments: @judgments.size }
+
+      # The most names #names keeps of one kind (a bound for the wire).
+      NAMES_MAX = 200
+
+      # What it registered, by name (plan C3), the same moment as #counts
+      # (read at #commit! once it ran; a reload reads it before its swap):
+      # a key only for a kind with entries, each a frozen list of new frozen
+      # strings, valid UTF-8 (an invalid byte replaced: a label of any bytes
+      # must not break the state's JSON), never the plugin's own objects,
+      # nothing of the load kept, at most NAMES_MAX a kind. Named as
+      # Testing::Install.registered names the kinds it has (commands as
+      # "/name", inits and the tool source by their labels), hooks by event
+      # (each once; how many hooks is in #counts); services ("bundle:name")
+      # and judgments ("bundle.name") by their registry names. Annotations
+      # are counted in #counts but have no names on purpose: each belongs
+      # to a command, which is named.
+      # @return [Hash{Symbol=>Array<String>}]
+      def names = @names || name_all
+
+      def name_all
+        {
+          commands: @commands.map { |cmd| cmd[:name] }, tools: @tools.map(&:name),
+          hooks: @hooks.map { |hook| hook[:event].to_s }.uniq, prompt_sections: @prompt_sections.map { |item| item[:name] },
+          toolkits: @toolkits.map(&:name), peers: @peers, audiences: @audiences.map(&:name), judgments: @judgments.map(&:name),
+          services: @services.map(&:name), inits: @inits.map { |init| init[:label] },
+          tool_sources: @tool_source ? [@tool_source.label] : []
+        }.reject { |_, list| list.empty? }.transform_values { |list| list.first(NAMES_MAX).map { |name| utf8(name) }.freeze }.freeze
+      end
+      private :count_all, :name_all
+
+      # +name+ as a new frozen valid UTF-8 string (bytes read as UTF-8, any
+      # other encoding converted; what is invalid or has no UTF-8 form
+      # replaced with U+FFFD).
+      def utf8(name)
+        text = name.to_s
+        text = if text.encoding == Encoding::BINARY then text.dup.force_encoding(Encoding::UTF_8)
+               elsif text.encoding == Encoding::UTF_8 then text
+               else text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+               end
+        text.scrub.freeze
+      end
+      private :utf8
 
       # Each annotation's command is one #command staged.
       def check_annotations!

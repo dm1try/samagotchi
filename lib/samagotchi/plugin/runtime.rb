@@ -57,6 +57,10 @@ module Samagotchi
       #   origin      {kind:, path:}: "start", "installed", "dev", "folder"
       #   since       when this version became the running one (ISO 8601)
       #   registered  counts by kind above zero ({commands: 1, hooks: 3})
+      #   names       what its running version registered at load, by name
+      #               (Api#names: {commands: ["/kn"], hooks: ["before_turn"]},
+      #               at most Api::NAMES_MAX a kind), nil when none runs or
+      #               its record has none (plan C3)
       #   guard       whether the running version is a guard
       #   failure     nil, {kind: "load", reason:, location:} or
       #               {kind: "hook", hook:, error:}
@@ -69,8 +73,8 @@ module Samagotchi
       #   waiting     the agent's switch that waits for its turn's end
       #               ({form:, hash:, asked_by: "agent"}; hash nil for an
       #               out), nil (plan D)
-      Row = Data.define(:bundle, :state, :code_hash, :origin, :since, :registered, :guard, :failure, :back, :kept, :left,
-                        :installed, :reload, :waiting) do
+      Row = Data.define(:bundle, :state, :code_hash, :origin, :since, :registered, :names, :guard, :failure, :back, :kept,
+                        :left, :installed, :reload, :waiting) do
         # The wire's shape (JSON keys).
         def to_wire = to_h.transform_keys { |key| key == :code_hash ? :hash : key }
       end
@@ -315,6 +319,7 @@ module Samagotchi
         Row.new(**plain(bundle: name, state: state_of(name, record), code_hash: record&.code_hash,
                         origin: record && origin(kept&.origin || record.origin), since: kept&.ran_at&.getutc&.iso8601(3),
                         registered: record ? record.counts.select { |_, count| count.to_i.positive? } : {},
+                        names: record&.names,
                         guard: record&.guard ? true : false, failure: failure(name, record, kept),
                         back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
                         left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing),

@@ -194,6 +194,71 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(described_class.text("nope", env: env)).to eq("no plugin named nope runs in this session's worker or is installed")
     end
 
+    describe "what a plugin registered, by name (plan C3)" do
+      let(:names) do
+        { "commands" => ["/knowledge"], "tools" => %w[knowledge_search knowledge_read knowledge_add knowledge_list],
+          "hooks" => %w[before_turn after_turn] }
+      end
+
+      it "names them for chi self plugins NAME only, the list of all plugins staying two lines a plugin" do
+        answers("v" => 1, "plugins" => [row("knowledge", names: names), row("beta")], "versions" => [])
+
+        expect(described_class.text("knowledge", env: env).lines.map(&:chomp).first(6)).to eq(
+          ["plugins in this session's worker:",
+           "- knowledge@a1a1a1a1, the version this worker started on",
+           "  can reload: yes (the user types /reload knowledge; the agent asks with plugin_reload)",
+           "  commands: /knowledge",
+           "  tools: knowledge_search, knowledge_read, knowledge_add, knowledge_list",
+           "  hooks: before_turn, after_turn"]
+        )
+        expect(described_class.text(env: env)).not_to include("tools:")
+      end
+
+      it "shows the first 40 of a kind and how many more the list has" do
+        tools = (1..52).map { |n| "t#{n}" }
+        answers("v" => 1, "plugins" => [row("many", names: { "tools" => tools })], "versions" => [])
+
+        line = described_class.text("many", env: env).lines.map(&:chomp).find { |text| text.start_with?("  tools:") }
+        expect(line).to eq("  tools: #{tools.first(40).join(", ")}, …and 12 more")
+      end
+
+      it "says registered at load for a plugin with init tasks, and keeps each name on one line" do
+        answers("v" => 1, "plugins" => [row("mcp", names: { "services" => ["mcp:pool"], "inits" => ["starting\nservers"],
+                                                            "tool_sources" => ["mcp\u202Eservers"] })],
+                "versions" => [])
+
+        expect(described_class.text("mcp", env: env).lines.map(&:chomp)[3, 4]).to eq(
+          ["  registered at load:", "    services: mcp:pool", "    init tasks: starting\\nservers", "    tool sources: mcp\\u202Eservers"]
+        )
+      end
+
+      it "words a kind this chi has no words for as its key, \"_\" as a space" do
+        answers("v" => 1, "plugins" => [row("newer", names: { "foo_bars" => ["x"], "init_tasks" => ["y"] })], "versions" => [])
+
+        lines = described_class.text("newer", env: env).lines.map(&:chomp)
+        expect(lines).to include("  foo bars: x", "  init tasks: y")
+      end
+
+      it "has no name lines for an older worker's row (no names key) or a row with none" do
+        answers("v" => 1, "plugins" => [row("alpha"), row("beta", names: nil)], "versions" => [])
+
+        expect(described_class.text("alpha", env: env).lines.size).to eq(4)
+        expect(described_class.text("beta", env: env).lines.size).to eq(4)
+      end
+
+      it "reads the names the runtime's state puts on the wire" do
+        runtime = Samagotchi::Plugin::Runtime.new(failures: Samagotchi::Guardrails::LoadFailures.new)
+        src = Samagotchi::Plugin::Source.of_texts([["plugin.rb", "/x/plugin.rb", "class Plugin; end\n"]])
+        runtime.loaded(Samagotchi::Plugin::LoadRecord.new(bundle: "solo", code_hash: src.code_hash, namespace: Module.new,
+                                                          counts: { tools: 1 }, guard: false, source: src,
+                                                          origin: Samagotchi::Plugin::Origin.new(kind: :start),
+                                                          names: { tools: ["solo_find"] }))
+        answers(JSON.parse(JSON.generate(v: 1, plugins: runtime.state.map(&:to_wire), versions: [])))
+
+        expect(described_class.text("solo", env: env)).to include("\n  tools: solo_find")
+      end
+    end
+
     it "says the kept versions of a test bundle taken out, which has no row" do
       folder = { "kind" => "folder", "path" => "/w/probe" }
       answers("v" => 1, "plugins" => [],
