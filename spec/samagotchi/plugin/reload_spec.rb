@@ -160,6 +160,10 @@ RSpec.describe "Plugin reload (/reload NAME)" do
                                     "still running #{code_hash(version("v1"))[0, 8]}")
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v1"], "spikey v1", "pong v1"])
       expect(loads("spikey").size).to eq(1)
+      # Kept before it ran (hot reload B1), then listed as refused without its bytes.
+      refused = engine.plugin_versions.list("spikey").reject(&:loaded?).first
+      expect([refused.refused, refused.files, refused.loaded?]).to eq(["RuntimeError: boom from v2", nil, false])
+      expect(engine.plugin_versions.running("spikey").code_hash).to eq(code_hash(version("v1")))
     end
 
     it "says a syntax error's line" do
@@ -383,6 +387,8 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(asked[:confirm].button).to eq("Reload")
       expect(engine.published_tools["spikey_ping"]).not_to be_nil
       expect(loads("spikey").size).to eq(1)
+      asked_version = engine.plugin_versions.matching("spikey", short).first
+      expect([asked_version.asked, asked_version.loaded?, asked_version.files.nil?]).to eq([true, false, false])
 
       applied = reload(engine, "spikey --yes #{short}")
       expect(applied[:output]).to end_with("Its tools changed: the next turn declares them; the prompt cache restarts once.")

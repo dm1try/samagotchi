@@ -36,22 +36,46 @@ module Samagotchi
     # raises, with effect: :deny for a fail-closed one
     # (HookRoutes#plugin_hook_failed);
     # +loaded+ is (LoadRecord) after a bundle's plugin loaded (the Engine's
-    # per-bundle record).
+    # per-bundle record);
+    # +running+ is (bundle, namespace) → whether the load evaluated in
+    # that namespace is the one that runs now (LoadRecord#load?; Api#runs?:
+    # a load that no longer runs shows no failure line and stages no
+    # tools); nil: every load runs (the test kit);
+    # +versions+ the Engine's KeptVersions (a hook failure marks its
+    # load's version), nil for none.
     Registries = Struct.new(:commands, :tools, :hooks, :context_for, :tools_changed, :services, :stage_tools, :init,
                             :toolkits, :tool_index, :prompt_sections, :prompt_changed, :judgments,
-                            :hook_failed, :peer_registry, :audiences, :loaded, keyword_init: true)
+                            :hook_failed, :peer_registry, :audiences, :loaded, :running, :versions, keyword_init: true)
+
+    # Where a load's bytes came from (hot reload B): +kind+ :start (the
+    # load at the Engine's start), :installed or :dev (a /reload of the
+    # installed copy, a --dev install's linked folder), :folder (a trial);
+    # +path+ the folder for :dev and :folder, else nil.
+    Origin = Data.define(:kind, :path) do
+      def initialize(kind:, path: nil) = super
+    end
 
     # What a plugin load leaves for a later reload to compare with
     # (Registries#loaded): its +code_hash+ (Source#code_hash), the
     # +namespace+ module it was evaluated in (PluginLoad<n>, removed once
-    # it's switched away), its Api#counts, and whether it is a +guard+
-    # (required: true in its manifest, or a fail-closed hook).
-    LoadRecord = Data.define(:bundle, :code_hash, :namespace, :counts, :guard)
+    # it's switched away), its Api#counts, whether it is a +guard+
+    # (required: true in its manifest, or a fail-closed hook), the
+    # +source+ it evaluated (Source: the bytes as read, plain strings) and
+    # its +origin+ (Origin).
+    LoadRecord = Data.define(:bundle, :code_hash, :namespace, :counts, :guard, :source, :origin) do
+      def initialize(bundle:, code_hash:, namespace:, counts:, guard:, source: nil, origin: nil) = super
+
+      # Whether the load +namespace+ belongs to is this one (Api#runs?):
+      # one test per load, not per hash (a hash loaded again is a new load
+      # in a new namespace).
+      def load?(namespace) = self.namespace.equal?(namespace)
+    end
 
     # One file of a Source: +name+ as the record keeps it, +text+ as
     # File.read gives it (nil: the file wasn't there), +sha+ the hex of its
-    # bytes (nil: missing).
-    SourceFile = Data.define(:name, :path, :text, :sha)
+    # bytes (nil: missing), +raw+ the bytes as read (binary, frozen: what
+    # is hashed, and what a kept version keeps: KeptVersions).
+    SourceFile = Data.define(:name, :path, :text, :sha, :raw)
 
     # A plugin's files read once, in load order (its parts, then the plugin
     # file): what the loader checks against the record
@@ -71,8 +95,9 @@ module Samagotchi
       # @return [Source]
       def self.of_texts(entries)
         files = entries.map do |name, path, bytes|
-          raw = bytes&.b
-          SourceFile.new(name: name, path: path, text: raw && as_read(raw), sha: raw && Digest::SHA256.hexdigest(raw))
+          raw = bytes&.b&.freeze
+          SourceFile.new(name: name, path: path, text: raw && as_read(raw), sha: raw && Digest::SHA256.hexdigest(raw),
+                         raw: raw)
         end
         new(files: files.freeze)
       end
@@ -187,7 +212,8 @@ module Samagotchi
         warn_unrequired(bundle_name, basename) if api.fail_closed? && !required
         Log.info(TAG, "plugin_loaded", bundle: bundle_name, file: basename, code_hash: source.code_hash, **api.counts)
         registries.loaded&.call(LoadRecord.new(bundle: bundle_name, code_hash: source.code_hash, namespace: namespace,
-                                               counts: api.counts.freeze, guard: required || api.fail_closed?))
+                                               counts: api.counts.freeze, guard: required || api.fail_closed?,
+                                               source: source, origin: Origin.new(kind: :start)))
         true
       rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
         raise if e.is_a?(SignalException) # Ctrl-C and kill signals are the user's

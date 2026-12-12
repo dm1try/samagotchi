@@ -167,5 +167,41 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       index = built.tools.index
       expect(index.loaded.select { |entry| entry.source == "spikey" }).to eq([built.tools["spikey_ping"]]) if index&.loaded
     end
+
+    # Hot reload B1, check 10: every version is kept (bytes once per hash),
+    # and keeping them keeps no class of an old load.
+    it "keeps the start version, the running one, the --back one and 20 others, and still no class of an old load" do
+      skip "Coverage (methods: true) is recording: it holds every load's classes" if defined?(Coverage) && Coverage.running?
+
+      src = install("spikey", version(0), dev: true)
+      prefix = "#{loader.namespace_for("spikey").name}::PluginLoad"
+      built = engine
+      gc
+      per_load = load_classes(prefix)
+      ((1..25).to_a * 2).each { |n| switch(built, "spikey", src, n) }
+      gc
+
+      expect(load_classes(prefix)).to be <= 2 * per_load
+      versions = built.plugin_versions
+      list = versions.list("spikey")
+      expect(list.size).to eq(26)
+      holders = list.select(&:files)
+      expect(holders.size).to eq(23) # the start, the running, the --back one and 20 others
+      expect(versions.start_version("spikey").files).not_to be_nil
+      expect(versions.start_version("spikey").origin.kind).to eq(:start)
+      expect(versions.running("spikey").code_hash).to eq(built.plugin_load("spikey").code_hash)
+      expect(versions.running("spikey").origin).to eq(Samagotchi::Plugin::Origin.new(kind: :dev, path: src))
+      expect(list.count(&:dropped?)).to eq(3)
+      expect(versions.last_good("spikey").code_hash).to eq(list[1].code_hash)
+    end
+
+    it "keeps the start version's bytes from its load record" do
+      install("spikey", version(0), dev: true)
+      built = engine
+      record = built.plugin_load("spikey")
+      expect(record.origin).to eq(Samagotchi::Plugin::Origin.new(kind: :start))
+      expect(record.source.code_hash).to eq(record.code_hash)
+      expect(built.plugin_versions.start_version("spikey").files.map(&:bytes)).to eq(record.source.files.map(&:raw))
+    end
   end
 end
