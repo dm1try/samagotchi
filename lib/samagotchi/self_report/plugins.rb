@@ -171,7 +171,17 @@ module Samagotchi
       def row_head(row)
         name = row["bundle"]
         case row["state"]
-        when "not_loaded" then "#{name}: not loaded in this worker (installed after it started)"
+        when "not_loaded"
+          # Not on disk at all (ReloadCheck's unknown: no standing, nothing
+          # running): a test bundle the agent's approved switch waits to
+          # load (plan D), not one installed after the worker started. A
+          # waiting name whose bundle is on disk without a plugin (or
+          # unreadable) has no "installed" either; its reason says why.
+          if row["installed"].nil? && row.dig("reload", "why") == "unknown"
+            return "#{name}: not loaded yet (a test bundle, not installed)"
+          end
+
+          "#{name}: not loaded in this worker (installed after it started)"
         when "failed_to_load" then "#{name}: failed to load in this worker#{load_failure(row["failure"])}"
         else running_head(row)
         end
@@ -232,7 +242,11 @@ module Samagotchi
           return "it is a required plugin that failed at this worker's start: a session restart loads it" if detail == "failed_at_start"
 
           "a change needs a session restart (a guard)"
-        else "#{why} (#{detail})"
+        # No standing and nothing of it running: a folder brings it in.
+        when "unknown"
+          "nothing of it runs here: a folder loads with the user's #{Plugin::ReloadWords.way(name, :from, agent: false)} " \
+            "or the agent's #{Plugin::ReloadWords.way(name, :from, agent: true)}"
+        else detail.nil? || detail.to_s.empty? ? why.to_s : "#{why} (#{detail})"
         end
       end
 

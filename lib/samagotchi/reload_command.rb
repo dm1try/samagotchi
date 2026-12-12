@@ -80,10 +80,17 @@ module Samagotchi
       end
     end
 
-    # A person's answer for +outcome+ (a refusal, :same) of +line+'s form:
-    # the agent's plugin_reload gets the same words (Plugin::AgentSwitch).
+    # The answer for +outcome+ (a refusal, :same) of +line+'s form in the
+    # agent's words (Plugin::AgentSwitch, its plugin_reload): a form it may
+    # ask for is named as its call (ReloadWords.way), a restart as the
+    # user's. Only this sets @agent; a line the worker runs for the agent
+    # (+asked_by+ :agent) is shown on a person's row, so it keeps a
+    # person's words.
     # @return [String]
-    def words(outcome, line) = answer(outcome, line, nil, again: false).first
+    def words(outcome, line)
+      @agent = true
+      answer(outcome, line, nil, again: false).first
+    end
 
     private
 
@@ -95,6 +102,10 @@ module Samagotchi
     def origin_words(origin, name) = Plugin::ReloadWords.origin_words(origin, installed: !test_bundle?(name))
 
     def versions = runtime&.versions
+
+    # A form of +name+ as the reader asks for it: a person's /reload line,
+    # or the agent's plugin_reload call (#words).
+    def way(name, form, **) = Plugin::ReloadWords.way(name, form, agent: @agent == true, **)
 
     # :installed, :from, :back, :to, :out.
     def switch(line)
@@ -219,7 +230,7 @@ module Samagotchi
     # runs (--back or --to after a trial): only --out reaches it now.
     def only_out?(outcome) = test_bundle?(outcome.bundle) && outcome.origin && outcome.origin.kind != :folder
 
-    def only_out(name) = "#{name} was uninstalled after this session started: `#{NAME} #{name} --out` takes its plugin out"
+    def only_out(name) = "#{name} was uninstalled after this session started: `#{way(name, :out)}` takes its plugin out"
 
     # A test bundle that came in (nothing of it ran): NAME@hash is in, where
     # from, what it registers and the way out; what it doesn't load, the
@@ -263,7 +274,8 @@ module Samagotchi
     end
 
     # What the switch did beyond the swap: publishing that failed, and the
-    # cache restart a changed tool or prompt text costs (said once).
+    # cache restart a changed tool or prompt text costs (said once); the
+    # files its code names in a require_relative (a hint).
     def after_switch_lines(outcome)
       lines = []
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
@@ -272,7 +284,19 @@ module Samagotchi
         lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
       end
       lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
-      lines
+      lines << helpers_line(outcome.bundle)
+      lines.compact
+    end
+
+    # The files the version now running names in a literal require_relative
+    # (Loader::Source#relative_requires; the plugin's text, so only plain
+    # paths show: ReloadWords.helper_names): Ruby keeps the first copy it
+    # loaded of each. Nil for none.
+    def helpers_line(name)
+      names = Plugin::ReloadWords.helper_names(runtime&.record(name)&.source&.relative_requires) or return nil
+
+      "Its code names #{names} in a require_relative: a second load in this worker keeps the first copy of a file " \
+        "loaded that way (a restart loads it fresh)."
     end
 
     # Each changed section's name and size now, for the answer the agent
@@ -393,11 +417,11 @@ module Samagotchi
 
     def no_back(name)
       if test_bundle?(name)
-        return "this worker has no earlier good version of #{name}: `#{NAME} #{name} --from PATH` loads a folder"
+        return "this worker has no earlier good version of #{name}: `#{way(name, :from)}` loads a folder"
       end
 
-      "this worker has no earlier good version of #{name}: `#{NAME} #{name}` loads the installed one, " \
-        "`#{NAME} #{name} --from PATH` tries a folder"
+      "this worker has no earlier good version of #{name}: `#{way(name, :installed)}` loads the installed one, " \
+        "`#{way(name, :from)}` tries a folder"
     end
 
     # --to HASH named no one version that can load: why, with the list.
@@ -424,7 +448,7 @@ module Samagotchi
             when :no_manifest then "the folder has no manifest.yml (#{path})"
             when :manifest then "its manifest.yml doesn't read (#{path}: #{refusal.detail})"
             when :other_bundle then "that folder is bundle #{refusal.detail} (#{path})"
-            when :installed_copy then "#{path} is the installed copy: `#{NAME} #{name}` loads it"
+            when :installed_copy then "#{path} is the installed copy: `#{way(name, :installed)}` loads it"
             when :no_plugin then "its manifest.yml names no plugin: (#{path})"
             when :too_new then refusal.detail
             else "#{refusal.detail} (#{path})"
@@ -438,13 +462,13 @@ module Samagotchi
       when :no_plugins then "this session loads no plugins"
       when :reserved then "#{name} is one of chi's own names: no plugin loads under it"
       when :out_installed
-        return "#{name} is installed: `#{NAME} #{name}` loads the installed one" if outcome.detail == :trial
+        return "#{name} is installed: `#{way(name, :installed)}` loads the installed one" if outcome.detail == :trial
 
         "#{name} is installed: chi bundle uninstall #{name}, then #{restart}"
       when :unknown then unknown(name, line)
       when :no_plugin then "bundle #{name} has no plugin"
       when :removed then removed(outcome)
-      when :not_at_start then "#{name} was installed after this session started: `#{NAME} #{name}` loads it, or #{restart}"
+      when :not_at_start then "#{name} was installed after this session started: `#{way(name, :installed)}` loads it, or #{restart}"
       when :out_of_scope
         if outcome.since
           return "#{name} was installed after this session started and can't load on the fly (its version on disk has " \
@@ -463,7 +487,7 @@ module Samagotchi
       when :guard then guard(outcome)
       when :dev_stale
         "#{name} not reloaded: its folder's manifest.yml names #{outcome.detail.join(", ")}, which the dev install " \
-          "didn't link: run chi bundle install --dev PATH again, then #{NAME} #{name}#{still(outcome)}"
+          "didn't link: run chi bundle install --dev PATH again, then #{way(name, :installed)}#{still(outcome)}"
       when :failed
         verb = if line.form == :out then "not taken out"
                elsif (test_bundle?(name) || outcome.since) && !outcome.running then "not loaded"
@@ -493,8 +517,8 @@ module Samagotchi
     # runs (or, for plain /reload NAME, a test bundle of it does).
     def unknown(name, line)
       if line.form == :installed && runtime&.record(name)
-        return "no bundle named #{name} is installed: #{name} runs as a test bundle (`#{NAME} #{name} --from PATH` " \
-               "loads a new version of it, `#{NAME} #{name} --out` takes it out)"
+        return "no bundle named #{name} is installed: #{name} runs as a test bundle (`#{way(name, :from)}` " \
+               "loads a new version of it, `#{way(name, :out)}` takes it out)"
       end
       return "no bundle named #{name} is installed, and this worker kept no version of it" if %i[back to].include?(line.form)
       return "#{name} is not loaded in this worker" if line.form == :out
@@ -535,9 +559,11 @@ module Samagotchi
       test_bundle?(outcome.bundle) ? "" : "; still not loaded"
     end
 
+    # A restart, the agent's words: the user's (an agent that ran it would
+    # end its own turn).
     def restart
       id = @engine.session&.id
-      "restart the session#{" (chi sessions restart #{id[0, 8]})" if id}"
+      "#{@agent ? "the user restarts" : "restart"} the session#{" (chi sessions restart #{id[0, 8]})" if id}"
     end
 
     def plural(key) = "#{COUNT_WORDS.fetch(key, key.to_s)}s"

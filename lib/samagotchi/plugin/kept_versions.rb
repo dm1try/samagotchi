@@ -109,8 +109,9 @@ module Samagotchi
       def release(bundle, code_hash)
         @lock.synchronize do
           bundle = bundle.to_s
-          holds = @held[bundle]
-          next unless holds.key?(code_hash.to_s)
+          # fetch: the default block would leave an empty entry behind.
+          holds = @held.fetch(bundle, nil)
+          next unless holds&.key?(code_hash.to_s)
 
           holds[code_hash.to_s] -= 1
           holds.delete(code_hash.to_s) unless holds[code_hash.to_s].positive?

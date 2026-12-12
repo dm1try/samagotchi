@@ -96,7 +96,11 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       expect(answer).to start_with("spikey@#{short(version("A"))}, a trial from #{tmpdir}/trial-A; was #{short(version("v0"))}")
 
       expect(notes(engine).map { |note| note.slice(:source, :text) })
-        .to eq([{ source: "plugins", text: "#{answer}\nThe user reloaded it. `chi self plugins` says what runs now." }])
+        .to eq([{ source: "plugins", text: "#{answer}\nThe user reloaded it. `chi self plugins` says what runs now. " \
+                                            "#{Samagotchi::Plugin::ReloadWords::AGENT_ROAD}" }])
+      # The agent's road is the note's only: the person's answer (the row) never holds it.
+      expect(answer).not_to include("plugin_reload")
+      expect(Samagotchi::Plugin::ReloadWords.switch_note_bundle(notes(engine).first[:text])).to eq("spikey")
     end
 
     it "writes no note for a reload that changed nothing, a refusal or a question's form" do

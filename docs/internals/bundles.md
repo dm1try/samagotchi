@@ -201,7 +201,9 @@ runtime), with `?bundle=NAME` also `versions: Runtime#kept(NAME)`. The sidecar n
 `chi self plugins [NAME]` (`SelfReport::Plugins`) runs in a session's `execute`: it resolves
 `SAMAGOTCHI_PARENT_SESSION`'s worker (`WorkerLink.resolve`, read-only) and asks the route with a 2 s read limit, then
 words the rows (the reasons for "can reload: no" are `ReloadCheck`'s kinds; the kinds' names are
-`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`). `chi self plugins NAME` adds the row's `names` as one
+`Plugin::ReloadWords::COUNT_WORDS`, shared with `/reload`; a `not_loaded` row with no `installed` is a test bundle
+the agent's approved switch waits to load, `not loaded yet (a test bundle, not installed)`, and its `unknown` names
+both roads through `ReloadWords.way`). `chi self plugins NAME` adds the row's `names` as one
 line a kind (`tools: knowledge_search, knowledge_read`), the first 40 then `…and N more` counted from the list, under
 `registered at load:` when the plugin has init tasks (an init task or `chi.replace_tools` may add tools later, which
 neither the names nor the counts see); a row without `names` (an older worker's) gets none, and the list of all
@@ -270,10 +272,17 @@ plugin's old classes live until they end.
 hands its arguments and the turn to `Plugin::AgentSwitch` (`KernelLoop::Services#plugin_switch`, built by
 `Engine#agent_switch`), which, on the turn thread: (1) refuses a participant's turn, a delegate session
 (`Session#delegate?`) and a one-turn run; (2) parses the person's line (`ReloadCommand::Line`); (3) asks
-`ReloadCheck` with the form the agent named and `kept:`, its refusals in `ReloadCommand#words` (a since-bundle's
-`back`/`to` names `plugin_reload(bundle: NAME)`); (4) gets the bytes: `from`/installed by `Plugin::Reload#read_version`
+`ReloadCheck` with the form the agent named and `kept:`, its refusals in `ReloadCommand#words`, the agent's words: only
+`#words` sets `@agent`, so each form it may ask for is named as its call (`ReloadWords.way`: `/reload probe --out` ↔
+`plugin_reload(bundle: "probe", out: true)`, `--list` ↔ `chi self plugins probe`) and a restart as the user's (a
+since-bundle's `back`/`to` names `plugin_reload(bundle: NAME)`); a `Line` error about the path is
+`AgentSwitch::FROM_ERRORS`' words about `from:`, any other `AgentSwitch::USAGE`; (4) gets the bytes: `from`/installed by `Plugin::Reload#read_version`
 (read and kept, no build, no `KeptVersions#asked`), `back`/`to` from a kept version that `loaded?` (a prefix naming two
-is refused); (5) holds that hash (`KeptVersions#hold`: `trim` and `#refused` skip held hashes, counted per hold) from
+is refused); the card's reason adds, as a hint, the files a literal `require_relative` names
+(`Loader::Source#relative_requires`, from a kept version's `#source` too; worded by `ReloadWords.helper_names`: the
+names are the plugin's own text, so only a plain path of `[A-Za-z0-9_./-]` (at most 80) shows, `ShownText.escape`d,
+anything else counts as "another file", at most 3 then "and N more"), which `ReloadCommand#helpers_line` says after
+a switch too and `chi bundle check` warns of (`require-relative`); (5) holds that hash (`KeptVersions#hold`: `trim` and `#refused` skip held hashes, counted per hold) from
 the read on, released in an `ensure` unless parked, and asks `GuardrailWiring#request_approval` directly (rule
 `plugin-switch`, `fresh_ask`, scope once, `targets` the card's line); an Allow parks a `Runtime::Waiting` (inside
 `switching`; a newer ask for the same bundle replaces it and releases its hold). The state row's `waiting` key shows
@@ -281,13 +290,15 @@ it. At the turn's end `Worker::PluginSwitchesPart` takes the waiting switches (d
 turn, or a bundle installed or uninstalled meanwhile), runs each as `/reload NAME --to FULLHASH --yes` minted from
 `switch:NAME` through `run_command_line(confirm: true, user_ui: true, asked_by: :agent)` (the only caller of those
 overrides; `asked_by: :agent` writes no C2 note), and puts the answer in `WorkerSwitchWakes` (due?/take/absorb, as
-`WorkerTaskWakes`): the wake note (fresh turn id, turn start) or a plain note for the next prompt.
+`WorkerTaskWakes`): the wake note (fresh turn id, turn start) or a plain note for the next prompt. The answer (the
+row's, a person's words: that run is not `#words`) gets `WorkerSwitchWakes::APPROVED` in the note only, which ends
+with `ReloadWords::AGENT_ROAD` (the agent's own road after a person's `/reload` forms); the row never shows it.
 
 The model is told (plan C2): `Engine#plugin_note` writes a context note from `plugins`
 (`Plugin::ReloadWords::NOTE_SOURCE`) through `SessionInbox.write_note`, which the worker loop absorbs on its next
 pass (`WorkerInbound#absorb_notes`, `Engine#add_context_note`): a tail message, the prompt's stable part unchanged.
 Three callers: `Engine#announce_load_events!` with the worker's start line (outside the event lock, before the loop's first pass, so it is in the first turn's request), `ReloadCommand#switch` after a `:reloaded` outcome (the answer the person got and
-`ReloadWords::SWITCH_NOTE`), and the `hook_failed:` lambda of `Registries` when `HookRoutes#plugin_hook_failed`
+`ReloadWords::SWITCH_NOTE`, or an out's `OUT_NOTE`, each ending with `AGENT_ROAD`; the answer itself is unchanged), and the `hook_failed:` lambda of `Registries` when `HookRoutes#plugin_hook_failed`
 returns its line (the first of its label) and `ReloadWords.ways_back` gave it a sentence, which only a version this
 worker switched to has (`HOOK_NOTE` after it). It writes only with a session id, under a worker (`interface ==
 :worker`: a one-turn run has no loop to absorb it, and a later `--resume` would absorb a stale one) and once the

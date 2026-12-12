@@ -7,6 +7,7 @@ require_relative "../memory_bundle"
 require_relative "../memory_bundle/shas"
 require_relative "../memory_bundle/memory_files"
 require_relative "../plugin/api"
+require_relative "../plugin/loader"
 require_relative "../version"
 require_relative "../cli/flags"
 require_relative "api_calls"
@@ -93,6 +94,7 @@ module Samagotchi
           check_settings(manifest) unless @installed
           check_install(manifest) unless missing || placeholders? || manifest.session_settings_clash
           check_api(manifest)
+          check_relative_requires(manifest)
           check_fail_closed(manifest) unless @installed
           check_boundary(manifest)
           check_tests unless @installed
@@ -517,6 +519,22 @@ module Samagotchi
           ApiCalls.new(source).findings.each do |finding|
             add(:warn, :api, file, finding.message, line: finding.line, fix: finding.fix)
           end
+        end
+      end
+
+      # A plugin file that loads another with require_relative: that file is
+      # not hashed at install, not shown on plugin_reload's card, and a
+      # second load in one worker (a /reload) keeps Ruby's first copy.
+      # parts: is the way (each one hashed, kept and evaluated again).
+      def check_relative_requires(manifest)
+        plugin_sources(manifest).each do |file, source|
+          found = Plugin::Source.relative_requires_in(source).first or next
+          line = found.first
+
+          add(:warn, :"require-relative", file, "loads a file with require_relative: an install doesn't hash it, " \
+                                                "plugin_reload's card doesn't show it, and a /reload keeps its first copy",
+              line: line,
+              fix: "list the file under plugin: parts:, which chi loads in order before the plugin file")
         end
       end
 

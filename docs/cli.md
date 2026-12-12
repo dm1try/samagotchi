@@ -165,7 +165,7 @@ The loop for a bundle you're writing (the whole path: [bundle-authoring.md](bund
   then forces), `install` (each Installer warning, a `needs` one as warn, and each plugin load failure at
   the source `file:line`; skipped while a placeholder sha is unfilled), `registered` (info: each command, tool,
   hook with its priority, init, toolkit, tool source, peer and prompt section), `panel` (info: each declared `panels:` panel, its slot and which roles see it), `privilege` (info: each privilege a panel's `visible_to` names and which roles hold it), `hook-event` (warn: a `chi.on` event chi
-  never fires), `fail-closed` (warn: a `chi.on(..., on_error: :fail_closed)` in a plugin whose manifest `plugin:` lacks `required: true`, so a load failure would not deny tool calls; not on an installed bundle's re-check), `settings` (warn: a `--set` the manifest's `settings:` rules out, as config.yml's `bundles:` is told), `api` (warn: a `ctx.*` / `chi.*` call or a keyword this chi's API lacks, read from the source with
+  never fires), `require-relative` (warn: a plugin file or part calls `require_relative`, whose file an install doesn't hash, plugin_reload's card doesn't show and a `/reload` keeps its first copy of: list it under `plugin: parts:`), `fail-closed` (warn: a `chi.on(..., on_error: :fail_closed)` in a plugin whose manifest `plugin:` lacks `required: true`, so a load failure would not deny tool calls; not on an installed bundle's re-check), `settings` (warn: a `--set` the manifest's `settings:` rules out, as config.yml's `bundles:` is told), `api` (warn: a `ctx.*` / `chi.*` call or a keyword this chi's API lacks, read from the source with
   Prism against the API's own classes, on a path that never runs too; written on a local `ctx` / `chi` itself, so a
   `s = ctx.sessions` variable isn't followed; a name the plugin guards with `respond_to?` is left), `boundary` (warn: a `Samagotchi::` name outside "Stable for bundles"; a shipped bundle's listed
   exceptions aside. On an installed bundle (`chi update`) only a name this chi no longer has is a row: the constant
@@ -1208,7 +1208,8 @@ after this session started: /reload NAME --out takes its plugin out`), and the a
 lands on such a version names `--out` too. When its worker leaves (a restart, the idle exit, a continue) the test bundle is gone, and
 the next worker says once: `probe (a test bundle, 77aa01bc) ran until its worker left; it is not loaded now`. The
 agent asks for one with its `plugin_reload` tool (below); `chi self plugins` lists its row, and the note after
-each in and out tells it (an out's ends `The user took it out.`).
+each in and out tells it (an out's says `The user took it out.`; each such note ends with the agent's road, `The agent
+asks with plugin_reload (from:, back: true, to:, out: true); /reload is the user's.`).
 
 A path is the last thing on the line, as typed (two spaces, a folder named `-y`): flags go before it
 (`--to HASH --save DIR`; `--save DIR --to HASH` is refused, nothing made). A path with a newline, a character you
@@ -1219,7 +1220,7 @@ refuses a folder of another bundle, the installed copy itself (`/reload NAME` lo
 chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
 line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
 any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
-The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.`), and so does that first failure line of a version this worker switched to (with `The user types /reload; the agent asks with plugin_reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
+The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.` and the agent's road after it), and so does that first failure line of a version this worker switched to (with `The user types /reload; the agent asks with plugin_reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
 that isn't empty, one whose parent folder doesn't exist, and one inside chi's own folders.
 
 Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that
@@ -1239,19 +1240,22 @@ installed version), `from: PATH`, `back: true`, `to: HASH` (a version that ran i
 test bundle, or a plugin uninstalled since the session started). Each one opens an approval card, with guardrails
 off too, that only you answer (rule `plugin-switch`, `Allow once` or `Deny`; a parent's `chi answer`, System 1 and a
 session-wide allow can't): `plugin_reload: probe from /Users/me/work/probe`, and a reason with the hash, where it came
-from, the files the manifest lists with their sizes, what runs now, the name's data folder and stored secrets (names
+from, the files the manifest lists with their sizes, as a hint the files its code names in a literal `require_relative`
+(not shown, and a second load keeps their first copy; a plain path only, else "another file", at most 3), what runs now, the name's data folder and stored secrets (names
 only) when it has them, and that the code runs inside chi with your rights and may add prompt text. chi reads and keeps the bytes before
 the card and builds nothing; after your Allow the agent hears `approved: probe@9f3e21aa loads when this turn ends`,
 and at its turn's end the worker runs `/reload probe --to FULLHASH --yes` (`--out --yes` for an out) from client
-`switch:probe` (labelled `plugin switch`), so exactly the bytes the card showed load. The answer, a failure too,
-ends `The agent asked; the user approved.` and reaches the agent as a context note that starts a short turn
+`switch:probe` (labelled `plugin switch`), so exactly the bytes the card showed load. The answer shows on that
+row; the agent gets it, a failure too, as a context note that ends `The agent asked; the user approved.` and the
+agent's road (`The agent asks with plugin_reload …; /reload is the user's.`, never on the row), which starts a short turn
 (`chi started this turn because the plugin switch you asked for was done; your user didn't write anything`;
 `session.task_wakes`, `session.max_wakes`: [sessions.md](sessions.md)). A Deny keeps the bytes but `back`/`to` by the
 agent reach only versions that ran. Stopping the turn, or a turn that fails, drops the waiting switch (`the turn was
 stopped: probe@9f3e21aa was not loaded; ask again`), and so does a bundle installed or uninstalled between the tap
 and the turn's end (`probe was installed meanwhile: the switch did not run; ask again`). A participant's turn, a
 delegate session and a one-turn run refuse the tool, and an agent's `chi send "/reload …"` is refused with the
-tool's name. `out` of an installed bundle stays refused (uninstall it). A `/reload` you type while the turn runs
+tool's name. `out` of an installed bundle stays refused (uninstall it). The tool's refusals name its own call
+(`plugin_reload(bundle: "probe", from: "PATH")`, `out: true`) and a restart as yours, never a `/reload` line. A `/reload` you type while the turn runs
 runs after the agent's switch: yours is the last word.
 
 `/title` shows the session's title (`title: Coordinator`, or without one what names

@@ -165,6 +165,11 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
     ran = switch_ran.first
     expect(ran).to include(client_id: "switch:probe", status: "ok")
     expect(ran[:command] || ran[:line]).to include("/reload probe --to #{code_hash(shown)} --yes")
+    # The agent's road is in the note only: the switch's row shows the person's answer alone.
+    road = Samagotchi::Plugin::ReloadWords::AGENT_ROAD
+    expect(last[:content]).to include("#{Samagotchi::WorkerSwitchWakes::APPROVED}\n#{Samagotchi::WorkerSwitchWakes::WAKE_TEXT}")
+    expect(Samagotchi::WorkerSwitchWakes::APPROVED).to end_with(road)
+    expect(ran[:output]).not_to include(road, "plugin_reload")
   end
 
   it "loads nothing after a canceled turn: the next prompt reads that it was stopped, and no wake runs" do

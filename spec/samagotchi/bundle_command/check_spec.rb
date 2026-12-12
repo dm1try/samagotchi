@@ -237,6 +237,19 @@ RSpec.describe Samagotchi::BundleCommand::Check do
     expect(findings(:warn)).to eq([])
   end
 
+  it "require-relative: a plugin file that loads another with require_relative" do
+    edit("plugin.rb") { |text| "# require_relative \"old\" (a comment: no warning)\nrequire_relative \"helper\"\n#{text}" }
+    edit("manifest.yml") { |text| text.sub('requires_chi: ">= 0.80.0"', "requires_chi: \">= #{Samagotchi::VERSION}\"") }
+    refresh!
+    expect(findings(:warn)).to eq(["warn require-relative plugin.rb:2: loads a file with require_relative: an install doesn't " \
+                                   "hash it, plugin_reload's card doesn't show it, and a /reload keeps its first copy " \
+                                   "(fix: list the file under plugin: parts:, which chi loads in order before the plugin file)"])
+    out.truncate(0)
+    out.rewind
+    edit("plugin.rb") { |text| text.sub("require_relative \"helper\"\n", "") }
+    expect(findings(:warn)).to eq([])
+  end
+
   it "requires-chi-floor: a member of a ctx object newer than the object itself" do
     edit("manifest.yml") { |text| text.sub('requires_chi: ">= 0.80.0"', 'requires_chi: ">= 0.30.0"') }
     edit("plugin.rb") { |text| text.sub("ctx.notify(@word)", "ctx.notify(ctx.sessions.children.size.to_s)") }
