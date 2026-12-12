@@ -39,8 +39,9 @@ module Samagotchi
       # KeptVersions::TEXT for a hook's error).
       TEXT = KeptVersions::TEXT
 
-      # One plugin as #state sees it, plain data only (strings, numbers,
-      # true/false, nil, small frozen hashes and arrays of those): never a
+      # One plugin as #state sees it, plain frozen data only (frozen
+      # strings, numbers, true/false, nil, small frozen hashes and arrays
+      # of those): never a
       # module, a class, a LoadRecord, a Source, a Proc or bytes, so a row
       # keeps no old load alive. +code_hash+ is the wire's "hash".
       #   bundle      the bundle's name
@@ -176,12 +177,14 @@ module Samagotchi
 
       def row(name, standing, installed, record)
         kept = @versions.running(name)
-        Row.new(bundle: name, state: state_of(name, record), code_hash: record&.code_hash,
-                origin: record && origin(kept&.origin || record.origin), since: kept&.ran_at&.getutc&.iso8601(3),
-                registered: record ? plain(record.counts.select { |_, count| count.to_i.positive? }) : {}.freeze,
-                guard: record&.guard ? true : false, failure: failure(name, record, kept),
-                back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
-                left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing))
+        # Frozen all the way down, strings too (copies: a cached text, such
+        # as a Standing's refusal, stays as it was).
+        Row.new(**plain(bundle: name, state: state_of(name, record), code_hash: record&.code_hash,
+                        origin: record && origin(kept&.origin || record.origin), since: kept&.ran_at&.getutc&.iso8601(3),
+                        registered: record ? record.counts.select { |_, count| count.to_i.positive? } : {},
+                        guard: record&.guard ? true : false, failure: failure(name, record, kept),
+                        back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
+                        left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing)))
       end
 
       def state_of(name, record)
@@ -227,10 +230,12 @@ module Samagotchi
         { can: false, why: verdict.kind.to_s, detail: plain(verdict.detail) }.freeze
       end
 
-      # +value+ as plain data: symbols as strings, arrays and hashes frozen.
+      # +value+ as plain data: symbols as strings; strings, arrays and
+      # hashes frozen (a string not frozen yet is copied first).
       def plain(value)
         case value
-        when Symbol then value.to_s
+        when Symbol then value.to_s.freeze
+        when String then value.frozen? ? value : value.dup.freeze
         when Array then value.map { |item| plain(item) }.freeze
         when Hash then value.to_h { |key, item| [key.to_sym, plain(item)] }.freeze
         else value

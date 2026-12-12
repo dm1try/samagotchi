@@ -137,6 +137,34 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(alpha.to_wire[:hash]).to eq(alpha.code_hash)
     end
 
+    # Every string, hash and array in +value+ is frozen.
+    def deep_frozen?(value)
+      case value
+      when Hash then value.frozen? && value.all? { |_, item| deep_frozen?(item) }
+      when Array then value.frozen? && value.all? { |item| deep_frozen?(item) }
+      when String then value.frozen?
+      else true
+      end
+    end
+
+    it "freezes every string of a row, copying the texts it took, which stay as they were" do
+      install("alpha", "class Plugin; end\n")
+      runtime.loaded(installed_record("alpha"))
+      runtime.versions.failed("alpha", runtime.record("alpha").code_hash, hook: +"plugin.rb (bundle alpha) before_turn hook",
+                                                                             error: +"boom")
+      File.write(File.join(Samagotchi::InstalledBundles.dir, "alpha", "manifest.json"), "{not json")
+      refusal = Samagotchi::InstalledBundles.standing("alpha").refusal.text
+
+      row = runtime.state.first
+      expect(row.to_h.values).to all(satisfy { |value| deep_frozen?(value) })
+      expect(row.reload).to include(can: false, why: "refused", detail: refusal)
+      expect { row.reload[:detail] << "x" }.to raise_error(FrozenError)
+      expect { row.failure[:error] << "x" }.to raise_error(FrozenError)
+      expect(Samagotchi::InstalledBundles.standing("alpha").refusal.text).to eq(refusal)
+      # The kept version's own text is copied, not frozen in place.
+      expect(runtime.versions.running("alpha").failure.error).to eq("boom").and(satisfy { |text| !text.frozen? })
+    end
+
     it "says a hook failure, --back's hash, an out-of-scope plugin and a guard" do
       install("alpha", "class Plugin; end\n")
       install("beta", "class Plugin; end # b\n", required: true)
