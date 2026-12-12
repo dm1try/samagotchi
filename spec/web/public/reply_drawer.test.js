@@ -241,6 +241,64 @@ test("reply drawer: an open in-place form survives a new reply; the answer's err
   d.done();
 });
 
+test("reply drawer: a field's description is behind an ⓘ: its title, a tap shows it under the field, another hides it", async () => {
+  const add = { ...ADD, ask: [field({ name: "who", placeholder: "Who", description: "The person to add." }),
+                              field({ name: "acct", placeholder: "Account", help: "A help line." }),
+                              field({ name: "n", type: "number", label: "Limit", description: "At most this many." })] };
+  const d = drawerOn();
+  d.drawer.draw({ ...REPLY, rows: [], actions: [add] });
+  const infos = () => [...d.pop.querySelectorAll("form.pp-invite .field-info")];
+  assert.equal(infos().length, 2, "none for the field with no description");
+  const [who, limit] = infos();
+  assert.equal(who.type, "button", "never a submit");
+  assert.equal(who.getAttribute("title"), "The person to add.");
+  assert.equal(who.getAttribute("aria-label"), "About Who");
+  assert.equal(who.getAttribute("aria-expanded"), "false");
+  assert.equal(limit.getAttribute("aria-label"), "About Limit");
+  assert.equal(who.previousElementSibling.name, "chi-f0", "right after its control");
+  assert.equal(limit.previousElementSibling.tagName, "LABEL", "after its label, not inside it");
+  const notes = () => [...d.pop.querySelectorAll("form.pp-invite .pp-bind-note")].map((n) => n.textContent);
+  assert.deepEqual(notes(), ["A help line."], "no note until a tap");
+  await d.drawer.act(who.dataset.act);
+  assert.equal(infos()[0].getAttribute("aria-expanded"), "true");
+  assert.deepEqual(notes(), ["The person to add.", "A help line."]);
+  const rows = [...d.pop.querySelectorAll("form.pp-invite > .pp-invite-row")];
+  assert.equal(rows[0].nextElementSibling.textContent, "The person to add.", "under its field's row");
+  await d.drawer.act(limit.dataset.act);
+  assert.equal(d.pop.querySelector("form.pp-invite").lastElementChild.textContent, "At most this many.", "under the last row");
+  await d.drawer.act(who.dataset.act);
+  assert.equal(infos()[0].getAttribute("aria-expanded"), "false");
+  assert.deepEqual(notes(), ["A help line.", "At most this many."]);
+  d.drawer.reset();
+  d.drawer.draw({ ...REPLY, rows: [], actions: [add] });
+  assert.deepEqual(notes(), ["A help line."], "a closed panel forgets what was shown");
+  d.done();
+});
+
+test("reply drawer: the one-line form's ⓘ shows its description under the line", async () => {
+  const set = { ...SET, ask: [field({ name: "n", type: "number", label: "Limit", value: 2, description: "Turns a day." })] };
+  const d = drawerOn();
+  d.drawer.draw({ ...REPLY, actions: [set] });
+  await d.drawer.act("a0");
+  const form = () => d.pop.querySelector(".pp-cap-form");
+  const info = form().querySelector(".field-info");
+  assert.equal(info.getAttribute("title"), "Turns a day.");
+  assert.equal(info.getAttribute("aria-expanded"), "false");
+  assert.equal(info.previousElementSibling.name, "chi-f0");
+  assert.ok(form().querySelector(".pp-bind-note") === null);
+  await d.drawer.act(info.dataset.act);
+  assert.ok(form(), "the form stays open");
+  assert.equal(form().querySelector(".field-info").getAttribute("aria-expanded"), "true");
+  assert.equal(form().lastElementChild.textContent, "Turns a day.", "after Set: under the line");
+  await d.drawer.act(info.dataset.act);
+  assert.ok(form().querySelector(".pp-bind-note") === null);
+  // Without a description: what it drew before, no ⓘ.
+  const plain = elOf(replyTemplate(REPLY, { openFor: actionKey(SET) })).querySelector(".pp-cap-form");
+  assert.ok(plain.querySelector(".field-info") === null);
+  assert.ok(plain.querySelector(".pp-bind-note") === null);
+  d.done();
+});
+
 test("reply drawer: an answer after the shell closed, or one the caller dropped, draws nothing", async () => {
   let settle;
   const d = drawerOn({ onAction: () => new Promise((resolve) => { settle = resolve; }) });

@@ -1635,8 +1635,12 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
 .pp-actions button,.pp-invite button,.pp-link button,.pp-foot button{padding:3px 9px;border-radius:6px;font-size:12px;background:var(--bg-raised);color:var(--text-2);border:1px solid var(--border-strong);cursor:pointer}
 @media(hover:hover){.pp-actions button:hover,.pp-invite button:hover,.pp-link button:hover,.pp-foot button:hover{color:var(--text-hover)}}
 .pp-actions .pp-revoke{color:var(--danger-text)}
-.pp-cap-form{display:flex;gap:4px}
+.pp-cap-form{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .pp-cap-form input{width:58px}
+.pp-cap-form .pp-bind-note{flex-basis:100%;width:0;min-width:100%}
+.pp-invite .field-info,.pp-cap-form .field-info{padding:4px 6px;margin:-4px -2px;border:0;background:none;color:var(--text-muted);font-size:13px;line-height:1;cursor:pointer}
+.pp-invite .field-info[aria-expanded=true],.pp-cap-form .field-info[aria-expanded=true]{color:var(--text-2)}
+@media(hover:hover){.pp-invite .field-info:hover,.pp-cap-form .field-info:hover{color:var(--text-hover)}}
 .pp-ended summary{cursor:pointer;font-size:12px;color:var(--text-muted);margin:2px 0}
 .pp-invite{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border)}
 .pp-invite-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
