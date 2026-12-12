@@ -181,11 +181,11 @@ module Samagotchi
       # @return [Hash{String => String}] part name => the source file
       def part_sources = source_files { SourceFiles.plugin_parts(@bundle_dir, @manifest) }
 
-      # SourceFiles' refusal as the Installer's.
+      # SourceFiles' refusal as the Installer's (a link: "(not installed)").
       def source_files
         yield
       rescue SourceFiles::Refused => e
-        raise Installer::InstallError, e.message
+        raise Installer::InstallError, e.linked ? "#{e.message} (not installed)" : e.message
       end
 
       # The manifest's scripts in the source, checked.

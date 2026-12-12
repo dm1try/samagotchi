@@ -52,13 +52,13 @@ RSpec.describe Samagotchi::MemoryBundle::SourceFiles do
     File.write(File.join(outside, "real.rb"), "# real\n")
     File.symlink(File.join(outside, "real.rb"), File.join(dir, "plugin.rb"))
     expect { described_class.plugin_entries(dir, manifest) }
-      .to raise_error(described_class::Refused, "plugin plugin.rb is a symlink (not installed)")
+      .to raise_error(described_class::Refused, "plugin plugin.rb is a symlink") { |error| expect(error.linked).to be true }
 
     FileUtils.rm_f(File.join(dir, "plugin.rb"))
     write("plugin.rb")
     File.symlink(File.join(outside, "real.rb"), File.join(dir, "a.rb"))
     expect { described_class.plugin_entries(dir, manifest(parts: %w[a.rb])) }
-      .to raise_error(described_class::Refused, "plugin part a.rb is a symlink (not installed)")
+      .to raise_error(described_class::Refused, "plugin part a.rb is a symlink") { |error| expect(error.linked).to be true }
   end
 
   it "counts a file whose folder resolves outside the bundle as linked" do
