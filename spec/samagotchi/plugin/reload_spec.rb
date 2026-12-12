@@ -647,6 +647,27 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(seen.uniq.map { |pair| pair.map { |mark| mark.delete_suffix("b") }.uniq.size }.uniq).to eq([1])
     end
 
+    it "gives a state asked from another thread during a switch the list of after it, never half of one" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      runtime = engine.plugin_runtime
+      expect(runtime.state.first.code_hash).to eq(code_hash(version("v1")))
+      reader = nil
+      allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
+        result = original.call(*args, **kwargs)
+        # Swapped, the record not yet written: the read waits.
+        reader = Thread.new { runtime.state.first.to_h } # thread-ok: a spec's own thread, joined below
+        expect(reader.join(0.2)).to be_nil
+        result
+      end
+      edit(src, version("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+
+      row = join!(reader, "the state reader").value
+      expect(row).to include(state: "running", code_hash: code_hash(version("v2")), kept: 2)
+      expect(row[:origin]).to eq(kind: "dev", path: src)
+    end
+
     it "calls ctx helpers from a reloaded command and hook, reading the state the old version wrote" do
       body = lambda do |word|
         <<~RUBY

@@ -125,6 +125,16 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       ObjectSpace.each_object(Module).count { |mod| name.bind_call(mod)&.start_with?(prefix) }
     end
 
+    # Whether +value+ is plain data only: no module, class, Proc or other
+    # object of a load.
+    def plain?(value)
+      case value
+      when Hash then value.all? { |key, item| key.is_a?(Symbol) && plain?(item) }
+      when Array then value.all? { |item| plain?(item) }
+      else [String, Integer, TrueClass, FalseClass, NilClass].any? { |kind| value.is_a?(kind) }
+      end
+    end
+
     # Version +n+ on disk, reloaded through the Engine's own road
     # (Engine#reload_plugin, /reload's: the build, the switch, the record,
     # the old namespace removed, the tools published), never asked about.
@@ -148,10 +158,15 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
       built = engine
       gc
       per_load = load_classes(prefix)
-      changed = (1..50).count { |n| switch(built, "spikey", src, n) }
+      # Each switch's state rows, held through the count: plain data keeps
+      # no load alive.
+      rows = []
+      changed = (1..50).count { |n| switch(built, "spikey", src, n).tap { rows << built.plugin_runtime.state } }
       gc
 
       expect(changed).to be > 10
+      expect(rows.flatten).to all(satisfy { |row| plain?(row.to_h) })
+      expect(rows.last.find { |row| row.bundle == "spikey" }.code_hash).to eq(built.plugin_runtime.record("spikey").code_hash)
       # At most one old load besides the current one: Ruby's GC scans a
       # stack loosely, so one may stay by chance on some Rubies; a leak
       # keeps all 50 (51 x per_load).

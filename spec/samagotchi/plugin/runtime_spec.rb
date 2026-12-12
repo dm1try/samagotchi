@@ -6,6 +6,9 @@ require "fileutils"
 require "json"
 require "samagotchi/plugin/runtime"
 require "samagotchi/guardrails/load_failures"
+require "samagotchi/memory_bundle/installer"
+require "yaml"
+require "digest"
 
 # Plugin::Runtime alone (no Engine): what runs, the pending load, the
 # start lines, the one switch mutex.
@@ -79,6 +82,76 @@ RSpec.describe Samagotchi::Plugin::Runtime do
     runtime.switching do
       reader = Thread.new { [runtime.record("b"), runtime.runs?("b", Module.new), runtime.start_text, runtime.pending_load("b")] } # thread-ok: joined here
       expect(join!(reader, "the lock-free reader", timeout: 2).value.first).to be(runtime.record("b"))
+    end
+  end
+
+  describe "#state" do
+    let(:tmpdir) { Dir.mktmpdir("runtime-state-") }
+
+    around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
+
+    after { FileUtils.rm_rf(tmpdir) }
+
+    def install(name, text, required: false)
+      src = File.join(tmpdir, "src-#{name}")
+      FileUtils.mkdir_p(src)
+      File.write(File.join(src, "plugin.rb"), text)
+      plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(text)}" }
+      plugin["required"] = true if required
+      File.write(File.join(src, "manifest.yml"), YAML.dump("name" => name, "version" => "1.2.0", "files" => {}, "plugin" => plugin))
+      Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
+    end
+
+    def installed_record(name, namespace = Module.new)
+      dir = Samagotchi::InstalledBundles::Dir.new(name: name)
+      src = Samagotchi::Plugin::Source.read(dir.plugin_files(dir.record))
+      Samagotchi::Plugin::LoadRecord.new(bundle: name, code_hash: src.code_hash, namespace: namespace, counts: { hooks: 2, tools: 0 },
+                                         guard: false, source: src, origin: Samagotchi::Plugin::Origin.new(kind: :start))
+    end
+
+    before { FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir) }
+
+    it "gives a row per installed plugin in order, then one that runs but left the disk, as plain data" do
+      install("alpha", "class Plugin; end\n")
+      install("beta", "class Plugin; end # broken\n")
+      install("gamma", "class Plugin; end # later\n")
+      runtime.loaded(installed_record("alpha"))
+      failures.add(Samagotchi::Plugin::Loader.failure_label("beta", "plugin.rb"), "SyntaxError: x" * 100, required: false,
+                   location: "plugin.rb:1")
+      runtime.loaded(record("gone"))
+
+      rows = runtime.state
+      expect(rows).to be_frozen
+      expect(rows.map(&:bundle)).to eq(%w[alpha beta gamma gone])
+      alpha, beta, gamma, gone = rows
+      expect(alpha.to_h).to include(state: "running", origin: { kind: "start", path: nil }, registered: { hooks: 2 }, guard: false,
+                                    failure: nil, back: nil, kept: 1, left: nil, reload: { can: true })
+      expect(alpha.installed).to eq(version: "1.2.0", hash: alpha.code_hash, dev: false, path: nil)
+      expect(alpha.since).to match(/\A\d{4}-\d\d-\d\dT/)
+      expect(beta.to_h).to include(state: "failed_to_load", code_hash: nil, origin: nil, registered: {}, reload: { can: true })
+      expect(beta.failure).to eq(kind: "load", reason: ("SyntaxError: x" * 100)[0, 500], location: "plugin.rb:1")
+      expect(gamma.to_h).to include(state: "not_loaded", failure: nil,
+                                    reload: { can: false, why: "not_at_start", detail: nil })
+      expect(gone.to_h).to include(state: "running", installed: nil, reload: { can: false, why: "removed", detail: nil })
+      expect(alpha.to_wire.keys).to eq(%i[bundle state hash origin since registered guard failure back kept left installed reload])
+      expect(alpha.to_wire[:hash]).to eq(alpha.code_hash)
+    end
+
+    it "says a hook failure, --back's hash, an out-of-scope plugin and a guard" do
+      install("alpha", "class Plugin; end\n")
+      install("beta", "class Plugin; end # b\n", required: true)
+      first = installed_record("alpha")
+      runtime.loaded(first)
+      runtime.loaded(record("alpha", text: "class Plugin; end # trial\n"))
+      runtime.versions.failed("alpha", runtime.record("alpha").code_hash, hook: "plugin.rb (bundle alpha) before_turn hook", error: "boom")
+      runtime.loaded(installed_record("beta").with(counts: { services: 1 }))
+
+      alpha, beta = runtime.state
+      expect(alpha.to_h).to include(failure: { kind: "hook", hook: "plugin.rb (bundle alpha) before_turn hook", error: "boom" },
+                                    back: first.code_hash, kept: 2)
+      expect(beta.reload).to eq(can: false, why: "out_of_scope", detail: ["services"])
+      runtime.loaded(installed_record("beta"))
+      expect(runtime.state.last.reload).to eq(can: false, why: "guard", detail: nil)
     end
   end
 end

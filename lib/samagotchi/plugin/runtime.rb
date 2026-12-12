@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
+require "time"
 require_relative "kept_versions"
 require_relative "loader"
+require_relative "reload_check"
 require_relative "start_lines"
 require_relative "../installed_bundles"
 require_relative "../log"
@@ -15,19 +17,54 @@ module Samagotchi
     # (StartLines#take_left). One per Engine (Engine#plugin_runtime), made
     # where the plugins load; it holds no Proc into the Engine.
     #
-    # It does not own the switch (Plugin::Reload, Plugin::Swap), the
-    # registries or the failure lines' texts (Guardrails::LoadFailures,
-    # HookRoutes).
+    # #state is the one read of all of it, built at the ask: the running
+    # half from these facts, the installed half from disk. It does not own
+    # the switch (Plugin::Reload, Plugin::Swap), the registries or the
+    # failure lines' texts (Guardrails::LoadFailures, HookRoutes).
     #
     # Threads: a switch (Plugin::Reload) runs its registry change and its
-    # bookkeeping inside #switching. Nothing else takes its mutex: #record,
-    # #loaded, #pending, #runs?, #versions and the start lines are
-    # lock-free (hooks' threads call #runs? during a switch; the
+    # bookkeeping inside #switching, and #state takes the same mutex, so a
+    # read sees the facts of before a switch or of after it. Nothing else
+    # takes it: #record, #loaded, #pending, #runs?, #versions and the start
+    # lines are lock-free (hooks' threads call #runs? during a switch; the
     # Bridge reads #start_text with the event log held). Their hashes are
     # replaced, never changed in place, by the one writer (the worker loop).
     # Lock order: this mutex, then KeptVersions' lock, then LoadFailures'.
-    # Nothing under it announces an event or takes the Engine's event lock.
+    # Nothing under it announces an event or takes the Engine's event lock,
+    # and #state is never called with the event lock held.
     class Runtime
+      # What a reader ignores is safe to add; nothing is renamed (v: 1).
+      VERSION = 1
+      # The most characters of a load failure's reason a row carries (as
+      # KeptVersions::TEXT for a hook's error).
+      TEXT = KeptVersions::TEXT
+
+      # One plugin as #state sees it, plain data only (strings, numbers,
+      # true/false, nil, small frozen hashes and arrays of those): never a
+      # module, a class, a LoadRecord, a Source, a Proc or bytes, so a row
+      # keeps no old load alive. +code_hash+ is the wire's "hash".
+      #   bundle      the bundle's name
+      #   state       "running", "failed_to_load" or "not_loaded" (installed
+      #               after this worker started)
+      #   code_hash   the code hash that runs, nil when none does
+      #   origin      {kind:, path:}: "start", "installed", "dev", "folder"
+      #   since       when this version became the running one (ISO 8601)
+      #   registered  counts by kind above zero ({commands: 1, hooks: 3})
+      #   guard       whether the running version is a guard
+      #   failure     nil, {kind: "load", reason:, location:} or
+      #               {kind: "hook", hook:, error:}
+      #   back        the hash --back would load, nil
+      #   kept        how many versions this worker kept
+      #   left        the hash of another version it ran until its worker
+      #               left (the start line), nil
+      #   installed   {version:, hash:, dev:, path:}, nil when not installed
+      #   reload      {can: true} or {can: false, why:, detail:} (ReloadCheck)
+      Row = Data.define(:bundle, :state, :code_hash, :origin, :since, :registered, :guard, :failure, :back, :kept, :left,
+                        :installed, :reload) do
+        # The wire's shape (JSON keys).
+        def to_wire = to_h.transform_keys { |key| key == :code_hash ? :hash : key }
+      end
+
       # @return [KeptVersions] the versions this Engine read
       attr_reader :versions
 
@@ -108,9 +145,95 @@ module Samagotchi
         lines.empty? ? nil : lines.join("; ")
       end
 
-      # A switch's registry change and its bookkeeping (Plugin::Reload).
-      # Not reentrant.
+      # A switch's registry change and its bookkeeping (Plugin::Reload):
+      # #state waits until it is done. Not reentrant: nothing inside may
+      # call #state.
       def switching(&) = @mutex.synchronize(&)
+
+      # Every plugin as it is now, one Row per installed bundle with a
+      # plugin in InstalledBundles.standings' order, then one per plugin
+      # that runs but is no longer installed with one. The disk is read
+      # first, outside the mutex; the running half under it.
+      # @return [Array<Row>] frozen
+      def state
+        standings = InstalledBundles.standings(holding: :plugin).to_a
+        disk = standings.to_h { |standing| [standing.name, installed(standing)] }
+        @mutex.synchronize do
+          records = @records
+          gone = records.keys - disk.keys
+          rows = standings.map { |standing| row(standing.name, standing, disk[standing.name], records[standing.name]) }
+          rows += gone.map do |name|
+            standing = InstalledBundles.standing(name)
+            row(name, standing, nil, records[name])
+          end
+          rows.freeze
+        end
+      end
+
+      private
+
+      def row(name, standing, installed, record)
+        kept = @versions.running(name)
+        Row.new(bundle: name, state: state_of(name, record), code_hash: record&.code_hash,
+                origin: record && origin(kept&.origin || record.origin), since: kept&.ran_at&.utc&.iso8601(3),
+                registered: record ? plain(record.counts.select { |_, count| count.to_i.positive? }) : {}.freeze,
+                guard: record&.guard ? true : false, failure: failure(name, record, kept),
+                back: @versions.last_good(name)&.code_hash, kept: @versions.list(name).size,
+                left: @start_lines[name]&.code_hash, installed: installed, reload: reload(name, record, standing))
+      end
+
+      def state_of(name, record)
+        return "running" if record
+
+        load_failures(name).empty? ? "not_loaded" : "failed_to_load"
+      end
+
+      def load_failures(name)
+        lines = ReloadCheck.failure_lines(@failures, name)
+        lines.empty? ? ReloadCheck.failure_lines(@guard_failures, name) : lines
+      end
+
+      def failure(name, record, kept)
+        if record
+          hook = kept&.failure or return nil
+          return { kind: "hook", hook: hook.hook, error: hook.error }.freeze
+        end
+        line = load_failures(name).first or return nil
+        { kind: "load", reason: line.reason.to_s[0, TEXT], location: line.location }.freeze
+      end
+
+      def origin(origin)
+        return nil unless origin
+
+        { kind: origin.kind.to_s, path: origin.path }.freeze
+      end
+
+      # The disk half: what is installed now (a --dev link's folder is the
+      # only path), with the installed plugin's code hash read now.
+      def installed(standing)
+        record = standing.record
+        dev = record.dev ? true : false
+        { version: record.version, hash: StartLines.installed_hash(standing.name), dev: dev,
+          path: dev ? record.source : nil }.freeze
+      end
+
+      def reload(name, record, standing)
+        verdict = ReloadCheck.call(name, running: record, standing: standing, failures: @failures,
+                                         guard_failures: @guard_failures)
+        return { can: true }.freeze if verdict.ok?
+
+        { can: false, why: verdict.kind.to_s, detail: plain(verdict.detail) }.freeze
+      end
+
+      # +value+ as plain data: symbols as strings, arrays and hashes frozen.
+      def plain(value)
+        case value
+        when Symbol then value.to_s
+        when Array then value.map { |item| plain(item) }.freeze
+        when Hash then value.to_h { |key, item| [key.to_sym, plain(item)] }.freeze
+        else value
+        end
+      end
     end
   end
 end
