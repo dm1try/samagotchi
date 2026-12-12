@@ -2527,8 +2527,33 @@ restart. What it means for your code:
   change still needs a restart.
 - Tools the running version set at runtime (`chi.replace_tools`, say in
   `session_start`) are not the new version's declared ones: every reload asks
-  first (the tools change), and after `--yes` they are gone until a restart,
-  since `session_start` doesn't run again.
+  first (the tools change), and after its `--to HASH --yes` they are gone
+  until a restart, since `session_start` doesn't run again.
+
+While you work on a plugin, try it from your folder without installing it:
+`/reload NAME --from PATH` loads the plugin files PATH's `manifest.yml` names
+(a bundle that is installed; its rules, scripts, memories and settings are not
+part of the trial), `/reload NAME --back` goes back to the version that ran
+before, `/reload NAME` to the installed one; `/reload` and `/reload NAME
+--list` show what runs and what this worker kept
+([cli.md](cli.md#session-commands)). What it means for your code, beyond the
+list above:
+- A version is "good" when it loaded. A hook that raises marks its version
+  failed (the line says the ways back); a tool or command that raises does
+  not. Some failures never mark it: an error that isn't a `StandardError`, a
+  hook that hangs, a thread the hook started, a `ctx.judge_later` block.
+- A version's state is not rolled back: what a tried version wrote in
+  `ctx.session_dir` or `ctx.data_dir` is what the version you go back to reads.
+- A backtrace names the file in your folder, whose text may have moved on
+  since that version was read: the line carries the hash, and `/reload NAME
+  --save DIR` writes that version's exact files.
+- A hook already running at a switch finishes on the old version; the next
+  fire runs the new one. A failure of the old version then marks it and shows
+  no line.
+- The versions live in the worker's memory: after a restart, an idle exit or
+  a continue the session runs the installed version and says so once. A
+  `chi bundle upgrade NAME` during a trial changes nothing until
+  `/reload NAME`.
 
 ## Trust
 

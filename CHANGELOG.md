@@ -15,6 +15,17 @@ and commands may change between minor versions. How releases are made:
   can't (an error in the file, a plugin with services such as mcp), it says why and the old version keeps running.
   A change to the plugin's tools asks first, as `/toolkit` does. Open terminals and web tabs offer the new commands
   at once.
+  - `/reload NAME --from PATH` tries the plugin as it is in a bundle folder you are editing, without installing it;
+    `/reload NAME --back` goes back to the good version that ran before, and `/reload NAME --to HASH` to any
+    version this worker ran. Going back reads no folder, so it works after the folder moved on or was deleted.
+    `/reload NAME` loads the installed one.
+  - A version whose hook fails says so once, with the ways back. Nothing switches by itself.
+  - `/reload` lists the plugins (the version that runs, where it came from, the version on disk when it differs),
+    `/reload NAME --list` the versions this worker kept, and `/reload NAME --save DIR` writes one version's files
+    into a new folder.
+  - Tried versions live while the worker runs. When the worker leaves during a trial (a restart, an idle exit, a
+    continue), the next one runs the installed version and says so once.
+  - After a question about a tool change, the line that applies it is `/reload NAME --to HASH --yes`.
 
 ### Fixed
 
