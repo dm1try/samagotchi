@@ -46,7 +46,7 @@ module Samagotchi
     #   worker runs in its session's working directory)
     def tool_activity_event(tool_name, call, result, registry: nil, cwd: Dir.pwd, surface: nil)
       event = {
-        action: tool_activity_action(tool_name, registry: registry, call: call),
+        action: tool_activity_action(tool_name, registry: registry, call: call, surface: surface),
         tool: tool_name,
         params: tool_activity_params(tool_name, call, registry: registry, surface: surface),
         status: tool_activity_status(result, tool_name, command: call.is_a?(Hash) ? call[:content] : nil)
@@ -193,7 +193,12 @@ module Samagotchi
     end
 
     # @param call [Hash, nil] the call, for a label that depends on its form
-    def tool_activity_action(tool_name, registry: nil, call: nil)
+    # @param surface [Tools::ToolSurface, nil] the turn's: a call_tool's
+    #   label names the source of the tool it calls (Registry::Index#label_of)
+    def tool_activity_action(tool_name, registry: nil, call: nil, surface: nil)
+      index = surface&.index
+      return index.label_of(call, surface) || "calling tool" if index && call.is_a?(Hash) && tool_name == index.call_name
+
       case tool_name
       when ToolNames::Execute::NAME then "running command"
       when ToolNames::Read::NAME then "reading file"
