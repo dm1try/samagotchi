@@ -928,6 +928,13 @@ Keep `chi` from `register` for that (`@chi = chi`). `/stats` names the sections 
 `bundle.prompt_sections`) and counts `chi.prompt_changed!` (`bundle.prompt_changes`). Needs chi
 0.132.0: a bundle using it sets `requires_chi`.
 
+A `/reload NAME` takes a plugin with sections (also a test bundle's `--from PATH`): it calls each new block once
+before the switch, on the new version's context, and compares the texts with the running ones. Equal texts (a
+code-only edit) ask nothing and leave the prompt's bytes as they were. A changed, added or dropped text asks first
+(one question with a tool change; it restarts the prompt cache) and the next turn's prompt is rebuilt. A new block
+that raises, returns something other than a String or nil, or text over the limit refuses the version: the running
+one keeps running with its text (at a start the section is only left out).
+
 ```ruby
 def register(chi)
   @chi = chi
@@ -2512,8 +2519,8 @@ code when it starts again (`chi sessions stop`, or the idle exit), or when you
 type `/reload NAME` in the session (also for a bundle installed after the session started) ([cli.md](cli.md#session-commands)): it
 builds the plugin from the files on disk and switches to it from the next turn
 on, or says why it can't and keeps the old version. A reload handles a plugin
-that registers hooks, commands (and annotations) and tools; one with services,
-init tasks, toolkits, prompt sections, a tool source, peers, audiences or
+that registers hooks, commands (and annotations), tools and prompt sections;
+one with services, init tasks, toolkits, a tool source, peers, audiences or
 judgments, and a guard (`required: true` or a fail-closed hook), still needs a
 restart. What it means for your code:
 - Every file's top-level code, `initialize` and `register` run before chi knows
@@ -2528,6 +2535,9 @@ restart. What it means for your code:
   classes live on until those end.
 - It keeps the `bundles:` settings the session read at its start: a settings
   change still needs a restart.
+- A prompt section's block runs once before the switch, on the new
+  version's context, and again at every prompt build; a raise there refuses
+  the version (see [Prompt sections](#chiprompt_sectionname--ctx---and-chiprompt_changed)).
 - Tools the running version set at runtime (`chi.replace_tools`, say in
   `session_start`) are not the new version's declared ones: every reload asks
   first (the tools change), and after its `--to HASH --yes` they are gone
@@ -2583,7 +2593,8 @@ approval is: a shell line that posts `/reload` to a session's HTTP routes
 bundle's `chi-command-http` ([guardrails.md](guardrails.md)). The card shows the bundle, the hash,
 where the bytes came from, the files the manifest lists with their sizes,
 what runs now, whether the name has a data folder or stored secrets (names
-only), and that the code runs inside chi with your rights. Nothing of the
+only), and that the code runs inside chi with your rights and may add
+prompt text (a section's text is not shown). Nothing of the
 new version runs before your OK: chi reads and keeps the bytes, builds
 nothing, and after your tap loads exactly those bytes when the agent's turn
 ends (`/reload NAME --to FULLHASH --yes`, from client `switch:NAME`), so a
@@ -2603,8 +2614,8 @@ test bundle. `/reload NAME --from PATH` loads its plugin (`NAME@9f3e21aa is
 in, a test bundle from PATH`), the forms above work on it, and `/reload NAME
 --out` takes it out again; it is gone when the session's worker leaves
 ([cli.md](cli.md#session-commands)). Beyond the list above:
-- Only the plugin's code loads, with hooks, commands and tools only: no
-  services, init tasks, toolkits, prompt sections, tool source, peers,
+- Only the plugin's code loads, with hooks, commands, tools and prompt
+  sections only: no services, init tasks, toolkits, tool source, peers,
   audiences or judgments, no fail-closed hook, and nothing else its manifest
   declares (rules, memories, settings, panels, block renderers). It reads
   config.yml's `bundles: NAME:` as the session read it at its start.

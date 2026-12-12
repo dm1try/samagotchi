@@ -122,6 +122,14 @@ right-hand column happens.
   it in the turn's messages once). A block that raises, returns a non-String or text over 2000 characters keeps
   the section's last good text for the session: a skip on a transient error would break the cache twice (and on
   Claude 5.x cost the preserved thinking each time).
+- A `/reload NAME` of a plugin with sections (plan K1) is one more reason for a reset: before the switch it reads
+  the new blocks and the running ones (`PromptSections.strict`, `#peek`, writing nothing) and compares the texts.
+  Equal texts (a code-only edit) reset nothing: a reset is never free, since a rebuild reads AGENTS.md, the memory
+  indexes and model notes again, and an edit to one of those since the last build would move the first changed
+  byte before the section. A changed text asks first (rule 6, the same question as a changed tool, one for both),
+  and after the switch `Engine#after_plugin_switch` resets the prompt once; the words say the prompt is "rebuilt",
+  never "from this section on". The swap drops the bundle's last good texts, so a new block that fails later shows
+  the text the reload read (its seed), never the old version's.
 - find_tools' description is a function of the toolkit and the source groups **at load**: `ToolIndex#declare`
   snapshots source group names and description lines (name, summary, callable count). `ToolIndex#refresh!` (from
   `ToolkitBinding#apply!` at a toolkit change, and from `Engine#apply_staged_tools!` when a plugin's tool set

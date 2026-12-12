@@ -441,4 +441,8 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       expect(questions.first[:question].lines[1].strip).to start_with("in #{repo} (repo repo")
     end
   end
+
+  it "says on the card and in the agent's copy that the code may add prompt text" do
+    expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("may add prompt text"))
+  end
 end

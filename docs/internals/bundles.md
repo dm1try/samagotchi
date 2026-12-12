@@ -227,7 +227,7 @@ steps, each but the switch changing nothing: (1) what runs: an unknown bundle, n
 start (no record and no start failure line: plan J2 lets plain `/reload NAME`, the state's ask and a kept version's
 `--back`/`--to` through, the question's apply line among them, with `Verdict#since`, which `Outcome#since` carries for
 the words; `--from` stays `:not_at_start`) or removed since (below), the running version's kept counts out of scope
-(`ReloadCheck::OUT_OF_SCOPE`: anything but hooks, commands, annotations and tools), a guard (the record's `guard`, or the
+(`ReloadCheck::OUT_OF_SCOPE`: anything but hooks, commands, annotations, tools and prompt sections), a guard (the record's `guard`, or the
 installed manifest's `required: true`; a required plugin that failed at the start, whose line is in the guardrail
 failures, is answered as one); (2) the verdict on bytes read once (`Standing#refusal`,
 `Dir#plugin_refusal(read:)`, never into the Engine's failures: the old version keeps running), a `--dev` folder whose
@@ -235,15 +235,31 @@ manifest names a file the record doesn't (`Reload#dev_unlinked`: a dev install l
 hash; (3) `Loader.build(…, reload: true)` in a fresh namespace against a copy of the `Registries` whose `services`
 (a throwaway `Plugin::Services`), `tools_changed` and `prompt_changed` are stand-ins that forward only after the
 switch (the new `Api` keeps the copy for good; once live, its `services` is the Engine's, so a `chi.service` called
-after `register` is stopped at shutdown), then the new counts, a fail-closed hook, and
-`ToolSpec.differs?` (the swap's own rule, `ToolSpec.unchanged?`): a change asks the command's `ask` (CacheConfirm,
+after `register` is stopped at shutdown), then the new counts, a fail-closed hook, the prompt texts (plan K1: each
+staged section's block called once on the build's context, `PromptSections.strict`, `Api#prompt_section_entries`; a
+raise of any class but a `SignalException`, a non-String or text over `MAX` refuses the version as `:failed`,
+`prompt section NAME: why`; the running ones read by `PromptSections#peek`, which writes no last good text and no
+warn, and counts a block that gives no text now with the text the last build kept for it (its last good text, else
+its seed), so dropping a section the prompt still holds asks and rebuilds; `Reload::PromptChange.between` compares them, a running block that fails now counting as a change), and
+`ToolSpec.differs?` (the swap's own rule, `ToolSpec.unchanged?`): a tool or prompt text change asks the command's
+`ask` once (`Outcome#tools` and `#prompt`; CacheConfirm,
 kind `:reload`, its line `/reload NAME --to <hash8> --yes` for every form: the asked bytes are kept, so Apply loads
 exactly them; `--yes` is taken only with `--to`, and A2's `/reload NAME --yes [HASH]` is read as plain `/reload NAME`,
 never skipping the question); a build thrown away
-is `Api#abort!`ed and its namespace removed, also when the question or the comparison raises; (4) `Plugin::Swap`; (5) the record replaced, the old namespace removed, the failure lines forgotten, then
-`Engine#after_plugin_switch` (the old version's staged `replace_tools` set dropped, `ToolIndex#refresh!` and the
-prompts' reset only when a declared tool changed, `publish_tools!`): a raise there keeps the switch, and the answer
-says "reloaded" and what failed (`Outcome#trouble`). The result names
+is `Api#abort!`ed and its namespace removed, also when the question or the comparison raises; (4) `Plugin::Swap`
+(commands, tools, the tool index, prompt sections, hooks; each step but the last with an undo; the sections step,
+`PromptSections#swap_bundle`, drops the bundle's last good texts and warn marks, which `#restore_bundle` puts back,
+and gives each new section the text read in step 3 as its `seed`, kept when its block later fails with no last good
+text, so the old version's text never shows in the new one's place); (5) the record replaced, the old namespace
+removed, the failure lines forgotten, then `Engine#after_plugin_switch` (the old version's staged `replace_tools` set
+dropped, `ToolIndex#refresh!` only when a declared tool changed, `publish_tools!`, and in an `ensure` the prompts'
+reset when a declared tool or a prompt text changed: `Reload#publish` passes `prompt_changed: true` only then, and
+only a switch that stands reaches it; never with neither, since a reset reads AGENTS.md and the memory indexes again):
+a raise there keeps the switch, and the answer says "reloaded" and what failed (`Outcome#trouble`).
+`PromptSections#evaluate` writes a last good text only for a section still registered (the same object), so a build
+that ran across a swap writes nothing for the new version; every build runs on the worker loop today. A raise after
+the swap stood (the record, a namespace, the forgotten lines) still publishes it and rebuilds the prompt
+(`Reload#after_swap_publishes`), then raises on. The result names
 `:commands` in `changed` when the listing differs (the worker's `command_ran` then carries `commands:`, which both UIs
 take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which `Bridge::CardStore` keeps in place of
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a
@@ -374,8 +390,8 @@ bundle uninstalled since, back with `--back` after an out, takes its own name ag
 any more (`Commands::Registry#with_fallbacks`: a later version without `/share`, an out, `--back` to a start version
 without it), and the swap's undo takes it away again. **`--out`** (`Line` form `:out`, `--out --yes`;
 `Reload#take_out`): the question when it holds
-a tool (`ask.call(nil)`: `ReloadCommand#ask`'s out line, apply `/reload NAME --out --yes`); `Swap.out` (the three
-steps with an empty new side, the same undo); inside `runtime.switching`: `Runtime#unloaded` (the record goes, and
+a tool or a prompt section with text now (`#peek`; `ask.call(nil)`: `ReloadCommand#ask`'s out line, apply `/reload NAME --out --yes`); `Swap.out` (the same
+steps with an empty new side, prompt sections among them, the same undo); inside `runtime.switching`: `Runtime#unloaded` (the record goes, and
 an out mark that only `#runs?` reads: no load of the bundle runs, but a pending one, until `#loaded` clears it; so a
 late hook of the load that left shows no line and its `replace_tools` stages nothing; a late failure still marks its
 kept version), `KeptVersions#out` (no version runs: `#last_good` is the one that left, the cap keeps its bytes), the

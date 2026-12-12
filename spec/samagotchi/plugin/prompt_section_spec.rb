@@ -141,6 +141,18 @@ RSpec.describe "chi.prompt_section" do
     expect(bare.prompt_changed!).to be_nil
   end
 
+  it "lets a reload build of the same bundle stage its running sections again, and still refuses a repeat in it" do
+    e = engine
+    plugin(e, "tone") { |chi| chi.prompt_section("tone") { "x" } }
+    registries = Samagotchi::Plugin::Registries.new(prompt_sections: e.instance_variable_get(:@prompt_sections))
+    api = Samagotchi::Plugin::Api.new(bundle: "tone", label: "tone", registries: registries, context: :ctx, reload: true)
+    api.prompt_section("tone") { "y" }
+    expect { api.prompt_section("tone") { "z" } }.to raise_error(ArgumentError, "prompt section tone is registered twice")
+    expect(api.prompt_section_entries.map { |item| [item[:name], item[:context]] }).to eq([["tone", :ctx]])
+    other = Samagotchi::Plugin::Api.new(bundle: "other", label: "other", registries: registries, reload: true)
+    expect { other.prompt_section("tone") { "x" } }.not_to raise_error # a section's name is the bundle's own
+  end
+
   it "names the sections on /stats' prompt sections line" do
     text = Samagotchi::TerminalUI::Formatting.format_session_metrics({ prompt_sections: [{ bundle: "tone", name: "tone" }] })
     expect(text).to include("prompt sections:  tone (tone)")

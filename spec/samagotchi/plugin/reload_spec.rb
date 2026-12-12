@@ -208,6 +208,22 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect([command(engine, "/spikey"), ping(engine), loads("spikey").size]).to eq(["spikey v3", "pong v3", 1])
     end
 
+    it "still rebuilds the prompt after a switch that changed a tool when publishing raised, and never for a failed switch" do
+      src = install("spikey", version("v1"))
+      engine = build_engine
+      allow(engine).to receive(:prompt_changed!).and_call_original
+      edit(src, version("v2", tool: "spikey_pong", command: "/spikey-two"))
+      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hooks broke")
+      expect(reload(engine, "spikey")[:output]).to start_with("spikey not reloaded: RuntimeError: hooks broke")
+      expect(engine).not_to have_received(:prompt_changed!)
+
+      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_call_original
+      allow(engine).to receive(:publish_tools!).and_raise("publish broke")
+      answer = reload(engine, "spikey")
+      expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
+      expect(engine).to have_received(:prompt_changed!).once
+    end
+
     it "removes the build's namespace when the question or the tools' comparison raises" do
       src = install("spikey", version("v1"))
       engine = build_engine

@@ -10,9 +10,9 @@ module Samagotchi
     # only that step 1 lets it start: a file with an error is still refused
     # at step 2.
     module ReloadCheck
-      # Api#counts keys a reloadable plugin has none of (the first scope:
-      # hooks, commands, tools and annotations only).
-      OUT_OF_SCOPE = %i[services inits toolkits prompt_sections tool_sources peers audiences judgments].freeze
+      # Api#counts keys a reloadable plugin has none of (it may have hooks,
+      # commands, tools, annotations and prompt sections: plan K1).
+      OUT_OF_SCOPE = %i[services inits toolkits tool_sources peers audiences judgments].freeze
 
       # The answer: +kind+ :ok, or the Reload::Outcome kind step 1 refuses
       # with (:reserved, :unknown, :removed, :refused, :no_plugin, :guard,

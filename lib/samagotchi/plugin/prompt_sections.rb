@@ -16,14 +16,28 @@ module Samagotchi
     # inputs. A block that raises, returns something other than a String
     # or nil, or text over MAX characters keeps the section's last good
     # text for this session (a skip on a transient error would break the
-    # cache twice), with one warn; with no good text yet the section is
-    # left out.
+    # cache twice), with one warn; with no good text yet the section's seed
+    # (the text a reload read for it: #swap_bundle), else it is left out.
+    #
+    # A reload (Plugin::Reload, Plugin::Swap) reads a bundle's texts with
+    # .strict and #peek, which write nothing, and switches its sections with
+    # #swap_bundle (undone by #restore_bundle).
     class PromptSections
       # As a kit prompt's (Toolkit::PROMPT_MAX): a cached prefix, not a document.
       MAX = Toolkit::PROMPT_MAX
       NAME = /\A[a-z][a-z0-9_-]{0,31}\z/
 
-      Section = Data.define(:bundle, :name, :block, :context)
+      # +seed+: the text a reload's strict read gave (#swap_bundle), kept
+      # when the block fails and the session has no last good text; nil for
+      # a section loaded at the start.
+      Section = Data.define(:bundle, :name, :block, :context, :seed) do
+        def initialize(bundle:, name:, block:, context:, seed: nil) = super
+      end
+
+      # Why a block's text can't be used (.strict): its words, as the log's.
+      Problem = Data.define(:message) do
+        def to_s = message
+      end
 
       # A section as one build holds it.
       Built = Data.define(:bundle, :name, :text) do
@@ -88,36 +102,139 @@ module Samagotchi
         built.empty? ? nil : built.map(&:prompt_text).join("\n\n")
       end
 
-      private
-
-      def evaluate(section, session_id)
-        key = [session_id, section.bundle, section.name]
-        value = section.block.call(section.context)
+      # One block called once, writing nothing: the stripped text, nil for
+      # none (nil or empty), or a Problem (a raise of any class but a
+      # SignalException, as Reload#build rescues: a block's exit or
+      # NotImplementedError must not end the command; a value that is not a
+      # String; text over MAX).
+      # @return [String, nil, Problem]
+      def self.strict(block, context)
+        value = block.call(context)
         problem = problem_of(value)
-        if problem
-          keep_last_good(section, key, problem)
-        else
-          text = value.nil? ? nil : value.strip.freeze
-          text = nil if text && text.empty?
-          @mutex.synchronize { @last_good[key] = text }
-          text
-        end
-      rescue StandardError => e
-        keep_last_good(section, key, "#{e.class}: #{e.message}")
+        return Problem.new(message: problem) if problem
+        return nil if value.nil?
+
+        text = value.strip.freeze
+        text.empty? ? nil : text
+      rescue Exception => e # rubocop:disable Lint/RescueException -- a block's raise is the reload's answer, never its end
+        raise if e.is_a?(SignalException)
+
+        Problem.new(message: "#{e.class}: #{e.message.lines.first.to_s.strip}")
       end
 
-      def problem_of(value)
+      # Why +value+ can't be a section's text, nil when it can.
+      def self.problem_of(value)
         return nil if value.nil?
         return "returned #{value.class}, not a String or nil" unless value.is_a?(String)
 
         "is over #{MAX} characters" if value.strip.length > MAX
       end
 
-      # One warn per section, session and problem; the last good text, or nil.
+      # What each of +bundle+'s running sections gives now (.strict), writing
+      # nothing: no last good text, no warn. A block that gives no text now
+      # counts with the text the last build kept for it (its last good text
+      # in any session, else its seed): the built prompt may still carry it,
+      # so dropping that section must ask and rebuild, while a new version
+      # giving that text again stays equal. A Problem stays a Problem. Not
+      # covered: a block whose text drifted since the last build (T1 built,
+      # T2 now) and a code-only edit giving T2 reads as equal, and the prompt
+      # keeps T1 until its next rebuild, as without a reload.
+      # @return [Hash{String => String, nil, Problem}] by name, in prompt order
+      def peek(bundle)
+        sections = @mutex.synchronize { @sections.select { |section| section.bundle == bundle.to_s } }
+        sections.to_h do |section|
+          text = PromptSections.strict(section.block, section.context)
+          [section.name, text.nil? ? kept_text(section) : text]
+        end
+      end
+
+      # A reload's switch: +bundle+'s sections out and +entries+ ({name:,
+      # block:, context:, seed:}) in, sorted as #add sorts, in one locked
+      # step; the bundle's last good texts and warn marks go with the old
+      # sections (else a new block that fails would show the old version's
+      # text: its seed stands in).
+      # @return [Hash] what #restore_bundle puts back
+      def swap_bundle(bundle, entries)
+        bundle = bundle.to_s
+        @mutex.synchronize do
+          old = @sections.select { |section| section.bundle == bundle }
+          @sections -= old
+          entries.each do |item|
+            @sections << Section.new(bundle: bundle, name: item[:name].to_s, block: item[:block], context: item[:context],
+                                     seed: item[:seed])
+          end
+          @sections.sort_by! { |section| [section.bundle, section.name] }
+          last_good = @last_good.select { |key, _| key[1] == bundle }
+          @last_good.delete_if { |key, _| key[1] == bundle }
+          warned = @warned.select { |key| key[1] == bundle }
+          @warned.subtract(warned)
+          { sections: old, last_good: last_good, warned: warned }
+        end
+      end
+
+      # The undo of #swap_bundle: +bundle+'s sections, last good texts and
+      # warn marks as they were.
+      # @param old [Hash] what #swap_bundle returned
+      def restore_bundle(bundle, old)
+        bundle = bundle.to_s
+        @mutex.synchronize do
+          @sections.reject! { |section| section.bundle == bundle }
+          @sections.concat(old[:sections])
+          @sections.sort_by! { |section| [section.bundle, section.name] }
+          @last_good.delete_if { |key, _| key[1] == bundle }
+          @last_good.merge!(old[:last_good])
+          @warned.delete_if { |key| key[1] == bundle }
+          @warned.merge(old[:warned])
+        end
+        nil
+      end
+
+      private
+
+      # A last good text and a warn mark are written only for a section that
+      # is still registered (this very object): a build that ran a section a
+      # reload swapped out meanwhile writes nothing for the new one. Every
+      # build runs on the worker loop today, as a reload does; this keeps it
+      # right if a build ever moves to another thread. Not covered: such a
+      # swapped-out section that fails mid-build reads the new version's
+      # last good text (same key); no build runs beside a swap today.
+      def evaluate(section, session_id)
+        key = [session_id, section.bundle, section.name]
+        value = section.block.call(section.context)
+        problem = PromptSections.problem_of(value)
+        if problem
+          keep_last_good(section, key, problem)
+        else
+          text = value.nil? ? nil : value.strip.freeze
+          text = nil if text && text.empty?
+          @mutex.synchronize { @last_good[key] = text if registered_now?(section) }
+          text
+        end
+      rescue Exception => e # rubocop:disable Lint/RescueException -- as .strict: a block's ScriptError or exit must not end the build
+        raise if e.is_a?(SignalException)
+
+        keep_last_good(section, key, "#{e.class}: #{e.message}")
+      end
+
+      # The text the last build kept for +section+ (its last good text in
+      # any session; nil when that was "no section"), else its seed.
+      def kept_text(section)
+        @mutex.synchronize do
+          kept = @last_good.select { |key, _| key[1] == section.bundle && key[2] == section.name }
+          kept.empty? ? section.seed : kept.values.last
+        end
+      end
+
+      # Under @mutex.
+      def registered_now?(section) = @sections.any? { |item| item.equal?(section) }
+
+      # One warn per section, session and problem; the last good text, else
+      # the section's seed, or nil. "No last good text yet" (no key) is not
+      # "the last good was no section" (a nil value).
       def keep_last_good(section, key, problem)
         kept = @mutex.synchronize do
-          first = @warned.add?([*key, problem])
-          [@last_good[key], first]
+          first = registered_now?(section) ? @warned.add?([*key, problem]) : true
+          [@last_good.key?(key) ? @last_good[key] : section.seed, first]
         end
         text, first = kept
         if first

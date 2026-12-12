@@ -50,7 +50,8 @@ module Samagotchi
       # worker kept (+back+, +to+ a hash prefix), or a test bundle taken out
       # (+out+). +ask+ is (code_hash) → a CacheConfirm::Confirm to answer
       # instead of switching, asked when the new version changes a declared
-      # tool (an out's: nil, when it holds a tool). A switch keeps the
+      # tool or a prompt section's text (an out's: nil, when it holds a tool
+      # or a section with text). A switch keeps the
       # session's trial file (Plugin::StartLines), an out drops its name;
       # Plugin::Reload takes the bundle's start line away inside the switch
       # (warnings_changed).
@@ -96,7 +97,7 @@ module Samagotchi
         Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime, failures: @plugin_failures,
                            hook_routes: @hook_routes, settings: @extension_load.bundle_settings,
                            guard_failures: @guardrail_failures,
-                           after_switch: ->(name, changed) { after_plugin_switch(name, changed) })
+                           after_switch: ->(name, changed, **facts) { after_plugin_switch(name, changed, **facts) })
       end
       private :plugin_reloader
 
@@ -132,15 +133,22 @@ module Samagotchi
       end
       private :plugin_session_dir
 
-      # After a reload's switch, as #apply_staged_tools! after a set: the old
+      # After a reload's switch (Plugin::Reload#publish calls it only for a
+      # switch that stands), as #apply_staged_tools! after a set: the old
       # version's staged set dropped, the tool index's search line and the
       # published tools follow, the prompts rebuilt only when a declared tool
-      # changed (one cache restart).
-      def after_plugin_switch(bundle, tools_changed)
+      # or a prompt section's text changed (one cache restart). The rebuild
+      # is the last act, and runs even when one before it raised (the
+      # outcome's trouble then): the prompt never keeps the old text after
+      # a switch that changed it. Never with neither: a rebuild reads
+      # AGENTS.md and the memory indexes again, so equal texts would still
+      # change the prompt's bytes.
+      def after_plugin_switch(bundle, tools_changed, prompt_changed: false)
         @plugin_tasks.drop_staged_tools(bundle)
         @tool_index.refresh! if tools_changed
         publish_tools!
-        prompt_changed! if tools_changed
+      ensure
+        prompt_changed! if tools_changed || prompt_changed
       end
       private :after_plugin_switch
 

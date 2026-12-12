@@ -20,8 +20,9 @@ module Samagotchi
   # changed. A person's at a chi terminal or a web tab only (+user_ui+, as
   # /driver): chi send, an agent, a schedule, a plugin and a card's button
   # are refused, before any folder is read. A new version that changes a
-  # declared tool restarts the prompt cache, so once the session has a
-  # model reply it asks first (CacheConfirm, as /toolkit), and the bytes
+  # declared tool or a prompt section's text restarts the prompt cache, so
+  # once the session has a model reply it asks first (CacheConfirm, as
+  # /toolkit; one question for both), and the bytes
   # it asked about are kept: `/reload NAME --to HASH --yes`, the one line
   # that applies after a question, loads exactly them (no folder or disk
   # is read again). A switch also puts its answer into the session as a
@@ -161,7 +162,7 @@ module Samagotchi
       when :reloaded then [reloaded(outcome, line, before, again, earlier), :ok, changed(outcome), nil]
       when :out then [went_out(outcome), :ok, changed(outcome), nil]
       when :same then [same(outcome, line), :ok, [], nil]
-      when :confirm then [[tools_line(outcome, line), outcome.confirm.text].join("\n"), :ok, [], outcome.confirm]
+      when :confirm then [[change_line(outcome, line), outcome.confirm.text].join("\n"), :ok, [], outcome.confirm]
       when :no_back then [no_back(outcome.bundle), :error, [], nil]
       when :no_match then [no_match(outcome, line), :error, [], nil]
       when :folder then [folder_refusal(outcome), :error, [], nil]
@@ -199,7 +200,8 @@ module Samagotchi
       head = "#{name}@#{short(outcome.code_hash)} is in, the installed version (installed after this session started)"
       head = "#{head} (from an earlier question)" if earlier
       waits = "Its settings wait for a restart (this session keeps what config.yml held at its start)."
-      if !outcome.tools_changed && memories?(name)
+      # A tool or prompt text change rebuilt the prompt: its index lists them then.
+      if !outcome.tools_changed && !outcome.prompt_changed && memories?(name)
         waits = "#{waits} Its memories can be read now (memory_read); the prompt's memory index lists them after a " \
                 "restart, or sooner when the prompt is rebuilt."
       end
@@ -260,13 +262,25 @@ module Samagotchi
       "Its folder's manifest.yml also differs in #{keys}: not part of the trial (only the plugin's code is tried)."
     end
 
+    # What the switch did beyond the swap: publishing that failed, and the
+    # cache restart a changed tool or prompt text costs (said once).
     def after_switch_lines(outcome)
       lines = []
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
+      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed) && @engine.history?)
       if outcome.tools_changed
-        lines << "Its tools changed: the next turn declares them#{"; the prompt cache restarts once" if @engine.history?}."
+        lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
       end
+      lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
       lines
+    end
+
+    # Each changed section's name and size now, for the answer the agent
+    # reads too (plan D: the card shows no section's text): "teach: 412
+    # characters, old: gone".
+    def prompt_now(prompt)
+      sizes = (prompt.added + prompt.changed + prompt.dropped).sort_by(&:name)
+      sizes.map { |size| "#{size.name}: #{size.after ? "#{characters(size.after)} characters" : "gone"}" }.join(", ")
     end
 
     # A test bundle taken out: what went, and the way back in.
@@ -276,7 +290,7 @@ module Samagotchi
       gone = if gone == "it registers nothing"
                "it registered nothing"
              else
-               "its #{gone} #{gone.match?(/\A1 \w+\z/) ? "is" : "are"} gone"
+               "its #{gone} #{gone.match?(/\A1 [\w ]+\z/) ? "is" : "are"} gone"
              end
       back = versions&.last_good(name)
       again = if back&.code_hash == outcome.running then "#{NAME} #{name} --back loads it again"
@@ -284,9 +298,11 @@ module Samagotchi
               end
       lines = ["#{name} is out (was #{short(outcome.running)}): #{gone}. #{again}"]
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
+      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed) && @engine.history?)
       if outcome.tools_changed
-        lines << "Its tools are no longer declared from the next turn on#{"; the prompt cache restarts once" if @engine.history?}."
+        lines << "Its tools are no longer declared from the next turn on#{restart unless outcome.prompt_changed}."
       end
+      lines << "Its prompt text is gone: the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
       lines.join("\n")
     end
 
@@ -319,24 +335,37 @@ module Samagotchi
       [(:commands if outcome.commands_changed), (:plugin_warnings if outcome.warnings_changed)].compact
     end
 
-    # "2 commands, 1 tool, 3 hooks" (what it registers; "nothing" for none).
+    # "2 commands, 1 tool, 3 hooks, 1 prompt section" (what it registers;
+    # "nothing" for none).
     def registered(counts)
-      words = %i[commands tools hooks annotations].filter_map do |key|
+      words = %i[commands tools hooks annotations prompt_sections].filter_map do |key|
         count = counts.fetch(key, 0).to_i
         "#{count} #{COUNT_WORDS[key]}#{"s" unless count == 1}" if count.positive?
       end
       words.empty? ? "it registers nothing" : words.join(", ")
     end
 
-    # What the question is about: the new version's hash and its tools'
-    # change, before CacheConfirm's cost and apply line.
-    def tools_line(outcome, line)
+    # What the question is about: the new version's hash, its tools' change
+    # and its prompt texts' (sizes in characters), before CacheConfirm's
+    # cost and apply line.
+    def change_line(outcome, line)
       change = outcome.tools
+      prompt = outcome.prompt
+      if line.form == :out
+        gone = [(change.removed.join(", ") unless change.removed.empty?),
+                (sections_words("its", prompt.dropped, sizes: false) if prompt)].compact
+        return "Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{gone.join(" and ")}."
+      end
+
       parts = []
       parts << "declares #{change.added.join(", ")}" unless change.added.empty?
       parts << "drops #{change.removed.join(", ")}" unless change.removed.empty?
       parts << "changes #{change.changed.join(", ")}" unless change.changed.empty?
-      return "Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{change.removed.join(", ")}." if line.form == :out
+      if prompt
+        parts << "adds #{sections_words(nil, prompt.added)}" unless prompt.added.empty?
+        parts << "drops #{sections_words("its", prompt.dropped, sizes: false)}" unless prompt.dropped.empty?
+        parts << "changes #{sections_words("its", prompt.changed)}" unless prompt.changed.empty?
+      end
 
       which = case line.form
               when :installed then "version on disk"
@@ -345,6 +374,22 @@ module Samagotchi
               end
       "#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}."
     end
+
+    # "its prompt section picks (1,870 → 1,902 characters)", "prompt
+    # sections a (12 characters), b (40 characters)" (Plugin::Reload::SectionSize).
+    def sections_words(whose, sizes_of, sizes: true)
+      named = sizes_of.map { |size| sizes ? "#{size.name} (#{section_size(size)})" : size.name }
+      [whose, "prompt section#{"s" if named.size > 1}", named.join(", ")].compact.join(" ")
+    end
+
+    # "1,870 → 1,902 characters"; the size now alone for an added section
+    # or a running one whose text did not read.
+    def section_size(size)
+      now = "#{characters(size.after)} characters"
+      size.before ? "#{characters(size.before)} → #{now}" : now
+    end
+
+    def characters(count) = count.to_s.reverse.scan(/\d{1,3}/).join(",").reverse
 
     def no_back(name)
       if test_bundle?(name)
