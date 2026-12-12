@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "loader"
+require_relative "prompt_sections"
 require_relative "reload_check"
 require_relative "swap"
 require_relative "tool_spec"
@@ -36,18 +37,21 @@ module Samagotchi
     #    against a copy of the registries whose services, tools_changed and
     #    prompt_changed are stand-ins until the switch: a build that is
     #    refused or only asked about starts no service and rebuilds no
-    #    prompt. Out of scope, a fail-closed hook, a raise, or a changed
-    #    declared tool the caller's +ask+ asks about: the build is thrown
-    #    away (Api#abort!, its namespace removed).
+    #    prompt. Then the prompt texts: each new section's block read once
+    #    (PromptSections.strict), the running ones peeked (#peek); both
+    #    write nothing. Out of scope, a fail-closed hook, a raise, a section
+    #    that does not read, or a changed declared tool or prompt text the
+    #    caller's +ask+ asks about: the build is thrown away (Api#abort!,
+    #    its namespace removed).
     # 4. The switch (Plugin::Swap: each registry in one locked step, undone
     #    on a raise). The new load is the pending one (Registries#pending)
     #    from just before it until its record is written: it runs.
     # 5. After it: the load record updated, the old namespace removed, the
     #    bundle's load and hook failure lines and its start line
     #    (Runtime#drop_start_line) forgotten, then the tools
-    #    published (+after_switch+). A raise in that last part keeps the
-    #    switch: the outcome is still :reloaded, its +trouble+ says what
-    #    failed.
+    #    published (+after_switch+, told when a prompt text changed). A
+    #    raise in that last part keeps the switch: the outcome is still
+    #    :reloaded, its +trouble+ says what failed.
     class Reload
       # What a reload came to (ReloadCommand words it). +kind+:
       #   :no_plugins (this Engine loads none), :reserved (one of chi's own
@@ -58,13 +62,17 @@ module Samagotchi
       #   version's), :guard (+detail+ :failed_at_start for a required
       #   plugin that failed at the start), :refused (+detail+ the verdict's text),
       #   :dev_stale (+detail+ the parts the install didn't link), :same,
-      #   :failed (+detail+ "Class: message", +location+ file:line),
-      #   :confirm (+confirm+, +tools+ the change), :reloaded (+trouble+
-      #   "Class: message" when publishing its tools raised after the switch);
+      #   :failed (+detail+ "Class: message", or "prompt section NAME: why"
+      #   for a section that does not read; +location+ file:line),
+      #   :confirm (+confirm+, +tools+ the tools' change, +prompt+ the prompt
+      #   texts', nil for none), :reloaded (+prompt+ and +prompt_changed+ when
+      #   a prompt text changed; +trouble+ "Class: message" when publishing
+      #   its tools raised after the switch);
       #   a trial's :folder (+detail+ the TrialFolder::Refusal); a kept
       #   version's :no_back (no good earlier version) and :no_match
       #   (+detail+ :none, :several, :dropped or :refused); an out's :out
-      #   (+running+ the hash that left, +counts+ what it had registered),
+      #   (+running+ the hash that left, +counts+ what it had registered,
+      #   +prompt+ the texts it took out),
       #   and :out_installed (+detail+ :trial when a test version of it runs).
       # +running+ the hash that runs (nil: none), +code_hash+ the bytes',
       # +origin+ where they came from (Origin), +differs+ a trial folder's
@@ -74,16 +82,52 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since) do
+                            :since, :prompt, :prompt_changed) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
-                       trouble: nil, origin: nil, differs: [], since: false)
+                       trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false)
           super
         end
       end
 
       # A declared tools change: names added, dropped, and changed in place.
       ToolChange = Data.define(:added, :removed, :changed)
+
+      # A prompt section's size in characters before and after (nil: no
+      # text, or a running block that did not read).
+      SectionSize = Data.define(:name, :before, :after)
+
+      # What a reload changes in the prompt texts: the sections added,
+      # dropped and changed (SectionSize each, by name). Equal texts are no
+      # change; a running block that fails now has no known text, so it
+      # counts as one (asked once more than needed, never once less).
+      PromptChange = Data.define(:added, :dropped, :changed) do
+        # The change from +running+ (PromptSections#peek) to +staged+ (strict
+        # texts), nil for none.
+        # @param running [Hash{String => String, nil, PromptSections::Problem}]
+        # @param staged [Hash{String => String, nil}]
+        # @return [PromptChange, nil]
+        def self.between(running, staged)
+          added = []
+          dropped = []
+          changed = []
+          (running.keys | staged.keys).sort.each do |name|
+            was = running[name]
+            now = staged[name]
+            known = !was.is_a?(PromptSections::Problem)
+            next if known && was == now
+
+            size = SectionSize.new(name: name, before: known ? was&.length : nil, after: now&.length)
+            if now.nil? then dropped << size
+            elsif known && was.nil? then added << size
+            else changed << size
+            end
+          end
+          return nil if added.empty? && dropped.empty? && changed.empty?
+
+          new(added: added, dropped: dropped, changed: changed)
+        end
+      end
 
       # What a reload's read kept and returned: everything #call uses after
       # the read. +standing+ the InstalledBundles::Standing (nil: not
@@ -105,7 +149,9 @@ module Samagotchi
       #   plugin's start failure went (the Engine's guardrail failures)
       # @param hook_routes [HookRoutes] #forget_bundle_failures
       # @param settings [Hash{String => Hash}] config.yml bundles:, as read at start
-      # @param after_switch [#call] (bundle, tools_changed) → publishes the tools
+      # @param after_switch [#call] (bundle, tools_changed) → publishes the
+      #   tools; with prompt_changed: true when a prompt text changed (passed
+      #   only then)
       def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil)
         @registries = registries
         @runtime = runtime
@@ -118,12 +164,13 @@ module Samagotchi
       end
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
-      #   instead of switching (a declared tool changes), or nil to go on
+      #   instead of switching (a declared tool or a prompt text changes),
+      #   or nil to go on
       # @param from [String, nil] a bundle folder to try (full path)
       # @param back [Boolean] the good version that ran before this one
       # @param to [String, nil] a kept version's hash prefix (hex)
       # @param out [Boolean] take a test bundle out: +ask+ gets nil (no
-      #   new hash) when it holds a tool
+      #   new hash) when it holds a tool or a prompt section with text
       # @return [Outcome]
       def call(bundle, ask:, from: nil, back: false, to: nil, out: false)
         bundle = bundle.to_s
@@ -349,9 +396,13 @@ module Samagotchi
           return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
           return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
 
-          if ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) && (confirm = ask.call(source.code_hash))
+          texts, unread = new_prompt_texts(api)
+          return discard(api, namespace, kind: :failed, bundle: bundle, running: hash, detail: unread) if unread
+
+          prompt = PromptChange.between(running_prompt_texts(bundle), texts)
+          if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt) && (confirm = ask.call(source.code_hash))
             return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
-                                           confirm: confirm, tools: tool_change(bundle, api.tool_specs))
+                                           confirm: confirm, tools: tool_change(bundle, api.tool_specs), prompt: prompt)
           end
         rescue Exception # rubocop:disable Lint/RescueException -- the build's namespace goes whatever raised
           api.abort!
@@ -359,8 +410,27 @@ module Samagotchi
           raise
         end
 
-        switch(bundle, source, running, start_failures, built, origin)
+        switch(bundle, source, running, start_failures, built, origin, prompt: prompt, seeds: texts)
       end
+
+      # Each staged section's text, its block read once on the build's
+      # context (PromptSections.strict): [{name => text or nil}, nil], or
+      # [nil, "prompt section NAME: why"] for the first that does not read
+      # (the version is refused: in a reload the one experimenting hears it
+      # at once, where a start leaves such a section out with a warning).
+      def new_prompt_texts(api)
+        texts = {}
+        api.prompt_section_entries.each do |item|
+          text = PromptSections.strict(item[:block], item[:context])
+          return [nil, "prompt section #{item[:name]}: #{text}"] if text.is_a?(PromptSections::Problem)
+
+          texts[item[:name]] = text
+        end
+        [texts, nil]
+      end
+
+      # The running version's texts (PromptSections#peek: writes nothing).
+      def running_prompt_texts(bundle) = @registries.prompt_sections&.peek(bundle) || {}
 
       # Step 3: {api:, namespace:, live:} (live: the stand-ins forward from
       # now on), or {kind: :failed, …} for a build that raised.
@@ -396,7 +466,9 @@ module Samagotchi
       # bundle's start line) runs
       # inside the runtime's #switching, so Runtime#state sees all of it or
       # none; publishing the tools (+after_switch+) runs after, outside it.
-      def switch(bundle, source, running, start_failures, built, origin)
+      # +prompt+ the prompt texts' change (nil: none), +seeds+ the new
+      # sections' texts as read.
+      def switch(bundle, source, running, start_failures, built, origin, prompt:, seeds:)
         api = built[:api]
         # Read before the swap: a raise here leaves nothing live without a record.
         counts = api.counts.freeze
@@ -407,7 +479,7 @@ module Samagotchi
           # record comes after the switch (a failed one changes nothing).
           @registries.pending&.call(bundle, built[:namespace])
           begin
-            swapped = Swap.call(@registries, bundle: bundle, api: api)
+            swapped = Swap.call(@registries, bundle: bundle, api: api, seeds: seeds)
           rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
             @registries.pending&.call(bundle, nil)
             raise if e.is_a?(SignalException)
@@ -430,19 +502,20 @@ module Samagotchi
           start_line = @runtime&.drop_start_line(bundle)
           [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
         end
-        trouble = publish(bundle, result.tools_changed)
+        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
-                                              tools_changed: result.tools_changed, **counts)
+                                              tools_changed: result.tools_changed, prompt_changed: !prompt.nil?, **counts)
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
-                    counts: counts, tools_changed: result.tools_changed,
+                    counts: counts, tools_changed: result.tools_changed, prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing,
                     warnings_changed: lines_gone, trouble: trouble)
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
       # a folder through): the question before a cache restart when it
-      # holds a tool, outside the switch;
+      # holds a tool or a prompt section with text now (#peek; one that
+      # does not read counts), outside the switch;
       # then, inside #switching, Swap.out, the record dropped with the out
       # mark (Runtime#unloaded), the kept versions told nothing runs
       # (KeptVersions#out), its namespace removed, its hook failure lines
@@ -450,9 +523,10 @@ module Samagotchi
       def take_out(bundle, running, ask)
         hash = running.code_hash
         tools = @registries.tools.by_source(bundle).map(&:name).sort
-        if !tools.empty? && (confirm = ask.call(nil))
+        prompt = PromptChange.between(running_prompt_texts(bundle), {})
+        if (!tools.empty? || prompt) && (confirm = ask.call(nil))
           return Outcome.new(kind: :confirm, bundle: bundle, running: hash, confirm: confirm,
-                             tools: ToolChange.new(added: [], removed: tools, changed: []))
+                             tools: ToolChange.new(added: [], removed: tools, changed: []), prompt: prompt)
         end
 
         listing = @registries.commands.listing
@@ -471,9 +545,11 @@ module Samagotchi
           start_line = @runtime&.drop_start_line(bundle)
           [swapped, hooks_forgotten || !start_line.nil?]
         end
-        trouble = publish(bundle, result.tools_changed)
-        Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed)
+        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
+        Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
+                                              prompt_changed: !prompt.nil?)
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
+                    prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
                     trouble: trouble, origin: running.origin)
       end
@@ -483,9 +559,15 @@ module Samagotchi
       def switching(&) = @runtime ? @runtime.switching(&) : yield
 
       # The switched version's tools published (+after_switch+): nil, or
-      # "Class: message" when that raised (the switch stands).
-      def publish(bundle, tools_changed)
-        @after_switch.call(bundle, tools_changed)
+      # "Class: message" when that raised (the switch stands). The prompt
+      # fact goes as a keyword only when true (a two-argument +after_switch+
+      # keeps working).
+      def publish(bundle, tools_changed, prompt_changed: false)
+        if prompt_changed
+          @after_switch.call(bundle, tools_changed, prompt_changed: true)
+        else
+          @after_switch.call(bundle, tools_changed)
+        end
         nil
       rescue StandardError => e
         Log.warn(:plugins, "plugin_reload_publish_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])

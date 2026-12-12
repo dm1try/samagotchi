@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "samagotchi/plugin/prompt_sections"
+require "samagotchi/plugin/reload"
 
 # Plan K1: what a reload reads and switches in Plugin::PromptSections:
 # .strict and #peek (writing nothing), #swap_bundle and #restore_bundle,
@@ -139,5 +140,27 @@ RSpec.describe Samagotchi::Plugin::PromptSections do
       allow(Samagotchi::Log).to receive(:warn)
       expect(texts).to eq("a/x" => "NEW")
     end
+  end
+end
+
+RSpec.describe Samagotchi::Plugin::Reload::PromptChange, ".between" do
+  def size(name, before, after) = Samagotchi::Plugin::Reload::SectionSize.new(name: name, before: before, after: after)
+
+  it "is nil for equal texts, nil and a missing section being the same" do
+    expect(described_class.between({ "a" => "x", "b" => nil }, { "a" => "x", "c" => nil })).to be_nil
+    expect(described_class.between({}, {})).to be_nil
+  end
+
+  it "names what was added, dropped and changed, with sizes in characters" do
+    change = described_class.between({ "a" => "x", "b" => "yy", "c" => "zzz" }, { "a" => "x", "b" => "yyy", "d" => "dddd" })
+    expect(change.added).to eq([size("d", nil, 4)])
+    expect(change.dropped).to eq([size("c", 3, nil)])
+    expect(change.changed).to eq([size("b", 2, 3)])
+  end
+
+  it "counts a running block that does not read as a change, its size unknown" do
+    problem = Samagotchi::Plugin::PromptSections::Problem.new(message: "boom")
+    expect(described_class.between({ "a" => problem }, { "a" => "x" }).changed).to eq([size("a", nil, 1)])
+    expect(described_class.between({ "a" => problem }, {}).dropped).to eq([size("a", nil, nil)])
   end
 end
