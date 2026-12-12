@@ -167,6 +167,34 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
       expect([command(engine, "/warden"), command(engine, "/svc")]).to eq([nil, nil])
     end
 
+    it "loads no kept version but the installed bytes before its first load: a test bundle's from before the install waits" do
+      engine = build_engine
+      test = folder(File.join(tmpdir, "test-late"), "late", version("T"))
+      reload(engine, "late --from #{test}")
+      reload(engine, "late --out")
+      install("late", version("L"))
+      before = registries(engine)
+
+      [reload(engine, "late --back"), reload(engine, "late --to #{short(version("T"))}")].each do |answer|
+        expect(answer[:output]).to start_with("late was installed after this session started: `/reload late` loads it")
+      end
+      expect(registries(engine)).to eq(before)
+      expect(reload(engine, "late")[:output]).to start_with("late@#{short(version("L"))} is in, the installed version")
+    end
+
+    it "is refused for a sender that isn't a person at a UI, in and out alike, changing nothing (the gate stays first)" do
+      install("gone", version("g0", command: "/gone", tool: "gone_ping"))
+      engine = build_engine
+      uninstall("gone")
+      install("late", version("L"))
+      before = registries(engine)
+      ["late", "gone --out"].each do |line|
+        output, = Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: false)
+        expect(output).to eq(Samagotchi::ReloadCommand::REFUSED)
+      end
+      expect(registries(engine)).to eq(before)
+    end
+
     it "is not tried from a folder: the answer names /reload NAME" do
       engine = build_engine
       install("late", version("L"))

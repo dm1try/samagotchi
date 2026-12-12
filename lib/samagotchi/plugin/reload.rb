@@ -139,6 +139,10 @@ module Samagotchi
                                   else [read(bundle, standing, running), origin(record)]
                                   end
         return source if source.is_a?(Outcome)
+        # Installed since (plan J2): its first load is the installed bytes
+        # (a question's apply line keeps them), never a version kept from
+        # before the install (a test bundle's, an old start version's).
+        return Outcome.new(kind: :not_at_start, bundle: bundle) if since && !%i[installed dev].include?(origin&.kind)
 
         # Kept before it is evaluated: what runs is what is kept.
         @versions&.keep(bundle, source, origin: origin)
