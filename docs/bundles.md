@@ -716,7 +716,9 @@ bundles:
   `ask_model`), including what earlier workers of the session spent.
 - **When it checks:** before each generation, so before the money is spent. A generation that crosses the cap is
   caught at the start of the next one: the overshoot is at most one generation (plus any side requests between).
-  A turn whose last generation crossed it ends normally, and the next turn's first generation asks.
+  A turn whose last generation crossed it ends normally, and the next turn's first generation asks. A check that
+  raises with a cap set stops the turn the way the cap does (a card shows the error and the ways on); with no
+  cap it logs the failure and the turn goes on.
 - **At `warn_at` of the cap** you get one notice, `cost-cap> $2.41 of $3.00 spent (80%)`; a raised cap warns again.
 - **At the cap** the turn pauses on a question (header "Cost cap"): `Cost cap reached: $3.04 spent of $3.00.
   Continue raises it to $6.00.` with **Continue** (another cap's worth: $3 → $6 → $9, as many steps as it takes to
