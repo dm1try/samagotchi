@@ -736,7 +736,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
 | `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |
-| `plugins` | `GET /session/:id/plugins` answers what runs in the worker's plugins (`WorkerLink::PLUGINS_FEATURE`); `chi self plugins` without it prints the plugins on disk and "restart the session, or type /reload there". |
+| `plugins` | `GET /session/:id/plugins` answers what runs in the worker's plugins (`WorkerLink::PLUGINS_FEATURE`); `chi self plugins` without it prints the plugins on disk and "ask the user to restart the session (or to type /reload there for the list)". |
 | `ask_session` | The worker runs another session's question (`session:<id8>`) as a visitor's turn. Without it the question is refused (409 `ask_unavailable`), and its file is not written while a worker may hold the session. |
 
 `chi web`'s `GET /api/sessions/:id/stream` proxies this bridge

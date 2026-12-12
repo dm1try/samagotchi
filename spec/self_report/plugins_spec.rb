@@ -79,8 +79,8 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       allow(client).to receive(:get)
 
       expect(described_class.text(env: env)).to start_with(
-        "this session's worker can't say what it runs (it is older than this chi): restart the session, or type /reload " \
-        "there to see the list\nplugins installed on disk:\n- alpha 1.2.0"
+        "this session's worker can't say what it runs (it is older than this chi): ask the user to restart the session " \
+        "(or to type /reload there for the list)\nplugins installed on disk:\n- alpha 1.2.0"
       )
       expect(client).not_to have_received(:get)
     end

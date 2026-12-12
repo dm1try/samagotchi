@@ -37,8 +37,8 @@ module Samagotchi
       LINES = {
         no_session: "not run inside a chi session: these are the plugins on disk, which a session's worker loads at its " \
                     "start (inside a session, chi self plugins says what its worker runs)",
-        older: "this session's worker can't say what it runs (it is older than this chi): restart the session, or type " \
-               "#{NAME} there to see the list".freeze,
+        older: "this session's worker can't say what it runs (it is older than this chi): ask the user to restart the " \
+               "session (or to type #{NAME} there for the list)".freeze,
         one_turn: "a one-turn run loads the installed plugins at its start"
       }.freeze
 
