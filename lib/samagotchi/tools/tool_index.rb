@@ -625,9 +625,10 @@ module Samagotchi
       end
 
       # The call tool's declaration; its preview and targets are own_fields'.
+      # No label of its own: a row's is the called tool's source's
+      # (#call_label), an approval's its targets' (#call_targets).
       def call_spec
-        Plugin::ToolSpec.build(CALL_NAME, CALL_DESCRIPTION, params: CALL_PARAMS,
-                                                           label: @sources.first&.label) do |args, turn|
+        Plugin::ToolSpec.build(CALL_NAME, CALL_DESCRIPTION, params: CALL_PARAMS) do |args, turn|
           call(args["tool"].to_s, args["args"], surface: turn, rest: args.except("tool", "args"))
         end
       end

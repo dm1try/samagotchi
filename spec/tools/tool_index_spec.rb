@@ -72,10 +72,10 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
 
     before { index.declare(registry) }
 
-    it "registers the search and the call tool as the index's, not core's, the call labelled by its source" do
+    it "registers the search and the call tool as the index's, not core's, the call with no label of its own" do
       expect([find_entry.source, call_entry.source]).to eq(%w[index index])
       expect(find_entry.core?).to be(false)
-      expect(call_entry.label).to eq("mcp")
+      expect(call_entry.label).to be_nil
       expect(registry.index.groups).to eq(%w[fs slow])
       expect(fs.declared_names).to eq([find_name, call_name])
       expect(fs.declared_tokens).to be > 50
@@ -154,8 +154,9 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
           .to eq([call_name, "mcp_fs_echo", { "n" => 3 }, "fs: echo"])
       end
 
-      it "names the row by its label with the call's preview" do
-        expect(Samagotchi::ToolActivity.plugin_label(call_name, registry: registry)).to eq("mcp")
+      it "names the row by its source's label with the call's preview" do
+        expect(registry.index.label_of(call, now)).to eq("mcp")
+        expect(Samagotchi::ToolActivity.plugin_label(call_name, registry: registry)).to be_nil
         expect(Samagotchi::ToolActivity.tool_activity_params(call_name, call, registry: registry, surface: now))
           .to eq("fs/echo n=3")
       end
