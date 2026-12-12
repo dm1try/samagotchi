@@ -653,15 +653,18 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       runtime = engine.plugin_runtime
       expect(runtime.state.first.code_hash).to eq(code_hash(version("v1")))
       reader = nil
+      waited = nil
       allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
         result = original.call(*args, **kwargs)
-        # Swapped, the record not yet written: the read waits.
+        # Swapped, the record not yet written: the read waits. Asserted
+        # after the reload (a raise here would read as a failed swap).
         reader = Thread.new { runtime.state.first.to_h } # thread-ok: a spec's own thread, joined below
-        expect(reader.join(0.2)).to be_nil
+        waited = reader.join(0.2)
         result
       end
       edit(src, version("v2"))
       expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      expect(waited).to be_nil
 
       row = join!(reader, "the state reader").value
       expect(row).to include(state: "running", code_hash: code_hash(version("v2")), kept: 2)
