@@ -25,7 +25,7 @@ module Samagotchi
     #                list and the cap go by it
     #   failure      HookFailure, nil: a hook of it raised (stays while the
     #                worker runs)
-    #   asked        the last question about a tool change for this bundle
+    #   asked        the last question about a tool or prompt text change for this bundle
     #                is about it (display only): cleared by a newer question
     #                or a switch of the bundle; a question nobody answers
     #                gives no signal, so it stays until one of those
@@ -181,7 +181,7 @@ module Samagotchi
         end
       end
 
-      # A question about a tool change is open for it: it keeps its bytes,
+      # A question about a tool or prompt text change is open for it: it keeps its bytes,
       # so applying the question loads exactly them.
       # @return [KeptVersion, nil]
       def asked(bundle, code_hash)
