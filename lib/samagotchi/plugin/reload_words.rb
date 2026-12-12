@@ -4,6 +4,7 @@ module Samagotchi
   module Plugin
     # /reload's words that more than the command says (hot reload B): the
     # command's name, how many of a hash's characters an answer shows, the
+    # context note's (plan C2), the
     # ways back a version's first hook failure names (the Engine's
     # hook_failed reads them without loading ReloadCommand), and where a
     # version came from.
@@ -17,6 +18,10 @@ module Samagotchi
       COUNT_WORDS = { commands: "command", tools: "tool", hooks: "hook", annotations: "annotation", services: "service",
                       inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
                       tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
+      # The context note a switch puts into the session (Engine#plugin_note):
+      # its source, and the line it ends with after the words the user got.
+      NOTE_SOURCE = "plugins"
+      SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now."
 
       # The ways back from a version whose hook failed, for the first failure
       # line of that version (HookRoutes#plugin_hook_failed's also:), nil

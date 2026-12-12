@@ -20,7 +20,8 @@ module Samagotchi
   # model reply it asks first (CacheConfirm, as /toolkit), and the bytes
   # it asked about are kept: `/reload NAME --to HASH --yes`, the one line
   # that applies after a question, loads exactly them (no folder or disk
-  # is read again).
+  # is read again). A switch also puts its answer into the session as a
+  # context note from plugins, for the model (Engine#plugin_note).
   class ReloadCommand
     # Its parts, required once the class is open (session_commands.rb
     # autoloads ReloadCommand: a part opening the class first would load
@@ -40,7 +41,7 @@ module Samagotchi
     COUNT_WORDS = Plugin::ReloadWords::COUNT_WORDS
 
     # @param engine [Engine] #reload_plugin, #plugin_runtime (what runs),
-    #   #session, #history? (CacheConfirm)
+    #   #session, #history? (CacheConfirm), #plugin_note (a switch's note)
     def initialize(engine:)
       @engine = engine
     end
@@ -88,7 +89,10 @@ module Samagotchi
       earlier = earlier_question?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
                                             to: (line.prefix if line.form == :to))
-      answer(outcome, line, before, again: again, earlier: earlier)
+      answer(outcome, line, before, again: again, earlier: earlier).tap do |reply|
+        # The model is told what the user got (Engine#plugin_note).
+        @engine.plugin_note("#{reply.first}\n#{Plugin::ReloadWords::SWITCH_NOTE}") if outcome.kind == :reloaded
+      end
     end
 
     # Whether `--to HASH --yes` applies an earlier question: one was about
