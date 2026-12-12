@@ -205,9 +205,10 @@ words the rows (the reasons for "can reload: no" are `ReloadCheck`'s kinds; the 
 line a kind (`tools: knowledge_search, knowledge_read`), the first 40 then `…and N more` counted from the list, under
 `registered at load:` when the plugin has init tasks (an init task or `chi.replace_tools` may add tools later, which
 neither the names nor the counts see); a row without `names` (an older worker's) gets none, and the list of all
-plugins stays two lines a plugin. The names are those `Testing::Install.registered` uses: commands as `/name`, hooks
-by event (each once; how many is `registered`), services `bundle:name`, judgments `bundle.name`, inits and the tool
-source by their labels. It never guesses: no session (no id, `chi`, not an id),
+plugins stays two lines a plugin. The names are as `Testing::Install.registered` names the kinds it has (commands as
+`/name`, inits and the tool source by their labels), hooks by event (each once; how many is `registered`), services
+(`bundle:name`) and judgments (`bundle.name`) by their registry names; the kinds' words are `ReloadWords::COUNT_WORDS`
+(`init tasks:`, `tool sources:`). It never guesses: no session (no id, `chi`, not an id),
 an older worker (no `plugins` feature, not asked), a one-turn run (the session's lock held as `tui`) and a worker that
 doesn't answer (any other outcome, a non-200, no reply) each print the plugins on disk and their own line. Plain
 `chi self` adds a `plugins` row (`SelfReport.plugins_row`) only when that worker answers and a plugin runs another

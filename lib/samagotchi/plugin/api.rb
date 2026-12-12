@@ -710,10 +710,11 @@ module Samagotchi
       # What it registered, by name (plan C3), the same moment as #counts:
       # a key only for a kind with entries, each a frozen list of new frozen
       # strings (never the plugin's own objects, nothing of the load kept),
-      # at most NAMES_MAX a kind. Testing::Install.registered's naming:
-      # commands as "/name", hooks the event names (each once; how many
-      # hooks is in #counts), services "bundle:name", judgments
-      # "bundle.name", inits and the tool source their labels.
+      # at most NAMES_MAX a kind. Named as Testing::Install.registered
+      # names the kinds it has (commands as "/name", inits and the tool
+      # source by their labels), hooks by event (each once; how many hooks
+      # is in #counts); services ("bundle:name") and judgments
+      # ("bundle.name") by their registry names.
       # @return [Hash{Symbol=>Array<String>}]
       def names
         {

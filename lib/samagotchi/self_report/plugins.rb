@@ -146,7 +146,7 @@ module Samagotchi
         names = row["names"]
         return [] unless names.is_a?(Hash) && !names.empty?
 
-        lines = names.map { |kind, list| "#{kind.to_s.tr("_", " ")}: #{shown_names(Array(list))}" }
+        lines = names.map { |kind, list| "#{kind_words(kind)}: #{shown_names(Array(list))}" }
         return lines.map { |line| "  #{line}" } unless names.key?("inits")
 
         ["  registered at load:", *lines.map { |line| "    #{line}" }]

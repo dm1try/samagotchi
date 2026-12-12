@@ -131,6 +131,8 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       row = engine.plugin_runtime.state.last
       expect(row.to_h).to include(bundle: "probe", state: "running", installed: nil, reload: { can: true },
                                   origin: { kind: "folder", path: work })
+      # What it brought in, by name (plan C3): the agent's `chi self plugins probe`.
+      expect(row.names).to eq(commands: ["/probe"], tools: ["probe_ping"], hooks: ["before_turn"])
       expect(reload(engine, "")[:output]).to eq(<<~TEXT.chomp)
         the plugins in this worker (`/reload NAME --list` shows one's kept versions):
         - alpha@#{short(version("alpha", command: "/alpha", tool: "alpha_ping"))}, the version this worker started on

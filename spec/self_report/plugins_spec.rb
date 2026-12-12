@@ -228,7 +228,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
                 "versions" => [])
 
         expect(described_class.text("mcp", env: env).lines.map(&:chomp)[3, 4]).to eq(
-          ["  registered at load:", "    services: mcp:pool", "    inits: starting\\nservers", "    tool sources: mcp\\u202Eservers"]
+          ["  registered at load:", "    services: mcp:pool", "    init tasks: starting\\nservers", "    tool sources: mcp\\u202Eservers"]
         )
       end
 
