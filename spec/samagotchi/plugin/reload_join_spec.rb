@@ -30,6 +30,14 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
   after { FileUtils.rm_rf(tmpdir) }
 
+  # A plugin's data folder is under the suite's state home, not tmpdir.
+  around do |example|
+    FileUtils.rm_rf(Samagotchi::Paths.plugin_data_dir("probe"))
+    example.run
+  ensure
+    FileUtils.rm_rf(Samagotchi::Paths.plugin_data_dir("probe"))
+  end
+
   # A plugin of version +word+: a command, a tool, a before_turn hook that
   # marks the event (+raises+: raises instead), and +extra+ in #register.
   def version(word, command: "/probe", tool: "probe_ping", raises: false, extra: "")
@@ -160,6 +168,13 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(answer).to include("Its folder's manifest.yml also has files, rules, settings: a test bundle loads only the plugin's code.")
       expect(answer).to include("Its data folder #{Samagotchi::Paths.plugin_data_dir("probe")} is there already: it reads what " \
                                 "a bundle named probe left there.")
+    end
+
+    it "says nothing of a data folder its own register made" do
+      engine = build_engine
+      folder(work, "probe", version("A", extra: "chi.ctx.data_dir"))
+      expect(reload(engine, "probe --from #{work}")[:output]).not_to include("data folder")
+      expect(File.directory?(Samagotchi::Paths.plugin_data_dir("probe"))).to be true
     end
 
     it "says a failed build of a test bundle is not loaded, with its file's full path, and nothing changed" do
@@ -431,6 +446,23 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(engine.instance_variable_get(:@hook_routes).hook_failures_message)
         .to end_with("probe@#{short(version("B", raises: true))} is marked failed: `/reload probe --back` loads " \
                      "#{short(version("A"))}; `/reload probe --out` takes it out")
+    end
+
+    it "keeps a session whose toolkit adds a test tool working after an out and in the next worker" do
+      require "samagotchi/toolkit_command"
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir)
+      engine = session_engine(session)
+      reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
+      toolkit = Samagotchi::ToolkitCommand.new(engine: engine, save: ->(_s) {})
+      expect(toolkit.run("lean", confirm: false)[1]).to be(true)
+      expect(engine.toolkit_explained.declared.map(&:name)).not_to include("probe_ping")
+      expect(toolkit.run("add probe_ping", confirm: false)[1]).to be(true)
+      expect(engine.toolkit_explained.declared.map(&:name)).to include("probe_ping")
+
+      expect(reload(engine, "probe --out")[:status]).to eq(:ok)
+      expect(engine.toolkit_explained.declared.map(&:name)).not_to include("probe_ping")
+      later = session_engine(session)
+      expect(later.toolkit_explained.declared.map(&:name)).not_to include("probe_ping")
     end
 
     it "says the one line in the next worker, which lists the bundle no more" do

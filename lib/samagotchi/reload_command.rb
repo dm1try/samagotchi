@@ -93,6 +93,8 @@ module Samagotchi
         return [why, :error, [], nil] unless from
       end
       before = versions&.running(name)
+      # Read before the build: a plugin's register may make it (ctx.data_dir).
+      @data_there = test_bundle?(name) && File.directory?(Paths.plugin_data_dir(name))
       again = ran_before?(line)
       earlier = earlier_question?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
@@ -181,8 +183,9 @@ module Samagotchi
       head = "#{head} (from an earlier question)" if earlier
       lines = ["#{head}: #{registered(outcome.counts)}. #{NAME} #{name} --out takes it out", differs_line(outcome)]
       unless again
-        data = Paths.plugin_data_dir(name)
-        lines << "Its data folder #{data} is there already: it reads what a bundle named #{name} left there." if File.directory?(data)
+        if @data_there
+          lines << "Its data folder #{Paths.plugin_data_dir(name)} is there already: it reads what a bundle named #{name} left there."
+        end
         lines << "It runs in this session with your rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
                  "bundle in a sandbox with a cost cap."
       end
