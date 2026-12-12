@@ -1792,8 +1792,9 @@ toolkit:
 - **`call_tool` on a declared tool.** `call_tool(tool: "knowledge_search", args: {…})` (or `chi/knowledge_search`)
   with `knowledge_search` declared runs as the direct call, by default: through the same guardrails, approvals and
   hooks as a direct `knowledge_search`, with no `via:` (`called_as: "call_tool"`); its row says "(via call_tool)", live and after a reload. A layer's tool
-  (`forget_outputs`) the same. `tools.call_tool_declared: reject` answers instead `Error: knowledge_search is declared
-  in this session (toolkit lean); call it directly.` (a layer's tool included, never a list of the closest tools).
+  (`forget_outputs`) the same. `tools.call_tool_declared: reject` refuses it instead (a layer's tool included, never a
+  list of the closest tools): `Error: knowledge_search is declared; call it directly` for a bare name, `Error:
+  knowledge_search is declared in this session (toolkit lean); call it directly. Available: …` for `chi/knowledge_search`.
 - **Applied at a turn's start.** A change (`/toolkit`, a plugin's `ctx.use_toolkit`) is saved at once and the next
   turn declares it, with its kit's prompt text and group filter; once the session has a model reply, `/toolkit`
   asks first ("Changes that restart the prompt cache"), also when only the group selectors change and the
