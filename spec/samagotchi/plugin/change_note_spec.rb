@@ -12,7 +12,8 @@ require "samagotchi/reload_command"
 require "samagotchi/memory_bundle/installer"
 
 # Plan C2 in a real Engine: the model is told when the user switches a
-# plugin: one context note from plugins, through the road `chi note`
+# plugin, and when a version this worker switched to fails a hook for the
+# first time: one context note from plugins, through the road `chi note`
 # takes (SessionInbox.write_note, absorbed by Engine#add_context_note).
 RSpec.describe "Plugin change notes (Engine#plugin_note)" do
   let(:tmpdir) { Dir.mktmpdir("plugin-change-note-") }
@@ -78,6 +79,8 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
     Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: true).first
   end
 
+  def fire(engine) = engine.instance_variable_get(:@hooks).fire(:before_turn, {})
+
   def notes(engine)
     dir = Samagotchi::Session.session_dir(engine.session.id, state_dir: state)
     Samagotchi::SessionInbox.find_new_note_files(dir).map { |file| Samagotchi::SessionInbox.read_note(file) }
@@ -132,6 +135,43 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
           expect(Samagotchi::Log).to have_received(:warn)
             .with(:plugins, "plugin_note_failed", hash_including(error: error.class.name))
         end
+    end
+  end
+
+  describe "a hook failure" do
+    it "adds the first failure of a version switched to: the line the UIs get, its ways back, and who reloads" do
+      install(version("v0"))
+      engine = worker_engine
+      reload(engine, "spikey --from #{trial("A", raises: true)}")
+      2.times { fire(engine) }
+
+      failure = notes(engine).drop(1)
+      expect(failure.size).to eq(1)
+      expect(failure.first[:source]).to eq("plugins")
+      expect(failure.first[:text]).to match(
+        %r{\Aplugin\.rb \(bundle spikey\) before_turn hook failed \(RuntimeError: boom A\): .*\. spikey@#{short(version("A", raises: true))} is marked failed: `/reload spikey --back` loads #{short(version("v0"))}; `/reload spikey` loads the installed one\. Only the user types /reload\.\z}
+      )
+    end
+
+    it "adds nothing for a hook that raises in a session that never reloaded" do
+      install(version("v0", raises: true))
+      engine = worker_engine
+      fire(engine)
+      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to include("boom v0")
+      expect(notes(engine)).to be_empty
+    end
+
+    it "breaks neither the hook nor its line when the note can't be written" do
+      install(version("v0"))
+      engine = worker_engine
+      reload(engine, "spikey --from #{trial("A", raises: true)}")
+      allow(Samagotchi::SessionInbox).to receive(:write_note).and_raise(Samagotchi::Session::NotFound.new("gone"))
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+
+      expect { fire(engine) }.not_to raise_error
+      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to include("boom A")
+      expect(Samagotchi::Log).to have_received(:warn)
+        .with(:plugins, "plugin_note_failed", hash_including(error: "Samagotchi::Session::NotFound"))
     end
   end
 

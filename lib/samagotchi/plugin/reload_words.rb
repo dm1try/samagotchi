@@ -18,10 +18,12 @@ module Samagotchi
       COUNT_WORDS = { commands: "command", tools: "tool", hooks: "hook", annotations: "annotation", services: "service",
                       inits: "init task", toolkits: "toolkit", prompt_sections: "prompt section",
                       tool_sources: "tool source", peers: "peer", audiences: "audience", judgments: "judgment" }.freeze
-      # The context note a switch puts into the session (Engine#plugin_note):
-      # its source, and the line it ends with after the words the user got.
+      # The context note a switch and a switched-to version's first hook
+      # failure put into the session (Engine#plugin_note): its source, and
+      # the line each ends with after the words the user got.
       NOTE_SOURCE = "plugins"
       SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now."
+      HOOK_NOTE = "Only the user types #{NAME}.".freeze
 
       # The ways back from a version whose hook failed, for the first failure
       # line of that version (HookRoutes#plugin_hook_failed's also:), nil

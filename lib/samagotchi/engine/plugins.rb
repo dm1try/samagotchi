@@ -70,7 +70,8 @@ module Samagotchi
       # A context note from plugins (Plugin::ReloadWords::NOTE_SOURCE) for
       # the model's next request, through the road `chi note` takes
       # (SessionInbox.write_note; the worker loop absorbs it between turns:
-      # Engine#add_context_note): ReloadCommand's after a switch.
+      # Engine#add_context_note): ReloadCommand's after a switch, the
+      # hook_failed lambda's after a switched-to version's first failure.
       # Only under a worker (a one-turn run has no loop to absorb it, and a
       # later --resume would absorb a stale one), with a session and once it
       # has a model reply (#history?: a session with no turn stays as empty
@@ -171,10 +172,13 @@ module Samagotchi
           prompt_changed: -> { prompt_changed! },
           judgments: @judgments,
           # The failure that marked its version failed (first_of: its
-          # bundle) also says the ways back, when there are any.
+          # bundle) also says the ways back, when there are any: only a
+          # version this worker switched to has one, and only its line goes
+          # to the model too (#plugin_note), never a start version's.
           hook_failed: lambda { |hook, failed, effect: :log, first_of: nil|
             also = Plugin::ReloadWords.ways_back(runtime.versions, first_of) if first_of
-            @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
+            line = @hook_routes.plugin_hook_failed(hook, failed, effect: effect, also: also)
+            plugin_note("#{line}. #{Plugin::ReloadWords::HOOK_NOTE}") if line && also
           },
           # Four members, never one runtime: a reload's copy of this struct
           # drops only loaded (Plugin::Reload#build), and its Api keeps
