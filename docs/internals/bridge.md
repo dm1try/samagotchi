@@ -535,6 +535,13 @@ The Bridge exposes:
 - `GET  /session/:id/state` — `session_state_snapshot` (JSON), read under the event lock so its `event_seq`/`event_id` match the state.
 - `GET  /session/:id/stats` — `Engine#stats_snapshot` for attached `/stats`: the metrics, with the context window and prompt profile asked from the server before the first turn.
 - `GET  /session/:id/activity` — `Worker#activity_snapshot`: `{session_id, turn_running, input_pending, awaiting_continue, open_streams, reminders, tasks_holding}` — what a `chi schedule tick` asks a live worker before it fires (the tick runs out of process and cannot read a worker's memory). Read-only and small (under 300 bytes). `501 activity_unavailable` when this Bridge was built without an `on_activity:` step; the worker advertises it in `Bridge::FEATURES` (`activity`). See [scheduling.md](../scheduling.md).
+- `GET  /session/:id/plugins[?bundle=NAME]` — what runs in the worker's plugins (`Bridge::PluginsRoute`,
+  `Plugin::Runtime#state`): `200 {v: 1, plugins: [rows]}` (`Runtime::Row#to_wire`; `[]` for a session that loads no
+  plugins); `?bundle=NAME` adds `versions` (`Runtime#kept`: that bundle's kept versions, never bytes). `chi self
+  plugins` asks it from a command of the session's own turn; it answers mid-turn on its connection thread with no
+  Bridge lock held (`#dispatch` takes none; a read during a reload's switch waits for it, on the runtime's mutex).
+  Owner-only: chi web has no route to it. The worker advertises it in `Bridge::FEATURES` (`plugins`). See
+  [bundles.md](bundles.md) (The agent's read).
 - `GET  /session/:id/threads` — the worker's `BackgroundThread.snapshot(frames: 3)`, with one `threads_read` log record. It requires the Bridge secret but does not update `last_client_activity_at` or delay idle exit; an older worker answers 404.
 - `GET  /session/:id/holds` — the reminders, watched tasks and delegate children the user can stop;
   `200 {session_id, holds}` or `501 holds_unavailable`.
@@ -729,6 +736,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
 | `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |
+| `plugins` | `GET /session/:id/plugins` answers what runs in the worker's plugins (`WorkerLink::PLUGINS_FEATURE`); `chi self plugins` without it prints the plugins on disk and "restart the session, or type /reload there". |
 | `ask_session` | The worker runs another session's question (`session:<id8>`) as a visitor's turn. Without it the question is refused (409 `ask_unavailable`), and its file is not written while a worker may hold the session. |
 
 `chi web`'s `GET /api/sessions/:id/stream` proxies this bridge
