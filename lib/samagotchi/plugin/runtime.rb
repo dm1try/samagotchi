@@ -79,6 +79,7 @@ module Samagotchi
         @records = {}.freeze
         @pending = {}.freeze
         @start_lines = {}.freeze
+        @out = [].freeze
         @mutex = Mutex.new
       end
 
@@ -92,11 +93,35 @@ module Samagotchi
       # a reload's point of no return, so it can't skip the old namespace's
       # removal or the forgotten failure lines.
       def loaded(record)
-        @records = @records.merge(record.bundle.to_s => record).freeze
+        bundle = record.bundle.to_s
+        @records = @records.merge(bundle => record).freeze
+        # Its next load came in: no longer out (#unloaded). After the
+        # record, so no moment reads "no record and not out" (every load runs).
+        @out = (@out - [bundle]).freeze if @out.include?(bundle)
         @versions.ran(record)
       rescue StandardError => e
         Log.warn(:plugins, "plugin_version_keep_failed", bundle: record.bundle, error: e.class.name, msg: e.message.to_s[0, 300])
       end
+
+      # A test bundle taken out (/reload NAME --out, inside #switching):
+      # its record goes, and the out mark is set, which only #runs? reads:
+      # no load of +bundle+ runs until its next load comes in (#loaded; a
+      # pending one runs before that). Without the mark a bundle with no
+      # record counts as running (a plugin the test kit loaded), so a late
+      # hook of the load that left would show its line and its
+      # chi.replace_tools would stage tools of a plugin that is gone. The
+      # mark holds the name only: no namespace, no source.
+      # @return [LoadRecord, nil] the record dropped
+      def unloaded(bundle)
+        bundle = bundle.to_s
+        record = @records[bundle]
+        @out = (@out | [bundle]).freeze
+        @records = @records.except(bundle).freeze
+        record
+      end
+
+      # Whether +bundle+ was taken out and nothing of it loaded since.
+      def out?(bundle) = @out.include?(bundle.to_s)
 
       # A reload's new load runs from just before its switch until its
       # record is written (Registries#pending): +namespace+, or nil to clear.
@@ -111,14 +136,20 @@ module Samagotchi
 
       # Whether the load in +namespace+ is the one that runs now for
       # +bundle+ (Api#runs?): no record runs (a plugin the test kit loaded),
-      # the record's load does, and so does the pending one.
+      # the record's load does, and so does the pending one; none of a
+      # bundle taken out (#unloaded) but its pending load.
       # The pending load is read first: a switch writes the record, then
       # clears the pending load, so a hook thread between the two reads
       # still sees the new load in one of them.
       def runs?(bundle, namespace)
         pending = pending_load(bundle)
+        return true if pending.equal?(namespace)
+
         record = record(bundle)
-        record.nil? || record.load?(namespace) || pending.equal?(namespace)
+        return record.load?(namespace) if record
+        return false if out?(bundle)
+
+        true
       end
 
       # A worker's start: the start lines of the session's trial file (a

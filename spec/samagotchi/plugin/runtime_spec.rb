@@ -59,6 +59,42 @@ RSpec.describe Samagotchi::Plugin::Runtime do
     expect([runtime.pending_load("b"), runtime.runs?("b", fresh)]).to eq([nil, false])
   end
 
+  describe "#unloaded (a test bundle taken out)" do
+    it "drops the record and counts no load of the bundle as running until its next load, a pending one first" do
+      old = Module.new
+      runtime.loaded(record("b", old))
+      runtime.loaded(record("c"))
+
+      expect(runtime.unloaded("b").namespace).to equal(old)
+      expect(runtime.record("b")).to be_nil
+      expect([runtime.runs?("b", old), runtime.runs?("b", Module.new), runtime.out?("b")]).to eq([false, false, true])
+      expect(runtime.record("c")).not_to be_nil
+
+      fresh = Module.new
+      runtime.pending("b", fresh)
+      expect([runtime.runs?("b", fresh), runtime.runs?("b", old)]).to eq([true, false])
+      runtime.loaded(record("b", fresh))
+      runtime.pending("b", nil)
+      expect([runtime.runs?("b", fresh), runtime.runs?("b", old), runtime.out?("b")]).to eq([true, false, false])
+    end
+
+    it "keeps the mark when a load's switch is undone (its pending load clears with no record)" do
+      runtime.loaded(record("b"))
+      runtime.unloaded("b")
+      fresh = Module.new
+      runtime.pending("b", fresh)
+      runtime.pending("b", nil)
+      expect([runtime.runs?("b", fresh), runtime.out?("b")]).to eq([false, true])
+    end
+
+    it "gives no state row for a bundle that is out" do
+      allow(Samagotchi::InstalledBundles).to receive(:standings).and_return([])
+      runtime.loaded(record("b"))
+      runtime.switching { runtime.unloaded("b") }
+      expect(runtime.state).to eq([])
+    end
+  end
+
   it "counts the new load as running for a reader that sees the old record while the switch finishes" do
     old = Module.new
     fresh = Module.new

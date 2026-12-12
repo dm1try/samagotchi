@@ -120,6 +120,21 @@ module Samagotchi
         end
       end
 
+      # Nothing of +bundle+ runs now (a test bundle taken out: /reload NAME
+      # --out). The version that ran stays, a loaded one like any other, so
+      # #last_good is the one that just left and the cap keeps its bytes as
+      # --back's; an open question of the bundle is answered.
+      # @return [void]
+      def out(bundle)
+        @lock.synchronize do
+          bundle = bundle.to_s
+          @running.delete(bundle)
+          clear_asked(bundle)
+          trim(bundle)
+        end
+        nil
+      end
+
       # The version was refused (a syntax error, out of scope, a guard): it
       # drops its bytes and keeps its line, with why. One that loaded before
       # stays as it was: the refusal isn't about its bytes.
