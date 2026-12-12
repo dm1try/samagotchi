@@ -213,7 +213,9 @@ the worker loop with no turn running: the catalog registers it `mid_turn: :queue
 gives it both `confirm:` and `user_ui:` (a sender that isn't a person at a UI gets `ReloadCommand::REFUSED`, a card's or chi-ui button, a person's line
 with no `confirm:`, `ReloadCommand::CARD_REFUSED`: a button would skip the question). Its
 steps, each but the switch changing nothing: (1) what runs: an unknown bundle, no plugin, one installed since the
-start (no record and no start failure line) or removed since, the running version's kept counts out of scope
+start (no record and no start failure line: plan J2 lets plain `/reload NAME`, the state's ask and a kept version's
+`--back`/`--to` through, the question's apply line among them, with `Verdict#since`, which `Outcome#since` carries for
+the words; `--from` stays `:not_at_start`) or removed since (below), the running version's kept counts out of scope
 (`ReloadCheck::OUT_OF_SCOPE`: anything but hooks, commands, annotations and tools), a guard (the record's `guard`, or the
 installed manifest's `required: true`; a required plugin that failed at the start, whose line is in the guardrail
 failures, is answered as one); (2) the verdict on bytes read once (`Standing#refusal`,
@@ -324,13 +326,17 @@ before a folder byte is read; the loader refuses such a bundle at a start, `plug
 own names`, and `Loader.build` raises, so no reload or test kit loads one); a required plugin's start failure is a
 guard; nothing runs: `from:` goes on, `back:`/`to:` when the worker kept a version, else `:unknown`; the running
 record's origin is `:folder` (a test load, or a trial whose bundle was uninstalled since): the scope and guard checks
-on it, then every form but plain `/reload NAME` goes on; any other origin: `:removed` for every form (J2's). For a
-bundle with a standing, `out:` is `:out_installed`. `Runtime#state`'s `reload` asks with no form, so a test
-bundle's row says `{can: true}`. `Reload#call`, `#read_folder`, `#build_and_switch`, `#failed` and
+on it, then every form but plain `/reload NAME` goes on; any other origin (a plugin from the start or an install,
+uninstalled since: `ReloadCheck#uninstalled`, plan J2): `out:` goes on when it is in the first scope and not a guard,
+every other form is `:removed` with `detail` `:out` (the answer names `--out`), or `:guard`/the counts' keys when it
+stays until a restart. For a bundle with a standing, `out:` is `:out_installed`. `Runtime#state`'s `reload` asks with
+no form, so a test bundle's row and an installed-since one say `{can: true}`, and an uninstalled-since one that only
+`--out` reaches `{can: false, why: "out_only"}` (`chi self plugins` words it). `Reload#call`, `#read_folder`, `#build_and_switch`, `#failed` and
 `TrialFolder.read` take a nil record (no installed copy to tell apart; `differs` names every key the manifest has that
 is not loaded). A test bundle's build is refused (`:failed`, `command /share is already registered (core)`) when a
 command takes a name in `Commands::Registry#fallback_names` (core's fallbacks, kept after a bundle took one's place):
-it never stands in for a bundle that isn't installed. Any swap puts back a core fallback whose name no command holds
+it never stands in for a bundle that isn't installed. The rule is for a load from a folder: a start version of a
+bundle uninstalled since, back with `--back` after an out, takes its own name again. Any swap puts back a core fallback whose name no command holds
 any more (`Commands::Registry#with_fallbacks`: a later version without `/share`, an out, `--back` to a start version
 without it), and the swap's undo takes it away again. **`--out`** (`Line` form `:out`, `--out --yes`;
 `Reload#take_out`): the question when it holds

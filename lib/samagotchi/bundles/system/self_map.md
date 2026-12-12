@@ -66,8 +66,8 @@
   calls with no answer, a card asks the user to nudge me, let me go on or stop; `/checkin`), `skills` (`/skill save|list|show|diff`,
   keeps older versions of `skill_*` memories). `chi bundle list`
   shows installed + available; `chi bundle install <name>`. Settings: config.yml `bundles: <name>:`
-  (`config_modification_protocol`), read at session start: after an install or a settings change,
-  tell the user to restart the session. An upgrade or an edit of a `--dev` plugin is loaded by the user's
+  (`config_modification_protocol`), read at session start: after a settings change,
+  tell the user to restart the session. An install, an upgrade or an edit of a `--dev` plugin is loaded by the user's
   `/reload NAME` (only the user types it; a plugin with services or a guard needs a restart); `chi self plugins`
   says what my worker runs (a trial's hash, a failed mark) and what can reload; a trial ends when my worker
   leaves. A bundle folder that is not installed joins as a test bundle by the user's `/reload NAME --from PATH`

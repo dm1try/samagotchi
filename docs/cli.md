@@ -1141,9 +1141,14 @@ file (with its file and line), today's refusal of an edited normal install (`dif
 link (`chi bundle install --dev PATH` again, then `/reload NAME`), a plugin with more than hooks, commands and tools
 (services, init tasks, toolkits, prompt sections, a tool source, peers, audiences or judgments: mcp, participants,
 claude-peer…) or one marked as a guard (`required: true` or a fail-closed hook): restart the session. A bundle
-installed or removed after the session started needs a restart too (a folder that is not installed comes in as a
-test bundle: below), and so does a change to config.yml's `bundles:`
-settings (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
+installed after the session started comes in the same way: `/reload NAME` loads it (`later@1a2b3c4d is in, the
+installed version (installed after this session started): 1 command, 1 hook`), with the same checks, and says what
+waits for a restart: its settings and, when no tool change rebuilt the prompt, its memories' lines in the prompt's
+memory index (`memory_read` reads them at once; its guardrail rules apply without a reload). A trial from a folder of
+such a bundle waits for that first load. A plugin from the session's start that was uninstalled since goes out with
+`/reload NAME --out` (as a test bundle does, below), unless it is a guard or has more than hooks, commands and
+tools; any other form names `--out`. A folder that is not installed comes in as a test bundle (below). A change to
+config.yml's `bundles:` settings needs a restart (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
 turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
 first (below), naming the version's hash: `/reload NAME --to 9f3e21aa --yes` applies exactly the bytes it asked
 about, even if the files changed since (chi kept them), also after a later question (the answer then adds
@@ -1191,8 +1196,9 @@ trial), a plugin with more than hooks, commands and tools (`probe can't be loade
 install it and start a new session`), a fail-closed hook, a command or tool name somebody else holds, and the names
 of chi's stand-ins for the participants bundle (`/share`, `/participants`). `--out` refuses an installed bundle
 (`probe is installed: /reload probe loads the installed one` while a test version of it runs, else uninstall it and
-restart), and a plugin from the session's start that was uninstalled since stays as it is (`was uninstalled after
-this session started`). When its worker leaves (a restart, the idle exit, a continue) the test bundle is gone, and
+restart); a plugin from the session's start that was uninstalled since is not replaced by `--from` (`was uninstalled
+after this session started: /reload NAME --out takes its plugin out`), and the answer after a `--back` or `--to` that
+lands on such a version names `--out` too. When its worker leaves (a restart, the idle exit, a continue) the test bundle is gone, and
 the next worker says once: `probe (a test bundle, 77aa01bc) ran until its worker left; it is not loaded now`. The
 agent can't load or take out one (only you type `/reload`); `chi self plugins` lists its row, and the note after
 each in and out tells it (an out's ends `The user took it out.`).

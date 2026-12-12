@@ -2506,7 +2506,7 @@ load (…). Every tool call is denied until it is fixed`) and every tool call is
 A change needs a restart, or `/reload NAME`. A running worker keeps the
 plugins it started with. After an install or upgrade, a worker loads the new
 code when it starts again (`chi sessions stop`, or the idle exit), or when you
-type `/reload NAME` in the session ([cli.md](cli.md#session-commands)): it
+type `/reload NAME` in the session (also for a bundle installed after the session started) ([cli.md](cli.md#session-commands)): it
 builds the plugin from the files on disk and switches to it from the next turn
 on, or says why it can't and keeps the old version. A reload handles a plugin
 that registers hooks, commands (and annotations) and tools; one with services,
