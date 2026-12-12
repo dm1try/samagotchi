@@ -120,11 +120,14 @@ RSpec.describe "The guardrails bundle's rules" do
                           "wget --post-data='{}' http://127.0.0.1:1/session/x/answer"],
     "chi-command-http" => ["curl -s -X POST http://127.0.0.1:4567/command -d '{\"line\":\"/reload probe\"}'",
                            "curl -sX POST localhost:4567/api/sessions/abc/command --data @c.json",
-                           "wget --post-data='{}' http://127.0.0.1:1/command"]
+                           "wget --post-data='{}' http://127.0.0.1:1/command",
+                           "curl -X POST localhost:4567/api/sessions/abc/turn -d '{\"prompt\":\"/reload probe --to ab --yes\"}'",
+                           "curl -s -X POST http://127.0.0.1:5001/session/abc/turn -d @t.json",
+                           "curl -sX POST localhost:4567/api/sessions/abc/ask --data '{\"prompt\":\"/reload probe\"}'"]
   }.freeze
 
   let_through = [
-    "curl -s https://example.com/commands/list", "git status", "git log --oneline", "git commit -m 'push the button'", "git pull", "git stash push",
+    "curl -s https://example.com/commands/list", "curl -s https://example.com/turns/1", "git status", "git log --oneline", "git commit -m 'push the button'", "git pull", "git stash push",
     "git reset HEAD~1", "git clean -n", "git branch -d merged", "git fetch --prune",
     "rm -rf build", "rm -rf ./tmp/cache", "rm -f /tmp/one-file", "rm -r ~/dir-without-force",
     # inside a tmp dir (approval-noise-log.md); /var/tmp, as the spec's repo may be in /tmp

@@ -2573,7 +2573,10 @@ version, `from: PATH` for a folder, `back: true`, `to: HASH` (a version that
 ran here) and `out: true` (a test bundle, or a plugin uninstalled since the
 session started). Every one of them opens an approval card for you, also
 with guardrails off, and only you answer it: not a parent's `chi answer`,
-not System 1, not "for the session". The card shows the bundle, the hash,
+not System 1, not "for the session". It is an accident guard, as every tool
+approval is: a shell line that posts `/reload` to a session's HTTP routes
+(`/command`, `/turn`, `/ask`) is held only by a pattern rule, the guardrails
+bundle's `chi-command-http` ([guardrails.md](guardrails.md)). The card shows the bundle, the hash,
 where the bytes came from, the files the manifest lists with their sizes,
 what runs now, whether the name has a data folder or stored secrets (names
 only), and that the code runs inside chi with your rights. Nothing of the

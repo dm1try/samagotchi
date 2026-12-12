@@ -361,7 +361,8 @@ every tool approval is, on a trusted model: it shows you the facts (the hash, th
 name's data and secrets) before code you didn't type runs in chi with your rights, and it is no new boundary. An agent
 could reach the same rights in other ways your rules don't stop (`chi bundle install --dev` and a restart, a shell
 line that edits an installed plugin). One accident rule is new beside it: `chi-command-http` (the guardrails
-bundle) asks the user before a shell line posts to a session's `/command` route.
+bundle) asks the user before a shell line posts to a session's `/command`, `/turn` or `/ask` route (a `/reload` line
+there runs as a person's; the rule is a pattern, so it holds accidents, not a determined agent).
 
 ## Protected paths
 
@@ -1441,9 +1442,9 @@ questions around `chi answer`: `chi --attach` or `chi -p` with stdin from a
 pipe, a here-string or a file, not `/dev/null` (`chi-answer-piped`, which also sees
 `chi --remote NAME --attach|--resume|-p` and `CHI_REMOTE=NAME chi …`), and `curl`/`wget` to a
 session's `/answer` route (`chi-answer-http`), both once or for the session, and only by the
-user (a parent agent allowing one would answer as the user); and `curl`/`wget` posting to a session's `/command` route
-(`chi-command-http`: a session command, `/reload` among them, as if the user typed it in a web tab), once, only by
-the user.
+user (a parent agent allowing one would answer as the user); and `curl`/`wget` posting to a session's `/command`, `/turn` or
+`/ask` route (`chi-command-http`: a session command, `/reload` among them, as if the user typed it in a web tab), once,
+only by the user.
 `chi answer` itself isn't asked about. It denies writes into `.git/hooks`.
 
 In strict mode (`guardrails: { mode: strict }`) it also asks before `git
