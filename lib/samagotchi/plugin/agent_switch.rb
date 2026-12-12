@@ -32,7 +32,7 @@ module Samagotchi
     # It holds no Engine: the runtime, a reader (a fresh Plugin::Reload),
     # the approver (GuardrailWiring#request_approval, called directly: the
     # Gate's settle_ask would drop the ask with guardrails disabled), the
-    # words of a person's /reload, and what the session is.
+    # words of /reload's refusals in the agent's form, and what the session is.
     class AgentSwitch
       TOOL = ToolNames::PluginReload::NAME
       RULE = "plugin-switch"
@@ -45,12 +45,20 @@ module Samagotchi
       # RIGHTS as the agent reads it in a Deny's answer (the card is the user's).
       AGENT_RIGHTS = "Its code runs inside chi with the user's rights and may add prompt text; tool approvals do not apply to it."
       USAGE = "#{TOOL} takes a bundle and at most one of from (a folder), back, to (a kept version's hash) or out".freeze
+      # ReloadCommand::Line's errors about a path, in the agent's words (it
+      # has no line: its path is from:). Any other error is USAGE.
+      FROM_ERRORS = {
+        control: "not done: from: holds a newline or another control character; give the folder's path alone, on one line",
+        unseen: "not done: from: holds a character you can't see or that looks like a space (a line or paragraph " \
+                "separator, a direction mark, a no-break space); give the folder's path with plain spaces",
+        flag_after: "not done: from: holds a flag (--yes, --out…); give the folder's path alone"
+      }.freeze
 
       # @param runtime [Runtime]
       # @param reader [#call] → a Plugin::Reload (its #read_version)
       # @param approve [#call] (verdict, turn) → the settled verdict
-      # @param words [#call] (outcome, line) → a person's /reload answer
-      #   for +outcome+ (ReloadCommand#words)
+      # @param words [#call] (outcome, line) → /reload's answer for
+      #   +outcome+ in the agent's words (ReloadCommand#words)
       # @param failures [Guardrails::LoadFailures] the plugin failures
       # @param guard_failures [Guardrails::LoadFailures, nil]
       # @param session [#call] → the Session (Session#delegate?)
@@ -114,7 +122,7 @@ module Samagotchi
                else name
                end
         line = ReloadCommand::Line.parse(text)
-        return ReloadCommand::Line::ERRORS.fetch(line.error) if line.error
+        return FROM_ERRORS.fetch(line.error, USAGE) if line.error
         return USAGE unless line.form == (flags.key(true) || :installed) && !line.yes
 
         line
@@ -203,7 +211,7 @@ module Samagotchi
           origin: version.origin, ran: true }
       end
 
-      # Step 1's refusal, in a person's words but where the agent's differ.
+      # Step 1's refusal, in the agent's words (ReloadCommand#words).
       def refusal(verdict, line, running)
         name = line.name
         case verdict.kind

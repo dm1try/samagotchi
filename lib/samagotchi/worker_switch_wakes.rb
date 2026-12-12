@@ -25,8 +25,10 @@ module Samagotchi
   class WorkerSwitchWakes
     # What the wake turn's note ends with (as TaskFinishNote::WAKE_TEXT).
     WAKE_TEXT = "chi started this turn because the plugin switch you asked for was done; your user didn't write anything"
-    # What the result of a switch the agent asked for ends with.
-    APPROVED = "The agent asked; the user approved."
+    # What the result of a switch the agent asked for ends with, in the
+    # note only (the switch's row shows the person's answer alone): the
+    # answer names /reload forms, so the agent's own road is named after.
+    APPROVED = "The agent asked; the user approved. #{Plugin::ReloadWords::AGENT_ROAD}".freeze
 
     # One pending result: its +text+ (the command's output and the ending,
     # or why it didn't run), its +bundle+, and whether it may start a wake.

@@ -24,15 +24,39 @@ module Samagotchi
       # failure put into the session (Engine#plugin_note): its source, and
       # the line each ends with after the words the user got.
       NOTE_SOURCE = "plugins"
-      SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now."
+      # The sentence a note the agent reads after a /reload answer ends
+      # with: the answer is the person's (it names /reload forms), so the
+      # agent is told its own road. Only in a note's text, never in the
+      # answer a person's row shows.
+      AGENT_ROAD = "The agent asks with plugin_reload (from:, back: true, to:, out: true); #{NAME} is the user's.".freeze
+      SWITCH_NOTE = "The user reloaded it. `chi self plugins` says what runs now. #{AGENT_ROAD}".freeze
       # An out's (a test bundle taken out: plan J1), which counts as a switch.
-      OUT_NOTE = "The user took it out. `chi self plugins` says what runs now."
+      OUT_NOTE = "The user took it out. `chi self plugins` says what runs now. #{AGENT_ROAD}".freeze
       # The ways the hook failure note names (plan D: the agent asks too).
       HOOK_NOTE = "The user types #{NAME}; the agent asks with plugin_reload.".freeze
       # The limit of /reload NAME for a bundle installed after a worker
       # started, said where it is offered before anything is built (chi
       # bundle install's Plugin line, chi self plugins' row): plan J2.
       START_ONLY = "; a plugin with services or other start-only parts still needs a restart"
+
+      # A /reload form as a person's line or as the agent's call, bare (the
+      # caller adds its backticks): "/reload probe --out" and
+      # 'plugin_reload(bundle: "probe", out: true)'; +form+ is
+      # ReloadCommand::Line's (:installed, :from, :back, :to, :out, :list).
+      # +path+ and +hash+ default to the words PATH and HASH.
+      # @return [String]
+      def self.way(bundle, form, agent:, path: nil, hash: nil)
+        path ||= "PATH"
+        hash ||= "HASH"
+        unless agent
+          flag = { installed: nil, from: "--from #{path}", back: "--back", to: "--to #{hash}", out: "--out", list: "--list" }
+          return [NAME, bundle, flag.fetch(form)].compact.join(" ")
+        end
+        return "chi self plugins #{bundle}" if form == :list
+
+        arg = { installed: nil, from: "from: #{path.inspect}", back: "back: true", to: "to: #{hash.inspect}", out: "out: true" }
+        "plugin_reload(#{["bundle: #{bundle.inspect}", arg.fetch(form)].compact.join(", ")})"
+      end
 
       # The bundle a switch's note is about (ReloadCommand: the answer,
       # which starts with the bundle's name, then SWITCH_NOTE or an out's

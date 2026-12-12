@@ -1208,7 +1208,8 @@ after this session started: /reload NAME --out takes its plugin out`), and the a
 lands on such a version names `--out` too. When its worker leaves (a restart, the idle exit, a continue) the test bundle is gone, and
 the next worker says once: `probe (a test bundle, 77aa01bc) ran until its worker left; it is not loaded now`. The
 agent asks for one with its `plugin_reload` tool (below); `chi self plugins` lists its row, and the note after
-each in and out tells it (an out's ends `The user took it out.`).
+each in and out tells it (an out's says `The user took it out.`; each such note ends with the agent's road, `The agent
+asks with plugin_reload (from:, back: true, to:, out: true); /reload is the user's.`).
 
 A path is the last thing on the line, as typed (two spaces, a folder named `-y`): flags go before it
 (`--to HASH --save DIR`; `--save DIR --to HASH` is refused, nothing made). A path with a newline, a character you
@@ -1219,7 +1220,7 @@ refuses a folder of another bundle, the installed copy itself (`/reload NAME` lo
 chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
 line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
 any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
-The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.`), and so does that first failure line of a version this worker switched to (with `The user types /reload; the agent asks with plugin_reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
+The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.` and the agent's road after it), and so does that first failure line of a version this worker switched to (with `The user types /reload; the agent asks with plugin_reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
 that isn't empty, one whose parent folder doesn't exist, and one inside chi's own folders.
 
 Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that
@@ -1243,15 +1244,17 @@ from, the files the manifest lists with their sizes, what runs now, the name's d
 only) when it has them, and that the code runs inside chi with your rights and may add prompt text. chi reads and keeps the bytes before
 the card and builds nothing; after your Allow the agent hears `approved: probe@9f3e21aa loads when this turn ends`,
 and at its turn's end the worker runs `/reload probe --to FULLHASH --yes` (`--out --yes` for an out) from client
-`switch:probe` (labelled `plugin switch`), so exactly the bytes the card showed load. The answer, a failure too,
-ends `The agent asked; the user approved.` and reaches the agent as a context note that starts a short turn
+`switch:probe` (labelled `plugin switch`), so exactly the bytes the card showed load. The answer shows on that
+row; the agent gets it, a failure too, as a context note that ends `The agent asked; the user approved.` and the
+agent's road (`The agent asks with plugin_reload …; /reload is the user's.`, never on the row), which starts a short turn
 (`chi started this turn because the plugin switch you asked for was done; your user didn't write anything`;
 `session.task_wakes`, `session.max_wakes`: [sessions.md](sessions.md)). A Deny keeps the bytes but `back`/`to` by the
 agent reach only versions that ran. Stopping the turn, or a turn that fails, drops the waiting switch (`the turn was
 stopped: probe@9f3e21aa was not loaded; ask again`), and so does a bundle installed or uninstalled between the tap
 and the turn's end (`probe was installed meanwhile: the switch did not run; ask again`). A participant's turn, a
 delegate session and a one-turn run refuse the tool, and an agent's `chi send "/reload …"` is refused with the
-tool's name. `out` of an installed bundle stays refused (uninstall it). A `/reload` you type while the turn runs
+tool's name. `out` of an installed bundle stays refused (uninstall it). The tool's refusals name its own call
+(`plugin_reload(bundle: "probe", from: "PATH")`, `out: true`) and a restart as yours, never a `/reload` line. A `/reload` you type while the turn runs
 runs after the agent's switch: yours is the last word.
 
 `/title` shows the session's title (`title: Coordinator`, or without one what names

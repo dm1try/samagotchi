@@ -84,11 +84,23 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
         verdict.settle!(:deny, decided_by: "user", note: "The user declined this call.")
       end
     end
-    described_class.new(runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) }, approve: approve,
-                        words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
-                        failures: engine.instance_variable_get(:@plugin_failures),
-                        guard_failures: engine.instance_variable_get(:@guardrail_failures),
-                        session: -> { session }, interface: -> { interface })
+    inner = described_class.new(runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) }, approve: approve,
+                                words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
+                                failures: engine.instance_variable_get(:@plugin_failures),
+                                guard_failures: engine.instance_variable_get(:@guardrail_failures),
+                                session: -> { session }, interface: -> { interface })
+    agent_words(inner)
+  end
+
+  # Every answer the agent reads names its own road (plugin_reload), never
+  # a person's /reload line.
+  def agent_words(inner)
+    spec = self
+    Object.new.tap do |checked|
+      checked.define_singleton_method(:call) do |**args|
+        inner.call(**args).tap { |answer| spec.expect(answer).not_to spec.include("/reload "), answer }
+      end
+    end
   end
 
   def held?(engine, name, hash) = engine.plugin_runtime.versions.held?(name, hash)
@@ -261,6 +273,64 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       end
       prefix = hashes.map { |hash| hash[0] }.tally.find { |_, count| count > 1 }.first
       expect(seat(engine).call(bundle: "probe", to: prefix)).to include("more than one version of probe starts with #{prefix}")
+      expect(asked).to eq([])
+    end
+  end
+
+  describe "the agent's words (plan-followups item 1)" do
+    it "names plugin_reload for a test bundle's plain form; a person's /reload keeps its words" do
+      engine = build_engine
+      person(engine, "/reload probe --from #{folder("probe", version("one"))}")
+
+      answer = seat(engine).call(bundle: "probe")
+      expect(answer).to eq("no bundle named probe is installed: probe runs as a test bundle (`plugin_reload(bundle: \"probe\", " \
+                           "from: \"PATH\")` loads a new version of it, `plugin_reload(bundle: \"probe\", out: true)` takes it out)")
+      expect(person(engine, "/reload probe")).to eq("no bundle named probe is installed: probe runs as a test bundle " \
+                                                    "(`/reload probe --from PATH` loads a new version of it, `/reload probe --out` takes it out)")
+      expect(asked).to eq([])
+    end
+
+    it "names out: true for a plugin uninstalled since; a person reads --out" do
+      install("capstone", version("cap"))
+      engine = build_engine
+      uninstall("capstone")
+
+      expect(seat(engine).call(bundle: "capstone")).to eq(
+        "capstone was uninstalled after this session started: `plugin_reload(bundle: \"capstone\", out: true)` takes its plugin out"
+      )
+      expect(person(engine, "/reload capstone")).to eq(
+        "capstone was uninstalled after this session started: `/reload capstone --out` takes its plugin out"
+      )
+    end
+
+    it "names the plain call for the installed copy given as from:" do
+      install("capstone", version("cap"))
+      engine = build_engine
+      copy = File.join(Samagotchi::InstalledBundles.dir, "capstone")
+
+      answer = seat(engine).call(bundle: "capstone", from: copy)
+      expect(answer).to include("is the installed copy: `plugin_reload(bundle: \"capstone\")` loads it")
+      expect(person(engine, "/reload capstone --from #{copy}")).to include("is the installed copy: `/reload capstone` loads it")
+      expect(asked).to eq([])
+    end
+
+    it "says a restart is the user's" do
+      install("warden", version("w"), required: true)
+      engine = build_engine
+      expect(seat(engine).call(bundle: "warden", from: folder("warden", version("w2"))))
+        .to start_with("warden is a guard (required: true or a fail-closed hook): the user restarts the session to update it")
+      expect(person(engine, "/reload warden --from #{folder("warden", version("w2"))}"))
+        .to start_with("warden is a guard (required: true or a fail-closed hook): restart the session to update it")
+    end
+
+    it "words a from: with a flag, a control or an unseen character as from:, and any other line error as its usage" do
+      engine = build_engine
+      work = folder("probe", version("one"))
+      expect(seat(engine).call(bundle: "probe", from: "#{work} --yes")).to eq(described_class::FROM_ERRORS[:flag_after])
+      expect(seat(engine).call(bundle: "probe", from: "#{work}\tx")).to eq(described_class::FROM_ERRORS[:control])
+      expect(seat(engine).call(bundle: "probe", from: "#{work}\u00A0x")).to eq(described_class::FROM_ERRORS[:unseen])
+      expect(seat(engine).call(bundle: "a/b")).to eq(described_class::USAGE)
+      expect(seat(engine).call(bundle: "probe", to: "a" * 65)).to eq(described_class::USAGE)
       expect(asked).to eq([])
     end
   end
