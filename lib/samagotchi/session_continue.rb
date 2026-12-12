@@ -143,7 +143,7 @@ module Samagotchi
       # written into the link only (NoteMove::CONTINUE_SOURCES: never given
       # back), which goes with its delete.
       CarryStep.new(name: :objectives, store: :session_files, carry: :carry_objectives, undo: {}, files: []),
-      # A bundle's tried version (Plugin::StartLines' file), so the new
+      # A bundle's version a new worker would not load (Plugin::StartLines' file), so the new
       # link's worker says the start line too; the previous link keeps its
       # own copy. No undo: a copy, gone with the link's delete.
       CarryStep.new(name: :plugin_trials, store: :session_files, carry: :carry_plugin_trials, undo: {},

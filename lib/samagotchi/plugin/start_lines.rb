@@ -54,11 +54,11 @@ module Samagotchi
       end
 
       # Whether running +code_hash+ of +bundle+ leaves a version a new
-      # worker would not load: not the version this worker started on
-      # (+start+), not the installed one as it is now (a --back or --to to
-      # either, or a trial whose bytes are the installed ones, is no trial).
-      def trial?(bundle, code_hash, start:)
-        code_hash != start && code_hash != installed_hash(bundle)
+      # worker would not load: anything but the installed one as it is now
+      # (the version this worker started on too, once the install moved on:
+      # a --dev folder edited since).
+      def trial?(bundle, code_hash)
+        code_hash != installed_hash(bundle)
       end
 
       # The installed plugin's code hash now (a --dev install's linked
@@ -100,11 +100,11 @@ module Samagotchi
         {}
       end
 
-      # NAME ran a tried version (hash A) until its worker left; this
+      # NAME ran another version (hash A) until its worker left; this
       # worker runs the installed one (hash B) / could not load it.
       def line(bundle, hash, now)
         tail = now ? "this worker runs the installed one (#{now[0, SHOWN]})" : "this worker could not load it"
-        "#{bundle} ran a tried version (#{hash[0, SHOWN].downcase}) until its worker left; #{tail}"
+        "#{bundle} ran another version (#{hash[0, SHOWN].downcase}) until its worker left; #{tail}"
       end
 
       # The file's bundles (name => hash, strings only), {} for none or a

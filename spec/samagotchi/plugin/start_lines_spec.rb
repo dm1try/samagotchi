@@ -34,7 +34,7 @@ RSpec.describe Samagotchi::Plugin::StartLines do
 
     lines = take(running: { "spikey" => hash_b, "other" => hash_b })
 
-    expect(lines).to eq("spikey" => "spikey ran a tried version (aaaaaaaa) until its worker left; this worker runs the installed one (bbbbbbbb)")
+    expect(lines).to eq("spikey" => "spikey ran another version (aaaaaaaa) until its worker left; this worker runs the installed one (bbbbbbbb)")
     expect(File.exist?(path)).to be false
     expect(take).to eq({})
   end

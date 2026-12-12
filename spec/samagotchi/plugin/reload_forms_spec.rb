@@ -443,19 +443,36 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(File.exist?(trial_file)).to be false
     end
 
-    it "writes no trial for --back or --to to the start version or the installed one, also after an upgrade" do
+    it "writes the trial only for a version that isn't the installed one now: --back to the start one after an upgrade does" do
       install("spikey", version("v0"))
       engine = session_engine
       reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+      reload(engine, "spikey --back")
+      expect(File.exist?(trial_file)).to be false # v0, the installed one
+
+      reload(engine, "spikey --to #{short(version("A"))}")
       install("spikey", version("v1"))
       reload(engine, "spikey --back")
       expect(engine.plugin_load("spikey").code_hash).to eq(code_hash(version("v0")))
-      expect(File.exist?(trial_file)).to be false
-
-      reload(engine, "spikey --to #{short(version("A"))}")
-      expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("A")) })
+      expect(JSON.parse(File.read(trial_file))).to eq("bundles" => { "spikey" => code_hash(version("v0")) })
       reload(engine, "spikey --from #{folder(File.join(tmpdir, "copy"), "spikey", version("v1"))}")
-      expect(File.exist?(trial_file)).to be false
+      expect(File.exist?(trial_file)).to be false # the bytes the install holds now
+    end
+
+    it "says the line after --back to the start version of a --dev bundle whose folder moved on" do
+      src = install("spikey", version("v1"), dev: true)
+      engine = session_engine
+      folder(src, "spikey", version("v2", raises: true))
+      reload(engine, "spikey")
+      fire(engine)
+      reload(engine, "spikey --back")
+      expect(command(engine)).to eq("spikey v1")
+
+      later = session_engine
+      expect(later.plugin_load("spikey").code_hash).to eq(code_hash(version("v2", raises: true)))
+      expect(later.plugin_start_lines!(File.dirname(trial_file)))
+        .to eq("spikey ran another version (#{short(version("v1"))}) until its worker left; this worker runs the installed " \
+               "one (#{short(version("v2", raises: true))})")
     end
 
     it "is announced at the worker's start beside another bundle's load failure, each a kept plugins line" do
@@ -469,8 +486,8 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
 
       expect(engine).to have_received(:announce).with(hash_including(label: "plugins", message: /bundle broken/))
       expect(engine).to have_received(:announce)
-        .with(hash_including(label: "plugins", message: /\Aspikey ran a tried version \(#{short(version("A"))}\)/))
-      expect(engine.plugin_warning).to include("bundle broken").and include("spikey ran a tried version")
+        .with(hash_including(label: "plugins", message: /\Aspikey ran another version \(#{short(version("A"))}\)/))
+      expect(engine.plugin_warning).to include("bundle broken").and include("spikey ran another version")
       expect(File.exist?(trial_file)).to be false
     end
 
@@ -482,7 +499,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
 
       engine = session_engine
       message = engine.plugin_start_lines!(File.dirname(trial_file))
-      line = "spikey ran a tried version (#{short(version("A"))}) until its worker left; this worker runs the installed one " \
+      line = "spikey ran another version (#{short(version("A"))}) until its worker left; this worker runs the installed one " \
              "(#{short(version("v0"))})"
       expect(message).to eq(line)
       expect(File.exist?(trial_file)).to be false

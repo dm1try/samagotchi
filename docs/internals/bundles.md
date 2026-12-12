@@ -275,8 +275,9 @@ Nothing when there is nowhere to go, so a session that never reloaded sees the o
 
 The start line. `Plugin::StartLines` keeps `plugin_trials.json` in the session's folder: `Engine#reload_plugin`
 notes each `:reloaded` switch (`trial:` for `--from`, `--back` and `--to`, which the bundle's hash replaces, unless
-the hash is the version this worker started on or the installed one as it is now (`StartLines.trial?`, which reads
-the installed files): those, and a plain `/reload NAME`, drop the bundle), and removes the file when it names none; a write that fails is logged
+the hash is the installed one as it is now (`StartLines.trial?`, which reads the installed files; the version this
+worker started on counts as another once the install moved on, a `--dev` folder edited since): that, and a plain
+`/reload NAME`, drop the bundle), and removes the file when it names none; a write that fails is logged
 (`plugin_trials_write_failed`: it runs after the point of no return). `Engine#announce_load_events!` (the worker's
 start, after the plugins' load warning) takes it (`StartLines.take`: a bundle name of an installed bundle with a
 plugin and a hex hash only, so a file edited by hand shows no path or command; nothing for the very hash this

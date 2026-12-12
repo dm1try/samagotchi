@@ -68,7 +68,7 @@ module Samagotchi
       # removed as the next one starts; chi web shows them only while it is live.
       Store.new(file: "panels.json", owner: "Plugin::PanelWords", removal: :session_files, cross_version: false,
                 continue: "a worker removes it as it starts; the bundle says its words again", corpus_dir: SIDE_CAR),
-      # A bundle that runs a tried version (hot reload B): the next worker's
+      # A bundle that runs a version a new worker would not load (hot reload B): the next worker's
       # start line. Copied at a continue, so the new link says it too.
       Store.new(file: "plugin_trials.json", owner: "Plugin::StartLines", removal: :session_files, cross_version: false,
                 continue: :plugin_trials, corpus_dir: nil),

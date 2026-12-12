@@ -142,7 +142,7 @@ module Samagotchi
           announce({ type: :guardrail_warning, message: message }) if message
           plugins = @plugin_failures.message
           announce({ type: :guardrail_warning, message: plugins, label: "plugins" }) if plugins
-          # A bundle that ran a tried version until the session's last
+          # A bundle that ran another version until the session's last
           # worker left (Plugin::StartLines): its start line.
           start = (dir = plugin_session_dir) && plugin_start_lines!(dir)
           announce({ type: :guardrail_warning, message: start, label: "plugins" }) if start

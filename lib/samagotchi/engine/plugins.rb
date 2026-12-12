@@ -76,9 +76,7 @@ module Samagotchi
         return outcome unless outcome.kind == :reloaded
 
         if (dir = plugin_session_dir)
-          trial = (!from.nil? || back || !to.nil?) &&
-                  Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash,
-                                            start: @plugin_versions&.start_version(outcome.bundle)&.code_hash)
+          trial = (!from.nil? || back || !to.nil?) && Plugin::StartLines.trial?(outcome.bundle, outcome.code_hash)
           Plugin::StartLines.note(dir, outcome.bundle, outcome.code_hash, trial: trial)
         end
         dropped = (@plugin_start_lines || {}).delete(outcome.bundle)
@@ -86,7 +84,7 @@ module Samagotchi
       end
 
       # A worker's start: the start lines of the session's trial file
-      # (Plugin::StartLines#take: a bundle that ran a tried version until
+      # (Plugin::StartLines#take: a bundle that ran another version until
       # its worker left), kept for #plugin_warning until that bundle's first
       # switch, and the file removed.
       # @return [String, nil] the lines to announce ("; "), nil for none

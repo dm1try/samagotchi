@@ -1182,8 +1182,9 @@ that isn't empty, one whose parent folder doesn't exist, and one inside chi's ow
 Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that
 ran or were read most recently keep their files; older ones are listed as dropped, and past 50 such lines, the
 oldest are forgotten). After a restart, an idle exit
-or a continue, the session runs what is installed and says so once in every terminal and tab that joins (`spikey
-ran a tried version (9f3e21aa) until its worker left; this worker runs the installed one (1a2b3c4d)`), until that
+or a continue, the session runs what is installed and, when the version that ran was another (a trial, or a
+`--back` or `--to` to a version that is no longer the installed one), says so once in every terminal and tab that joins (`spikey
+ran another version (9f3e21aa) until its worker left; this worker runs the installed one (1a2b3c4d)`), until that
 bundle's next switch; `--back` then has nothing to go to. Keep a version longer with `--save`, or in your own folder.
 A trial runs code from that folder in this session with your rights and config, as `chi bundle install --dev` and a
 new session would: `chi bundle try` is the road with a sandbox and a cost cap. Another session of the same bundle
