@@ -59,6 +59,22 @@ RSpec.describe Samagotchi::Plugin::Runtime do
     expect([runtime.pending_load("b"), runtime.runs?("b", fresh)]).to eq([nil, false])
   end
 
+  it "counts the new load as running for a reader that sees the old record while the switch finishes" do
+    old = Module.new
+    fresh = Module.new
+    runtime.loaded(record("b", old))
+    runtime.pending("b", fresh)
+    # The switch's last two steps land just after the reader took the record.
+    allow(runtime).to receive(:record).and_wrap_original do |original, bundle| # rubocop:disable RSpec/SubjectStub -- the one seam between runs?'s two reads
+      taken = original.call(bundle)
+      runtime.loaded(record("b", fresh, text: "class Plugin; end # new\n"))
+      runtime.pending("b", nil)
+      taken
+    end
+
+    expect(runtime.runs?("b", fresh)).to be true
+  end
+
   it "takes the start lines once, says them, and drops one bundle's at its switch" do
     dir = Dir.mktmpdir("runtime-start-")
     File.write(File.join(dir, Samagotchi::Plugin::StartLines::FILE), JSON.generate("bundles" => { "b" => "ab" * 32, "c" => "cd" * 32 }))

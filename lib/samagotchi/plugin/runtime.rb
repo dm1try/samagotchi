@@ -112,9 +112,13 @@ module Samagotchi
       # Whether the load in +namespace+ is the one that runs now for
       # +bundle+ (Api#runs?): no record runs (a plugin the test kit loaded),
       # the record's load does, and so does the pending one.
+      # The pending load is read first: a switch writes the record, then
+      # clears the pending load, so a hook thread between the two reads
+      # still sees the new load in one of them.
       def runs?(bundle, namespace)
+        pending = pending_load(bundle)
         record = record(bundle)
-        record.nil? || record.load?(namespace) || pending_load(bundle).equal?(namespace)
+        record.nil? || record.load?(namespace) || pending.equal?(namespace)
       end
 
       # A worker's start: the start lines of the session's trial file (a
