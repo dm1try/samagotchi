@@ -1009,7 +1009,8 @@ module Samagotchi
         Next: cd #{shown}, edit plugin.rb and the test, then
           chi bundle test           its tests, on chi's Ruby and lib
           chi bundle check --fix    shas, requires_chi, an install and load in a sandbox
-          chi bundle install .      then a new session loads it
+          /reload #{scaffold.name} --from #{scaffold.dir}   in a running session, tries it there as a test bundle
+          chi bundle install .      then /reload #{scaffold.name} in a running session, or a new session, loads it
       TEXT
       CLI::Exit::OK
     end

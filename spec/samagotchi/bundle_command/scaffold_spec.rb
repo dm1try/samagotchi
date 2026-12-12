@@ -25,6 +25,9 @@ RSpec.describe "chi bundle new" do
     expect([err, status.exitstatus]).to eq(["", 0])
     expect(out).to start_with("Created todo-list/: manifest.yml, plugin.rb, test/todo_list_test.rb, README.md\n")
     dir = File.join(tmp, "todo-list")
+    # Plan J2: a running session tries it before the install, and loads it after.
+    expect(out).to include("  /reload todo-list --from #{File.realpath(dir)}   in a running session, tries it there as a test bundle\n")
+    expect(out).to include("  chi bundle install .      then /reload todo-list in a running session, or a new session, loads it\n")
     manifest = File.read(File.join(dir, "manifest.yml"))
     expect(manifest).to match(/^plugin:\n  file: plugin.rb\n  sha256: sha256:\h{64}\n/)
     expect(manifest).to include("requires_chi: \">= #{Samagotchi::VERSION}\"")
