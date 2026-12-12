@@ -85,6 +85,16 @@ module Samagotchi
       # A declared tools change: names added, dropped, and changed in place.
       ToolChange = Data.define(:added, :removed, :changed)
 
+      # What a reload's read kept and returned: everything #call uses after
+      # the read. +standing+ the InstalledBundles::Standing (nil: not
+      # installed), +running+ the LoadRecord that runs (nil: none),
+      # +source+ the bytes as read (Source), +origin+ where they came from,
+      # +differs+ the trial folder form's manifest keys that differ from the
+      # installed one (nil: the installed form), +start_failures+ the failure
+      # lines the bundle's plugin left at the start, +since+ installed after
+      # this session started (plan J2).
+      Read = Data.define(:standing, :running, :source, :origin, :differs, :start_failures, :since)
+
       # @param registries [Registries, nil] the Engine's (Engine#plugin_registries)
       # @param runtime [Runtime, nil] what runs (Engine#plugin_runtime): the
       #   load records and the kept versions (the bytes are kept before
@@ -120,30 +130,38 @@ module Samagotchi
         return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
 
         running = @runtime&.record(bundle)
-        form = if out then :out
-               elsif from then :from
-               elsif back then :back
-               elsif to then :to
-               else :installed
-               end
-        refused = refusal_by_what_runs(bundle, running, form)
+
+        if out
+          # Step 1 let only a test bundle this worker loaded from a folder
+          # through; no read, no build.
+          refused = refusal_by_what_runs(bundle, running, :out)
+          return refused if refused.is_a?(Outcome)
+
+          return take_out(bundle, running, ask)
+        end
+
+        if from || (!back && !to)
+          # The installed and the from forms: steps 1 and 2, kept, no build.
+          read = read_version(bundle, from: from)
+          return read if read.is_a?(Outcome)
+
+          outcome = build_and_switch(bundle, read.standing&.record, read.source, read.running, read.start_failures, ask, read.origin)
+          return note(outcome.with(origin: read.origin, differs: read.differs || [], since: read.since), read.source)
+        end
+
+        # back or to: a kept version, read nothing (read_kept).
+        refused = refusal_by_what_runs(bundle, running, to ? :to : :back)
         return refused if refused.is_a?(Outcome)
 
         standing, start_failures, since = refused
-        return take_out(bundle, running, ask) if out
-
-        # No record: a test bundle (plan J1), which nothing installed stands for.
         record = standing&.record
-        source, origin, differs = if from then read_folder(bundle, from, record, running)
-                                  elsif back || to then read_kept(bundle, to, running)
-                                  else [read(bundle, standing, running), origin(record)]
-                                  end
+        source, origin, differs = read_kept(bundle, to, running)
         return source if source.is_a?(Outcome)
         # Installed since (plan J2): its first load is the installed bytes
         # (a question's apply line keeps them), never a version kept from
         # before this install (a test bundle's, an old start version's, an
         # earlier install's).
-        return Outcome.new(kind: :not_at_start, bundle: bundle) if since && (back || to) && !installed_bytes?(record, source)
+        return Outcome.new(kind: :not_at_start, bundle: bundle) if since && !installed_bytes?(record, source)
 
         # Kept before it is evaluated: what runs is what is kept.
         @versions&.keep(bundle, source, origin: origin)
@@ -151,13 +169,54 @@ module Samagotchi
         note(outcome.with(origin: origin, differs: differs || [], since: since), source)
       end
 
-      private
+      # Steps 1 and 2 of a reload, kept, no build: step 1 (the ReloadCheck)
+      # and step 2 — the bytes read once and kept (@versions.keep) — and no
+      # build. The installed form reads the installed copy (or a --dev
+      # install's linked folder); +from+ reads a trial folder. Before the
+      # build there is only safe YAML reads, File.binread and hashing: no
+      # require, no load, no eval. Returns an Outcome (a refusal, or :same,
+      # which is an answer, not a refusal) or a Read — everything #call
+      # uses after the read.
+      # @param from [String, nil] a bundle folder to try (full path)
+      # @return [Outcome, Read]
+      def read_version(bundle, from: nil)
+        bundle = bundle.to_s
+        running = @runtime&.record(bundle)
+        refused = refusal_by_what_runs(bundle, running, from ? :from : :installed)
+        return refused if refused.is_a?(Outcome)
 
-      # Where the installed bytes are read from: the installed copy, or a
-      # --dev install's linked folder.
-      def origin(record)
-        record.dev ? Origin.new(kind: :dev, path: record.source) : Origin.new(kind: :installed)
+        standing, start_failures, since = refused
+        record = standing&.record
+        if from
+          source, origin, differs = read_folder(bundle, from, record, running)
+        else
+          hash = running&.code_hash
+          if (refusal = standing.refusal)
+            return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: refusal.text)
+          end
+
+          unlinked = dev_unlinked(record)
+          return Outcome.new(kind: :dev_stale, bundle: bundle, running: hash, detail: unlinked) unless unlinked.empty?
+
+          installed = InstalledBundles::Dir.new(name: bundle)
+          source = Source.read(installed.plugin_files(record))
+          if (refusal = installed.plugin_refusal(record, read: source))
+            return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: refusal.text)
+          end
+          return Outcome.new(kind: :same, bundle: bundle, running: hash, code_hash: hash) if hash == source.code_hash
+
+          origin = record.dev ? Origin.new(kind: :dev, path: record.source) : Origin.new(kind: :installed)
+          differs = nil
+        end
+        return source if source.is_a?(Outcome)
+
+        # Kept before it is evaluated: what runs is what is kept.
+        @versions&.keep(bundle, source, origin: origin)
+        Read.new(standing: standing, running: running, source: source, origin: origin, differs: differs,
+                 start_failures: start_failures, since: since)
       end
+
+      private
 
       # Step 2 for a trial: [Source, its Origin, the manifest keys that
       # differ (a test bundle's: the keys it does not load)], or the Outcome
@@ -249,26 +308,6 @@ module Samagotchi
         end
 
         Outcome.new(kind: verdict.kind, bundle: bundle, running: running&.code_hash, detail: verdict.detail, since: verdict.since)
-      end
-
-      # Step 2: the bytes on disk (Source), or the Outcome that refuses them.
-      def read(bundle, standing, running)
-        record = standing.record
-        hash = running&.code_hash
-        if (refusal = standing.refusal)
-          return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: refusal.text)
-        end
-
-        unlinked = dev_unlinked(record)
-        return Outcome.new(kind: :dev_stale, bundle: bundle, running: hash, detail: unlinked) unless unlinked.empty?
-
-        installed = InstalledBundles::Dir.new(name: bundle)
-        source = Source.read(installed.plugin_files(record))
-        refusal = installed.plugin_refusal(record, read: source)
-        return Outcome.new(kind: :refused, bundle: bundle, running: hash, detail: refusal.text) if refusal
-        return Outcome.new(kind: :same, bundle: bundle, running: hash, code_hash: hash) if hash == source.code_hash
-
-        source
       end
 
       # A --dev install links each file of the plugin once, at install: the

@@ -300,12 +300,17 @@ a path (after `--from` or `--save`) is the rest of the raw line, taken before an
 `CacheConfirm.split`; one with a control character, or with ` --` in it (a flag typed after the path), is refused;
 `Line.expand` makes it full (`~`, `~/…`; a relative one from `session.working_directory`, refused when that folder is
 gone, never the process's own folder). The sender gate (`user_ui`, `confirm`) comes before any form reads a folder.
-`Plugin::Reload#call(bundle, ask:, from:, back:, to:)` keeps step 1 and steps 3 to 5 and changes step 2, where the
-bytes come from: `read` (installed, as A2), `read_folder` (`Plugin::TrialFolder.read`: the folder and its
+`Plugin::Reload#call(bundle, ask:, from:, back:, to:)` keeps steps 3 to 5; the bytes come from step 2. For the
+installed and the `from:` forms, the public `Plugin::Reload#read_version(bundle, from: nil)` (plan D0) takes step 1
+and step 2 — the ReloadCheck, then the bytes read once and kept (`KeptVersions#keep`), with no build; before the
+build there is only safe YAML reads, `File.binread` and hashing (no `require`, `load` or eval). It reads the installed
+copy (or a --dev install's linked folder) or a trial folder (`Plugin::TrialFolder.read`: the folder and its
 `manifest.yml` read with `BundleManifest.tolerant`, a problem in `name`, `plugin` or `requires_chi` refusing; the
 name must be NAME; the installed place itself is refused, so a `--dev` install's linked folder passes; `plugin:`;
 `required: true` in the folder is a guard; `requires_chi`; only then `SourceFiles.plugin_entries` and `Source.read`;
-the other top-level keys that differ from the kept `manifest.yml` are named in the answer, `Outcome#differs`), or
+the other top-level keys that differ from the kept `manifest.yml` are named in the answer, `Outcome#differs`). It
+answers an `Outcome` (a refusal, or `:same`, which is an answer and not a refusal) or everything `#call` uses after
+the read (`Read`: standing, running, source, origin, differs, start_failures, since). `back:` and `to:` stay on
 `read_kept` (`KeptVersions#last_good` for `--back`, `#matching` for `--to`: none, several, refused or dropped is an
 `Outcome` `:no_match`, no good earlier one `:no_back`; the version's `#source` from its kept bytes, no folder read).
 The same hash as running is `:same` for every form. The bytes are kept before the build (`KeptVersions#keep`, with
