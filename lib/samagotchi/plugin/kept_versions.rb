@@ -29,6 +29,8 @@ module Samagotchi
     #                is about it (display only): cleared by a newer question
     #                or a switch of the bundle; a question nobody answers
     #                gives no signal, so it stays until one of those
+    #   was_asked    a question was about it once (stays): a --to HASH
+    #                --yes for it later applies an earlier question
     # A refused version has none of the three, only +refused+ (why).
     #   origin       Origin: where its bytes were first read from
     #   files        its KeptFiles in load order, nil when it holds none:
@@ -38,7 +40,7 @@ module Samagotchi
     #                a read moves it too: what is being tried now stays)
     #   at_start     the version the Engine started on
     KeptVersion = Data.define(:bundle, :code_hash, :origin, :files, :plugin_file, :ran, :ran_at, :failure, :asked,
-                              :refused, :recent, :at_start) do
+                              :was_asked, :refused, :recent, :at_start) do
       def loaded? = !ran.nil?
 
       # Its bytes went with the cap (a refused one never kept them).
@@ -135,7 +137,7 @@ module Samagotchi
       def asked(bundle, code_hash)
         update(bundle, code_hash) do |version|
           clear_asked(version.bundle) # a newer question replaces the one before
-          version.with(asked: true, refused: nil, recent: next_seq)
+          version.with(asked: true, was_asked: true, refused: nil, recent: next_seq)
         end
       end
 
@@ -201,6 +203,7 @@ module Samagotchi
                   else
                     KeptVersion.new(bundle: bundle, code_hash: hash, origin: origin, files: files_of(source),
                                     plugin_file: source.files.last&.name, ran: nil, ran_at: nil, failure: nil, asked: false,
+                                    was_asked: false,
                                     refused: nil, recent: next_seq, at_start: at_start && @versions[bundle].values.none?(&:at_start))
                   end
         put(version)

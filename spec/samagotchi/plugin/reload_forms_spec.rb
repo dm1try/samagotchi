@@ -567,5 +567,17 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(applied[:output].lines.first).to include("(from an earlier question)")
       expect(command(engine)).to eq("spikey B")
     end
+
+    it "says nothing of a question for --to HASH --yes to a version no question was about" do
+      install("spikey", version("v0"))
+      engine = build_engine
+      reload(engine, "spikey --from #{folder(work, "spikey", version("A"))}")
+      reload(engine, "spikey --from #{folder(work, "spikey", version("B"))}")
+      renamed = version("C", tool: "spikey_other")
+      reload(engine, "spikey --from #{folder(work, "spikey", renamed)}") # C's question is open
+      applied = reload(engine, "spikey --to #{short(version("A"))} --yes")
+      expect(applied[:output]).to start_with("spikey@#{short(version("A"))} again (a trial from #{work}); was ")
+      expect(applied[:output]).not_to include("question")
+    end
   end
 end

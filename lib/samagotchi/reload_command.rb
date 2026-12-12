@@ -89,13 +89,15 @@ module Samagotchi
       answer(outcome, line, before, again: again, earlier: earlier)
     end
 
-    # Whether `--to HASH --yes` names a version other than the open
-    # question's (it applies all the same: the typed hash is the OK).
+    # Whether `--to HASH --yes` applies an earlier question: one was about
+    # that version once, and it isn't the open one (it applies all the
+    # same: the typed hash is the OK). Nothing to say for a version no
+    # question was about.
     def earlier_question?(line)
       return false unless line.form == :to && line.yes
 
       found = @engine.plugin_versions&.matching(line.name, line.prefix) || []
-      found.size == 1 && !found.first.asked
+      found.size == 1 && found.first.was_asked && !found.first.asked
     end
 
     # Whether the version --back or --to loads ran in this worker before

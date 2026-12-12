@@ -1145,7 +1145,7 @@ installed or removed after the session started needs a restart too, and so does 
 settings (the session keeps the ones it read at its start). Typed during a turn it waits for the turn's end: the
 turn ends on the old version. A new version that changes a declared tool restarts the prompt cache, so it asks
 first (below), naming the version's hash: `/reload NAME --to 9f3e21aa --yes` applies exactly the bytes it asked
-about, even if the files changed since (chi kept them), also when a later question is open (the answer adds
+about, even if the files changed since (chi kept them), also after a later question (the answer then adds
 `(from an earlier question)`). That is the one line that applies after the question: `/reload NAME --yes` (with or
 without a hash) asks as `/reload NAME` does, and a `--yes` with `--from`, `--back`, `--save` or `--list` is refused
 (`--yes goes only with --to HASH`), nothing done. Every open terminal and web tab offers the new command list at once. Only you reload, at an
