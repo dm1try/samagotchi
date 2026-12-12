@@ -400,6 +400,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(notes(engine)).to eq([])
       came = reload(engine, "probe --to #{short(version("A"))} --yes")[:output]
       expect(came).to start_with("probe@#{short(version("A"))} is in, a test bundle from #{work}: 1 command, 1 tool, 1 hook.")
+      expect(came).to include("`chi bundle try #{work}` runs a bundle in a sandbox") # the apply line's answer says it too
       expect(JSON.parse(File.read(trial_file(engine)))["bundles"].keys).to eq(["probe"])
       expect(reload(engine, "probe --out")[:confirm].line).to eq("/reload probe --out --yes")
       out = reload(engine, "probe --out --yes")[:output]

@@ -162,7 +162,7 @@ module Samagotchi
     end
 
     def reloaded(outcome, line, before, again, earlier)
-      return came_in(outcome, line, again, earlier) if test_bundle?(outcome.bundle) && outcome.running.nil?
+      return came_in(outcome, again, earlier) if test_bundle?(outcome.bundle) && outcome.running.nil?
 
       head = head(outcome, line, before, again)
       head = "#{head} (from an earlier question)" if earlier
@@ -173,14 +173,14 @@ module Samagotchi
 
     # A test bundle that came in (nothing of it ran): NAME@hash is in, where
     # from, what it registers and the way out; what it doesn't load, the
-    # data its name already has, and (a folder's first load) the sandbox
-    # road.
-    def came_in(outcome, line, again, earlier)
+    # data its name already has, and (its first coming in, also through a
+    # question's --to HASH --yes) the sandbox road.
+    def came_in(outcome, again, earlier)
       name = outcome.bundle
       head = "#{name}@#{short(outcome.code_hash)} is in#{" again" if again}, #{origin_words(outcome.origin, name)}"
       head = "#{head} (from an earlier question)" if earlier
       lines = ["#{head}: #{registered(outcome.counts)}. #{NAME} #{name} --out takes it out", differs_line(outcome)]
-      if line.form == :from
+      unless again
         data = Paths.plugin_data_dir(name)
         lines << "Its data folder #{data} is there already: it reads what a bundle named #{name} left there." if File.directory?(data)
         lines << "It runs in this session with your rights and config: `chi bundle try #{outcome.origin&.path}` runs a " \
