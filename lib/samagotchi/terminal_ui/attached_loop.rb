@@ -141,6 +141,8 @@ module Samagotchi
         @running_turn_id = nil
         @joined_mid_turn = false
         @attached = false
+        # The load warning lines printed from this worker (#show_load_warning).
+        @load_warnings_shown = Set.new
         # The stream moved to a new worker; its snapshot resyncs (#switch_worker).
         @worker_changed = false
         @early_lines = []
@@ -347,7 +349,7 @@ module Samagotchi
         # Written while the session sat idle: shown at the open prompt. One
         # collected just as a turn started describes the chat before it.
         when :recap_ready then show_recap_ready(event) unless @running || event[:recap].to_s.strip.empty?
-        when :guardrail_warning then @screen.commit(EventRenderer.load_warning_line(event))
+        when :guardrail_warning then show_load_warning(event, live: true)
         # A plugin's slow setup: the activity row turns while it runs; a
         # line when it is done (a failure is a warn card).
         when :plugin_init_started then @view.init_started(event)
@@ -406,6 +408,8 @@ module Samagotchi
       def switch_worker(event)
         @client = @link.switched(event) || @client
         @worker_changed = true
+        # Its load warnings are its own (#render_load_warnings).
+        @load_warnings_shown.clear
         # The new worker's machine may name another default model.
         @default_model_name = nil
         @view.finish_thinking_spinner
@@ -523,6 +527,29 @@ module Samagotchi
         end
       end
 
+      # The load warnings the worker announced before this TUI joined, as the
+      # web draws them: each one CardStore kept (memory, parent_answers,
+      # plugins…; after a /reload the restated plugins line), then the
+      # snapshot's guardrail_warning / plugin_warning when no kept one has its
+      # label (an older worker keeps none).
+      def render_load_warnings(snapshot)
+        kept = Array(snapshot[:cards]).select { |entry| entry[:type].to_s == "guardrail_warning" }
+        kept.each { |entry| show_load_warning(entry) }
+        { "guardrails" => snapshot[:guardrail_warning], "plugins" => snapshot[:plugin_warning] }.each do |label, message|
+          next if message.nil? || kept.any? { |entry| (entry[:label] || "guardrails").to_s == label }
+
+          show_load_warning({ label: label, message: message })
+        end
+      end
+
+      # A load warning's line (a :guardrail_warning event or a kept entry). A
+      # live one always prints (a toolkit line may come again); one from a
+      # snapshot only when this worker's line wasn't printed here yet.
+      def show_load_warning(event, live: false)
+        line = EventRenderer.load_warning_line(event)
+        @screen.commit(line) if @load_warnings_shown.add?(line) || live
+      end
+
       def render_snapshot(snapshot, reset:)
         @view.finish_thinking_spinner
         queued = Array(snapshot[:queued])
@@ -537,15 +564,18 @@ module Samagotchi
         @worker_changed = false
         if @attached
           @screen.commit("(resynced with the session)") if reset && !moved
-          @screen.commit(paint(VersionLines.restarted(snapshot[:chi_version]), 2)) if moved
+          if moved
+            @screen.commit(paint(VersionLines.restarted(snapshot[:chi_version]), 2))
+            # The new worker announced its own load warnings before this TUI reached it.
+            render_load_warnings(snapshot)
+          end
         else
           @attached = true
           # The recap first: what the session was about, then where it stopped.
           saved = snapshot[:saved_recap]
           @screen.commit(recap_block(saved[:text], turns_since: saved[:turns_since], at: saved[:created_at])) if saved && !saved[:text].to_s.strip.empty?
           @join_replay.render_join(snapshot, saved)
-          @screen.commit("guardrails> #{snapshot[:guardrail_warning]}") if snapshot[:guardrail_warning]
-          @screen.commit("plugins> #{snapshot[:plugin_warning]}") if snapshot[:plugin_warning]
+          render_load_warnings(snapshot)
           version_line = VersionLines.at_attach(worker: snapshot[:chi_version], installed: installed_version,
                                                 session_id: @client.session_id, via: via)
           @screen.commit(paint(version_line, 2)) if version_line
