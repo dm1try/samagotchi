@@ -1149,7 +1149,8 @@ about, even if the files changed since (chi kept them), also after a later quest
 `(from an earlier question)`). That is the one line that applies after the question: `/reload NAME --yes` (with or
 without a hash) asks as `/reload NAME` does, and a `--yes` with `--from`, `--back`, `--save` or `--list` is refused
 (`--yes goes only with --to HASH`), nothing done. Every open terminal and web tab offers the new command list at once. Only you reload, at an
-attached terminal or the web: `chi send`, an agent, a schedule and a card's or block's button are refused. What the reloaded version doesn't
+attached terminal or the web: `chi send`, an agent, a schedule and a card's or block's button are refused. A
+`chi --remote` terminal can reload too; a `--from` path, `~` and a `--save` DIR are then on the worker's machine. What the reloaded version doesn't
 get: `session_start` (a worker's first turn only); its `before_turn` runs at the next turn. A version whose hook
 raises is skipped and says so once, as at a start: a reload of cost-cap, work-cap or loop-guard with a broken hook
 no longer caps.
