@@ -66,7 +66,7 @@ module Samagotchi
       # The label of a session command's answer (/thinking, /toolkit, a
       # bundle's command): chi's own word, dim as its other "chi>" lines
       # (VersionLines), never the model's.
-      COMMAND_LABEL = "chi>"
+      COMMAND_LABEL = VersionLines::LABEL
       # The prompt while a question or a continue offer waits for its answer
       # (its choices are in the notes slot).
       QUESTION_PROMPT = "? "
