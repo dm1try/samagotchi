@@ -370,6 +370,88 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     end
   end
 
+  # Hot reload B1: a load that no longer runs (switched away while a hook
+  # of it was still running, or a thread of its own) shows no line and
+  # stages no tools; its failure marks its own version.
+  describe "a load that no longer runs" do
+    let(:entered) { Queue.new }
+    let(:gate) { Queue.new }
+
+    before do
+      stub_const("B1Entered", entered)
+      stub_const("B1Gate", gate)
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+    end
+
+    def blocking(word) = version(word, extra: "chi.on(:after_turn) { |_e| ::B1Entered << 1; ::B1Gate.pop; raise 'late boom #{word}' }")
+
+    def raising(word) = version(word, extra: "chi.on(:after_turn) { |_e| raise 'boom #{word}' }")
+
+    it "marks its own version on a late hook failure, shows no line, and the running version's first failure still shows" do
+      src = install("spikey", blocking("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      hooks = engine.instance_variable_get(:@hooks)
+      late = Thread.new { hooks.fire(:after_turn, {}) } # thread-ok: a spec's own thread, joined below
+      entered.pop
+      edit(src, raising("v2"))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      gate << 1
+      join!(late, "the late hook")
+
+      expect(routes).not_to have_received(:guardrail_notify)
+      expect(routes.hook_failures_message).to be_nil
+      old = engine.plugin_versions.matching("spikey", code_hash(blocking("v1"))).first
+      expect(old.failure.error).to eq("RuntimeError: late boom v1")
+      expect(old.failure.hook).to eq("plugin.rb (bundle spikey) after_turn hook")
+      expect(engine.plugin_versions.running("spikey").failure).to be_nil
+      expect(Samagotchi::Log).to have_received(:warn).with(
+        :plugins, "plugin_hook_failed_retired", hash_including(bundle: "spikey", code_hash: code_hash(blocking("v1")))
+      )
+
+      hooks.fire(:after_turn, {})
+      expect(routes).to have_received(:guardrail_notify).with(/after_turn hook failed \(RuntimeError: boom v2\)/, label: "plugins").once
+      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v2")
+    end
+
+    it "marks the running version on its own hook failure, with today's line" do
+      install("spikey", raising("v1"))
+      engine = build_engine
+      routes = engine.instance_variable_get(:@hook_routes)
+      allow(routes).to receive(:guardrail_notify)
+      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      expect(routes).to have_received(:guardrail_notify).with(/boom v1/, label: "plugins")
+      expect(engine.plugin_versions.running("spikey").failure.error).to eq("RuntimeError: boom v1")
+    end
+
+    it "drops a chi.replace_tools from a switched-away version, with a log record" do
+      keeper = version("v1", extra: "::B1Gate << chi")
+      src = install("spikey", keeper)
+      engine = build_engine
+      old_chi = gate.pop
+      edit(src, version("v2"))
+      reload(engine, "spikey")
+
+      old_chi.replace_tools { |set| set.tool("spikey_stale", "stale") { |_args, _ctx| "stale" } }
+      engine.apply_staged_tools!
+
+      expect(engine.published_tools["spikey_stale"]).to be_nil
+      expect(ping(engine)).to eq("pong v2")
+      expect(Samagotchi::Log).to have_received(:warn).with(
+        :plugins, "plugin_replace_tools_retired", hash_including(bundle: "spikey", code_hash: code_hash(keeper))
+      )
+    end
+
+    it "still stages the running version's chi.replace_tools" do
+      install("spikey", version("v1", extra: "::B1Gate << chi"))
+      engine = build_engine
+      gate.pop.replace_tools { |set| set.tool("spikey_fresh", "fresh") { |_args, _ctx| "fresh" } }
+      engine.apply_staged_tools!
+      expect(engine.published_tools["spikey_fresh"]).not_to be_nil
+    end
+  end
+
   describe "the question before a cache restart" do
     before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000) }
 

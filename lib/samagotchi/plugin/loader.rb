@@ -280,7 +280,8 @@ module Samagotchi
         yield plugin if block_given?
         plugin_label = label(bundle_name, File.basename(source.files.last.path))
         api = api_class.new(bundle: bundle_name, label: plugin_label, registries: registries, reload: reload,
-                            context: registries.context_for&.call(bundle_name, settings, plugin_label))
+                            context: registries.context_for&.call(bundle_name, settings, plugin_label),
+                            code_hash: source.code_hash, namespace: namespace)
         plugin.register(api)
         api
       rescue Exception # rubocop:disable Lint/RescueException -- stop its services whatever it raised

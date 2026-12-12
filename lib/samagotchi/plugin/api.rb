@@ -106,9 +106,15 @@ module Samagotchi
       # @param reload [Boolean] built to replace this bundle's running
       #   version (Plugin::Swap): #command and #tool let a name pass that this
       #   bundle holds now; its entries go to a swap, not #commit!
-      def initialize(bundle:, label:, registries:, context: nil, reload: false)
+      # @param code_hash [String, nil] the load's (Source#code_hash): what a
+      #   hook failure marks (Registries#versions)
+      # @param namespace [Module, nil] the load's PluginLoad<n>: which load
+      #   this is (#runs?)
+      def initialize(bundle:, label:, registries:, context: nil, reload: false, code_hash: nil, namespace: nil)
         @bundle = bundle
         @reload = reload
+        @code_hash = code_hash
+        @namespace = namespace
         @label = label
         @registries = registries
         @context = context
@@ -241,11 +247,14 @@ module Samagotchi
       # prompts are built again if anything changed. Safe from any thread:
       # the set is staged, and the turn thread applies it before the
       # turn's first model request. A name another bundle (or chi) has is
-      # left out, with a notice.
+      # left out, with a notice. From a load a /reload switched away (#runs?)
+      # it is dropped with a log record: its set would land over the
+      # running version's tools.
       # @raise [ArgumentError] a bad tool (as #tool), or called in #register
       def replace_tools
         raise ArgumentError, "replace_tools needs a block" unless block_given?
         raise ArgumentError, "replace_tools is for after register (use chi.tool there)" unless @committed
+        return retired("plugin_replace_tools_retired") unless runs?
 
         set = ToolSet.new
         yield set
@@ -648,15 +657,40 @@ module Samagotchi
       def own?(entry) = @reload && entry.source == @bundle
       private :own?
 
-      # Registries#hook_failed for a hook under +policy+: a fail-closed one's
-      # notice says it denies (effect: :deny).
+      # Whether this load is the one that runs now for its bundle
+      # (Registries#running: its namespace against the running record's;
+      # one test per load, not per hash). A load a reload switched away may
+      # still run code: a hook fire under way at the switch, a thread of its
+      # own. No such test (the test kit), or no namespace: it runs.
+      def runs?
+        running = @registries.running
+        @namespace.nil? || running.nil? || running.call(@bundle, @namespace)
+      end
+
+      # What a hook failure does (Hooks.wrap's on_failure): its version is
+      # marked failed (Registries#versions), then a load that runs tells
+      # Registries#hook_failed (a fail-closed one's notice says it denies:
+      # effect: :deny); a load that no longer runs only writes a log record:
+      # a line of a version that is gone would read as the running one's,
+      # and take its shown-once slot.
       def hook_failed(policy)
         told = @registries.hook_failed
-        return told unless told && policy == :deny
+        lambda do |label, failed|
+          @registries.versions&.failed(@bundle, @code_hash, hook: label, error: failed) if @code_hash
+          next retired("plugin_hook_failed_retired", hook: label, failed: failed) unless runs?
+          next unless told
 
-        ->(label, failed) { told.call(label, failed, effect: :deny) }
+          policy == :deny ? told.call(label, failed, effect: :deny) : told.call(label, failed)
+        end
       end
       private :hook_failed
+
+      # A call from a load that no longer runs: dropped, with a log record.
+      def retired(event, **fields)
+        Log.warn(:plugins, event, bundle: @bundle, code_hash: @code_hash, **fields)
+        nil
+      end
+      private :retired
 
       # @return [Hash] how many of each it registered (for the log)
       def counts = { commands: @commands.size, annotations: @annotations.size, tools: @tools.size, hooks: @hooks.size,
