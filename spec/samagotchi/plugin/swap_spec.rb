@@ -6,6 +6,7 @@ require "samagotchi/plugin/swap"
 require "samagotchi/commands/registry"
 require "samagotchi/tools/registry"
 require "samagotchi/hooks/registry"
+require "samagotchi/plugin/prompt_sections"
 
 # Plugin::Swap: one bundle's switch to a new build through the registries,
 # all or nothing, commands in their old place.
@@ -13,14 +14,16 @@ RSpec.describe Samagotchi::Plugin::Swap do
   let(:loader) { Samagotchi::Plugin::Loader }
   let(:registries) do
     Samagotchi::Plugin::Registries.new(commands: Samagotchi::Commands::Registry.new, tools: Samagotchi::Tools::Registry.new,
-                                       hooks: Samagotchi::Hooks::Registry.new, services: Samagotchi::Plugin::Services.new)
+                                       hooks: Samagotchi::Hooks::Registry.new, services: Samagotchi::Plugin::Services.new,
+                                       prompt_sections: Samagotchi::Plugin::PromptSections.new)
   end
 
-  def version(word, tool: "spikey_ping", extra_command: nil)
+  def version(word, tool: "spikey_ping", extra_command: nil, section: "teach")
     <<~RUBY
       class Plugin
         def register(chi)
           chi.command("/spikey", "spikey") { |_args, _ctx| "spikey #{word}" }
+          #{"chi.prompt_section(#{section.inspect}) { |_ctx| 'teach #{word}' }" if section}
           #{"chi.command(#{extra_command.inspect}, 'more') { |_a, _c| 'more' }" if extra_command}
           chi.tool(#{tool.inspect}, "ping", params: { text: { type: "string" } }) { |_args, _ctx| "pong #{word}" }
           chi.on(:before_turn) { |event| (event[:marks] ||= []) << #{word.inspect} }
@@ -42,8 +45,10 @@ RSpec.describe Samagotchi::Plugin::Swap do
   def snapshot
     { commands: registries.commands.entries, tools: registries.tools.registered,
       handlers: registries.tools.registered.map(&:handler),
-      hooks: registries.hooks.bundle_hook_names(:before_turn), index: registries.tools.index }
+      hooks: registries.hooks.bundle_hook_names(:before_turn), index: registries.tools.index, sections: sections }
   end
+
+  def sections = registries.prompt_sections.render("s1").to_h { |built| [built.name, built.text] }
 
   def marks
     event = {}
@@ -76,6 +81,7 @@ RSpec.describe Samagotchi::Plugin::Swap do
     expect(registries.commands.lookup("/spikey").handler.call("")).to eq("spikey v2")
     expect(registries.tools["spikey_ping"].handler.call({ name: "spikey_ping", args: {} }, nil)).to eq("pong v2")
     expect(marks).to eq(["v2"])
+    expect(sections).to eq("teach" => "teach v2")
     expect(result.tools_changed).to be false
     expect(result.commands_removed.map(&:name)).to eq(["/spikey"])
     expect(result.hooks_removed.size).to eq(1)
@@ -108,6 +114,7 @@ RSpec.describe Samagotchi::Plugin::Swap do
   {
     "the tools" => [Samagotchi::Tools::Registry, :register],
     "the index refresh" => [Samagotchi::Tools::Registry, :refresh_index_loaded!],
+    "the prompt sections" => [Samagotchi::Plugin::PromptSections, :swap_bundle],
     "the hooks" => [Samagotchi::Hooks::Registry, :swap_bundle]
   }.each do |step, (owner, method)|
     it "leaves every registry as it was, commands in their old order, when #{step} raise half way" do
@@ -123,6 +130,25 @@ RSpec.describe Samagotchi::Plugin::Swap do
       expect(registries.commands.entries.map(&:name)).to eq(%w[/help /azzz /spikey /zzz])
       expect(registries.tools["spikey_ping"].handler.call({ name: "spikey_ping", args: {} }, nil)).to eq("pong v1")
       expect(marks).to eq(["v1"])
+      expect(sections).to eq("teach" => "teach v1")
     end
+  end
+
+  it "gives each new section its seed, which stands in when its block fails before any good text" do
+    api = build("spikey", version("v2", section: "fresh").sub("'teach v2'", "raise('boom')"))
+    described_class.call(registries, bundle: "spikey", api: api, seeds: { "fresh" => "seeded" })
+    allow(Samagotchi::Log).to receive(:warn)
+    expect(sections).to eq("fresh" => "seeded")
+  end
+
+  it "takes a bundle's sections out with .out, and puts them back when a later step raises" do
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_raise(RuntimeError, "half way")
+    expect { described_class.out(registries, bundle: "spikey") }.to raise_error(RuntimeError, "half way")
+    expect(sections).to eq("teach" => "teach v1")
+
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_call_original
+    described_class.out(registries, bundle: "spikey")
+    expect(sections).to eq({})
+    expect(registries.prompt_sections.names("spikey")).to eq([])
   end
 end

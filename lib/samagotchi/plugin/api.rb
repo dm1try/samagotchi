@@ -400,7 +400,9 @@ module Samagotchi
           raise ArgumentError, "prompt section name #{name.inspect} must be a-z, 0-9, _ and - (at most 32)"
         end
         raise ArgumentError, "this chi has no prompt sections (plugins: false)" unless @registries.prompt_sections
-        if @prompt_sections.any? { |item| item[:name] == name } || @registries.prompt_sections.registered?(@bundle, name)
+        # A reload build's own running sections are its to replace (as #own? for commands).
+        if @prompt_sections.any? { |item| item[:name] == name } ||
+           (!@reload && @registries.prompt_sections.registered?(@bundle, name))
           raise ArgumentError, "prompt section #{name} is registered twice"
         end
 
@@ -638,6 +640,11 @@ module Samagotchi
           { event: hook[:event], hook_name: @label.split(" ").first, priority: hook[:priority], proc: handler }
         end
       end
+
+      # The prompt sections #register staged, each with the build's context,
+      # for a reload's strict read and its swap (Plugin::Reload, Plugin::Swap).
+      # @return [Array<Hash>] {name:, block:, context:}, in staged order
+      def prompt_section_entries = @prompt_sections.map { |item| { name: item[:name], block: item[:block], context: @context } }
 
       # The tools #register staged (ToolSpec), for Plugin::ToolSpec.swap.
       # @return [Array<ToolSpec>]

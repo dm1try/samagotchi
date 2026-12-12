@@ -8,16 +8,17 @@ module Samagotchi
     # swaps the bundle's entries in its own locked step, in this order:
     # commands (Commands::Registry#swap_source: in the old ones' place),
     # tools (ToolSpec.swap, then Tools::Registry#refresh_index_loaded!),
-    # hooks (Hooks::Registry#swap_bundle). A raise at any step puts back what
-    # the steps before it did, in reverse, so every registry holds what it
-    # held before (commands in their old order), and raises.
+    # prompt sections (PromptSections#swap_bundle, the old last good texts
+    # dropped), hooks (Hooks::Registry#swap_bundle). A raise at any step
+    # puts back what the steps before it did, in reverse, so every registry
+    # holds what it held before (commands in their old order), and raises.
     #
-    # Only hooks, commands, tools and their annotations: a plugin with
-    # services, init tasks, toolkits, prompt sections, a tool source,
-    # peers, audiences or judgments is the caller's to refuse
-    # (Api#counts) before it gets here. What the Engine does after a switch
-    # (publish the tools, rebuild the prompts, drop the old namespace) is
-    # its own.
+    # Only hooks, commands, tools, their annotations and prompt sections: a
+    # plugin with services, init tasks, toolkits, a tool source, peers,
+    # audiences or judgments is the caller's to refuse (Api#counts) before
+    # it gets here. What the Engine does after a switch (publish the tools,
+    # rebuild the prompts when a declared tool or a prompt text changed,
+    # drop the old namespace) is its own.
     module Swap
       # +commands_removed+ and +hooks_removed+: what the registries handed
       # back (the old version's entries); +tools_changed+: a declared tool
@@ -30,9 +31,11 @@ module Samagotchi
       # @param registries [Registries] the Engine's (commands, tools, hooks)
       # @param api [Api] the new version's, built with reload: true and not
       #   committed (Loader.build)
+      # @param seeds [Hash{String => String, nil}] each new section's text as
+      #   the reload read it (PromptSections.strict): its seed
       # @return [Result]
       # @raise [Exception] whatever a step raised, after undoing the others
-      def call(registries, bundle:, api:)
+      def call(registries, bundle:, api:, seeds: {})
         undo = []
         api.check!
         commands = registries.commands.swap_source(bundle, api.command_entries)
@@ -41,6 +44,8 @@ module Samagotchi
         undo << tools[:undo]
         index = registries.tools.refresh_index_loaded!(bundle)
         undo << -> { registries.tools.index = index }
+        entries = api.prompt_section_entries.map { |item| item.merge(seed: seeds[item[:name]]) }
+        undo << swap_sections(registries, bundle, entries)
         hooks = registries.hooks.swap_bundle(bundle, api.hook_entries)
         api.swapped_in!
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
@@ -51,7 +56,7 @@ module Samagotchi
       end
 
       # Take +bundle+'s plugin out (a test bundle's /reload NAME --out):
-      # the same three steps with nothing on the new side, and the same
+      # the same steps with nothing on the new side, and the same
       # undo. Core's fallback a command of it replaced comes back
       # (Commands::Registry#swap_source).
       # @return [Result]
@@ -64,12 +69,22 @@ module Samagotchi
         undo << tools[:undo]
         index = registries.tools.refresh_index_loaded!(bundle)
         undo << -> { registries.tools.index = index }
+        undo << swap_sections(registries, bundle, [])
         hooks = registries.hooks.swap_bundle(bundle, [])
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
                    skipped: [])
       rescue Exception # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
         undo.reverse_each(&:call)
         raise
+      end
+
+      # The prompt sections' step (none without a PromptSections:
+      # plugins: false): its undo.
+      def swap_sections(registries, bundle, entries)
+        sections = registries.prompt_sections or return -> {}
+
+        old = sections.swap_bundle(bundle, entries)
+        -> { sections.restore_bundle(bundle, old) }
       end
     end
   end
