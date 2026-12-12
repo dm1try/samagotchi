@@ -182,6 +182,26 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
       expect(reload(engine, "late")[:output]).to start_with("late@#{short(version("L"))} is in, the installed version")
     end
 
+    it "loads no version kept from an earlier install either: only the installed bytes' hash comes in first" do
+      g0, g1, g2 = %w[g0 g1 g2].map { |word| version(word, command: "/gone", tool: "gone_ping") }
+      install("gone", g0)
+      engine = build_engine
+      uninstall("gone")
+      install("gone", g1)
+      expect(reload(engine, "gone")[:status]).to eq(:ok)
+      uninstall("gone")
+      expect(reload(engine, "gone --out")[:status]).to eq(:ok)
+      install("gone", g2)
+      before = registries(engine)
+
+      [reload(engine, "gone --back"), reload(engine, "gone --to #{short(g1)}")].each do |answer|
+        expect(answer[:output]).to start_with("gone was installed after this session started: `/reload gone` loads it")
+      end
+      expect(registries(engine)).to eq(before)
+      expect(reload(engine, "gone")[:output]).to start_with("gone@#{short(g2)} is in, the installed version")
+      expect(row(engine, "gone").code_hash).to eq(row(engine, "gone").installed[:hash])
+    end
+
     it "is refused for a sender that isn't a person at a UI, in and out alike, changing nothing (the gate stays first)" do
       install("gone", version("g0", command: "/gone", tool: "gone_ping"))
       engine = build_engine
