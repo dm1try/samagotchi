@@ -919,7 +919,10 @@ whatever thread builds, so keep it quick and thread-safe (no I/O beyond reading 
 text**: anything that differs (a time, a random pick, a count) breaks the model server's prompt cache at the next
 build. A block that raises, returns something other than a String or nil, or text over the limit keeps that
 section's last good text for the session (one warn in the debug log, `prompt_section_failed`); with none yet the
-section is left out. A deliberate nil removes it.
+section is left out. A deliberate nil removes it. That first failure also marks the plugin's running version failed,
+as a failing hook does: the user sees one line (`prompt section teach (bundle probe) failed (RuntimeError: boom): the
+prompt keeps its last good text, if it has one`, then the ways back), the model gets it as a note once when there is
+a way back, and `/reload NAME --back` skips that version.
 
 `chi.prompt_changed!` says your section would give other text now (the user picked another setting): the prompt is
 built again at its next build, the next turn's start (a running turn keeps the prompt it started with). That

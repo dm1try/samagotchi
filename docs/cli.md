@@ -1218,9 +1218,11 @@ path is taken from the session's working folder. A trial is the plugin's code on
 folder's `manifest.yml` also differs in other keys (rules, scripts, memories, settings), which are not loaded. It
 refuses a folder of another bundle, the installed copy itself (`/reload NAME` loads that), a plugin file that is a link, a `requires_chi` this
 chi doesn't meet, and `required: true` in the folder's manifest; a file with an error is refused with its file and
-line, and the old version keeps running. The first hook failure of a version adds the ways back, when there are
+line, and the old version keeps running. The first hook failure of a version (or a failure of its prompt section at a
+later build: `prompt section NAME (bundle NAME) failed (…)`) adds the ways back, when there are
 any: `spikey@9f3e21aa is marked failed: /reload spikey --back loads 1a2b3c4d; /reload spikey loads the installed one`.
-The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.` and the agent's road after it), and so does that first failure line of a version this worker switched to (with `The user types /reload; the agent asks with plugin_reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. `--save` refuses a DIR
+The model is told too: once the session has a model reply, a switch puts its answer into the conversation as a context note from `plugins` (with `The user reloaded it. \`chi self plugins\` says what runs now.` and the agent's road after it), and so does that first failure line of a version this worker switched to (with `The user types /reload; the agent asks with plugin_reload.`); a reload that changes nothing, a refusal, a question and a start version's hook failure add nothing. Nothing switches by itself. `--back` skips a version marked failed; `--to` can still load it. A kept version that ran
+and is refused because its prompt section fails now is marked failed too, so the next `--back` goes past it. `--save` refuses a DIR
 that isn't empty, one whose parent folder doesn't exist, and one inside chi's own folders.
 
 Versions are kept in the worker's memory only (the one it started on, the running one, `--back`'s, and the 20 that

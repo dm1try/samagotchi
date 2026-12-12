@@ -121,7 +121,9 @@ right-hand column happens.
   after asking (`ctx.cache_confirm`, rule 6); a running turn keeps the prompt it started with (`turn_messages` puts
   it in the turn's messages once). A block that raises, returns a non-String or text over 2000 characters keeps
   the section's last good text for the session: a skip on a transient error would break the cache twice (and on
-  Claude 5.x cost the preserved thinking each time).
+  Claude 5.x cost the preserved thinking each time). Its first failure also marks the plugin's version failed and
+  may write a note (plan K1b): a file absorbed between turns, appended at the conversation's end, so the request
+  being built keeps its bytes.
 - A `/reload NAME` of a plugin with sections (plan K1) is one more reason for a reset: before the switch it reads
   the new blocks and the running ones (`PromptSections.strict`, `#peek`, writing nothing) and compares the texts.
   Equal texts (a code-only edit) reset nothing: a reset is never free, since a rebuild reads AGENTS.md, the memory
