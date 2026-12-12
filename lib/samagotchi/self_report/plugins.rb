@@ -118,7 +118,13 @@ module Samagotchi
       def worker_text(body, bundle)
         rows = body["plugins"]
         rows = rows.select { |row| row["bundle"] == bundle } if bundle
-        return "no plugin named #{bundle} runs in this session's worker or is installed" if bundle && rows.empty?
+        if bundle && rows.empty?
+          none = "no plugin named #{bundle} runs in this session's worker or is installed"
+          # A test bundle taken out (plan J1) leaves its kept versions.
+          return none if Array(body["versions"]).empty?
+
+          return [none, *versions_lines(bundle, body["versions"], installed: false)].join("\n")
+        end
         return "this session's worker runs no plugins, and no installed bundle has one" if rows.empty?
 
         lines = ["plugins in this session's worker:", *rows.flat_map { |row| row_lines(row) }]
