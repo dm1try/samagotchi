@@ -93,6 +93,13 @@ RSpec.describe Samagotchi::Bridge::Audiences do
     join!(thread, "attach") if thread
   end
 
+  it "does not strike a viewer when an instance on the old registration strikes out after a swap" do
+    instance = audiences.ask("toy", "v1")
+    expect(audiences.swap(["toy"], [new_registration])).to eq(1)
+    audiences.send(:detached, %w[toy v1], instance, true, old_registration)
+    expect(audiences.ask("toy", "v1")).not_to be_nil
+  end
+
   it "clears a viewer's strike on swap" do
     audiences.send(:detached, %w[toy v1], nil, true, old_registration)
     expect(audiences.ask("toy", "v1")).to be_nil
