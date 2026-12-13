@@ -120,7 +120,7 @@ module Samagotchi
       Array(staged).each do |kit|
         Toolkit.resolve_kit(kit.name, all)
       rescue Toolkit::Unresolved => e
-        raise Toolkit::KitCheckError, "coordinator not loaded: toolkit #{kit.name}: #{e.message}"
+        raise Toolkit::KitCheckError, "toolkit #{kit.name}: #{e.message}"
       end
       nil
     end
