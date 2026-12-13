@@ -8,18 +8,17 @@ module Samagotchi
     # swaps the bundle's entries in its own locked step, in this order:
     # commands (Commands::Registry#swap_source: in the old ones' place),
     # tools (ToolSpec.swap, then Tools::Registry#refresh_index_loaded!),
-    # prompt sections (PromptSections#swap_bundle, the old last good texts
+    # prompt sections (PromptSections#swap_bundle, old last good texts
     # dropped), toolkits (Toolkit::PluginKits#swap_bundle), peers
-    # (PeerRegistry#swap_bundle), hooks (Hooks::Registry#swap_bundle). A raise at any step
+    # (PeerRegistry#swap_bundle), services, init tasks, tool source, then
+    # hooks (Hooks::Registry#swap_bundle). A raise at any step
     # puts back what the steps before it did, in reverse, so every registry
     # holds what it held before (commands in their old order), and raises.
     #
-    # Only hooks, commands, tools, their annotations, prompt sections,
-    # toolkits and peers: a plugin with services, init tasks, a tool source,
-    # audiences or judgments is the caller's to refuse (Api#counts) before
-    # it gets here. What the Engine does after a switch (publish the tools,
-    # rebuild the prompts when a declared tool or a prompt text changed,
-    # drop the old namespace) is its own.
+    # Hooks, commands, tools, their annotations, prompt sections, toolkits,
+    # peers, services, init tasks and tool sources swap; audiences and
+    # judgments remain out of scope (Api#counts). After a switch, the Engine
+    # publishes tools, rebuilds prompts when necessary and drops the old namespace.
     module Swap
       # +commands_removed+ and +hooks_removed+: what the registries handed
       # back (the old version's entries); +tools_changed+: a declared tool
@@ -64,6 +63,10 @@ module Samagotchi
           init_removed = registries.plugin_tasks.swap_bundle(bundle, init_tasks)
           undo << -> { registries.plugin_tasks.restore_bundle(bundle, init_removed) }
         end
+        if registries.tool_index
+          source = registries.tool_index.swap_source(bundle, api.tool_source_entry)
+          undo << -> { registries.tool_index.restore_source(bundle, source) }
+        end
         hooks = registries.hooks.swap_bundle(bundle, api.hook_entries)
         api.swapped_in!
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
@@ -102,6 +105,10 @@ module Samagotchi
         if registries.plugin_tasks
           init_removed = registries.plugin_tasks.swap_bundle(bundle, [])
           undo << -> { registries.plugin_tasks.restore_bundle(bundle, init_removed) }
+        end
+        if registries.tool_index
+          source = registries.tool_index.swap_source(bundle, nil)
+          undo << -> { registries.tool_index.restore_source(bundle, source) }
         end
         hooks = registries.hooks.swap_bundle(bundle, [])
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],

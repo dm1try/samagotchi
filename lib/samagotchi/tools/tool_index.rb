@@ -184,22 +184,16 @@ module Samagotchi
         end
       end
 
-      # What a source (a plugin, chi.tool_source) holds: its groups, which
-      # #publish swaps in whole, and how its calls run. Its hooks: +call+
-      # (tool, args, ctx) runs a checked call (args typed by the tool's
-      # schema; ctx the plugin's Context) and returns its result; +wait+
-      # (group) waits for a :starting group's start; +acts_as+ (group, tool)
-      # names a tool guardrails see from the names alone (one not listed
-      # yet). +prefix+: a bare name with it is taken as an acts_as as given.
-      # +label+ is the call tool's row label.
+      # A plugin's published groups and call behavior for the tool index.
       class Source
-        attr_reader :label, :prefix, :context, :groups, :declared_names, :declared_tokens, :declared_groups
+        attr_reader :bundle, :label, :prefix, :context, :groups, :declared_names, :declared_tokens, :declared_groups
 
-        def initialize(label:, call:, acts_as:, wait: nil, prefix: nil, context: nil)
+        def initialize(label:, call:, acts_as:, bundle: nil, wait: nil, prefix: nil, context: nil)
           raise ArgumentError, "tool_source: call must respond to #call" unless call.respond_to?(:call)
           raise ArgumentError, "tool_source: acts_as must respond to #call" unless acts_as.respond_to?(:call)
           raise ArgumentError, "tool_source: wait must respond to #call" if wait && !wait.respond_to?(:call)
 
+          @bundle = bundle&.to_s
           @label = label.to_s
           @call = call
           @acts_as = acts_as
@@ -214,9 +208,7 @@ module Samagotchi
 
         def inspect = "#<ToolIndex::Source #{@label} groups=#{@groups.map(&:name).join(",")}>"
 
-        # Make +groups+ the source's: one swap, so a search on another
-        # thread sees the old list or the new one, never half.
-        # @param groups [Array<Group>]
+        # Replace the published groups atomically.
         def publish(groups)
           groups = Array(groups)
           raise ArgumentError, "publish takes ToolIndex::Group values" unless groups.all?(Group)
@@ -235,8 +227,7 @@ module Samagotchi
 
         def acts_as(group, tool) = @acts_as.call(group, tool).to_s
 
-        # What ToolIndex#declare registered: the tools' names and their
-        # definitions' estimated tokens (the mcp bundle's /mcp says them).
+        # Save the facts ToolIndex#declare sent to sources.
         def declared!(names, tokens, groups)
           @declared_names = names.dup.freeze
           @declared_tokens = tokens
@@ -245,7 +236,9 @@ module Samagotchi
       end
 
       def initialize
-        @sources = []
+        @sources = [].freeze
+        @source_mutex = Mutex.new
+        @declared_facts = nil
         # The Registry #declare registered in: the chi group reads it.
         @registry = nil
         # The source groups' lines in the search tool's description, as
@@ -256,28 +249,46 @@ module Samagotchi
         @dropped_mutex = Mutex.new
       end
 
-      # A new source, not in the index yet (Plugin::Api#commit! #add's it).
       def source(**) = Source.new(**)
 
       def add(source)
-        @sources << source
+        @source_mutex.synchronize { @sources = (@sources + [source]).freeze }
         nil
       end
 
-      # @return [Array<Source>] the sources added, in order
+      def swap_source(bundle, source)
+        @source_mutex.synchronize do
+          bundle = bundle.to_s
+          index = @sources.index { |item| item.bundle == bundle }
+          old = index && @sources[index]
+          next old if old.equal?(source)
+
+          updated = @sources.dup
+          if index
+            source ? updated[index] = source : updated.delete_at(index)
+          elsif source
+            updated << source
+          end
+          source&.declared!(*@declared_facts) if @declared_facts
+          @sources = updated.freeze
+          old
+        end
+      end
+
+      def restore_source(bundle, source) = swap_source(bundle, source)
+
       def sources = @sources.dup
 
-      # Every group, now: the index's own (#registry_groups, from
-      # +surface+), then the sources'. A source group with a reserved name,
-      # or one an earlier group has, is left out of search, lookup and the
-      # description (said once per name: a source publishes after load too).
+      # Every group the surface reaches, then non-conflicting source groups.
       def all_groups(surface)
         own = registry_groups(surface)
         taken = own.map(&:name) | RESERVED_GROUPS
-        kept = @sources.flat_map(&:groups).select do |group|
+        sources = @sources
+        kept = sources.flat_map(&:groups).select do |group|
           why = if RESERVED_GROUPS.include?(group.name) then "reserved"
                 elsif taken.include?(group.name) then "taken by another group"
                 end
+
           dropped(group.name, why) if why
           taken << group.name unless why
           why.nil?
@@ -285,8 +296,7 @@ module Samagotchi
         own + kept
       end
 
-      # The groups +surface+'s toolkit reaches (#all_groups' own, and the
-      # source groups #declare found that it reaches).
+      # Groups the surface's toolkit reaches.
       def reached_groups(surface)
         groups = all_groups(surface)
         toolkit = surface.toolkit
@@ -298,11 +308,8 @@ module Samagotchi
         end
       end
 
-      # Register the search and call tools in +registry+, once, after the
-      # plugins load (or without them: the tools a toolkit leaves out
-      # are reachable either way); +registry+ declares them per toolkit
-      # (Registry::Index). A name another tool has is left out (a line in
-      # +failures+).
+      # Register the index tools once, after plugins load.
+      # @param failures [Guardrails::LoadFailures, nil]
       # @return [Array<String>] the names registered
       def declare(registry, failures: nil)
         @registry = registry
@@ -329,10 +336,7 @@ module Samagotchi
         declared.map(&:name)
       end
 
-      # The Index's lambdas, made here and not in #declare: a lambda keeps
-      # the scope it was made in, and #declare's holds the load-time surface
-      # and entries, which would keep a reloaded plugin's old handlers (and
-      # its classes) alive for the session's life.
+      # Build outside #declare so closures never retain its load-time surface or entries.
       def index_calls
         { deferrable: ->(surface) { deferrable(surface) }, wrap: ->(call, surface) { wrap(call, surface) },
           unreached: ->(name, surface) { unreached_tool(name, surface) }, unwrap: ->(call, surface) { unwrap(call, surface) },
@@ -340,9 +344,7 @@ module Samagotchi
       end
       private :index_calls
 
-      # The search tool's description again for the Registry's toolkit now
-      # (ToolkitBinding#apply!, at a turn's start): its chi line follows the
-      # toolkit, the source groups' are the ones #declare found.
+      # Refresh the description for the Registry's current toolkit.
       def refresh!
         entry = @registry && @registry[FIND_NAME]
         return unless entry&.source == SOURCE
@@ -637,12 +639,12 @@ module Samagotchi
         end
       end
 
-      # The source whose group +group+ is: nil for the index's own (a
-      # reserved name).
+      # The source whose group +group+ belongs to, nil for built-ins.
       def source_of(group)
         return nil if RESERVED_GROUPS.include?(group)
 
-        @sources.find { |source| source.groups.any? { |g| g.name == group } }
+        sources = @sources
+        sources.find { |source| source.groups.any? { |g| g.name == group } }
       end
 
       def find_in(query, only, surface)
@@ -678,13 +680,15 @@ module Samagotchi
         end
       end
 
-      # What the sources hear of the declared tools (/mcp's last line), the
-      # groups +surface+ (the Registry's now) reaches.
+      # Save the source facts for the current tool declarations.
       def declared!(specs, surface)
         names = specs.map(&:name)
         tokens = specs.sum { |spec| ToolIndex.spec_tokens(spec) }
         groups = reached_groups(surface).reject { |group| own?(group) }.map(&:name)
-        @sources.each { |source| source.declared!(names, tokens, groups) }
+        @source_mutex.synchronize do
+          @declared_facts = [names.dup.freeze, tokens, groups.dup.freeze].freeze
+          @sources.each { |source| source.declared!(*@declared_facts) }
+        end
       end
 
       def described_groups(surface)

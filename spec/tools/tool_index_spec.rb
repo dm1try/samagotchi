@@ -530,4 +530,64 @@ RSpec.describe Samagotchi::Tools::ToolIndex do
       expect(registry.names).not_to include(find_name, call_name)
     end
   end
+
+  it "ToolIndex#swap_source replaces one bundle's source and leaves another bundle's untouched" do
+    alpha = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+    beta = index.source(bundle: "beta", label: "beta", call: ->(*) {}, acts_as: ->(*) { "" })
+    alpha.publish([described_class::Group.new(name: "alpha")])
+    beta.publish([described_class::Group.new(name: "beta")])
+    index.add(alpha)
+    index.add(beta)
+    replacement = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+    replacement.publish([described_class::Group.new(name: "alpha")])
+
+    expect(index.swap_source("alpha", replacement)).to be(alpha)
+    expect(index.sources).to eq([replacement, beta])
+    expect(index.send(:source_of, "alpha")).to be(replacement)
+    expect(index.send(:source_of, "beta")).to be(beta)
+  end
+
+  it "ToolIndex#restore_source puts the old source back" do
+    old = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+    fresh = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+    index.add(old)
+
+    removed = index.swap_source("alpha", fresh)
+    expect(index.restore_source("alpha", removed)).to be(fresh)
+    expect(index.sources).to eq([old])
+  end
+
+  it "ToolIndex#swap_source with nil removes the bundle's source and its groups" do
+    old = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+    old.publish([described_class::Group.new(name: "alpha")])
+    index.add(old)
+
+    expect(index.swap_source("alpha", nil)).to be(old)
+    expect(index.sources).to be_empty
+    expect(index.all_groups(now)).to be_empty
+  end
+
+  it "a swapped-in source gets the declared names, tokens and groups the index last declared" do
+    old = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+    old.publish([described_class::Group.new(name: "alpha")])
+    index.add(old)
+    index.declare(registry)
+    facts = [old.declared_names, old.declared_tokens, old.declared_groups]
+    fresh = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+
+    index.swap_source("alpha", fresh)
+
+    expect([fresh.declared_names, fresh.declared_tokens, fresh.declared_groups]).to eq(facts)
+  end
+
+  it "a first source swapped in (none before) gets the declared facts" do
+    index.declare(registry)
+    fresh = index.source(bundle: "alpha", label: "alpha", call: ->(*) {}, acts_as: ->(*) { "" })
+
+    index.swap_source("alpha", fresh)
+
+    expect(fresh.declared_names).to eq([find_name, call_name])
+    expect(fresh.declared_tokens).to be > 0
+    expect(fresh.declared_groups).to eq([])
+  end
 end

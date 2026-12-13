@@ -158,6 +158,9 @@ module Samagotchi
       # @return [Context, nil]
       def ctx = @context
 
+      # @return [Tools::ToolIndex::Source, nil] this plugin's published tools
+      def tool_source_entry = @tool_source
+
       def no_reload(why)
         raise ArgumentError, "no_reload needs a String" unless why.is_a?(String)
         raise ArgumentError, "no_reload needs a one-line reason of 1 to 300 characters" unless why.length.between?(1, 300) && !why.include?("\n") && !why.include?("\r")
@@ -512,7 +515,7 @@ module Samagotchi
         raise ArgumentError, "this chi has no tool index (plugins: false)" unless @registries.tool_index
         raise ArgumentError, "tool_source is declared twice" if @tool_source
 
-        @tool_source = @registries.tool_index.source(label: label, call: call, acts_as: acts_as, wait: wait,
+        @tool_source = @registries.tool_index.source(bundle: @bundle, label: label, call: call, acts_as: acts_as, wait: wait,
                                                      prefix: prefix, context: @context)
       end
 

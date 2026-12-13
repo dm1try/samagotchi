@@ -977,6 +977,12 @@ session's toolkit. A source's
 group named `chi`, or named like an earlier group, is left out of search,
 lookup and the description, with one warning per name.
 
+A reload swaps a bundle's source atomically; searches and calls use the new
+source, while the search tool's description and declared group names stay as
+they were at session start. A newly published group is searchable but has no
+description line and is not reachable through a toolkit's `groups:` filter
+until the session restarts.
+
 **A chi tool through `call_tool` runs as that tool.** `call_tool(tool:
 "chi/delegate", args: {…})` (or a bare `delegate` while it's reachable) is
 turned into the `delegate` call itself before the guardrails, so rules on
