@@ -463,11 +463,10 @@ module Samagotchi
           end
           begin
             api.start_eager!
-          rescue StandardError => e
-            service = api.services.find { |item| item.state == :idle }
-            name = service ? service.name.split(":", 2).last : "unknown"
+          rescue Api::EagerServiceStartFailed => e
+            name = e.service.name.split(":", 2).last
             return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
-                           detail: "service #{name} didn't start: #{e.class}: #{e.message}")
+                           detail: "service #{name} didn't start: #{e.message}")
           end
         rescue Exception # rubocop:disable Lint/RescueException -- the build's namespace goes whatever raised
           api.abort!

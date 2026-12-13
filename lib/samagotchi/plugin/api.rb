@@ -21,6 +21,15 @@ module Samagotchi
     # stages a registration and checks it; Loader commits them all once
     # #register returns, so a plugin that raises halfway adds nothing.
     class Api
+      class EagerServiceStartFailed < StandardError
+        attr_reader :service
+
+        def initialize(service, error)
+          @service = service
+          super(error.message)
+        end
+      end
+
       COMMAND_NAME = %r{\A/[a-z][a-z0-9_-]{0,31}\z}
       ANNOTATION_LABEL_MAX = 40
       ANNOTATIONS_MAX = 5
@@ -414,7 +423,11 @@ module Samagotchi
       end
 
       def start_eager!
-        Array(@eager_services).each(&:start)
+        Array(@eager_services).each do |service|
+          service.start
+        rescue StandardError => e
+          raise EagerServiceStartFailed.new(service, e)
+        end
         nil
       end
 

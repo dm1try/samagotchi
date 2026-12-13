@@ -142,7 +142,10 @@ module Samagotchi
       def stop_plugin_services(bundle, services)
         thread = BackgroundThread.start("plugin-stop:#{bundle}", area: :plugins, kind: :one_shot,
                                         report_on_exception: false) { services.reverse_each(&:stop) }
-        @lifecycle_mutex.synchronize { @plugin_service_stop_threads << thread }
+        @lifecycle_mutex.synchronize do
+          @plugin_service_stop_threads.select!(&:alive?)
+          @plugin_service_stop_threads << thread
+        end
         thread.join(2)
         Log.warn(:plugins, "plugin_service_stop_slow", bundle: bundle, timeout_s: 2) if thread.alive?
         nil

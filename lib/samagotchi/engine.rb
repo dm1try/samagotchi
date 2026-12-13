@@ -1298,6 +1298,7 @@ module Samagotchi
     attr_reader :reminder_queue
 
     # The one named seam for replacing a session's conversation (the array is replaced, never mutated in place).
+    # No lock: a reader gets the old array or the new one, and both are whole.
     def replace_session_messages(session, messages)
       session.messages = messages
     end

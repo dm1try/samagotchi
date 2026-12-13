@@ -284,17 +284,13 @@ module Samagotchi
       if (services = outcome.services)
         names = services.started.map { |name| name.split(":", 2).last }
         stopped = services.stopped.map { |name| name.split(":", 2).last }
-        fresh = if names.empty?
-                  nil
-                else
-                  "Its #{service_word(names)} start#{"s" if names.size == 1} fresh"
-                end
-        old = if stopped.empty?
-                "there was no old version to stop"
-              else
-                "the old version's #{stopped.size == 1 ? "was" : "were"} stopped"
-              end
-        lines << "#{fresh}; #{old}." if fresh
+        if names.empty?
+          lines << "Its #{service_word(stopped)} #{stopped.size == 1 ? "was" : "were"} stopped." unless stopped.empty?
+        else
+          fresh = "Its #{service_word(names)} start#{"s" if names.size == 1} fresh"
+          old = "the old version's #{stopped.size == 1 ? "was" : "were"} stopped" unless stopped.empty?
+          lines << "#{fresh}#{"; #{old}" if old}."
+        end
       end
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
