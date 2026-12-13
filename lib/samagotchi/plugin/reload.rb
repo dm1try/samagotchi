@@ -12,7 +12,6 @@ require_relative "../bundle_manifest"
 require_relative "../installed_bundles"
 require_relative "../guardrails/load_failures"
 require_relative "../log"
-require_relative "../toolkit_binding"
 
 module Samagotchi
   module Plugin
@@ -440,7 +439,7 @@ module Samagotchi
           end
           begin
             @toolkit_check&.call(bundle, api.toolkit_entries)
-          rescue ToolkitBinding::KitCheckError => e
+          rescue Toolkit::KitCheckError => e
             return discard(api, namespace, kind: :failed, bundle: bundle, running: hash, detail: e.message)
           end
           texts, unread = new_prompt_texts(api)
@@ -469,7 +468,7 @@ module Samagotchi
 
       def kit_change(bundle, staged)
         @kit_change&.call(bundle, staged)
-      rescue ToolkitBinding::KitLookupError, Toolkit::Unresolved => e
+      rescue Toolkit::KitLookupError, Toolkit::Unresolved => e
         Log.warn(:plugins, "plugin_reload_kit_change_failed", bundle: bundle, error: e.class.name, msg: e.message)
         Toolkit::KitChange.new(before: nil, after: nil)
       end

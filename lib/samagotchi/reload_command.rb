@@ -9,7 +9,6 @@ require_relative "plugin/reload"
 require_relative "plugin/reload_words"
 require_relative "plugin/secrets"
 require_relative "plugin/trial_folder"
-require_relative "toolkit/change_words"
 
 module Samagotchi
   # /reload: a bundle's plugin switched to other bytes from the next turn on

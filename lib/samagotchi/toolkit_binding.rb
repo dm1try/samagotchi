@@ -22,9 +22,6 @@ module Samagotchi
   #
   # What it needs from the Engine comes through lookups, called at use.
   class ToolkitBinding
-    class KitLookupError < StandardError; end
-    class KitCheckError < StandardError; end
-
     # @param tools        [#call] → Tools::Registry
     # @param session      [#call] → Session, nil
     # @param state_dir    [#call] → the sessions' state dir (#use saves there)
@@ -123,7 +120,7 @@ module Samagotchi
       Array(staged).each do |kit|
         Toolkit.resolve_kit(kit.name, all)
       rescue Toolkit::Unresolved => e
-        raise KitCheckError, "coordinator not loaded: toolkit #{kit.name}: #{e.message}"
+        raise Toolkit::KitCheckError, "coordinator not loaded: toolkit #{kit.name}: #{e.message}"
       end
       nil
     end

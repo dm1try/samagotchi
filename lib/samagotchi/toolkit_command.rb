@@ -3,7 +3,6 @@
 require "json"
 require_relative "cache_confirm"
 require_relative "toolkit"
-require_relative "toolkit/change_words"
 require_relative "session"
 
 module Samagotchi
