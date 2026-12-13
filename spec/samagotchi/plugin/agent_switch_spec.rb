@@ -665,6 +665,10 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("may add prompt text"))
   end
 
+  it "the agent card's rights sentence names services" do
+    expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("start its services"))
+  end
+
   it "the agent's plugin_reload ask that the user declines starts no service" do
     log = File.join(tmpdir, "service-started")
     source = <<~RUBY
