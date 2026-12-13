@@ -2,6 +2,8 @@
 
 require "spec_helper"
 require "samagotchi/toolkit"
+require "samagotchi/plugin/api"
+require "samagotchi/plugin/loader"
 
 RSpec.describe Samagotchi::Toolkit::PluginKits do
   def kit(name, source)
@@ -30,5 +32,18 @@ RSpec.describe Samagotchi::Toolkit::PluginKits do
     expect(registry.to_a.map(&:name)).to eq(["two"])
     registry.restore_bundle("bundle", old)
     expect(registry.to_a.map(&:name)).to eq(["one"])
+  end
+
+  it "Api#commit! still appends kits to PluginKits" do
+    registry = described_class.new
+    api = Samagotchi::Plugin::Api.new(
+      bundle: "bundle", label: "plugin.rb (bundle bundle)",
+      registries: Samagotchi::Plugin::Registries.new(toolkits: registry)
+    )
+    api.toolkit("coding", base: "child", prompt: "Write code")
+
+    api.commit!
+
+    expect(registry.to_a).to eq([kit("coding", "bundle").with(base: "child", prompt: "Write code")])
   end
 end
