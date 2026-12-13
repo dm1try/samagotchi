@@ -13,6 +13,7 @@ module Samagotchi
   class PeerRegistry
     def initialize
       @bundles = {}
+      @generation = 0
       @lock = Mutex.new
     end
 
@@ -21,7 +22,8 @@ module Samagotchi
     # @raise [ArgumentError]
     def check!(name, bundle:)
       name = name.to_s
-      raise ArgumentError, "peer: #{PeerMailbox.name_problem(name)}" unless PeerMailbox.valid_name?(name)
+      bundle = bundle.to_s
+      validate_name!(name)
 
       taken = @lock.synchronize { @bundles[name] }
       raise ArgumentError, "peer #{name} is already declared (#{taken})" if taken && taken != bundle
@@ -32,13 +34,62 @@ module Samagotchi
     # Declares peer +name+ (+bundle+: who declared it).
     # @raise [ArgumentError]
     def declare(name, bundle:)
-      name = check!(name, bundle: bundle)
-      @lock.synchronize { @bundles[name] = bundle }
+      name = name.to_s.dup.freeze
+      bundle = bundle.to_s.dup.freeze
+      validate_name!(name)
+      @lock.synchronize do
+        taken = @bundles[name]
+        raise ArgumentError, "peer #{name} is already declared (#{taken})" if taken && taken != bundle
+        next if taken == bundle
+
+        @bundles[name] = bundle
+        @generation += 1
+      end
       nil
     end
+
+    # Replace one bundle's names in one locked step. Kept names stay present
+    # throughout the swap, so a mail reader never refuses them in between.
+    # @return [Array<String>] the bundle's previous names
+    # @raise [ArgumentError]
+    def swap_bundle(bundle, names)
+      bundle = bundle.to_s.dup.freeze
+      names = Array(names).map { |name| name.to_s.dup.freeze }
+      names.each { |name| validate_name!(name) }
+
+      @lock.synchronize do
+        names.each do |name|
+          taken = @bundles[name]
+          raise ArgumentError, "peer #{name} is already declared (#{taken})" if taken && taken != bundle
+        end
+
+        previous = @bundles.filter_map { |name, owner| name if owner == bundle }
+        replacement = @bundles.reject { |name, owner| owner == bundle && !names.include?(name) }
+        names.each { |name| replacement[name] = bundle }
+        return previous if replacement == @bundles
+
+        @bundles = replacement
+        @generation += 1
+        previous
+      end
+    end
+
+    # Undo #swap_bundle with the names it returned.
+    # @return [Array<String>] the names replaced by this restore
+    def restore_bundle(bundle, names) = swap_bundle(bundle, names)
 
     def declared?(name) = @lock.synchronize { @bundles.key?(name.to_s) }
 
     def names = @lock.synchronize { @bundles.keys }
+
+    def bundle_names(bundle) = @lock.synchronize { @bundles.filter_map { |name, owner| name if owner == bundle.to_s } }
+
+    def generation = @lock.synchronize { @generation }
+
+    private
+
+    def validate_name!(name)
+      raise ArgumentError, "peer: #{PeerMailbox.name_problem(name)}" unless PeerMailbox.valid_name?(name)
+    end
   end
 end

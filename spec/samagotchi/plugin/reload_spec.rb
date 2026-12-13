@@ -32,7 +32,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
   # A plugin of version +word+: a command, a tool (+tool+ its name, +wide+
   # a second parameter), a before_turn hook marking the event, and +extra+
   # Ruby inside #register.
-  def version(word, command: "/spikey", tool: "spikey_ping", wide: false, extra: "", hook: true, top: "")
+  def version(word, command: "/spikey", tool: "spikey_ping", wide: false, extra: "", hook: true, top: "", peer: nil)
     params = wide ? "{ text: { type: 'string' }, loud: { type: 'boolean' } }" : "{ text: { type: 'string' } }"
     <<~RUBY
       #{top}
@@ -40,6 +40,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
         def register(chi)
           #{"chi.command(#{command.inspect}, 'spikey') { |_args, _ctx| 'spikey #{word}' }" if command}
           #{"chi.tool(#{tool.inspect}, 'ping', params: #{params}) { |_args, _ctx| 'pong #{word}' }" if tool}
+          #{"chi.peer(#{peer.inspect})" if peer}
           #{"chi.on(:before_turn) { |event| (event[:marks] ||= []) << '#{word}' }" if hook}
           #{extra}
         end
@@ -95,17 +96,106 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
   def loads(name) = loader.namespace_for(name).constants.grep(/\APluginLoad/)
 
-  def signalled_version(word, refusal: false, command: "/spikey", tool: "spikey_ping")
+  def signalled_version(word, refusal: false, command: "/spikey", tool: "spikey_ping", peer: nil)
     extra = <<~RUBY
       chi.on_reload do |change, _ctx|
         $reload_changes << [change.to, change.form, change.by]
         raise Samagotchi::Plugin::ReloadRefused, "try again later" if #{refusal ? "$reload_refuse" : "false"}
       end
     RUBY
-    version(word, command: command, tool: tool, extra: extra)
+    version(word, command: command, tool: tool, extra: extra, peer: peer)
   end
 
   describe "a new version on disk" do
+    it "swaps a renamed peer, tells the user about both names and leaves no stale declaration" do
+      src = install("spikey", version("v1", peer: "probea"))
+      engine = build_engine
+      expect(engine.peer_registry.declared?("probea")).to be(true)
+
+      edit(src, version("v2", peer: "probeb"))
+      answer = reload(engine, "spikey")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output]).to include("1 peer", "Peer probea is no longer declared", "Peer probeb is declared now")
+      expect(engine.peer_registry.declared?("probea")).to be(false)
+      expect(engine.peer_registry.declared?("probeb")).to be(true)
+    end
+
+    it "reloads the shipped claude-peer bundle and keeps claude declared" do
+      shipped = File.expand_path("../../../lib/samagotchi/bundles/claude-peer", __dir__)
+      source = File.join(tmpdir, "claude-peer")
+      FileUtils.cp_r(shipped, source)
+      Samagotchi::MemoryBundle::Installer.new(source: source, name: "claude-peer", scope: "system",
+                                              strict: true, dev: true, shipped_dir: File.dirname(source)).run
+      engine = build_engine
+      expect(engine.peer_registry.declared?("claude")).to be(true)
+
+      File.open(File.join(source, "plugin.rb"), "a") { |file| file.puts "# reload edit" }
+      answer = reload(engine, "claude-peer")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output]).to include("claude-peer reloaded")
+      expect(engine.peer_registry.declared?("claude")).to be(true)
+    end
+
+    it "refuses a peer name another bundle owns and leaves the running declaration unchanged" do
+      owner = install("owner", version("owner", command: "/owner", tool: "owner_ping", peer: "shared"))
+      src = install("spikey", version("v1", peer: "probea"))
+      engine = build_engine
+      expect(File).to exist(owner)
+      edit(src, version("v2", peer: "shared"))
+
+      answer = reload(engine, "spikey")
+
+      expect(answer[:status]).to eq(:error)
+      expect(answer[:output]).to include("peer shared is already declared (owner)", "still running")
+      expect(engine.peer_registry.declared?("probea")).to be(true)
+      expect(engine.peer_registry.declared?("shared")).to be(true)
+    end
+
+    it "reports pairing and untaken mail when a peer name is dropped" do
+      src = install("spikey", version("v1", peer: "probe"))
+      engine = build_engine
+      session_id = "peer-reload-session"
+      state_dir = File.join(tmpdir, "sessions")
+      FileUtils.mkdir_p(state_dir)
+      engine.instance_variable_set(:@session, Struct.new(:id).new(session_id))
+      engine.session_state_dir = state_dir
+      notes = []
+      allow(engine).to receive(:plugin_note) { |text| notes << text }
+      Samagotchi::PeerMailbox.pair(session_id, "probe", address: "socket", from: "spec", state_dir: state_dir)
+      2.times do |n|
+        Samagotchi::PeerMailbox.post(session_id, "probe", text: "waiting #{n}", summary: nil, wake: false, re: nil,
+                                     state_dir: state_dir)
+      end
+      edit(src, version("v2"))
+
+      answer = reload(engine, "spikey")
+
+      expect(answer[:output]).to include("Peer probe is no longer declared", "this session's pairing with Probe stays", "2 messages wait")
+      expect(notes.last).to include("Peer probe is no longer declared", "2 messages wait")
+    end
+
+    it "reloads when peer facts cannot read the receipts file" do
+      src = install("spikey", version("v1", peer: "probe"))
+      engine = build_engine
+      engine.instance_variable_set(:@session, Struct.new(:id).new("peer-reload-session"))
+      engine.session_state_dir = File.join(tmpdir, "sessions")
+      allow(Samagotchi::PeerReceipts).to receive(:read).and_raise(IOError, "receipts unreadable")
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+      edit(src, version("v2"))
+
+      answer = reload(engine, "spikey")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output]).to include("Peer probe is no longer declared")
+      expect(answer[:output]).not_to include("pairing", "message wait")
+      expect(Samagotchi::Log).to have_received(:warn).with(
+        :plugins, "plugin_reload_peer_facts_failed",
+        sid: "peer-reload-session", peer: "probe", error: "IOError", msg: "receipts unreadable"
+      )
+    end
+
     it "runs the new version's hook, command and tool, and none of the old one's" do
       src = install("spikey", version("v1"))
       engine = build_engine
@@ -389,11 +479,13 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(reload(engine, "spikey --back")[:status]).to eq(:ok)
       expect(reload(engine, "spikey --to #{v2_hash}")[:status]).to eq(:ok)
 
-      test_source = signalled_version("test", command: "/testprobe", tool: "testprobe_ping")
+      test_source = signalled_version("test", command: "/testprobe", tool: "testprobe_ping", peer: "testpeer")
       test_folder = File.join(tmpdir, "test-plugin")
       folder(test_folder, "probe", test_source)
       expect(reload(engine, "probe --from #{test_folder}")[:status]).to eq(:ok)
-      expect(reload(engine, "probe --out")[:status]).to eq(:ok)
+      taken_out = reload(engine, "probe --out")
+      expect(taken_out[:status]).to eq(:ok)
+      expect(taken_out[:output]).to include("Peer testpeer is no longer declared")
 
       expect($reload_changes).to eq([
         [code_hash(source), :installed, :user],

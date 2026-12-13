@@ -1251,6 +1251,9 @@ validate or as context, and Claude's answer comes back into chi. This is
 Claude with the context it has, not a fresh review run. Nothing runs until a
 Claude pairs; without one the bundle costs one tool declaration.
 
+Reloading this bundle swaps its `chi.peer` declaration along with its plugin. Changes to peer code shared by this
+bundle and codex-peer still need a session restart; reloading one bundle does not replace the other bundle's code.
+
 - **Pairing:** `/claude pair` in chi, or "pair with chi" in Claude, no id copied ([peers.md](peers.md#pairing)).
   `/claude pair` pairs the one Claude Code session open in this project, else waits 10 minutes and lists them
   (a row each, its kitty window's title, folder and age, with Show and Pair); `/claude pair <id8>` pairs a row,

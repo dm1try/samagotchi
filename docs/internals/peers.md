@@ -141,7 +141,8 @@ in the bundle's `state.json`, never here ([panes.md](panes.md)).
 - **The worker:** `PeerRegistry`, filled by `chi.peer NAME` (`Plugin::Api#peer`, staged until the plugin's
   register returns). It alone decides that a mailbox message becomes a peer's note and may wake. A name no
   loaded bundle declared gets a `refused` receipt (`undeclared`) and `taken` doesn't move, so it is delivered
-  once the bundle loads.
+  once the bundle loads. A reload atomically swaps one bundle's names; its generation is part of the worker's mail
+  signature, so previously refused mail is retried when a name returns even if no mailbox folder changed.
 - **The CLI and chi web:** "paired" means `link.json` exists; they decide no behaviour.
 - **The label** is `PeerMailbox.label(name)`, the name capitalised, in every process.
 

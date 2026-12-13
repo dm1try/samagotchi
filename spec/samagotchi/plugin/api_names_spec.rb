@@ -76,6 +76,15 @@ RSpec.describe Samagotchi::Plugin::Api, "#names" do
     expect(chi.counts[:tools]).to eq(250)
   end
 
+  it "keeps the full peer list for registry swaps while the state names stay capped" do
+    chi = api("many")
+    205.times { |n| chi.peer("p#{n}") }
+
+    expect(chi.names[:peers].size).to eq(described_class::NAMES_MAX)
+    expect(chi.peer_names.size).to eq(205)
+    expect(chi.peer_names).to all(be_frozen)
+  end
+
   it "gives valid UTF-8 for a label of any bytes, so the state's JSON still builds" do
     labels = ["bad \xFF label".b, (+"bad \xC3 too").force_encoding(Encoding::UTF_8),
               "caf\xE9".dup.force_encoding(Encoding::ISO_8859_1)]
