@@ -121,9 +121,10 @@ RSpec.describe "Plugin init tasks reload" do
     old = plugin_source(init_declaration("old", log, body: "gate.pop; File.write(#{log.inspect}, ctx.cancelled?.to_s)"))
     dir = install("thing", old)
     engine = build_engine
-    engine.instance_variable_get(:@plugin_tasks).tasks.first.block = ->(ctx) { gate.pop; File.write(log, ctx.cancelled?.to_s) }
+    old_task = tasks(engine).first
+    old_task.block = ->(ctx) { gate.pop; File.write(log, ctx.cancelled?.to_s) }
     engine.start_init_tasks!
-    wait_for("old task to run") { tasks(engine).first.state == :running }
+    wait_for("old task to run") { old_task.state == :running }
     File.write(File.join(dir, "plugin.rb"), plugin_source(init_declaration("new", log, body: "nil")))
 
     reload(engine, "thing")
@@ -131,7 +132,31 @@ RSpec.describe "Plugin init tasks reload" do
     join_tasks(engine)
 
     expect(File.read(log)).to include("true")
-    expect(tasks(engine).find { |task| task.label == "old" }.state).to eq(:replaced)
+    expect(old_task.state).to eq(:replaced)
+  end
+
+  it "after two reloads with finished setup tasks, only the current version's task remains" do
+    log = File.join(tmpdir, "init.log")
+    gate = Queue.new
+    dir = install("thing", plugin_source(init_declaration("setup", log, body: "nil")))
+    engine = build_engine
+    old_task = tasks(engine).first
+    old_task.block = ->(_ctx) { gate.pop }
+    engine.start_init_tasks!
+    wait_for("the first setup task to run") { old_task.state == :running }
+
+    File.write(File.join(dir, "plugin.rb"), plugin_source(init_declaration("setup", log, body: "nil") + "# second\n"))
+    reload(engine, "thing")
+    gate << :done
+    join_tasks(engine)
+    second_task = tasks(engine).find { |task| task.id != old_task.id }
+
+    File.write(File.join(dir, "plugin.rb"), plugin_source(init_declaration("setup", log, body: "nil") + "# third\n"))
+    reload(engine, "thing")
+    current_task = tasks(engine).find { |task| task.id != old_task.id && task.id != second_task.id }
+    join_tasks(engine)
+
+    expect(tasks(engine)).to eq([current_task])
   end
 
   it "the new task's block sees ctx.reload as ReloadFacts on a reload, and nil at a session start" do
@@ -211,7 +236,8 @@ RSpec.describe "Plugin init tasks reload" do
 
     expect(status).to eq(:ok)
     expect(output).to include("Its setup was stopped: cleanup.")
-    expect(tasks(engine).map { |item| [item.label, item.state] }).to eq([["cleanup", :replaced]])
+    expect(task.state).to eq(:replaced)
+    expect(tasks(engine)).to be_empty
   end
 
   it "the answer says 'Its setup runs again: <labels>.' and names a quiet task too" do

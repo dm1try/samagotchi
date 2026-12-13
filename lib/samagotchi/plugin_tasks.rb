@@ -79,7 +79,9 @@ module Samagotchi
     def swap_bundle(bundle, tasks)
       @mutex.synchronize do
         old = @tasks.select { |task| task.bundle == bundle.to_s }
-        keep = old.select { |task| %i[starting running replaced].include?(task.state) }
+        keep = old.select do |task|
+          %i[starting running].include?(task.state) || (task.state == :replaced && task.thread&.alive?)
+        end
         @tasks = @tasks.reject { |task| task.bundle == bundle.to_s } + keep + Array(tasks)
         old
       end
@@ -265,7 +267,10 @@ module Samagotchi
         @announce.call({ type: :plugin_init_started, bundle: task.bundle, id: task.id, label: task.label }) unless task.quiet
         true
       end
-      return unless started
+      unless started
+        finish(task, ok: true)
+        return
+      end
 
       Log.info(:plugins, "init_started", bundle: task.bundle, id: task.id, label: task.label)
       summary = task.block.call(task)
@@ -275,12 +280,21 @@ module Samagotchi
     end
 
     def finish(task, ok:, summary: nil, error: nil)
+      replaced = @synchronize_events.call do
+        next false unless task.state == :replaced
+
+        @mutex.synchronize { @tasks.delete(task) }
+        true
+      end
+      return if replaced
+
       Log.public_send(ok ? :info : :warn, :plugins, "init_finished", bundle: task.bundle, id: task.id, ok: ok,
                                                                       ms: ((@clock.call - task.started_at) * 1000).round,
                                                                       msg: error)
       shut_down = @mutex.synchronize { @shut_down }
       @synchronize_events.call do
         if task.state == :replaced
+          @mutex.synchronize { @tasks.delete(task) }
           next
         end
 
