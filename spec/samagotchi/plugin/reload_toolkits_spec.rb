@@ -307,6 +307,32 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(value.toolkit_explained.resolved.added).to include("send_note")
   end
 
+  it "a kit that names a tool the same reload adds resolves it at the next turn; one question" do
+    dir = install("probe", source)
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    new_text = <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.toolkit("coding", base: "lean", add: ["probe_added"])
+          chi.tool("probe_added", "Test tool", params: { input: { type: "string" } }) { |_args, _ctx| "ok" }
+        end
+      end
+    RUBY
+    File.write(File.join(dir, "plugin.rb"), new_text)
+    allow(Samagotchi::CacheConfirm).to receive(:ask).and_call_original
+
+    asked = reload(value, "probe")
+
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(Samagotchi::CacheConfirm).to have_received(:ask).once
+    expect(reload(value, "probe --to #{hash(new_text)[0, 8]} --yes")[:status]).to eq(:ok)
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    expect(value.toolkit_explained.resolved.added).to include("probe_added")
+    expect(value.toolkit_explained.declared.map(&:name)).to include("probe_added")
+  end
+
   it "asks before taking out a bundle whose kit this session uses" do
     dir = folder("trial", source)
     value = engine
