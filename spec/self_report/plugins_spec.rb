@@ -322,7 +322,7 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       expect(described_class.text(env: env)).to eq(<<~TEXT.chomp)
         plugins in this session's worker:
         - later: not loaded in this worker (installed after it started)
-          can reload: yes (the user types /reload later; the agent asks with plugin_reload; a plugin with services or other start-only parts still needs a restart)
+          can reload: yes (the user types /reload later; the agent asks with plugin_reload; a plugin with init tasks, a tool source, audiences or judgments still needs a restart)
       TEXT
     end
 

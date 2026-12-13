@@ -14,6 +14,16 @@ through it, and loading it loads nothing of `memory_bundle/` (`spec/samagotchi/i
 `MemoryBundle` is the install machinery (install, upgrade, merge, build, uninstall, status, listing), built on the
 read side, never the reverse.
 
+### Reload services
+
+For a reload, the new eager services are started after the cache question and
+before the atomic registry switch. The switch replaces the old services in
+registration order; if a later step raises, the service list and the old
+version are restored. Once the new load is recorded, the old services stop in
+`plugin-stop:<bundle>` and the worker joins that thread for two seconds. A
+slow stop is logged and remains joinable during Engine shutdown. Lazy services
+are replaced without starting them.
+
 ## Where things live
 
 ```

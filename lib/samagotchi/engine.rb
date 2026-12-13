@@ -384,6 +384,7 @@ module Samagotchi
       # (#spawn_anytime, #spawn_private), which it waits for.
       @services = Plugin::Services.new
       @anytime_threads = []
+      @plugin_service_stop_threads = []
       @private_runs = PrivateRun::Runs.new
       # ctx.sign_in's flows waiting for their callback (SignInPart), which #shutdown stops first.
       @sign_in_flows = []
@@ -703,7 +704,7 @@ module Samagotchi
 
         @shut_down = true
         # An init task's requests end (a server's boot), so it finishes.
-        @anytime_threads.dup + @private_runs.threads + @plugin_tasks.shut_down!
+        @anytime_threads.dup + @private_runs.threads + @plugin_service_stop_threads.dup + @plugin_tasks.shut_down!
       end
       # A waiting sign-in's card says cancelled while the open streams still
       # carry it, and its port closes.
@@ -1296,9 +1297,7 @@ module Samagotchi
     # The due reminders on their way into a turn (ReminderQueue).
     attr_reader :reminder_queue
 
-    # The one named seam for replacing a session's conversation (the
-    # array is replaced, never mutated in place). No lock: a reader gets
-    # the old array or the new one, and both are whole.
+    # The one named seam for replacing a session's conversation (the array is replaced, never mutated in place).
     def replace_session_messages(session, messages)
       session.messages = messages
     end

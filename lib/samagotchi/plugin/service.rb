@@ -26,10 +26,11 @@ module Samagotchi
       def self.starting? = !!Thread.current[STARTING]
 
       # @return [String] "<bundle>:<name>"
-      attr_reader :name
+      attr_reader :name, :bundle
 
-      def initialize(name, &start)
+      def initialize(name, bundle: nil, &start)
         @name = name
+        @bundle = bundle || name.to_s.split(":", 2).first
         @start = start
         @mutex = Monitor.new
         @state = :idle
@@ -120,6 +121,7 @@ module Samagotchi
     class Services
       def initialize
         @list = []
+        @swap_positions = {}
         @mutex = Mutex.new
       end
 
@@ -130,6 +132,32 @@ module Samagotchi
 
       # @return [Array<Service>]
       def to_a = @mutex.synchronize { @list.dup }
+
+      def swap_bundle(bundle, services)
+        @mutex.synchronize do
+          old = @list.select { |service| service.bundle == bundle }
+          @swap_positions[bundle] = old.map { |service| @list.index(service) }
+          first = @list.index { |service| service.bundle == bundle }
+          @list = if first
+                    kept = @list.reject { |service| service.bundle == bundle }
+                    kept.insert([first, kept.length].min, *services)
+                  else
+                    @list + services
+                  end
+          old
+        end
+      end
+
+      def restore_bundle(bundle, services)
+        @mutex.synchronize do
+          @list = @list.reject { |service| service.bundle == bundle }
+          positions = @swap_positions.delete(bundle) || []
+          services.each_with_index do |service, index|
+            @list.insert([positions[index] || @list.length, @list.length].min, service)
+          end
+        end
+        nil
+      end
 
       def stop_all
         to_a.reverse_each(&:stop)

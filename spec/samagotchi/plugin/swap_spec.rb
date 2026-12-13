@@ -90,6 +90,19 @@ RSpec.describe Samagotchi::Plugin::Swap do
     expect(result.hooks_removed.size).to eq(1)
   end
 
+  it "swaps services in the same step and restores them when a later step raises" do
+    old = Samagotchi::Plugin::Service.new("spikey:old", bundle: "spikey") { :old }
+    registries.services.add(old)
+    before = registries.services.to_a
+    api = build("spikey", version("v2"))
+    new_service = Samagotchi::Plugin::Service.new("spikey:new", bundle: "spikey") { :new }
+    allow(api).to receive(:services).and_return([new_service])
+
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_raise(RuntimeError, "half way")
+    expect { described_class.call(registries, bundle: "spikey", api: api) }.to raise_error(RuntimeError, "half way")
+    expect(registries.services.to_a).to eq(before)
+  end
+
   it "swaps a bundle's peer names and restores them if the hooks step fails" do
     described_class.out(registries, bundle: "spikey")
     load("spikey", version("v1", peer: "oldpeer"))

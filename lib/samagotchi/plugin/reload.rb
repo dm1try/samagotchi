@@ -8,6 +8,7 @@ require_relative "swap"
 require_relative "tool_spec"
 require_relative "trial_folder"
 require_relative "service"
+require_relative "../background_thread"
 require_relative "../bundle_manifest"
 require_relative "../installed_bundles"
 require_relative "../guardrails/load_failures"
@@ -86,13 +87,15 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit) do
+                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
                        trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false,
-                       peers: nil, kit: nil)
+                       peers: nil, kit: nil, services: nil)
           super
         end
+
+        ServiceChange = Data.define(:started, :stopped)
       end
 
       PeerFacts = Data.define(:paired, :waiting) do
@@ -169,7 +172,7 @@ module Samagotchi
       #   tools; with prompt_changed: true when a prompt text changed (passed
       #   only then)
       def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil,
-                     kit_change: nil, toolkit_check: nil)
+                     kit_change: nil, toolkit_check: nil, service_stop: nil)
         @registries = registries
         @runtime = runtime
         @versions = runtime&.versions
@@ -181,6 +184,7 @@ module Samagotchi
         @peer_facts = peer_facts
         @kit_change = kit_change
         @toolkit_check = toolkit_check
+        @service_stop = service_stop || ->(_bundle, services) { services.each(&:stop) }
       end
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
@@ -457,6 +461,14 @@ module Samagotchi
             return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
                                            confirm: confirm, tools: tool_change(bundle, api.tool_specs), prompt: prompt, kit: kit)
           end
+          begin
+            api.start_eager!
+          rescue StandardError => e
+            service = api.services.find { |item| item.state == :idle }
+            name = service ? service.name.split(":", 2).last : "unknown"
+            return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
+                           detail: "service #{name} didn't start: #{e.class}: #{e.message}")
+          end
         rescue Exception # rubocop:disable Lint/RescueException -- the build's namespace goes whatever raised
           api.abort!
           Loader.remove_namespace(namespace)
@@ -594,6 +606,7 @@ module Samagotchi
             [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
           end
         end
+        stop_services(bundle, result.services_removed)
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
@@ -601,7 +614,8 @@ module Samagotchi
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: counts, tools_changed: result.tools_changed, prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit)
+                    warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit,
+                    services: service_change(api.services, result.services_removed))
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -648,13 +662,15 @@ module Samagotchi
             [swapped, hooks_forgotten || !start_line.nil?]
           end
         end
+        stop_services(bundle, result.services_removed)
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
                                               prompt_changed: !prompt.nil?)
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
                     prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
-                    trouble: trouble, origin: running.origin, peers: peers, kit: kit)
+                    trouble: trouble, origin: running.origin, peers: peers, kit: kit,
+                    services: service_change([], result.services_removed))
       end
 
       # The switch's block (+swapped+ → the Swap::Result once the swap
@@ -666,6 +682,7 @@ module Samagotchi
         yield
       rescue Exception # rubocop:disable Lint/RescueException -- whatever raised, a swap that stood is published
         result = swapped.call
+        stop_services(bundle, result.services_removed) if result
         publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?) if result
         raise
       end
@@ -688,6 +705,16 @@ module Samagotchi
       rescue StandardError => e
         Log.warn(:plugins, "plugin_reload_publish_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
         "#{e.class}: #{e.message.lines.first.to_s.strip}"
+      end
+
+      def stop_services(bundle, services)
+        @service_stop.call(bundle, services) unless services.empty?
+      end
+
+      def service_change(started, stopped)
+        return nil if started.empty? && stopped.empty?
+
+        ServiceChange.new(started: started.map(&:name), stopped: stopped.map(&:name))
       end
 
       def discard(api, namespace, **fields)

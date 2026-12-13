@@ -2519,6 +2519,15 @@ killed.
 A plugin from the session's start or an install that was uninstalled since can
 still be taken out with `--out` despite `no_reload`: it is the only way out.
 
+### Services on reload
+
+Services are started cold: the new version's services start before the old
+version's services stop, and the old services are stopped in the background.
+An eager service starts during the reload; a lazy service stays idle until its
+first `value`. A slow stop does not hold the reload open for more than two
+seconds. Keep state that must survive in `ctx.session_dir`; a service that
+holds a fixed port should be lazy, or refuse a reload with `chi.on_reload`.
+
 The new version reads `ctx.reload`, a read-only `ReloadFacts` value containing
 `from`, `form` (`:installed`, `:from`, `:back` or `:to`) and `by` (`:user` or
 `:agent`). It is nil at session start and when the version replaces nothing.

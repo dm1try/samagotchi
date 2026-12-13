@@ -367,25 +367,35 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(reload(engine, "../x")[:output]).to eq(Samagotchi::ReloadCommand::USAGE)
     end
 
-    it "answers restart for a plugin out of the first scope, starting no service of the new version" do
-      src = install("svc", version("v1", extra: "chi.service('s') { sleep }"))
+    it "reloads a plugin service cold, starting the new service before stopping the old one" do
+      log = []
+      $svc_log = log
+      src = install("svc", version("v1", extra: "chi.service('s', eager: true) { |svc| svc.on_stop { $svc_log << :stop_v1 }; $svc_log << :start_v1; :v1 }"))
       engine = build_engine
-      edit(src, version("v2", top: "$svc_top = true"))
+      edit(src, version("v2", extra: "chi.service('s', eager: true) { |svc| svc.on_stop { $svc_log << :stop_v2 }; $svc_log << :start_v2; :v2 }"))
 
       answer = reload(engine, "svc")
 
-      expect(answer[:output]).to match(/\Asvc can't reload yet \(it has services\): restart the session; still running \h{8}\z/)
-      expect(defined?($svc_top)).to be_nil
+      expect(answer[:status]).to eq(:ok)
+      expect(log).to eq(%i[start_v1 start_v2 stop_v1])
+      expect(engine.instance_variable_get(:@services).to_a.map(&:state)).to eq([:running])
+      engine.shutdown
+      expect(log).to eq(%i[start_v1 start_v2 stop_v1 stop_v2])
     end
 
-    it "throws away a new version that adds a service, and stops it" do
+    it "does not start a new eager service when the cache question is declined" do
       src = install("spikey", version("v1"))
       engine = build_engine
-      edit(src, version("v2", extra: "$svc = chi.service('s', eager: true) { |svc| svc.on_stop { $svc_stopped = true }; :up }"))
+      started = []
+      $svc_started = started
+      edit(src, version("v2", tool: "new_ping", extra: "chi.service('s', eager: true) { $svc_started << :started }"))
+      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
 
-      expect(reload(engine, "spikey")[:output]).to match(/\Aspikey can't reload yet \(its version on disk has services\)/)
-      expect([$svc.state, $svc_stopped]).to eq([:stopped, true])
-      expect(engine.instance_variable_get(:@services).to_a).to be_empty
+      answer = reload(engine, "spikey")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:confirm]).not_to be_nil
+      expect(started).to be_empty
       expect(command(engine, "/spikey")).to eq("spikey v1")
       expect(loads("spikey").size).to eq(1)
     end

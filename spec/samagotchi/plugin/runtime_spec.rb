@@ -319,12 +319,12 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       runtime.loaded(first)
       runtime.loaded(record("alpha", text: "class Plugin; end # trial\n"))
       runtime.versions.failed("alpha", runtime.record("alpha").code_hash, hook: "plugin.rb (bundle alpha) before_turn hook", error: "boom")
-      runtime.loaded(installed_record("beta").with(counts: { services: 1 }))
+      runtime.loaded(installed_record("beta").with(counts: { inits: 1 }))
 
       alpha, beta = runtime.state
       expect(alpha.to_h).to include(failure: { kind: "hook", hook: "plugin.rb (bundle alpha) before_turn hook", error: "boom" },
                                     back: first.code_hash, kept: 2)
-      expect(beta.reload).to eq(can: false, why: "out_of_scope", detail: ["services"])
+      expect(beta.reload).to eq(can: false, why: "out_of_scope", detail: ["inits"])
       runtime.loaded(installed_record("beta"))
       expect(runtime.state.last.reload).to eq(can: false, why: "guard", detail: nil)
     end

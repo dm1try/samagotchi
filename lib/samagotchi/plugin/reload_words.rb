@@ -38,7 +38,7 @@ module Samagotchi
       # The limit of /reload NAME for a bundle installed after a worker
       # started, said where it is offered before anything is built (chi
       # bundle install's Plugin line, chi self plugins' row): plan J2.
-      START_ONLY = "; a plugin with services or other start-only parts still needs a restart"
+      START_ONLY = "; a plugin with init tasks, a tool source, audiences or judgments still needs a restart"
 
       # A /reload form as a person's line or as the agent's call, bare (the
       # caller adds its backticks): "/reload probe --out" and

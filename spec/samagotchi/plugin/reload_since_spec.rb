@@ -167,14 +167,14 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
     it "still says restart for a guard and for a plugin out of the first scope, changing nothing" do
       engine = build_engine
       install("warden", version("W", command: "/warden", tool: "warden_ping"), required: true)
-      install("svc", version("S", command: "/svc", tool: "svc_ping", extra: "chi.service('s') { sleep }"))
+      install("svc", version("S", command: "/svc", tool: "svc_ping", extra: "chi.init('setup') { sleep }"))
       before = registries(engine)
 
       expect(reload(engine, "warden")[:output])
         .to start_with("warden was installed after this session started and is a guard (required: true or a fail-closed hook): " \
                        "#{restart}")
       expect(reload(engine, "svc")[:output])
-        .to start_with("svc was installed after this session started and can't load on the fly (its version on disk has services): " \
+        .to start_with("svc was installed after this session started and can't load on the fly (its version on disk has init tasks): " \
                        "#{restart}")
       expect(registries(engine)).to eq(before)
       expect([command(engine, "/warden"), command(engine, "/svc")]).to eq([nil, nil])
