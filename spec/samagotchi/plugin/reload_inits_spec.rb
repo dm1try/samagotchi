@@ -326,7 +326,7 @@ RSpec.describe "Plugin init tasks reload" do
     wait_for("the first init task to finish") { tasks(engine).first.state == :done }
 
     expect(status).to eq(:ok)
-    expect(output).to include("Its setup runs again: first.")
+    expect(output).to include("Its setup runs: first.")
   end
 
   it "--back to the kept version runs its setup again without saying finished setup was stopped" do
@@ -357,7 +357,7 @@ RSpec.describe "Plugin init tasks reload" do
     wait_for_log(log, "later")
 
     expect(status).to eq(:ok)
-    expect(output).to include("Its setup runs again: later.")
+    expect(output).to include("Its setup runs: later.")
   end
 
   it "github-pr (a copy) reloaded twice in propose mode records one proposal for the branch's PR" do

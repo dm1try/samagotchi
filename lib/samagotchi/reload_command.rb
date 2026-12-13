@@ -293,7 +293,9 @@ module Samagotchi
         end
       end
       if (inits = outcome.inits)
-        lines << "Its setup runs again: #{inits.started.join(", ")}." unless inits.started.empty?
+        unless inits.started.empty?
+          lines << "Its setup runs#{" again" if outcome.running}: #{inits.started.join(", ")}."
+        end
         lines << "Its setup was stopped: #{inits.replaced.join(", ")}." unless inits.replaced.empty?
       end
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble

@@ -167,11 +167,11 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
     it "still says restart for a guard, while init tasks load on the fly" do
       engine = build_engine
       install("warden", version("W", command: "/warden", tool: "warden_ping"), required: true)
-      install("svc", version("S", command: "/svc", tool: "svc_ping", extra: "chi.init('setup') { sleep }"))
+      install("svc", version("S", command: "/svc", tool: "svc_ping", extra: "chi.init('setup') { 'ready' }"))
       expect(reload(engine, "warden")[:output])
         .to start_with("warden was installed after this session started and is a guard (required: true or a fail-closed hook): " \
                        "#{restart}")
-      expect(reload(engine, "svc")[:output]).to include("Its setup runs again: setup.")
+      expect(reload(engine, "svc")[:output]).to include("Its setup runs: setup.")
       expect(command(engine, "/warden")).to be_nil
       expect(command(engine, "/svc")).not_to be_nil
     end
