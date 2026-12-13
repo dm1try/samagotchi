@@ -47,6 +47,7 @@ module Samagotchi
     # +versions+ the Engine's KeptVersions (a hook failure marks its
     # load's version), nil for none.
     Registries = Struct.new(:commands, :tools, :hooks, :context_for, :tools_changed, :services, :stage_tools, :init,
+                            :plugin_tasks,
                             :toolkits, :tool_index, :prompt_sections, :prompt_changed, :judgments,
                             :hook_failed, :peer_registry, :audiences, :loaded, :running, :pending, :versions,
                             keyword_init: true)

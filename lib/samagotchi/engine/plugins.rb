@@ -194,10 +194,11 @@ module Samagotchi
       # a switch that changed it. Never with neither: a rebuild reads
       # AGENTS.md and the memory indexes again, so equal texts would still
       # change the prompt's bytes.
-      def after_plugin_switch(bundle, tools_changed, prompt_changed: false)
+      def after_plugin_switch(bundle, tools_changed, prompt_changed: false, init_tasks: nil)
         @plugin_tasks.drop_staged_tools(bundle)
         @tool_index.refresh! if tools_changed
         publish_tools!
+        start_init_tasks!(init_tasks) if init_tasks
       ensure
         prompt_changed! if tools_changed || prompt_changed
       end
@@ -212,8 +213,8 @@ module Samagotchi
 
       # Start the init tasks not started yet, each on its own thread
       # (PluginTasks#start!).
-      def start_init_tasks!
-        @plugin_tasks.start!
+      def start_init_tasks!(tasks = nil)
+        @plugin_tasks.start!(tasks)
       end
 
       # The running init tasks a UI shows (not the quiet ones), for a UI that
@@ -245,6 +246,7 @@ module Samagotchi
           },
           tools_changed: -> { tools_changed! },
           services: @services,
+          plugin_tasks: @plugin_tasks,
           stage_tools: ->(bundle, specs, context) { stage_tools(bundle, specs, context) },
           init: lambda { |bundle, label, plugin_label, provides_tools:, quiet:, timeout:, failed: nil, &block|
             add_init_task(bundle: bundle, label: label, plugin_label: plugin_label, provides_tools: provides_tools,

@@ -87,15 +87,16 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services) do
+                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services, :inits) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
                        trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false,
-                       peers: nil, kit: nil, services: nil)
+                       peers: nil, kit: nil, services: nil, inits: nil)
           super
         end
 
         ServiceChange = Data.define(:started, :stopped)
+        InitChange = Data.define(:started, :replaced)
       end
 
       PeerFacts = Data.define(:paired, :waiting) do
@@ -606,7 +607,10 @@ module Samagotchi
           end
         end
         stop_services(bundle, result.services_removed)
-        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
+        @registries.plugin_tasks&.replace(result.init_removed)
+        init_tasks = result.init_tasks unless result.init_tasks.empty?
+        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?,
+                          init_tasks: init_tasks)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
                                               tools_changed: result.tools_changed, prompt_changed: !prompt.nil?, **counts)
@@ -614,7 +618,8 @@ module Samagotchi
                     counts: counts, tools_changed: result.tools_changed, prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing,
                     warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit,
-                    services: service_change(api.services, result.services_removed))
+                    services: service_change(api.services, result.services_removed),
+                    inits: init_change(result.init_tasks, result.init_removed))
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -662,6 +667,7 @@ module Samagotchi
           end
         end
         stop_services(bundle, result.services_removed)
+        @registries.plugin_tasks&.replace(result.init_removed)
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
                                               prompt_changed: !prompt.nil?)
@@ -669,7 +675,8 @@ module Samagotchi
                     prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
                     trouble: trouble, origin: running.origin, peers: peers, kit: kit,
-                    services: service_change([], result.services_removed))
+                    services: service_change([], result.services_removed),
+                    inits: init_change([], result.init_removed))
       end
 
       # The switch's block (+swapped+ → the Swap::Result once the swap
@@ -694,11 +701,14 @@ module Samagotchi
       # "Class: message" when that raised (the switch stands). The prompt
       # fact goes as a keyword only when true (a two-argument +after_switch+
       # keeps working).
-      def publish(bundle, tools_changed, prompt_changed: false)
+      def publish(bundle, tools_changed, prompt_changed: false, init_tasks: nil)
+        facts = init_tasks ? { init_tasks: init_tasks } : {}
         if prompt_changed
-          @after_switch.call(bundle, tools_changed, prompt_changed: true)
-        else
+          @after_switch.call(bundle, tools_changed, prompt_changed: true, **facts)
+        elsif facts.empty?
           @after_switch.call(bundle, tools_changed)
+        else
+          @after_switch.call(bundle, tools_changed, **facts)
         end
         nil
       rescue StandardError => e
@@ -714,6 +724,12 @@ module Samagotchi
         return nil if started.empty? && stopped.empty?
 
         ServiceChange.new(started: started.map(&:name), stopped: stopped.map(&:name))
+      end
+
+      def init_change(started, replaced)
+        return nil if started.empty? && replaced.empty?
+
+        InitChange.new(started: started.map(&:label), replaced: replaced.map(&:label))
       end
 
       def discard(api, namespace, **fields)

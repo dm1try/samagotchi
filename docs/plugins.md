@@ -852,6 +852,8 @@ end
   line when it is done: `✓` and what the block returned, a short summary
   (`chrome ready, 3 tools`), or `<label>: done` for anything else. A UI that
   joins while it runs sees it too.
+- A reload runs the new version's setup again. Make setup safe to repeat, or
+  skip it explicitly with `next "already set up" if ctx.reload`.
 - **A raise** is a warn card. Its title is `failed:`, short (`chrome didn't
   start`; the card shows the bundle beside it), and its body the message;
   without `failed:` the title is `setup failed` and the body

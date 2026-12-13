@@ -416,6 +416,18 @@ module Samagotchi
         nil
       end
 
+      def init_entries
+        return [] unless @registries.plugin_tasks
+
+        @inits.map do |init|
+          @registries.plugin_tasks.build(bundle: @bundle, label: init[:label], plugin_label: @label,
+                                         provides_tools: init[:provides_tools], quiet: init[:quiet],
+                                         timeout: init[:timeout], failed: init[:failed]) do |_task|
+            init[:block].call(@context)
+          end
+        end
+      end
+
       # Stop the services the plugin started: its load failed after all.
       def abort!
         @services.reverse_each(&:stop)
@@ -636,9 +648,7 @@ module Samagotchi
         @inits.each do |init|
           block = init[:block]
           @registries.init.call(@bundle, init[:label], @label, provides_tools: init[:provides_tools], quiet: init[:quiet],
-                                                              timeout: init[:timeout], failed: init[:failed]) do
-            block.call(context)
-          end
+                                                              timeout: init[:timeout], failed: init[:failed]) { block.call(context) }
         end
         @registries.toolkits&.concat(@toolkits)
         @prompt_sections.each do |item|

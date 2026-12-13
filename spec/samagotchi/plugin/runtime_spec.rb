@@ -324,7 +324,7 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       alpha, beta = runtime.state
       expect(alpha.to_h).to include(failure: { kind: "hook", hook: "plugin.rb (bundle alpha) before_turn hook", error: "boom" },
                                     back: first.code_hash, kept: 2)
-      expect(beta.reload).to eq(can: false, why: "out_of_scope", detail: ["inits"])
+      expect(beta.reload).to eq(can: false, why: "guard", detail: nil)
       runtime.loaded(installed_record("beta"))
       expect(runtime.state.last.reload).to eq(can: false, why: "guard", detail: nil)
     end

@@ -53,6 +53,7 @@ module Samagotchi
       @mutex = Mutex.new
       @shut_down = false
       @tasks = []
+      @next_id = 0
       # Plugins' tool sets from chi.replace_tools, by bundle, until the
       # turn thread applies them (#apply_staged_tools!).
       @staged_tools = {}
@@ -62,10 +63,56 @@ module Samagotchi
     # #start!.
     def add(bundle:, label:, plugin_label:, provides_tools:, quiet:, timeout:, failed: nil, &block)
       @mutex.synchronize do
-        @tasks << InitTask.new(id: "#{bundle}-#{@tasks.size + 1}", bundle: bundle.to_s, label: label.to_s,
-                               plugin_label: plugin_label, provides_tools: provides_tools ? true : false,
-                               quiet: quiet ? true : false, timeout: timeout || INIT_TASK_TIMEOUT, failed: failed,
-                               block: block, cancel: CancellationController.new, state: :pending)
+        @tasks << build_unlocked(bundle: bundle, label: label, plugin_label: plugin_label, provides_tools: provides_tools,
+                                 quiet: quiet, timeout: timeout, failed: failed, &block)
+      end
+      nil
+    end
+
+    def build(bundle:, label:, plugin_label:, provides_tools:, quiet:, timeout:, failed: nil, &block)
+      @mutex.synchronize do
+        build_unlocked(bundle: bundle, label: label, plugin_label: plugin_label, provides_tools: provides_tools,
+                       quiet: quiet, timeout: timeout, failed: failed, &block)
+      end
+    end
+
+    def swap_bundle(bundle, tasks)
+      @mutex.synchronize do
+        old = @tasks.select { |task| task.bundle == bundle.to_s }
+        keep = old.select { |task| %i[starting running replaced].include?(task.state) }
+        @tasks = @tasks.reject { |task| task.bundle == bundle.to_s } + keep + Array(tasks)
+        old
+      end
+    end
+
+    def restore_bundle(bundle, tasks)
+      @mutex.synchronize do
+        @tasks = @tasks.reject { |task| task.bundle == bundle.to_s } + Array(tasks)
+      end
+    end
+
+    def replace(tasks)
+      replaced = []
+      @mutex.synchronize do
+        Array(tasks).each do |task|
+          case task.state
+          when :pending
+            @tasks.delete(task)
+            task.state = :dropped
+          when :starting, :running
+            task.state = :replaced
+            task.cancel.cancel!(:reload)
+            replaced << task
+          end
+        end
+      end
+      replaced.each do |task|
+        next if task.quiet
+
+        @synchronize_events.call do
+          @announce.call(type: :plugin_init_finished, bundle: task.bundle, id: task.id, label: task.label,
+                         ok: true, summary: "replaced by a reload")
+        end
       end
       nil
     end
@@ -73,11 +120,12 @@ module Samagotchi
     # Start the init tasks not started yet, each on its own thread. The
     # worker calls it once its Bridge is up, and every turn (a -p run has only that); later calls start
     # nothing new.
-    def start!
+    def start!(only = nil)
       @mutex.synchronize do
         return if @shut_down
 
-        @tasks.each do |task|
+        (only || @tasks).each do |task|
+          next unless @tasks.include?(task)
           next unless task.state == :pending
 
           task.state = :starting
@@ -134,6 +182,9 @@ module Samagotchi
     def stage_tools(bundle, specs, context)
       @mutex.synchronize do
         return if @shut_down
+
+        current_task = current
+        return if current_task && current_task.bundle == bundle.to_s && current_task.state == :replaced
 
         @staged_tools[bundle] = [specs, context]
       end
@@ -196,9 +247,21 @@ module Samagotchi
 
     private
 
+    def build_unlocked(bundle:, label:, plugin_label:, provides_tools:, quiet:, timeout:, failed:, &block)
+      @next_id += 1
+      InitTask.new(id: "#{bundle}-#{@next_id}", bundle: bundle.to_s, label: label.to_s,
+                   plugin_label: plugin_label, provides_tools: provides_tools ? true : false,
+                   quiet: quiet ? true : false, timeout: timeout || INIT_TASK_TIMEOUT, failed: failed,
+                   block: block, cancel: CancellationController.new, state: :pending)
+    end
+
     def run(task)
       Thread.current[:"samagotchi_init_#{object_id}"] = task
       @synchronize_events.call do
+        if task.state == :replaced
+          next
+        end
+
         task.state = :running
         @announce.call({ type: :plugin_init_started, bundle: task.bundle, id: task.id, label: task.label }) unless task.quiet
       end
@@ -215,6 +278,10 @@ module Samagotchi
                                                                       msg: error)
       shut_down = @mutex.synchronize { @shut_down }
       @synchronize_events.call do
+        if task.state == :replaced
+          next
+        end
+
         task.state = ok ? :done : :failed
         next if shut_down || (task.quiet && ok)
 

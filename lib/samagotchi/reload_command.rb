@@ -292,6 +292,10 @@ module Samagotchi
           lines << "#{fresh}#{"; #{old}" if old}."
         end
       end
+      if (inits = outcome.inits)
+        lines << "Its setup runs again: #{inits.started.join(", ")}." unless inits.started.empty?
+        lines << "Its setup was stopped: #{inits.replaced.join(", ")}." unless inits.replaced.empty?
+      end
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
