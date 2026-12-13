@@ -90,16 +90,54 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(value.toolkit_explained.resolved.prompt).to eq("NEW LONGER")
   end
 
-  it "does not ask for a description-only change or for a session on another kit" do
+  it "does not ask for a description-only change on the session's own kit" do
     old = source
     dir = install("probe", old)
     value = engine
-    session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
     new_text = source(prompt: "OLD", description: "changed")
     File.write(File.join(dir, "plugin.rb"), new_text)
 
     expect(reload(value, "probe")[:confirm]).to be_nil
     expect(reload(value, "probe")[:output]).to include("already running")
+  end
+
+  it "does not ask when the session is on another kit, and the swapped kit is used after /toolkit coding" do
+    dir = install("probe", source(prompt: "OLD"))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEW"))
+
+    expect(reload(value, "probe")[:confirm]).to be_nil
+    expect(value.toolkit_kits.fetch("coding").prompt).to eq("NEW")
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    expect(value.toolkit_explained.resolved.prompt).to eq("NEW")
+  end
+
+  it "names declared and left-out tools when the session's kit add/remove changes" do
+    dir = install("probe", source(add: ["web_fetch"], remove: ["execute"]))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(add: ["delegate"], remove: ["read"]))
+
+    answer = reload(value, "probe")
+
+    expect(answer[:output]).to include("declares delegate", "leaves out web_fetch")
+  end
+
+  it "adds a child warning only when a running child exists" do
+    dir = install("probe", source(prompt: "NEW"))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEWER"))
+    allow(Samagotchi::Tools::Delegate).to receive(:running_children).and_return([double])
+
+    expect(reload(value, "probe")[:output]).to include("Delegates and children keep the kits they started with.")
+
+    allow(Samagotchi::Tools::Delegate).to receive(:running_children).and_return([])
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEWEST"))
+    expect(reload(value, "probe")[:output]).not_to include("Delegates and children keep")
   end
 
   it "does not ask before the session has a model reply" do

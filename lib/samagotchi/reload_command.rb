@@ -288,8 +288,19 @@ module Samagotchi
       end
       lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
       lines << "This session's toolkit changed: the next turn's prompt is rebuilt#{restart}." if outcome.kit
+      has_kits = outcome.kit || outcome.counts.to_h.fetch(:toolkits, 0).positive?
+      lines << "Delegates and children keep the kits they started with." if has_kits && running_children?
       lines << helpers_line(outcome.bundle)
       lines.compact
+    end
+
+    def running_children?
+      session = @engine.session
+      return false unless session
+
+      Tools::Delegate.running_children(session.id, state_dir: @engine.send(:session_state_dir)).any?
+    rescue SessionPaths::InvalidId, SystemCallError, IOError, JSON::ParserError, EncodingError
+      false
     end
 
     # The files the version now running names in a literal require_relative
@@ -415,6 +426,7 @@ module Samagotchi
         parts << "changes #{sections_words("its", prompt.changed)}" unless prompt.changed.empty?
       end
       parts << Toolkit::ChangeWords.resolved(outcome.kit&.before, outcome.kit&.after) if outcome.kit
+      parts << "Delegates and children keep the kits they started with." if outcome.kit && running_children?
 
       which = case line.form
               when :installed then "version on disk"

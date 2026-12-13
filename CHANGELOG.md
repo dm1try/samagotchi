@@ -45,6 +45,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Toolkit reload answers now name kit changes accurately and explain that running children keep their own kits.
 - Plugin reload reports now use accurate registration totals for capped name lists, cap approval cards at 20 manifest
   files with the full total size, and preserve differing manifest keys when a trial folder is applied by hash.
 - A plugin's prompt section that starts failing after its version loaded now marks that version failed, as a failing
