@@ -209,22 +209,22 @@ RSpec.describe Samagotchi::Plugin::Runtime do
 
     after { FileUtils.rm_rf(tmpdir) }
 
-    def install(name, text, required: false)
+    def install(name, text, required: false, force: false)
       src = File.join(tmpdir, "src-#{name}")
       FileUtils.mkdir_p(src)
       File.write(File.join(src, "plugin.rb"), text)
       plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(text)}" }
       plugin["required"] = true if required
       File.write(File.join(src, "manifest.yml"), YAML.dump("name" => name, "version" => "1.2.0", "files" => {}, "plugin" => plugin))
-      Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
+      Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true, force: force).run
     end
 
-    def installed_record(name, namespace = Module.new, no_reload: nil, counts: { hooks: 2, tools: 0 })
+    def installed_record(name, namespace = Module.new, no_reload: nil, counts: { hooks: 2, tools: 0 }, names: nil)
       dir = Samagotchi::InstalledBundles::Dir.new(name: name)
       src = Samagotchi::Plugin::Source.read(dir.plugin_files(dir.record))
       Samagotchi::Plugin::LoadRecord.new(bundle: name, code_hash: src.code_hash, namespace: namespace, counts: counts,
                                          guard: false, source: src, origin: Samagotchi::Plugin::Origin.new(kind: :start),
-                                         no_reload: no_reload)
+                                         no_reload: no_reload, names: names)
     end
 
     before { FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir) }
@@ -341,6 +341,16 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       runtime.loaded(installed_record("alpha", counts: { peers: 1 }))
 
       expect(runtime.state.first.reload).to eq(can: true)
+    end
+
+    it "coordinator's runtime state says it can reload and names toolkit coordinator, toolkit coding" do
+      install("coordinator", "class Plugin; end\n", force: true)
+      runtime.loaded(installed_record("coordinator", names: { toolkits: %w[coordinator coding] }))
+
+      row = runtime.state.find { |item| item.bundle == "coordinator" }
+
+      expect(row.reload).to eq(can: true)
+      expect(row.names).to include(toolkits: %w[coordinator coding])
     end
   end
 end
