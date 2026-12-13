@@ -8,6 +8,7 @@ require "digest"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/reload_command"
+require "samagotchi/toolkit_command"
 require "samagotchi/memory_bundle/installer"
 
 RSpec.describe "Plugin reload with toolkits" do
@@ -282,6 +283,28 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(reload(value, from)[:confirm]).to be_nil
     expect(reload(value, "trial --back")[:confirm]).to be_nil
     expect(reload(value, "trial --out")[:confirm]).to be_nil
+  end
+
+  it "a bundle installed since the start: /reload NAME adds its kit and /toolkit NAME then works" do
+    value = engine
+    session.toolkit = nil
+    install("late", source(kit_name: "latekit", add: ["send_note"]))
+
+    answer = reload(value, "late")
+
+    expect(answer[:status]).to eq(:ok)
+    expect(answer[:output]).to include("installed after this session started")
+    expect(value.toolkit_kits.fetch("latekit").source).to eq("late")
+
+    allow(value).to receive(:history?).and_return(false)
+    command = Samagotchi::ToolkitCommand.new(engine: value, save: ->(*) {})
+    output, changed, confirm = command.run("latekit")
+
+    expect(changed).to be(true)
+    expect(confirm).to be_nil
+    expect(output).to include("toolkit: latekit")
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    expect(value.toolkit_explained.resolved.added).to include("send_note")
   end
 
   it "asks before taking out a bundle whose kit this session uses" do
