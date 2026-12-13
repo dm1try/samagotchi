@@ -212,7 +212,7 @@ module Samagotchi
         return Outcome.new(kind: :not_at_start, bundle: bundle) if since && !installed_bytes?(record, source)
 
         # Kept before it is evaluated: what runs is what is kept.
-        @versions&.keep(bundle, source, origin: origin)
+        @versions&.keep(bundle, source, origin: origin, differs: differs)
         outcome = build_and_switch(bundle, record, source, running, start_failures, ask, origin)
         note(outcome.with(origin: origin, differs: differs || [], since: since), source)
       end
@@ -261,7 +261,7 @@ module Samagotchi
         return source if source.is_a?(Outcome)
 
         # Kept before it is evaluated: what runs is what is kept.
-        @versions&.keep(bundle, source, origin: origin)
+        @versions&.keep(bundle, source, origin: origin, differs: differs)
         Read.new(standing: standing, running: running, source: source, origin: origin, differs: differs,
                  start_failures: start_failures, since: since)
       end
@@ -292,7 +292,7 @@ module Samagotchi
         false
       end
 
-      # Step 2 for a kept version (--back, --to HASH): [Source, its Origin],
+      # Step 2 for a kept version (--back, --to HASH): [Source, its Origin, its differs],
       # or the Outcome that says there is none to load. No folder is read.
       def read_kept(bundle, prefix, running)
         hash = running&.code_hash
@@ -303,7 +303,7 @@ module Samagotchi
         return Outcome.new(kind: :no_back, bundle: bundle, running: hash) unless version
 
         same = same(bundle, version, hash, version.origin)
-        same ? [same] : [version.source, version.origin]
+        same ? [same] : [version.source, version.origin, version.differs]
       end
 
       # The one kept version +prefix+ names, or the Outcome that says why

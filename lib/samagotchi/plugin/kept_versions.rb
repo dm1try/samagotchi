@@ -43,7 +43,14 @@ module Samagotchi
     #                a read moves it too: what is being tried now stays)
     #   at_start     the version the Engine started on
     KeptVersion = Data.define(:bundle, :code_hash, :origin, :files, :plugin_file, :ran, :ran_at, :failure, :asked,
-                              :was_asked, :refused, :recent, :at_start) do
+                              :was_asked, :refused, :recent, :at_start, :differs) do
+      def initialize(bundle:, code_hash:, origin:, files:, plugin_file:, ran:, ran_at:, failure:, asked:, was_asked:,
+                     refused:, recent:, at_start:, differs: [])
+        super(bundle: bundle, code_hash: code_hash, origin: origin, files: files, plugin_file: plugin_file, ran: ran,
+              ran_at: ran_at, failure: failure, asked: asked, was_asked: was_asked, refused: refused, recent: recent,
+              at_start: at_start, differs: Array(differs).freeze)
+      end
+
       def loaded? = !ran.nil?
 
       # Its bytes went with the cap (a refused one never kept them).
@@ -132,8 +139,8 @@ module Samagotchi
       # and holds its bytes again if it had dropped them.
       # @param origin [Origin]
       # @return [KeptVersion]
-      def keep(bundle, source, origin:)
-        @lock.synchronize { keep_locked(bundle.to_s, source, origin, at_start: false) }
+      def keep(bundle, source, origin:, differs: nil)
+        @lock.synchronize { keep_locked(bundle.to_s, source, origin, at_start: false, differs: differs) }
       end
 
       # A load ran (the Engine's Registries#loaded, with its LoadRecord):
@@ -252,18 +259,20 @@ module Samagotchi
 
       private
 
-      def keep_locked(bundle, source, origin, at_start:)
+      def keep_locked(bundle, source, origin, at_start:, differs: nil)
         hash = source.code_hash
         old = @versions[bundle][hash]
         version = if old
                     # Its bytes held again: no longer refused (a refusal
                     # keeps no bytes), until its next outcome says so.
-                    old.with(files: old.files || files_of(source), refused: old.files ? old.refused : nil, recent: next_seq)
+                    old.with(files: old.files || files_of(source), refused: old.files ? old.refused : nil, recent: next_seq,
+                             differs: differs.nil? ? old.differs : Array(differs).freeze)
                   else
                     KeptVersion.new(bundle: bundle, code_hash: hash, origin: origin, files: files_of(source),
                                     plugin_file: source.files.last&.name, ran: nil, ran_at: nil, failure: nil, asked: false,
                                     was_asked: false,
-                                    refused: nil, recent: next_seq, at_start: at_start && @versions[bundle].values.none?(&:at_start))
+                                    refused: nil, recent: next_seq, at_start: at_start && @versions[bundle].values.none?(&:at_start),
+                                    differs: Array(differs))
                   end
         put(version)
         trim(bundle)

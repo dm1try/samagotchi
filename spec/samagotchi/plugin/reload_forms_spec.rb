@@ -619,5 +619,19 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       expect(applied[:output]).to start_with("spikey@#{short(version("A"))} again (a trial from #{work}); was ")
       expect(applied[:output]).not_to include("question")
     end
+
+    it "keeps a trial folder's differing manifest keys when a --to apply follows an ask" do
+      install("spikey", version("v0"))
+      engine = build_engine
+      renamed = version("A", tool: "spikey_pong")
+      extra = { "settings" => { "level" => { "type" => "string" } } }
+      asked = reload(engine, "spikey --from #{folder(work, "spikey", renamed, extra: extra)}")
+      expect(asked[:confirm]).not_to be_nil
+
+      applied = reload(engine, "spikey --to #{short(renamed)} --yes")
+      expect(applied[:output]).to include(
+        "Its folder's manifest.yml also differs in settings: not part of the trial"
+      )
+    end
   end
 end
