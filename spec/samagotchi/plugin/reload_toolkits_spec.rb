@@ -26,11 +26,11 @@ RSpec.describe "Plugin reload with toolkits" do
 
   after { FileUtils.rm_rf(tmpdir) }
 
-  def source(prompt: "OLD", add: [], remove: [], description: nil)
+  def source(prompt: "OLD", add: [], remove: [], description: nil, kit_name: "coding")
     <<~RUBY
       class Plugin
         def register(chi)
-          chi.toolkit("coding", base: "lean", add: #{add.inspect}, remove: #{remove.inspect}, prompt: #{prompt.inspect}, description: #{description.inspect})
+          chi.toolkit(#{kit_name.inspect}, base: "lean", add: #{add.inspect}, remove: #{remove.inspect}, prompt: #{prompt.inspect}, description: #{description.inspect})
         end
       end
     RUBY
@@ -70,7 +70,7 @@ RSpec.describe "Plugin reload with toolkits" do
 
   def hash(text) = Digest::SHA256.hexdigest("plugin.rb #{Digest::SHA256.hexdigest(text)}\n")
 
-  it "asks when the session's kit prompt changes, then applies it on the next turn" do
+  it "reloads a copy of the shipped coordinator bundle with an edited coding prompt" do
     old = source
     dir = install("probe", old)
     value = engine
@@ -88,6 +88,18 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(applied[:output]).to include("This session's toolkit changed")
     expect(value.send(:apply_toolkit!, session)).to be(true)
     expect(value.toolkit_explained.resolved.prompt).to eq("NEW LONGER")
+  end
+
+  it "not applied, a kit prompt change leaves the kit list and built prompt as they were" do
+    dir = install("probe", source(prompt: "OLD"))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEW"))
+
+    reload(value, "probe")
+
+    expect(value.toolkit_kits.fetch("coding").prompt).to eq("OLD")
+    expect(value.toolkit_explained.resolved.prompt).to eq("OLD")
   end
 
   it "does not ask for a description-only change on the session's own kit" do
@@ -184,7 +196,7 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(value.toolkit_kits).to have_key("coding")
   end
 
-  it "refuses a kit whose base no longer resolves and keeps the old registry" do
+  it "refuses a kit whose base no longer resolves with the full reload words" do
     old = source
     dir = install("probe", old)
     value = engine
@@ -194,5 +206,29 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(answer[:status]).to eq(:error)
     expect(answer[:output]).to include("toolkit coding", "no toolkit named missing")
     expect(value.toolkit_kits.key?("coding")).to be(true)
+  end
+
+  it "asks when a version drops the session's kit and keeps the saved name" do
+    dir = install("probe", source)
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), "class Plugin; def register(chi); end; end\n")
+
+    answer = reload(value, "probe")
+
+    expect(answer[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(answer[:output]).to include("declares every tool (full)")
+    expect(session.toolkit.name).to eq("coding")
+  end
+
+  it "asks for a renamed kit on the old name, and not for a session on neither" do
+    dir = install("probe", source)
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(kit_name: "build"))
+
+    expect(reload(value, "probe")[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+    expect(reload(value, "probe")[:confirm]).to be_nil
   end
 end
