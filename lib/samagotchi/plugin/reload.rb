@@ -12,6 +12,7 @@ require_relative "../bundle_manifest"
 require_relative "../installed_bundles"
 require_relative "../guardrails/load_failures"
 require_relative "../log"
+require_relative "../toolkit_binding"
 
 module Samagotchi
   module Plugin
