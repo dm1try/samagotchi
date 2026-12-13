@@ -247,6 +247,15 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
         expect(line).to eq("  tools: #{tools.first(40).join(", ")}, …and 12 more")
       end
 
+      it "uses the registered count for a kind whose capped name list was shorter" do
+        tools = (1..200).map { |n| "tool#{n}" }
+        answers("v" => 1, "plugins" => [row("many", names: { "tools" => tools },
+                                                    registered: { "tools" => 500 })], "versions" => [])
+
+        line = described_class.text("many", env: env).lines.map(&:chomp).find { |text| text.start_with?("  tools:") }
+        expect(line).to eq("  tools: #{tools.first(40).join(", ")}, …and 460 more")
+      end
+
       it "says registered at load for a plugin with init tasks, and keeps each name on one line" do
         answers("v" => 1, "plugins" => [row("mcp", names: { "services" => ["mcp:pool"], "inits" => ["starting\nservers"],
                                                             "tool_sources" => ["mcp\u202Eservers"] })],

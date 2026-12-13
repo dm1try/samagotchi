@@ -106,6 +106,22 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
   def held?(engine, name, hash) = engine.plugin_runtime.versions.held?(name, hash)
 
   describe "a new version from a folder" do
+    it "caps the manifest file names on the card and keeps the total size" do
+      engine = build_engine
+      files = (1..25).map { |n| ["part#{n}.rb", n * 1024] }
+      line = Samagotchi::ReloadCommand::Line.parse("probe --from #{tmpdir}")
+      inner = described_class.new(runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) },
+                                  approve: ->(*) {}, words: ->(*) {},
+                                  failures: engine.instance_variable_get(:@plugin_failures),
+                                  session: -> {}, interface: -> {})
+      reason = inner.send(:reason, line, nil, nil,
+                          hash: "a" * 64, files: files, origin: nil, ran: false, helpers: nil)
+
+      expect(reason).to include("part1.rb")
+      expect(reason).not_to include("part21.rb")
+      expect(reason).to include("…and 5 more (325.0 KB in all)")
+    end
+
     it "keeps the bytes, evaluates nothing before the OK, shows the facts on the card, and parks the full hash" do
       probe_file = File.join(tmpdir, "ran.txt")
       source = version("one", top: "File.write(#{probe_file.inspect}, 'ran')")

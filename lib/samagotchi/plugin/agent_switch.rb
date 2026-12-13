@@ -275,7 +275,11 @@ module Samagotchi
                else
                  "loads #{what} into this session, #{new_words(version[:origin], standing)}"
                end
-        files = version[:files].map { |file, size| "#{file} #{size_words(size)}" }.join(", ")
+        files = version[:files].first(20).map { |file, size| "#{file} #{size_words(size)}" }.join(", ")
+        if version[:files].size > 20
+          total = size_words(version[:files].sum { |_, size| size })
+          files = "#{files}, …and #{version[:files].size - 20} more (#{total} in all)"
+        end
         parts = ["#{head}: the files the manifest lists: #{files}", helper_words(version[:helpers]), now]
         parts << data_words(name) if standing.nil?
         "#{parts.compact.join("; ")}. #{RIGHTS}"
