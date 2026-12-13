@@ -1138,9 +1138,8 @@ names the code hash it ran and the new one (`spikey reloaded: 1a2b3c4d → 9f3e2
 says it already runs what is on disk. When it can't, it says why and the old version keeps running: an error in a
 file (with its file and line), today's refusal of an edited normal install (`differs from the installed one
 (reinstall the bundle)`) or of a too old chi, a `--dev` folder whose `manifest.yml` names a part the install didn't
-link (`chi bundle install --dev PATH` again, then `/reload NAME`), a plugin with more than hooks, commands, tools and
-prompt sections (services, init tasks, toolkits, a tool source, peers, audiences or judgments: mcp, participants,
-claude-peer…) or one marked as a guard (`required: true` or a fail-closed hook): restart the session. A bundle
+link (`chi bundle install --dev PATH` again, then `/reload NAME`), or one marked as a guard (`required: true` or a
+fail-closed hook): restart the session. A bundle
 installed after the session started comes in the same way: `/reload NAME` loads it (`later@1a2b3c4d is in, the
 installed version (installed after this session started): 1 command, 1 hook`), with the same checks, and says what
 waits for a restart: its settings and, when no tool or prompt text change rebuilt the prompt, its memories' lines in the prompt's

@@ -109,6 +109,24 @@ module Samagotchi
           nil
         end
 
+        def swap_bundle(bundle, declarations)
+          declarations.each { |declaration| check!(declaration) }
+          @lock.synchronize do
+            declarations.each do |declaration|
+              taken = @by_name[declaration.name]
+              next unless taken && taken.bundle != declaration.bundle
+
+              raise ArgumentError, "audience #{declaration.name} (bundle #{declaration.bundle}) is already declared (#{taken.bundle})"
+            end
+            old = @by_name.values.select { |declaration| declaration.bundle == bundle }
+            old.each { |declaration| @by_name.delete(declaration.name) }
+            declarations.each { |declaration| @by_name[declaration.name] = declaration }
+            old
+          end
+        end
+
+        def restore_bundle(bundle, old) = swap_bundle(bundle, old)
+
         # @return [Declaration, nil]
         def fetch(name) = @lock.synchronize { @by_name[name.to_s] }
 

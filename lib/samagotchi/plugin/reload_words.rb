@@ -35,11 +35,6 @@ module Samagotchi
       OUT_NOTE = "The user took it out. `chi self plugins` says what runs now. #{AGENT_ROAD}".freeze
       # The ways the hook failure note names (plan D: the agent asks too).
       HOOK_NOTE = "The user types #{NAME}; the agent asks with plugin_reload.".freeze
-      # The limit of /reload NAME for a bundle installed after a worker
-      # started, said where it is offered before anything is built (chi
-      # bundle install's Plugin line, chi self plugins' row): plan J2.
-      START_ONLY = "; a plugin with audiences still needs a restart"
-
       # A /reload form as a person's line or as the agent's call, bare (the
       # caller adds its backticks): "/reload probe --out" and
       # 'plugin_reload(bundle: "probe", out: true)'; +form+ is

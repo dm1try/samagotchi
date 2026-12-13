@@ -637,6 +637,156 @@ RSpec.describe "the participant audience" do
       Samagotchi::Bridge::AudienceContract::Declared.new.tap { |declared| declared.declare(ParticipantsBundle.declaration) }
     end
 
+    describe "audiences on plugin reload" do
+      around { |example| with_config_home(File.join(root, "config")) { example.run } }
+      around { |example| with_env("XDG_STATE_HOME" => File.join(root, "state")) { example.run } }
+
+      after { @engine&.shutdown }
+
+      def install_reload_participants
+        require "samagotchi/memory_bundle/installer"
+        @source = File.join(root, "participants-source")
+        FileUtils.cp_r(File.expand_path("../lib/samagotchi/bundles/participants", __dir__), @source)
+        Samagotchi::MemoryBundle::Installer.new(source: @source, name: "participants", scope: "system",
+                                                strict: false, force: true, dev: true).run
+      end
+
+      def boot_reload_worker(installed: true)
+        require "samagotchi/worker"
+        require "samagotchi/reload_command"
+        install_reload_participants if installed
+        @engine = Samagotchi::Engine.new(client: client, kernel: kernel)
+        @engine.session = session
+        @worker = Samagotchi::Worker.allocate
+        { session_id: session.id, state_dir: state_dir, session_dir: session_dir, session: session, engine: @engine }.each do |name, value|
+          @worker.instance_variable_set(:"@#{name}", value)
+        end
+        registry = @worker.send(:audiences)
+        hold_worker(session_dir)
+        bridge = Samagotchi::Bridge.new(engine: @engine, **bridge_parts(@engine), state_dir: state_dir, session_id: session.id,
+                                        audiences: registry).start
+        @bridges << bridge
+        @worker.instance_variable_set(:@bridge, bridge)
+        wait_for("the Bridge sidecar") { File.exist?(File.join(session_dir, "bridge.json")) }
+        @port, @secret = JSON.parse(File.read(File.join(session_dir, "bridge.json"))).values_at("port", "secret")
+        bridge
+      end
+
+      def edit_participants(drop: false)
+        path = File.join(@source, "plugin.rb")
+        text = File.read(path)
+        text = text.sub(/    chi\.audience\(NAME,.*?seed: ->\(_viewer, value\) \{ value \}\)\n/m, "") if drop
+        File.write(path, "#{text}\n# reload edit\n")
+      end
+
+      def reload_participants
+        Samagotchi::ReloadCommand.new(engine: @engine).run("participants", confirm: true, user_ui: true)
+      end
+
+      def sidecar = JSON.parse(File.read(File.join(session_dir, "bridge.json")))
+
+      it "updates the worker registry when participants reloads" do
+        bridge = boot_reload_worker
+        old = bridge.audiences.fetch("participant")
+        edit_participants
+        expect(reload_participants[1]).to eq(:ok)
+        expect(bridge.audiences.fetch("participant")).not_to equal(old)
+        expect(bridge.audiences.fetch("participant").projector).not_to equal(old.projector)
+      end
+
+      it "keeps the participant gate served throughout a reload that keeps the audience" do
+        bridge = boot_reload_worker
+        registry = bridge.audiences
+        old = registry.fetch("participant")
+        seen = []
+        allow(registry).to receive(:swap).and_wrap_original do |original, *args|
+          seen << @worker.send(:participant_audience_served?)
+          result = original.call(*args)
+          seen << @worker.send(:participant_audience_served?)
+          result
+        end
+        edit_participants
+        expect(reload_participants[1]).to eq(:ok)
+        expect(seen).to eq([true, true])
+        expect(registry.fetch("participant")).not_to equal(old)
+      end
+
+      it "refuses participant turns as unavailable and explains a dropped view" do
+        boot_reload_worker
+        grant = invite
+        gate = Samagotchi::WorkerParticipantGate.new(engine: @engine, event_log: @engine.event_log, session: session,
+                                                     session_id: session.id, state_dir: state_dir, session_dir: session_dir,
+                                                     hook: "participants", audience_served: @worker.method(:participant_audience_served?))
+        edit_participants(drop: true)
+        text, status = reload_participants
+        expect(status).to eq(:ok)
+        expect(gate.refusal(grant.author)).to eq("unavailable")
+        expect(text).to include("It has no participant view now")
+      end
+
+      it "rewrites the sidecar only when audience names or versions change" do
+        bridge = boot_reload_worker
+        allow(bridge).to receive(:audiences_changed!).and_call_original
+        edit_participants
+        expect(reload_participants[1]).to eq(:ok)
+        expect(bridge).not_to have_received(:audiences_changed!)
+        edit_participants(drop: true)
+        expect(reload_participants[1]).to eq(:ok)
+        expect(bridge).to have_received(:audiences_changed!).once
+        expect(sidecar.fetch("audiences", {})).to eq({})
+      end
+
+      it "retains the bridge start time and epoch when rewriting the sidecar" do
+        boot_reload_worker
+        before = sidecar
+        allow(Time).to receive(:now).and_return(Time.iso8601(before.fetch("started_at")) + 60)
+        edit_participants(drop: true)
+        expect(reload_participants[1]).to eq(:ok)
+        expect(sidecar.values_at("started_at", "epoch")).to eq(before.values_at("started_at", "epoch"))
+        expect(sidecar.fetch("audiences", {})).to eq({})
+      end
+
+      it "loads an audience bundle installed after the worker started" do
+        bridge = boot_reload_worker(installed: false)
+        require "yaml"
+        require "digest"
+        require "samagotchi/memory_bundle/installer"
+        dir = File.join(root, "test-bundle")
+        FileUtils.mkdir_p(dir)
+        code = <<~RUBY
+          class Plugin
+            def register(chi)
+              chi.audience "participant", contract: 1, interest: ["generation_chunk"], outputs: ["generation_chunk"],
+                projector: ->(_) { ::ToyAudience::Projector.new }, fold: -> { ::ToyAudience::Fold.new }
+            end
+          end
+        RUBY
+        File.write(File.join(dir, "plugin.rb"), code)
+        plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(code)}" }
+        File.write(File.join(dir, "manifest.yml"), YAML.dump("name" => "test-view", "version" => "1.0.0", "files" => {}, "plugin" => plugin))
+        Samagotchi::MemoryBundle::Installer.new(source: dir, name: "test-view", scope: "system", strict: true, dev: true).run
+        grant = invite
+        expect(Samagotchi::ReloadCommand.new(engine: @engine).run("test-view", confirm: true, user_ui: true)[1]).to eq(:ok)
+        expect(bridge.audiences.fetch("participant")).not_to be_nil
+        expect(sidecar["audiences"]).to eq("participant" => 1)
+        expect(get("snapshot", grant.id).first).to eq(200)
+      end
+
+      it "keeps the old registration, logs a failed build and reports trouble" do
+        bridge = boot_reload_worker
+        old = bridge.audiences.fetch("participant")
+        allow(Samagotchi::Log).to receive(:exception).and_call_original
+        allow(Samagotchi::AudienceRoles).to receive(:registration).and_raise("registration broke")
+        edit_participants
+        text, status = reload_participants
+        expect(status).to eq(:ok)
+        expect(bridge.audiences.fetch("participant")).to equal(old)
+        expect(Samagotchi::Log).to have_received(:exception).with(:bridge, "audience_register_failed", kind_of(RuntimeError),
+                                                                  audience: "participant", bundle: "participants")
+        expect(text).to include("registration broke")
+      end
+    end
+
     it "registers the participants bundle's audience: its viewers the session's active participants, the owner's chi web token its secrets" do
       grant = invite
       audiences = worker_with(bundle_declared).send(:audiences)
@@ -658,7 +808,7 @@ RSpec.describe "the participant audience" do
 
     def worker_with(declared)
       require "samagotchi/worker"
-      engine = Struct.new(:audience_declarations).new(declared)
+      engine = Struct.new(:audience_declarations, :audiences_changed).new(declared)
       Samagotchi::Worker.allocate.tap do |worker|
         { session_id: session.id, state_dir: state_dir, session_dir: session_dir, session: session, engine: engine }.each do |name, value|
           worker.instance_variable_set(:"@#{name}", value)

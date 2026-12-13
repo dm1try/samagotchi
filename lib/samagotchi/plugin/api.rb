@@ -632,6 +632,7 @@ module Samagotchi
       end
 
       def judgment_declarations = @judgments.dup.freeze
+      def audience_declarations = @audiences.dup.freeze
 
       # Register what was staged. Called by Loader after #register. What
       # can only be checked now (an annotation's command) is checked before
