@@ -175,6 +175,24 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(answer[:output]).to include("changes toolkit coding")
   end
 
+  it "asks when the kit change cannot be read (kit_change raises), and logs plugin_reload_kit_change_failed" do
+    dir = install("probe", source(prompt: "OLD"))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEW"))
+    binding = value.instance_variable_get(:@toolkit_binding)
+    allow(binding).to receive(:plugin_kit_change).and_raise(Samagotchi::Toolkit::Unresolved, "kit facts unavailable")
+    allow(Samagotchi::Log).to receive(:warn)
+
+    answer = reload(value, "probe")
+
+    expect(answer[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(Samagotchi::Log).to have_received(:warn).with(
+      :plugins, "plugin_reload_kit_change_failed",
+      bundle: "probe", error: "Samagotchi::Toolkit::Unresolved", msg: "kit facts unavailable"
+    )
+  end
+
   it "asks before taking out a bundle whose kit this session uses" do
     dir = folder("trial", source)
     value = engine
