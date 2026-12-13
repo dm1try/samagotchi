@@ -1536,6 +1536,9 @@ An undeclared name or a bad `state:` (not a String, Hash or Array, or nested too
 saved). One per judgment runs at a time. The block is optional, and gets the Result once, on another thread, however
 the ask went, also when nothing was asked. A block that raises is logged.
 
+Reloading the bundle swaps its judgments. An ask already in flight finishes with its old questions and block;
+the next ask uses the new declaration.
+
 - **The block's `ctx.*` act on the session as it is then**, not as the handler's event: the turn may have ended, or the
   worker moved to another session. Compare `ctx.session_id` with the one you started from before acting.
 - A `judge_later` still running when chi shuts down gets a second, then it and its run are lost. On `chi -p
@@ -2578,9 +2581,9 @@ code when it starts again (`chi sessions stop`, or the idle exit), or when you
 type `/reload NAME` in the session (also for a bundle installed after the session started) ([cli.md](cli.md#session-commands)): it
 builds the plugin from the files on disk and switches to it from the next turn
 on, or says why it can't and keeps the old version. A reload handles a plugin
-that registers hooks, commands (and annotations), tools, prompt sections, and
-toolkits; one with services, init tasks, a tool source, peers, audiences or
-judgments, and a guard (`required: true` or a fail-closed hook), still needs a
+that registers hooks, commands (and annotations), tools, prompt sections,
+toolkits, services, init tasks, a tool source, peers or judgments; one with
+audiences, and a guard (`required: true` or a fail-closed hook), still needs a
 restart. Toolkit declarations are swapped atomically with the other registries:
 the reload is rejected if a staged base cannot resolve or collides with another
 bundle. Sessions on an affected kit confirm a prompt-cache restart when its
@@ -2679,8 +2682,8 @@ in, a test bundle from PATH`), the forms above work on it, and `/reload NAME
 --out` takes it out again; it is gone when the session's worker leaves
 ([cli.md](cli.md#session-commands)). Beyond the list above:
 - Only the plugin's code loads, with hooks, commands, tools, prompt
-  sections and toolkits only: no services, init tasks, tool source, peers,
-  audiences or judgments, no fail-closed hook, and nothing else its manifest
+  sections, toolkits, services, init tasks, tool source, peers and judgments:
+  no audiences, no fail-closed hook, and nothing else its manifest
   declares (rules, memories, settings, panels, block renderers). It reads
   config.yml's `bundles: NAME:` as the session read it at its start.
 - It may not take a name another bundle or chi holds, `/share` and

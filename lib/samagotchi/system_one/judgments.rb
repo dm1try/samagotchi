@@ -105,6 +105,17 @@ module Samagotchi
 
       def declared?(name) = @mutex.synchronize { @declarations.key?(name.to_s) }
 
+      def swap_bundle(bundle, declarations)
+        @mutex.synchronize do
+          removed = @declarations.select { |name, _| name.start_with?("#{bundle}.") }.values
+          @declarations.delete_if { |name, _| name.start_with?("#{bundle}.") }
+          declarations.each { |declaration| @declarations[declaration.name] = declaration }
+          removed
+        end
+      end
+
+      def restore_bundle(bundle, old) = swap_bundle(bundle, old)
+
       # Ask now, on this thread.
       # @param context [Object] what a questions builder gets (the ctx)
       # @return [Result]

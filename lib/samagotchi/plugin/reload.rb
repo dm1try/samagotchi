@@ -87,17 +87,18 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services, :inits) do
+                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services, :inits, :judgments) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
                        trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false,
-                       peers: nil, kit: nil, services: nil, inits: nil)
+                       peers: nil, kit: nil, services: nil, inits: nil, judgments: nil)
           super
         end
 
         ServiceChange = Data.define(:started, :stopped)
         InitChange = Data.define(:started, :replaced)
       end
+      Outcome::JudgmentChange = Data.define(:changed)
 
       PeerFacts = Data.define(:paired, :waiting) do
         def initialize(paired: false, waiting: 0) = super
@@ -539,6 +540,9 @@ module Samagotchi
         # A throwaway list: an eager service of a refused build stops with
         # Api#abort! and never reaches Engine#shutdown's.
         copy.services = Services.new
+        # Api#judgment must not see the running version's names while building.
+        # An ask uses the Engine's judgments through the context, not this copy.
+        copy.judgments = SystemOne::Judgments.new
         real_tools_changed = @registries.tools_changed
         real_prompt_changed = @registries.prompt_changed
         copy.tools_changed = -> { real_tools_changed&.call if live }
@@ -609,8 +613,9 @@ module Samagotchi
         stop_services(bundle, result.services_removed)
         replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
         init_tasks = result.init_tasks unless result.init_tasks.empty?
+        judgment_declarations = api.judgment_declarations
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?,
-                          init_tasks: init_tasks)
+                          init_tasks: init_tasks, judgments_changed: !result.judgments_removed.empty? || !judgment_declarations.empty?)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
                                               tools_changed: result.tools_changed, prompt_changed: !prompt.nil?, **counts)
@@ -619,7 +624,8 @@ module Samagotchi
                     commands_changed: listing != @registries.commands.listing,
                     warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit,
                     services: service_change(api.services, result.services_removed),
-                    inits: init_change(result.init_tasks, replaced_tasks))
+                    inits: init_change(result.init_tasks, replaced_tasks),
+                    judgments: judgment_change(result.judgments_removed, judgment_declarations))
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -668,7 +674,7 @@ module Samagotchi
         end
         stop_services(bundle, result.services_removed)
         replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
-        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
+        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?, judgments_changed: !result.judgments_removed.empty?)
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
                                               prompt_changed: !prompt.nil?)
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
@@ -701,8 +707,9 @@ module Samagotchi
       # "Class: message" when that raised (the switch stands). The prompt
       # fact goes as a keyword only when true (a two-argument +after_switch+
       # keeps working).
-      def publish(bundle, tools_changed, prompt_changed: false, init_tasks: nil)
+      def publish(bundle, tools_changed, prompt_changed: false, init_tasks: nil, judgments_changed: false)
         facts = init_tasks ? { init_tasks: init_tasks } : {}
+        facts[:judgments_changed] = true if judgments_changed
         if prompt_changed
           @after_switch.call(bundle, tools_changed, prompt_changed: true, **facts)
         elsif facts.empty?
@@ -724,6 +731,18 @@ module Samagotchi
         return nil if started.empty? && stopped.empty?
 
         ServiceChange.new(started: started.map(&:name), stopped: stopped.map(&:name))
+      end
+
+      def judgment_change(old, fresh)
+        before = old.to_h { |declaration| [declaration.name, declaration] }
+        changed = fresh.filter_map do |declaration|
+          previous = before[declaration.name]
+          next unless previous&.questions.is_a?(Array) && declaration.questions.is_a?(Array)
+          next if SystemOne::Runs.digests(previous.questions) == SystemOne::Runs.digests(declaration.questions)
+
+          declaration.name
+        end
+        Outcome::JudgmentChange.new(changed: changed.freeze) unless changed.empty?
       end
 
       def init_change(started, replaced)

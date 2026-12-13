@@ -10,6 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- Plugin judgments reload without restarting the session; changed questions are tracked as a new digest.
 - MCP tool sources swap on reload; mcp servers restart cold, and a waiting sign-in refuses it.
 - Plugins' services can reload cold: new services start before the old version's services stop.
 - Reloading a peer bundle swaps its peer names too; dropped names' pairings stay, and their messages

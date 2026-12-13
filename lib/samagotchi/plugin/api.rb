@@ -631,6 +631,8 @@ module Samagotchi
         nil
       end
 
+      def judgment_declarations = @judgments.dup.freeze
+
       # Register what was staged. Called by Loader after #register. What
       # can only be checked now (an annotation's command) is checked before
       # anything is registered: a raise here leaves the registries as they were.

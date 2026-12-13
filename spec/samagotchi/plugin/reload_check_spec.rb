@@ -26,6 +26,14 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     described_class.call("b", running: running, standing: standing, failures: failures, guard_failures: guard_failures, **form)
   end
 
+  it "allows check-in's judgment but still refuses a plugin with an audience" do
+    check_in = running(counts: { judgments: 1 })
+    audience = running(counts: { audiences: 1 })
+    verdict = described_class.call("check-in", running: check_in, standing: standing, failures: failures, guard_failures: guard_failures)
+    expect(verdict.kind).to eq(:ok)
+    expect(check(running: audience, standing: standing)).to have_attributes(kind: :out_of_scope, detail: [:audiences])
+  end
+
   it "says ok for a running plugin in scope, and each kind step 1 refuses with" do
     expect(check(running: running, standing: standing)).to have_attributes(kind: :ok, start_failures: [])
     expect(check.kind).to eq(:unknown)

@@ -34,6 +34,10 @@ A bundle declares a judgment with `chi.judgment` and asks through `SystemOne::Ju
 same `Client` and `Recording`: the API is in [plugins.md](plugins.md#judgments-chijudgment-and-ctxjudge), the settings in
 [configuration.md](configuration.md#bundles-judgments).
 
+A reload swaps a bundle's judgments without a restart; an in-flight ask keeps its old questions and block.
+Changed questions produce a new digest pair, as after a restart: `chi judgments ls` counts the digests, while
+`chi judgments report NAME` combines runs of the name across digests.
+
 Only bundles' judgments have settings of their own (`JudgmentSettings`). Core's take no host, model or mode here, whatever
 `system_one.judgments` says: `Record` and `Similar` are model-blind (`Record#initialize` filters by rule, and by repository for a rule in `guardrails.system_one.repo_rules`, never by model), so a model swapped
 for approvals alone would inherit a clean record and could auto-allow. Before any such swap, `Record` and `Similar` have to go by model.
