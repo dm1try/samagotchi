@@ -728,7 +728,7 @@ RSpec.describe "the worker's peer mail" do
       wait_for("the reloaded peer's note") do
         Samagotchi::Session.load(session.id, state_dir: state_dir).messages.any? { |note| note[:peer]&.fetch("peer") == "late" }
       end
-      expect(states(peer: "late")[1]).to eq(["noted"])
+      wait_for("the reloaded peer's receipt to read noted") { states(peer: "late")[1] == ["noted"] }
     end
 
     {
