@@ -1111,8 +1111,8 @@ chi.audience "participant", contract: 1,
   draws). Anything else is a load error.
 - `projector`, `fold`: constructors only (they run under the attach's lock). `seed`, and the objects' methods, run
   on the audience's own thread, where a raise costs that audience only (a poison or a degrade), never the owner.
-- Declared in `register`, never later (a call from a `chi.init` block raises): the worker registers its
-  audiences once, at its start.
+- Declared in `register`, never later (a call from a `chi.init` block raises). Reloading replaces the
+  registrations; connected viewers reconnect and redraw from the new version without holding up the owner.
 - **Reply text stays in `text` / `content`**: core's text guard (whole lines, a private key block withheld across
   chunks and items) reads only a `generation_chunk`'s `text`, an assistant item's `content` and a drawing's chunk
   `text` (`AudienceContract::REPLY_TEXT`). Reply text copied anywhere else gets only the gate's redaction, which
@@ -2582,8 +2582,8 @@ type `/reload NAME` in the session (also for a bundle installed after the sessio
 builds the plugin from the files on disk and switches to it from the next turn
 on, or says why it can't and keeps the old version. A reload handles a plugin
 that registers hooks, commands (and annotations), tools, prompt sections,
-toolkits, services, init tasks, a tool source, peers or judgments; one with
-audiences, and a guard (`required: true` or a fail-closed hook), still needs a
+toolkits, services, init tasks, a tool source, peers, judgments or audiences; a guard
+(`required: true` or a fail-closed hook) still needs a
 restart. Toolkit declarations are swapped atomically with the other registries:
 the reload is rejected if a staged base cannot resolve or collides with another
 bundle. Sessions on an affected kit confirm a prompt-cache restart when its
@@ -2682,8 +2682,8 @@ in, a test bundle from PATH`), the forms above work on it, and `/reload NAME
 --out` takes it out again; it is gone when the session's worker leaves
 ([cli.md](cli.md#session-commands)). Beyond the list above:
 - Only the plugin's code loads, with hooks, commands, tools, prompt
-  sections, toolkits, services, init tasks, tool source, peers and judgments:
-  no audiences, no fail-closed hook, and nothing else its manifest
+  sections, toolkits, services, init tasks, tool source, peers, judgments and audiences:
+  no fail-closed hook, and nothing else its manifest
   declares (rules, memories, settings, panels, block renderers). It reads
   config.yml's `bundles: NAME:` as the session read it at its start.
 - It may not take a name another bundle or chi holds, `/share` and

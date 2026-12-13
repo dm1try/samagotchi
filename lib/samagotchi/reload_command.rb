@@ -281,6 +281,16 @@ module Samagotchi
     # files its code names in a require_relative (a hint).
     def after_switch_lines(outcome)
       lines = []
+      if (audiences = outcome.audiences)
+        if audiences.detached == 1
+          lines << "1 person following this session sees their page draw again."
+        elsif audiences.detached > 1
+          lines << "#{audiences.detached} people following this session see their page draw again."
+        end
+        if audiences.dropped
+          lines << "It has no participant view now: invited people can't follow this session or send turns until a version with one runs."
+        end
+      end
       lines.concat(Array(outcome.judgments&.changed).map do |name|
         "Its judgment #{name} asks new questions from now on; chi judgments ls counts them as a new digest."
       end)

@@ -1637,7 +1637,7 @@ module Samagotchi
       # report older ones); features: what a client may ask of it; epoch:
       # this worker's, as its event ids carry it.
       # secret: what every request must name (#secret_ok?).
-      WorkerSidecar.new(port: @port, bind: @bind, session_id: @session_id, started_at: Time.now.iso8601(3),
+      WorkerSidecar.new(port: @port, bind: @bind, session_id: @session_id, started_at: (@started_at ||= Time.now.iso8601(3)),
                         version: Samagotchi::VERSION, input_format: @input_format, features: FEATURES,
                         epoch: @epoch, secret: @secret, pid: Process.pid,
                         protocol: WorkerLink::PROTOCOL, audiences: @audiences.to_sidecar).write(session_dir)

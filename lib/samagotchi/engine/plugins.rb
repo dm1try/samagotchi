@@ -33,6 +33,7 @@ module Samagotchi
       #   loaded bundles draw (chi.audience; Worker#audiences); nil when no
       #   plugin loaded
       attr_reader :audience_declarations
+      attr_writer :audiences_changed
 
       # What runs (Plugin::Runtime: the load records, a reload's pending
       # load, the kept versions, the start lines), nil when no plugin
@@ -135,6 +136,7 @@ module Samagotchi
                            kit_change: ->(bundle, kits) { @toolkit_binding.plugin_kit_change(bundle, kits) },
                            toolkit_check: ->(bundle, kits) { @toolkit_binding.validate_plugin_kits(bundle, kits) },
                            service_stop: ->(bundle, services) { stop_plugin_services(bundle, services) },
+                           audience_swap: ->(bundle) { @audiences_changed ? @audiences_changed.call(bundle) : 0 },
                            after_switch: ->(name, changed, **facts) { after_plugin_switch(name, changed, **facts) })
       end
       private :plugin_reloader

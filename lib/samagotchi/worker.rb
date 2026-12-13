@@ -51,6 +51,7 @@ require_relative "worker/senders"
 require_relative "worker/mail"
 require_relative "worker/turn_drain"
 require_relative "worker/plugin_switches"
+require_relative "worker/audiences"
 
 module Samagotchi
   # The loop of a background session worker, once it owns the session (see
@@ -107,6 +108,7 @@ module Samagotchi
     include MailPart
     include TurnDrainPart
     include PluginSwitchesPart
+    include AudiencesPart
 
     FALLBACK_TICK_SECONDS = 5
     # A worker just started runs no wake turn for delegate reports this
@@ -515,7 +517,7 @@ module Samagotchi
       require_relative "web/token"
       watch = ParticipantsWatch.new(session_id: -> { @session_id }, state_dir: -> { @state_dir })
       token = Web::Token::Source.new(Web::Token.path)
-      env = AudienceRoles::Env.new(
+      @audience_env = AudienceRoles::Env.new(
         watch: watch, cwd: @session.working_directory,
         secrets: lambda {
           current = token.current
@@ -527,12 +529,16 @@ module Samagotchi
         }
       )
       registry = Bridge::Audiences.new
+      @audience_bundles = {}
       (@engine&.audience_declarations&.all || []).each do |declaration|
-        registry.register(AudienceRoles.registration(declaration, env))
+        registry.register(AudienceRoles.registration(declaration, @audience_env))
+        @audience_bundles[declaration.name] = declaration.bundle
       rescue StandardError => e
         Log.exception(:bridge, "audience_register_failed", e, audience: declaration.name, bundle: declaration.bundle)
       end
       @audiences = registry
+      @engine.audiences_changed = method(:swap_audiences) if @engine
+      registry
     rescue StandardError, LoadError => e
       Log.exception(:bridge, "audiences_failed", e)
       nil

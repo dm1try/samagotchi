@@ -87,11 +87,11 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services, :inits, :judgments) do
+                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit, :services, :inits, :judgments, :audiences) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
                        trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false,
-                       peers: nil, kit: nil, services: nil, inits: nil, judgments: nil)
+                       peers: nil, kit: nil, services: nil, inits: nil, judgments: nil, audiences: nil)
           super
         end
 
@@ -99,6 +99,7 @@ module Samagotchi
         InitChange = Data.define(:started, :replaced)
       end
       Outcome::JudgmentChange = Data.define(:changed)
+      Outcome::AudienceChange = Data.define(:detached, :dropped)
 
       PeerFacts = Data.define(:paired, :waiting) do
         def initialize(paired: false, waiting: 0) = super
@@ -174,7 +175,7 @@ module Samagotchi
       #   tools; with prompt_changed: true when a prompt text changed (passed
       #   only then)
       def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil,
-                     kit_change: nil, toolkit_check: nil, service_stop: nil)
+                     kit_change: nil, toolkit_check: nil, service_stop: nil, audience_swap: nil)
         @registries = registries
         @runtime = runtime
         @versions = runtime&.versions
@@ -187,6 +188,7 @@ module Samagotchi
         @kit_change = kit_change
         @toolkit_check = toolkit_check
         @service_stop = service_stop || ->(_bundle, services) { services.each(&:stop) }
+        @audience_swap = audience_swap || ->(_bundle) { 0 }
       end
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
@@ -616,6 +618,7 @@ module Samagotchi
         judgment_declarations = api.judgment_declarations
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?,
                           init_tasks: init_tasks, judgments_changed: !result.judgments_removed.empty? || !judgment_declarations.empty?)
+        audiences, trouble = swap_audiences(bundle, result.audiences_removed, api.audience_declarations, trouble)
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
                                               tools_changed: result.tools_changed, prompt_changed: !prompt.nil?, **counts)
@@ -625,7 +628,7 @@ module Samagotchi
                     warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit,
                     services: service_change(api.services, result.services_removed),
                     inits: init_change(result.init_tasks, replaced_tasks),
-                    judgments: judgment_change(result.judgments_removed, judgment_declarations))
+                    judgments: judgment_change(result.judgments_removed, judgment_declarations), audiences: audiences)
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -675,6 +678,7 @@ module Samagotchi
         stop_services(bundle, result.services_removed)
         replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?, judgments_changed: !result.judgments_removed.empty?)
+        audiences, trouble = swap_audiences(bundle, result.audiences_removed, [], trouble)
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
                                               prompt_changed: !prompt.nil?)
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
@@ -682,7 +686,19 @@ module Samagotchi
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
                     trouble: trouble, origin: running.origin, peers: peers, kit: kit,
                     services: service_change([], result.services_removed),
-                    inits: init_change([], replaced_tasks))
+                    inits: init_change([], replaced_tasks), audiences: audiences)
+      end
+
+      def swap_audiences(bundle, old, current, trouble)
+        return [nil, trouble] if old.empty? && current.empty?
+
+        detached = @audience_swap.call(bundle)
+        dropped = old.any? { |declaration| declaration.name == "participant" } &&
+                  current.none? { |declaration| declaration.name == "participant" }
+        [Outcome::AudienceChange.new(detached: detached, dropped: dropped), trouble]
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_reload_audience_swap_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+        [nil, [trouble, "#{e.class}: #{e.message.to_s[0, 300]}"].compact.join("; ")]
       end
 
       # The switch's block (+swapped+ → the Swap::Result once the swap

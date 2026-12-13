@@ -367,10 +367,6 @@ module Samagotchi
       "#{bundle_name} #{version}#{" (already current)" if current}"
     end
 
-    # What /reload NAME can't load (a reload's first scope is hooks,
-    # commands, tools and peers: Plugin::ReloadCheck::OUT_OF_SCOPE).
-    START_ONLY = Plugin::ReloadWords::START_ONLY
-
     def print_plugin(manifest, plugin: true)
       return unless plugin && manifest&.plugin
 
@@ -380,7 +376,7 @@ module Samagotchi
       # A running session loads it with /reload NAME (plan J2), but a guard
       # (required: true) loads only at a start.
       loads = "loads at the next chi start"
-      loads = "#{loads}, or with /reload #{manifest.name} in a running session#{START_ONLY}" unless manifest.plugin[:required]
+      loads = "#{loads}, or with /reload #{manifest.name} in a running session" unless manifest.plugin[:required]
       @stdout.puts "Plugin: #{manifest.plugin[:file]}#{" + #{parts} part#{"s" unless parts == 1}" if parts.positive?} " \
                    "(#{failure ? "won't load on this chi: #{failure}" : loads})"
     end

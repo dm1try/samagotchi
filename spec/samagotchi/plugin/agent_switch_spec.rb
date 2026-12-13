@@ -665,6 +665,14 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("may add prompt text"))
   end
 
+  it "tells the agent and the approval card that invited people's view may change" do
+    sentence = "may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see"
+    engine = build_engine
+    seat(engine).call(bundle: "probe", from: folder("probe", version("one")))
+    expect(asked.first.reason).to include(sentence)
+    expect(described_class::AGENT_RIGHTS).to include(sentence)
+  end
+
   it "the agent card's rights sentence names services and setup tasks" do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("start its services and setup tasks"))
   end

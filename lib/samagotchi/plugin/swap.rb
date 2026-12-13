@@ -27,7 +27,7 @@ module Samagotchi
       # changed (ToolSpec.swap's changed:); +skipped+: a tool another source
       # holds, left out.
       Result = Data.define(:commands_removed, :hooks_removed, :tools_changed, :skipped, :services_removed, :init_tasks, :init_removed,
-                           :judgments_removed)
+                           :judgments_removed, :audiences_removed)
 
       module_function
 
@@ -72,11 +72,13 @@ module Samagotchi
         end
         judgments = registries.judgments&.swap_bundle(bundle, api.judgment_declarations) || []
         undo << -> { registries.judgments.restore_bundle(bundle, judgments) } if registries.judgments
+        audiences = registries.audiences&.swap_bundle(bundle, api.audience_declarations) || []
+        undo << -> { registries.audiences.restore_bundle(bundle, audiences) } if registries.audiences
         hooks = registries.hooks.swap_bundle(bundle, api.hook_entries)
         api.swapped_in!
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
                    skipped: tools[:skipped], services_removed: services, init_tasks: init_tasks, init_removed: init_removed,
-                   judgments_removed: judgments)
+                   judgments_removed: judgments, audiences_removed: audiences)
       rescue Exception # rubocop:disable Lint/RescueException -- a switch that fails half way changes nothing
         undo.reverse_each(&:call)
         raise
@@ -118,9 +120,12 @@ module Samagotchi
         end
         judgments = registries.judgments&.swap_bundle(bundle, []) || []
         undo << -> { registries.judgments.restore_bundle(bundle, judgments) } if registries.judgments
+        audiences = registries.audiences&.swap_bundle(bundle, []) || []
+        undo << -> { registries.audiences.restore_bundle(bundle, audiences) } if registries.audiences
         hooks = registries.hooks.swap_bundle(bundle, [])
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
-                   skipped: [], services_removed: services, init_tasks: [], init_removed: init_removed, judgments_removed: judgments)
+                   skipped: [], services_removed: services, init_tasks: [], init_removed: init_removed, judgments_removed: judgments,
+                   audiences_removed: audiences)
       rescue Exception # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
         undo.reverse_each(&:call)
         raise

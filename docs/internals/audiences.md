@@ -163,6 +163,12 @@ owner event log ──notify (under its lock)──► the owner's observers and
   - from the instance's own thread when `active?` turns false or the Bridge stops (a mid-turn revoke is noticed
     within about one `poll_interval`);
   - at `Bridge#stop`, which signals every instance first and then joins them.
+- **Reload.** The Engine swaps the bundle's declarations, then the worker builds the new registrations and replaces
+  the touched names under the registry lock. It clears their strikes and detaches their instances outside the lock
+  without joining or waiting on the attach lock. A reconnect attaches to the new registration, backfills on its own
+  thread and gets a reset for the old epoch. An attach overtaken between its registration fetch and insertion is
+  detached instead of inserted. When names or contract versions change, the Bridge rewrites its sidecar, retaining
+  its original start time and epoch.
 - **Poison.** A feed gap, or a raise in the projector, gate or fold, starts a **new generation**:
   - a fresh attach point: the instance takes the owner's lock a **second time** (attach is the first), for one hold
     that clears the feed's queue (at most `feed_capacity`, 1024, items) and takes the messages reference. Then come a
