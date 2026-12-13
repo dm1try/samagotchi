@@ -1,3 +1,4 @@
+# rubocop:disable Samagotchi/FileSize -- reload source coordination stays in ToolIndex
 # frozen_string_literal: true
 
 require "json"
@@ -109,6 +110,7 @@ module Samagotchi
           "only the user can switch (/toolkit #{@kit}, which reaches #{@tool.group})"
         end
       end
+      # rubocop:enable Samagotchi/FileSize
 
       # One tool in the index: +group+/+name+ is what the call tool takes,
       # +schema+ its inputSchema, +acts_as+ the name guardrail rules match
@@ -191,15 +193,17 @@ module Samagotchi
       # (group) waits for a :starting group's start; +acts_as+ (group, tool)
       # names a tool guardrails see from the names alone (one not listed
       # yet). +prefix+: a bare name with it is taken as an acts_as as given.
-      # +label+ is the call tool's row label.
+      # +label+ is the call tool's row label. +bundle+ names the plugin whose
+      # source is in the index.
       class Source
-        attr_reader :label, :prefix, :context, :groups, :declared_names, :declared_tokens, :declared_groups
+        attr_reader :bundle, :label, :prefix, :context, :groups, :declared_names, :declared_tokens, :declared_groups
 
-        def initialize(label:, call:, acts_as:, wait: nil, prefix: nil, context: nil)
+        def initialize(label:, call:, acts_as:, bundle: nil, wait: nil, prefix: nil, context: nil)
           raise ArgumentError, "tool_source: call must respond to #call" unless call.respond_to?(:call)
           raise ArgumentError, "tool_source: acts_as must respond to #call" unless acts_as.respond_to?(:call)
           raise ArgumentError, "tool_source: wait must respond to #call" if wait && !wait.respond_to?(:call)
 
+          @bundle = bundle&.to_s
           @label = label.to_s
           @call = call
           @acts_as = acts_as
@@ -245,7 +249,9 @@ module Samagotchi
       end
 
       def initialize
-        @sources = []
+        @sources = [].freeze
+        @source_mutex = Mutex.new
+        @declared_facts = nil
         # The Registry #declare registered in: the chi group reads it.
         @registry = nil
         # The source groups' lines in the search tool's description, as
@@ -260,9 +266,33 @@ module Samagotchi
       def source(**) = Source.new(**)
 
       def add(source)
-        @sources << source
+        @source_mutex.synchronize { @sources = (@sources + [source]).freeze }
         nil
       end
+
+      # Swap this bundle's source in one locked step, freezing the resulting
+      # source list and carrying the facts declared for the session.
+      def swap_source(bundle, source)
+        @source_mutex.synchronize do
+          bundle = bundle.to_s
+          index = @sources.index { |item| item.bundle == bundle }
+          old = index && @sources[index]
+          next old if old.equal?(source)
+
+          updated = @sources.dup
+          if index
+            source ? updated[index] = source : updated.delete_at(index)
+          elsif source
+            updated << source
+          end
+          source&.declared!(*@declared_facts) if @declared_facts
+          @sources = updated.freeze
+          old
+        end
+      end
+
+      # Restore the source facts and list as one locked swap.
+      def restore_source(bundle, source) = swap_source(bundle, source)
 
       # @return [Array<Source>] the sources added, in order
       def sources = @sources.dup
@@ -274,10 +304,12 @@ module Samagotchi
       def all_groups(surface)
         own = registry_groups(surface)
         taken = own.map(&:name) | RESERVED_GROUPS
-        kept = @sources.flat_map(&:groups).select do |group|
+        sources = @sources
+        kept = sources.flat_map(&:groups).select do |group|
           why = if RESERVED_GROUPS.include?(group.name) then "reserved"
                 elsif taken.include?(group.name) then "taken by another group"
                 end
+
           dropped(group.name, why) if why
           taken << group.name unless why
           why.nil?
@@ -303,6 +335,7 @@ module Samagotchi
       # are reachable either way); +registry+ declares them per toolkit
       # (Registry::Index). A name another tool has is left out (a line in
       # +failures+).
+      # @param failures [Guardrails::LoadFailures, nil]
       # @return [Array<String>] the names registered
       def declare(registry, failures: nil)
         @registry = registry
@@ -642,7 +675,8 @@ module Samagotchi
       def source_of(group)
         return nil if RESERVED_GROUPS.include?(group)
 
-        @sources.find { |source| source.groups.any? { |g| g.name == group } }
+        sources = @sources
+        sources.find { |source| source.groups.any? { |g| g.name == group } }
       end
 
       def find_in(query, only, surface)
@@ -684,7 +718,10 @@ module Samagotchi
         names = specs.map(&:name)
         tokens = specs.sum { |spec| ToolIndex.spec_tokens(spec) }
         groups = reached_groups(surface).reject { |group| own?(group) }.map(&:name)
-        @sources.each { |source| source.declared!(names, tokens, groups) }
+        @source_mutex.synchronize do
+          @declared_facts = [names.dup.freeze, tokens, groups.dup.freeze].freeze
+          @sources.each { |source| source.declared!(*@declared_facts) }
+        end
       end
 
       def described_groups(surface)

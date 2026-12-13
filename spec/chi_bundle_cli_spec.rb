@@ -228,7 +228,7 @@ RSpec.describe "chi bundle (CLI)" do
   def provenance_line(name) = "Provenance written to: #{memories}/.bundles/#{name}/\n"
 
   # The install's Plugin: line (plan J2: a running session loads it with /reload NAME).
-  def plugin_line(name) = "Plugin: plugin.rb (loads at the next chi start, or with /reload #{name} in a running session; a plugin with a tool source, audiences or judgments still needs a restart)\n"
+  def plugin_line(name) = "Plugin: plugin.rb (loads at the next chi start, or with /reload #{name} in a running session; a plugin with audiences or judgments still needs a restart)\n"
 
   context "with a fresh sandbox per example" do
     # The core profile's version: a release raises it (release:bump).
@@ -279,8 +279,15 @@ RSpec.describe "chi bundle (CLI)" do
     it "START_ONLY no longer names init tasks in chi bundle install's Plugin line" do
       out, = chi("install", File.join(BUNDLE_FIXTURES, "sample_plugin_bundle"))
 
-      expect(out).to include("a plugin with a tool source, audiences or judgments still needs a restart")
+      expect(out).to include("a plugin with audiences or judgments still needs a restart")
       expect(out).not_to include("init tasks, a tool source")
+    end
+
+    it "START_ONLY names only audiences and judgments in chi bundle install's Plugin line and in chi self plugins' row" do
+      out, = chi("install", File.join(BUNDLE_FIXTURES, "sample_plugin_bundle"))
+
+      expect(out).to include("a plugin with audiences or judgments still needs a restart")
+      expect(out).not_to include("tool source")
     end
 
     it "names the plugin removed by an uninstall with no memories or hooks" do

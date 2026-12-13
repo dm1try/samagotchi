@@ -47,6 +47,10 @@ class Plugin
     "Opening sign-in for #{name}…"
   end
 
+  def waiting_sign_ins
+    @sign_in_lock.synchronize { @sign_ins.select { |_name, thread| thread.alive? }.keys.sort }
+  end
+
   # The login's thread: every error ends on a card, never raised into nothing.
   def sign_in(server, ctx)
     login = OAuth::Login.new(ctx: ctx, server: server, secret_lookup: ->(name) { env_value(server, name) },

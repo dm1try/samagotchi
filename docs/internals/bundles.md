@@ -168,12 +168,14 @@ registers) go to `Plugin::Swap.call`, which swaps each registry in one locked st
 (`Commands::Registry#swap_source`: copy-on-write, the new entries in the old ones' place, since lookup is first
 match wins), tools (`Plugin::ToolSpec.swap`, `.apply` with an undo; then `Tools::Registry#refresh_index_loaded!`
 points `Index#loaded` at the bundle's entries now, so no old Entry stays and a tool the new version added isn't
-stranded), hooks (`Hooks::Registry#swap_bundle`). The peer names from `Api#names` swap together through
+stranded), then prompt sections, toolkits, peers, services, init tasks, tool sources and hooks. Tool sources swap by
+bundle in one copy-on-write index replacement; the new source receives the index's last declared facts, without
+changing `find_tools`' description or its declared group names. The peer names from `Api#names` swap together through
 `PeerRegistry#swap_bundle`, with `restore_bundle` as the undo; kept names remain declared throughout that step.
 A raise at any step undoes the steps before it
 (`restore_source`, the tools' undo, the old index, `restore_bundle`): every registry holds what it held, commands
-in their old order. Hooks, commands, tools, annotations, prompt sections, toolkits and peers swap; the caller refuses a plugin
-with anything else by its counts. What follows a switch is the caller's (`Plugin::Reload`, below): remove the old namespace
+in their old order. Hooks, commands, tools, annotations, prompt sections, toolkits, peers, services, init tasks and
+tool sources swap; only audiences and judgments still refuse a plugin by its counts. What follows a switch is the caller's (`Plugin::Reload`, below): remove the old namespace
 (`Loader.remove_namespace(record.namespace)`), publish the tools, and drop the bundle's failure lines
 (`HookRoutes#forget_bundle_failures`, `LoadFailures#forget(Loader.failure_label(…))`). The `chi.replace_tools` of
 a switched-in version works (`Swap` runs `Api#check!` first and `#swapped_in!` last). Nothing else may keep a load's
@@ -246,7 +248,8 @@ steps, each but the switch changing nothing: (1) what runs: an unknown bundle, n
 start (no record and no start failure line: plan J2 lets plain `/reload NAME`, the state's ask and a kept version's
 `--back`/`--to` through, the question's apply line among them, with `Verdict#since`, which `Outcome#since` carries for
 the words; `--from` stays `:not_at_start`) or removed since (below), the running version's kept counts out of scope
-(`ReloadCheck::OUT_OF_SCOPE`: anything but hooks, commands, annotations, tools, prompt sections and peers), a guard (the record's `guard`, or the
+(`ReloadCheck::OUT_OF_SCOPE`: anything but hooks, commands, annotations, tools, prompt sections, toolkits, peers,
+services, init tasks and tool sources), a guard (the record's `guard`, or the
 installed manifest's `required: true`; a required plugin that failed at the start, whose line is in the guardrail
 failures, is answered as one); (2) the verdict on bytes read once (`Standing#refusal`,
 `Dir#plugin_refusal(read:)`, never into the Engine's failures: the old version keeps running), a `--dev` folder whose
@@ -266,7 +269,8 @@ kind `:reload`, its line `/reload NAME --to <hash8> --yes` for every form: the a
 exactly them; `--yes` is taken only with `--to`, and A2's `/reload NAME --yes [HASH]` is read as plain `/reload NAME`,
 never skipping the question); a build thrown away
 is `Api#abort!`ed and its namespace removed, also when the question or the comparison raises; (4) `Plugin::Swap`
-(commands, tools, the tool index, prompt sections, peers, hooks; each step but the last with an undo; the sections step,
+(commands, tools, the tool index, prompt sections, toolkits, peers, services, init tasks, tool sources, hooks; each
+step but the last with an undo; the sections step,
 `PromptSections#swap_bundle`, drops the bundle's last good texts and warn marks, which `#restore_bundle` puts back,
 and gives each new section the text read in step 3 as its `seed`, kept when its block later fails with no last good
 text, so the old version's text never shows in the new one's place); (5) the record replaced, the old namespace
