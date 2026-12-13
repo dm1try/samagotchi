@@ -326,6 +326,13 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       TEXT
     end
 
+    it "START_ONLY no longer names init tasks in chi self plugins' row" do
+      answers("v" => 1, "plugins" => [row("later", state: "not_loaded", hash: nil, origin: nil, reload: { "can" => true })])
+
+      expect(described_class.text(env: env)).to include("a plugin with a tool source, audiences or judgments still needs a restart")
+      expect(described_class.text(env: env)).not_to include("init tasks, a tool source")
+    end
+
     it "reads the rows the runtime's state puts on the wire" do
       runtime = Samagotchi::Plugin::Runtime.new(failures: Samagotchi::Guardrails::LoadFailures.new)
       src = Samagotchi::Plugin::Source.of_texts([["plugin.rb", "/x/plugin.rb", "class Plugin; end\n"]])
