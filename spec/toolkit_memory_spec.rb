@@ -120,6 +120,20 @@ RSpec.describe Samagotchi::ToolkitBinding, "memory kits" do
     expect(after.added).to eq(["send_note"])
   end
 
+  it "a memory kit based on a swapped plugin kit follows the new version" do
+    binding.plugin_kits << Samagotchi::Toolkit::Kit.new(name: "plugin_base", base: "lean", add: ["delegate"], source: "bundle")
+    write_memory("project", "toolkit_work.md", memory("Work", base: "plugin_base"))
+    before = Samagotchi::Toolkit.resolve_kit("work", binding.kits)
+
+    binding.plugin_kits.swap_bundle(
+      "bundle", [Samagotchi::Toolkit::Kit.new(name: "plugin_base", base: "lean", add: ["send_note"], source: "bundle")]
+    )
+    after = Samagotchi::Toolkit.resolve_kit("work", binding.kits)
+
+    expect(before.added).to eq(["delegate"])
+    expect(after.added).to eq(["send_note"])
+  end
+
   it "warns once for malformed blocks, missing descriptions, and refused prompt keys" do
     write_memory("project", "toolkit_broken.md", "not a fenced yaml block")
     write_memory("project", "toolkit_missing_description.md", "```yaml\nbase: lean\n```\n")
