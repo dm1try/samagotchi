@@ -253,6 +253,37 @@ RSpec.describe "Plugin reload with toolkits" do
     ).once
   end
 
+  it "a test bundle with a kit: in, edit, back, out each ask with the session on its kit; none ask when not on it" do
+    dir = folder("trial", source(prompt: "OLD"))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    from = "trial --from #{dir}"
+
+    asked = reload(value, from)
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(reload(value, asked[:confirm].line.delete_prefix("/reload "))[:status]).to eq(:ok)
+
+    edited = source(prompt: "NEW")
+    File.write(File.join(dir, "plugin.rb"), edited)
+    asked = reload(value, from)
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(reload(value, asked[:confirm].line.delete_prefix("/reload "))[:status]).to eq(:ok)
+
+    asked = reload(value, "trial --back")
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(reload(value, asked[:confirm].line.delete_prefix("/reload "))[:status]).to eq(:ok)
+
+    expect(reload(value, "trial --out")[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(reload(value, "trial --out --yes")[:status]).to eq(:ok)
+
+    session.toolkit = Samagotchi::Toolkit.new(name: "lean")
+    expect(reload(value, from)[:confirm]).to be_nil
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEWER"))
+    expect(reload(value, from)[:confirm]).to be_nil
+    expect(reload(value, "trial --back")[:confirm]).to be_nil
+    expect(reload(value, "trial --out")[:confirm]).to be_nil
+  end
+
   it "asks before taking out a bundle whose kit this session uses" do
     dir = folder("trial", source)
     value = engine
