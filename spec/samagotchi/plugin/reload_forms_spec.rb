@@ -120,7 +120,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       folder(work, "spikey", "class Plugin\n  def register(chi\nend\n")
       refused = reload(engine, "spikey --from #{work}")
       expect(refused[:status]).to eq(:error)
-      expect(refused[:output]).to match(%r{\Aspikey not reloaded: SyntaxError: .*\(#{Regexp.escape(File.realpath(work))}/plugin.rb:\d+\); still running #{short(version("A"))}\. Nothing changed\.\z})
+      expect(refused[:output]).to match(%r{\Aspikey not reloaded: SyntaxError: .*\(#{Regexp.escape(File.realpath(work))}/plugin.rb:\d+\); still running #{short(version("A"))}\z})
       expect(command(engine)).to eq("spikey A")
       expect(reload(engine, "spikey --list")[:output]).to include("refused (SyntaxError")
 

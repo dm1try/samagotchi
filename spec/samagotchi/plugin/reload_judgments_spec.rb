@@ -150,7 +150,7 @@ RSpec.describe "Plugin judgments reload" do
     edit(dir, plugin_source("#{judgment("new")}; raise 'build broke'"))
     output, status = reload("thing")
     expect(status).to eq(:error)
-    expect(output).to include("build broke", "Nothing changed.")
+    expect(output).to match(/\Athing not reloaded: RuntimeError: build broke .*; still running \h{8}\z/)
     expect(declaration).to equal(old)
   end
 

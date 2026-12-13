@@ -580,7 +580,7 @@ module Samagotchi
                elsif (test_bundle?(name) || outcome.since) && !outcome.running then "not loaded"
                else "not reloaded"
                end
-        "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}. Nothing changed."
+        "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}"
       else "#{name} not reloaded: #{outcome.detail}#{still(outcome)}"
       end
     end

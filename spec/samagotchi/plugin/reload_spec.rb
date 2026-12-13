@@ -264,7 +264,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
       expect(answer[:status]).to eq(:error)
       expect(answer[:output]).to eq("spikey not reloaded: RuntimeError: boom from v2 (#{File.realpath(File.join(src, "plugin.rb"))}:4); " \
-                                    "still running #{code_hash(version("v1"))[0, 8]}. Nothing changed.")
+                                    "still running #{code_hash(version("v1"))[0, 8]}")
       expect([marks(engine), command(engine, "/spikey"), ping(engine)]).to eq([["v1"], "spikey v1", "pong v1"])
       expect(loads("spikey").size).to eq(1)
       # Kept before it ran (hot reload B1), then listed as refused without its bytes.
@@ -278,7 +278,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       engine = build_engine
       edit(src, "class Plugin\n  def register(chi\nend\n")
 
-      expect(reload(engine, "spikey")[:output]).to match(/\Aspikey not reloaded: SyntaxError: .*plugin\.rb:\d+.*\); still running \h{8}\. Nothing changed\.\z/)
+      expect(reload(engine, "spikey")[:output]).to match(/\Aspikey not reloaded: SyntaxError: .*plugin\.rb:\d+.*\); still running \h{8}\z/)
       expect(loads("spikey").size).to eq(1)
     end
 
@@ -571,7 +571,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
         "spikey not reloaded: spikey's version #{code_hash(refused)[0, 8]} refused to replace #{code_hash(old)[0, 8]}: " \
         "the state format changed"
       )
-      expect(output).to end_with("; still running #{code_hash(old)[0, 8]}. Nothing changed.")
+      expect(output).to end_with("; still running #{code_hash(old)[0, 8]}")
       expect(command(engine, "/spikey")).to eq("spikey old")
     end
 
