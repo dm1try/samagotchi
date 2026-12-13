@@ -65,7 +65,7 @@ RSpec.describe Samagotchi::PluginTasks do
     expect([first.id, replacement.id, later.id].uniq.size).to eq(3)
   end
 
-  it "PluginTasks#replace drops a pending task and marks a running one :replaced, cancelling its controller" do
+  it "PluginTasks#replace removes a pending task and marks a running one :replaced, cancelling its controller" do
     pending = add("pending") {}
     gate = Queue.new
     running = add("running") { gate.pop }
@@ -75,7 +75,8 @@ RSpec.describe Samagotchi::PluginTasks do
 
     tasks.replace([running])
 
-    expect(pending.state).to eq(:dropped)
+    expect(tasks.tasks).not_to include(pending)
+    expect(pending.state).to eq(:pending)
     expect(running.state).to eq(:replaced)
     expect(running.cancel.cancelled?).to be(true)
     gate << :done

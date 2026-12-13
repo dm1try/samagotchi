@@ -101,7 +101,6 @@ module Samagotchi
             case task.state
             when :pending
               @tasks.delete(task)
-              task.state = :dropped
             when :starting, :running
               task.state = :replaced
               task.cancel.cancel!(:reload)
