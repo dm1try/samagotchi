@@ -664,4 +664,23 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
   it "says on the card and in the agent's copy that the code may add prompt text" do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("may add prompt text"))
   end
+
+  it "the agent's plugin_reload ask that the user declines starts no service" do
+    log = File.join(tmpdir, "service-started")
+    source = <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.service(:probe, eager: true) do
+            File.write(#{log.inspect}, "started")
+          end
+        end
+      end
+    RUBY
+    engine = build_engine
+    answer = seat(engine).call(bundle: "probe", from: folder("probe", source))
+
+    expect(answer).to start_with("The user declined this call.")
+    expect(File.exist?(log)).to be(false)
+    expect(engine.instance_variable_get(:@services).to_a).to be_empty
+  end
 end
