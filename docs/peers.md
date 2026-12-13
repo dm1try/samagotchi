@@ -109,6 +109,10 @@ can't set, and your Pair is what trusts it, as the pair and say commands are una
   session that was continued pairs its chain's live link and names it (`3f2a9c1e  paired with Claude (session
   1a2b3c4d continued as 3f2a9c1e)`); `unpair` of one ends the old link's pairing and the live link's, and `ls` lists
   the live link's peers, naming it.
+- A pairing that starts or ends adds one non-waking note to the conversation (absorbed between turns; no system prompt
+  change, no tool change): "Paired with a Claude Code session (folder F). claude_send reaches it; its answers arrive
+  as notes." (Codex: "a Codex session", codex_send; the folder only when known), or "No longer paired with Claude Code
+  (unpaired)." or "(its inbox is gone)." A socket refresh (the same peer session paired again) adds none.
 
 Which agents are peers is the bundles' to say (`chi.peer NAME` in plugin code), never a file's. A message from
 a name no loaded bundle declared is refused with "no bundle in that session declares peer NAME".
@@ -222,7 +226,9 @@ also asks when the peer was busy with its own work and is warm: it can't see the
 - A message's text up to 1 MiB, its summary one line of 200 characters.
 - In the conversation, a note that wakes chi holds the text up to the tool output cap (10,000 characters by
   default); one that doesn't, up to 2,000. A longer one points at the `claude_read` / `codex_read` tool
-  (`serial`, `offset`, `limit`), which pages it.
+  (`serial`, `offset`, `limit`), which pages it. A read of a number past the newest message says "No message #N
+  from Claude yet: a Claude Code session is paired; its answer arrives as a note." ("a Codex session" for
+  Codex); a number older than what is kept keeps "no message #N … (only the newest are kept)".
 - 200 messages chi hasn't read: further says are refused until it reads them.
 - The mailbox keeps every message chi hasn't taken, and the newest 50 it has.
 - A continued message is cut at 4 KiB in the new link; the rest stays in the previous session's mailbox, and the

@@ -22,7 +22,7 @@ module Samagotchi
     # gone one). +folder+: the peer session's folder when the caller knows it.
     def pair(peer, folder: nil)
       folder = folder.to_s.strip
-      "Paired with a #{app_of(peer)} session#{folder.empty? ? "" : " (folder #{Paths.tilde(folder)})"}. " \
+      "Paired with a #{app_of(peer)} session#{" (folder #{Paths.tilde(folder)})" unless folder.empty?}. " \
         "#{peer}_send reaches it; its answers arrive as notes."
     end
 

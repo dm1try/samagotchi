@@ -601,8 +601,7 @@ RSpec.describe "chi peer announce and pair --here" do
       presence.paired!("claude", old, chi.id, state_dir: state_dir)
 
       expect(pair_here("--peer-session", claude)).to eq(0)
-      expect(notes(chi.id)).to match_array(["No longer paired with Claude Code (its inbox is gone).",
-                                             "Paired with a Claude Code session (folder #{project_dir}). claude_send reaches it; its answers arrive as notes."])
+      expect(notes(chi.id)).to contain_exactly("No longer paired with Claude Code (its inbox is gone).", "Paired with a Claude Code session (folder #{project_dir}). claude_send reaches it; its answers arrive as notes.")
     end
 
     it "says a note when the start hook pairs a waiting session" do

@@ -66,4 +66,4 @@ Lines 2-2 of 3. Pass offset: 3 for more.
 [END PEER MESSAGE]
 
 === read, none
-Error: no message #9 from Claude in this session (only the newest are kept)
+No message #9 from Claude yet: a Claude Code session is paired; its answer arrives as a note.

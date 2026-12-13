@@ -550,7 +550,7 @@ module Samagotchi
         head = peer_head(id)
         existing = PeerMailbox.link(head, peer, state_dir: state_dir!)
         paired = pair_on(head, peer, address: address, from: from, peer_session: peer_session)
-        paired = head == id ? paired : paired.with(forwarded_to: head)
+        paired = paired.with(forwarded_to: head) unless head == id
 
         # A pairing that started (or replaced a gone one) leaves a note; one
         # re-made with the same peer session (a socket refresh after a

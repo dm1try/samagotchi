@@ -429,12 +429,14 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       session = saved_session
       access.peer_pair(session.id, "claude", address: nil, from: "spec")
       expect(notes(session.id).map { |note| note["text"] }).to eq(
-        ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes."])
+        ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes."]
+      )
 
       expect(access.peer_unpair(session.id, "claude")).to have_attributes(unpaired: true)
       expect(notes(session.id).map { |note| note["text"] }).to eq(
         ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes.",
-         "No longer paired with Claude Code (unpaired)."])
+         "No longer paired with Claude Code (unpaired)."]
+      )
     end
 
     it "writes the gone wording when the pairing ended because the peer is gone" do
@@ -444,7 +446,8 @@ RSpec.describe Samagotchi::SessionAccess::Local do
       expect(access.peer_unpair(session.id, "claude", why: "its inbox is gone")).to have_attributes(unpaired: true)
       expect(notes(session.id).map { |note| note["text"] }).to eq(
         ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes.",
-         "No longer paired with Claude Code (its inbox is gone)."])
+         "No longer paired with Claude Code (its inbox is gone)."]
+      )
     end
 
     it "writes no unpair note when nothing was paired" do

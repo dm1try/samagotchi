@@ -348,9 +348,32 @@ RSpec.describe Samagotchi::Plugin::Peer do
       expect(read(serial: 1, offset: 5_000)).to end_with("The text has 1001 lines; offset 5000 is past its end.")
     end
 
-    it "says so for a message that isn't there, and for a bad number" do
-      expect(read(serial: 7)).to eq("Error: no message #7 from Echo in this session (only the newest are kept)")
+    it "says so for a message that isn't there, for a bad number, and plainly when no peer is paired" do
       expect(read(serial: "x")).to eq("Error: serial must be a message's number")
+      expect(read(serial: 7)).to eq("Error: no message #7 from Echo in this session (no Echo App session is paired with it)")
+    end
+
+    it "keeps today's words for a serial that is older than what is kept (trimmed)" do
+      pair
+      say("first")
+      say("second")
+      FileUtils.rm_f(File.join(Samagotchi::PeerMailbox.peer_dir(session.id, "echo", state_dir: state_dir), "in", "1.json"))
+
+      expect(read(serial: 1)).to eq("Error: no message #1 from Echo in this session (only the newest are kept)")
+    end
+
+    it "says the not-yet-answered wording for a serial past the newest message a paired peer has sent" do
+      pair
+
+      expect(read(serial: 1)).to eq("No message #1 from Echo yet: a Echo App session is paired; its answer arrives as a note.")
+
+      say("an answer")
+      expect(read(serial: 2)).to eq("No message #2 from Echo yet: a Echo App session is paired; its answer arrives as a note.")
+      expect(read(serial: 1)).not_to start_with("No message")
+    end
+
+    it "says plainly when a serial is past the newest message and no peer is paired" do
+      expect(read(serial: 1)).to eq("Error: no message #1 from Echo in this session (no Echo App session is paired with it)")
     end
   end
 

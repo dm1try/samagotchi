@@ -50,6 +50,11 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A pairing that starts or ends adds a non-waking note to the conversation ("Paired with a Claude Code session
+  (folder F)…", "No longer paired with Claude Code (unpaired)." or "(its inbox is gone)."), so the agent sees a
+  pairing at its next turn; a read of a message number past the newest one says the not-yet-answered wording while
+  a peer is paired ("No message #N … yet: a Claude Code session is paired; its answer arrives as a note."), instead
+  of "Error: no message".
 - Plugin reload answers say setup was stopped only for init tasks that were starting or running.
 - Toolkit reload answers now name kit changes accurately and explain that running children keep their own kits.
 - Plugin reload reports now use accurate registration totals for capped name lists, cap approval cards at 20 manifest
