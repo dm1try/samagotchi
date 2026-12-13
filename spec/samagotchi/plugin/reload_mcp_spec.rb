@@ -149,7 +149,7 @@ RSpec.describe "MCP bundle reload" do
     old_pid = live_pids.fetch(0)
     plugin = mcp_plugin_of(@engine)
     done = false
-    waiting = Thread.new { Thread.pass until done }
+    waiting = Thread.new { sleep 0.01 until done } # rubocop:disable Samagotchi/SpecSleep -- holds the sign-in waiting for cleanup
     plugin.instance_variable_get(:@sign_in_lock).synchronize do
       plugin.instance_variable_get(:@sign_ins)["linear"] = waiting
     end
