@@ -362,6 +362,9 @@ module Samagotchi
         names = services.stopped.map { |name| name.split(":", 2).last }
         lines << "Its #{service_word(names)} #{names.size == 1 ? "was" : "were"} stopped."
       end
+      if (inits = outcome.inits) && inits.replaced.any?
+        lines << "Its setup was stopped: #{inits.replaced.join(", ")}."
+      end
       lines.join("\n")
     end
 
