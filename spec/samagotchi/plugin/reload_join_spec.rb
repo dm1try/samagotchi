@@ -236,7 +236,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
       answer = reload(engine, "probe --from #{work}")
       expect(answer[:status]).to eq(:error)
-      expect(answer[:output]).to match(%r{\Aprobe not loaded: SyntaxError: .*\(#{Regexp.escape(File.realpath(work))}/plugin.rb:\d+\)\z})
+      expect(answer[:output]).to match(%r{\Aprobe not loaded: SyntaxError: .*\(#{Regexp.escape(File.realpath(work))}/plugin.rb:\d+\)\. Nothing changed\.\z})
       expect(snapshot(engine)).to eq(before)
       expect(loads("probe")).to be_empty
     end

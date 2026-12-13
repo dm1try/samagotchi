@@ -194,10 +194,11 @@ module Samagotchi
       # a switch that changed it. Never with neither: a rebuild reads
       # AGENTS.md and the memory indexes again, so equal texts would still
       # change the prompt's bytes.
-      def after_plugin_switch(bundle, tools_changed, prompt_changed: false, init_tasks: nil)
+      def after_plugin_switch(bundle, tools_changed, prompt_changed: false, init_tasks: nil, judgments_changed: false)
         @plugin_tasks.drop_staged_tools(bundle)
         @tool_index.refresh! if tools_changed
         publish_tools!
+        warn_undeclared_judgments if judgments_changed
         start_init_tasks!(init_tasks) if init_tasks
       ensure
         prompt_changed! if tools_changed || prompt_changed
@@ -298,7 +299,10 @@ module Samagotchi
       # Held with the plugins' own notices, so every UI gets it: a worker's
       # stderr goes nowhere.
       def warn_undeclared_judgments
+        @warned_undeclared_judgments ||= Set.new
         @judgments.undeclared.each do |name|
+          next unless @warned_undeclared_judgments.add?(name)
+
           Log.warn(:config, "judgment_undeclared", judgment: name)
           hook_notify("system_one.judgments.#{name}: no loaded bundle declares it, so it does nothing", :warn, "config")
         end

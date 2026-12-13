@@ -281,6 +281,9 @@ module Samagotchi
     # files its code names in a require_relative (a hint).
     def after_switch_lines(outcome)
       lines = []
+      lines.concat(Array(outcome.judgments&.changed).map do |name|
+        "Its judgment #{name} asks new questions from now on; chi judgments ls counts them as a new digest."
+      end)
       if (services = outcome.services)
         names = services.started.map { |name| name.split(":", 2).last }
         stopped = services.stopped.map { |name| name.split(":", 2).last }
@@ -577,7 +580,7 @@ module Samagotchi
                elsif (test_bundle?(name) || outcome.since) && !outcome.running then "not loaded"
                else "not reloaded"
                end
-        "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}"
+        "#{name} #{verb}: #{outcome.detail}#{" (#{outcome.location})" if outcome.location}#{still(outcome)}. Nothing changed."
       else "#{name} not reloaded: #{outcome.detail}#{still(outcome)}"
       end
     end

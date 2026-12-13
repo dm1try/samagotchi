@@ -4,6 +4,7 @@ require "spec_helper"
 require "tmpdir"
 require "samagotchi/testing"
 require "samagotchi/bundle_command/check"
+require "samagotchi/plugin/reload"
 
 # chi.judgment, ctx.judge, ctx.judge_later and ctx.judgments through the bundle
 # test kit: chi's real API, Context, Judgments, Client, Recording and Runs, on
@@ -41,6 +42,46 @@ RSpec.describe "chi.judgment and ctx.judge" do
 
   def judgments = @bundle.judgments
   def ctx = @bundle.ctx
+
+  it "swap_bundle replaces only that bundle's names and returns the old" do
+    layer = Samagotchi::SystemOne::Judgments.new
+    declaration = Samagotchi::SystemOne::Judgments::Declaration
+    questions = { "q" => { type: "noul", instructions: "i" } }
+    old = declaration.build(bundle: "check", name: "x", questions: questions)
+    other = declaration.build(bundle: "check-in", name: "x", questions: questions)
+    fresh = declaration.build(bundle: "check", name: "y", questions: questions)
+    [old, other].each { |item| layer.declare(item) }
+    expect(layer.swap_bundle("check", [fresh])).to eq([old])
+    expect(layer.declared?("check.x")).to be(false)
+    expect(layer.declared?("check.y")).to be(true)
+    expect(layer.declared?("check-in.x")).to be(true)
+  end
+
+  it "restore_bundle puts back exactly the old declarations" do
+    layer = Samagotchi::SystemOne::Judgments.new
+    declaration = Samagotchi::SystemOne::Judgments::Declaration
+    questions = { "q" => { type: "noul", instructions: "i" } }
+    old = declaration.build(bundle: "probe", name: "x", questions: questions)
+    fresh = declaration.build(bundle: "probe", name: "y", questions: questions)
+    layer.declare(old)
+    removed = layer.swap_bundle("probe", [fresh])
+    layer.restore_bundle("probe", removed)
+    expect(layer.declared?("probe.y")).to be(false)
+    expect(layer.instance_variable_get(:@declarations)["probe.x"]).to equal(old)
+  end
+
+  it "a reload build's Api judgment does not see the live registry's names" do
+    declared
+    registries = @bundle.registries
+    source = Samagotchi::Plugin::Source.of_paths(File.join(dir, "plugin.rb"))
+    reload = Samagotchi::Plugin::Reload.new(registries: registries, runtime: nil, failures: nil, hook_routes: nil,
+                                            settings: {}, after_switch: ->(*) {})
+    built = reload.send(:build, "probe", nil, source, nil)
+    expect(built).to include(:api)
+    expect(built[:api].judgment_declarations.map(&:name)).to eq(["probe.progress"])
+    expect(built[:api].judgment_declarations).to be_frozen
+    expect(registries.judgments).to be_declared("probe.progress")
+  end
 
   describe "chi.judgment" do
     it "scopes the name to the bundle" do

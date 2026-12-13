@@ -155,7 +155,7 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
     $k1b_raises["A"] = true
 
     first = reload(engine, "probe --back")
-    expect(first).to eq("probe not reloaded: prompt section teach: RuntimeError: boom A; still running #{short("B")}")
+    expect(first).to eq("probe not reloaded: prompt section teach: RuntimeError: boom A; still running #{short("B")}. Nothing changed.")
     expect(kept(engine, "A").failure.to_h).to eq(hook: "prompt section teach", error: "RuntimeError: boom A")
     expect(kept(engine, "A").refused).to be_nil
 

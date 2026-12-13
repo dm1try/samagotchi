@@ -234,7 +234,7 @@ RSpec.describe "Plugin reload with prompt sections" do
 
         answer = reload(engine, "probe")
         expect(answer).to include(status: :error,
-                                  output: "probe not reloaded: prompt section teach: #{why}; still running #{short(version("GOOD"))}")
+                                  output: "probe not reloaded: prompt section teach: #{why}; still running #{short(version("GOOD"))}. Nothing changed.")
         expect(engine.plugin_runtime.record("probe").code_hash[0, 8]).to eq(short(version("GOOD")))
         expect(engine.plugin_runtime.versions.matching("probe", short(bad)).first.refused).to include("prompt section teach")
         engine.prompt_changed!
