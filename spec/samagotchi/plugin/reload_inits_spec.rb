@@ -135,7 +135,9 @@ RSpec.describe "Plugin init tasks reload" do
   end
 
   def wait_for_log(path, line)
-    wait_for("init task log") { File.readlines(path, chomp: true).include?(line) }
+    wait_for("init task log") do
+      File.exist?(path) && File.readlines(path, chomp: true).include?(line)
+    end
   end
 
   it "a reload adds the new version's init task and starts it right after the switch" do
