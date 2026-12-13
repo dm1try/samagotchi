@@ -60,7 +60,6 @@ module Samagotchi
   end
 
   class Toolkit
-    class KitLookupError < StandardError; end
     class KitCheckError < StandardError; end
 
     # The kits a plugin has declared. Reads get one immutable snapshot, while
@@ -490,7 +489,10 @@ module Samagotchi
         return "changes toolkit #{before.name}, which this session is on: #{fallback_words(before)}" if after.fallback
 
         added = after.added - before.added
+        added += after.core - before.core unless after.all_core || before.all_core
         removed = before.added - after.added
+        removed += before.core - after.core unless after.all_core || before.all_core
+        removed += after.removed - before.removed
         parts = []
         parts << "declares #{added.join(", ")}" unless added.empty?
         parts << "leaves out #{removed.join(", ")}" unless removed.empty?
@@ -501,8 +503,7 @@ module Samagotchi
                       "drops its kit's prompt text"
                     end)
         end
-        parts << "reaches all groups" if before.groups != :all && after.groups == :all
-        parts << "changes groups" if before.groups != after.groups && before.groups == :all && after.groups != :all
+        parts.concat(group_changes(before.groups, after.groups))
         return "changes toolkit #{after.name}, which this session is on" if parts.empty?
 
         "changes toolkit #{after.name}, which this session is on: #{parts.join("; ")}"

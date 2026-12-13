@@ -54,7 +54,7 @@ module Samagotchi
       cost = Toolkit.cache_cost(before.prompt_key, after.prompt_key)
       step = CacheConfirm.ask(line: "#{NAME} #{words}", cost: cost, changed: true, engine: @engine, kind: :toolkit) if confirm && !yes
       if step
-        return         [[Toolkit::ChangeWords.explained(before, after), reread_line(before, after), step.text].join("\n"), false, step]
+        return [[Toolkit::ChangeWords.explained(before, after), reread_line(before, after), step.text].join("\n"), false, step]
       end
 
       session.toolkit = after.toolkit
