@@ -18,17 +18,17 @@ module Samagotchi
         thread.join(limit)
         if thread.alive?
           Log.warn(:plugins, "plugin_reload_check_late", thread: thread.name, timeout_s: limit)
-          return Refusal.new(kind: :timeout, detail: limit)
+          return Refusal.new(kind: :check_timeout, detail: limit)
         end
 
         thread.value
         nil
       rescue ReloadRefused => e
-        Refusal.new(kind: :refused, detail: e.message.to_s)
+        Refusal.new(kind: :check_refused, detail: e.message.to_s)
       rescue SignalException
         raise
       rescue Exception => e # rubocop:disable Lint/RescueException -- plugin checks must not escape the reload
-        Refusal.new(kind: :error, detail: "#{e.class}: #{e.message}")
+        Refusal.new(kind: :check_error, detail: "#{e.class}: #{e.message}")
       end
     end
   end

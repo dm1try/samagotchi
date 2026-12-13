@@ -61,7 +61,10 @@ module Samagotchi
       #   other than plain /reload NAME), :no_plugin,
       #   :out_of_scope (+detail+ the counts' keys; +built+ when the new
       #   version's), :guard (+detail+ :failed_at_start for a required
-      #   plugin that failed at the start), :refused (+detail+ the verdict's text),
+      #   plugin that failed at the start), :declined (a new version's
+      #   no_reload signal), :refused (+detail+ an unreadable plugin's text),
+      #   :check_refused, :check_timeout and :check_error (the running version's
+      #   on_reload check),
       #   :dev_stale (+detail+ the parts the install didn't link), :same,
       #   :failed (+detail+ "Class: message", or "prompt section NAME: why"
       #   for a section that does not read; +location+ file:line),
@@ -216,7 +219,7 @@ module Samagotchi
         return Outcome.new(kind: :not_at_start, bundle: bundle) if since && !installed_bytes?(record, source)
 
         # Kept before it is evaluated: what runs is what is kept.
-        kept_before = @versions.list(bundle).any? { |version| version.code_hash == source.code_hash }
+        kept_before = @versions&.list(bundle)&.any? { |version| version.code_hash == source.code_hash } || false
         @versions&.keep(bundle, source, origin: origin, differs: differs)
         outcome = build_and_switch(bundle, record, source, running, start_failures, ask, origin, form: to ? :to : :back, by: by)
         @versions&.discard(bundle, source.code_hash) if outcome.reload_check && !kept_before
@@ -407,6 +410,10 @@ module Samagotchi
           keys = out_of_scope(api.counts)
           return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
           return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
+          if running && (why = api.no_reload_why)
+            return discard(api, namespace, kind: :declined, bundle: bundle, running: hash, code_hash: source.code_hash,
+                                      detail: { new: true, why: why })
+          end
 
           texts, unread = new_prompt_texts(api)
           if unread
@@ -478,12 +485,6 @@ module Samagotchi
         namespace = Loader.fresh_namespace(bundle)
         api = Loader.build(bundle, source, copy, settings: @settings[bundle] || {}, namespace: namespace, reload: true,
                            reload_facts: reload_facts)
-        if api.no_reload_why
-          api.abort!
-          Loader.remove_namespace(namespace)
-          return { kind: :declined, bundle: bundle, running: record&.code_hash, code_hash: source.code_hash,
-                   detail: { new: true, why: api.no_reload_why } }
-        end
         # Live: the stand-ins forward, and a chi.service the new version
         # calls after #register (a command's, a hook's) joins the Engine's
         # list, which Engine#shutdown stops.
@@ -495,7 +496,7 @@ module Samagotchi
         raise if e.is_a?(SignalException)
 
         Loader.remove_namespace(namespace)
-        failed(bundle, record, source, e, origin)
+        failed(bundle, record, source, e, origin, reload_facts: reload_facts)
       end
 
       # Steps 4 and 5. What changes the facts (the pending load, the swap,
@@ -646,7 +647,7 @@ module Samagotchi
       # A build that raised: its error, and where: the installed copy's
       # file by its name, any other by its full path (the file the user
       # edits: a --dev link's target, a trial folder's file).
-      def failed(bundle, record, source, error, origin)
+      def failed(bundle, record, source, error, origin, reload_facts: nil)
         dir = File.dirname(source.files.last.path)
         location = Guardrails::LoadFailures.location(error, dir)
         if location
@@ -656,7 +657,9 @@ module Samagotchi
         end
         Log.warn(:plugins, "plugin_reload_failed", bundle: bundle, error: error.class.name, msg: error.message.to_s[0, 300])
         detail = if error.is_a?(ReloadRefused)
-                   "#{bundle}'s version #{short(source.code_hash)} refused to replace #{short(record&.code_hash)}: #{error.message}"
+                   replaced = reload_facts&.from
+                   "#{bundle}'s version #{source.code_hash[0, 8]} refused to replace " \
+                     "#{replaced ? replaced[0, 8] : "nothing"}: #{error.message}"
                  else
                    "#{error.class}: #{error.message.lines.first.to_s.strip}"
                  end

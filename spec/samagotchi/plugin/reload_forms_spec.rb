@@ -170,6 +170,101 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
     end
   end
 
+  describe "a test bundle's reload signal" do
+    it "refuses once in the running check, then allows a later folder version" do
+      $reload_refuse = true
+      engine = build_engine
+      first = version("first", extra: <<~RUBY)
+        chi.on_reload do |_change, _ctx|
+          raise Samagotchi::Plugin::ReloadRefused, "the current operation is busy" if $reload_refuse
+        end
+      RUBY
+      second = version("second")
+      first_folder = folder(work, "probe", first)
+      second_folder = folder(File.join(tmpdir, "second"), "probe", second)
+      expect(reload(engine, "probe --from #{first_folder}")[:status]).to eq(:ok)
+      running = engine.plugin_runtime.record("probe")
+
+      refused = reload(engine, "probe --from #{second_folder}")
+      expect(refused[:output]).to eq("probe refused the reload: the current operation is busy. Nothing changed.")
+      expect(engine.plugin_runtime.record("probe")).to equal(running)
+
+      $reload_refuse = false
+      allowed = reload(engine, "probe --from #{second_folder}")
+      expect(allowed[:status]).to eq(:ok)
+      expect(engine.plugin_runtime.record("probe").code_hash).to eq(code_hash(second))
+    ensure
+      $reload_refuse = false
+    end
+
+    it "loads its first no_reload version, refuses another version, then lets the user take it out" do
+      $reload_out_changes = []
+      engine = build_engine
+      first = version("first", extra: <<~RUBY)
+        chi.no_reload("its protocol cannot change in this session")
+        chi.on_reload { |change, _ctx| $reload_out_changes << [change.to, change.form, change.by] }
+      RUBY
+      second = version("second")
+
+      loaded = reload(engine, "probe --from #{folder(work, "probe", first)}")
+
+      expect(loaded[:status]).to eq(:ok)
+      expect(engine.plugin_runtime.record("probe").no_reload).to eq("its protocol cannot change in this session")
+      expect(reload(engine, "probe")[:output])
+        .to eq('probe can\'t be reloaded on the fly: it says "its protocol cannot change in this session". ' \
+              "Restart the session to load a new version. Nothing changed.")
+      expect(reload(engine, "probe --from #{folder(File.join(tmpdir, "second"), "probe", second)}")[:output])
+        .to include("can't be reloaded on the fly")
+
+      taken_out = reload(engine, "probe --out")
+      expect(taken_out[:status]).to eq(:ok)
+      expect(engine.plugin_runtime.record("probe")).to be_nil
+      expect(engine.command_registry.lookup("/spikey")).to be_nil
+      expect($reload_out_changes).to eq([[nil, :out, :user]])
+    end
+
+    it "builds a replacement that says no_reload, discards it before the cache question" do
+      first = version("first")
+      second = version("second", tool: "different_ping",
+                                extra: 'chi.no_reload("the protocol cannot change in this session")')
+      engine = build_engine
+      first_folder = folder(work, "probe", first)
+      second_folder = folder(File.join(tmpdir, "second"), "probe", second)
+      expect(reload(engine, "probe --from #{first_folder}")[:status]).to eq(:ok)
+      running = engine.plugin_runtime.record("probe")
+      before = Samagotchi::Plugin::Loader.namespace_for("probe").constants.grep(/\APluginLoad/)
+      expect(Samagotchi::Plugin::Loader).to receive(:build).and_call_original
+      expect(Samagotchi::CacheConfirm).not_to receive(:ask)
+
+      answer = reload(engine, "probe --from #{second_folder}")
+
+      expect(answer[:output]).to include("version in #{second_folder}", "the protocol cannot change")
+      expect(engine.plugin_runtime.record("probe")).to equal(running)
+      expect(Samagotchi::Plugin::Loader.namespace_for("probe").constants.grep(/\APluginLoad/)).to eq(before)
+    end
+
+    it "declines every reload form for an installed plugin that says no_reload" do
+      source = version("locked", extra: 'chi.no_reload("restart to change its protocol")')
+      install("locked", source)
+      engine = build_engine
+      lines = [
+        "locked",
+        "locked --from #{folder(File.join(tmpdir, "locked-trial"), "locked", version("trial"))}",
+        "locked --back",
+        "locked --to deadbeef"
+      ]
+
+      lines.each do |line|
+        expect(reload(engine, line)[:output]).to eq(
+          "locked can't be reloaded on the fly: it says \"restart to change its protocol\". " \
+          "Restart the session to load a new version. Nothing changed."
+        )
+      end
+      expect(reload(engine, "locked --out")[:output])
+        .to eq("locked is installed: chi bundle uninstall locked, then restart the session")
+    end
+  end
+
   describe "a --dev bundle" do
     it "goes back to v2 while the linked folder holds v3, and loads the start version with --to" do
       src = install("spikey", version("v1"), dev: true)
