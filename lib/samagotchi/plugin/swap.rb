@@ -8,17 +8,19 @@ module Samagotchi
     # swaps the bundle's entries in its own locked step, in this order:
     # commands (Commands::Registry#swap_source: in the old ones' place),
     # tools (ToolSpec.swap, then Tools::Registry#refresh_index_loaded!),
-    # prompt sections (PromptSections#swap_bundle, old last good texts
+    # prompt sections (PromptSections#swap_bundle, the old last good texts
     # dropped), toolkits (Toolkit::PluginKits#swap_bundle), peers
-    # (PeerRegistry#swap_bundle), services, init tasks, tool source, then
+    # (PeerRegistry#swap_bundle), services, init tasks, tool source,
     # hooks (Hooks::Registry#swap_bundle). A raise at any step
     # puts back what the steps before it did, in reverse, so every registry
     # holds what it held before (commands in their old order), and raises.
     #
-    # Hooks, commands, tools, their annotations, prompt sections, toolkits,
-    # peers, services, init tasks and tool sources swap; audiences and
-    # judgments remain out of scope (Api#counts). After a switch, the Engine
-    # publishes tools, rebuilds prompts when necessary and drops the old namespace.
+    # Only hooks, commands, tools, their annotations, prompt sections,
+    # toolkits and peers: a plugin with services, init tasks, a tool source,
+    # audiences or judgments is the caller's to refuse (Api#counts) before
+    # it gets here. What the Engine does after a switch (publish the tools,
+    # rebuild the prompts when a declared tool or a prompt text changed,
+    # drop the old namespace) is its own.
     module Swap
       # +commands_removed+ and +hooks_removed+: what the registries handed
       # back (the old version's entries); +tools_changed+: a declared tool
