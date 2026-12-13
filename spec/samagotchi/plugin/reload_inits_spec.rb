@@ -8,6 +8,7 @@ require "digest"
 require "samagotchi/engine"
 require "samagotchi/reload_command"
 require "samagotchi/memory_bundle/installer"
+require "samagotchi/context_sources"
 
 RSpec.describe "Plugin init tasks reload" do
   let(:tmpdir) { Dir.mktmpdir("plugin-reload-inits-") }
@@ -70,12 +71,59 @@ RSpec.describe "Plugin init tasks reload" do
     write_bundle(File.join(tmpdir, "test-#{name}"), name, source)
   end
 
-  def build_engine
-    @engine = Samagotchi::Engine.new(client: client)
+  def build_engine(session_id: nil)
+    @engine = Samagotchi::Engine.new(client: client, session_id: session_id)
   end
 
   def reload(engine, line)
     Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: true)
+  end
+
+  def github_pr_session
+    Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: tmpdir).tap(&:save)
+  end
+
+  def install_github_pr(auto_attach:)
+    source = File.expand_path("../../../lib/samagotchi/bundles/github-pr", __dir__)
+    dir = File.join(tmpdir, "src-github-pr")
+    FileUtils.cp_r(File.join(source, "."), dir)
+    config_path = File.join(tmpdir, "config", "samagotchi", "config.yml")
+    config = YAML.safe_load_file(config_path) || {}
+    config["bundles"] = (config["bundles"] || {}).merge("github-pr" => { "auto_attach" => auto_attach })
+    File.write(config_path, YAML.dump(config))
+    Samagotchi::MemoryBundle::Installer.new(source: dir, name: "github-pr", scope: "system", strict: true,
+                                            force: true, dev: true).run
+    dir
+  end
+
+  def stub_github_pr
+    bin = File.join(tmpdir, "bin")
+    FileUtils.mkdir_p(bin)
+    File.write(File.join(bin, "git"), <<~SH)
+      #!/bin/sh
+      [ "$1" = branch ] || exit 1
+      printf 'feat/x\\n'
+    SH
+    File.write(File.join(bin, "gh"), <<~SH)
+      #!/bin/sh
+      if [ "$1" = pr ]; then
+        printf '%s\\n' '{"number":42,"url":"https://github.com/acme/app/pull/42","state":"OPEN","title":"Make the thing"}'
+      else
+        printf '[]\\n'
+      fi
+    SH
+    %w[git gh].each { |name| FileUtils.chmod(0o755, File.join(bin, name)) }
+    bin
+  end
+
+  def reload_github_pr_twice(engine, dir)
+    2.times do |round|
+      plugin = File.join(dir, "plugin.rb")
+      File.write(plugin, "#{File.read(plugin)}\n# reload #{round + 1}\n")
+      output, status, = reload(engine, "github-pr")
+      expect(status).to eq(:ok), output
+      join_tasks(engine)
+    end
   end
 
   def tasks(engine)
@@ -313,12 +361,34 @@ RSpec.describe "Plugin init tasks reload" do
   end
 
   it "github-pr (a copy) reloaded twice in propose mode records one proposal for the branch's PR" do
-    expect(Samagotchi::Plugin::ReloadFacts.members).to include(:from)
-    skip "not-checkable: the Engine reload fixture has no session host for github-pr's context source"
+    bin = stub_github_pr
+    dir = install_github_pr(auto_attach: "propose")
+    session = github_pr_session
+    engine = build_engine(session_id: session.id)
+    with_env("PATH" => "#{bin}:/usr/bin:/bin") do
+      engine.start_init_tasks!
+      join_tasks(engine)
+      reload_github_pr_twice(engine, dir)
+    end
+
+    own = Samagotchi::ContextSources.session_location(session.id, state_dir: Samagotchi::Session.default_state_dir)
+    expect(own.candidates.map(&:name)).to eq(["pr-42"])
+    expect(own.sources).to be_empty
   end
 
   it "github-pr (a copy) reloaded twice in attach mode attaches the PR once" do
-    expect(Samagotchi::Plugin::ReloadFacts.members).to include(:form)
-    skip "not-checkable: the Engine reload fixture has no session host for github-pr's context source"
+    bin = stub_github_pr
+    dir = install_github_pr(auto_attach: "attach")
+    session = github_pr_session
+    engine = build_engine(session_id: session.id)
+    with_env("PATH" => "#{bin}:/usr/bin:/bin") do
+      engine.start_init_tasks!
+      join_tasks(engine)
+      reload_github_pr_twice(engine, dir)
+    end
+
+    own = Samagotchi::ContextSources.session_location(session.id, state_dir: Samagotchi::Session.default_state_dir)
+    expect(own.sources.map(&:name)).to eq(["pr-42"])
+    expect(own.candidates).to be_empty
   end
 end
