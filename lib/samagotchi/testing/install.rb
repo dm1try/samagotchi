@@ -76,8 +76,8 @@ module Samagotchi
         extension = ExtensionLoad.new(hook_failures: hook_failures)
         registries = Bundle.registries(
           hooks: extension.hooks,
-          context_for: lambda { |bundle, bundle_settings, label|
-            Plugin::Context.new(bundle: bundle, label: label, settings: bundle_settings, host: host)
+          context_for: lambda { |bundle, bundle_settings, label, reload: nil|
+            Plugin::Context.new(bundle: bundle, label: label, settings: bundle_settings, host: host, reload: reload)
           },
           init: ->(_bundle, label, _plugin_label, **, &_block) { inits << { label: label } }
         )

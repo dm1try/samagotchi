@@ -56,8 +56,8 @@ module Samagotchi
       # Plugin::Reload takes the bundle's start line away inside the switch
       # (warnings_changed).
       # @return [Plugin::Reload::Outcome]
-      def reload_plugin(bundle, ask:, from: nil, back: false, to: nil, out: false)
-        outcome = plugin_reloader.call(bundle, ask: ask, from: from, back: back, to: to, out: out)
+      def reload_plugin(bundle, ask:, from: nil, back: false, to: nil, out: false, by: :user)
+        outcome = plugin_reloader.call(bundle, ask: ask, from: from, back: back, to: to, out: out, by: by)
         return outcome unless %i[reloaded out].include?(outcome.kind)
 
         if (dir = plugin_session_dir)
@@ -207,8 +207,8 @@ module Samagotchi
         runtime = @plugin_runtime = Plugin::Runtime.new(failures: @plugin_failures, guard_failures: @guardrail_failures)
         @plugin_registries = Plugin::Registries.new(
           commands: @command_registry, tools: @tools, hooks: @hooks,
-          context_for: lambda { |bundle, settings, label|
-            Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host)
+          context_for: lambda { |bundle, settings, label, reload: nil|
+            Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host, reload: reload)
           },
           tools_changed: -> { tools_changed! },
           services: @services,

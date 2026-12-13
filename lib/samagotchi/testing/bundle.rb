@@ -544,9 +544,9 @@ module Samagotchi
                                      panel_names: ->(_bundle) { @manifest.panels.select { |panel| panel.slot == "session_bar" }.map(&:name) })
         Bundle.registries(
           hooks: Hooks::Registry.new.tap { |registry| registry.runtime = Runtime.build(@recorder) },
-          context_for: lambda { |bundle, settings, label|
+          context_for: lambda { |bundle, settings, label, reload: nil|
             @contexts[label] = Plugin::Context.new(bundle: bundle, label: label, settings: settings, host: host,
-                                                   env: ENV, sessions: @sessions, http_transport: @http)
+                                                   env: ENV, sessions: @sessions, http_transport: @http, reload: reload)
           },
           tools_changed: -> { @tools_changes += 1 },
           prompt_changed: -> { @prompt_changes += 1 },
