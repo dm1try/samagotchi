@@ -227,6 +227,22 @@ RSpec.describe "Plugin init tasks reload" do
     expect(output).to include("Its setup runs again: loud, quiet.")
   end
 
+  it "a reload of a bundle whose setup finished says it runs again, not that it was stopped" do
+    log = File.join(tmpdir, "init.log")
+    dir = install("thing", plugin_source(init_declaration("setup", log, body: "nil")))
+    engine = build_engine
+    engine.start_init_tasks!
+    join_tasks(engine)
+    File.write(File.join(dir, "plugin.rb"), plugin_source(init_declaration("setup", log, body: "nil") + "# changed\n"))
+
+    output, status, = reload(engine, "thing")
+    join_tasks(engine)
+
+    expect(status).to eq(:ok)
+    expect(output).to include("Its setup runs again: setup.")
+    expect(output).not_to include("Its setup was stopped:")
+  end
+
   it "a first --from of a test bundle with an init task runs it" do
     log = File.join(tmpdir, "init.log")
     engine = build_engine
@@ -239,7 +255,7 @@ RSpec.describe "Plugin init tasks reload" do
     expect(output).to include("Its setup runs again: first.")
   end
 
-  it "--back to the kept version runs the kept version's task and silences the replaced one" do
+  it "--back to the kept version runs its setup again without saying finished setup was stopped" do
     log = File.join(tmpdir, "init.log")
     old_source = plugin_source(init_declaration("old", log, body: "File.open(#{log.inspect}, 'a') { |f| f.puts('old') }"))
     dir = install("thing", old_source)
@@ -254,7 +270,7 @@ RSpec.describe "Plugin init tasks reload" do
 
     expect(status).to eq(:ok)
     expect(output).to include("Its setup runs again: old.")
-    expect(output).to include("Its setup was stopped: new.")
+    expect(output).not_to include("Its setup was stopped: new.")
     expect(File.readlines(log, chomp: true)).to include("old", "new")
   end
 

@@ -115,7 +115,7 @@ module Samagotchi
                          ok: true, summary: "replaced by a reload")
         end
       end
-      nil
+      replaced
     end
 
     # Start the init tasks not started yet, each on its own thread. The

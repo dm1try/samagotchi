@@ -607,7 +607,7 @@ module Samagotchi
           end
         end
         stop_services(bundle, result.services_removed)
-        @registries.plugin_tasks&.replace(result.init_removed)
+        replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
         init_tasks = result.init_tasks unless result.init_tasks.empty?
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?,
                           init_tasks: init_tasks)
@@ -619,7 +619,7 @@ module Samagotchi
                     commands_changed: listing != @registries.commands.listing,
                     warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit,
                     services: service_change(api.services, result.services_removed),
-                    inits: init_change(result.init_tasks, result.init_removed))
+                    inits: init_change(result.init_tasks, replaced_tasks))
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -667,7 +667,7 @@ module Samagotchi
           end
         end
         stop_services(bundle, result.services_removed)
-        @registries.plugin_tasks&.replace(result.init_removed)
+        replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
         trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?)
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
                                               prompt_changed: !prompt.nil?)
@@ -676,7 +676,7 @@ module Samagotchi
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
                     trouble: trouble, origin: running.origin, peers: peers, kit: kit,
                     services: service_change([], result.services_removed),
-                    inits: init_change([], result.init_removed))
+                    inits: init_change([], replaced_tasks))
       end
 
       # The switch's block (+swapped+ → the Swap::Result once the swap
