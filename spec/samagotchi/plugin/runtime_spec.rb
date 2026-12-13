@@ -343,6 +343,13 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(runtime.state.first.reload).to eq(can: true)
     end
 
+    it "decision-card's runtime row says it can reload" do
+      install("decision-card", "class Plugin; end\n", force: true)
+      runtime.loaded(installed_record("decision-card", counts: { services: 1 }))
+
+      expect(runtime.state.first.reload).to eq(can: true)
+    end
+
     it "coordinator's runtime state says it can reload and names toolkit coordinator, toolkit coding" do
       install("coordinator", "class Plugin; end\n", force: true)
       runtime.loaded(installed_record("coordinator", names: { toolkits: %w[coordinator coding] }))
