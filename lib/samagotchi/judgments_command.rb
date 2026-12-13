@@ -14,14 +14,15 @@ module Samagotchi
 
     USAGE = <<~TEXT
       Usage: chi judgments ls
-             chi judgments report NAME [--days N]
+             chi judgments report NAME [--days N] [--digest PREFIX]
         System 1's saved asks on this machine. ls: each judgment's digests,
         runs, labels, failures, models and size. report: one judgment's counts,
-        p histogram and labels by value, over N days (default: all that's kept).
+        p histogram and labels by value, over N days (default: all that's kept);
+        --digest PREFIX keeps it to runs whose instructions digest starts with PREFIX.
     TEXT
 
     SUBCOMMANDS = %w[ls report].freeze
-    FLAGS = { "ls" => CLI::Flags.new(args: false), "report" => CLI::Flags.new { |flags| flags.value "--days" } }.freeze
+    FLAGS = { "ls" => CLI::Flags.new(args: false), "report" => CLI::Flags.new { |flags| flags.value "--days"; flags.value "--digest" } }.freeze
     BINS = 10
 
     # @param argv [Array<String>] the arguments after "judgments"
@@ -87,9 +88,20 @@ module Samagotchi
       days = parsed.options[:days]
       return usage_error("--days takes a positive whole number") if days && !days.to_s.match?(/\A[1-9]\d*\z/)
 
+      digest = parsed.options[:digest]
+
       since = days && (@now.utc - (Integer(days, 10) * 86_400)).strftime("%F")
-      runs, later = @store.lines(name).partition { |line| line["kind"] == "run" }
-      runs = runs.select { |run| since.nil? || run["at"].to_s[0, 10] >= since }
+      all_runs, later = @store.lines(name).partition { |line| line["kind"] == "run" }
+      all_runs = all_runs.select { |run| since.nil? || run["at"].to_s[0, 10] >= since }
+
+      runs = all_runs
+      if digest
+        runs = all_runs.select { |run| run["instructions_digest"].to_s.start_with?(digest) }
+        if runs.empty? && !all_runs.empty?
+          return usage_error("no run of #{name} matches --digest #{digest}; versions: #{question_versions(all_runs).map { |v| "#{v[:instructions][0, 8]}/#{v[:criteria][0, 8]} (#{run_count(v[:runs].size)})" }.join(", ")}")
+        end
+      end
+
       if runs.empty?
         @stdout.puts("No runs of #{name}#{" in the last #{days} days" if days}.")
         return CLI::Exit::OK
@@ -99,8 +111,32 @@ module Samagotchi
       CLI::Exit::OK
     end
 
+    # A run count's word: "1 run", "2 runs".
+    def run_count(count) = count == 1 ? "1 run" : "#{count} runs"
+
+    # One line naming the question versions the runs span (oldest first,
+    # newest last): each version's instructions/criteria digests (first 8
+    # hex), its run count and the day its runs start. Nothing for one version.
+    def print_versions(runs)
+      versions = question_versions(runs)
+      return if versions.size < 2
+
+      entries = versions.map { |v| "#{v[:instructions][0, 8]}/#{v[:criteria][0, 8]} #{run_count(v[:runs].size)} (since #{v[:runs].map { |run| run["at"].to_s[0, 10] }.min})" }
+      @stdout.puts("Runs span #{versions.size} question versions: #{entries.join(", ")}")
+    end
+
+    # The digest pairs the runs hold, oldest first (newest last: the line says so).
+    def question_versions(runs)
+      runs.group_by { |run| [run["instructions_digest"].to_s, run["criteria_digest"].to_s] }
+          .sort_by { |_digest_pair, runs_in| runs_in.map { |run| run["at"].to_s }.min }
+          .map do |(instructions, criteria), runs_in|
+            { instructions: instructions, criteria: criteria, runs: runs_in }
+          end
+    end
+
     def print_report(name, days, runs, later)
       @stdout.puts("#{name} · #{days ? "last #{days} days" : "all kept"}")
+      print_versions(runs)
       asked = runs.count { |run| run["asked"] != false }
       @stdout.puts("runs #{runs.size}  asked #{asked}  skipped #{runs.size - asked}  failures #{runs.count { |run| run["failure"] }}  " \
                    "truncated #{runs.count { |run| run["truncated"] }}  test runs #{runs.count { |run| run["test_run"] }}")

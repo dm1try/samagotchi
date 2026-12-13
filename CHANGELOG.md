@@ -37,6 +37,7 @@ and commands may change between minor versions. How releases are made:
   tool) without a restart. A changed text asks first, since the prompt cache restarts once; a code-only change asks
   nothing. A new section that fails to give text is refused, and the running version keeps its text.
 - Plugin setup tasks run again after a reload and can skip repeatable work with `ctx.reload`.
+- `chi judgments report` names the question versions its runs span, one line before the counts (newest version last), and `--digest PREFIX` limits it to runs of one version.
 
 ### Changed
 
