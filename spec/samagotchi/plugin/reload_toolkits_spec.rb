@@ -193,6 +193,24 @@ RSpec.describe "Plugin reload with toolkits" do
     )
   end
 
+  it "--to --yes still refuses a version whose kit base does not resolve" do
+    install("base", source(kit_name: "basekit"))
+    dir = install("probe", source.gsub('base: "lean"', 'base: "basekit"'))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    new_text = source(prompt: "NEW").gsub('base: "lean"', 'base: "basekit"')
+    File.write(File.join(dir, "plugin.rb"), new_text)
+
+    asked = reload(value, "probe")
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    value.instance_variable_get(:@toolkit_binding).plugin_kits.swap_bundle("base", [])
+
+    refused = reload(value, "probe --to #{hash(new_text)[0, 8]} --yes")
+
+    expect(refused[:status]).to eq(:error)
+    expect(refused[:output]).to include("probe not reloaded: toolkit coding: no toolkit named basekit")
+  end
+
   it "asks before taking out a bundle whose kit this session uses" do
     dir = folder("trial", source)
     value = engine
