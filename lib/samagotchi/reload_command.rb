@@ -298,7 +298,7 @@ module Samagotchi
       session = @engine.session
       return false unless session
 
-      Tools::Delegate.running_children(session.id, state_dir: @engine.send(:session_state_dir)).any?
+      Tools::Delegate.running_children(session.id, state_dir: @engine.session_state_dir).any?
     rescue SessionPaths::InvalidId, SystemCallError, IOError, JSON::ParserError, EncodingError
       false
     end
