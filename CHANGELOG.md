@@ -39,6 +39,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Plugin reload signals let a first test load declare `chi.no_reload`, report check outcomes distinctly, and name
+  the version's actual source when it declines a reload.
 - Plugin reload reports now use accurate registration totals for capped name lists, cap approval cards at 20 manifest
   files with the full total size, and preserve differing manifest keys when a trial folder is applied by hash.
 - A plugin's prompt section that starts failing after its version loaded now marks that version failed, as a failing

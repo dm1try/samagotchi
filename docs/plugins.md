@@ -2516,6 +2516,9 @@ fixed two-second bound. Returning allows the reload to continue; raising
 errors are reported as bugs, and a late check is left to finish rather than
 killed.
 
+A plugin from the session's start or an install that was uninstalled since can
+still be taken out with `--out` despite `no_reload`: it is the only way out.
+
 The new version reads `ctx.reload`, a read-only `ReloadFacts` value containing
 `from`, `form` (`:installed`, `:from`, `:back` or `:to`) and `by` (`:user` or
 `:agent`). It is nil at session start and when the version replaces nothing.
