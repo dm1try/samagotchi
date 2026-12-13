@@ -246,6 +246,7 @@ module Samagotchi
         when "no_plugin" then "its installed bundle has no plugin: a session restart drops it"
         when "refused" then "its installed bundle can't be read (#{detail})"
         when "out_of_scope" then "a change needs a session restart (#{Array(detail).map { |key| kind_words(key) }.join(", ")})"
+        when "no_reload" then "the plugin says it can't be reloaded on the fly (#{detail})"
         when "guard"
           return "it is a required plugin that failed at this worker's start: a session restart loads it" if detail == "failed_at_start"
 
