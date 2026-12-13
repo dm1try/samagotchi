@@ -3,6 +3,7 @@
 require_relative "cache_confirm"
 require_relative "installed_bundles"
 require_relative "paths"
+require_relative "peer_mailbox"
 require_relative "plugin/kept_versions"
 require_relative "plugin/reload_words"
 require_relative "plugin/secrets"
@@ -171,8 +172,8 @@ module Samagotchi
 
     def answer(outcome, line, before, again:, earlier: false)
       case outcome.kind
-      when :reloaded then [reloaded(outcome, line, before, again, earlier), :ok, changed(outcome), nil]
-      when :out then [went_out(outcome), :ok, changed(outcome), nil]
+      when :reloaded then [[reloaded(outcome, line, before, again, earlier), *peer_lines(outcome)].join("\n"), :ok, changed(outcome), nil]
+      when :out then [[went_out(outcome), *peer_lines(outcome)].join("\n"), :ok, changed(outcome), nil]
       when :same then [same(outcome, line), :ok, [], nil]
       when :confirm then [[change_line(outcome, line), outcome.confirm.text].join("\n"), :ok, [], outcome.confirm]
       when :no_back then [no_back(outcome.bundle), :error, [], nil]
@@ -363,11 +364,30 @@ module Samagotchi
     # "2 commands, 1 tool, 3 hooks, 1 prompt section" (what it registers;
     # "nothing" for none).
     def registered(counts)
-      words = %i[commands tools hooks annotations prompt_sections].filter_map do |key|
+      words = %i[commands tools hooks annotations prompt_sections peers].filter_map do |key|
         count = counts.fetch(key, 0).to_i
         "#{count} #{COUNT_WORDS[key]}#{"s" unless count == 1}" if count.positive?
       end
       words.empty? ? "it registers nothing" : words.join(", ")
+    end
+
+    def peer_lines(outcome)
+      change = outcome.peers
+      return [] unless change
+
+      dropped = change.dropped.map do |peer|
+        line = "Peer #{peer.name} is no longer declared: its pairing stays"
+        line = "#{line}; this session is paired with #{PeerMailbox.label(peer.name)}" if peer.paired
+        if peer.waiting.positive?
+          plural = peer.waiting == 1 ? "message waits" : "messages wait"
+          line = "#{line}; #{peer.waiting} #{plural}"
+        end
+        "#{line}; its messages are refused as undeclared until a version declares #{peer.name} again."
+      end
+      added = change.added.map do |name|
+        "Peer #{name} is declared now: its messages become notes and may wake chi (peer.turns)."
+      end
+      dropped + added
     end
 
     # What the question is about: the new version's hash, its tools' change

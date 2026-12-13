@@ -356,6 +356,18 @@ RSpec.describe "the worker's peer mail" do
       expect(states(peer: "codex")).to eq(1 => ["woke"])
     end
 
+    it "retries previously refused mail after a peer name is declared without a new message" do
+      say("from codex", peer: "codex")
+      expect(inbound.absorb_mail).to be_nil
+      expect(states(peer: "codex")).to eq(1 => %w[refused undeclared])
+      expect(book.peer("codex").taken).to eq(0)
+
+      registry.swap_bundle("codex-peer", ["codex"])
+      expect(inbound.absorb_mail).not_to be_nil
+      expect(saved_notes.size).to eq(1)
+      expect(states(peer: "codex")).to eq(1 => ["woke"])
+    end
+
     it "refuses a bad file as invalid and moves past it" do
       say("good")
       File.write(File.join(Samagotchi::PeerMailbox.in_dir(session.id, "claude", state_dir: state_dir), "2.json"), "{oops")

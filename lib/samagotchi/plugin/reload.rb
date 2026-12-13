@@ -86,13 +86,24 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed, :reload_check) do
+                            :since, :prompt, :prompt_changed, :reload_check, :peers) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
-                       trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false)
+                       trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false,
+                       peers: nil)
           super
         end
       end
+
+      PeerFacts = Data.define(:paired, :waiting) do
+        def initialize(paired: false, waiting: 0) = super
+      end
+
+      PeerDrop = Data.define(:name, :paired, :waiting)
+
+      # What a switch does to the declared peer names; facts for dropped
+      # names were read before the switch.
+      PeerChange = Data.define(:added, :dropped)
 
       # A declared tools change: names added, dropped, and changed in place.
       ToolChange = Data.define(:added, :removed, :changed)
@@ -156,7 +167,7 @@ module Samagotchi
       # @param after_switch [#call] (bundle, tools_changed) → publishes the
       #   tools; with prompt_changed: true when a prompt text changed (passed
       #   only then)
-      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil)
+      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil)
         @registries = registries
         @runtime = runtime
         @versions = runtime&.versions
@@ -165,6 +176,7 @@ module Samagotchi
         @hook_routes = hook_routes
         @settings = settings || {}
         @after_switch = after_switch
+        @peer_facts = peer_facts
       end
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
@@ -423,6 +435,7 @@ module Samagotchi
           end
 
           prompt = PromptChange.between(running_prompt_texts(bundle), texts)
+          peers = peer_change(bundle, api.peer_names)
           if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt) && (confirm = ask.call(source.code_hash))
             return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
                                            confirm: confirm, tools: tool_change(bundle, api.tool_specs), prompt: prompt)
@@ -433,7 +446,20 @@ module Samagotchi
           raise
         end
 
-        switch(bundle, source, running, start_failures, built, origin, prompt: prompt, seeds: texts)
+        switch(bundle, source, running, start_failures, built, origin, prompt: prompt, peers: peers, seeds: texts)
+      end
+
+      def peer_change(bundle, staged)
+        previous = @registries.peer_registry&.bundle_names(bundle) || []
+        staged = Array(staged)
+        added = (staged - previous).sort
+        dropped = (previous - staged).sort.map do |name|
+          facts = @peer_facts&.call(bundle, name)
+          PeerDrop.new(name: name, paired: facts&.paired == true, waiting: facts ? facts.waiting.to_i : 0)
+        end
+        return nil if added.empty? && dropped.empty?
+
+        PeerChange.new(added: added.freeze, dropped: dropped.freeze)
       end
 
       # Each staged section's text, its block read once on the build's
@@ -506,7 +532,7 @@ module Samagotchi
       # none; publishing the tools (+after_switch+) runs after, outside it.
       # +prompt+ the prompt texts' change (nil: none), +seeds+ the new
       # sections' texts as read.
-      def switch(bundle, source, running, start_failures, built, origin, prompt:, seeds:)
+      def switch(bundle, source, running, start_failures, built, origin, prompt:, peers:, seeds:)
         api = built[:api]
         # Read before the swap: a raise here leaves nothing live without a record.
         counts = api.counts.freeze
@@ -551,7 +577,7 @@ module Samagotchi
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: counts, tools_changed: result.tools_changed, prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: lines_gone, trouble: trouble)
+                    warnings_changed: lines_gone, trouble: trouble, peers: peers)
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -570,6 +596,7 @@ module Samagotchi
             return Outcome.new(kind: refusal.kind, bundle: bundle, running: hash, detail: refusal.detail, reload_check: true)
           end
         end
+        peers = peer_change(bundle, [])
         tools = @registries.tools.by_source(bundle).map(&:name).sort
         prompt = PromptChange.between(running_prompt_texts(bundle), {})
         if (!tools.empty? || prompt) && (confirm = ask.call(nil))
@@ -602,7 +629,7 @@ module Samagotchi
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
                     prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
-                    trouble: trouble, origin: running.origin)
+                    trouble: trouble, origin: running.origin, peers: peers)
       end
 
       # The switch's block (+swapped+ → the Swap::Result once the swap

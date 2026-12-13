@@ -113,6 +113,10 @@ can't set, and your Pair is what trusts it, as the pair and say commands are una
 Which agents are peers is the bundles' to say (`chi.peer NAME` in plugin code), never a file's. A message from
 a name no loaded bundle declared is refused with "no bundle in that session declares peer NAME".
 
+Reloading a peer bundle swaps its declared names too. A dropped name's pairing stays, but messages from that name
+are refused as undeclared until a version declares it again. Waiting mail is read on the next worker mail pass after
+the name returns, without needing another message.
+
 ## Saying something: `chi peer say`
 
 ```sh

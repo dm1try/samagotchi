@@ -219,10 +219,10 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
     end
 
-    def installed_record(name, namespace = Module.new, no_reload: nil)
+    def installed_record(name, namespace = Module.new, no_reload: nil, counts: { hooks: 2, tools: 0 })
       dir = Samagotchi::InstalledBundles::Dir.new(name: name)
       src = Samagotchi::Plugin::Source.read(dir.plugin_files(dir.record))
-      Samagotchi::Plugin::LoadRecord.new(bundle: name, code_hash: src.code_hash, namespace: namespace, counts: { hooks: 2, tools: 0 },
+      Samagotchi::Plugin::LoadRecord.new(bundle: name, code_hash: src.code_hash, namespace: namespace, counts: counts,
                                          guard: false, source: src, origin: Samagotchi::Plugin::Origin.new(kind: :start),
                                          no_reload: no_reload)
     end
@@ -334,6 +334,13 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       runtime.loaded(installed_record("alpha", no_reload: "keep the connection"))
 
       expect(runtime.state.first.reload).to eq(can: false, why: "no_reload", detail: "keep the connection")
+    end
+
+    it "allows a plugin that registered peers to reload in its state" do
+      install("alpha", "class Plugin; end\n")
+      runtime.loaded(installed_record("alpha", counts: { peers: 1 }))
+
+      expect(runtime.state.first.reload).to eq(can: true)
     end
   end
 end

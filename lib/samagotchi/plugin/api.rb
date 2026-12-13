@@ -535,7 +535,7 @@ module Samagotchi
         name = @registries.peer_registry.check!(name, bundle: @bundle)
         raise ArgumentError, "peer #{name} is declared twice" if @peers.include?(name)
 
-        @peers << name
+        @peers << name.dup.freeze
         nil
       end
 
@@ -772,6 +772,10 @@ module Samagotchi
       # to a command, which is named.
       # @return [Hash{Symbol=>Array<String>}]
       def names = @names || name_all
+
+      # The complete staged list for the in-process registry swap. #names
+      # intentionally caps every kind for the state and wire output.
+      def peer_names = @peers.dup
 
       def name_all
         {

@@ -115,6 +115,16 @@ module Samagotchi
         Plugin::Reload.new(registries: @plugin_registries, runtime: @plugin_runtime, failures: @plugin_failures,
                            hook_routes: @hook_routes, settings: @extension_load.bundle_settings,
                            guard_failures: @guardrail_failures,
+                           peer_facts: lambda { |_bundle, name|
+                             id = @session&.id
+                             next Plugin::Reload::PeerFacts.new unless id
+
+                             taken = PeerReceipts.read(id, state_dir: session_state_dir).peer(name).taken
+                             waiting = PeerMailbox.messages(id, name, since: taken, state_dir: session_state_dir).size
+                             Plugin::Reload::PeerFacts.new(
+                               paired: !PeerMailbox.link(id, name, state_dir: session_state_dir).nil?, waiting: waiting
+                             )
+                           },
                            after_switch: ->(name, changed, **facts) { after_plugin_switch(name, changed, **facts) })
       end
       private :plugin_reloader

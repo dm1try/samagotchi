@@ -97,10 +97,10 @@ module Samagotchi
 
       # Names and mtimes of the session's mailbox folders, each pass.
       def mail_signature
-        PeerMailbox.peers(@session.id, state_dir: @state_dir).map do |peer|
+        [@peer_registry.generation, PeerMailbox.peers(@session.id, state_dir: @state_dir).map do |peer|
           dir = PeerMailbox.in_dir(@session.id, peer, state_dir: @state_dir)
           [peer, File.exist?(dir) ? File.mtime(dir).to_r : nil]
-        end
+        end]
       end
 
       # Every peer's messages past its taken, checked (PeerMessage.from_file),

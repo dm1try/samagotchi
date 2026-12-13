@@ -368,7 +368,7 @@ module Samagotchi
     end
 
     # What /reload NAME can't load (a reload's first scope is hooks,
-    # commands and tools: Plugin::ReloadCheck::OUT_OF_SCOPE).
+    # commands, tools and peers: Plugin::ReloadCheck::OUT_OF_SCOPE).
     START_ONLY = Plugin::ReloadWords::START_ONLY
 
     def print_plugin(manifest, plugin: true)

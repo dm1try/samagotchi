@@ -13,8 +13,8 @@ module Samagotchi
     # puts back what the steps before it did, in reverse, so every registry
     # holds what it held before (commands in their old order), and raises.
     #
-    # Only hooks, commands, tools, their annotations and prompt sections: a
-    # plugin with services, init tasks, toolkits, a tool source, peers,
+    # Only hooks, commands, tools, their annotations, prompt sections and
+    # peers: a plugin with services, init tasks, toolkits, a tool source,
     # audiences or judgments is the caller's to refuse (Api#counts) before
     # it gets here. What the Engine does after a switch (publish the tools,
     # rebuild the prompts when a declared tool or a prompt text changed,
@@ -46,6 +46,10 @@ module Samagotchi
         undo << -> { registries.tools.index = index }
         entries = api.prompt_section_entries.map { |item| item.merge(seed: seeds[item[:name]]) }
         undo << swap_sections(registries, bundle, entries)
+        if registries.peer_registry
+          peers = registries.peer_registry.swap_bundle(bundle, api.peer_names)
+          undo << -> { registries.peer_registry.restore_bundle(bundle, peers) }
+        end
         hooks = registries.hooks.swap_bundle(bundle, api.hook_entries)
         api.swapped_in!
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
@@ -70,6 +74,10 @@ module Samagotchi
         index = registries.tools.refresh_index_loaded!(bundle)
         undo << -> { registries.tools.index = index }
         undo << swap_sections(registries, bundle, [])
+        if registries.peer_registry
+          peers = registries.peer_registry.swap_bundle(bundle, [])
+          undo << -> { registries.peer_registry.restore_bundle(bundle, peers) }
+        end
         hooks = registries.hooks.swap_bundle(bundle, [])
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
                    skipped: [])

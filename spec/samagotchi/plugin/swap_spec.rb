@@ -15,14 +15,16 @@ RSpec.describe Samagotchi::Plugin::Swap do
   let(:registries) do
     Samagotchi::Plugin::Registries.new(commands: Samagotchi::Commands::Registry.new, tools: Samagotchi::Tools::Registry.new,
                                        hooks: Samagotchi::Hooks::Registry.new, services: Samagotchi::Plugin::Services.new,
-                                       prompt_sections: Samagotchi::Plugin::PromptSections.new)
+                                       prompt_sections: Samagotchi::Plugin::PromptSections.new,
+                                       peer_registry: Samagotchi::PeerRegistry.new)
   end
 
-  def version(word, tool: "spikey_ping", extra_command: nil, section: "teach")
+  def version(word, tool: "spikey_ping", extra_command: nil, section: "teach", peer: nil)
     <<~RUBY
       class Plugin
         def register(chi)
           chi.command("/spikey", "spikey") { |_args, _ctx| "spikey #{word}" }
+          #{"chi.peer(#{peer.inspect})" if peer}
           #{"chi.prompt_section(#{section.inspect}) { |_ctx| 'teach #{word}' }" if section}
           #{"chi.command(#{extra_command.inspect}, 'more') { |_a, _c| 'more' }" if extra_command}
           chi.tool(#{tool.inspect}, "ping", params: { text: { type: "string" } }) { |_args, _ctx| "pong #{word}" }
@@ -45,7 +47,8 @@ RSpec.describe Samagotchi::Plugin::Swap do
   def snapshot
     { commands: registries.commands.entries, tools: registries.tools.registered,
       handlers: registries.tools.registered.map(&:handler),
-      hooks: registries.hooks.bundle_hook_names(:before_turn), index: registries.tools.index, sections: sections }
+      hooks: registries.hooks.bundle_hook_names(:before_turn), index: registries.tools.index, sections: sections,
+      peers: registries.peer_registry.names }
   end
 
   def sections = registries.prompt_sections.render("s1").to_h { |built| [built.name, built.text] }
@@ -85,6 +88,30 @@ RSpec.describe Samagotchi::Plugin::Swap do
     expect(result.tools_changed).to be false
     expect(result.commands_removed.map(&:name)).to eq(["/spikey"])
     expect(result.hooks_removed.size).to eq(1)
+  end
+
+  it "swaps a bundle's peer names and restores them if the hooks step fails" do
+    described_class.out(registries, bundle: "spikey")
+    load("spikey", version("v1", peer: "oldpeer"))
+    before = snapshot
+    api = build("spikey", version("v2", peer: "newpeer"))
+
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_raise(RuntimeError, "half way")
+    expect { described_class.call(registries, bundle: "spikey", api: api) }.to raise_error(RuntimeError, "half way")
+    expect(snapshot).to eq(before)
+
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_call_original
+    described_class.call(registries, bundle: "spikey", api: build("spikey", version("v2", peer: "newpeer")))
+    expect(registries.peer_registry.names).to eq(["newpeer"])
+
+    before_out = snapshot
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_raise(RuntimeError, "half way")
+    expect { described_class.out(registries, bundle: "spikey") }.to raise_error(RuntimeError, "half way")
+    expect(snapshot).to eq(before_out)
+
+    allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_call_original
+    described_class.out(registries, bundle: "spikey")
+    expect(registries.peer_registry.names).to eq([])
   end
 
   it "checks an annotation's command before any swap, and changes nothing when it fails" do

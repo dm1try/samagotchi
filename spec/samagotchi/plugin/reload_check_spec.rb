@@ -36,6 +36,9 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     expect(check(standing: standing, form: :from).kind).to eq(:not_at_start)
     expect(check(running: running(counts: { hooks: 1, services: 1, peers: 0 }), standing: standing))
       .to have_attributes(kind: :out_of_scope, detail: [:services])
+    expect(check(running: running(counts: { hooks: 1, peers: 1 }), standing: standing).kind).to eq(:ok)
+    expect(check(running: running(counts: { hooks: 1, toolkits: 1 }), standing: standing))
+      .to have_attributes(kind: :out_of_scope, detail: [:toolkits])
     expect(check(running: running(guard: true), standing: standing).kind).to eq(:guard)
     expect(check(running: running, standing: standing(required: true)).kind).to eq(:guard)
   end
