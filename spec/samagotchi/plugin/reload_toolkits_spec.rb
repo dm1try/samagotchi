@@ -211,6 +211,27 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(refused[:output]).to include("probe not reloaded: toolkit coding: no toolkit named basekit")
   end
 
+  it "after a kit-only switch the after-switch line says the toolkit changed, and the prompt is built once by the next turn" do
+    dir = install("probe", source(prompt: "OLD"))
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    value.system_prompt
+    builder = value.instance_variable_get(:@prompt_builder)
+    allow(builder).to receive(:build_prompt).and_call_original
+    new_text = source(prompt: "NEW")
+    File.write(File.join(dir, "plugin.rb"), new_text)
+
+    asked = reload(value, "probe")
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    switched = reload(value, "probe --to #{hash(new_text)[0, 8]} --yes")
+
+    expect(switched[:output]).to include("This session's toolkit changed")
+    expect(builder).not_to have_received(:build_prompt)
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    expect(value.system_prompt).to include("NEW")
+    expect(builder).to have_received(:build_prompt).once
+  end
+
   it "asks before taking out a bundle whose kit this session uses" do
     dir = folder("trial", source)
     value = engine
