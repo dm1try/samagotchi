@@ -3,6 +3,8 @@
 require "spec_helper"
 require "tmpdir"
 require "json"
+require "digest"
+require "yaml"
 require "support/test_kernel"
 require "support/worker_loop_rounds"
 require "support/participants_bundle"
@@ -20,6 +22,8 @@ require "samagotchi/peer_receipts"
 require "samagotchi/peer_registry"
 require "samagotchi/peer_exchanges"
 require "samagotchi/peer_cold"
+require "samagotchi/reload_command"
+require "samagotchi/memory_bundle/installer"
 
 # The worker's mail path (P7, P8): a peer's messages from the mailbox into
 # the conversation, one note each, in order; the receipts; the wake turn.
@@ -658,6 +662,23 @@ RSpec.describe "the worker's peer mail" do
       worker
     end
 
+    def install_peer_bundle(name, peer)
+      source = File.join(tmpdir, name)
+      plugin = <<~RUBY
+        class Plugin
+          def register(chi)
+            chi.peer(#{peer.inspect})
+          end
+        end
+      RUBY
+      FileUtils.mkdir_p(source)
+      File.write(File.join(source, "plugin.rb"), plugin)
+      File.write(File.join(source, "manifest.yml"),
+                 YAML.dump("name" => name, "version" => "1.0.0", "files" => {},
+                           "plugin" => { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(plugin)}" }))
+      Samagotchi::MemoryBundle::Installer.new(source: source, name: name, scope: "system", strict: true).run
+    end
+
     # Not mail: the one real worker this spec starts also proves the
     # participant audience is wired (Worker#audiences swallows a failure):
     # the participants bundle's, none without it (the suite's default, as
@@ -692,6 +713,22 @@ RSpec.describe "the worker's peer mail" do
       expect(book.peer("claude").taken).to eq(0)
       _, kwargs, = pop!(turns, "the wake turn after the grace")
       expect(kwargs[:origin].client_id).to eq("peer:claude")
+    end
+
+    it "takes mail that waited for a peer installed after the worker started and reloaded" do
+      install_peer_bundle("late-peer", "late")
+      Samagotchi::PeerMailbox.post(session.id, "late", text: "waiting", summary: nil, wake: false, re: nil, state_dir: state_dir)
+      start_worker(poll_interval: 0.01)
+      wait_for("the undeclared receipt") { states(peer: "late")[1] == %w[refused undeclared] }
+
+      output, status, = Samagotchi::ReloadCommand.new(engine: engine).run("late-peer", confirm: true, user_ui: true)
+
+      expect(status).to eq(:ok), output
+      expect(engine.peer_registry.declared?("late")).to be(true)
+      wait_for("the reloaded peer's note") do
+        Samagotchi::Session.load(session.id, state_dir: state_dir).messages.any? { |note| note[:peer]&.fetch("peer") == "late" }
+      end
+      expect(states(peer: "late")[1]).to eq(["noted"])
     end
 
     {

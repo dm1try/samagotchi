@@ -40,13 +40,14 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
   # A plugin of version +word+: a command, a tool, a before_turn hook that
   # marks the event (+raises+: raises instead), and +extra+ in #register.
-  def version(word, command: "/probe", tool: "probe_ping", raises: false, extra: "")
+  def version(word, command: "/probe", tool: "probe_ping", raises: false, extra: "", peer: nil)
     hook = raises ? "raise 'boom #{word}'" : "(event[:marks] ||= []) << '#{word}'"
     <<~RUBY
       class Plugin
         def register(chi)
           chi.command(#{command.inspect}, "probe") { |_args, _ctx| "probe #{word}" }
           chi.tool(#{tool.inspect}, "ping", params: { text: { type: "string" } }) { |_args, _ctx| "pong #{word}" }
+          chi.peer(#{peer.inspect}) if #{!peer.nil?}
           chi.on(:before_turn) { |event| #{hook} }
           #{extra}
         end
@@ -159,6 +160,25 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       expect(list).to include("#{short(version("A"))} running, a test bundle from #{work}")
       expect(list).to include("#{short(version("B"))} loaded, a test bundle from #{work}")
       expect(loads("probe").size).to eq(1)
+    end
+
+    it "swaps a test bundle's peer through edit, back and out, naming the dropped peer" do
+      engine = build_engine
+      folder(work, "probe", version("A", peer: "probe"))
+      reload(engine, "probe --from #{work}")
+      expect(engine.peer_registry.declared?("probe")).to be(true)
+
+      folder(work, "probe", version("B", peer: "probe"))
+      reload(engine, "probe --from #{work}")
+      reload(engine, "probe --back")
+      expect(engine.peer_registry.declared?("probe")).to be(true)
+
+      out = reload(engine, "probe --out")
+
+      expect(out[:status]).to eq(:ok)
+      expect(out[:output]).to include("Peer probe is no longer declared")
+      expect(out[:output]).not_to include("pairing")
+      expect(engine.peer_registry.declared?("probe")).to be(false)
     end
 
     it "names the manifest keys a test bundle does not load, and a data folder its name already has" do

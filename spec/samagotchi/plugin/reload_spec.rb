@@ -121,6 +121,23 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(engine.peer_registry.declared?("probeb")).to be(true)
     end
 
+    it "reloads the shipped claude-peer bundle and keeps claude declared" do
+      shipped = File.expand_path("../../../lib/samagotchi/bundles/claude-peer", __dir__)
+      source = File.join(tmpdir, "claude-peer")
+      FileUtils.cp_r(shipped, source)
+      Samagotchi::MemoryBundle::Installer.new(source: source, name: "claude-peer", scope: "system",
+                                              strict: true, dev: true, shipped_dir: File.dirname(source)).run
+      engine = build_engine
+      expect(engine.peer_registry.declared?("claude")).to be(true)
+
+      File.open(File.join(source, "plugin.rb"), "a") { |file| file.puts "# reload edit" }
+      answer = reload(engine, "claude-peer")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output]).to include("claude-peer reloaded")
+      expect(engine.peer_registry.declared?("claude")).to be(true)
+    end
+
     it "refuses a peer name another bundle owns and leaves the running declaration unchanged" do
       owner = install("owner", version("owner", command: "/owner", tool: "owner_ping", peer: "shared"))
       src = install("spikey", version("v1", peer: "probea"))
@@ -155,8 +172,28 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
       answer = reload(engine, "spikey")
 
-      expect(answer[:output]).to include("Peer probe is no longer declared", "this session is paired with Probe", "2 messages wait")
+      expect(answer[:output]).to include("Peer probe is no longer declared", "this session's pairing with Probe stays", "2 messages wait")
       expect(notes.last).to include("Peer probe is no longer declared", "2 messages wait")
+    end
+
+    it "reloads when peer facts cannot read the receipts file" do
+      src = install("spikey", version("v1", peer: "probe"))
+      engine = build_engine
+      engine.instance_variable_set(:@session, Struct.new(:id).new("peer-reload-session"))
+      engine.session_state_dir = File.join(tmpdir, "sessions")
+      allow(Samagotchi::PeerReceipts).to receive(:read).and_raise(IOError, "receipts unreadable")
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+      edit(src, version("v2"))
+
+      answer = reload(engine, "spikey")
+
+      expect(answer[:status]).to eq(:ok)
+      expect(answer[:output]).to include("Peer probe is no longer declared")
+      expect(answer[:output]).not_to include("pairing", "message wait")
+      expect(Samagotchi::Log).to have_received(:warn).with(
+        :plugins, "plugin_reload_peer_facts_failed",
+        sid: "peer-reload-session", peer: "probe", error: "IOError", msg: "receipts unreadable"
+      )
     end
 
     it "runs the new version's hook, command and tool, and none of the old one's" do

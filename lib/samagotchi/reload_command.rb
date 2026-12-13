@@ -376,8 +376,8 @@ module Samagotchi
       return [] unless change
 
       dropped = change.dropped.map do |peer|
-        line = "Peer #{peer.name} is no longer declared: its pairing stays"
-        line = "#{line}; this session is paired with #{PeerMailbox.label(peer.name)}" if peer.paired
+        line = "Peer #{peer.name} is no longer declared"
+        line = "#{line}; this session's pairing with #{PeerMailbox.label(peer.name)} stays" if peer.paired
         if peer.waiting.positive?
           plural = peer.waiting == 1 ? "message waits" : "messages wait"
           line = "#{line}; #{peer.waiting} #{plural}"
