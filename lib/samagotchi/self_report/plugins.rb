@@ -147,7 +147,11 @@ module Samagotchi
         names = row["names"]
         return [] unless names.is_a?(Hash) && !names.empty?
 
-        lines = names.map { |kind, list| "#{kind_words(kind)}: #{shown_names(Array(list))}" }
+        registered = row["registered"]
+        lines = names.map do |kind, list|
+          total = registered.is_a?(Hash) && registered.key?(kind) && count_kind?(kind) ? registered[kind] : nil
+          "#{kind_words(kind)}: #{shown_names(Array(list), total: total)}"
+        end
         return lines.map { |line| "  #{line}" } unless names.key?("inits")
 
         ["  registered at load:", *lines.map { |line| "    #{line}" }]
@@ -155,10 +159,14 @@ module Samagotchi
 
       # The first NAMES_SHOWN of +list+, then how many more the list has;
       # each name on one line as its bytes are (ShownText.escape).
-      def shown_names(list)
+      def shown_names(list, total: nil)
         shown = list.first(NAMES_SHOWN).map { |name| ShownText.escape(name) }
-        more = list.size - shown.size
+        more = total.is_a?(Numeric) ? total - shown.size : list.size - shown.size
         more.positive? ? "#{shown.join(", ")}, …and #{more} more" : shown.join(", ")
+      end
+
+      def count_kind?(kind)
+        %w[commands tools prompt_sections toolkits peers audiences judgments services inits].include?(kind)
       end
 
       # The agent's approved switch that waits for its turn's end (plan D).
