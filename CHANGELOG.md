@@ -10,8 +10,10 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- Plugins can signal reload lifecycle state with `chi.no_reload`, `chi.on_reload` and `ctx.reload`: checks run on a
-  bounded background thread, can refuse with plugin-owned words, and replacements can identify the version they replace.
+- A plugin can say how it takes a reload on the fly: `chi.no_reload(why)` (never), `chi.on_reload { … }` (raise
+  `Samagotchi::Plugin::ReloadRefused` to say "not now", 2 s to answer) and `ctx.reload` (what the new version
+  replaces). A refusal changes nothing and shows the plugin's own words; a test bundle can always go `--out`
+  (docs/plugins.md, Reload).
 - The agent can ask to switch a plugin's version (`plugin_reload`: a test bundle from a folder, back, to a hash that
   ran, or out). Every switch shows a card with the exact version, only you can allow it, and it loads at the turn's
   end; the agent then gets the result (docs/plugins.md, Loading, and when it fails). The card says the plugin may add
@@ -39,8 +41,6 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
-- Plugin reload signals let a first test load declare `chi.no_reload`, report check outcomes distinctly, and name
-  the version's actual source when it declines a reload.
 - Plugin reload reports now use accurate registration totals for capped name lists, cap approval cards at 20 manifest
   files with the full total size, and preserve differing manifest keys when a trial folder is applied by hash.
 - A plugin's prompt section that starts failing after its version loaded now marks that version failed, as a failing
