@@ -106,7 +106,7 @@ RSpec.describe Samagotchi::JudgmentsCommand do
     expect(run_command("report", "approvals.allow")).to eq(0)
     i8 = Samagotchi::SystemOne::Runs.digests([question])["instructions_digest"][0, 8]
     i8_2 = Samagotchi::SystemOne::Runs.digests([renamed_question])["instructions_digest"][0, 8]
-    expect(stdout.string).to match(%r{Runs span 2 question versions: #{i8}/[0-9a-f]{8} 1 runs \(since \d{4}-\d{2}-\d{2}\), #{i8_2}/[0-9a-f]{8} 1 runs \(since \d{4}-\d{2}-\d{2}\)})
+    expect(stdout.string).to match(%r{Runs span 2 question versions: #{i8}/[0-9a-f]{8} 1 run \(since \d{4}-\d{2}-\d{2}\), #{i8_2}/[0-9a-f]{8} 1 run \(since \d{4}-\d{2}-\d{2}\)})
   end
 
   it "says nothing extra when one question version's runs are reported" do
@@ -131,7 +131,7 @@ RSpec.describe Samagotchi::JudgmentsCommand do
     i8 = Samagotchi::SystemOne::Runs.digests([question])["instructions_digest"][0, 8]
     i8_2 = Samagotchi::SystemOne::Runs.digests([renamed_question])["instructions_digest"][0, 8]
     expect(run_command("report", "approvals.allow", "--digest", "xxxx")).to eq(2)
-    expect(stderr.string).to include("xxxx", i8, i8_2)
+    expect(stderr.string).to include("xxxx", i8, i8_2, "1 run")
   end
 
   it "refuses what it can't use: exit 2" do

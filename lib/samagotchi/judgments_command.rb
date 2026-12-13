@@ -98,7 +98,7 @@ module Samagotchi
       if digest
         runs = all_runs.select { |run| run["instructions_digest"].to_s.start_with?(digest) }
         if runs.empty? && !all_runs.empty?
-          return usage_error("no run of #{name} matches --digest #{digest}; versions: #{question_versions(all_runs).map { |v| "#{v[:instructions][0, 8]}/#{v[:criteria][0, 8]} (#{v[:runs].size} runs)" }.join(", ")}")
+          return usage_error("no run of #{name} matches --digest #{digest}; versions: #{question_versions(all_runs).map { |v| "#{v[:instructions][0, 8]}/#{v[:criteria][0, 8]} (#{run_count(v[:runs].size)})" }.join(", ")}")
         end
       end
 
@@ -111,6 +111,9 @@ module Samagotchi
       CLI::Exit::OK
     end
 
+    # A run count's word: "1 run", "2 runs".
+    def run_count(count) = count == 1 ? "1 run" : "#{count} runs"
+
     # One line naming the question versions the runs span (oldest first,
     # newest last): each version's instructions/criteria digests (first 8
     # hex), its run count and the day its runs start. Nothing for one version.
@@ -118,7 +121,7 @@ module Samagotchi
       versions = question_versions(runs)
       return if versions.size < 2
 
-      entries = versions.map { |v| "#{v[:instructions][0, 8]}/#{v[:criteria][0, 8]} #{v[:runs].size} runs (since #{v[:runs].map { |run| run["at"].to_s[0, 10] }.min})" }
+      entries = versions.map { |v| "#{v[:instructions][0, 8]}/#{v[:criteria][0, 8]} #{run_count(v[:runs].size)} (since #{v[:runs].map { |run| run["at"].to_s[0, 10] }.min})" }
       @stdout.puts("Runs span #{versions.size} question versions: #{entries.join(", ")}")
     end
 
