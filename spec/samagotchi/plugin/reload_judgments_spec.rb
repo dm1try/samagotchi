@@ -138,7 +138,10 @@ RSpec.describe "Plugin judgments reload" do
     edit(dir, plugin_source(""))
     expect(reload("thing")[1]).to eq(:ok)
     expect(registry).not_to be_declared("thing.progress")
-    @engine.send(:warn_undeclared_judgments)
+    expect(Samagotchi::Log).to have_received(:warn).with(:config, "judgment_undeclared", judgment: "thing.progress").once
+    edit(dir, plugin_source(judgment("new").sub('"progress"', '"other"')))
+    expect(reload("thing")[1]).to eq(:ok)
+    expect(registry).to be_declared("thing.other")
     expect(Samagotchi::Log).to have_received(:warn).with(:config, "judgment_undeclared", judgment: "thing.progress").once
     expect(Samagotchi::Log).to have_received(:warn).with(:config, "judgment_undeclared", judgment: "missing.x").once
   end
