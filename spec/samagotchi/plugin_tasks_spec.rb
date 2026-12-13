@@ -82,6 +82,19 @@ RSpec.describe Samagotchi::PluginTasks do
     join_all
   end
 
+  it "replacing a :starting task before its thread runs announces no start, calls no block and shows no card" do
+    called = false
+    task = add("starting") { called = true; raise "should not run" }
+    task.state = :starting
+
+    tasks.replace([task])
+    tasks.send(:run, task)
+
+    expect(events.map { |event| event[:type] }).not_to include(:plugin_init_started)
+    expect(called).to be(false)
+    expect(cards).to be_empty
+  end
+
   it "a replaced task that is not quiet announces one plugin_init_finished 'replaced by a reload', and its later end announces nothing and shows no card" do
     gate = Queue.new
     task = add("busy") { gate.pop; raise "late" }

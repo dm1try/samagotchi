@@ -93,23 +93,24 @@ module Samagotchi
 
     def replace(tasks)
       replaced = []
-      @mutex.synchronize do
-        Array(tasks).each do |task|
-          case task.state
-          when :pending
-            @tasks.delete(task)
-            task.state = :dropped
-          when :starting, :running
-            task.state = :replaced
-            task.cancel.cancel!(:reload)
-            replaced << task
+      @synchronize_events.call do
+        @mutex.synchronize do
+          Array(tasks).each do |task|
+            case task.state
+            when :pending
+              @tasks.delete(task)
+              task.state = :dropped
+            when :starting, :running
+              task.state = :replaced
+              task.cancel.cancel!(:reload)
+              replaced << task
+            end
           end
         end
-      end
-      replaced.each do |task|
-        next if task.quiet
 
-        @synchronize_events.call do
+        replaced.each do |task|
+          next if task.quiet
+
           @announce.call(type: :plugin_init_finished, bundle: task.bundle, id: task.id, label: task.label,
                          ok: true, summary: "replaced by a reload")
         end
@@ -257,14 +258,15 @@ module Samagotchi
 
     def run(task)
       Thread.current[:"samagotchi_init_#{object_id}"] = task
-      @synchronize_events.call do
-        if task.state == :replaced
-          next
-        end
+      started = @synchronize_events.call do
+        next false if task.state == :replaced
 
         task.state = :running
         @announce.call({ type: :plugin_init_started, bundle: task.bundle, id: task.id, label: task.label }) unless task.quiet
+        true
       end
+      return unless started
+
       Log.info(:plugins, "init_started", bundle: task.bundle, id: task.id, label: task.label)
       summary = task.block.call(task)
       finish(task, ok: true, summary: summary.is_a?(String) ? summary : nil)
