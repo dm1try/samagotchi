@@ -692,9 +692,11 @@ module Samagotchi
       def swap_audiences(bundle, old, current, trouble)
         return [nil, trouble] if old.empty? && current.empty?
 
+        require_relative "../web/principal"
         detached = @audience_swap.call(bundle)
-        dropped = old.any? { |declaration| declaration.name == "participant" } &&
-                  current.none? { |declaration| declaration.name == "participant" }
+        participant = Web::AudienceRef::BY_ROLE.fetch("participant")
+        dropped = old.any? { |declaration| declaration.name == participant } &&
+                  current.none? { |declaration| declaration.name == participant }
         [Outcome::AudienceChange.new(detached: detached, dropped: dropped), trouble]
       rescue StandardError => e
         Log.warn(:plugins, "plugin_reload_audience_swap_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
