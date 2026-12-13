@@ -12,6 +12,8 @@ and commands may change between minor versions. How releases are made:
 
 - Reloading a peer bundle swaps its peer names too; dropped names' pairings stay, and their messages
   wait until redeclared.
+- Reloading a bundle also swaps its toolkit declarations atomically; affected sessions confirm changes to
+  their resolved tools or prompt, while description-only edits apply without a prompt reset.
 - A plugin can say how it takes a reload on the fly: `chi.no_reload(why)` (never), `chi.on_reload { … }` (raise
   `Samagotchi::Plugin::ReloadRefused` to say "not now", 2 s to answer) and `ctx.reload` (what the new version
   replaces). A refusal changes nothing and shows the plugin's own words; a test bundle can always go `--out`

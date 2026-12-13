@@ -2560,10 +2560,14 @@ code when it starts again (`chi sessions stop`, or the idle exit), or when you
 type `/reload NAME` in the session (also for a bundle installed after the session started) ([cli.md](cli.md#session-commands)): it
 builds the plugin from the files on disk and switches to it from the next turn
 on, or says why it can't and keeps the old version. A reload handles a plugin
-that registers hooks, commands (and annotations), tools and prompt sections;
-one with services, init tasks, toolkits, a tool source, peers, audiences or
+that registers hooks, commands (and annotations), tools, prompt sections, and
+toolkits; one with services, init tasks, a tool source, peers, audiences or
 judgments, and a guard (`required: true` or a fail-closed hook), still needs a
-restart. What it means for your code:
+restart. Toolkit declarations are swapped atomically with the other registries:
+the reload is rejected if a staged base cannot resolve or collides with another
+bundle. Sessions on an affected kit confirm a prompt-cache restart when its
+resolved tools, groups, or prompt changes; description-only changes do not.
+What it means for your code:
 - Every file's top-level code, `initialize` and `register` run before chi knows
   whether the new version is taken: a `ctx.notify` or a card made there shows
   even for a version that is then refused or only asked about. Keep them free
@@ -2656,8 +2660,8 @@ test bundle. `/reload NAME --from PATH` loads its plugin (`NAME@9f3e21aa is
 in, a test bundle from PATH`), the forms above work on it, and `/reload NAME
 --out` takes it out again; it is gone when the session's worker leaves
 ([cli.md](cli.md#session-commands)). Beyond the list above:
-- Only the plugin's code loads, with hooks, commands, tools and prompt
-  sections only: no services, init tasks, toolkits, tool source, peers,
+- Only the plugin's code loads, with hooks, commands, tools, prompt
+  sections and toolkits only: no services, init tasks, tool source, peers,
   audiences or judgments, no fail-closed hook, and nothing else its manifest
   declares (rules, memories, settings, panels, block renderers). It reads
   config.yml's `bundles: NAME:` as the session read it at its start.

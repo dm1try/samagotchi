@@ -12,7 +12,7 @@ module Samagotchi
     module ReloadCheck
       # Api#counts keys a reloadable plugin has none of (it may have hooks,
       # commands, tools, annotations, prompt sections and peers: plan K2a).
-      OUT_OF_SCOPE = %i[services inits toolkits tool_sources audiences judgments].freeze
+      OUT_OF_SCOPE = %i[services inits tool_sources audiences judgments].freeze
 
       # The answer: +kind+ :ok, or the Reload::Outcome kind step 1 refuses
       # with (:reserved, :unknown, :removed, :refused, :no_plugin, :guard,

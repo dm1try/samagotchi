@@ -1680,6 +1680,11 @@ toolkit:
   scope. Muted memory kits are skipped, and `/toolkit` shows each one's `memory:project` or `memory:system` source.
   Kits are read once per worker, so changes take effect when a new worker starts. See
   [Toolkit memories](memory.md#toolkit-memories) for the format and when to create one.
+- **Bundle reloads.** A bundle's `chi.toolkit` declarations are swapped atomically by `/reload NAME` along with
+  its tools and prompt sections. Sessions on that bundle's kits ask for confirmation when their resolved tools,
+  groups, or prompt text changes; description-only changes do not. A kit whose base no longer resolves is rejected
+  and the previous declarations remain active. A session whose saved kit disappears falls back to full tools on its
+  next turn with a warning.
 - **Audit suggestions.** `toolkit.suggest.mode: audit` asks System 1 which described kit fits an eligible new session's
   prompt, without changing its toolkit or delaying the turn. It offers the configured default as the fallback and
   `undecided` for greetings or check-ins. Only a default-origin session with at least two described candidates is

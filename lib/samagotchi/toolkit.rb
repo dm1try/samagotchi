@@ -60,6 +60,44 @@ module Samagotchi
   end
 
   class Toolkit
+    # The kits a plugin has declared. Reads get one immutable snapshot, while
+    # reloads replace a bundle's entries in one assignment.
+    class PluginKits
+      include Enumerable
+
+      def initialize(kits = [])
+        @mutex = Mutex.new
+        @kits = Array(kits).dup.freeze
+      end
+
+      def concat(kits)
+        @mutex.synchronize { @kits = (@kits + Array(kits)).freeze }
+        self
+      end
+
+      def <<(kit) = concat([kit])
+
+      def to_a = @mutex.synchronize { @kits.dup.freeze }
+
+      def each(&) = to_a.each(&)
+
+      def find(...) = to_a.find(...)
+
+      # Replace one bundle's entries and return the complete old snapshot.
+      def swap_bundle(bundle, kits)
+        @mutex.synchronize do
+          old = @kits
+          @kits = (old.reject { |kit| kit.source == bundle } + Array(kits)).freeze
+          old
+        end
+      end
+
+      def restore_bundle(_bundle, old)
+        @mutex.synchronize { @kits = Array(old).dup.freeze }
+        nil
+      end
+    end
+
     FULL = "full"
     LEAN = "lean"
     CHILD = "child"
@@ -257,6 +295,8 @@ module Samagotchi
         super(name: name.to_s, all_core: all_core, core: core.dup.freeze, added: added.dup.freeze,
               removed: removed.dup.freeze, fallback: fallback, prompt: prompt, groups: Toolkit.group_names(groups))
       end
+
+      KitChange = Data.define(:before, :after)
 
       # Whether a declared source group is reached by this toolkit.
       def reaches_group?(name) = Toolkit.group_matches?(groups, name)

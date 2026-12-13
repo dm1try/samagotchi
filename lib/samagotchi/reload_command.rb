@@ -5,6 +5,7 @@ require_relative "installed_bundles"
 require_relative "paths"
 require_relative "peer_mailbox"
 require_relative "plugin/kept_versions"
+require_relative "plugin/reload"
 require_relative "plugin/reload_words"
 require_relative "plugin/secrets"
 require_relative "plugin/trial_folder"
@@ -281,11 +282,12 @@ module Samagotchi
     def after_switch_lines(outcome)
       lines = []
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
-      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed) && @engine.history?)
+      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
         lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
       end
       lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
+      lines << "This session's toolkit changed: the next turn's prompt is rebuilt#{restart}." if outcome.kit
       lines << helpers_line(outcome.bundle)
       lines.compact
     end
@@ -324,11 +326,12 @@ module Samagotchi
               end
       lines = ["#{name} is out (was #{short(outcome.running)}): #{gone}. #{again}"]
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
-      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed) && @engine.history?)
+      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
         lines << "Its tools are no longer declared from the next turn on#{restart unless outcome.prompt_changed}."
       end
       lines << "Its prompt text is gone: the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
+      lines << "This session's toolkit changed: the next turn's prompt is rebuilt#{restart}." if outcome.kit
       lines.join("\n")
     end
 
@@ -394,7 +397,7 @@ module Samagotchi
     # and its prompt texts' (sizes in characters), before CacheConfirm's
     # cost and apply line.
     def change_line(outcome, line)
-      change = outcome.tools
+      change = outcome.tools || Plugin::Reload::ToolChange.new(added: [], removed: [], changed: [])
       prompt = outcome.prompt
       if line.form == :out
         gone = [(change.removed.join(", ") unless change.removed.empty?),
@@ -411,6 +414,7 @@ module Samagotchi
         parts << "drops #{sections_words("its", prompt.dropped, sizes: false)}" unless prompt.dropped.empty?
         parts << "changes #{sections_words("its", prompt.changed)}" unless prompt.changed.empty?
       end
+      parts << toolkit_change_words(outcome.kit) if outcome.kit
 
       which = case line.form
               when :installed then "version on disk"
@@ -418,6 +422,35 @@ module Samagotchi
               else "kept version"
               end
       "#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}."
+    end
+
+    def toolkit_change_words(change)
+      before = change.before
+      after = change.after
+      return "changes toolkit #{before.name}, which this session is on: #{fallback_toolkit_words(before)}" if after.fallback
+
+      added = after.added - before.added
+      removed = before.added - after.added
+      parts = []
+      parts << "declares #{added.join(", ")}" unless added.empty?
+      parts << "leaves out #{removed.join(", ")}" unless removed.empty?
+      if after.prompt != before.prompt
+        parts << (if after.prompt
+                    "its prompt text (#{characters(before.prompt&.length || 0)} → #{characters(after.prompt.length)} characters)"
+                  else
+                    "drops its kit's prompt text"
+                  end)
+      end
+      parts << "reaches all groups" if before.groups != :all && after.groups == :all
+      if parts.empty?
+        "changes toolkit #{after.name}, which this session is on"
+      else
+        "changes toolkit #{after.name}, which this session is on: #{parts.join("; ")}"
+      end
+    end
+
+    def fallback_toolkit_words(before)
+      "from the next turn this session declares every tool (full) until a version declares #{before.name} again"
     end
 
     # "its prompt section picks (1,870 → 1,902 characters)", "prompt

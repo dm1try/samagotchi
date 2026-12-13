@@ -105,7 +105,7 @@ module Samagotchi
           require_relative "../bridge/audience_contract"
           Plugin::Registries.new(
             commands: SessionCommandCatalog.register_builtins(Commands::Registry.new), tools: Tools::Builtins.registry,
-            services: Plugin::Services.new, stage_tools: ->(*) {}, toolkits: [], tool_index: Tools::ToolIndex.new,
+            services: Plugin::Services.new, stage_tools: ->(*) {}, toolkits: Toolkit::PluginKits.new, tool_index: Tools::ToolIndex.new,
             peer_registry: PeerRegistry.new, prompt_sections: Plugin::PromptSections.new,
             judgments: SystemOne::Judgments.new, audiences: Bridge::AudienceContract::Declared.new, **fields
           )
@@ -352,7 +352,7 @@ module Samagotchi
       # @return [Hooks::Registry]
       def hooks = @registries.hooks
       # @return [Array<Toolkit::Kit>]
-      def toolkits = @registries.toolkits
+      def toolkits = @registries.toolkits.to_a
       # @return [Tools::ToolIndex]
       def tool_index = @registries.tool_index
       # @return [PeerRegistry] the peers it declared (chi.peer)

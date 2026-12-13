@@ -235,6 +235,8 @@ module Samagotchi
                           quiet: quiet, timeout: timeout, failed: failed, &block)
           },
           toolkits: @toolkit_binding.plugin_kits,
+          kit_change: ->(bundle, kits) { @toolkit_binding.plugin_kit_change(bundle, kits) },
+          toolkit_check: ->(bundle, kits) { @toolkit_binding.validate_plugin_kits(bundle, kits) },
           tool_index: @tool_index,
           peer_registry: @peer_registry,
           audiences: (@audience_declarations = Bridge::AudienceContract::Declared.new),
