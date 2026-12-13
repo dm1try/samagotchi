@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.211.0] - 2026-12-13
+
 ### Added
 
 - Participant views reload without restarting the session; people watching see their pages redraw.
@@ -73,7 +75,7 @@ and commands may change between minor versions. How releases are made:
   with no cap it logs only. Run `chi update`
   ([docs/bundles.md](docs/bundles.md#the-cost-cap-bundle)).
 
-Update with `chi update` (cost-cap 0.3.1, the coordinator bundle moves to 0.13.0, guardrails to 0.10.0).
+Update with `chi update` (cost-cap 0.3.1, the coordinator bundle moves to 0.13.0, guardrails to 0.10.0, mcp to 0.9.5).
 
 ## [0.210.0] - 2026-12-12
 
@@ -7743,7 +7745,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.210.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.211.0...HEAD
+[0.211.0]: https://github.com/dm1try/samagotchi/compare/v0.210.0...v0.211.0
 [0.210.0]: https://github.com/dm1try/samagotchi/compare/v0.209.0...v0.210.0
 [0.209.0]: https://github.com/dm1try/samagotchi/compare/v0.208.0...v0.209.0
 [0.208.0]: https://github.com/dm1try/samagotchi/compare/v0.207.1...v0.208.0
