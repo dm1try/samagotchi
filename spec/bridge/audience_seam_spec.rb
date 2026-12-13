@@ -756,6 +756,22 @@ RSpec.describe "Bridge audiences" do
   end
 
   describe "poison" do
+    it "resets an open stream after a swap and reads the new fold" do
+      bridge = start_bridge(ToyAudience.registration, messages: history(%w[t1 a b]))
+      old = get("snapshot").last["event_id"]
+      live = stream(cursor: old)
+      fold = Class.new(ToyAudience::Fold) do
+        def items = super + [{ role: "assistant", content: "new fold" }]
+      end
+      registration = ToyAudience.registration.with(fold: -> { fold.new })
+      expect(bridge.audiences.swap(["toy"], [registration])).to eq(1)
+      expect(live.wait_closed).to be(true)
+      again = stream(cursor: old)
+      frame = again.wait_frames(1).first
+      expect(frame.event).to eq("reset")
+      expect(get("snapshot").last["items"].last["content"]).to eq("new fold")
+    end
+
     it "starts a new epoch on a projector raise: open streams end, the old cursor resets" do
       boom = ->(event) { raise "toy failure" if event["text"] == "boom" }
       start_bridge(ToyAudience.registration(projector: -> { ToyAudience::Projector.new(on_event: boom) }),

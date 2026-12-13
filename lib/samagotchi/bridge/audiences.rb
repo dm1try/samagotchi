@@ -116,6 +116,20 @@ module Samagotchi
         self
       end
 
+      def swap(names_before, registrations)
+        names = names_before | registrations.map(&:name)
+        instances = @mutex.synchronize do
+          (names_before - registrations.map(&:name)).each { |name| @registrations.delete(name) }
+          registrations.each { |registration| @registrations[registration.name] = registration }
+          @struck.delete_if { |(name, _viewer), _| names.include?(name) }
+          removed = @instances.select { |(name, _viewer), _| names.include?(name) }
+          removed.each_key { |id| @instances.delete(id) }
+          removed.values
+        end
+        instances.each { |audience| audience.detach(join: false) }
+        instances.size
+      end
+
       # @return [Registration, nil]
       def fetch(name) = @mutex.synchronize { @registrations[name.to_s] }
 
@@ -168,9 +182,18 @@ module Samagotchi
                                   event_log: @event_log, messages: @messages, stopped: @stopped,
                                   owner_turn: @owner_turn, running_turn: @running_turn,
                                   poll_interval: @poll_interval, feed_capacity: @feed_capacity,
-                                  on_detach: ->(gone, struck_out) { detached(id, gone, struck_out) })
+                                  on_detach: ->(gone, struck_out) { detached(id, gone, struck_out, registration) })
           started = Degrade.call(:bridge, "audience_attach_failed", audience: registration.name) { audience.start }
-          @mutex.synchronize { @instances[id] = audience } if started
+          if started
+            # A swap can replace the registration between the fetch and this insert.
+            current = @mutex.synchronize do
+              @instances[id] = audience if @registrations[registration.name].equal?(registration)
+            end
+            unless current
+              audience.detach(join: false)
+              return nil
+            end
+          end
           started
         end
       end
@@ -222,10 +245,12 @@ module Samagotchi
         until_at && Process.clock_gettime(Process::CLOCK_MONOTONIC) < until_at
       end
 
-      def detached(id, gone, struck_out)
+      def detached(id, gone, struck_out, registration)
         @mutex.synchronize do
           @instances.delete(id) if @instances[id].equal?(gone)
-          @struck[id] = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Audience::STRIKE_SECONDS if struck_out
+          if struck_out && @registrations[registration.name].equal?(registration)
+            @struck[id] = Process.clock_gettime(Process::CLOCK_MONOTONIC) + Audience::STRIKE_SECONDS
+          end
         end
       end
     end
