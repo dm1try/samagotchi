@@ -74,7 +74,9 @@ module SessionLifecycleWriterCalls
         "token: a new session's first note, before its file (a continue's new link under the continue's hold).",
       "lib/samagotchi/engine/plugins.rb#plugin_note" =>
         "worker-side: a worker's Engine writes its own session's note from plugins (a switch, a switched-to version's " \
-        "hook failure); one still waiting at a continue moves with it (NoteMove)."
+        "hook failure); one still waiting at a continue moves with it (NoteMove).",
+      "lib/samagotchi/peer_pair_note.rb#write" =>
+        "none: the pairing note row (NoteMove moves it with the chain; the worker absorbs it between turns)."
     },
     "SessionInbox.write_ring" => {
       "lib/samagotchi/child_reports.rb#ring" => "none: the ring row (no retry; ChildMove moves rings, return_rings gives them back)."
