@@ -96,8 +96,8 @@ module Samagotchi
         "chi.command(private:)" => "0.206.0",
         "ctx.reply" => "0.206.0",
         "ctx.grants" => "0.206.0",
-        "ctx.panels" => "0.206.0", "chi.no_reload" => "0.210.0",
-        "chi.on_reload" => "0.210.0", "ctx.reload" => "0.210.0"
+        "ctx.panels" => "0.206.0"
+        # Unreleased: "chi.no_reload", "chi.on_reload", "ctx.reload".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
