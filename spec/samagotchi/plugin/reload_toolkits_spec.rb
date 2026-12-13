@@ -232,6 +232,27 @@ RSpec.describe "Plugin reload with toolkits" do
     expect(builder).to have_received(:build_prompt).once
   end
 
+  it "a dropped kit: the next turn declares full and warns once" do
+    dir = install("probe", source)
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    new_text = "class Plugin; def register(chi); end; end\n"
+    File.write(File.join(dir, "plugin.rb"), new_text)
+    allow(Samagotchi::Log).to receive(:warn)
+
+    asked = reload(value, "probe")
+    expect(asked[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(reload(value, "probe --to #{hash(new_text)[0, 8]} --yes")[:status]).to eq(:ok)
+
+    expect(value.send(:apply_toolkit!, session)).to be(true)
+    expect(value.toolkit_explained.resolved.everything?).to be(true)
+    expect(value.send(:apply_toolkit!, session)).to be(false)
+    expect(Samagotchi::Log).to have_received(:warn).with(
+      :config, "toolkit_unresolved", message: a_string_including("coding: no toolkit named coding", "declares every tool (full)")
+    ).once
+  end
+
   it "asks before taking out a bundle whose kit this session uses" do
     dir = folder("trial", source)
     value = engine
