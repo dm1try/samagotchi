@@ -161,6 +161,17 @@ RSpec.describe Samagotchi::SelfReport::Plugins do
       TEXT
     end
 
+    it "words a plugin's no_reload reason on its self-report line" do
+      answers("v" => 1, "plugins" => [
+        row("probe", reload: { "can" => false, "why" => "no_reload", "detail" => "keep the connection" })
+      ])
+
+      expect(described_class.text(env: env)).to include(
+        "- probe@a1a1a1a1, the version this worker started on\n  " \
+        "can reload: no, the plugin says it can't be reloaded on the fly (keep the connection)"
+      )
+    end
+
     it "says the agent's approved switch that waits for the turn's end (plan D)" do
       answers("v" => 1, "plugins" => [row("probe", waiting: { "form" => "from", "hash" => "9f3e21aa#{"0" * 56}", "asked_by" => "agent" }),
                                       row("old", waiting: { "form" => "out", "hash" => nil, "asked_by" => "agent" })])

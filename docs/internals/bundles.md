@@ -261,7 +261,12 @@ a raise there keeps the switch, and the answer says "reloaded" and what failed (
 `PromptSections#evaluate` writes a last good text only for a section still registered (the same object), so a build
 that ran across a swap writes nothing for the new version; every build runs on the worker loop today. A raise after
 the swap stood (the record, a namespace, the forgotten lines) still publishes it and rebuilds the prompt
-(`Reload#after_swap_publishes`), then raises on. The result names
+(`Reload#after_swap_publishes`), then raises on. Before step 3, the running
+load's `chi.on_reload` check receives a `ReloadChange` on a
+`BackgroundThread` and has a fixed two-second join bound. `chi.no_reload` is
+checked before the new version's question; a test load is still allowed to
+go out. A replacement gets `ctx.reload` facts while its `register` runs.
+The result names
 `:commands` in `changed` when the listing differs (the worker's `command_ran` then carries `commands:`, which both UIs
 take) and `:plugin_warnings` when a failure line went (`plugin_warning:`, which `Bridge::CardStore` keeps in place of
 its kept `plugins` warnings: [bridge.md](bridge.md)). A plugin's own threads and kept objects are not seen; such a

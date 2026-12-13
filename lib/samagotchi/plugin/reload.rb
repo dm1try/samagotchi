@@ -3,6 +3,7 @@
 require_relative "loader"
 require_relative "prompt_sections"
 require_relative "reload_check"
+require_relative "reload_ask"
 require_relative "swap"
 require_relative "tool_spec"
 require_relative "trial_folder"
@@ -60,7 +61,10 @@ module Samagotchi
       #   other than plain /reload NAME), :no_plugin,
       #   :out_of_scope (+detail+ the counts' keys; +built+ when the new
       #   version's), :guard (+detail+ :failed_at_start for a required
-      #   plugin that failed at the start), :refused (+detail+ the verdict's text),
+      #   plugin that failed at the start), :declined (a new version's
+      #   no_reload signal), :refused (+detail+ an unreadable plugin's text),
+      #   :check_refused, :check_timeout and :check_error (the running version's
+      #   on_reload check),
       #   :dev_stale (+detail+ the parts the install didn't link), :same,
       #   :failed (+detail+ "Class: message", or "prompt section NAME: why"
       #   for a section that does not read; +location+ file:line),
@@ -82,10 +86,10 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed) do
+                            :since, :prompt, :prompt_changed, :reload_check) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
-                       trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false)
+                       trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false)
           super
         end
       end
@@ -172,7 +176,7 @@ module Samagotchi
       # @param out [Boolean] take a test bundle out: +ask+ gets nil (no
       #   new hash) when it holds a tool or a prompt section with text
       # @return [Outcome]
-      def call(bundle, ask:, from: nil, back: false, to: nil, out: false)
+      def call(bundle, ask:, from: nil, back: false, to: nil, out: false, by: :user)
         bundle = bundle.to_s
         return Outcome.new(kind: :no_plugins, bundle: bundle) unless @registries
 
@@ -185,15 +189,18 @@ module Samagotchi
           refused = refusal_by_what_runs(bundle, running, :out)
           return refused if refused.is_a?(Outcome)
 
-          return take_out(bundle, running, ask)
+          return take_out(bundle, running, ask, by: by)
         end
 
         if from || (!back && !to)
           # The installed and the from forms: steps 1 and 2, kept, no build.
+          kept_before = @versions ? @versions.list(bundle).to_h { |version| [version.code_hash, true] } : {}
           read = read_version(bundle, from: from)
           return read if read.is_a?(Outcome)
 
-          outcome = build_and_switch(bundle, read.standing&.record, read.source, read.running, read.start_failures, ask, read.origin)
+          outcome = build_and_switch(bundle, read.standing&.record, read.source, read.running, read.start_failures, ask, read.origin,
+                                     form: from ? :from : :installed, by: by)
+          @versions&.discard(bundle, read.source.code_hash) if outcome.reload_check && !kept_before[read.source.code_hash]
           return note(outcome.with(origin: read.origin, differs: read.differs || [], since: read.since), read.source)
         end
 
@@ -212,8 +219,10 @@ module Samagotchi
         return Outcome.new(kind: :not_at_start, bundle: bundle) if since && !installed_bytes?(record, source)
 
         # Kept before it is evaluated: what runs is what is kept.
+        kept_before = @versions&.list(bundle)&.any? { |version| version.code_hash == source.code_hash } || false
         @versions&.keep(bundle, source, origin: origin, differs: differs)
-        outcome = build_and_switch(bundle, record, source, running, start_failures, ask, origin)
+        outcome = build_and_switch(bundle, record, source, running, start_failures, ask, origin, form: to ? :to : :back, by: by)
+        @versions&.discard(bundle, source.code_hash) if outcome.reload_check && !kept_before
         note(outcome.with(origin: origin, differs: differs || [], since: since), source)
       end
 
@@ -380,9 +389,15 @@ module Samagotchi
       # a name core holds as a fallback (plan J1: it never stands in for a
       # bundle that isn't installed); a start version of a bundle
       # uninstalled since, back after an out (plan J2), takes its own again.
-      def build_and_switch(bundle, record, source, running, start_failures, ask, origin)
+      def build_and_switch(bundle, record, source, running, start_failures, ask, origin, form:, by:)
         hash = running&.code_hash
-        built = build(bundle, record, source, origin)
+        if running&.on_reload
+          change = ReloadChange.new(to: source&.code_hash, form: form, by: by)
+          if (refusal = ReloadAsk.call(running.on_reload, change))
+            return Outcome.new(kind: refusal.kind, bundle: bundle, running: hash, detail: refusal.detail, reload_check: true)
+          end
+        end
+        built = build(bundle, record, source, origin, reload_facts: running && ReloadFacts.new(from: running.code_hash, form: form, by: by))
         return Outcome.new(**built, running: hash) if built[:kind]
 
         api = built[:api]
@@ -395,6 +410,10 @@ module Samagotchi
           keys = out_of_scope(api.counts)
           return discard(api, namespace, kind: :out_of_scope, bundle: bundle, running: hash, detail: keys, built: true) unless keys.empty?
           return discard(api, namespace, kind: :guard, bundle: bundle, running: hash) if api.fail_closed?
+          if running && (why = api.no_reload_why)
+            return discard(api, namespace, kind: :declined, bundle: bundle, running: hash, code_hash: source.code_hash,
+                                      detail: { new: true, why: why })
+          end
 
           texts, unread = new_prompt_texts(api)
           if unread
@@ -452,7 +471,7 @@ module Samagotchi
 
       # Step 3: {api:, namespace:, live:} (live: the stand-ins forward from
       # now on), or {kind: :failed, …} for a build that raised.
-      def build(bundle, record, source, origin)
+      def build(bundle, record, source, origin, reload_facts: nil)
         live = false
         copy = @registries.dup
         # A throwaway list: an eager service of a refused build stops with
@@ -464,7 +483,8 @@ module Samagotchi
         copy.prompt_changed = -> { real_prompt_changed&.call if live }
         copy.loaded = nil
         namespace = Loader.fresh_namespace(bundle)
-        api = Loader.build(bundle, source, copy, settings: @settings[bundle] || {}, namespace: namespace, reload: true)
+        api = Loader.build(bundle, source, copy, settings: @settings[bundle] || {}, namespace: namespace, reload: true,
+                           reload_facts: reload_facts)
         # Live: the stand-ins forward, and a chi.service the new version
         # calls after #register (a command's, a hook's) joins the Engine's
         # list, which Engine#shutdown stops.
@@ -476,7 +496,7 @@ module Samagotchi
         raise if e.is_a?(SignalException)
 
         Loader.remove_namespace(namespace)
-        failed(bundle, record, source, e, origin)
+        failed(bundle, record, source, e, origin, reload_facts: reload_facts)
       end
 
       # Steps 4 and 5. What changes the facts (the pending load, the swap,
@@ -511,7 +531,8 @@ module Samagotchi
             built[:live].call
             begin
               @registries.loaded&.call(LoadRecord.new(bundle: bundle, code_hash: source.code_hash, namespace: built[:namespace],
-                                                      counts: counts, guard: false, source: source, origin: origin, names: names))
+                                                      counts: counts, guard: false, source: source, origin: origin, names: names,
+                                                      no_reload: api.no_reload_why, on_reload: api.on_reload_check))
             ensure
               @registries.pending&.call(bundle, nil)
             end
@@ -541,8 +562,14 @@ module Samagotchi
       # mark (Runtime#unloaded), the kept versions told nothing runs
       # (KeptVersions#out), its namespace removed, its hook failure lines
       # and start line forgotten; its tools published after it.
-      def take_out(bundle, running, ask)
+      def take_out(bundle, running, ask, by:)
         hash = running.code_hash
+        if running.on_reload
+          change = ReloadChange.new(to: nil, form: :out, by: by)
+          if (refusal = ReloadAsk.call(running.on_reload, change))
+            return Outcome.new(kind: refusal.kind, bundle: bundle, running: hash, detail: refusal.detail, reload_check: true)
+          end
+        end
         tools = @registries.tools.by_source(bundle).map(&:name).sort
         prompt = PromptChange.between(running_prompt_texts(bundle), {})
         if (!tools.empty? || prompt) && (confirm = ask.call(nil))
@@ -620,7 +647,7 @@ module Samagotchi
       # A build that raised: its error, and where: the installed copy's
       # file by its name, any other by its full path (the file the user
       # edits: a --dev link's target, a trial folder's file).
-      def failed(bundle, record, source, error, origin)
+      def failed(bundle, record, source, error, origin, reload_facts: nil)
         dir = File.dirname(source.files.last.path)
         location = Guardrails::LoadFailures.location(error, dir)
         if location
@@ -629,7 +656,14 @@ module Samagotchi
           location = "#{shown}:#{line}"
         end
         Log.warn(:plugins, "plugin_reload_failed", bundle: bundle, error: error.class.name, msg: error.message.to_s[0, 300])
-        { kind: :failed, bundle: bundle, detail: "#{error.class}: #{error.message.lines.first.to_s.strip}", location: location }
+        detail = if error.is_a?(ReloadRefused)
+                   replaced = reload_facts&.from
+                   "#{bundle}'s version #{source.code_hash[0, 8]} refused to replace " \
+                     "#{replaced ? replaced[0, 8] : "nothing"}: #{error.message}"
+                 else
+                   "#{error.class}: #{error.message.lines.first.to_s.strip}"
+                 end
+        { kind: :failed, bundle: bundle, detail: detail, location: location }
       end
 
       # A --dev link's target (the file in the folder), else +path+ itself.

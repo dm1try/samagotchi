@@ -219,11 +219,12 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       Samagotchi::MemoryBundle::Installer.new(source: src, name: name, scope: "system", strict: true).run
     end
 
-    def installed_record(name, namespace = Module.new)
+    def installed_record(name, namespace = Module.new, no_reload: nil)
       dir = Samagotchi::InstalledBundles::Dir.new(name: name)
       src = Samagotchi::Plugin::Source.read(dir.plugin_files(dir.record))
       Samagotchi::Plugin::LoadRecord.new(bundle: name, code_hash: src.code_hash, namespace: namespace, counts: { hooks: 2, tools: 0 },
-                                         guard: false, source: src, origin: Samagotchi::Plugin::Origin.new(kind: :start))
+                                         guard: false, source: src, origin: Samagotchi::Plugin::Origin.new(kind: :start),
+                                         no_reload: no_reload)
     end
 
     before { FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir) }
@@ -326,6 +327,13 @@ RSpec.describe Samagotchi::Plugin::Runtime do
       expect(beta.reload).to eq(can: false, why: "out_of_scope", detail: ["services"])
       runtime.loaded(installed_record("beta"))
       expect(runtime.state.last.reload).to eq(can: false, why: "guard", detail: nil)
+    end
+
+    it "reports the running plugin's no_reload signal in its state" do
+      install("alpha", "class Plugin; end\n")
+      runtime.loaded(installed_record("alpha", no_reload: "keep the connection"))
+
+      expect(runtime.state.first.reload).to eq(can: false, why: "no_reload", detail: "keep the connection")
     end
   end
 end

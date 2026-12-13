@@ -12,6 +12,11 @@ require_relative "prompt_sections"
 
 module Samagotchi
   module Plugin
+    class ReloadRefused < StandardError; end
+
+    ReloadChange = Data.define(:to, :form, :by)
+    ReloadFacts = Data.define(:from, :form, :by)
+
     # What a plugin's #register(chi) gets (docs/plugins.md). Each call
     # stages a registration and checks it; Loader commits them all once
     # #register returns, so a plugin that raises halfway adds nothing.
@@ -92,6 +97,7 @@ module Samagotchi
         "ctx.reply" => "0.206.0",
         "ctx.grants" => "0.206.0",
         "ctx.panels" => "0.206.0"
+        # Unreleased: "chi.no_reload", "chi.on_reload", "ctx.reload".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
@@ -130,6 +136,8 @@ module Samagotchi
         @peers = []
         @audiences = []
         @judgments = []
+        @no_reload = nil
+        @on_reload = nil
         @tool_source = nil
         @committed = false
       end
@@ -140,6 +148,31 @@ module Samagotchi
       # warnings).
       # @return [Context, nil]
       def ctx = @context
+
+      def no_reload(why)
+        raise ArgumentError, "no_reload needs a String" unless why.is_a?(String)
+        raise ArgumentError, "no_reload needs a one-line reason of 1 to 300 characters" unless why.length.between?(1, 300) && !why.include?("\n") && !why.include?("\r")
+        raise ArgumentError, "no_reload is registered twice" if @no_reload
+
+        @no_reload = why
+        nil
+      end
+
+      def on_reload(&block)
+        raise ArgumentError, "on_reload needs a block" unless block
+        raise ArgumentError, "on_reload is registered twice" if @on_reload
+
+        @on_reload = block
+        nil
+      end
+
+      def no_reload_why = @no_reload
+
+      def on_reload_check
+        return nil unless @on_reload
+
+        ->(change) { @on_reload.call(change, @context) }
+      end
 
       # A slash command the session runs: the block gets the text after the
       # name (stripped, "" for none) and the Context, and returns what to

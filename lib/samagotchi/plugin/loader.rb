@@ -67,8 +67,10 @@ module Samagotchi
     # +source+ it evaluated (Source: the bytes as read, plain strings), its
     # +origin+ (Origin) and its Api#names (plan C3: frozen strings only;
     # nil from a caller that has none, as a spec's record).
-    LoadRecord = Data.define(:bundle, :code_hash, :namespace, :counts, :guard, :source, :origin, :names) do
-      def initialize(bundle:, code_hash:, namespace:, counts:, guard:, source: nil, origin: nil, names: nil) = super
+    LoadRecord = Data.define(:bundle, :code_hash, :namespace, :counts, :guard, :source, :origin, :names,
+                             :no_reload, :on_reload) do
+      def initialize(bundle:, code_hash:, namespace:, counts:, guard:, source: nil, origin: nil, names: nil,
+                     no_reload: nil, on_reload: nil) = super
 
       # Whether the load +namespace+ belongs to is this one (Api#runs?):
       # one test per load, not per hash (a hash loaded again is a new load
@@ -260,7 +262,8 @@ module Samagotchi
         Log.info(TAG, "plugin_loaded", bundle: bundle_name, file: basename, code_hash: source.code_hash, **api.counts)
         registries.loaded&.call(LoadRecord.new(bundle: bundle_name, code_hash: source.code_hash, namespace: namespace,
                                                counts: api.counts.freeze, guard: required || api.fail_closed?,
-                                               source: source, origin: Origin.new(kind: :start), names: api.names))
+                                               source: source, origin: Origin.new(kind: :start), names: api.names,
+                                               no_reload: api.no_reload_why, on_reload: api.on_reload_check))
         true
       rescue Exception => e # rubocop:disable Lint/RescueException -- a plugin's SyntaxError or exit must not stop chi
         raise if e.is_a?(SignalException) # Ctrl-C and kill signals are the user's
@@ -321,7 +324,7 @@ module Samagotchi
       # @return [Api] not committed
       # @raise [Exception] whatever it raised, after stopping the services it
       #   started (Api#abort!)
-      def build(bundle_name, source, registries, settings:, namespace:, api_class: Api, reload: false)
+      def build(bundle_name, source, registries, settings:, namespace:, api_class: Api, reload: false, reload_facts: nil)
         api = nil
         raise ArgumentError, reserved_text(bundle_name) if reserved?(bundle_name)
 
@@ -329,7 +332,7 @@ module Samagotchi
         yield plugin if block_given?
         plugin_label = label(bundle_name, File.basename(source.files.last.path))
         api = api_class.new(bundle: bundle_name, label: plugin_label, registries: registries, reload: reload,
-                            context: registries.context_for&.call(bundle_name, settings, plugin_label),
+                            context: registries.context_for&.call(bundle_name, settings, plugin_label, reload: reload_facts),
                             code_hash: source.code_hash, namespace: namespace)
         plugin.register(api)
         api

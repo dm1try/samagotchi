@@ -2490,6 +2490,42 @@ When a session's worker exits (an idle exit, `/exit`, a crash, TERM), or a
    announces nothing after this.
 3. The plugins' services stop, the newest first.
 
+## Reloading a plugin
+
+A reload evaluates the plugin in a fresh object and namespace. In-memory
+instance state is therefore a cache; keep state that must survive in
+`ctx.session_dir` (or another durable store). A plugin can describe its reload
+policy:
+
+```ruby
+def register(chi)
+  chi.no_reload "it holds a live connection; restart the session to replace it"
+  chi.on_reload do |change, ctx|
+    raise Samagotchi::Plugin::ReloadRefused, "a send is in flight" if busy?
+  end
+end
+```
+
+`chi.no_reload(why)` means that the running or new version will not be
+reloaded on the fly. The reason is required, one line, and at most 300
+characters. A test bundle loaded from a folder can still be taken out with
+`/reload NAME --out`. `chi.on_reload` is a short, best-effort check: it runs
+after the new bytes are read and hashed, on a `BackgroundThread`, and has a
+fixed two-second bound. Returning allows the reload to continue; raising
+`Samagotchi::Plugin::ReloadRefused` refuses it with the plugin's words. Other
+errors are reported as bugs, and a late check is left to finish rather than
+killed.
+
+A plugin from the session's start or an install that was uninstalled since can
+still be taken out with `--out` despite `no_reload`: it is the only way out.
+
+The new version reads `ctx.reload`, a read-only `ReloadFacts` value containing
+`from`, `form` (`:installed`, `:from`, `:back` or `:to`) and `by` (`:user` or
+`:agent`). It is nil at session start and when the version replaces nothing.
+The reload check is only a signal: a build, cache question, or registry swap
+can still refuse the version. A plugin that needs to stop a long-lived service
+should use its normal `svc.on_stop` lifecycle.
+
 ## Loading, and when it fails
 
 Plugins load when a session starts (`Engine.new`, in a worker or a

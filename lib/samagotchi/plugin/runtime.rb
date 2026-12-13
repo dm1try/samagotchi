@@ -373,7 +373,8 @@ module Samagotchi
                                          guard_failures: @guard_failures)
         return { can: true }.freeze if verdict.ok?
 
-        { can: false, why: verdict.kind.to_s, detail: plain(verdict.detail) }.freeze
+        why = verdict.kind == :declined ? "no_reload" : verdict.kind.to_s
+        { can: false, why: why, detail: plain(verdict.detail) }.freeze
       end
 
       # +value+ as plain data: symbols as strings; strings, arrays and

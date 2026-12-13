@@ -54,6 +54,13 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     YAML.dump("name" => name, "version" => "1.0.0", "files" => {}, "plugin" => plugin)
   end
 
+  def folder(path, name, source)
+    FileUtils.mkdir_p(path)
+    File.write(File.join(path, "plugin.rb"), source)
+    File.write(File.join(path, "manifest.yml"), manifest(name, source))
+    path
+  end
+
   def install(name, source, required: false, dev: true)
     src = File.join(tmpdir, "src-#{name}")
     FileUtils.mkdir_p(src)
@@ -87,6 +94,16 @@ RSpec.describe "Plugin reload (/reload NAME)" do
   def code_hash(source) = Digest::SHA256.hexdigest("plugin.rb #{Digest::SHA256.hexdigest(source)}\n")
 
   def loads(name) = loader.namespace_for(name).constants.grep(/\APluginLoad/)
+
+  def signalled_version(word, refusal: false, command: "/spikey", tool: "spikey_ping")
+    extra = <<~RUBY
+      chi.on_reload do |change, _ctx|
+        $reload_changes << [change.to, change.form, change.by]
+        raise Samagotchi::Plugin::ReloadRefused, "try again later" if #{refusal ? "$reload_refuse" : "false"}
+      end
+    RUBY
+    version(word, command: command, tool: tool, extra: extra)
+  end
 
   describe "a new version on disk" do
     it "runs the new version's hook, command and tool, and none of the old one's" do
@@ -352,6 +369,120 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       expect(reload(engine, "later --from #{trial}")[:output])
         .to eq("later was installed after this session started: `/reload later` loads it, or restart the session")
       expect(reload(engine, "later")[:output]).to start_with("later@#{code_hash(version("v1"))[0, 8]} is in, the installed version")
+    end
+  end
+
+  describe "the reload lifecycle signal" do
+    it "asks before building, with the full target hash and the correct form and author" do
+      $reload_changes = []
+      src = install("spikey", signalled_version("v0"))
+      engine = build_engine
+      source = signalled_version("v1")
+      File.write(File.join(src, "plugin.rb"), source)
+
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      v2 = signalled_version("v2")
+      trial = File.join(tmpdir, "trial")
+      folder(trial, "spikey", v2)
+      expect(reload(engine, "spikey --from #{trial}")[:status]).to eq(:ok)
+      v2_hash = code_hash(v2)
+      expect(reload(engine, "spikey --back")[:status]).to eq(:ok)
+      expect(reload(engine, "spikey --to #{v2_hash}")[:status]).to eq(:ok)
+
+      test_source = signalled_version("test", command: "/testprobe", tool: "testprobe_ping")
+      test_folder = File.join(tmpdir, "test-plugin")
+      folder(test_folder, "probe", test_source)
+      expect(reload(engine, "probe --from #{test_folder}")[:status]).to eq(:ok)
+      expect(reload(engine, "probe --out")[:status]).to eq(:ok)
+
+      expect($reload_changes).to eq([
+        [code_hash(source), :installed, :user],
+        [v2_hash, :from, :user],
+        [code_hash(source), :back, :user],
+        [v2_hash, :to, :user],
+        [nil, :out, :user]
+      ])
+    end
+
+    it "leaves the record, registries and kept versions unchanged when the running check refuses" do
+      $reload_changes = []
+      $reload_refuse = false
+      src = install("spikey", signalled_version("v0", refusal: true))
+      engine = build_engine
+      File.write(File.join(src, "plugin.rb"), signalled_version("v1", refusal: true))
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      trial = File.join(tmpdir, "trial-refusal")
+      folder(trial, "spikey", signalled_version("v2", refusal: true))
+      expect(reload(engine, "spikey --from #{trial}")[:status]).to eq(:ok)
+      folder(trial, "spikey", signalled_version("v3", refusal: true))
+
+      running = engine.plugin_runtime.record("spikey")
+      kept = engine.plugin_runtime.versions.list("spikey").map { |item| [item.code_hash, item.ran, item.refused] }
+      before = [command(engine, "/spikey"), ping(engine), marks(engine), engine.command_registry.entries.map(&:name)]
+      $reload_refuse = true
+      expect(loader).not_to receive(:build)
+
+      [
+        "spikey", "spikey --from #{trial}", "spikey --back",
+        "spikey --to #{code_hash(signalled_version("v1", refusal: true))}"
+      ].each do |line|
+        answer = reload(engine, line)
+        expect(answer[:status]).to eq(:error)
+        expect(answer[:output]).to eq("spikey refused the reload: try again later. Nothing changed.")
+      end
+
+      expect(engine.plugin_runtime.record("spikey")).to equal(running)
+      expect(engine.plugin_runtime.versions.list("spikey").map { |item| [item.code_hash, item.ran, item.refused] }).to eq(kept)
+      expect([command(engine, "/spikey"), ping(engine), marks(engine), engine.command_registry.entries.map(&:name)]).to eq(before)
+    ensure
+      $reload_refuse = false
+    end
+
+    it "passes ReloadFacts to a replacement, but nil at session start and on a first test load" do
+      $reload_facts = []
+      capture = "$reload_facts << chi.ctx.reload&.to_h"
+      installed = version("v0", extra: capture)
+      src = install("spikey", installed)
+      engine = build_engine
+      replacement = version("v1", extra: capture)
+      File.write(File.join(src, "plugin.rb"), replacement)
+
+      expect($reload_facts).to eq([nil])
+      expect(reload(engine, "spikey")[:status]).to eq(:ok)
+      expect($reload_facts.last).to eq(from: code_hash(installed), form: :installed, by: :user)
+
+      first_test = version("test", command: "/testprobe", tool: "testprobe_ping", extra: capture)
+      folder(File.join(tmpdir, "first-test"), "probe", first_test)
+      expect(reload(engine, "probe --from #{File.join(tmpdir, "first-test")}")[:status]).to eq(:ok)
+      expect($reload_facts.last).to be_nil
+    end
+
+    it "reports a ReloadRefused from register in the new plugin's words" do
+      old = version("old")
+      src = install("spikey", old)
+      engine = build_engine
+      refused = version("new", extra: 'raise Samagotchi::Plugin::ReloadRefused, "the state format changed"')
+      File.write(File.join(src, "plugin.rb"), refused)
+
+      output = reload(engine, "spikey")[:output]
+      expect(output).to start_with(
+        "spikey not reloaded: spikey's version #{code_hash(refused)[0, 8]} refused to replace #{code_hash(old)[0, 8]}: " \
+        "the state format changed"
+      )
+      expect(output).to end_with("; still running #{code_hash(old)[0, 8]}")
+      expect(command(engine, "/spikey")).to eq("spikey old")
+    end
+
+    it "checks a new guard before its no_reload signal" do
+      src = install("spikey", version("old"))
+      engine = build_engine
+      replacement = version("new", extra: <<~RUBY)
+        chi.no_reload("do not replace")
+        chi.on(:before_tool_call, on_error: :fail_closed) { |_event| }
+      RUBY
+      File.write(File.join(src, "plugin.rb"), replacement)
+
+      expect(reload(engine, "spikey")[:output]).to start_with("spikey is a guard")
     end
   end
 

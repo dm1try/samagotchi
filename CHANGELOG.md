@@ -10,6 +10,10 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- A plugin can say how it takes a reload on the fly: `chi.no_reload(why)` (never), `chi.on_reload { … }` (raise
+  `Samagotchi::Plugin::ReloadRefused` to say "not now", 2 s to answer) and `ctx.reload` (what the new version
+  replaces). A refusal changes nothing and shows the plugin's own words; a test bundle can always go `--out`
+  (docs/plugins.md, Reload).
 - The agent can ask to switch a plugin's version (`plugin_reload`: a test bundle from a folder, back, to a hash that
   ran, or out). Every switch shows a card with the exact version, only you can allow it, and it loads at the turn's
   end; the agent then gets the result (docs/plugins.md, Loading, and when it fails). The card says the plugin may add

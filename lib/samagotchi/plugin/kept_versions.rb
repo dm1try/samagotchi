@@ -131,6 +131,20 @@ module Samagotchi
         nil
       end
 
+      # Forget an unheld version that was only staged for an attempt that
+      # never loaded it. Running and held versions are never removed.
+      def discard(bundle, code_hash)
+        @lock.synchronize do
+          bundle = bundle.to_s
+          next if @running[bundle] == code_hash.to_s || held_locked?(bundle, code_hash)
+
+          versions = @versions.fetch(bundle, nil)
+          versions&.delete(code_hash.to_s)
+          @versions.delete(bundle) if versions && versions.empty?
+        end
+        nil
+      end
+
       # Whether +code_hash+ is held (#hold).
       def held?(bundle, code_hash) = @lock.synchronize { @held.key?(bundle.to_s) && @held[bundle.to_s].key?(code_hash.to_s) }
 

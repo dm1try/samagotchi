@@ -122,7 +122,8 @@ module Samagotchi
       again = ran_before?(line)
       earlier = earlier_question?(line)
       outcome = @engine.reload_plugin(name, ask: ask(line), from: from, back: line.form == :back,
-                                            to: (line.prefix if line.form == :to), out: line.form == :out)
+                                            to: (line.prefix if line.form == :to), out: line.form == :out,
+                                            by: @asked_by == :agent ? :agent : :user)
       answer(outcome, line, before, again: again, earlier: earlier).tap do |reply|
         # The model is told what the user got (Engine#plugin_note); an out counts as a switch.
         note = { reloaded: Plugin::ReloadWords::SWITCH_NOTE, out: Plugin::ReloadWords::OUT_NOTE }[outcome.kind]
@@ -485,6 +486,26 @@ module Samagotchi
                 end
         "#{name} can't reload yet (#{whose} #{outcome.detail.map { |key| plural(key) }.join(", ")}): #{restart}#{still(outcome)}"
       when :guard then guard(outcome)
+      when :declined
+        if outcome.detail.is_a?(Hash) && outcome.detail[:new]
+          source = case line.form
+                   when :installed then "version on disk"
+                   when :from then "version in #{outcome.origin&.path}"
+                   else "kept version"
+                   end
+          "#{name}'s #{source} (#{short(outcome.code_hash)}) can't be loaded on the fly: " \
+            "it says \"#{outcome.detail[:why]}\". " \
+            "Install it and restart the session. Nothing changed."
+        else
+          "#{name} can't be reloaded on the fly: it says \"#{outcome.detail}\". Restart the session to load a new version. Nothing changed."
+        end
+      when :check_refused
+        "#{name} refused the reload: #{outcome.detail}. Nothing changed."
+      when :check_timeout
+        "#{name} didn't answer its reload check in #{outcome.detail} s. Nothing changed."
+      when :check_error
+        "#{name}'s reload check failed: #{outcome.detail}. Nothing changed."
+      when :refused then "#{name} not reloaded: #{outcome.detail}#{still(outcome)}"
       when :dev_stale
         "#{name} not reloaded: its folder's manifest.yml names #{outcome.detail.join(", ")}, which the dev install " \
           "didn't link: run chi bundle install --dev PATH again, then #{way(name, :installed)}#{still(outcome)}"

@@ -66,6 +66,7 @@ module Samagotchi
         keys = running ? out_of_scope(running.counts) : []
         return Verdict.new(kind: :out_of_scope, detail: keys) unless keys.empty?
         return Verdict.new(kind: :guard, since: since) if running&.guard || standing.record.manifest.plugin_required
+        return Verdict.new(kind: :declined, detail: running.no_reload) if running&.no_reload && !(form == :out && test_load?(running))
 
         Verdict.new(kind: :ok, start_failures: start_failures, since: since)
       end
@@ -97,6 +98,8 @@ module Samagotchi
         keys = out_of_scope(running.counts)
         return Verdict.new(kind: :out_of_scope, detail: keys) unless keys.empty?
         return Verdict.new(kind: :guard) if running.guard
+        return Verdict.new(kind: :declined, detail: running.no_reload) if running.no_reload && form != :out
+
         # Plain /reload NAME loads what is installed: there is none.
         return Verdict.new(kind: :unknown) if form == :installed
 

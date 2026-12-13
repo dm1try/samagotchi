@@ -16,9 +16,10 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     Samagotchi::InstalledBundles::Standing.new(name: "b", record: record, refusal: refusal)
   end
 
-  def running(counts: { hooks: 1 }, guard: false, origin: nil)
+  def running(counts: { hooks: 1 }, guard: false, origin: nil, no_reload: nil)
     Samagotchi::Plugin::LoadRecord.new(bundle: "b", code_hash: "ab" * 32, namespace: Module.new, counts: counts, guard: guard,
-                                       origin: origin && Samagotchi::Plugin::Origin.new(kind: origin, path: "/w/b"))
+                                       origin: origin && Samagotchi::Plugin::Origin.new(kind: origin, path: "/w/b"),
+                                       no_reload: no_reload)
   end
 
   def check(running: nil, standing: nil, **form)
@@ -124,5 +125,22 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
   it "answers a required plugin that failed at the start as a guard" do
     guard_failures.add(Samagotchi::Plugin::Loader.failure_label("b", "plugin.rb"), "boom", required: true)
     expect(check(standing: standing)).to have_attributes(kind: :guard, detail: :failed_at_start)
+  end
+
+  it "declines each reload form from the running plugin's no_reload signal" do
+    refusing = running(no_reload: "keep the connection")
+    %i[installed from back to].each do |form|
+      expect(check(running: refusing, standing: standing, form: form))
+        .to have_attributes(kind: :declined, detail: "keep the connection")
+    end
+    expect(check(running: refusing, standing: standing)).to have_attributes(kind: :declined, detail: "keep the connection")
+  end
+
+  it "allows a test-load --out despite no_reload, and checks a guard before the signal" do
+    test_load = running(origin: :folder, no_reload: "keep the connection")
+    expect(check(running: test_load, form: :out)).to have_attributes(kind: :ok)
+    expect(check(running: test_load, form: :from)).to have_attributes(kind: :declined, detail: "keep the connection")
+    expect(check(running: running(guard: true, no_reload: "keep the connection"), standing: standing))
+      .to have_attributes(kind: :guard)
   end
 end

@@ -448,6 +448,61 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       end.to_h
     end
 
+    it "declines a running no_reload plugin before asking for a card" do
+      source = <<~RUBY
+        class Plugin
+          def register(chi)
+            chi.command("/capstone", "cap") { |_args, _ctx| "cap" }
+            chi.no_reload("it owns a live connection")
+          end
+        end
+      RUBY
+      install("capstone", source)
+      engine = build_engine
+
+      answer = seat(engine).call(bundle: "capstone")
+
+      expect(answer).to eq('capstone can\'t be reloaded on the fly: it says "it owns a live connection". ' \
+                           "Restart the session to load a new version. Nothing changed.")
+      expect(asked).to be_empty
+      expect(engine.plugin_runtime.waiting?).to be(false)
+    end
+
+    it "reports a turn-end check refusal and keeps the approved version available" do
+      $reload_refuse = false
+      source = <<~RUBY
+        class Plugin
+          def register(chi)
+            chi.command("/probe", "probe") { |_args, _ctx| "old" }
+            chi.on_reload do |_change, _ctx|
+              raise Samagotchi::Plugin::ReloadRefused, "the current operation is busy" if $reload_refuse
+            end
+          end
+        end
+      RUBY
+      install("probe", source)
+      engine = build_engine
+      answers << :allow
+      new_source = version("next")
+      approved = seat(engine).call(bundle: "probe", from: folder("probe", new_source))
+      expect(approved).to start_with("approved: probe@")
+
+      running = engine.plugin_runtime.record("probe")
+      waiting = engine.plugin_runtime.take_waiting.fetch(0)
+      $reload_refuse = true
+      output, status, = Samagotchi::ReloadCommand.new(engine: engine).run(
+        waiting.line.delete_prefix("/reload "), confirm: true, user_ui: true, asked_by: :agent
+      )
+
+      expect([status, output]).to eq([:error, "probe refused the reload: the current operation is busy. Nothing changed."])
+      expect(engine.plugin_runtime.record("probe")).to equal(running)
+      version = engine.plugin_runtime.versions.matching("probe", code_hash(new_source)).first
+      expect([version.loaded?, version.files.nil?, version.refused]).to eq([false, false, nil])
+    ensure
+      engine&.plugin_runtime&.release(waiting) if waiting
+      $reload_refuse = false
+    end
+
     it "for a test bundle, an installed one, a --dev one and a plugin uninstalled since" do
       install("capstone", version("cap"))
       install("devbox", version("dev"), dev: true)

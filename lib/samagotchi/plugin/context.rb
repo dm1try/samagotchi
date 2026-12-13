@@ -189,7 +189,9 @@ module Samagotchi
       # @param http_transport [#call, nil] what #http sends through instead
       #   of the network (the test kit's FakeHttp); the default cancel
       #   lookup stays the Context's own
-      def initialize(bundle:, label:, settings:, host:, env: ENV, sessions: nil, http_transport: nil)
+      attr_reader :reload
+
+      def initialize(bundle:, label:, settings:, host:, env: ENV, sessions: nil, http_transport: nil, reload: nil)
         @bundle = bundle.to_s
         @label = label
         @settings = deep_freeze(settings.is_a?(Hash) ? settings : {})
@@ -201,6 +203,7 @@ module Samagotchi
         @sessions = sessions
         @http_transport = http_transport
         @http = nil
+        @reload = reload
       end
 
       # The bundle, never the environment it holds (every API key in it).
