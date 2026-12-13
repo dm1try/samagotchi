@@ -138,9 +138,13 @@ end
 - **A typo in an API call.** `check` warns (`api`) on a call or keyword this chi lacks, on any path; for a newer chi on purpose, guard it with `ctx.respond_to?(:name)`.
 - **trust_level.** Leave it out. `reviewed` / `trusted` are for someone who reviewed the bundle, not its author.
 - **Restart.** A session loads bundles when it starts: after a settings change, the user starts a new session (or `chi sessions restart ID`). After an install, the user's `/reload NAME` loads its plugin in a running session (not a guard, nor one with more than hooks, commands, tools and prompt sections).
+
+For a plugin that cannot be replaced safely, call `chi.no_reload "reason"` in `register`;
+`/reload NAME` then requires a restart (except `/reload NAME --out` for a test bundle). Use
+`chi.on_reload` for a temporary refusal, and `ctx.reload` in the replacement to read the old
+version and form; the check runs separately for at most two seconds.
 - **chi's internals.** A bundle may use `chi.*`, `ctx` and the names [plugins.md, Stable for bundles](plugins.md#stable-for-bundles) lists; any other `Samagotchi::` name may change in any release (`check` warns: `boundary`).
 - **Load errors.** A plugin that raises at load is skipped and the session goes on: `check` shows the error at its `plugin.rb:LINE`.
-
 ## Verifying it live
 
 `chi bundle try . -p "..."` **is** the live check: a real model turn on the installed bundle, with its trace (tools, plugin, notices, cards). Don't repeat it with `chi send` sessions on the user's own install. After the final `chi bundle install .`, `chi bundle list` showing the bundle and its version is enough. Then tell the user what it adds, how to use it, and that a new session picks it up.

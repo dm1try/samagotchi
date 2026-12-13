@@ -10,6 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- Plugins can signal reload lifecycle state with `chi.no_reload`, `chi.on_reload` and `ctx.reload`: checks run on a
+  bounded background thread, can refuse with plugin-owned words, and replacements can identify the version they replace.
 - The agent can ask to switch a plugin's version (`plugin_reload`: a test bundle from a folder, back, to a hash that
   ran, or out). Every switch shows a card with the exact version, only you can allow it, and it loads at the turn's
   end; the agent then gets the result (docs/plugins.md, Loading, and when it fails). The card says the plugin may add
