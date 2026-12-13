@@ -255,7 +255,9 @@ module Samagotchi
         return "Error: serial must be a message's number" unless serial&.positive?
 
         message = ctx.peers.message(peer::PEER, serial, box: args["box"])
-        return "Error: no message ##{serial} from #{peer::NAME} in this session (only the newest are kept)" unless message
+        unless message
+          return not_found(ctx, serial, args)
+        end
 
         lines = message.text.lines
         first = positive(args["offset"]) || 1
@@ -272,6 +274,26 @@ module Samagotchi
       end
 
       private
+
+      # The message that isn't there: a serial past the newest message (not
+      # yet answered) while a peer is paired, plainly when none is, else an
+      # older serial (the file was trimmed) — today's words. A box is a
+      # continue's cut message, never "not yet answered".
+      def not_found(ctx, serial, args)
+        peer = self.class
+        newest = ctx.peers.last_message(peer::PEER)
+        newer = args["box"].to_s.empty? && (newest.nil? || serial > newest.serial)
+
+        if newer
+          if ctx.peers.link(peer::PEER)
+            return "No message ##{serial} from #{peer::NAME} yet: a #{peer::APP} session is paired; its answer arrives as a note."
+          end
+
+          return "Error: no message ##{serial} from #{peer::NAME} in this session (no #{peer::APP} session is paired with it)"
+        end
+
+        "Error: no message ##{serial} from #{peer::NAME} in this session (only the newest are kept)"
+      end
 
       # The transport: sends +text+ to the peer at +hint+ (the inbox's hint).
       # @raise [SendError]

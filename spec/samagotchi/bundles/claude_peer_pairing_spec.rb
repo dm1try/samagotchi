@@ -269,6 +269,41 @@ RSpec.describe "claude-peer pairing from chi", :bundle do
     expect(bundle.notices.map(&:text)).to eq(["No Claude Code session came in 10 min; /claude pair to wait again."])
   end
 
+  describe "the pairing note" do
+    def notes
+      dir = File.join(Samagotchi::Session.session_dir(session.id, state_dir: state_dir), "notes")
+      return [] unless Dir.exist?(dir)
+
+      Dir.children(dir).sort.filter_map { |name| JSON.parse(File.read(File.join(dir, name)))["text"] }
+    end
+
+    it "says a pairing that starts, with the folder" do
+      claude(1)
+
+      expect(run("/claude pair")).to include("paired with Claude Code in")
+      expect(notes).to eq(["Paired with a Claude Code session (folder #{tilde(tmpdir)}). claude_send reaches it; its answers arrive as notes."])
+    end
+
+    it "says an unpair, and nothing more when nothing was paired" do
+      bundle.pair_peer("claude", address: "/tmp/x.sock")
+      run("/claude unpair")
+      expect(notes).to eq(["No longer paired with Claude Code (unpaired)."])
+
+      run("/claude unpair")
+      expect(notes.size).to eq(1)
+    end
+
+    it "says the gone case, with the gone note and the new pairing's" do
+      gone = File.join(tmpdir, "gone.sock")
+      bundle.pair_peer("claude", address: gone, from: "Claude Code in /w")
+      claude(1)
+
+      expect(run("/claude pair")).to include("so its pairing ended; paired with Claude Code in")
+      expect(notes).to eq(["No longer paired with Claude Code (its inbox is gone).",
+                           "Paired with a Claude Code session (folder #{tilde(tmpdir)}). claude_send reaches it; its answers arrive as notes."])
+    end
+  end
+
   describe "/claude unpair" do
     it "ends the pairing; with only a wait, ends the wait" do
       run("/claude pair")

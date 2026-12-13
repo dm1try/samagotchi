@@ -69,13 +69,13 @@ module Samagotchi
       # Pairs +name+ with this session (SessionAccess::Local#peer_pair: its
       # refusals; a pairing that paired ends this session's wait).
       # @return [PeerPaired]
-      def pair(name, address:, from:, peer_session: nil)
-        access.peer_pair(session_id!, name.to_s, address: address, from: from, peer_session: peer_session)
+      def pair(name, address:, from:, peer_session: nil, folder: nil)
+        access.peer_pair(session_id!, name.to_s, address: address, from: from, peer_session: peer_session, folder: folder)
       end
 
       # Ends the pairing and this session's wait (SessionAccess::Local#peer_unpair).
       # @return [PeerUnpaired]
-      def unpair(name) = access.peer_unpair(session_id!, name.to_s)
+      def unpair(name, why: "unpaired") = access.peer_unpair(session_id!, name.to_s, why: why)
 
       # The live +name+ sessions of this session's project (its cwd's
       # MemoryPaths.project_key), oldest first; none without a project.

@@ -17,6 +17,7 @@ require_relative "../context_change"
 require_relative "../context_sources"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
+require_relative "../peer_pair_note"
 require_relative "../peer_presence"
 require_relative "../peer_receipts"
 require_relative "../peer_roster"
@@ -542,13 +543,32 @@ module Samagotchi
       # @return [PeerPaired]
       # @raise [PeerMailbox::Invalid] a bad name
       # @raise [Session::NotFound] no such session
-      def peer_pair(id, peer, address:, from:, peer_session: nil)
+      def peer_pair(id, peer, address:, from:, peer_session: nil, folder: nil)
         PeerMailbox.check_name!(peer)
         raise Session::NotFound, id unless Session.exist?(id, **dir)
 
         head = peer_head(id)
+        existing = PeerMailbox.link(head, peer, state_dir: state_dir!)
         paired = pair_on(head, peer, address: address, from: from, peer_session: peer_session)
-        head == id ? paired : paired.with(forwarded_to: head)
+        paired = paired.with(forwarded_to: head) unless head == id
+
+        # A pairing that started (or replaced a gone one) leaves a note; one
+        # re-made with the same peer session (a socket refresh after a
+        # restart) leaves none. A refusal writes nothing.
+        if paired.status == :paired && !same_peer_session?(existing, peer_session)
+          PeerPairNote.write(head, PeerPairNote.pair(peer, folder: folder), state_dir: state_dir!)
+        end
+
+        paired
+      end
+
+      # Whether +existing+ and +peer_session+ name the same peer (both known):
+      # a socket refresh, not a pairing that started.
+      def same_peer_session?(existing, peer_session)
+        return false unless existing
+        return false if peer_session.to_s.empty?
+
+        existing.peer_session.to_s == peer_session.to_s
       end
 
       # Ends the pairing (link.json) of +id+ and, when it was continued, of
@@ -560,11 +580,13 @@ module Samagotchi
       # Its wait for +peer+ ends too (the chip's Cancel is this route), and
       # the pairing files of each link (PeerPresence).
       # @return [PeerUnpaired]
-      def peer_unpair(id, peer)
+      def peer_unpair(id, peer, why: "unpaired")
         path = Session.exist?(id, **dir) ? SessionChain::Links.new(state_dir: state_dir!).to_first_live(id) : [id]
         ended = path.map { |link| PeerMailbox.unpair(link, peer, state_dir: state_dir!) }
         waited = path.map { |link| PeerPresence.stop_waiting(peer, link, state_dir: state_dir!) }
         path.each { |link| PeerPresence.unpaired!(peer, link, state_dir: state_dir!) }
+        # A pairing that ended leaves a note on the link chi sends from.
+        PeerPairNote.write(path.last, PeerPairNote.ended(peer, why), state_dir: state_dir!) if ended.any?
         PeerUnpaired.new(unpaired: ended.any?, forwarded_to: (path.last unless path.last == id), waited: waited.any?)
       end
 

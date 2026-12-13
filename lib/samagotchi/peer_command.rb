@@ -7,6 +7,7 @@ require_relative "peer_pair_here"
 require_relative "peer_say"
 require_relative "peer_roster"
 require_relative "session"
+require_relative "peer_pair_note"
 require_relative "cli/command"
 require_relative "cli/exit"
 require_relative "cli/flags"
@@ -126,7 +127,7 @@ module Samagotchi
 
       name, id = checked
       paired = @access.peer_pair(id, name, address: options[:address], from: options[:from],
-                                           peer_session: options[:peer_session])
+                                           peer_session: options[:peer_session], folder: Dir.pwd)
       paired_line(name, id, paired)
     end
 
@@ -169,7 +170,7 @@ module Samagotchi
 
       paired = begin
         @access.peer_pair(found.id, name, address: options[:address], from: options[:from],
-                                          peer_session: peer_session)
+                                          peer_session: peer_session, folder: Dir.pwd)
       rescue StandardError
         PeerPresence.release(found.claim)
         raise
@@ -186,6 +187,8 @@ module Samagotchi
       PeerPresence.drop_paired(name, old.peer_session, gone.head, state_dir: @state_dir) if old.peer_session
       error_line("#{command_name}: the #{PeerMailbox.label(name)} chi #{gone.head[0, 8]} was paired with is gone " \
                  "(no inbox at #{old.address}): that pairing ended")
+      # The pairing that ended leaves a note too (its pairing file is gone).
+      PeerPairNote.write(gone.head, PeerPairNote.ended(name, "its inbox is gone"), state_dir: @state_dir)
     end
 
     # announce NAME (PeerAnnounce): its lines on stdout, for the peer's start

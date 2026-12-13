@@ -104,7 +104,7 @@ module Samagotchi
       def pair_with(ctx, entry, claim: nil)
         peer = self.class
         paired = ctx.peers.pair(peer::PEER, address: entry.address, from: "#{peer::APP} in #{entry.cwd} (paired from chi)",
-                                            peer_session: entry.session)
+                                            peer_session: entry.session, folder: entry.cwd)
         unless paired.status == :paired
           ctx.peers.release(claim)
           return "#{peer::COMMAND} pair: #{paired.refusal}"
@@ -146,7 +146,7 @@ module Samagotchi
         link = ctx.peers.link(peer::PEER) or return nil
         return :live unless link_gone?(link)
 
-        ctx.peers.unpair(peer::PEER)
+        ctx.peers.unpair(peer::PEER, why: "its inbox is gone")
         "the paired #{peer::APP} session was gone (no inbox at #{link.address}), so its pairing ended"
       end
 

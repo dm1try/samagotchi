@@ -222,7 +222,7 @@ module Samagotchi
 
       claim = PeerPresence.claim(@peer, marks.first.session, state_dir: @state_dir, now: @now.call) or return []
       paired = @access.peer_pair(marks.first.session, @peer, address: entry.address, from: entry.from,
-                                                           peer_session: entry.session)
+                                                           peer_session: entry.session, folder: entry.cwd)
       unless paired.status == :paired
         PeerPresence.release(claim)
         return []
