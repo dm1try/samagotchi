@@ -46,10 +46,20 @@ RSpec.describe "Plugin reload with toolkits" do
     dir
   end
 
-  def engine
+  def folder(name, text)
+    dir = File.join(tmpdir, "folder-#{name}")
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, "plugin.rb"), text)
+    plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(text)}" }
+    File.write(File.join(dir, "manifest.yml"), YAML.dump("name" => name, "version" => "1.0.0", "files" => {}, "plugin" => plugin))
+    dir
+  end
+
+  def engine(with_reply: true)
     Samagotchi::Engine.new(client: client).tap do |value|
       value.session = session
-      session.messages << { role: "model", content: "answer" }
+      allow(value).to receive(:history?).and_return(with_reply)
+      session.messages << { role: "model", content: "answer" } if with_reply
     end
   end
 
@@ -90,6 +100,50 @@ RSpec.describe "Plugin reload with toolkits" do
 
     expect(reload(value, "probe")[:confirm]).to be_nil
     expect(reload(value, "probe")[:output]).to include("already running")
+  end
+
+  it "does not ask before the session has a model reply" do
+    old = source
+    dir = install("probe", old)
+    value = engine(with_reply: false)
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEW"))
+
+    expect(reload(value, "probe")[:confirm]).to be_nil
+  end
+
+  it "asks once when a tool and the session's kit change together" do
+    old = source(add: ["send_note"])
+    dir = install("probe", old)
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    File.write(File.join(dir, "plugin.rb"), source(prompt: "NEW", add: ["delegate"]))
+
+    answer = reload(value, "probe")
+
+    expect(answer[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+    expect(answer[:output]).to include("changes toolkit coding")
+  end
+
+  it "asks before taking out a bundle whose kit this session uses" do
+    dir = folder("trial", source)
+    value = engine
+    session.toolkit = Samagotchi::Toolkit.new(name: "coding")
+    allow(value).to receive(:history?).and_return(false)
+    reload(value, "trial --from #{dir}")
+    allow(value).to receive(:history?).and_return(true)
+
+    answer = reload(value, "trial --out")
+
+    expect(answer[:confirm]).to be_a(Samagotchi::CacheConfirm::Confirm)
+  end
+
+  it "loads an invalid kit at session start and keeps the normal fallback" do
+    install("probe", source.gsub('base: "lean"', 'base: "missing"'))
+    value = Samagotchi::Engine.new(client: client)
+
+    expect(value.plugin_runtime.record("probe")).not_to be_nil
+    expect(value.toolkit_kits).to have_key("coding")
   end
 
   it "refuses a kit whose base no longer resolves and keeps the old registry" do

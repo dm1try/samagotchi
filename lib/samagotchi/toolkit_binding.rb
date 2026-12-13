@@ -22,6 +22,9 @@ module Samagotchi
   #
   # What it needs from the Engine comes through lookups, called at use.
   class ToolkitBinding
+    class KitLookupError < StandardError; end
+    class KitCheckError < StandardError; end
+
     # @param tools        [#call] → Tools::Registry
     # @param session      [#call] → Session, nil
     # @param state_dir    [#call] → the sessions' state dir (#use saves there)
@@ -102,7 +105,7 @@ module Samagotchi
     # #apply! compares at the next turn's start.
     def plugin_kit_change(bundle, staged)
       session = @session.call
-      return nil unless session.respond_to?(:toolkit)
+      return nil unless session&.toolkit
 
       before = Toolkit.of(session.toolkit).resolve(kits)
       plugins = @plugin_kits.to_a.reject { |kit| kit.source == bundle } + Array(staged)
@@ -120,7 +123,7 @@ module Samagotchi
       Array(staged).each do |kit|
         Toolkit.resolve_kit(kit.name, all)
       rescue Toolkit::Unresolved => e
-        raise ArgumentError, "toolkit #{kit.name}: #{e.message}"
+        raise KitCheckError, "coordinator not loaded: toolkit #{kit.name}: #{e.message}"
       end
       nil
     end

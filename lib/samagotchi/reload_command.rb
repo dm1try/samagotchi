@@ -9,6 +9,7 @@ require_relative "plugin/reload"
 require_relative "plugin/reload_words"
 require_relative "plugin/secrets"
 require_relative "plugin/trial_folder"
+require_relative "toolkit/change_words"
 
 module Samagotchi
   # /reload: a bundle's plugin switched to other bytes from the next turn on
@@ -414,7 +415,7 @@ module Samagotchi
         parts << "drops #{sections_words("its", prompt.dropped, sizes: false)}" unless prompt.dropped.empty?
         parts << "changes #{sections_words("its", prompt.changed)}" unless prompt.changed.empty?
       end
-      parts << toolkit_change_words(outcome.kit) if outcome.kit
+      parts << Toolkit::ChangeWords.resolved(outcome.kit&.before, outcome.kit&.after) if outcome.kit
 
       which = case line.form
               when :installed then "version on disk"
@@ -422,35 +423,6 @@ module Samagotchi
               else "kept version"
               end
       "#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}."
-    end
-
-    def toolkit_change_words(change)
-      before = change.before
-      after = change.after
-      return "changes toolkit #{before.name}, which this session is on: #{fallback_toolkit_words(before)}" if after.fallback
-
-      added = after.added - before.added
-      removed = before.added - after.added
-      parts = []
-      parts << "declares #{added.join(", ")}" unless added.empty?
-      parts << "leaves out #{removed.join(", ")}" unless removed.empty?
-      if after.prompt != before.prompt
-        parts << (if after.prompt
-                    "its prompt text (#{characters(before.prompt&.length || 0)} → #{characters(after.prompt.length)} characters)"
-                  else
-                    "drops its kit's prompt text"
-                  end)
-      end
-      parts << "reaches all groups" if before.groups != :all && after.groups == :all
-      if parts.empty?
-        "changes toolkit #{after.name}, which this session is on"
-      else
-        "changes toolkit #{after.name}, which this session is on: #{parts.join("; ")}"
-      end
-    end
-
-    def fallback_toolkit_words(before)
-      "from the next turn this session declares every tool (full) until a version declares #{before.name} again"
     end
 
     # "its prompt section picks (1,870 → 1,902 characters)", "prompt

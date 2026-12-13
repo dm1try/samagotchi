@@ -632,7 +632,6 @@ module Samagotchi
       # before its first swap.
       def check!
         check_annotations!
-        @registries.toolkit_check&.call(@bundle, @toolkits)
         @peers.each { |name| @registries.peer_registry.check!(name, bundle: @bundle) }
         @audiences.each { |declaration| @registries.audiences.check!(declaration) }
         nil

@@ -168,7 +168,8 @@ module Samagotchi
       # @param after_switch [#call] (bundle, tools_changed) → publishes the
       #   tools; with prompt_changed: true when a prompt text changed (passed
       #   only then)
-      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil)
+      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil,
+                     kit_change: nil, toolkit_check: nil)
         @registries = registries
         @runtime = runtime
         @versions = runtime&.versions
@@ -178,6 +179,8 @@ module Samagotchi
         @settings = settings || {}
         @after_switch = after_switch
         @peer_facts = peer_facts
+        @kit_change = kit_change
+        @toolkit_check = toolkit_check
       end
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
@@ -434,6 +437,11 @@ module Samagotchi
             return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
                                            detail: "#{e.class}: #{e.message}")
           end
+          begin
+            @toolkit_check&.call(bundle, api.toolkit_entries)
+          rescue ToolkitBinding::KitCheckError => e
+            return discard(api, namespace, kind: :failed, bundle: bundle, running: hash, detail: e.message)
+          end
           texts, unread = new_prompt_texts(api)
           if unread
             mark_ran_section_failed(bundle, source.code_hash, *unread)
@@ -443,7 +451,7 @@ module Samagotchi
 
           prompt = PromptChange.between(running_prompt_texts(bundle), texts)
           peers = peer_change(bundle, api.peer_names)
-          kit = @registries.kit_change&.call(bundle, api.toolkit_entries)
+          kit = kit_change(bundle, api.toolkit_entries)
           if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt || kit) &&
              (confirm = ask.call(source.code_hash))
             return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
@@ -456,6 +464,13 @@ module Samagotchi
         end
 
         switch(bundle, source, running, start_failures, built, origin, prompt: prompt, peers: peers, kit: kit, seeds: texts)
+      end
+
+      def kit_change(bundle, staged)
+        @kit_change&.call(bundle, staged)
+      rescue ToolkitBinding::KitLookupError, Toolkit::Unresolved => e
+        Log.warn(:plugins, "plugin_reload_kit_change_failed", bundle: bundle, error: e.class.name, msg: e.message)
+        Toolkit::KitChange.new(before: nil, after: nil)
       end
 
       def peer_change(bundle, staged)
@@ -606,7 +621,7 @@ module Samagotchi
           end
         end
         peers = peer_change(bundle, [])
-        kit = @registries.kit_change&.call(bundle, [])
+        kit = kit_change(bundle, [])
         tools = @registries.tools.by_source(bundle).map(&:name).sort
         prompt = PromptChange.between(running_prompt_texts(bundle), {})
         if (!tools.empty? || prompt || kit) && (confirm = ask.call(nil))
