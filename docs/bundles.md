@@ -295,6 +295,10 @@ bundles:
   4. The native prompts (Gemma, Qwen) render a flatter schema, so there they
   take less. The log records each server's estimate when it changes
   (`mcp_tools_estimated`).
+- **Reload:** `/reload mcp` swaps the source and restarts its servers cold;
+  lazy servers start on their next call, while `start: eager` servers start
+  again during setup. A reload is refused while a sign-in is waiting: finish
+  or cancel it first.
 - The server's stderr goes to the debug log (`plugins` records, bundle=mcp).
 - **Guardrails.** A rule's `tool:` can be a glob, so one rule covers every
   MCP tool (a search is `find_tools`, outside `mcp_*`, so it isn't

@@ -157,6 +157,13 @@ class Plugin
     @chi = chi
     ctx = chi.ctx
     @ctx = ctx
+    chi.on_reload do |_change, _reload_ctx|
+      waiting = waiting_sign_ins
+      unless waiting.empty?
+        raise Samagotchi::Plugin::ReloadRefused,
+              "a sign-in to #{waiting.join(", ")} is waiting; finish or cancel it, then reload"
+      end
+    end
     configs = @settings["servers"]
     configs = {} unless configs.is_a?(Hash)
     unless configs.empty?
