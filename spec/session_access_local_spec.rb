@@ -367,6 +367,94 @@ RSpec.describe Samagotchi::SessionAccess::Local do
     end
   end
 
+  describe "the pairing note" do
+    def notes(id)
+      dir = File.join(Samagotchi::Session.session_dir(id, state_dir: tmpdir), "notes")
+      return [] unless Dir.exist?(dir)
+
+      Dir.children(dir).sort.filter_map { |name| JSON.parse(File.read(File.join(dir, name))) }
+    end
+
+    it "writes a note when a pairing starts, naming the folder when known" do
+      session = saved_session
+
+      expect(access.peer_pair(session.id, "claude", address: nil, from: "spec", folder: "/w/sub").status).to eq(:paired)
+      expect(notes(session.id)).to match([include("text" => "Paired with a Claude Code session (folder /w/sub). " \
+                                                      "claude_send reaches it; its answers arrive as notes.", "source" => "pairing")])
+    end
+
+    it "writes the note without the folder when it isn't known, and for codex" do
+      session = saved_session
+
+      expect(access.peer_pair(session.id, "claude", address: nil, from: "spec").status).to eq(:paired)
+      expect(access.peer_pair(session.id, "codex", address: nil, from: "spec").status).to eq(:paired)
+      texts = notes(session.id).map { |note| note["text"] }
+      expect(texts).to eq(["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes.",
+                           "Paired with a Codex session. codex_send reaches it; its answers arrive as notes."])
+    end
+
+    it "writes no note when the pairing is a socket refresh (the same peer session again)" do
+      session = saved_session
+      peer_session = SecureRandom.uuid
+
+      access.peer_pair(session.id, "claude", address: "/tmp/a.sock", from: "spec", peer_session: peer_session)
+      texts = notes(session.id).map { |note| note["text"] }
+      expect(texts.size).to eq(1)
+
+      expect(access.peer_pair(session.id, "claude", address: "/tmp/b.sock", from: "spec", peer_session: peer_session).status).to eq(:paired)
+      texts = notes(session.id).map { |note| note["text"] }
+      expect(texts.size).to eq(1)
+    end
+
+    it "writes no note when the pairing is refused" do
+      session = saved_session
+      allow(access).to receive(:continued_as).with(session.id)
+                                             .and_return(Samagotchi::SessionChain::Successor.new(id: "continued-id", via: :next))
+
+      expect(access.peer_pair(session.id, "claude", address: nil, from: "spec").status).to eq(:continued)
+      expect(notes(session.id)).to be_empty
+    end
+
+    it "writes the note to the chain's live link when the id was continued" do
+      old = saved_session
+      Samagotchi::ArchiveStore.archive(old.id, state_dir: tmpdir)
+      newer = saved_session(continues: old.id)
+
+      expect(access.peer_pair(old.id, "claude", address: nil, from: "spec").status).to eq(:paired)
+      expect(notes(newer.id)).not_to be_empty
+      expect(notes(old.id)).to be_empty
+    end
+
+    it "writes a note when the pairing ends, the plain why" do
+      session = saved_session
+      access.peer_pair(session.id, "claude", address: nil, from: "spec")
+      expect(notes(session.id).map { |note| note["text"] }).to eq(
+        ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes."])
+
+      expect(access.peer_unpair(session.id, "claude")).to have_attributes(unpaired: true)
+      expect(notes(session.id).map { |note| note["text"] }).to eq(
+        ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes.",
+         "No longer paired with Claude Code (unpaired)."])
+    end
+
+    it "writes the gone wording when the pairing ended because the peer is gone" do
+      session = saved_session
+      access.peer_pair(session.id, "claude", address: nil, from: "spec")
+
+      expect(access.peer_unpair(session.id, "claude", why: "its inbox is gone")).to have_attributes(unpaired: true)
+      expect(notes(session.id).map { |note| note["text"] }).to eq(
+        ["Paired with a Claude Code session. claude_send reaches it; its answers arrive as notes.",
+         "No longer paired with Claude Code (its inbox is gone)."])
+    end
+
+    it "writes no unpair note when nothing was paired" do
+      session = saved_session
+
+      expect(access.peer_unpair(session.id, "claude")).to have_attributes(unpaired: false)
+      expect(notes(session.id)).to be_empty
+    end
+  end
+
   describe "#deliver_turn" do
     let(:result) { Samagotchi::SessionManager::DeliverResult.new(status: :accepted, ack: {}) }
 

@@ -561,6 +561,59 @@ RSpec.describe "chi peer announce and pair --here" do
     end
   end
 
+  describe "the pairing note" do
+    def pair_here(*extra)
+      Dir.chdir(project_dir) do
+        Samagotchi::PeerCommand.new(["pair", "claude", "--here", "--address", sock, "--from", "Claude Code in #{project_dir}", *extra],
+                                    stdout: stdout, stderr: stderr, state_dir: state_dir, access: access).run
+      end
+    end
+
+    def live_rows(*sessions)
+      rows = sessions.map do |s|
+        instance_double(Samagotchi::SessionRow, id: s.id, cwd: project_dir, title: s.title, desc: "proj · #{s.title}",
+                                                status: "idle", live: true)
+      end
+      allow(access).to receive(:summaries).with(hash_including(live: true)).and_return(rows)
+    end
+
+    def notes(id)
+      dir = File.join(Samagotchi::Session.session_dir(id, state_dir: state_dir), "notes")
+      return [] unless Dir.exist?(dir)
+
+      Dir.children(dir).sort.filter_map { |name| JSON.parse(File.read(File.join(dir, name)))["text"] }
+    end
+
+    it "says a pairing that started, with the folder" do
+      chi = saved_session
+      wait!(chi)
+
+      expect(pair_here("--peer-session", claude)).to eq(0)
+      expect(notes(chi.id)).to eq(["Paired with a Claude Code session (folder #{project_dir}). claude_send reaches it; its answers arrive as notes."])
+    end
+
+    it "says the gone case, with the pair note and the gone note" do
+      chi = saved_session
+      live_rows(chi)
+      old = "c1aude00-0000-4000-8000-000000000002"
+      gone = File.join(root, "gone.sock")
+      Samagotchi::PeerMailbox.pair(chi.id, "claude", address: gone, from: "x", peer_session: old, state_dir: state_dir)
+      presence.paired!("claude", old, chi.id, state_dir: state_dir)
+
+      expect(pair_here("--peer-session", claude)).to eq(0)
+      expect(notes(chi.id)).to match_array(["No longer paired with Claude Code (its inbox is gone).",
+                                             "Paired with a Claude Code session (folder #{project_dir}). claude_send reaches it; its answers arrive as notes."])
+    end
+
+    it "says a note when the start hook pairs a waiting session" do
+      chi = saved_session(title: "Daily review")
+      wait!(chi)
+
+      expect(announce).to eq(0)
+      expect(notes(chi.id)).to eq(["Paired with a Claude Code session (folder #{project_dir}). claude_send reaches it; its answers arrive as notes."])
+    end
+  end
+
   it "pair ID --peer-session writes the peer session into the link" do
     chi = saved_session
     Samagotchi::PeerCommand.new(["pair", "claude", chi.id, "--address", sock, "--peer-session", claude], stdout: stdout,
