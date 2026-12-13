@@ -490,12 +490,16 @@ module Samagotchi
 
         added = after.added - before.added
         added += after.core - before.core unless after.all_core || before.all_core
-        removed = before.added - after.added
-        removed += before.core - after.core unless after.all_core || before.all_core
-        removed += after.removed - before.removed
+        left = before.added - after.added
+        left += before.core - after.core unless after.all_core || before.all_core
+        hard = after.removed - before.removed
+        left -= hard
         parts = []
-        parts << "declares #{added.join(", ")}" unless added.empty?
-        parts << "leaves out #{removed.join(", ")}" unless removed.empty?
+        parts << "declares #{added.uniq.join(", ")}" unless added.empty?
+        parts << "leaves out #{left.uniq.join(", ")}" unless left.empty?
+        unless hard.empty?
+          parts << "removes #{hard.uniq.join(", ")} (call_tool can't reach #{hard.uniq.size == 1 ? "it" : "them"})"
+        end
         if after.prompt != before.prompt
           parts << (if after.prompt
                       "its prompt text (#{characters(before.prompt&.length || 0)} → #{characters(after.prompt.length)} characters)"

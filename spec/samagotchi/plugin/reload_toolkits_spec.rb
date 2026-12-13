@@ -146,7 +146,12 @@ RSpec.describe "Plugin reload with toolkits" do
     File.write(File.join(dir, "plugin.rb"), source(prompt: "NEWER"))
     allow(Samagotchi::Tools::Delegate).to receive(:running_children).and_return([double])
 
-    expect(reload(value, "probe")[:output]).to include("Delegates and children keep the kits they started with.")
+    question = reload(value, "probe")[:output]
+    expect(question).not_to include("Delegates and children keep", "..")
+
+    hash = hash(source(prompt: "NEWER"))[0, 8]
+    applied = reload(value, "probe --to #{hash} --yes")[:output]
+    expect(applied).to end_with("Delegates and children keep the kits they started with.")
 
     allow(Samagotchi::Tools::Delegate).to receive(:running_children).and_return([])
     File.write(File.join(dir, "plugin.rb"), source(prompt: "NEWEST"))
