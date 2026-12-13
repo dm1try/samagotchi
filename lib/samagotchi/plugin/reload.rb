@@ -468,7 +468,7 @@ module Samagotchi
 
       def kit_change(bundle, staged)
         @kit_change&.call(bundle, staged)
-      rescue Toolkit::KitLookupError, Toolkit::Unresolved => e
+      rescue Toolkit::Unresolved => e
         Log.warn(:plugins, "plugin_reload_kit_change_failed", bundle: bundle, error: e.class.name, msg: e.message)
         Toolkit::KitChange.new(before: nil, after: nil)
       end
