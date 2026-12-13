@@ -145,5 +145,8 @@ To stop saving: `system_one.runs: off` in config.yml (what's there still ages ou
 ## Looking at it
 
 `chi judgments ls` lists each judgment's digests, runs, labels (each run's last, per question), failures, models and size. `chi judgments report NAME
-[--days N]` gives one judgment's counts, p histogram and labels by value (each run's last, per question). Both only read.
+[--days N] [--digest PREFIX]` gives one judgment's counts, p histogram and labels by value (each run's last, per question). Both only read.
+When the report's runs span more than one question version (after a reload or restart that changed the questions), a line before the
+counts names each version's instructions/criteria digest pair (first 8 hex), its run count and the day its runs start — the newest version last;
+`--digest PREFIX` keeps the report to runs whose instructions digest starts with PREFIX, and a prefix matching no version is a usage error naming the versions that exist.
 A use's own report stays: `chi context report`, `chi toolkit report`, `/guardrails`.

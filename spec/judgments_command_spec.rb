@@ -13,12 +13,14 @@ RSpec.describe Samagotchi::JudgmentsCommand do
   let(:store) { Samagotchi::SystemOne::RunsStore.new(root) }
   let(:runs) { Samagotchi::SystemOne::Runs.new(store: store) }
   let(:question) { Samagotchi::SystemOne::Question.new(id: "allow", type: :noul, instructions: "Allow?") }
+  let(:renamed_question) { Samagotchi::SystemOne::Question.new(id: "allow", type: :noul, instructions: "Allowed?") }
 
   after { FileUtils.rm_rf(root) }
 
   def run_command(*argv) = described_class.new(argv, stdout: stdout, stderr: stderr, sessions_dir: sessions, now: Time.utc(2026, 11, 1, 12)).run
 
-  def save(id, p: 0.95, **fields)
+  def save(id, p: 0.95, question: nil, **fields)
+    question ||= self.question
     runs.record(id: "approvals.allow/#{id}", judgment: "approvals.allow", questions: [question], asked: true, served_model: "jev",
                 answers: { "allow" => { "type" => "noul", "noul" => p } }, **fields)
   end
@@ -96,6 +98,40 @@ RSpec.describe Samagotchi::JudgmentsCommand do
                 answers: { "toolkit" => { "type" => "choice", "choice" => "a", "confidence" => 0.7 } })
     run_command("report", "toolkit.suggest")
     expect(stdout.string).to include("toolkit (choice): 1 with a p, picks a 1").and match(/0\.7–0\.8\s+1\n/)
+  end
+
+  it "says when the report's runs span more than one question version, newest last" do
+    save("1")
+    save("2", question: renamed_question)
+    expect(run_command("report", "approvals.allow")).to eq(0)
+    i8 = Samagotchi::SystemOne::Runs.digests([question])["instructions_digest"][0, 8]
+    i8_2 = Samagotchi::SystemOne::Runs.digests([renamed_question])["instructions_digest"][0, 8]
+    expect(stdout.string).to match(%r{Runs span 2 question versions: #{i8}/[0-9a-f]{8} 1 runs \(since \d{4}-\d{2}-\d{2}\), #{i8_2}/[0-9a-f]{8} 1 runs \(since \d{4}-\d{2}-\d{2}\)})
+  end
+
+  it "says nothing extra when one question version's runs are reported" do
+    save("1")
+    save("2")
+    expect(run_command("report", "approvals.allow")).to eq(0)
+    expect(stdout.string).not_to include("question versions")
+  end
+
+  it "--digest keeps the runs of one question version" do
+    save("1")
+    save("2", question: renamed_question)
+    expect(run_command("report", "approvals.allow", "--digest", Samagotchi::SystemOne::Runs.digests([question])["instructions_digest"][0, 8])).to eq(0)
+    out = stdout.string
+    expect(out).to include("runs 1")
+    expect(out).not_to include("question versions")
+  end
+
+  it "a --digest prefix matching no version is a usage error naming the versions that exist" do
+    save("1")
+    save("2", question: renamed_question)
+    i8 = Samagotchi::SystemOne::Runs.digests([question])["instructions_digest"][0, 8]
+    i8_2 = Samagotchi::SystemOne::Runs.digests([renamed_question])["instructions_digest"][0, 8]
+    expect(run_command("report", "approvals.allow", "--digest", "xxxx")).to eq(2)
+    expect(stderr.string).to include("xxxx", i8, i8_2)
   end
 
   it "refuses what it can't use: exit 2" do
