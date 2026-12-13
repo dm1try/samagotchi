@@ -159,7 +159,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       session_id = "peer-reload-session"
       state_dir = File.join(tmpdir, "sessions")
       FileUtils.mkdir_p(state_dir)
-      engine.instance_variable_set(:@session, Struct.new(:id).new(session_id))
+      engine.instance_variable_set(:@session, Struct.new(:id, :toolkit).new(session_id, nil))
       engine.session_state_dir = state_dir
       notes = []
       allow(engine).to receive(:plugin_note) { |text| notes << text }
@@ -179,7 +179,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "reloads when peer facts cannot read the receipts file" do
       src = install("spikey", version("v1", peer: "probe"))
       engine = build_engine
-      engine.instance_variable_set(:@session, Struct.new(:id).new("peer-reload-session"))
+      engine.instance_variable_set(:@session, Struct.new(:id, :toolkit).new("peer-reload-session", nil))
       engine.session_state_dir = File.join(tmpdir, "sessions")
       allow(Samagotchi::PeerReceipts).to receive(:read).and_raise(IOError, "receipts unreadable")
       allow(Samagotchi::Log).to receive(:warn).and_call_original
@@ -933,7 +933,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       end
       src = install("noter", body.call("v1"))
       engine = build_engine
-      engine.instance_variable_set(:@session, Struct.new(:id, :working_directory).new("sess-1", tmpdir))
+      engine.instance_variable_set(:@session, Struct.new(:id, :working_directory, :toolkit).new("sess-1", tmpdir, nil))
       notices = []
       allow(engine).to receive(:hook_notify) { |text, *| notices << text }
       expect(command(engine, "/note")).to eq("v1 saw none")

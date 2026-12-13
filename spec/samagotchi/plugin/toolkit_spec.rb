@@ -12,7 +12,9 @@ RSpec.describe "Plugin toolkits" do
     let(:kits) { [] }
     let(:registries) { Samagotchi::Plugin::Registries.new(commands: nil, tools: nil, hooks: nil, toolkits: kits) }
 
-    def api(bundle = "mine") = Samagotchi::Plugin::Api.new(bundle: bundle, label: "plugin.rb (bundle #{bundle})", registries: registries)
+    def api(bundle = "mine", reload: false)
+      Samagotchi::Plugin::Api.new(bundle: bundle, label: "plugin.rb (bundle #{bundle})", registries: registries, reload: reload)
+    end
 
     it "declares a toolkit on a base when the plugin's register returns" do
       chi = api
@@ -73,6 +75,35 @@ RSpec.describe "Plugin toolkits" do
       twice.toolkit("x", base: "lean")
       expect { twice.toolkit("x", base: "lean") }.to raise_error(ArgumentError, "toolkit x is declared twice")
       expect { api.toolkit("Bad Name", base: "lean") }.to raise_error(ArgumentError, /must be a-z/)
+    end
+
+    it "allows a reload build of the same bundle to redeclare its own toolkit" do
+      first = api
+      first.toolkit("audit", base: "lean")
+      first.commit!
+
+      reloading = api("mine", reload: true)
+      reloading.toolkit("audit", base: "lean", prompt: "new")
+      expect { reloading.commit! }.not_to raise_error
+    end
+
+    it "still refuses an already declared toolkit in a normal build" do
+      first = api("other")
+      first.toolkit("audit", base: "lean")
+      first.commit!
+
+      expect { api.toolkit("audit", base: "lean") }
+        .to raise_error(ArgumentError, "toolkit audit is already declared (other)")
+    end
+
+    it "refuses another bundle's toolkit name during a reload build" do
+      first = api("other")
+      first.toolkit("audit", base: "lean")
+      first.commit!
+
+      reloading = api
+      expect { reloading.toolkit("audit", base: "lean") }
+        .to raise_error(ArgumentError, "toolkit audit is already declared (other)")
     end
   end
 

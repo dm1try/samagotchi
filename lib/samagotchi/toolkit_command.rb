@@ -54,7 +54,7 @@ module Samagotchi
       cost = Toolkit.cache_cost(before.prompt_key, after.prompt_key)
       step = CacheConfirm.ask(line: "#{NAME} #{words}", cost: cost, changed: true, engine: @engine, kind: :toolkit) if confirm && !yes
       if step
-        return [[change_line(before, after), reread_line(before, after), step.text].join("\n"), false, step]
+        return [[Toolkit::ChangeWords.explained(before, after), reread_line(before, after), step.text].join("\n"), false, step]
       end
 
       session.toolkit = after.toolkit
@@ -126,40 +126,6 @@ module Samagotchi
       end
     end
 
-    def change_line(before, after)
-      added = names(after) - names(before)
-      removed = names(before) - names(after)
-      parts = []
-      # Removed (hard: call_tool can't reach it), declared before or not;
-      # left out by the kit (soft); reachable now and not before.
-      hard = after.removed - before.removed
-      left = removed - hard
-      soft = after.reachable - before.reachable - removed
-      parts << "declares #{added.join(", ")}" unless added.empty?
-      parts << "leaves out #{left.join(", ")}" unless left.empty?
-      parts << "removes #{hard.join(", ")} (call_tool can't reach #{hard.size == 1 ? "it" : "them"})" unless hard.empty?
-      parts << "lets call_tool reach #{soft.join(", ")}" unless soft.empty?
-      # The kit's prompt text (Toolkit::Kit#prompt) is in the prompt too.
-      text = after.resolved.prompt
-      parts << (text ? "sends its kit's prompt text" : "drops the kit's prompt text") if text != before.resolved.prompt
-      parts.concat(group_changes(before.resolved.groups, after.resolved.groups))
-      parts << "declares the same tools under its own name" if parts.empty?
-      "Switching to #{after.toolkit.label} #{parts.join("; ")}."
-    end
-
-    def group_changes(before, after)
-      return [] if before == after
-      return ["reaches all groups"] if after == :all
-      return ["limits groups to #{after.empty? ? "none" : after.join(", ")}"] if before == :all
-
-      added = after - before
-      removed = before - after
-      changes = []
-      changes << "reaches groups #{added.join(", ")}" unless added.empty?
-      changes << "leaves out groups #{removed.join(", ")}" unless removed.empty?
-      changes
-    end
-
     # What the confirm says is read again: from the tools on (the front of
     # every request), or from the kit's prompt text on when only that
     # changes (Explained#tools_key is unchanged: only a kit's prompt text).
@@ -170,8 +136,6 @@ module Samagotchi
         "The tools are the front of every request: the whole prompt is read again from them on."
       end
     end
-
-    def names(explained) = explained.declared.map(&:name)
 
     # The kit's prompt text (Toolkit::Kit#prompt): its first line, how many
     # more and its estimated tokens.

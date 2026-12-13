@@ -506,7 +506,7 @@ module Samagotchi
         raise ArgumentError, "this chi has no toolkits (plugins: false)" unless @registries.toolkits
         if Toolkit::BUILTIN_KITS.key?(name)
           raise ArgumentError, "toolkit #{name} is chi's own"
-        elsif (taken = @registries.toolkits.find { |kit| kit.name == name })
+        elsif (taken = @registries.toolkits.find { |kit| kit.name == name && !own?(kit) })
           raise ArgumentError, "toolkit #{name} is already declared (#{taken.source})"
         end
         raise ArgumentError, "toolkit #{name} is declared twice" if @toolkits.any? { |kit| kit.name == name }
@@ -682,6 +682,10 @@ module Samagotchi
       def prompt_section_entries
         @prompt_sections.map { |item| { name: item[:name], block: item[:block], context: @context, version: @code_hash } }
       end
+
+      # What #register staged as toolkit data, for Plugin::Swap and reload
+      # questions.
+      def toolkit_entries = @toolkits.dup
 
       # The tools #register staged (ToolSpec), for Plugin::ToolSpec.swap.
       # @return [Array<ToolSpec>]

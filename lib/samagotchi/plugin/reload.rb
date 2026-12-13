@@ -86,11 +86,11 @@ module Samagotchi
       # when --out takes it out (plan J2), else :guard or the counts' keys.
       Outcome = Data.define(:kind, :bundle, :running, :code_hash, :detail, :location, :built, :counts, :tools,
                             :tools_changed, :commands_changed, :warnings_changed, :confirm, :trouble, :origin, :differs,
-                            :since, :prompt, :prompt_changed, :reload_check, :peers) do
+                            :since, :prompt, :prompt_changed, :reload_check, :peers, :kit) do
         def initialize(kind:, bundle:, running: nil, code_hash: nil, detail: nil, location: nil, built: false, counts: nil,
                        tools: nil, tools_changed: false, commands_changed: false, warnings_changed: false, confirm: nil,
                        trouble: nil, origin: nil, differs: [], since: false, prompt: nil, prompt_changed: false, reload_check: false,
-                       peers: nil)
+                       peers: nil, kit: nil)
           super
         end
       end
@@ -104,6 +104,7 @@ module Samagotchi
       # What a switch does to the declared peer names; facts for dropped
       # names were read before the switch.
       PeerChange = Data.define(:added, :dropped)
+      KitChange = Toolkit::KitChange
 
       # A declared tools change: names added, dropped, and changed in place.
       ToolChange = Data.define(:added, :removed, :changed)
@@ -167,7 +168,8 @@ module Samagotchi
       # @param after_switch [#call] (bundle, tools_changed) → publishes the
       #   tools; with prompt_changed: true when a prompt text changed (passed
       #   only then)
-      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil)
+      def initialize(registries:, runtime:, failures:, hook_routes:, settings:, after_switch:, guard_failures: nil, peer_facts: nil,
+                     kit_change: nil, toolkit_check: nil)
         @registries = registries
         @runtime = runtime
         @versions = runtime&.versions
@@ -177,6 +179,8 @@ module Samagotchi
         @settings = settings || {}
         @after_switch = after_switch
         @peer_facts = peer_facts
+        @kit_change = kit_change
+        @toolkit_check = toolkit_check
       end
 
       # @param ask [#call] code_hash → a CacheConfirm::Confirm to answer
@@ -427,6 +431,17 @@ module Samagotchi
                                       detail: { new: true, why: why })
           end
 
+          begin
+            api.check!
+          rescue StandardError => e
+            return discard(api, namespace, kind: :failed, bundle: bundle, running: hash,
+                                           detail: "#{e.class}: #{e.message}")
+          end
+          begin
+            @toolkit_check&.call(bundle, api.toolkit_entries)
+          rescue Toolkit::KitCheckError => e
+            return discard(api, namespace, kind: :failed, bundle: bundle, running: hash, detail: e.message)
+          end
           texts, unread = new_prompt_texts(api)
           if unread
             mark_ran_section_failed(bundle, source.code_hash, *unread)
@@ -436,9 +451,11 @@ module Samagotchi
 
           prompt = PromptChange.between(running_prompt_texts(bundle), texts)
           peers = peer_change(bundle, api.peer_names)
-          if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt) && (confirm = ask.call(source.code_hash))
+          kit = kit_change(bundle, api.toolkit_entries)
+          if (ToolSpec.differs?(@registries.tools, bundle, api.tool_specs) || prompt || kit) &&
+             (confirm = ask.call(source.code_hash))
             return discard(api, namespace, kind: :confirm, bundle: bundle, running: hash, code_hash: source.code_hash,
-                                           confirm: confirm, tools: tool_change(bundle, api.tool_specs), prompt: prompt)
+                                           confirm: confirm, tools: tool_change(bundle, api.tool_specs), prompt: prompt, kit: kit)
           end
         rescue Exception # rubocop:disable Lint/RescueException -- the build's namespace goes whatever raised
           api.abort!
@@ -446,7 +463,14 @@ module Samagotchi
           raise
         end
 
-        switch(bundle, source, running, start_failures, built, origin, prompt: prompt, peers: peers, seeds: texts)
+        switch(bundle, source, running, start_failures, built, origin, prompt: prompt, peers: peers, kit: kit, seeds: texts)
+      end
+
+      def kit_change(bundle, staged)
+        @kit_change&.call(bundle, staged)
+      rescue Toolkit::Unresolved => e
+        Log.warn(:plugins, "plugin_reload_kit_change_failed", bundle: bundle, error: e.class.name, msg: e.message)
+        Toolkit::KitChange.new(before: nil, after: nil)
       end
 
       def peer_change(bundle, staged)
@@ -532,7 +556,7 @@ module Samagotchi
       # none; publishing the tools (+after_switch+) runs after, outside it.
       # +prompt+ the prompt texts' change (nil: none), +seeds+ the new
       # sections' texts as read.
-      def switch(bundle, source, running, start_failures, built, origin, prompt:, peers:, seeds:)
+      def switch(bundle, source, running, start_failures, built, origin, prompt:, peers:, kit:, seeds:)
         api = built[:api]
         # Read before the swap: a raise here leaves nothing live without a record.
         counts = api.counts.freeze
@@ -577,7 +601,7 @@ module Samagotchi
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: counts, tools_changed: result.tools_changed, prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: lines_gone, trouble: trouble, peers: peers)
+                    warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit)
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -597,11 +621,12 @@ module Samagotchi
           end
         end
         peers = peer_change(bundle, [])
+        kit = kit_change(bundle, [])
         tools = @registries.tools.by_source(bundle).map(&:name).sort
         prompt = PromptChange.between(running_prompt_texts(bundle), {})
-        if (!tools.empty? || prompt) && (confirm = ask.call(nil))
+        if (!tools.empty? || prompt || kit) && (confirm = ask.call(nil))
           return Outcome.new(kind: :confirm, bundle: bundle, running: hash, confirm: confirm,
-                             tools: ToolChange.new(added: [], removed: tools, changed: []), prompt: prompt)
+                             tools: ToolChange.new(added: [], removed: tools, changed: []), prompt: prompt, kit: kit)
         end
 
         listing = @registries.commands.listing
@@ -629,7 +654,7 @@ module Samagotchi
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
                     prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
-                    trouble: trouble, origin: running.origin, peers: peers)
+                    trouble: trouble, origin: running.origin, peers: peers, kit: kit)
       end
 
       # The switch's block (+swapped+ → the Swap::Result once the swap

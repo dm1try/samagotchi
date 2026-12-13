@@ -107,7 +107,7 @@ module Samagotchi
           tools: registries.tools.by_source(name).map(&:name),
           hooks: hooks_of(registries.hooks, name),
           inits: inits.map { |init| init[:label] },
-          toolkits: Array(registries.toolkits).map(&:name),
+          toolkits: registries.toolkits.to_a.map(&:name),
           tool_sources: registries.tool_index.sources.map(&:label),
           peers: registries.peer_registry&.names || [],
           prompt_sections: registries.prompt_sections.names(name),

@@ -9,12 +9,13 @@ module Samagotchi
     # commands (Commands::Registry#swap_source: in the old ones' place),
     # tools (ToolSpec.swap, then Tools::Registry#refresh_index_loaded!),
     # prompt sections (PromptSections#swap_bundle, the old last good texts
-    # dropped), hooks (Hooks::Registry#swap_bundle). A raise at any step
+    # dropped), toolkits (Toolkit::PluginKits#swap_bundle), peers
+    # (PeerRegistry#swap_bundle), hooks (Hooks::Registry#swap_bundle). A raise at any step
     # puts back what the steps before it did, in reverse, so every registry
     # holds what it held before (commands in their old order), and raises.
     #
-    # Only hooks, commands, tools, their annotations, prompt sections and
-    # peers: a plugin with services, init tasks, toolkits, a tool source,
+    # Only hooks, commands, tools, their annotations, prompt sections,
+    # toolkits and peers: a plugin with services, init tasks, a tool source,
     # audiences or judgments is the caller's to refuse (Api#counts) before
     # it gets here. What the Engine does after a switch (publish the tools,
     # rebuild the prompts when a declared tool or a prompt text changed,
@@ -46,6 +47,10 @@ module Samagotchi
         undo << -> { registries.tools.index = index }
         entries = api.prompt_section_entries.map { |item| item.merge(seed: seeds[item[:name]]) }
         undo << swap_sections(registries, bundle, entries)
+        if registries.toolkits
+          kits = registries.toolkits.swap_bundle(bundle, api.toolkit_entries)
+          undo << -> { registries.toolkits.restore_bundle(bundle, kits) }
+        end
         if registries.peer_registry
           peers = registries.peer_registry.swap_bundle(bundle, api.peer_names)
           undo << -> { registries.peer_registry.restore_bundle(bundle, peers) }
@@ -74,6 +79,10 @@ module Samagotchi
         index = registries.tools.refresh_index_loaded!(bundle)
         undo << -> { registries.tools.index = index }
         undo << swap_sections(registries, bundle, [])
+        if registries.toolkits
+          kits = registries.toolkits.swap_bundle(bundle, [])
+          undo << -> { registries.toolkits.restore_bundle(bundle, kits) }
+        end
         if registries.peer_registry
           peers = registries.peer_registry.swap_bundle(bundle, [])
           undo << -> { registries.peer_registry.restore_bundle(bundle, peers) }

@@ -42,14 +42,14 @@ module Samagotchi
       @emit = emit
       @notify = notify
       # The toolkits plugins declare (chi.toolkit), beside the built-in and
-      # config ones (#kits); Plugin::Registries appends to it.
-      @plugin_kits = []
+      # config ones (#kits); Plugin::Registries appends or swaps them.
+      @plugin_kits = Toolkit::PluginKits.new
       @warned = []
       # The tools #warn_stranded said once.
       @stranded = []
     end
 
-    # @return [Array<Toolkit::Kit>] the plugins' kits (Plugin::Registries' toolkits:)
+    # @return [Toolkit::PluginKits] the plugins' kits (Plugin::Registries' toolkits:)
     attr_reader :plugin_kits
 
     # Publish the Registry as it is now (Tools::Registry#snapshot), on the
@@ -73,11 +73,11 @@ module Samagotchi
     # new worker reads them.
     # @param errors [Array<String>] gets a line per invalid or skipped kit
     # @return [Hash{String => Toolkit::Kit}]
-    def kits(errors = [])
+    def kits(errors = [], plugins: @plugin_kits.to_a)
       @config_kits = Toolkit.config_kits unless defined?(@config_kits)
       memory_kits, memory_errors = memory_kits_for(@session.call)
       errors.concat(memory_errors)
-      kits = Toolkit.kits(config: @config_kits, plugins: @plugin_kits, errors: errors)
+      kits = Toolkit.kits(config: @config_kits, plugins: plugins, errors: errors)
       memory_kits.each do |kit|
         if kits.key?(kit.name)
           errors << "#{MEMORY_KIT_PREFIX}#{kit.name}.md (#{kit.source}): " \
@@ -96,6 +96,33 @@ module Samagotchi
     def resolved(session, errors = [])
       resolved = Toolkit.of(session&.toolkit).resolve(kits(errors))
       resolved.everything? ? nil : resolved
+    end
+
+    # The reload question's lookup: compare exactly the Resolved value that
+    # #apply! compares at the next turn's start.
+    def plugin_kit_change(bundle, staged)
+      session = @session.call
+      return nil unless session&.toolkit
+
+      before = Toolkit.of(session.toolkit).resolve(kits)
+      plugins = @plugin_kits.to_a.reject { |kit| kit.source == bundle } + Array(staged)
+      after = Toolkit.of(session.toolkit).resolve(kits([], plugins: plugins))
+      return nil if before == after
+
+      Toolkit::KitChange.new(before: before, after: after)
+    end
+
+    # Validate a reload's staged kits against the table that will exist after
+    # its swap. Config and memory kits are included, as they are at runtime.
+    def validate_plugin_kits(bundle, staged)
+      plugins = @plugin_kits.to_a.reject { |kit| kit.source == bundle } + Array(staged)
+      all = kits([], plugins: plugins)
+      Array(staged).each do |kit|
+        Toolkit.resolve_kit(kit.name, all)
+      rescue Toolkit::Unresolved => e
+        raise Toolkit::KitCheckError, "toolkit #{kit.name}: #{e.message}"
+      end
+      nil
     end
 
     # +toolkit+ (the session's by default) as its next turn would declare
@@ -270,7 +297,9 @@ module Samagotchi
     # Read once per (folder, muted names): a call before the session exists
     # (no project folder yet) never hides the project's kits afterwards.
     def memory_kits_for(session)
-      key = [session&.working_directory, MutedMemories.normalize_list(session&.muted_memory_names)]
+      cwd = session.respond_to?(:working_directory) ? session.working_directory : nil
+      muted = session.respond_to?(:muted_memory_names) ? session.muted_memory_names : nil
+      key = [cwd, MutedMemories.normalize_list(muted)]
       @memory_kits = { key => load_memory_kits(*key) } unless @memory_kits&.key?(key)
       @memory_kits[key]
     end

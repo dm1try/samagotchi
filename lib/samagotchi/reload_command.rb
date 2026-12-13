@@ -5,6 +5,7 @@ require_relative "installed_bundles"
 require_relative "paths"
 require_relative "peer_mailbox"
 require_relative "plugin/kept_versions"
+require_relative "plugin/reload"
 require_relative "plugin/reload_words"
 require_relative "plugin/secrets"
 require_relative "plugin/trial_folder"
@@ -281,13 +282,25 @@ module Samagotchi
     def after_switch_lines(outcome)
       lines = []
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
-      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed) && @engine.history?)
+      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
         lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
       end
       lines << "Its prompt text changed (#{prompt_now(outcome.prompt)}): the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
+      lines << "This session's toolkit changed: the next turn's prompt is rebuilt#{restart}." if outcome.kit
+      has_kits = outcome.kit || outcome.counts.to_h.fetch(:toolkits, 0).positive?
+      lines << "Delegates and children keep the kits they started with." if has_kits && running_children?
       lines << helpers_line(outcome.bundle)
       lines.compact
+    end
+
+    def running_children?
+      session = @engine.session
+      return false unless session
+
+      Tools::Delegate.running_children(session.id, state_dir: @engine.send(:session_state_dir)).any?
+    rescue SessionPaths::InvalidId, SystemCallError, IOError, JSON::ParserError, EncodingError
+      false
     end
 
     # The files the version now running names in a literal require_relative
@@ -324,11 +337,12 @@ module Samagotchi
               end
       lines = ["#{name} is out (was #{short(outcome.running)}): #{gone}. #{again}"]
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
-      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed) && @engine.history?)
+      restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
         lines << "Its tools are no longer declared from the next turn on#{restart unless outcome.prompt_changed}."
       end
       lines << "Its prompt text is gone: the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
+      lines << "This session's toolkit changed: the next turn's prompt is rebuilt#{restart}." if outcome.kit
       lines.join("\n")
     end
 
@@ -394,7 +408,7 @@ module Samagotchi
     # and its prompt texts' (sizes in characters), before CacheConfirm's
     # cost and apply line.
     def change_line(outcome, line)
-      change = outcome.tools
+      change = outcome.tools || Plugin::Reload::ToolChange.new(added: [], removed: [], changed: [])
       prompt = outcome.prompt
       if line.form == :out
         gone = [(change.removed.join(", ") unless change.removed.empty?),
@@ -411,6 +425,8 @@ module Samagotchi
         parts << "drops #{sections_words("its", prompt.dropped, sizes: false)}" unless prompt.dropped.empty?
         parts << "changes #{sections_words("its", prompt.changed)}" unless prompt.changed.empty?
       end
+      parts << Toolkit::ChangeWords.resolved(outcome.kit&.before, outcome.kit&.after) if outcome.kit
+      parts << "Delegates and children keep the kits they started with." if outcome.kit && running_children?
 
       which = case line.form
               when :installed then "version on disk"

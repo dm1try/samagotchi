@@ -12,6 +12,8 @@ and commands may change between minor versions. How releases are made:
 
 - Reloading a peer bundle swaps its peer names too; dropped names' pairings stay, and their messages
   wait until redeclared.
+- Reloading a bundle also swaps its toolkit declarations atomically; a reload asks first when it changes the
+  toolkit this session is on.
 - A plugin can say how it takes a reload on the fly: `chi.no_reload(why)` (never), `chi.on_reload { … }` (raise
   `Samagotchi::Plugin::ReloadRefused` to say "not now", 2 s to answer) and `ctx.reload` (what the new version
   replaces). A refusal changes nothing and shows the plugin's own words; a test bundle can always go `--out`
@@ -43,6 +45,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Toolkit reload answers now name kit changes accurately and explain that running children keep their own kits.
 - Plugin reload reports now use accurate registration totals for capped name lists, cap approval cards at 20 manifest
   files with the full total size, and preserve differing manifest keys when a trial folder is applied by hash.
 - A plugin's prompt section that starts failing after its version loaded now marks that version failed, as a failing
