@@ -24,6 +24,11 @@ version are restored. Once the new load is recorded, the old services stop in
 slow stop is logged and remains joinable during Engine shutdown. Lazy services
 are replaced without starting them.
 
+Init tasks are swapped after services and before hooks. The old version's
+pending tasks are dropped, running tasks are cancelled as replaced, and the
+new version's setup tasks start after the switch; a task can inspect
+`ctx.reload` to skip repeatable work.
+
 ## Where things live
 
 ```

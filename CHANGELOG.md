@@ -33,6 +33,7 @@ and commands may change between minor versions. How releases are made:
 - `/reload NAME` loads a plugin with prompt sections (inline-widgets, mermaid, a test bundle that teaches the model its
   tool) without a restart. A changed text asks first, since the prompt cache restarts once; a code-only change asks
   nothing. A new section that fails to give text is refused, and the running version keeps its text.
+- Plugin setup tasks run again after a reload and can skip repeatable work with `ctx.reload`.
 
 ### Changed
 
@@ -46,6 +47,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Plugin reload answers say setup was stopped only for init tasks that were starting or running.
 - Toolkit reload answers now name kit changes accurately and explain that running children keep their own kits.
 - Plugin reload reports now use accurate registration totals for capped name lists, cap approval cards at 20 manifest
   files with the full total size, and preserve differing manifest keys when a trial folder is applied by hash.

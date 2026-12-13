@@ -275,8 +275,6 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
           "probe not tried: its folder's manifest.yml marks the plugin required: true (a guard)",
         folder(File.join(tmpdir, "f"), "probe", version("F", extra: "chi.on(:before_tool_call, on_error: :fail_closed) { |_e| }")) =>
           "probe not loaded: it has a fail-closed hook (a guard), which never comes in on the fly: install it and start a new session",
-        folder(File.join(tmpdir, "s"), "probe", version("S", extra: "chi.init('setup') { sleep }")) =>
-          "probe can't be loaded on the fly yet (it has init tasks): install it and start a new session",
         folder(File.join(tmpdir, "t"), "probe", version("T", tool: "alpha_ping")) =>
           "probe not loaded: ArgumentError: tool alpha_ping is already registered (alpha)",
         folder(File.join(tmpdir, "c"), "probe", version("C", command: "/alpha")) =>

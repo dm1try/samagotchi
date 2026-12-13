@@ -416,6 +416,16 @@ module Samagotchi
         nil
       end
 
+      def init_entries
+        return [] unless @registries.plugin_tasks
+
+        @inits.map do |init|
+          @registries.plugin_tasks.build(bundle: @bundle, label: init[:label], plugin_label: @label,
+                                         provides_tools: init[:provides_tools], quiet: init[:quiet],
+                                         timeout: init[:timeout], failed: init[:failed], &init_task_block(init, @context))
+        end
+      end
+
       # Stop the services the plugin started: its load failed after all.
       def abort!
         @services.reverse_each(&:stop)
@@ -634,11 +644,8 @@ module Samagotchi
           @registries.hooks.register_bundle(@bundle, hook[:event], hook_name: hook[:hook_name], priority: hook[:priority], &hook[:proc])
         end
         @inits.each do |init|
-          block = init[:block]
           @registries.init.call(@bundle, init[:label], @label, provides_tools: init[:provides_tools], quiet: init[:quiet],
-                                                              timeout: init[:timeout], failed: init[:failed]) do
-            block.call(context)
-          end
+                                                               timeout: init[:timeout], failed: init[:failed], &init_task_block(init, context))
         end
         @registries.toolkits&.concat(@toolkits)
         @prompt_sections.each do |item|
@@ -729,6 +736,9 @@ module Samagotchi
         end
       end
       private :each_command
+
+      def init_task_block(init, context) = proc { |_task = nil| init[:block].call(context) }
+      private :init_task_block
 
       # Whether a taken name is this bundle's own, in a reload build.
       def own?(entry) = @reload && entry.source == @bundle

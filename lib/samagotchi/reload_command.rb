@@ -292,6 +292,12 @@ module Samagotchi
           lines << "#{fresh}#{"; #{old}" if old}."
         end
       end
+      if (inits = outcome.inits)
+        unless inits.started.empty?
+          lines << "Its setup runs#{" again" if outcome.running}: #{inits.started.join(", ")}."
+        end
+        lines << "Its setup was stopped: #{inits.replaced.join(", ")}." unless inits.replaced.empty?
+      end
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
@@ -357,6 +363,9 @@ module Samagotchi
       if (services = outcome.services) && services.stopped.any?
         names = services.stopped.map { |name| name.split(":", 2).last }
         lines << "Its #{service_word(names)} #{names.size == 1 ? "was" : "were"} stopped."
+      end
+      if (inits = outcome.inits) && inits.replaced.any?
+        lines << "Its setup was stopped: #{inits.replaced.join(", ")}."
       end
       lines.join("\n")
     end

@@ -25,7 +25,7 @@ module Samagotchi
       # back (the old version's entries); +tools_changed+: a declared tool
       # changed (ToolSpec.swap's changed:); +skipped+: a tool another source
       # holds, left out.
-      Result = Data.define(:commands_removed, :hooks_removed, :tools_changed, :skipped, :services_removed)
+      Result = Data.define(:commands_removed, :hooks_removed, :tools_changed, :skipped, :services_removed, :init_tasks, :init_removed)
 
       module_function
 
@@ -57,10 +57,17 @@ module Samagotchi
         end
         services = registries.services.swap_bundle(bundle, api.services)
         undo << -> { registries.services.restore_bundle(bundle, services) }
+        init_removed = []
+        init_tasks = []
+        if registries.plugin_tasks
+          init_tasks = api.init_entries
+          init_removed = registries.plugin_tasks.swap_bundle(bundle, init_tasks)
+          undo << -> { registries.plugin_tasks.restore_bundle(bundle, init_removed) }
+        end
         hooks = registries.hooks.swap_bundle(bundle, api.hook_entries)
         api.swapped_in!
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
-                   skipped: tools[:skipped], services_removed: services)
+                   skipped: tools[:skipped], services_removed: services, init_tasks: init_tasks, init_removed: init_removed)
       rescue Exception # rubocop:disable Lint/RescueException -- a switch that fails half way changes nothing
         undo.reverse_each(&:call)
         raise
@@ -91,9 +98,14 @@ module Samagotchi
         end
         services = registries.services.swap_bundle(bundle, [])
         undo << -> { registries.services.restore_bundle(bundle, services) }
+        init_removed = []
+        if registries.plugin_tasks
+          init_removed = registries.plugin_tasks.swap_bundle(bundle, [])
+          undo << -> { registries.plugin_tasks.restore_bundle(bundle, init_removed) }
+        end
         hooks = registries.hooks.swap_bundle(bundle, [])
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
-                   skipped: [], services_removed: services)
+                   skipped: [], services_removed: services, init_tasks: [], init_removed: init_removed)
       rescue Exception # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
         undo.reverse_each(&:call)
         raise
