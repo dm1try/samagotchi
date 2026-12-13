@@ -281,6 +281,17 @@ module Samagotchi
     # files its code names in a require_relative (a hint).
     def after_switch_lines(outcome)
       lines = []
+      if (services = outcome.services)
+        names = services.started.map { |name| name.split(":", 2).last }
+        stopped = services.stopped.map { |name| name.split(":", 2).last }
+        if names.empty?
+          lines << "Its #{service_word(stopped)} #{stopped.size == 1 ? "was" : "were"} stopped." unless stopped.empty?
+        else
+          fresh = "Its #{service_word(names)} start#{"s" if names.size == 1} fresh"
+          old = "the old version's #{stopped.size == 1 ? "was" : "were"} stopped" unless stopped.empty?
+          lines << "#{fresh}#{"; #{old}" if old}."
+        end
+      end
       lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
@@ -343,6 +354,10 @@ module Samagotchi
       end
       lines << "Its prompt text is gone: the next turn's prompt is rebuilt#{restart}." if outcome.prompt_changed
       lines << "This session's toolkit changed: the next turn's prompt is rebuilt#{restart}." if outcome.kit
+      if (services = outcome.services) && services.stopped.any?
+        names = services.stopped.map { |name| name.split(":", 2).last }
+        lines << "Its #{service_word(names)} #{names.size == 1 ? "was" : "were"} stopped."
+      end
       lines.join("\n")
     end
 
@@ -383,6 +398,10 @@ module Samagotchi
         "#{count} #{COUNT_WORDS[key]}#{"s" unless count == 1}" if count.positive?
       end
       words.empty? ? "it registers nothing" : words.join(", ")
+    end
+
+    def service_word(names)
+      "#{names.size == 1 ? "service" : "services"} #{names.join(", ")}"
     end
 
     def peer_lines(outcome)

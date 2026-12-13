@@ -134,9 +134,23 @@ module Samagotchi
                            },
                            kit_change: ->(bundle, kits) { @toolkit_binding.plugin_kit_change(bundle, kits) },
                            toolkit_check: ->(bundle, kits) { @toolkit_binding.validate_plugin_kits(bundle, kits) },
+                           service_stop: ->(bundle, services) { stop_plugin_services(bundle, services) },
                            after_switch: ->(name, changed, **facts) { after_plugin_switch(name, changed, **facts) })
       end
       private :plugin_reloader
+
+      def stop_plugin_services(bundle, services)
+        thread = BackgroundThread.start("plugin-stop:#{bundle}", area: :plugins, kind: :one_shot,
+                                        report_on_exception: false) { services.reverse_each(&:stop) }
+        @lifecycle_mutex.synchronize do
+          @plugin_service_stop_threads.select!(&:alive?)
+          @plugin_service_stop_threads << thread
+        end
+        thread.join(2)
+        Log.warn(:plugins, "plugin_service_stop_slow", bundle: bundle, timeout_s: 2) if thread.alive?
+        nil
+      end
+      private :stop_plugin_services
 
       # The agent's plugin_reload seat (Plugin::AgentSwitch, plan D;
       # KernelLoop::Services#plugin_switch), nil when no plugin loaded: it

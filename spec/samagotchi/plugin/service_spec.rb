@@ -75,4 +75,19 @@ RSpec.describe Samagotchi::Plugin::Services do
     services.stop_all
     expect(log).to eq(%w[c b a])
   end
+
+  it "swaps one bundle's services in place and restores them without touching another bundle" do
+    services = described_class.new
+    old_a = Samagotchi::Plugin::Service.new("a:old", bundle: "a") { :old_a }
+    other = Samagotchi::Plugin::Service.new("b:other", bundle: "b") { :other }
+    old_b = Samagotchi::Plugin::Service.new("a:second", bundle: "a") { :old_b }
+    new_a = Samagotchi::Plugin::Service.new("a:new", bundle: "a") { :new_a }
+    [old_a, other, old_b].each { |service| services.add(service) }
+
+    expect(services.swap_bundle("a", [new_a])).to eq([old_a, old_b])
+    expect(services.to_a).to eq([new_a, other])
+
+    services.restore_bundle("a", [old_a, old_b])
+    expect(services.to_a).to eq([old_a, other, old_b])
+  end
 end

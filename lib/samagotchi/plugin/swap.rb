@@ -25,7 +25,7 @@ module Samagotchi
       # back (the old version's entries); +tools_changed+: a declared tool
       # changed (ToolSpec.swap's changed:); +skipped+: a tool another source
       # holds, left out.
-      Result = Data.define(:commands_removed, :hooks_removed, :tools_changed, :skipped)
+      Result = Data.define(:commands_removed, :hooks_removed, :tools_changed, :skipped, :services_removed)
 
       module_function
 
@@ -55,10 +55,12 @@ module Samagotchi
           peers = registries.peer_registry.swap_bundle(bundle, api.peer_names)
           undo << -> { registries.peer_registry.restore_bundle(bundle, peers) }
         end
+        services = registries.services.swap_bundle(bundle, api.services)
+        undo << -> { registries.services.restore_bundle(bundle, services) }
         hooks = registries.hooks.swap_bundle(bundle, api.hook_entries)
         api.swapped_in!
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
-                   skipped: tools[:skipped])
+                   skipped: tools[:skipped], services_removed: services)
       rescue Exception # rubocop:disable Lint/RescueException -- a switch that fails half way changes nothing
         undo.reverse_each(&:call)
         raise
@@ -87,9 +89,11 @@ module Samagotchi
           peers = registries.peer_registry.swap_bundle(bundle, [])
           undo << -> { registries.peer_registry.restore_bundle(bundle, peers) }
         end
+        services = registries.services.swap_bundle(bundle, [])
+        undo << -> { registries.services.restore_bundle(bundle, services) }
         hooks = registries.hooks.swap_bundle(bundle, [])
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
-                   skipped: [])
+                   skipped: [], services_removed: services)
       rescue Exception # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
         undo.reverse_each(&:call)
         raise

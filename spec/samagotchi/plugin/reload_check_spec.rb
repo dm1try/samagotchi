@@ -34,8 +34,8 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     expect(check(running: running, standing: standing(refusal: unreadable))).to have_attributes(kind: :refused, detail: "it doesn't read")
     expect(check(running: running, standing: standing(plugin: false)).kind).to eq(:no_plugin)
     expect(check(standing: standing, form: :from).kind).to eq(:not_at_start)
-    expect(check(running: running(counts: { hooks: 1, services: 1, peers: 0 }), standing: standing))
-      .to have_attributes(kind: :out_of_scope, detail: [:services])
+    expect(check(running: running(counts: { hooks: 1, inits: 1, peers: 0 }), standing: standing))
+      .to have_attributes(kind: :out_of_scope, detail: [:inits])
     expect(check(running: running(counts: { hooks: 1, peers: 1 }), standing: standing).kind).to eq(:ok)
     expect(check(running: running(counts: { hooks: 1, toolkits: 1 }), standing: standing))
       .to have_attributes(kind: :ok, detail: nil)
@@ -72,8 +72,8 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
       expect(check(running: folder).kind).to eq(:ok)
       expect(check(running: folder, form: :installed).kind).to eq(:unknown)
       expect(check(running: running(origin: :folder, guard: true), form: :out).kind).to eq(:guard)
-      expect(check(running: running(origin: :folder, counts: { services: 1 }), form: :from))
-        .to have_attributes(kind: :out_of_scope, detail: [:services])
+      expect(check(running: running(origin: :folder, counts: { inits: 1 }), form: :from))
+        .to have_attributes(kind: :out_of_scope, detail: [:inits])
     end
 
     it "lets a plugin from the start or an install only go out (plan J2), and names --out for the other forms" do
@@ -87,7 +87,7 @@ RSpec.describe Samagotchi::Plugin::ReloadCheck do
     end
 
     it "leaves a guard or one out of scope from the start removed for every form, out too, saying why" do
-      [[running(origin: :start, guard: true), :guard], [running(origin: :start, counts: { services: 1 }), [:services]]].each do |run, why|
+      [[running(origin: :start, guard: true), :guard], [running(origin: :start, counts: { inits: 1 }), [:inits]]].each do |run, why|
         [nil, :installed, :from, :back, :to, :out].each do |form|
           expect(check(running: run, form: form, kept: true)).to have_attributes(kind: :removed, detail: why)
         end

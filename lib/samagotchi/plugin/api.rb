@@ -21,6 +21,15 @@ module Samagotchi
     # stages a registration and checks it; Loader commits them all once
     # #register returns, so a plugin that raises halfway adds nothing.
     class Api
+      class EagerServiceStartFailed < StandardError
+        attr_reader :service
+
+        def initialize(service, error)
+          @service = service
+          super(error.message)
+        end
+      end
+
       COMMAND_NAME = %r{\A/[a-z][a-z0-9_-]{0,31}\z}
       ANNOTATION_LABEL_MAX = 40
       ANNOTATIONS_MAX = 5
@@ -368,9 +377,14 @@ module Samagotchi
         raise ArgumentError, "service #{name} is registered twice" if @services.any? { |svc| svc.name == name }
         raise ArgumentError, "this chi has no services (plugins: false)" unless @registries.services
 
-        service = @registries.services.add(Service.new(name, &block))
+        service = @registries.services.add(Service.new(name, bundle: @bundle, &block))
         @services << service
-        service.start if eager
+        if @reload && !@committed
+          @eager_services ||= []
+          @eager_services << service if eager
+        elsif eager
+          service.start
+        end
         service
       end
 
@@ -407,6 +421,17 @@ module Samagotchi
         @services.reverse_each(&:stop)
         nil
       end
+
+      def start_eager!
+        Array(@eager_services).each do |service|
+          service.start
+        rescue StandardError => e
+          raise EagerServiceStartFailed.new(service, e)
+        end
+        nil
+      end
+
+      def services = @services.dup
 
       # Say the session's tools changed after #register (a plugin that
       # registers tools late): the system prompts are built again for the

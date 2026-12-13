@@ -41,9 +41,9 @@ module Samagotchi
       NOT_HERE = "not here: %s"
       # Plan K1: one tap may also add prompt text (a section's text is not
       # shown: nothing of the version runs before the tap).
-      RIGHTS = "Its code runs inside chi with your rights and may add prompt text or change this session's tools; tool approvals do not apply to it."
+      RIGHTS = "Its code runs inside chi with your rights and may add prompt text, change this session's tools or start its services; tool approvals do not apply to it."
       # RIGHTS as the agent reads it in a Deny's answer (the card is the user's).
-      AGENT_RIGHTS = "Its code runs inside chi with the user's rights and may add prompt text or change this session's tools; tool approvals do not apply to it."
+      AGENT_RIGHTS = "Its code runs inside chi with the user's rights and may add prompt text, change this session's tools or start its services; tool approvals do not apply to it."
       USAGE = "#{TOOL} takes a bundle and at most one of from (a folder), back, to (a kept version's hash) or out".freeze
       # ReloadCommand::Line's errors about a path, in the agent's words (it
       # has no line: its path is from:). Any other error is USAGE.

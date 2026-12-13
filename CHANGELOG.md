@@ -10,6 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- Plugins' services can reload cold: new services start before the old version's services stop.
 - Reloading a peer bundle swaps its peer names too; dropped names' pairings stay, and their messages
   wait until redeclared.
 - Reloading a bundle also swaps its toolkit declarations atomically; a reload asks first when it changes the
