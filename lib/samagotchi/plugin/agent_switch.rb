@@ -12,6 +12,7 @@ require_relative "../paths"
 require_relative "../reload_command"
 require_relative "../shown_text"
 require_relative "../tool_names"
+require_relative "../cache_confirm"
 require_relative "../guardrails/context"
 require_relative "../guardrails/targets"
 require_relative "../guardrails/verdict"
@@ -32,7 +33,8 @@ module Samagotchi
     # It holds no Engine: the runtime, a reader (a fresh Plugin::Reload),
     # the approver (GuardrailWiring#request_approval, called directly: the
     # Gate's settle_ask would drop the ask with guardrails disabled), the
-    # words of /reload's refusals in the agent's form, and what the session is.
+    # words of /reload's refusals in the agent's form, the cache facts the
+    # card may say (its reader), and what the session is.
     class AgentSwitch
       TOOL = ToolNames::PluginReload::NAME
       RULE = "plugin-switch"
@@ -68,7 +70,11 @@ module Samagotchi
       # @param session [#call] → the Session (Session#delegate?)
       # @param interface [#call] → the Engine's interface (:non_interactive:
       #   a one-turn run, nobody to tap)
-      def initialize(runtime:, reader:, approve:, words:, failures:, session:, interface:, guard_failures: nil)
+      # @param cache_reader [#call, nil] → the cache-restart facts the card
+      #   may say (a Hash: history:, tokens:, cached:, price: — the size, the
+      #   cached reads of the last request and the effective model's price);
+      #   nil: no cache sentence (a bare AgentSwitch in a spec)
+      def initialize(runtime:, reader:, approve:, words:, failures:, session:, interface:, guard_failures: nil, cache_reader: nil)
         @runtime = runtime
         @versions = runtime.versions
         @reader = reader
@@ -78,6 +84,7 @@ module Samagotchi
         @guard_failures = guard_failures
         @session = session
         @interface = interface
+        @cache_reader = cache_reader
       end
 
       # @param turn [TurnContext, nil] the call's turn
@@ -288,7 +295,25 @@ module Samagotchi
         end
         parts = ["#{head}: the files the manifest lists: #{files}", helper_words(version[:helpers]), now]
         parts << data_words(name) if standing.nil?
-        "#{parts.compact.join("; ")}. #{rights(version[:audiences])}"
+        text = "#{parts.compact.join("; ")}."
+        # One read of the facts (a local), not a call per use: the card must
+        # show one story.
+        sentence = cost_sentence
+        text = "#{text} #{sentence}" if sentence
+        "#{text} #{rights(version[:audiences])}"
+      end
+
+      # The cache sentence: what a tools or prompt-text change would cost
+      # the prompt cache, built from CacheConfirm's parenthesis, only when
+      # the session has a model reply (a cache to restart at all). Nil
+      # without a reader or a reply: the card says nothing about the cache.
+      def cost_sentence
+        facts = @cache_reader&.call
+        return nil unless facts.is_a?(Hash) && facts[:history]
+
+        paren = Samagotchi::CacheConfirm.parenthesis(facts[:tokens], cached: facts[:cached], price: facts[:price])
+        "If its tools or prompt text change, the next turn reads the whole conversation again" \
+          "#{" #{paren}" if paren}."
       end
 
       def new_words(origin, standing)
