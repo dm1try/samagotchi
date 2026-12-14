@@ -120,6 +120,8 @@ module Samagotchi
 
     # The view's mark on a left-out entry (LLMContextView::LEFT_OUT).
     LEFT_OUT = :left_out
+    # The view's mark on a whole entry's stub (LLMContextView::EDITED).
+    EDITED = :edited
 
     # The entries the prompt holds: without a plugin's tool change
     # (ToolLoads: for a Messages host only) and a left-out step's entries
@@ -190,7 +192,9 @@ module Samagotchi
       # A context note is system-framed but its text is untrusted (Slack, a
       # peer session), and a turn note carries an error's text: escaped like
       # user content so it can't close its turn.
-      role = ESCAPED_KINDS.include?(message[:kind].to_s) ? "user" : message[:role]
+      # A whole entry's stub (LLMContextView::EDITED) is a note too, even in
+      # the model's role.
+      role = ESCAPED_KINDS.include?(message[:kind].to_s) || message[EDITED] == true ? "user" : message[:role]
       # A steer or merged input is led by a header naming its sender (added
       # after the escape: the header has no literals to guard).
       Steer.wire_text(message, PromptLiteralGuard.escape(message[:content], profile: profile, role: role))

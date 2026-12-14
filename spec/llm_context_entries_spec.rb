@@ -7,6 +7,7 @@ require "samagotchi/llm_context_batch"
 require "samagotchi/llm_context_notice"
 require "samagotchi/working_set_steer"
 require "samagotchi/llm/chat_loop"
+require "samagotchi/message_parts"
 require_relative "support/test_kernel"
 require_relative "support/fake_chat_adapter"
 require_relative "support/edit_cases"
@@ -47,6 +48,11 @@ RSpec.describe "LLM context edits on any entry" do
       expect(none.messages(chat)[5][:content]).to eq("[read] (edited by redact: masked)\ndef parse(text) ... end")
     end
 
+    it "marks a replaced output on the page by who made it and its note, not as a forget" do
+      batch(chat, :replace, "t2", note: "masked", actor: "plugin:redact", text: "x")
+      expect(Samagotchi::MessageParts.edit_marks(chat)["t2"]).to eq(kind: "replace", by: "plugin:redact", note: "masked")
+    end
+
     it "needs a note, and is refused on a step: the whole step or nothing" do
       expect { batch(chat, :replace, ref(question), note: "", text: "x") }.to raise_error(ArgumentError, /notes required/)
       expect(batch(chat, :replace, "step:t2", text: "x").refused.map(&:why)).to eq(["the whole step or nothing"])
@@ -57,7 +63,7 @@ RSpec.describe "LLM context edits on any entry" do
     it "sends a dropped answer as one stub line in its role when the forget setting is off" do
       batch(chat, :drop, ref(answer), note: "old answer", actor: "plugin:loop-guard")
       expect(none.messages(chat)[answer]).to eq(role: "model", content: "(dropped by loop-guard: old answer)",
-                                                edits: chat[answer][:edits])
+                                                edits: chat[answer][:edits], edited: true)
     end
 
     it "names the user who dropped a message, with the note or without" do

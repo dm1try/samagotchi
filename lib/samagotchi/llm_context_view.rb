@@ -58,6 +58,10 @@ module Samagotchi
     # The mark on a copy the formatters skip (a left-out step's entries).
     # Prompt reads the same key (it requires nothing of this file).
     LEFT_OUT = :left_out
+    # The mark on a whole entry's stub copy: its text is a note (who made
+    # the edit, its note, a replace's text), not the model's own words, so
+    # Prompt escapes it as user text even in the model's role.
+    EDITED = :edited
 
     # @return [Array<Symbol>] the layers; empty under none
     attr_reader :layers
@@ -210,7 +214,7 @@ module Samagotchi
       edit = LLMContextEdit.on(entry)[LLMContextEdit::SELF]
       return entry unless edit && sends?(edit) && !self.class.step?(entry)
 
-      entry.merge(content: edit.stub(whole: true)).except(:anthropic_content, :thinking, :images, :image_counts)
+      entry.merge(content: edit.stub(whole: true), EDITED => true).except(:anthropic_content, :thinking, :images, :image_counts)
     end
 
     # The steps whose every part holds a sent edit: the model entry's SELF

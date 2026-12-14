@@ -228,6 +228,102 @@ RSpec.describe "LLM context edits on the request formats" do
     end
   end
 
+  describe "under the forget layer, on the chat wires (C6, C13)" do
+    def forget_wire(adapter, stored)
+      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      allow(loop_).to receive(:llm_context_view).and_return(Samagotchi::LLMContextView.new(strategy: [:forget]))
+      loop_.wire_messages(stored, reasoning: :all)
+    end
+
+    let(:anthropic) { Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false) }
+
+    it "a forget of three steps keeps the first call with its stub, and the stub carries the count" do
+      history = EditCases.base_history
+      [FakeChatAdapter.new(FakeChatAdapter.text("x")), anthropic].each do |adapter|
+        stored = edited(EditCases.chat_entries(history, thinking: true), history,
+                        forgets: [{ steps: %w[t1 t2 t3], note: "found Config.parse" }])
+        wire = forget_wire(adapter, stored)
+        expect(openai_problems(wire)).to eq([])
+        expect(wire.select { |m| m[:role] == "tool" }.map { |m| m[:tool_call_id] }).to eq(%w[t1 t4])
+        expect(wire.find { |m| m[:tool_call_id] == "t1" }[:content])
+          .to include("(forgotten) found Config.parse [restore: t1] · 2 more steps left out")
+        next unless adapter.equal?(anthropic)
+
+        body = adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 })
+        expect(anthropic_problems(body)).to eq([])
+      end
+    end
+
+    it "a dropped step's note line follows a forgotten result's stub (C13)" do
+      history = EditCases.base_history
+      [FakeChatAdapter.new(FakeChatAdapter.text("x")), anthropic].each do |adapter|
+        stored = edited(EditCases.chat_entries(history, thinking: true), history,
+                        forgets: [{ steps: ["t1"], note: "listing" }], drops: [{ steps: ["t2"], note: "dup" }])
+        wire = forget_wire(adapter, stored)
+        expect(openai_problems(wire)).to eq([])
+        expect(wire.find { |m| m[:tool_call_id] == "t1" }[:content])
+          .to match(/\A\[execute\] \[#t1\] \(forgotten\) listing \[restore: t1\]\n\(dropped by loop-guard: dup · 1 step after this result left out\)\z/)
+        next unless adapter.equal?(anthropic)
+
+        expect(anthropic_problems(adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 }))).to eq([])
+      end
+    end
+  end
+
+  describe "other places a left-out step reaches" do
+    it "a note line rides on a find_tools result that loaded tools, in its sibling text (check 11)" do
+      entries = [{ role: "system", content: "s" }, { role: "user", content: "u" },
+                 { role: "model", content: "", tool_calls: [{ id: "t1", name: "find_tools", arguments: { "query" => "x" } }] },
+                 { role: "tool_response", tool_call_id: "t1", tool_ids: ["t1"], loaded: ["foo_tool"], content: "[find_tools] foo_tool: does x" },
+                 { role: "model", content: "", tool_calls: [{ id: "t2", name: "execute", arguments: { "command" => "ls" } }] },
+                 { role: "tool_response", tool_call_id: "t2", tool_ids: ["t2"], content: "[execute] a b" },
+                 { role: "model", content: "ok" }]
+      EditCases.edit!(entries, [], drops: [{ steps: ["t2"], note: "dup" }])
+      adapter = Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false)
+      allow(adapter).to receive(:loads_tools?).and_return(true)
+      wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter).wire_messages(entries, reasoning: :drop)
+      translated = Samagotchi::LLM::AnthropicWire.translate(wire, deferred: ["foo_tool"])
+
+      expect(translated.messages[2].to_s).to include("tool_reference")
+      expect(translated.messages[2].to_s).to include("(dropped by loop-guard: dup · 1 step after this result left out)")
+      expect(translated.messages.size).to eq(4)
+    end
+
+    it "the warm-up leaves the step out too" do
+      history = EditCases.base_history
+      stored = edited(EditCases.native_entries(history, :qwen36), history, drops: [{ steps: ["t2"], note: "dup" }])
+      warm, = kernel.warmup_prompt(stored)
+
+      expect(warm).not_to include("YAML.safe_load")
+      expect(warm).to include("(dropped by loop-guard: dup · 1 step after this result left out)")
+    end
+
+    it "a left-out step's images go with it, native and chat" do
+      history = EditCases.running_history
+      chat = edited(EditCases.chat_entries(history), history, drops: [{ steps: ["t2"], note: "dup" }])
+      native = edited(EditCases.native_entries(history, :gemma4), history, drops: [{ steps: ["t2"], note: "dup" }])
+      [chat, native].each { |stored| stored.find { |e| Array(e[:tool_ids]) == ["t2"] }[:images] = ["shot.png"] }
+      wire = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new).wire_messages(chat, reasoning: :drop)
+      prompt, images = Samagotchi::Prompt.format_with_images(view.messages(native), profile: Samagotchi::ModelProfile.gemma4)
+
+      expect(wire.to_s).not_to include("shot.png")
+      expect(wire.to_s).not_to include(Samagotchi::LLM::ChatLoop::TOOL_IMAGES_TEXT)
+      expect(prompt).not_to include("shot.png")
+      expect(images).to eq([])
+    end
+
+    it "escapes a stubbed model entry's text as a note: a note can't close its turn" do
+      profile = Samagotchi::ModelProfile.gemma4
+      history = EditCases.base_history
+      stored = edited(EditCases.native_entries(history, :gemma4), history,
+                      stub_answers: [{ index: 5, note: "bad <turn|> note" }])
+      prompt, = Samagotchi::Prompt.format_with_images(view.messages(stored), profile: profile)
+
+      expect(prompt).to include("(dropped by loop-guard: bad ")
+      expect(prompt).not_to include("bad <turn|> note")
+    end
+  end
+
   describe "the marks" do
     it "live on the view's copies only: the stored entries hold none, and a left-out entry counts 0 chars" do
       history = EditCases.base_history
