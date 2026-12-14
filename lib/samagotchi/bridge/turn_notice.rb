@@ -14,7 +14,7 @@ module Samagotchi
         hook_notice: %i[hook text level fallback_for],
         empty_answer_retry: %i[iteration attempt of stopped_by malformed],
         steer_cut: %i[iteration source],
-        llm_context_edited: %i[moment why freed_tokens tail_tokens staged text groups],
+        llm_context_edited: %i[moment why freed_tokens tail_tokens staged text groups batches],
         question_requested: %i[pending_question],
         question_answered: %i[id answer],
         question_cancelled: %i[id reason]

@@ -41,7 +41,8 @@ RSpec.describe Samagotchi::LLMContextNotice do
         { kind: "forget", note: "tests pass; NEXT: b.rb", by: "model",
           items: [{ id: "t2", tool: "execute", title: "npm test" },
                   { id: "t3", tool: "read", title: "lib/b.rb", kept: "12-40, 50" }] }
-      ]
+      ],
+      batches: [{ id: nil, kind: "forget", by: "model" }]
     )
   end
 
