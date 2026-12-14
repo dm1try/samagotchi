@@ -1650,6 +1650,41 @@ toolkit:
     coding: { base: lean, groups: [] }
 ```
 
+A `tools:` kit takes the list instead of a base — a **closed** kit, declared exactly by the list:
+
+```yaml
+toolkit:
+  kits:
+    nano: { tools: [execute, task_wait] }                     # only these (+ forget_outputs under the forget layer)
+    nano-lazy: { tools: [execute, task_wait, find_tools, call_tool] }   # these, the rest one call_tool away
+```
+
+- **Closed kits.** A kit with `tools:` is closed: its tools are the list, nothing comes from a base (rules 1–6 below).
+  Under the `forget` layer a layer's tool (`forget_outputs`) comes with the layer, as today, so `tools: [execute]` with
+  `--llm-context forget` declares exactly `execute` and `forget_outputs`. Tools not listed stay out of the kit: not
+  declared, not reachable, and never named in a prompt line — a direct call gets the existing "no such tool" answer.
+  A new built-in or plugin tool never changes a closed kit; its prompt and declared tools stay the same bytes. A kit on
+  a closed base (`base: nano`) is closed too, with `add:`/`remove:` applied to the list. `/toolkit add NAME` still
+  declares that one tool (the session's own add); `/toolkit remove` removes one.
+- **Rules.**
+  1. A kit with `tools:` is closed: its tools are the list, nothing comes from a base.
+  2. A closed kit declares nothing it does not list, except a layer's tool (`forget_outputs` under `forget`), which
+     comes with its layer as today.
+  3. `declare: :always` plugin tools come into a closed kit only when listed (open kits keep "every kit unless removed").
+  4. A closed kit reaches nothing it does not declare (no `chi` group, no not-loaded line) — **unless it lists
+     `call_tool`**: then every undeclared tool is reachable through `find_tools`/`call_tool` (group `chi`), as on an open
+     kit, and the prompt's not-loaded line lists the undeclared tools as for an open kit. Listing `find_tools` without
+     `call_tool` is a config warning (`find_tools` is ignored: it can search but not run); `call_tool` alone is fine,
+     and `find_tools` comes with it as today.
+  5. `groups:` on a closed kit defaults to `[]` (no MCP group); written groups work as today and bring
+     `find_tools`/`call_tool` as today.
+  6. A kit on a closed base (`base: nano`) is closed too, with `add:`/`remove:` applied to the list.
+
+  A `base:` and a `tools:` in the same kit are refused (the kit is left out, with a warning); a `tools:` that is not a
+  list is refused the same way. A name in `tools:` that no tool has warns once at worker start (the kit still loads).
+  Strict closed kits keep their not-loaded line and prompt empty; `nano-lazy` keeps the open behaviour's lines, so
+  they grow as new tools appear, as an open kit's do.
+
 | toolkit | declares |
 |---|---|
 | `full` | every built-in and every plugin tool (a bundle's `chi.tool`, such as `web_search`); the default |
@@ -1665,7 +1700,7 @@ toolkit:
   agent asks for a plugin switch, which you approve on a card: [plugins](plugins.md#loading-and-when-it-fails)) is a
   built-in `full` declares; on `lean` it is reachable in the `chi` group, and `child` removes it. A delegate session
   has no switch on any kit (the tool refuses it): its parent's user switches. A `kits:` entry takes
-  `base:` (default `full`), `add:`, `remove:`, `prompt:`, `groups:` and `description:` (any other key, a typo or a `tools:` list, is ignored with a warning); it can't reuse a built-in's name
+  `base:` (default `full`), `add:`, `remove:`, `prompt:`, `groups:` and `description:` (any other key, a typo, is ignored with a warning); it can't reuse a built-in's name
   (`full`, `lean`, `child`; `review` is an ordinary name since there is no review kit). A bundle declares its own with `chi.toolkit`
   ([plugins](plugins.md#chitoolkitname-base-add--remove--prompt-nil-groups-nil-description-nil)).
   `description:` is optional classifier input, up to 300 characters; it is not included in the session prompt.

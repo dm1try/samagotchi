@@ -8,6 +8,16 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- A config kit (`toolkit.kits`) may take `tools:` — a closed kit whose tools are exactly the list (built-ins
+  stay open): nothing comes from a base, tools not listed are not declared, not reachable and never named in a
+  prompt line, and a name in `tools:` that no tool has warns once at worker start. Under the `forget` layer the
+  layer's tool (`forget_outputs`) still comes with the layer. A kit that lists `call_tool` is the lazy form — the
+  rest of the session's tools are reachable through `find_tools`/`call_tool` (group `chi`), as on an open kit —
+  while `find_tools` alone is ignored with a warning. `base:` and `tools:` together, or a `tools:` that is not a
+  list, leaves the kit out with a warning.
+
 ## [0.211.0] - 2026-12-13
 
 ### Added
