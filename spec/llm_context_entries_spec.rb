@@ -170,6 +170,19 @@ RSpec.describe "LLM context edits on any entry" do
     end
   end
 
+  describe "the working set" do
+    it "counts a left-out step's read as sending nothing" do
+      Samagotchi::LLMContextBatch.call(chat, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: ["step:t2"])], note: "dup"
+      ), actor: "plugin:loop-guard")
+      item = Samagotchi::WorkingSet.build(chat, cwd: "/repo", strategy: :none, stat: ->(_) { raise Errno::ENOENT })
+                                   .items.find { |entry| entry.key == "/repo/lib/config.rb" }
+
+      expect(item.tokens).to eq(0)
+      expect(item.state).to eq(Samagotchi::WorkingSet::DROPPED)
+    end
+  end
+
   describe "the stored edits on any entry" do
     it "ride through the chat loop's saved shape and the native loop's copy" do
       batch(chat, :drop, ref(question), note: "k")
