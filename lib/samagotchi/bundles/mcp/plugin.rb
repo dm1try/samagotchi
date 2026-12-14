@@ -335,6 +335,11 @@ class Plugin
     ctx.log.info("mcp_server_started", server: server.name, **where(client), tools: server.listed.size)
     count = server.listed.size
     "#{server.name} ready, #{count} tool#{"s" unless count == 1}"
+  rescue Client::Cancelled
+    # chi stopped the service mid-boot (a reload or a shutdown): nothing
+    # failed, nothing is marked failed, and no UI shows it.
+    ctx.log.info("mcp_server_setup_canceled", server: server.name)
+    nil
   rescue StandardError => e
     if needs_sign_in?(server, e)
       return "#{server.name} was signed in to meanwhile: its next call connects" unless signed_out(server, ctx, e)
