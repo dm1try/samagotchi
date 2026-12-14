@@ -41,9 +41,13 @@ module Samagotchi
       NOT_HERE = "not here: %s"
       # Plan K1: one tap may also add prompt text (a section's text is not
       # shown: nothing of the version runs before the tap).
-      RIGHTS = "Its code runs inside chi with your rights and may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see; tool approvals do not apply to it."
+      RIGHTS = "Its code runs inside chi with your rights and may add prompt text, change this session's tools, or start its services and setup tasks; tool approvals do not apply to it."
       # RIGHTS as the agent reads it in a Deny's answer (the card is the user's).
-      AGENT_RIGHTS = "Its code runs inside chi with the user's rights and may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see; tool approvals do not apply to it."
+      AGENT_RIGHTS = "Its code runs inside chi with the user's rights and may add prompt text, change this session's tools, or start its services and setup tasks; tool approvals do not apply to it."
+      # The right text when the version being loaded registers an audience: the invited-people clause.
+      RIGHTS_AUDIENCE = "Its code runs inside chi with your rights and may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see; tool approvals do not apply to it."
+      # RIGHTS_AUDIENCE as the agent reads it in a Deny's answer.
+      AGENT_RIGHTS_AUDIENCE = "Its code runs inside chi with the user's rights and may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see; tool approvals do not apply to it."
       USAGE = "#{TOOL} takes a bundle and at most one of from (a folder), back, to (a kept version's hash) or out".freeze
       # ReloadCommand::Line's errors about a path, in the agent's words (it
       # has no line: its path is from:). Any other error is USAGE.
@@ -153,7 +157,7 @@ module Samagotchi
           held = version && version[:hash]
           @versions.hold(name, held) if held
           approval = @approve.call(approval_verdict(line, running, standing, version), turn)
-          return denied(approval, name) unless approval.allow?
+          return denied(approval, name, version && version[:audiences]) unless approval.allow?
 
           waiting = Runtime::Waiting.new(bundle: name, form: line.form, code_hash: held, running: running&.code_hash,
                                          test: standing.nil?, at: Time.now)
@@ -185,7 +189,8 @@ module Samagotchi
           return @words.call(read, line) if read.is_a?(Reload::Outcome)
 
           { hash: read.source.code_hash, files: read.source.files.map { |file| [file.name, file.raw.bytesize] },
-            origin: read.origin, ran: false, helpers: read.source.relative_requires }
+            origin: read.origin, ran: false, helpers: read.source.relative_requires,
+            audiences: registers_audience?(read.source) }
         else kept(line, running)
         end
       end
@@ -208,7 +213,8 @@ module Samagotchi
         return "#{name}: already running that version (#{short(version.code_hash)})" if version.code_hash == running&.code_hash
 
         { hash: version.code_hash, files: version.files.map { |file| [file.name, file.bytes.bytesize] },
-          origin: version.origin, ran: true, helpers: version.source.relative_requires }
+          origin: version.origin, ran: true, helpers: version.source.relative_requires,
+          audiences: registers_audience?(version.source) }
       end
 
       # Step 1's refusal, in the agent's words (ReloadCommand#words).
@@ -282,7 +288,7 @@ module Samagotchi
         end
         parts = ["#{head}: the files the manifest lists: #{files}", helper_words(version[:helpers]), now]
         parts << data_words(name) if standing.nil?
-        "#{parts.compact.join("; ")}. #{RIGHTS}"
+        "#{parts.compact.join("; ")}. #{rights(version[:audiences])}"
       end
 
       def new_words(origin, standing)
@@ -317,6 +323,28 @@ module Samagotchi
         "it reads the data#{secrets} kept for the name #{name} (#{shown_path(dir)})"
       end
 
+      # The rights sentence for the version being loaded: the invited-people
+      # clause only when the code name an audience (a static read, like the
+      # require_relative hint; nothing of the version is evaluated).
+      def rights(audiences) = audiences ? RIGHTS_AUDIENCE : RIGHTS
+
+      # The rights sentence the agent reads in a Deny's answer.
+      def agent_rights(audiences) = audiences ? AGENT_RIGHTS_AUDIENCE : AGENT_RIGHTS
+
+      # A static scan of the files (a hint, never an eval): does the code
+      # name an audience? A line whose first non-blank character is # is a
+      # comment and skipped; the line must name .audience( with one or more
+      # files holding the name.
+      def registers_audience?(source)
+        Array(source&.files).any? do |file|
+          file.raw.to_s.dup.force_encoding(Encoding::UTF_8).scrub("?").each_line.any? do |line|
+            next false if line.match?(/\A\s*#/)
+
+            line.match?(/\.audience\b(?![_?!])/)
+          end
+        end
+      end
+
       # A folder's real path, its control characters and those that can't be
       # seen (ShownText: a bidi override as U+202E, zero-width ones, line
       # separators) escaped, so the card shows the path as its bytes are.
@@ -347,8 +375,8 @@ module Samagotchi
 
       # A Deny's answer for the agent; an approved switch that waited for
       # the turn's end still does, and the answer says so.
-      def denied(approval, name)
-        text = approval.deny_text.sub(RIGHTS, AGENT_RIGHTS)
+      def denied(approval, name, audiences)
+        text = approval.deny_text.sub(rights(audiences), agent_rights(audiences))
         earlier = @runtime.waiting(name) or return text
         what = earlier.out? ? "#{name} still goes out" : "#{name}@#{short(earlier.code_hash)} still loads"
         "#{text} The switch approved earlier stays: #{what} when this turn ends."

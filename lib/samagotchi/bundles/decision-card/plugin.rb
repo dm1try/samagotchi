@@ -60,6 +60,8 @@ class Plugin
   # A question mark that ends a word (not a URL's), with the marks that may close it.
   SHORT_TITLE = "Short version"
   SHORT_CUT_OFF = "No short version: the session stopped before it came."
+  # Reloaded before the answer arrived: ask again (a reload, not the worker).
+  SHORT_RELOADED = "No short version: decision-card was reloaded before it came; ask /short again."
   SHORT_BUSY = "a turn is running: /short works on its answer, after this turn"
   # Under the answer. Two paragraphs also keep it a card: a short body alone is a collapsed notice row.
   SHORT_NOTE = "_Asked on demand, not added to the conversation._"
@@ -96,7 +98,10 @@ class Plugin
     chi.on(:before_turn) { |event, ctx| turn_started(event, ctx) }
     chi.on(:after_turn) { |event, ctx| turn_ended(event, ctx) }
     chi.service(:short_requests, eager: true) do |svc|
-      svc.on_stop { @mutex.synchronize { @shorts.keys }.each { |id| end_short(id, SHORT_CUT_OFF) } }
+      # Why chi stopped the service is passed to one-argument callbacks: a reload says so.
+      svc.on_stop do |reason|
+        @mutex.synchronize { @shorts.keys }.each { |id| end_short(id, reason == :reload ? SHORT_RELOADED : SHORT_CUT_OFF) }
+      end
       true
     end
     chi.command("/short", "the last answer's short version, in a card; nothing enters the conversation", anytime: true) do |_args, ctx|

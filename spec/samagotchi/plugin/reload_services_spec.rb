@@ -98,6 +98,27 @@ RSpec.describe "Plugin services reload" do
     stop_threads(engine).each { |thread| thread.join(10) or raise "service stop thread still running" }
   end
 
+  it "lists services and toolkits in the answer" do
+    old_source = plugin_source("thing", <<~RUBY)
+      chi.toolkit("probe-kit", base: "lean", prompt: "x")
+      #{service_declaration(:worker, "v1", File.join(tmpdir, "services.log"))}
+    RUBY
+    dir = install("thing", old_source)
+    engine = build_engine
+    new_source = plugin_source("thing", <<~RUBY)
+      chi.toolkit("probe-kit", base: "lean", prompt: "y")
+      #{service_declaration(:worker, "v2", File.join(tmpdir, "services.log"))}
+    RUBY
+    File.write(File.join(dir, "plugin.rb"), new_source)
+
+    output, status, = reload(engine, "thing")
+    wait_for_stops(engine)
+
+    expect(status).to eq(:ok)
+    expect(output).to include("1 service, 1 toolkit")
+    expect(output).not_to include("tool kits")
+  end
+
   it "after a reload the Engine's list holds only the new service, the old one is stopped, and shutdown stops the new one" do
     log = File.join(tmpdir, "services.log")
     old_source = plugin_source("thing", service_declaration(:worker, "v1", log))
@@ -433,7 +454,7 @@ RSpec.describe "Plugin services reload" do
     expect(service_log(log)).to eq(["start late"])
   end
 
-  it "a copy of decision-card reloads after an edit; an open short ends with its cut-off words; the answer has the services line" do
+  it "a copy of decision-card reloads after an edit; an open short ends with its reload words; the answer has the services line" do
     shipped = File.expand_path("../../../lib/samagotchi/bundles/decision-card", __dir__)
     copy = File.join(tmpdir, "decision-card")
     FileUtils.cp_r(shipped, copy)
@@ -464,7 +485,7 @@ RSpec.describe "Plugin services reload" do
 
     expect(status).to eq(:ok)
     expect(output).to include("Its service short_requests starts fresh; the old version's was stopped.")
-    expect(cards.last).to eq(id: "short-card", title: "Short version", body: plugin.class.const_get(:SHORT_CUT_OFF))
+    expect(cards.last).to eq(id: "short-card", title: "Short version", body: plugin.class.const_get(:SHORT_RELOADED))
   ensure
     release << true if release && short_thread&.alive?
     join!(short_thread, "the short request") if short_thread

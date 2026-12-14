@@ -184,6 +184,48 @@ RSpec.describe "MCP bundle reload" do
     expect(live_pids).not_to include(old_pid)
   end
 
+  it "a boot cancelled by a reload logs info mcp_server_setup_canceled and no mcp_server_failed" do
+    gate = File.join(tmpdir, "gate")
+    pids_file = File.join(tmpdir, "pids-gate")
+    command = ["/usr/bin/env", "-u", "RUBYOPT", "FAKE_MCP_PIDS=#{pids_file}", "FAKE_MCP_MODE=slow", "FAKE_MCP_GATE=#{gate}",
+               RbConfig.ruby, "--disable-gems", fake_server]
+    @mcp_settings = settings.merge("servers" => { "fake" => { "command" => command, "start" => "eager" } },
+                                   "startup_timeout" => 30)
+    install_copy
+    engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client, complete: nil))
+    allow(Samagotchi::Log).to receive(:info).and_call_original
+    allow(Samagotchi::Log).to receive(:warn).and_call_original
+    engine.start_init_tasks!
+    wait_for("the eager init task to start") do
+      engine.instance_variable_get(:@plugin_tasks).tasks.any? { |task| task.state == :running }
+    end
+    old_task = engine.instance_variable_get(:@plugin_tasks).tasks.find { |task| task.state == :running }
+    File.open(File.join(tmpdir, "mcp", "plugin.rb"), "a") { |file| file.puts("# edited") }
+    output, status = Samagotchi::ReloadCommand.new(engine: engine).run("mcp", confirm: true, user_ui: true)
+    wait_for("the old boot thread to end") { !old_task.thread&.alive? }
+    engine.shutdown
+
+    expect(status).to eq(:ok), output
+    expect(output).to include("Its setup was stopped")
+    expect(Samagotchi::Log).to have_received(:info).with(:plugins, "mcp_server_setup_canceled", hash_including(server: "fake")).at_least(:once)
+    expect(Samagotchi::Log).not_to have_received(:warn).with(:plugins, "mcp_server_failed", anything)
+  ensure
+    engine&.shutdown rescue nil
+  end
+
+  it "a failed boot still logs the WARN mcp_server_failed" do
+    @mcp_settings = settings.merge("servers" => { "fake" => { "command" => ["/nonexistent/mcp-server"] } })
+    install_copy
+    engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client, complete: nil))
+    allow(Samagotchi::Log).to receive(:warn).and_call_original
+    engine.start_init_tasks!
+    engine.instance_variable_get(:@plugin_tasks).tasks.each do |task|
+      join!(task.thread, "MCP init task #{task.id}", timeout: 10) if task.thread
+    end
+
+    expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "mcp_server_failed", hash_including(server: "fake"))
+  end
+
   it "shutdown after /reload mcp leaves no server process alive" do
     install_copy
     engine

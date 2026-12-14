@@ -76,15 +76,18 @@ module Samagotchi
       attr_reader :state
 
       # Run the stop callbacks (newest first) once; a raise is logged, the
-      # rest still run. It never starts again after this.
-      def stop
+      # rest still run. It never starts again after this. +reason+ is why
+      # the service was stopped (:reload, a worker exit's nil), passed to
+      # any callback that takes one; a callback with none keeps working.
+      # @param reason [Symbol, String, nil] why the service was stopped
+      def stop(reason = nil)
         @mutex.synchronize do
           return if @state == :stopped
 
           was = @state
           @state = :stopped
           @value = nil
-          run_on_stop
+          run_on_stop(reason)
           Log.info(:plugins, "service_stopped", service: @name) if was == :running
         end
         nil
@@ -105,11 +108,11 @@ module Samagotchi
         Thread.current[STARTING] = starting
       end
 
-      def run_on_stop
+      def run_on_stop(reason = nil)
         callbacks = @on_stop.reverse
         @on_stop = []
         callbacks.each do |callback|
-          callback.call
+          callback.arity == 1 ? callback.call(reason) : callback.call
         rescue StandardError => e
           Log.warn(:plugins, "service_stop_failed", service: @name, error: e.class.name, msg: e.message)
         end
@@ -159,8 +162,8 @@ module Samagotchi
         nil
       end
 
-      def stop_all
-        to_a.reverse_each(&:stop)
+      def stop_all(reason = nil)
+        to_a.reverse_each { |service| service.stop(reason) }
         nil
       end
     end

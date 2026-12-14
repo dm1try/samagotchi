@@ -40,6 +40,38 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     RUBY
   end
 
+  def audience_source(_word)
+    <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.audience("participant", contract: 1, interest: %w[generation_chunk], outputs: %w[generation_chunk],
+                       projector: ->(_viewer) { Object.new }, fold: -> { Object.new })
+        end
+      end
+    RUBY
+  end
+
+  def tableless_audience_source(_word)
+    <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.audience "participant", contract: 1, interest: %w[generation_chunk], outputs: %w[generation_chunk],
+                       projector: ->(_viewer) { Object.new }, fold: -> { Object.new }
+        end
+      end
+    RUBY
+  end
+
+  def declarations_source(_word)
+    <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.command("/declarations", "reads declarations") { |_args, _ctx| _ctx.audience_declarations }
+        end
+      end
+    RUBY
+  end
+
   def manifest(name, source, required: false)
     plugin = { "file" => "plugin.rb", "sha256" => "sha256:#{Digest::SHA256.hexdigest(source)}" }
     plugin["required"] = true if required
@@ -665,12 +697,53 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("may add prompt text"))
   end
 
-  it "tells the agent and the approval card that invited people's view may change" do
-    sentence = "may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see"
+  it "tells the card what the code may do, without the invited-people clause when the version registers no audience" do
     engine = build_engine
     seat(engine).call(bundle: "probe", from: folder("probe", version("one")))
-    expect(asked.first.reason).to include(sentence)
-    expect(described_class::AGENT_RIGHTS).to include(sentence)
+    expect(asked.first.reason).to include("may add prompt text, change this session's tools, or start its services and setup tasks")
+    expect(asked.first.reason).not_to include("invited people")
+    expect(described_class::RIGHTS).not_to include("invited people")
+    expect(described_class::AGENT_RIGHTS).not_to include("invited people")
+  end
+
+  it "adds the invited-people clause for a paren-less chi.audience call" do
+    engine = build_engine
+    seat(engine).call(bundle: "probe", from: folder("probe", tableless_audience_source("one")))
+    expect(asked.first.reason).to include("or change what invited people see")
+    expect(asked.first.reason).to end_with(described_class::RIGHTS_AUDIENCE)
+  end
+
+  it "does not add the clause for a code that only reads audience_declarations" do
+    engine = build_engine
+    seat(engine).call(bundle: "probe", from: folder("probe", declarations_source("one")))
+    expect(asked.first.reason).not_to include("invited people")
+    expect(asked.first.reason).to end_with(described_class::RIGHTS)
+  end
+
+  it "adds the invited-people clause when the version being loaded registers an audience" do
+    engine = build_engine
+    seat(engine).call(bundle: "probe", from: folder("probe", audience_source("one")))
+    expect(asked.first.reason).to include("may add prompt text, change this session's tools, start its services and setup tasks, or change what invited people see")
+    expect(asked.first.reason).to end_with(described_class::RIGHTS_AUDIENCE)
+    expect(described_class::AGENT_RIGHTS_AUDIENCE).to include("the user's rights")
+  end
+
+  it "a Deny of a version that registers an audience answers with the user's rights, with the invited-people clause" do
+    engine = build_engine
+    answer = seat(engine).call(bundle: "probe", from: folder("probe", audience_source("one")))
+    expect(answer).to start_with("The user declined this call.")
+    expect(answer).to include(described_class::AGENT_RIGHTS_AUDIENCE)
+    expect(answer).to include("the user's rights")
+    expect(answer).not_to include("your rights")
+    expect(asked.first.reason).to end_with(described_class::RIGHTS_AUDIENCE)
+  end
+
+  it "a Deny of a plain version answers with the user's rights, without the invited-people clause" do
+    engine = build_engine
+    answer = seat(engine).call(bundle: "probe", from: folder("probe", version("one")))
+    expect(answer).to include(described_class::AGENT_RIGHTS)
+    expect(answer).not_to include("invited people")
+    expect(asked.first.reason).to end_with(described_class::RIGHTS)
   end
 
   it "the agent card's rights sentence names services and setup tasks" do

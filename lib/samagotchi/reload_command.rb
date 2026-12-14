@@ -412,10 +412,12 @@ module Samagotchi
       [(:commands if outcome.commands_changed), (:plugin_warnings if outcome.warnings_changed)].compact
     end
 
-    # "2 commands, 1 tool, 3 hooks, 1 prompt section" (what it registers;
-    # "nothing" for none).
+    # "2 commands, 1 tool, 3 hooks, 1 toolkit" (what it registers, in
+    # COUNT_WORDS order; "nothing" for none). Every key +counts+ holds that
+    # has a COUNT_WORDS entry, so services, init tasks, toolkits, tool
+    # sources, audiences and judgments show too.
     def registered(counts)
-      words = %i[commands tools hooks annotations prompt_sections peers].filter_map do |key|
+      words = COUNT_WORDS.keys.filter_map do |key|
         count = counts.fetch(key, 0).to_i
         "#{count} #{COUNT_WORDS[key]}#{"s" unless count == 1}" if count.positive?
       end

@@ -570,6 +570,24 @@ RSpec.describe "The decision-card plugin", :bundle do
       expect(bundle.cards.last[:body]).to start_with("No short version")
     end
 
+    it "ends its card with the reload words when the service stops as a reload stops it, once" do
+      bundle = plugin
+      asked = Queue.new
+      release = Queue.new
+      bundle.model_answers << lambda { |*|
+        asked << true
+        release.pop
+        "too late"
+      }
+      thread = Thread.new { run_short(bundle) }
+      asked.pop
+      bundle.registries.services.to_a.each { |svc| svc.stop(:reload) }
+      expect(bundle.cards.last[:body]).to include("was reloaded")
+      release << true
+      join!(thread, "the short request")
+      expect(bundle.cards.map { |c| c[:body] }.join).not_to include("too late")
+    end
+
     it "ends its card when the worker leaves with the request still out, once" do
       bundle = plugin
       asked = Queue.new
