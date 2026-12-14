@@ -316,7 +316,13 @@ is prefilled once. The native and the chat loop use the same plan.
    estimate when no count is known. On `api: anthropic`, a `:full` / `:provider` change also warns that preserved
    thinking in replies is dropped from then on. The words say when the cost lands: the change costs nothing, the next
    turn pays ("The next turn starts without a prompt cache: X reads the whole conversation again (about N tokens).
-   Nothing has changed yet."); `CacheConfirm` owns every sentence (`Confirm#title`, `#body`, `#button` per kind,
+   Nothing has changed yet.") — the parenthesis also names how many of those tokens the last request read from the
+   cache (`176k of them cached now`, left out when the provider reported none) and, when the model that will read the
+   conversation again has a configured price, the cost of reading those tokens uncached at its input rate (`≈$0.27`,
+   left out without one; for `/model` the new model's price). The agent's plugin_reload card repeats the parenthesis
+   in its own sentence (`If its tools or prompt text change, the next turn reads the whole conversation again (…)`),
+   before its rights sentence, when the session has a model reply. `CacheConfirm` owns every sentence
+   (`Confirm#title`, `#body`, `#button` per kind,
    for the web's warning block; `#text` with the line to send, for the TUI). A new setting with a cost adds its
    classifier and goes through the same step. A launch flag (`chi --model`, `--llm-context`, `--thinking` on an
    attached or resumed session, `LLMContextOverride.command_line`) and the session bar's ⚙ panel, whose note states
