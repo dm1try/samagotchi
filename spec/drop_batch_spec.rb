@@ -35,8 +35,8 @@ RSpec.describe Samagotchi::WorkingSetSteer do
     root = "/work/shop"
     conversation = cart_conversation
 
-    Samagotchi::WorkingSetSteer.drop(conversation, Samagotchi::WorkingSetSteer.target("lib/cart.rb", cwd: root),
-                                      strategy: :none, cwd: root, now: now)
+    described_class.drop(conversation, described_class.target("lib/cart.rb", cwd: root),
+                         strategy: :none, cwd: root, now: now)
 
     edit = Samagotchi::LLMContextEdit.on(conversation[2])["t1"]
     expect(edit).to have_attributes(kind: :drop)
@@ -51,11 +51,11 @@ RSpec.describe Samagotchi::WorkingSetSteer do
     root = "/work/shop"
     conversation = cart_conversation
 
-    Samagotchi::WorkingSetSteer.drop(conversation, Samagotchi::WorkingSetSteer.target("lib/cart.rb", cwd: root),
-                                      strategy: :none, cwd: root, now: now)
+    described_class.drop(conversation, described_class.target("lib/cart.rb", cwd: root),
+                         strategy: :none, cwd: root, now: now)
 
-    Samagotchi::WorkingSetSteer.undrop(conversation, Samagotchi::WorkingSetSteer.target("lib/cart.rb", cwd: root),
-                                       strategy: :none, cwd: root)
+    described_class.undrop(conversation, described_class.target("lib/cart.rb", cwd: root),
+                           strategy: :none, cwd: root)
 
     expect(Samagotchi::LLMContextEdit.on(conversation[2])["t1"]).to be_nil
 

@@ -65,6 +65,7 @@ module Samagotchi
     # @return [Result]
     def call(conversation, request, actor:, now: Time.now.utc.iso8601(3), weigh: nil)
       raise ArgumentError, "ops needed" if request.ops.empty?
+
       require_note!(request)
 
       batch_id = new_id
@@ -126,7 +127,9 @@ module Samagotchi
       freed_chars, tail_chars = weigh.call(built) if weigh && built.any?
 
       stored = []
-      unless request.dry_run
+      if request.dry_run
+        stored = built.map { |_index, edit| edit.id }
+      else
         built.each do |index, edit|
           LLMContextEdit.store(conversation[index], edit)
           stored << edit.id
@@ -137,8 +140,6 @@ module Samagotchi
           restored_edit = LLMContextEdit.from_h(ref, was) if was.is_a?(Hash)
           LLMContextEdit.store(entry, restored_edit) if restored_edit
         end
-      else
-        stored = built.map { |_index, edit| edit.id }
       end
 
       Result.new(batch_id: batch_id, stored: stored,

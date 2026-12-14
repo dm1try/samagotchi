@@ -111,7 +111,7 @@ module Samagotchi
         line, restored_outputs, restore_refused, restore_batch_id = restore(turn, request.restore, llm_context, now)
         restore_line = line
         restored = restored_outputs.map { |output| output.ref.id }
-        batch_id = batch_id || restore_batch_id
+        batch_id ||= restore_batch_id
       end
 
       lines = if forgotten.empty?
@@ -153,8 +153,9 @@ module Samagotchi
           keep_offset[id] = kept.empty? ? 0 : outputs[id].offset
         end
         result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
-                                        ops: [LLMContextBatch::Op.new(kind: :forget, refs: forgotten, keep: keep, keep_offset: keep_offset)],
-                                        note: request.note),
+          ops: [LLMContextBatch::Op.new(kind: :forget, refs: forgotten, keep: keep, keep_offset: keep_offset)],
+          note: request.note
+        ),
                                       actor: BY, now: now)
         batch_id = result.batch_id
       end
@@ -238,7 +239,8 @@ module Samagotchi
       batch_id = nil
       if restorable.any?
         result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
-                                        ops: [LLMContextBatch::Op.new(kind: :restore, refs: restorable)], note: ""),
+          ops: [LLMContextBatch::Op.new(kind: :restore, refs: restorable)], note: ""
+        ),
                                       actor: BY, now: now)
         batch_id = result.batch_id
       end

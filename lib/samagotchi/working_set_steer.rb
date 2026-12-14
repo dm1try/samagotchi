@@ -194,7 +194,8 @@ module Samagotchi
         [output.id, edit&.to_h]
       end
       result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
-                                      ops: [LLMContextBatch::Op.new(kind: :drop, refs: sent.map(&:id), was: was)], note: ""),
+        ops: [LLMContextBatch::Op.new(kind: :drop, refs: sent.map(&:id), was: was)], note: ""
+      ),
                                     actor: BY, now: now,
                                     weigh: ->(pairs) { LLMContextApply.weigh(conversation, layers: layers(strategy), edits: pairs) })
       done = Done.new(target: target, op: DROP, ids: result.stored, freed_chars: result.freed_chars, tail_chars: result.tail_chars,
@@ -216,7 +217,8 @@ module Samagotchi
       end
 
       result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
-                                      ops: [LLMContextBatch::Op.new(kind: :restore, refs: dropped.map { |output, _| output.id })], note: ""),
+        ops: [LLMContextBatch::Op.new(kind: :restore, refs: dropped.map { |output, _| output.id })], note: ""
+      ),
                                     actor: BY, now: Time.now.utc.iso8601(3))
       first = dropped.map { |output, _| output.index }.min
       view = LLMContextView.new(strategy: strategy)

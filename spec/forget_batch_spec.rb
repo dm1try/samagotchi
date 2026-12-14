@@ -10,15 +10,14 @@ require "samagotchi/tools/builtin_calls"
 
 RSpec.describe Samagotchi::LLMContextForget do
   let(:now) { "2026-12-14T12:00:00.000Z" }
+  let(:dir) { Dir.mktmpdir("samagotchi-log") }
+  let(:path) { File.join(dir, "chi.log") }
 
   # One step of a chat session: the model's call and its result, with id t<n>.
   def step(n, name, args, output)
     [{ role: "model", content: "", tool_calls: [{ id: "c#{n}", name: name, arguments: args }] },
      { role: "tool_response", content: "[#{name}]\n#{output}", tool_call_id: "c#{n}", tool_ids: ["t#{n}"] }]
   end
-
-  let(:dir) { Dir.mktmpdir("samagotchi-log") }
-  let(:path) { File.join(dir, "chi.log") }
 
   before do
     Samagotchi::Log.configure(path: path, stderr: false)
@@ -49,7 +48,7 @@ RSpec.describe Samagotchi::LLMContextForget do
                                       moment: :request, protect_steps: resolved.protect_steps, root: dir, now: now)
     end
 
-    Samagotchi::LLMContextForget.call(tr, call, llm_context: resolved, apply: apply, root: dir, now: now)
+    described_class.call(tr, call, llm_context: resolved, apply: apply, root: dir, now: now)
 
     edit = Samagotchi::LLMContextEdit.on(conversation[3])["t1"]
     expect(edit).to have_attributes(kind: :forget)

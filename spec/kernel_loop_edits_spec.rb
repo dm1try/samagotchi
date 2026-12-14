@@ -34,6 +34,6 @@ RSpec.describe Samagotchi::KernelLoop do
     result = kernel.run([edited, { role: "user", content: "again" }])
 
     model = result.conversation.find { |m| m[:content] == "answer" }
-    expect(model).to include(:role => "model", :edits => edits)
+    expect(model).to include(role: "model", edits: edits)
   end
 end

@@ -7,17 +7,16 @@ require "samagotchi/llm_context_edit"
 
 RSpec.describe Samagotchi::LLMContextBatch do
   let(:now) { "2026-12-14T12:00:00.000Z" }
+  let(:conversation) do
+    [{ role: "system", content: "base" },
+     *step(1, "read", { "path" => "a.rb" }, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj"),
+     *step(2, "execute", { "command" => "ls" }, "log line 1\nlog line 2")]
+  end
 
   # One step of a chat session: the model's call and its result, with id t<n>.
   def step(n, name, args, output)
     [{ role: "model", content: "", tool_calls: [{ id: "c#{n}", name: name, arguments: args }] },
      { role: "tool_response", content: "[#{name}]\n#{output}", tool_call_id: "c#{n}", tool_ids: ["t#{n}"] }]
-  end
-
-  let(:conversation) do
-    [{ role: "system", content: "base" },
-     *step(1, "read", { "path" => "a.rb" }, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj"),
-     *step(2, "execute", { "command" => "ls" }, "log line 1\nlog line 2")]
   end
 
   describe ".new_id" do
@@ -32,7 +31,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
     it "saves a staged edit with its keep lines, its offset and the batch id" do
       request = described_class::Request.new(
         ops: [described_class::Op.new(kind: :forget, refs: %w[t1 t2], keep: { "t1" => [[1, 2]] }, keep_offset: { "t1" => 0 })],
-        note: "a.rb: nothing")
+        note: "a.rb: nothing"
+      )
 
       result = described_class.call(conversation, request, actor: "model", now: now)
 
@@ -48,7 +48,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
 
     it "refuses a ref that names no entry, without storing anything for it" do
       request = described_class::Request.new(
-        ops: [described_class::Op.new(kind: :forget, refs: %w[t1 t99])], note: "n")
+        ops: [described_class::Op.new(kind: :forget, refs: %w[t1 t99])], note: "n"
+      )
 
       result = described_class.call(conversation, request, actor: "model", now: now)
 
@@ -58,7 +59,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
 
     it "requires a note" do
       request = described_class::Request.new(
-        ops: [described_class::Op.new(kind: :forget, refs: %w[t1])], note: "")
+        ops: [described_class::Op.new(kind: :forget, refs: %w[t1])], note: ""
+      )
 
       expect { described_class.call(conversation, request, actor: "model", now: now) }
         .to raise_error(ArgumentError, /notes required/)
@@ -70,7 +72,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
       old = { "kind" => "forget", "note" => "totals", "by" => "model", "staged_at" => now, "applied_at" => now }
       conversation[2][:edits] = { "t1" => old }
       request = described_class::Request.new(
-        ops: [described_class::Op.new(kind: :drop, refs: %w[t1], was: { "t1" => old })], note: "")
+        ops: [described_class::Op.new(kind: :drop, refs: %w[t1], was: { "t1" => old })], note: ""
+      )
 
       result = described_class.call(conversation, request, actor: "user", now: now,
                                     weigh: ->(_pairs) { [432, 234] })
@@ -90,7 +93,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
                "was" => old, "batch" => "bdead" }
       conversation[2][:edits] = { "t1" => drop }
       request = described_class::Request.new(
-        ops: [described_class::Op.new(kind: :restore, refs: %w[t1])], note: "")
+        ops: [described_class::Op.new(kind: :restore, refs: %w[t1])], note: ""
+      )
 
       result = described_class.call(conversation, request, actor: "user", now: now)
 
@@ -100,7 +104,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
 
     it "refuses a ref that holds no edit" do
       request = described_class::Request.new(
-        ops: [described_class::Op.new(kind: :restore, refs: %w[t2])], note: "")
+        ops: [described_class::Op.new(kind: :restore, refs: %w[t2])], note: ""
+      )
 
       result = described_class.call(conversation, request, actor: "user", now: now)
 
@@ -112,7 +117,8 @@ RSpec.describe Samagotchi::LLMContextBatch do
   describe ".call under dry_run" do
     it "stores nothing and still answers what it would do" do
       request = described_class::Request.new(
-        ops: [described_class::Op.new(kind: :forget, refs: %w[t1])], note: "n", dry_run: true)
+        ops: [described_class::Op.new(kind: :forget, refs: %w[t1])], note: "n", dry_run: true
+      )
 
       result = described_class.call(conversation, request, actor: "model", now: now)
 
