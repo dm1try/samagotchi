@@ -457,24 +457,28 @@ module Samagotchi
     # with it.
     def prepare_request(turn)
       apply_llm_context!(turn.conversation, context: turn.context, emit: turn.emit)
-      prompt, images = format_prompt(turn)
-      image_tokens = images.empty? ? 0 : ImagePlan.estimated_tokens(turn.conversation)
+      prompt, images, sent = format_prompt(turn)
+      # Of what the view sends: a left-out step's or a stub's images go with it.
+      image_tokens = images.empty? ? 0 : ImagePlan.estimated_tokens(sent)
       window = ContextWindow.resolve(client: @client, model: turn.model_name, setting: turn_settings.window_setting)
       emit_context_status_event(turn.on_stream_event, turn.context, prompt, iteration_index: turn.iteration - 1,
                                                                              window: window, image_tokens: image_tokens)
       if (line = turn.context.take_guidance)
         turn.conversation << line
-        prompt, images = format_prompt(turn)
+        prompt, images, sent = format_prompt(turn)
       end
       # The prefill the prompt ended with (none where Gemma's turn goes on
-      # after a tool response): the model message keeps it.
-      prefill = Prompt.prefill_for(turn.conversation, @profile, turn.prefill)
+      # after a tool response), worked out on what the view sends (a
+      # left-out step may end the turn's steps): the model message keeps it.
+      prefill = Prompt.prefill_for(sent, @profile, turn.prefill)
       Request.new(prompt: prompt, images: images, image_tokens: image_tokens, window: window, prefill: prefill)
     end
 
+    # [prompt, images, the entries the view sends].
     def format_prompt(turn)
-      Prompt.format_with_images(llm_context_view.messages(turn.conversation), profile: @profile,
-                                                                             vision: turn_settings.vision, prefill: turn.prefill)
+      sent = llm_context_view.messages(turn.conversation)
+      prompt, images = Prompt.format_with_images(sent, profile: @profile, vision: turn_settings.vision, prefill: turn.prefill)
+      [prompt, images, sent]
     end
 
     # One streamed request, under the generation's own controller: a

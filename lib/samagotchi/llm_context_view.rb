@@ -55,14 +55,49 @@ module Samagotchi
     # becomes a layer, whatever a caller passes as the strategy.
     LAYERS = LLMContextStrategy::LAYERS
 
+    # The mark on a copy the formatters skip (a left-out step's entries).
+    # Prompt reads the same key (it requires nothing of this file).
+    LEFT_OUT = :left_out
+    # The mark on a whole entry's stub copy: its text is a note (who made
+    # the edit, its note, a replace's text), not the model's own words, so
+    # Prompt escapes it as user text even in the model's role.
+    EDITED = :edited
+
     # @return [Array<Symbol>] the layers; empty under none
     attr_reader :layers
 
+    # Whether +entry+ (a view's copy) is left out of the request.
+    def self.left_out?(entry) = entry[LEFT_OUT] == true
+
+    # Whether +entry+ is a step's model entry: a model entry with calls (a
+    # chat entry's tool_calls, a native entry's call markup).
+    def self.step?(entry)
+      return false unless entry.is_a?(Hash) && entry[:role].to_s == "model"
+      return true if entry[:tool_calls].is_a?(Array) && !entry[:tool_calls].empty?
+
+      !LLMContextStale.calls(entry).empty?
+    end
+
+    # The indexes of the results of the step whose model entry is at
+    # +index+: the tool_response entries right after it.
+    def self.step_results(conversation, index)
+      results = []
+      at = index + 1
+      while conversation[at] && conversation[at][:role].to_s == "tool_response"
+        results << at
+        at += 1
+      end
+      results
+    end
+
     # What +entries+ send, in chars: their contents (a parts list's text
-    # parts) and their calls' names and arguments. The chat loop's context
-    # estimate and the apply rule's payoff count so.
+    # parts) and their calls' names and arguments; a left-out entry sends
+    # nothing. The chat loop's context estimate and the apply rule's payoff
+    # count so.
     def self.chars(entries)
       entries.sum do |entry|
+        next 0 if left_out?(entry)
+
         content = entry[:content]
         chars = if content.is_a?(Array)
                   content.sum { |part| part.is_a?(Hash) ? (part[:text] || part["text"]).to_s.length : 0 }
@@ -105,7 +140,11 @@ module Samagotchi
 
       group = Group.new
       group.paired = forget? ? LLMContextStale.paired_runs(conversation).to_set { |run| run.ref.id } : Set.new
-      conversation.each_with_index.map { |entry, index| edited(conversation, entry, index, group) }
+      steps = left_out_steps(conversation)
+      group.more = more_steps(steps)
+      group.hidden = steps.flat_map(&:indexes).to_set
+      sent = conversation.each_with_index.map { |entry, index| edited(conversation, entry, index, group) }
+      steps.empty? ? sent : leave_out(conversation, sent, steps, group)
     end
 
     def forget? = layers.include?(:forget)
@@ -117,16 +156,32 @@ module Samagotchi
 
     # The forget whose stub carries the note the next forgotten output of
     # the same call points to: its first id and its note, author and stamp.
-    # +paired+: the ids of the runs that pair with their calls.
-    Group = Struct.new(:first, :key, :paired)
+    # +paired+: the ids of the runs that pair with their calls; +more+: per
+    # forget key, how many of its steps are left out (said once, on its
+    # first sent stub; a key is taken out once said); +hidden+: the indexes
+    # of left-out entries; +current+: the index of the entry being edited.
+    Group = Struct.new(:first, :key, :paired, :more, :hidden, :current)
     private_constant :Group
+
+    # One left-out step: its model entry's and results' indexes, and the
+    # model entry's edit (its kind, author, note and batch name the note).
+    LeftOut = Data.define(:model, :results, :edit) do
+      def indexes = [model, *results]
+
+      # The edits of one call: its batch, else (an edit saved before
+      # batches) its note, author and stamp, the view's forget key.
+      def key = edit.batch || [edit.note, edit.by, edit.staged_at]
+    end
+    private_constant :LeftOut
 
     READ = "read"
 
     private
 
     def edited(conversation, entry, index, group)
-      return entry unless entry[:role].to_s == "tool_response"
+      return whole_entry(entry) unless entry[:role].to_s == "tool_response"
+
+      group.current = index
 
       edits = LLMContextEdit.on(entry).select { |_id, edit| sends?(edit) }
       return entry if edits.empty? && !forget?
@@ -149,6 +204,109 @@ module Samagotchi
       end
       sent = entry.merge(content: texts.map(&:text).join(ToolResponse::SEPARATOR))
       images == :kept ? sent : with_images(sent, images)
+    end
+
+    # A whole entry's sent edit (LLMContextEdit::SELF): one stub line in its
+    # own role, without its saved blocks, thinking and images. A step's
+    # model entry is never stubbed here: it is left out with its results
+    # (#leave_out) or sent as it is (the safe form).
+    def whole_entry(entry)
+      edit = LLMContextEdit.on(entry)[LLMContextEdit::SELF]
+      return entry unless edit && sends?(edit) && !self.class.step?(entry)
+
+      # A note's text is never a literal-preserved line's (a recovery
+      # message's): it takes the escape.
+      entry.merge(content: edit.stub(whole: true), EDITED => true)
+           .except(:anthropic_content, :thinking, :images, :image_counts, :preserve_literals)
+    end
+
+    # The steps whose every part holds a sent edit: the model entry's SELF
+    # edit and an edit on each of its results' runs, none of them a result
+    # that loaded tools.
+    # @return [Array<LeftOut>]
+    def left_out_steps(conversation)
+      conversation.each_with_index.filter_map do |entry, index|
+        next unless entry[:role].to_s == "model" && entry[:edits].is_a?(Hash)
+
+        edit = LLMContextEdit.on(entry)[LLMContextEdit::SELF]
+        next unless edit && sends?(edit) && self.class.step?(entry)
+
+        results = self.class.step_results(conversation, index)
+        next if results.empty? || !results.all? { |at| results_sent?(conversation, at, edit) }
+
+        LeftOut.new(model: index, results: results, edit: edit)
+      end
+    end
+
+    # Whether every run of the result at +index+ holds a sent edit of the
+    # same call as the model entry's SELF edit (+own+: its batch, else the
+    # view's key) and it loaded no tools. A result edit of another call (the
+    # user's own drop of an output after a partial restore, a stale stub)
+    # never completes a step: the step goes in the safe form.
+    def results_sent?(conversation, index, own)
+      entry = conversation[index]
+      return false if entry[ToolResponse::LOADED].is_a?(Array) && !entry[ToolResponse::LOADED].empty?
+
+      edits = LLMContextEdit.on(entry)
+      ToolIds.refs_at(conversation, index).all? do |ref|
+        (edit = edits[ref.id]) && sends?(edit) && same_call?(edit, own)
+      end
+    end
+
+    def same_call?(edit, own)
+      own.batch ? edit.batch == own.batch : [edit.note, edit.by, edit.staged_at] == [own.note, own.by, own.staged_at]
+    end
+
+    # Per forget key, the steps of it left out.
+    def more_steps(steps)
+      steps.select { |step| step.edit.kind == :forget }.group_by(&:key).transform_values(&:size)
+    end
+
+    # +sent+ with the left-out steps' copies marked (no images), and each
+    # batch's note line on the nearest sent result before its steps in
+    # their turn: one line per batch per turn, in the order made. A forget
+    # whose first stub said its count needs none.
+    def leave_out(conversation, sent, steps, group)
+      steps.each { |step| step.indexes.each { |at| sent[at] = sent[at].merge(LEFT_OUT => true).except(:images, :image_counts) } }
+      lines = Hash.new { |hash, key| hash[key] = [] }
+      steps.group_by { |step| [step.key, turn_start(conversation, step.model)] }
+           .sort_by { |(_, _), group_steps| order(group_steps.first.edit) }
+           .each do |(key, start), group_steps|
+             edit = group_steps.first.edit
+             next if edit.kind == :forget && !group.more.key?(key)
+
+             anchor = anchor(sent, start, group_steps.first.model)
+             lines[anchor] << note_line(edit, group_steps.size) if anchor
+           end
+      lines.each { |at, added| sent[at] = sent[at].merge(content: [sent[at][:content].to_s, *added].join("\n")) }
+      sent
+    end
+
+    def order(edit) = [edit.applied_at.to_s, edit.staged_at.to_s, edit.batch.to_s]
+
+    def note_line(edit, count)
+      return "#{edit.stub(whole: true)} · #{LLMContextEdit.steps(count)} left out" if edit.kind == :forget
+
+      LLMContextEdit.steps_line(edit.by, edit.note, count)
+    end
+
+    # Where the turn holding +index+ starts: the entry after its opener (a
+    # user message with no kind, or an entry that starts a turn); 0 for
+    # none. A user-role entry with a kind (a steer, a merged input, a
+    # recovery line) sits inside the turn.
+    def turn_start(conversation, index)
+      at = index - 1
+      at -= 1 while at >= 0 && !opener?(conversation[at])
+      at + 1
+    end
+
+    def opener?(entry)
+      entry[:turn_start] == true || (entry[:role].to_s == "user" && entry[:kind].to_s.empty?)
+    end
+
+    # The nearest sent tool result before +index+, from +start+ on.
+    def anchor(sent, start, index)
+      (index - 1).downto(start).find { |at| sent[at][:role].to_s == "tool_response" && !self.class.left_out?(sent[at]) }
     end
 
     # +sent+ as it is: an output between two forgotten ones ends their run.
@@ -183,7 +341,18 @@ module Samagotchi
         head = edit.stub
       end
       head += " [restore: #{ref.id}]" unless text.name == READ || ref.derived?
+      head += more_left_out(edit, group)
       [head, *kept_lines(text.body, edit.keep, edit.keep_offset)].join("\n")
+    end
+
+    # " · 2 more steps left out" on the first sent stub of a forget whose
+    # other steps are left out (said once).
+    def more_left_out(edit, group)
+      return "" if group.more.nil? || group.more.empty? || group.hidden.include?(group.current)
+
+      key = edit.batch || [edit.note, edit.by, edit.staged_at]
+      count = group.more.delete(key)
+      count ? LLMContextEdit.more_steps(count) : ""
     end
 
     # The kept ranges of +body+'s lines, each under a "lines A-B kept:"

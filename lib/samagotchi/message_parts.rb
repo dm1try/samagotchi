@@ -203,11 +203,16 @@ module Samagotchi
     def edit_mark(edit, first)
       mark = { kind: edit.kind.to_s }
       mark[:staged] = true unless edit.applied?
-      if edit.kind == :stale
+      case edit.kind
+      when :stale
         mark[:note] = edit.note[/superseded by .*\z/] || edit.note
-      elsif edit.kind == LLMContextEdit::DROP
+      when LLMContextEdit::DROP
         # The user's: no note, no grouping (a forget's key is its note).
         mark[:by] = edit.by
+      when LLMContextEdit::REPLACE
+        # Always on and never grouped: who made it and its note.
+        mark[:by] = edit.by
+        mark[:note] = edit.note
       else
         key = [edit.note, edit.by, edit.staged_at]
         if first.key?(key)

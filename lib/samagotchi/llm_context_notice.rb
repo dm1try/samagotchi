@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 require_relative "llm_context_stale"
+require_relative "llm_context_view"
+require_relative "llm_context_refs"
 require_relative "tool_activity"
 require_relative "token_usage"
+require_relative "llm_context_edit"
 
 module Samagotchi
   # The ✂ row a turn gets for a batch of LLM context edits the apply rule
@@ -21,6 +24,18 @@ module Samagotchi
   # The stale items share one group, each with its own note; a forget group
   # is one forget_outputs call's (the view's key: note, by and staged_at),
   # its note once. Tokens are chars/4, so "~".
+  #
+  # Edits on any entry (messages-edit P2): a drop and a replace get groups
+  # of their own ({kind: "drop"|"replace", note:, by:, items:}), one per
+  # batch (LLMContextBatch; an edit saved before batches by the view's
+  # key), and any group may hold a whole step ({kind: "step", ref:
+  # "step:t41"}), an answer ({kind: "answer", ref: "#31:9c1e"}) or another
+  # entry ({kind: "message", ref:}) beside outputs; a step's results are
+  # listed as the step. The words name who made each edit that isn't the
+  # model's ("loop-guard dropped 1 step"). +batches+ lists the batches the
+  # row applied, [{id:, kind:, by:}] (id nil for an edit saved before
+  # batches). An always-on batch made in a turn (a drop, a replace: never
+  # staged) gets its row too (LLMContextBatch.call's +emit+).
   module LLMContextNotice
     TYPE = :llm_context_edited
     # A forget's note on the row, at most (the stub keeps all of it).
@@ -34,28 +49,93 @@ module Samagotchi
     # @return [Hash] the event
     def event(conversation, outcome, moment:, cwd: Dir.pwd)
       calls = LLMContextStale.paired_runs(conversation).to_h { |run| [run.ref.id, run.call] }
-      groups = groups(outcome.applied, calls, cwd)
+      places = outcome.places.empty? ? outcome.applied.map { |edit| [nil, edit] } : outcome.places
+      groups = groups(conversation, places, calls, cwd)
       freed = tokens(outcome.freed_chars)
-      { type: TYPE, moment: moment.to_s, why: outcome.why.to_s, freed_tokens: freed,
-        tail_tokens: tokens(outcome.tail_chars), staged: outcome.staged,
-        text: text(groups, freed, outcome.why, outcome.staged), groups: groups }
+      event = { type: TYPE, moment: moment.to_s, why: outcome.why.to_s, freed_tokens: freed,
+                tail_tokens: tokens(outcome.tail_chars), staged: outcome.staged,
+                text: text(groups, freed, outcome.why, outcome.staged), groups: groups }
+      batches = batches(places)
+      batches.empty? ? event : event.merge(batches: batches)
     end
 
-    def groups(edits, calls, cwd)
-      stale = edits.select { |edit| edit.kind == :stale }
-      forgets = edits.select { |edit| edit.kind == :forget }.group_by { |edit| [edit.note, edit.by, edit.staged_at] }
+    # The edits' groups: the stale ones in one, then one per call (a forget,
+    # a drop, a replace), in the order applied.
+    def groups(conversation, places, calls, cwd)
+      stale = places.select { |_, edit| edit.kind == :stale }
       groups = []
       unless stale.empty?
-        groups << { kind: "stale", items: stale.map { |edit| item(edit, calls, cwd).merge(note: edit.note) } }
+        groups << { kind: "stale", items: stale.map { |_, edit| item(edit, calls, cwd).merge(note: edit.note) } }
       end
-      forgets.each do |(note, by, _), group|
-        items = group.map do |edit|
-          kept = edit.keep.map { |first, last| first == last ? first.to_s : "#{first}-#{last}" }
-          item(edit, calls, cwd).merge(kept: kept.empty? ? nil : kept.join(", ")).compact
-        end
-        groups << { kind: "forget", note: cut(note.to_s), by: by, items: items }
+      places.reject { |_, edit| edit.kind == :stale }.group_by { |_, edit| key(edit) }.each_value do |group|
+        edit = group.first.last
+        groups << { kind: edit.kind.to_s, note: cut(edit.note.to_s), by: edit.by,
+                    items: group_items(conversation, group, calls, cwd) }
       end
       groups
+    end
+
+    # The edits of one call: its batch, else the view's key.
+    def key(edit) = edit.batch || [edit.kind, edit.note, edit.by, edit.staged_at]
+
+    # One call's items: its outputs (as before), its steps (a step's
+    # results as the step: those of a step whose model entry holds the
+    # call's edit, or, when the call left steps out, a step whose every
+    # result it holds — a forget's first step), its answers and messages.
+    def group_items(conversation, group, calls, cwd)
+      selves = group.select { |index, edit| index && edit.id == LLMContextEdit::SELF }.map(&:first)
+      steps = selves.select { |index| LLMContextView.step?(conversation[index]) }
+      held = group.reject { |_, edit| edit.id == LLMContextEdit::SELF }.to_set { |_, edit| edit.id }
+      seen = Set.new
+      items = group.filter_map do |index, edit|
+        if edit.id == LLMContextEdit::SELF
+          entry_item(conversation, index, seen) unless steps.include?(index) && seen.include?(index)
+        else
+          model = index && step_of(conversation, index)
+          if model && (steps.include?(model) || (!steps.empty? && step_ids(conversation, model).all? { |id| held.include?(id) }))
+            entry_item(conversation, model, seen)
+          else
+            output_item(edit, calls, cwd)
+          end
+        end
+      end
+      items.compact
+    end
+
+    def output_item(edit, calls, cwd)
+      kept = edit.keep.map { |first, last| first == last ? first.to_s : "#{first}-#{last}" }
+      item(edit, calls, cwd).merge(kept: kept.empty? ? nil : kept.join(", ")).compact
+    end
+
+    # A whole entry's item (once per entry): a step, an answer or a message.
+    def entry_item(conversation, index, seen)
+      return nil unless seen.add?(index)
+
+      entry = conversation[index]
+      if LLMContextView.step?(entry)
+        { kind: "step", ref: LLMContextRefs.step_ref(conversation, index) }.compact
+      else
+        { kind: entry[:role].to_s == "model" ? "answer" : "message", ref: LLMContextRefs.entry_ref(conversation, index) }
+      end
+    end
+
+    # The index of the model entry whose step holds the result at +index+.
+    def step_of(conversation, index)
+      return nil unless conversation[index] && conversation[index][:role].to_s == "tool_response"
+
+      model = index - 1
+      model -= 1 while model.positive? && conversation[model][:role].to_s == "tool_response"
+      model >= 0 && LLMContextView.step?(conversation[model]) ? model : nil
+    end
+
+    def step_ids(conversation, model)
+      LLMContextView.step_results(conversation, model).flat_map { |at| ToolIds.refs_at(conversation, at).map(&:id) }
+    end
+
+    # [{id:, kind:, by:}] per call, in order (stale stubs have none).
+    def batches(places)
+      places.reject { |_, edit| edit.kind == :stale }.map(&:last).uniq { |edit| key(edit) }
+            .map { |edit| { id: edit.batch, kind: edit.kind.to_s, by: edit.by } }
     end
 
     # An output's id, its tool and its row's title (ToolActivity.tool_title;
@@ -68,18 +148,34 @@ module Samagotchi
       { id: edit.id, tool: name, title: ToolActivity.tool_title(name, call, cwd: cwd) }.compact
     end
 
-    # "✂ forgot 2 outputs, stubbed 1 stale read · frees ~4.1k tokens (paid
-    # off) · 1 more staged".
+    # "✂ forgot 2 outputs, loop-guard dropped 1 step, stubbed 1 stale
+    # read · frees ~4.1k tokens (paid off) · 1 more staged".
     def text(groups, freed, why, staged)
-      forgot = groups.select { |group| group[:kind] == "forget" }.sum { |group| group[:items].size }
-      stale = groups.select { |group| group[:kind] == "stale" }.sum { |group| group[:items].size }
       done = []
-      done << "forgot #{count(forgot, "output")}" if forgot.positive?
+      forgot = counted(groups.select { |group| group[:kind] == "forget" })
+      done << "forgot #{forgot}" unless forgot.empty?
+      { "drop" => "dropped", "replace" => "edited" }.each do |kind, verb|
+        groups.select { |group| group[:kind] == kind }.group_by { |group| group[:by] }.each do |by, made|
+          done << "#{LLMContextEdit.who(by)} #{verb} #{counted(made)}"
+        end
+      end
+      stale = groups.select { |group| group[:kind] == "stale" }.sum { |group| group[:items].size }
       done << "stubbed #{count(stale, "stale read")}" if stale.positive?
       frees = freed.positive? ? "frees ~#{k(freed)}" : "frees nothing"
       frees += " (#{WHY[why]})" if WHY.key?(why)
       line = "✂ #{done.join(", ")} · #{frees}"
       staged.positive? ? "#{line} · #{staged} more staged" : line
+    end
+
+    NOUNS = { nil => "output", "step" => "step", "answer" => "answer", "message" => "message" }.freeze
+
+    # "2 outputs, 1 step": the groups' items by kind, in NOUNS' order.
+    def counted(groups)
+      items = groups.flat_map { |group| group[:items] }
+      NOUNS.filter_map do |kind, noun|
+        number = items.count { |item| item[:kind] == kind }
+        count(number, noun) if number.positive?
+      end.join(", ")
     end
 
     def count(number, noun) = "#{number} #{noun}#{"s" unless number == 1}"
@@ -91,6 +187,7 @@ module Samagotchi
 
     def cut(note) = note.length > NOTE_MAX ? "#{note[0, NOTE_MAX - 1]}…" : note
 
-    private_class_method :groups, :item, :text, :count, :tokens, :k, :cut
+    private_class_method :groups, :key, :group_items, :output_item, :entry_item, :step_of, :step_ids, :batches, :item,
+                         :text, :counted, :count, :tokens, :k, :cut
   end
 end

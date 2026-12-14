@@ -28,23 +28,45 @@ module Samagotchi
   # (its saved Hash: an applied forget sent whole under none, a staged
   # one, a stale stub), which an undrop puts back (one edit per id);
   # batch: the one call's short id (e.g. "b7k2") tying the entries of one
-  # batch together (LLMContextBatch); saved only when there is one.
-  LLMContextEdit = Data.define(:id, :kind, :note, :by, :staged_at, :applied_at, :keep, :keep_offset, :was, :batch) do
-    def initialize(keep: [], keep_offset: 0, was: nil, batch: nil, **fields) = super
+  # batch together (LLMContextBatch); saved only when there is one;
+  # text: a :replace's text, what the model reads after its first line
+  # (saved only for a replace).
+  #
+  # Any entry may hold edits (messages-edit P2): a tool result keeps its
+  # run's id as the key ("t41"); a whole entry (a user message, an answer,
+  # a step's model entry) uses the fixed key SELF. A step is saved as the
+  # usual edit on each of its results plus one SELF edit on its model
+  # entry, in one batch (LLMContextView leaves it out only when every part
+  # holds a sent edit). by: also "plugin:NAME" (a plugin's edit) and "chi".
+  LLMContextEdit = Data.define(:id, :kind, :note, :by, :staged_at, :applied_at, :keep, :keep_offset, :was, :batch,
+                               :text) do
+    def initialize(keep: [], keep_offset: 0, was: nil, batch: nil, text: nil, **fields) = super
 
     def applied? = !applied_at.nil?
 
     def keep? = !keep.empty?
 
     # What the model reads instead of the output, after the output's
-    # "[name]" lead.
-    def stub
+    # "[name]" lead, or instead of a whole entry (+whole+: a SELF edit).
+    # A drop of an output keeps DROP_STUB (a drop counted as the user's by
+    # its kind alone before plugins could drop) unless a plugin made it;
+    # any other drop names who made it, with its note; a replace is its
+    # first line, then its text.
+    def stub(whole: false)
       case kind
       when :forget then "(forgotten) #{note}"
-      when :drop then LLMContextEdit::DROP_STUB
+      when :drop then whole || plugin? ? LLMContextEdit.marked(:dropped, by, note) : LLMContextEdit::DROP_STUB
+      when :replace then "#{LLMContextEdit.marked(:edited, by, note)}\n#{text}"
       else note.to_s
       end
     end
+
+    # Whether a plugin made it ("plugin:NAME"); a drop of no plugin's is
+    # taken for the user's, as before plugins could drop.
+    def plugin? = LLMContextEdit.plugin?(by)
+
+    # Who made it, as the words name them ("the user", "loop-guard").
+    def who = LLMContextEdit.who(by)
 
     # The saved form, without the id (it is the key).
     def to_h
@@ -53,19 +75,79 @@ module Samagotchi
       saved = saved.merge("keep_offset" => keep_offset) unless keep_offset.zero?
       saved = saved.merge("was" => was) if was
       saved = saved.merge("batch" => batch) if batch
+      saved = saved.merge("text" => text) if text
       saved
     end
   end
 
   class LLMContextEdit
-    KINDS = %i[stale forget drop].freeze
+    KINDS = %i[stale forget drop replace].freeze
     # A user's drop is sent whatever the strategy (no layer names it).
     DROP = :drop
+    # "Send this instead": the entry or output is sent as its +text+, under
+    # a first line that says who edited it and why.
+    REPLACE = :replace
     # Kinds sent whatever the strategy says (no layer names them): the
-    # always-on kinds. Today only a drop; read by LLMContextView#sends?
-    # and by LLMContextEdit.drop_on?.
-    ALWAYS_ON = [DROP].freeze
+    # always-on kinds, never staged (a drop and a replace are saved as
+    # sent); read by LLMContextView#sends? and by LLMContextEdit.drop_on?.
+    ALWAYS_ON = [DROP, REPLACE].freeze
+    # The key of an edit of a whole entry (a tool result keeps its id).
+    SELF = "self"
+    USER = "user"
+    PLUGIN_PREFIX = "plugin:"
     DROP_STUB = "(dropped by the user) — read it again if the task needs it"
+    # The words of what the model reads in place of an edited entry (one
+    # place: a change of the words is one line here). %<who>s: who made the
+    # edit (#who); %<note>s: its note; %<steps>s: "1 step", "2 steps" (in
+    # more_steps: "step" or "steps", after %<count>d).
+    WORDS = {
+      dropped: "(dropped by %<who>s: %<note>s)",
+      dropped_bare: "(dropped by %<who>s)",
+      edited: "(edited by %<who>s: %<note>s)",
+      edited_bare: "(edited by %<who>s)",
+      # A dropped step's note: one more line on the sent result before it
+      # (the owner's words, 2026-12-15: "after this result", so the model
+      # does not read the note as about the result it sits on).
+      steps_dropped: "(dropped by %<who>s: %<note>s · %<steps>s after this result left out)",
+      steps_dropped_bare: "(dropped by %<who>s · %<steps>s after this result left out)",
+      # After a forget's stub, the batch's other steps left out.
+      more_steps: " · %<count>d more %<steps>s left out"
+    }.freeze
+
+    # "(dropped by loop-guard: the note)"; without a note, "(dropped by
+    # loop-guard)". +form+: :dropped or :edited.
+    def self.marked(form, by, note)
+      note = note.to_s.strip
+      format(WORDS.fetch(note.empty? ? :"#{form}_bare" : form), who: who(by), note: note)
+    end
+
+    # The line a dropped step's note rides on (+count+ steps left out).
+    def self.steps_line(by, note, count)
+      note = note.to_s.strip
+      format(WORDS.fetch(note.empty? ? :steps_dropped_bare : :steps_dropped), who: who(by), note: note,
+                                                                               steps: steps(count))
+    end
+
+    # After a forget's stub: " · 2 more steps left out".
+    def self.more_steps(count) = format(WORDS.fetch(:more_steps), count: count, steps: count == 1 ? "step" : "steps")
+
+    def self.steps(count) = "#{count} step#{"s" unless count == 1}"
+
+    # Who +by+ names, in the words' form: "the user", a plugin by its name,
+    # "chi", "the model".
+    def self.who(by)
+      by = by.to_s
+      return "the user" if user?(by)
+      return by.delete_prefix(PLUGIN_PREFIX) if by.start_with?(PLUGIN_PREFIX)
+      return "the model" if by == "model"
+
+      by.empty? ? "the user" : by
+    end
+
+    # A drop with no author was the user's (before plugins could drop).
+    def self.user?(by) = by.nil? || by.to_s == USER || by.to_s.empty?
+
+    def self.plugin?(by) = by.to_s.start_with?(PLUGIN_PREFIX)
 
     # +hash+ as saved (string or symbol keys), or nil for one of no known
     # kind.
@@ -80,7 +162,8 @@ module Samagotchi
           applied_at: field.call(:applied_at), keep: ranges(field.call(:keep)),
           keep_offset: field.call(:keep_offset).is_a?(Integer) ? [field.call(:keep_offset), 0].max : 0,
           was: field.call(:was).is_a?(Hash) ? field.call(:was) : nil,
-          batch: field.call(:batch).is_a?(String) && !field.call(:batch).empty? ? field.call(:batch) : nil)
+          batch: field.call(:batch).is_a?(String) && !field.call(:batch).empty? ? field.call(:batch) : nil,
+          text: kind == REPLACE ? field.call(:text).to_s : nil)
     end
 
     # Saved keep ranges as [[first, last], …]: pairs of positive Integers,

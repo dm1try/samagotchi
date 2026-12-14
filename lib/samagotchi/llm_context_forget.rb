@@ -171,7 +171,7 @@ module Samagotchi
       return "no output with that id in context (ids look like t42)" unless output
 
       held = LLMContextEdit.on(conversation[output.index])[output.ref.id]
-      return WorkingSetSteer::Refused.text(:dropped) if held&.kind == LLMContextEdit::DROP
+      return WorkingSetSteer::Refused.text(:dropped, by: held.by) if held&.kind == LLMContextEdit::DROP
       return WorkingSetSteer::Refused.text(:pinned_by_user) if pinned_ids.include?(output.ref.id)
       return "already forgotten or stubbed" if held
       if protect_steps.positive? && output.step >= last - protect_steps
@@ -226,8 +226,9 @@ module Samagotchi
         output = outputs[id]
         edit = output && LLMContextEdit.on(conversation[output.index])[id]
         if edit&.kind == LLMContextEdit::DROP
-          # The user's: only the user takes it back (/working-set undrop).
-          refused[id] = WorkingSetSteer::Refused.text(:dropped)
+          # The user's (or a plugin's): only its maker takes it back
+          # (/working-set undrop), named by who made it.
+          refused[id] = WorkingSetSteer::Refused.text(:dropped, by: edit.by)
         elsif edit.nil? || edit.kind != :forget
           refused[id] = "not forgotten"
         elsif output.read? && edit.applied?
@@ -297,10 +298,11 @@ module Samagotchi
       "forgot #{ids}: staged until the turn ends (the staged stubs: #{frees(freed)} then)"
     end
 
-    # The edits saved unapplied, as [entry index, edit] pairs.
+    # The edits saved unapplied, as [entry index, edit] pairs (a whole
+    # entry's too).
     def staged(conversation)
       conversation.each_with_index.flat_map do |entry, index|
-        next [] unless entry[:role].to_s == "tool_response"
+        next [] unless entry[:edits].is_a?(Hash)
 
         LLMContextEdit.on(entry).values.reject(&:applied?).map { |edit| [index, edit] }
       end

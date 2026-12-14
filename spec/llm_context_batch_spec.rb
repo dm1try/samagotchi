@@ -102,6 +102,31 @@ RSpec.describe Samagotchi::LLMContextBatch do
       expect(conversation[2][:edits]).to eq("t1" => old)
     end
 
+    it "takes a step's SELF edit off with one of its outputs of the same batch (the safe form after)" do
+      drop = described_class::Request.new(ops: [described_class::Op.new(kind: :drop, refs: %w[step:t1])], note: "dup")
+      batch_id = described_class.call(conversation, drop, actor: "plugin:loop-guard", now: now).batch_id
+      expect(conversation[1][:edits].keys).to eq(["self"])
+
+      restore = described_class::Request.new(ops: [described_class::Op.new(kind: :restore, refs: %w[t1])], note: "")
+      described_class.call(conversation, restore, actor: "user", now: now)
+
+      expect(conversation[1]).not_to have_key(:edits)
+      expect(conversation[2]).not_to have_key(:edits)
+      expect(batch_id).to match(/\Ab/)
+    end
+
+    it "leaves a SELF edit of another batch on the step's model entry" do
+      conversation[1][:edits] = { "self" => { "kind" => "drop", "note" => "x", "by" => "user", "staged_at" => now,
+                                              "applied_at" => now, "batch" => "bother" } }
+      conversation[2][:edits] = { "t1" => { "kind" => "drop", "note" => "", "by" => "user", "staged_at" => now,
+                                            "applied_at" => now, "batch" => "bmine" } }
+      restore = described_class::Request.new(ops: [described_class::Op.new(kind: :restore, refs: %w[t1])], note: "")
+      described_class.call(conversation, restore, actor: "user", now: now)
+
+      expect(conversation[1][:edits].keys).to eq(["self"])
+      expect(conversation[2]).not_to have_key(:edits)
+    end
+
     it "refuses a ref that holds no edit" do
       request = described_class::Request.new(
         ops: [described_class::Op.new(kind: :restore, refs: %w[t2])], note: ""

@@ -57,7 +57,11 @@ module Samagotchi
     # it makes the server read again; +why+: :next_request, :turn_end,
     # :payoff or :top_bucket when it applied, :held when payoff held a
     # batch back, nil when there was nothing to weigh.
-    Outcome = Data.define(:applied, :staged, :freed_chars, :tail_chars, :why) do
+    # +places+: the applied edits as [entry index, LLMContextEdit] pairs,
+    # so the ✂ row can name a whole entry's edit (LLMContextNotice).
+    Outcome = Data.define(:applied, :staged, :freed_chars, :tail_chars, :why, :places) do
+      def initialize(places: [], **fields) = super
+
       def self.none = new(applied: [], staged: 0, freed_chars: 0, tail_chars: 0, why: nil)
 
       def applied? = !applied.empty?
@@ -128,12 +132,13 @@ module Samagotchi
 
       batch, why, measured = choose(conversation, layers, staged, rule, moment, top_bucket)
       freed, tail = measured || measure(conversation, layers, batch, now)
-      applied = batch.map do |item|
+      places = batch.map do |item|
         edit = item.edit.with(applied_at: now)
         LLMContextEdit.store(conversation[item.index], edit)
-        edit
+        [item.index, edit]
       end
-      Outcome.new(applied: applied, staged: staged.size - batch.size, freed_chars: freed, tail_chars: tail, why: why)
+      Outcome.new(applied: places.map(&:last), staged: staged.size - batch.size, freed_chars: freed, tail_chars: tail,
+                  why: why, places: places)
     end
 
     # The edits waiting to reach the prompt.
@@ -176,8 +181,9 @@ module Samagotchi
     end
 
     # The chars +batch+ frees from what +conversation+ sends now, and the
-    # chars sent after it from its earliest entry on (the tail the server
-    # reads again).
+    # chars sent after it from the first entry it changes on (the tail the
+    # server reads again): its earliest edited entry, or before it the
+    # result a dropped step's note line rides on.
     # @return [Array(Integer, Integer)]
     def measure(conversation, layers, batch, now = "now")
       return [0, 0] if batch.empty?
@@ -188,9 +194,11 @@ module Samagotchi
         trial[item.index] = trial[item.index].dup if trial[item.index].equal?(conversation[item.index])
         LLMContextEdit.store(trial[item.index], item.edit.with(applied_at: now))
       end
+      before = view.messages(conversation)
       after = view.messages(trial)
       first = batch.map(&:index).min
-      [sent_chars(view.messages(conversation)) - sent_chars(after), sent_chars(after[first..])]
+      first = (0...first).find { |at| before[at] != after[at] } || first
+      [sent_chars(before) - sent_chars(after), sent_chars(after[first..])]
     end
 
     def sent_chars(entries) = LLMContextView.chars(entries)
@@ -203,10 +211,11 @@ module Samagotchi
     end
 
     # Edits saved unapplied on the entries, of +layers+ (forget saves its
-    # edits so, LLMContextForget).
+    # edits so, LLMContextForget): an output's, and a whole entry's (a
+    # step's model entry, an answer).
     def saved_staged(conversation, layers)
       conversation.each_with_index.flat_map do |entry, index|
-        next [] unless entry[:role].to_s == "tool_response"
+        next [] unless entry[:edits].is_a?(Hash)
 
         LLMContextEdit.on(entry).values.reject(&:applied?).select { |edit| layers.include?(edit.kind) }
                       .map { |edit| Staged.new(index: index, edit: edit, change: false) }

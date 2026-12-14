@@ -497,7 +497,10 @@ module Samagotchi
       sent = if messages.equal?(conversation)
                {}
              else
-               LLMContextStale.paired_runs(messages).to_h { |run| [run.ref.id, run.text] }
+               # A left-out step's runs send nothing.
+               LLMContextStale.paired_runs(messages).to_h do |run|
+                 [run.ref.id, LLMContextView.left_out?(messages[run.index]) ? "" : run.text]
+               end
              end
       stored.flat_map { |run| touches(run, sent.fetch(run.ref.id, run.text), cwd) }
     end

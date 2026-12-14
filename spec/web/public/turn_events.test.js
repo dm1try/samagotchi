@@ -618,6 +618,14 @@ test("llmContextHover: each group's outputs, a forget's note once and its kept l
   assert.match(llmContextHover({ moment: "turn_end", groups: [] }), /^Sent from the next turn on\./);
 });
 
+test("llmContextHover: a plugin's dropped steps and a replace name who made them, a whole entry by its ref", () => {
+  const hover = llmContextHover({ groups: [
+    { kind: "drop", note: "repeated call", by: "plugin:loop-guard", items: [{ kind: "step", ref: "step:t2" }] },
+    { kind: "replace", note: "API key", by: "user", items: [{ kind: "message", ref: "#6:3fa2" }] },
+  ] });
+  assert.match(hover, /^Dropped by loop-guard: repeated call\n  step step:t2\nEdited by the user: API key\n  message #6:3fa2\n/);
+});
+
 import { steerChoiceRoute, STEER_CHOICE_USAGE } from "../../../lib/samagotchi/web/public/commands.js";
 
 test("steerChoiceRoute: /cut TEXT during a turn is a message sent as a cut", () => {

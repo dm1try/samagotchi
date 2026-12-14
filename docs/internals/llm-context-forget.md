@@ -37,7 +37,7 @@ on frontier models" (both layers with a budget). The pieces:
   output again, outside the apply rule (the result says the tail the server reads again, and `ContextStatus#edited!`
   restarts the estimate). A read whose stub was sent isn't restored; a staged one is.
 - **Which edits are sent** is one predicate, `LLMContextView#sends?(edit)`: applied, and its kind one of the view's
-  layers or `:drop`. The view stubs by it and `WorkingSet` decides "still sent" by it. The view's layers are
+  layers or always on (`LLMContextEdit::ALWAYS_ON`: `:drop`, `:replace`). The view stubs by it and `WorkingSet` decides "still sent" by it. The view's layers are
   `LLMContextStrategy::LAYERS` (`stale`, `forget`), the strategy's words, not `LLMContextEdit::KINDS`: whatever a
   caller passes as the strategy, an edit kind no strategy names never becomes a layer that `LLMContextApply.apply!` would
   hand to `LLMContextApply.run!`. Both loops build their view with `LLMContextView.for(llm_context)` (the turn's
@@ -55,6 +55,34 @@ on frontier models" (both layers with a budget). The pieces:
   `LLMContextApply.measure`/`.weigh` and `#restored_line` build their views from the same class, so a drop counts in
   them under none too. The model can't take a drop off: forget_outputs refuses to forget or restore a dropped
   output, in `WorkingSetSteer::Refused`'s words ("dropped by the user").
+- **Edits on any entry** (messages-edit P2, `~/.claude/plans/messages-edit.md` design 1–3): every edit is made by
+  `LLMContextBatch.call` (the one place), which names what it acts on by refs (`LLMContextRefs`): `t41` a tool
+  result, `step:t41` the step that made it (the model's entry with calls plus all its results), `#57:3fa2` any other
+  entry (position counted as `ToolIds.refs_at` counts, plus 4 hex of a check of its role and text; the check strips
+  both native profiles' thought blocks, so it is the same in the stored session and in the native turn's copy; a
+  ref that no longer fits is refused, "the conversation changed: list again"), and a batch id for a restore. A whole
+  entry's edit is saved under the key `LLMContextEdit::SELF`; a step as the usual edit on each result plus a SELF
+  edit on its model entry, one batch (a forget's first step gets no SELF edit: it keeps its call). Kinds: `stale`,
+  `forget`, `drop`, `replace` (with `text`); `drop` and `replace` are always on (`LLMContextEdit::ALWAYS_ON`) and
+  never staged. A newer edit keeps the older in `was`. `by` may be `plugin:NAME`; the words live in
+  `LLMContextEdit::WORDS` (a drop of an output that no plugin made keeps `DROP_STUB`; others read "(dropped by
+  loop-guard: the note)", "(edited by redact: the note)" and the text). The view (`LLMContextView#messages`): a sent
+  SELF edit on an entry without calls is one stub line in its role, and a model entry so stubbed loses
+  `anthropic_content`, `thinking` and images (P1's H2). A step is left out only when its model entry's SELF edit
+  and an edit on every run of its results are sent and none of its results loaded tools; else the call goes with
+  its results as their edits say (the safe form; one result taken off while the call stays is never sent). A
+  left-out step's copies stay in the list, marked `LLMContextView::LEFT_OUT` (stubbed, no images, 0 in `chars`);
+  `Prompt.sent` drops them before neighbours' roles are read (and `prefill_for` reads the same list),
+  `ChatLoop#wire_messages` skips them after the pairs, the reasoning boundary and the image plan are worked out,
+  `last_calls` over the sent entries (P1's H1). A dropped step's note is one more line on the nearest sent tool
+  result before it in its turn ("(dropped by loop-guard: the note · 1 step after this result left out)", the owner's
+  words of 2026-12-15); with none before it nothing is sent. A forget's first stub adds " · 2 more steps left out".
+  The mark lives on the view's copies only. `LLMContextApply.saved_staged`, `.measure` (its tail starts at the first
+  entry the batch changes: a note's result) and `LLMContextForget#staged` read whole-entry edits; the ✂ row
+  (`LLMContextNotice`) groups drops and replaces per batch, lists steps, answers and messages by ref, names a
+  non-model maker ("loop-guard dropped 2 steps") and carries `batches`; `LLMContextBatch.call(emit:)` gives an
+  always-on batch made in a turn its row. Specs: `llm_context_formats_spec.rb` (P1's checks on the three formats),
+  `llm_context_inturn_drop_spec.rb`, `llm_context_entries_spec.rb`, `llm_context_refs_spec.rb`.
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs
   refuses an output of it, in `WorkingSetSteer::Refused`'s words ("pinned by the user: it stays in your context").

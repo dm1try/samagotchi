@@ -18,6 +18,13 @@ and commands may change between minor versions. How releases are made:
   while `find_tools` alone is ignored with a warning. `base:` and `tools:` together, or a `tools:` that is not a
   list, leaves the kit out with a warning.
 
+### Changed
+
+- Groundwork for editing a session's conversation: an edit can now ride on any entry (a message, an answer, a whole
+  step), as a drop, a forget or a new "send this instead" replace, and chi sends it marked with who made it. A
+  dropped step is left out of the request whole, with one line on the result before it. Nothing changes for
+  sessions without such edits (docs/internals/llm-context-forget.md, "Edits on any entry").
+
 ## [0.211.0] - 2026-12-13
 
 ### Added
