@@ -240,17 +240,24 @@ module Samagotchi
       # (ToolLoads) goes only to an adapter that takes tool changes.
       def wire_messages(conversation, since: nil, reasoning: reasoning_history)
         conversation = llm_context_view.messages(conversation)
+        # Worked out on every entry, a left-out step's too (the view keeps
+        # them in place, marked): the pairs, the reasoning boundary (+since+
+        # counts the whole list) and the image plan.
         paired = paired_call_ids(conversation)
         boundary = reasoning_boundary(conversation, since: since, level: reasoning)
         # The last reply with tool calls keeps its thinking blocks past the
         # boundary: a run stopped between steps (Stop, the step limit) left
-        # its tool_use last, and Messages wants the thinking before it.
-        last_calls = conversation.rindex { |entry| entry[:role].to_s == "model" }
+        # its tool_use last, and Messages wants the thinking before it. Of
+        # the entries sent: a left-out last step leaves the one before it.
+        last_calls = conversation.rindex { |entry| entry[:role].to_s == "model" && !LLMContextView.left_out?(entry) }
         last_calls = nil unless last_calls && !Array(conversation[last_calls][:tool_calls]).empty?
         plan = ImagePlan.new(conversation, vision)
         tool_images = []
         wire = []
         conversation.each_with_index do |entry, index|
+          # A left-out step's entries are skipped here, after the above.
+          next if LLMContextView.left_out?(entry)
+
           items = plan.items(entry, index)
           case entry[:role].to_s
           when "system"
@@ -287,12 +294,17 @@ module Samagotchi
           else
             wire << { role: entry[:role].to_s, content: parts(entry[:content]) }
           end
-          next if conversation[index + 1]&.dig(:role).to_s == "tool_response" || tool_images.empty?
+          next if tool_images.empty? || next_sent(conversation, index)&.dig(:role).to_s == "tool_response"
 
           wire << { role: "user", content: [{ type: "text", text: TOOL_IMAGES_TEXT }, *tool_images] }
           tool_images = []
         end
         wire
+      end
+
+      # The entry after +index+ the request holds (a left-out one skipped).
+      def next_sent(conversation, index)
+        conversation[(index + 1)..].find { |entry| !LLMContextView.left_out?(entry) }
       end
 
       # The head system prompt says where its stable part ends

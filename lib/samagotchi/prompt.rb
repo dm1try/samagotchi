@@ -49,8 +49,7 @@ module Samagotchi
     #   the model's answer (Thinking.native: Qwen's empty thought)
     # @return [Array(String, Array<String>)]
     def self.format_with_images(messages, profile: ModelProfile.default, vision: nil, prefill: "")
-      # A plugin's tool change (ToolLoads) is for a Messages host only.
-      messages = messages.reject { |message| ToolLoads.entry?(message) }
+      messages = sent(messages)
       plan = ImagePlan.new(messages, vision, data: :base64)
       images = []
       suffixes = messages.each_with_index.map { |m, index| image_lines(plan.items(m, index), profile, images) }
@@ -119,11 +118,23 @@ module Samagotchi
       messages.last&.dig(:role) == "tool_response"
     end
 
+    # The view's mark on a left-out entry (LLMContextView::LEFT_OUT).
+    LEFT_OUT = :left_out
+
+    # The entries the prompt holds: without a plugin's tool change
+    # (ToolLoads: for a Messages host only) and a left-out step's entries
+    # (the view's LEFT_OUT copies), taken out before any neighbour's role
+    # is read, so the turn markers around a left-out step stay right.
+    def self.sent(messages)
+      messages.reject { |message| ToolLoads.entry?(message) || message[LEFT_OUT] == true }
+    end
+
     # The text after the generation cue: +prefill+, except where Gemma's
     # turn goes on after a tool response (no cue, so nothing to fill).
-    # The prompt and the model message the kernel keeps both use it.
+    # The prompt and the model message the kernel keeps both use it, on
+    # the entries the view sends.
     def self.prefill_for(messages, profile, prefill)
-      return "" if !profile.uses_role_prefixes? && ends_in_tool_response?(messages)
+      return "" if !profile.uses_role_prefixes? && ends_in_tool_response?(sent(messages))
 
       prefill.to_s
     end
