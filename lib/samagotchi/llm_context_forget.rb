@@ -8,14 +8,18 @@ require_relative "llm_context_edit"
 require_relative "llm_context_stale"
 require_relative "llm_context_apply"
 require_relative "llm_context_view"
+require_relative "log"
 require_relative "tools/forget_outputs"
 require_relative "working_set_steer"
 
 module Samagotchi
+  # The one place edits are made (LLMContextBatch), loaded on first use:
+  # the test kit loads this file and never stores an edit.
+  autoload :LLMContextBatch, File.expand_path("llm_context_batch", __dir__)
   # The forget layer (LLMContextStrategy :forget, experimental): the
   # model's forget_outputs call on the running turn's conversation. A
   # forget saves an LLMContextEdit of kind :forget on each output's entry
-  # (LLMContextEdit.store), staged (no applied_at); the apply rule
+  # (through LLMContextBatch), staged (no applied_at); the apply rule
   # (LLMContextApply, run at once by +apply+) then sends the batch at the
   # next request or holds it for the turn's end, and the result says which.
   # A restore takes a forget off (staged or applied); it goes out with the
@@ -85,7 +89,13 @@ module Samagotchi
     def call(turn, call, llm_context:, apply:, root: Dir.pwd, pinned: nil, now: Time.now.utc.iso8601(3))
       request = Tools::ForgetOutputs.parse(call)
       conversation = turn.conversation
-      return restore(turn, request.restore, llm_context) if request.restore? && request.ids.empty?
+
+      if request.restore? && request.ids.empty?
+        line, restored, refused, batch_id = restore(turn, request.restore, llm_context, now)
+        log_record(kind: "restore", restored: restored.map { |output| output.ref.id }, batch: batch_id)
+        return [line, *refused_lines(refused)].compact.join("\n")
+      end
+
       return "Error: forget_outputs needs ids to forget (or restore: ids to bring back)" if request.ids.empty?
       if request.note.empty?
         return "Error: forget_outputs needs a note: what you learned from these outputs (facts, file:line, " \
@@ -93,20 +103,36 @@ module Samagotchi
       end
 
       pinned_ids = pinned ? pinned.call(conversation) : Set.new
-      forgotten, refused = forget(conversation, request, llm_context.protect_steps, root, now, pinned_ids)
+      forgotten, refused, batch_id = forget(conversation, request, llm_context.protect_steps, root, now, pinned_ids)
+
+      restore_line = nil
+      restored = []
+      restore_refused = {}
+      restore_batch_id = nil
+      if request.restore?
+        line, restored_outputs, restore_refused, restore_batch_id = restore(turn, request.restore, llm_context, now)
+        restore_line = line
+        restored = restored_outputs.map { |output| output.ref.id }
+        batch_id ||= restore_batch_id
+      end
+
       lines = if forgotten.empty?
                 ["nothing forgotten"]
               else
                 [applied_line(conversation, forgotten, apply.call, llm_context.active_layers)]
               end
-      lines << restore(turn, request.restore, llm_context) if request.restore?
+      lines << restore_line if restore_line
+      lines.concat(refused_lines(restore_refused))
       lines.concat(refused_lines(refused))
+      log_record(kind: forgotten.any? ? "forget" : "restore", ids: forgotten, restored: restored, batch: batch_id)
       lines.join("\n")
     end
 
-    # Saves a staged forget on each output +request+ names that may go.
-    # @return [Array(Array<String>, Hash{String => String})] the ids
-    #   forgotten, and the refused ones with why
+    # Saves a staged forget on each output +request+ names that may go,
+    # through LLMContextBatch (one batch for the call).
+    # @return [Array(Array<String>, Hash{String => String}, String)] the ids
+    #   forgotten, the refused ones with why and the batch id (nil: nothing
+    #   forgotten)
     def forget(conversation, request, protect_steps, root, now, pinned_ids)
       outputs = outputs(conversation)
       last = LLMContextStale.step_count(conversation)
@@ -119,14 +145,23 @@ module Samagotchi
         refused[id] = why if why
         why.nil?
       end
-      forgotten.each do |id|
-        output = outputs[id]
-        keep = request.keep.fetch(id, [])
-        edit = LLMContextEdit.new(id: id, kind: :forget, note: request.note, by: BY, staged_at: now, applied_at: nil,
-                                  keep: keep, keep_offset: keep.empty? ? 0 : output.offset)
-        LLMContextEdit.store(conversation[output.index], edit)
+      batch_id = nil
+      if forgotten.any?
+        keep = {}
+        keep_offset = {}
+        forgotten.each do |id|
+          kept = request.keep.fetch(id, [])
+          keep[id] = kept
+          keep_offset[id] = kept.empty? ? 0 : outputs[id].offset
+        end
+        result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
+          ops: [LLMContextBatch::Op.new(kind: :forget, refs: forgotten, keep: keep, keep_offset: keep_offset)],
+          note: request.note
+        ),
+                                      actor: BY, now: now)
+        batch_id = result.batch_id
       end
-      [forgotten, refused]
+      [forgotten, refused, batch_id]
     end
 
     # Why +output+ can't go (a String for the result), nil when it can.
@@ -177,13 +212,16 @@ module Samagotchi
     # is its restore). The next request sends them whole, whatever the
     # apply rule (the model wants the text now), so the context estimate
     # starts over (ContextStatus#edited!).
-    # @return [String] the result's line(s)
-    def restore(turn, ids, llm_context)
+    # @return [Array(String, Array<Output>, Hash{String => String}, String)]
+    #   the line (nil: nothing restored), the outputs restored, the refused
+    #   ones with why and the batch id (nil: nothing restored)
+    def restore(turn, ids, llm_context, now)
       conversation = turn.conversation
       outputs = outputs(conversation)
-      restored = []
+      restorable = []
       refused = {}
       sent = false
+      restored = []
       ids.each do |id|
         output = outputs[id]
         edit = output && LLMContextEdit.on(conversation[output.index])[id]
@@ -195,13 +233,21 @@ module Samagotchi
         elsif output.read? && edit.applied?
           refused[id] = "a read: read the file again instead (it may have changed)"
         else
-          LLMContextEdit.remove(conversation[output.index], id)
+          restorable << id
           restored << output
           sent ||= edit.applied?
         end
       end
-      lines = restored.empty? ? [] : [restored_line(turn, restored, sent, llm_context)]
-      (lines + refused_lines(refused)).join("\n")
+      batch_id = nil
+      if restorable.any?
+        result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
+          ops: [LLMContextBatch::Op.new(kind: :restore, refs: restorable)], note: ""
+        ),
+                                      actor: BY, now: now)
+        batch_id = result.batch_id
+      end
+      line = restored.empty? ? nil : restored_line(turn, restored, sent, llm_context)
+      [line, restored, refused, batch_id]
     end
 
     def restored_line(turn, restored, sent, llm_context)
@@ -260,6 +306,17 @@ module Samagotchi
       end
     end
 
+    # One structured log record per forget call (the llm_context_apply
+    # line's shape): the kinds of edits that were made, the ids and the
+    # batch they belong to.
+    def log_record(kind:, ids: [], restored: [], batch: nil)
+      fields = { kind: kind, by: BY }
+      fields[:ids] = ids.join(",") if ids.any?
+      fields[:restored] = restored.join(",") if restored.any?
+      fields[:batch] = batch if batch
+      Log.info(:model, "llm_context_edit", **fields)
+    end
+
     def refused_lines(refused)
       return [] if refused.empty?
 
@@ -274,7 +331,7 @@ module Samagotchi
       tokens >= 1000 ? format("%.1fk tokens", tokens / 1000.0) : "#{tokens} tokens"
     end
 
-    private_class_method :forget, :refusal, :keep_refusal, :restored_line, :read_offset, :applied_line, :staged,
-                         :refused_lines, :frees, :k
+    private_class_method :forget, :restore, :refusal, :keep_refusal, :restored_line, :read_offset, :applied_line, :staged,
+                         :refused_lines, :frees, :k, :log_record
   end
 end

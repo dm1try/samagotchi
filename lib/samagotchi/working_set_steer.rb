@@ -5,10 +5,14 @@ require_relative "llm_context_edit"
 require_relative "llm_context_view"
 require_relative "llm_context_apply"
 require_relative "token_usage"
+require_relative "log"
 require_relative "working_set"
 require_relative "working_set_pin"
 
 module Samagotchi
+  # The one place edits are made (LLMContextBatch), loaded on first use:
+  # the test kit loads this file and never stores an edit.
+  autoload :LLMContextBatch, File.expand_path("llm_context_batch", __dir__)
   # The user steering the working set (/working-set, the web's popover):
   # drop an item (every content output of it still sent goes out of the
   # prompt as a stub) and undrop it; pin one (the model's forget_outputs
@@ -170,7 +174,7 @@ module Samagotchi
 
     # Drops +target+'s content outputs that are still sent under
     # +strategy+ (the next turn's: LLMContextView's form), saving an applied
-    # :drop on each.
+    # :drop on each (through LLMContextBatch, one batch for the drop).
     # +pins+: the session's (a pinned item asks for an unpin first).
     # @return [Done]
     # @raise [Refused]
@@ -187,20 +191,24 @@ module Samagotchi
       sent = named.select(&:sent)
       raise Refused, :not_sent if sent.empty?
 
-      edits = sent.map do |output|
-        was = LLMContextEdit.on(conversation[output.index])[output.id]
-        [output.index, LLMContextEdit.new(id: output.id, kind: LLMContextEdit::DROP, note: "", by: BY, staged_at: now,
-                                          applied_at: now, was: was&.to_h)]
+      was = sent.to_h do |output|
+        edit = LLMContextEdit.on(conversation[output.index])[output.id]
+        [output.id, edit&.to_h]
       end
-      freed, tail = LLMContextApply.weigh(conversation, layers: layers(strategy), edits: edits)
-      edits.each { |index, edit| LLMContextEdit.store(conversation[index], edit) }
-      Done.new(target: target, op: DROP, ids: edits.map { |_, edit| edit.id }, freed_chars: freed, tail_chars: tail,
-               free: false, shared_with: shared_with(sent))
+      result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
+        ops: [LLMContextBatch::Op.new(kind: :drop, refs: sent.map(&:id), was: was)], note: ""
+      ),
+                                    actor: BY, now: now,
+                                    weigh: ->(pairs) { LLMContextApply.weigh(conversation, layers: layers(strategy), edits: pairs) })
+      done = Done.new(target: target, op: DROP, ids: result.stored, freed_chars: result.freed_chars, tail_chars: result.tail_chars,
+                      free: false, shared_with: shared_with(sent))
+      Log.info(:model, "llm_context_edit", kind: "drop", ids: done.ids.join(","), by: BY, batch: result.batch_id)
+      done
     end
 
     # Takes +target+'s drops off, putting back what each output held before
-    # it (+was+). +sent+: whether the drop reached a request (else the
-    # undrop is free).
+    # it (+was+) — through LLMContextBatch. +sent+: whether the drop reached
+    # a request (else the undrop is free).
     # @return [Done]
     # @raise [Refused]
     def undrop(conversation, target, strategy:, cwd:, sent: true)
@@ -210,17 +218,17 @@ module Samagotchi
         raise Refused, (outputs.empty? && !known?(conversation, target, strategy, cwd) ? :not_in_set : :not_dropped)
       end
 
-      dropped.each do |output, edit|
-        entry = conversation[output.index]
-        LLMContextEdit.remove(entry, output.id)
-        before = edit.was && LLMContextEdit.from_h(output.id, edit.was)
-        LLMContextEdit.store(entry, before) if before
-      end
+      result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
+        ops: [LLMContextBatch::Op.new(kind: :restore, refs: dropped.map { |output, _| output.id })], note: ""
+      ),
+                                    actor: BY, now: Time.now.utc.iso8601(3))
       first = dropped.map { |output, _| output.index }.min
       view = LLMContextView.new(strategy: strategy)
       tail = sent ? LLMContextView.chars(view.messages(conversation)[first..]) : 0
-      Done.new(target: target, op: UNDROP, ids: dropped.map { |output, _| output.id }, freed_chars: 0, tail_chars: tail,
-               free: !sent, shared_with: shared_with(dropped.map(&:first)))
+      done = Done.new(target: target, op: UNDROP, ids: result.restored, freed_chars: 0, tail_chars: tail,
+                      free: !sent, shared_with: shared_with(dropped.map(&:first)))
+      Log.info(:model, "llm_context_edit", kind: "undrop", ids: done.ids.join(","), by: BY, batch: result.batch_id)
+      done
     end
 
     # Pins +target+ (an item the set holds; an edit-only one too: its later
