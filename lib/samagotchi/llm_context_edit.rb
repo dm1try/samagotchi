@@ -26,9 +26,11 @@ module Samagotchi
   # (a ranged read's start_line - 1: a read's keep names file lines; saved
   # only when not 0); was: a drop's, the edit the output held before it
   # (its saved Hash: an applied forget sent whole under none, a staged
-  # one, a stale stub), which an undrop puts back (one edit per id).
-  LLMContextEdit = Data.define(:id, :kind, :note, :by, :staged_at, :applied_at, :keep, :keep_offset, :was) do
-    def initialize(keep: [], keep_offset: 0, was: nil, **fields) = super
+  # one, a stale stub), which an undrop puts back (one edit per id);
+  # batch: the one call's short id (e.g. "b7k2") tying the entries of one
+  # batch together (LLMContextBatch); saved only when there is one.
+  LLMContextEdit = Data.define(:id, :kind, :note, :by, :staged_at, :applied_at, :keep, :keep_offset, :was, :batch) do
+    def initialize(keep: [], keep_offset: 0, was: nil, batch: nil, **fields) = super
 
     def applied? = !applied_at.nil?
 
@@ -49,7 +51,9 @@ module Samagotchi
       saved = { "kind" => kind.to_s, "note" => note, "by" => by, "staged_at" => staged_at, "applied_at" => applied_at }
       saved = saved.merge("keep" => keep) if keep?
       saved = saved.merge("keep_offset" => keep_offset) unless keep_offset.zero?
-      was ? saved.merge("was" => was) : saved
+      saved = saved.merge("was" => was) if was
+      saved = saved.merge("batch" => batch) if batch
+      saved
     end
   end
 
@@ -57,6 +61,10 @@ module Samagotchi
     KINDS = %i[stale forget drop].freeze
     # A user's drop is sent whatever the strategy (no layer names it).
     DROP = :drop
+    # Kinds sent whatever the strategy says (no layer names them): the
+    # always-on kinds. Today only a drop; read by LLMContextView#sends?
+    # and by LLMContextEdit.drop_on?.
+    ALWAYS_ON = [DROP].freeze
     DROP_STUB = "(dropped by the user) — read it again if the task needs it"
 
     # +hash+ as saved (string or symbol keys), or nil for one of no known
@@ -71,7 +79,8 @@ module Samagotchi
       new(id: id.to_s, kind: kind, note: field.call(:note).to_s, by: field.call(:by), staged_at: field.call(:staged_at),
           applied_at: field.call(:applied_at), keep: ranges(field.call(:keep)),
           keep_offset: field.call(:keep_offset).is_a?(Integer) ? [field.call(:keep_offset), 0].max : 0,
-          was: field.call(:was).is_a?(Hash) ? field.call(:was) : nil)
+          was: field.call(:was).is_a?(Hash) ? field.call(:was) : nil,
+          batch: field.call(:batch).is_a?(String) && !field.call(:batch).empty? ? field.call(:batch) : nil)
     end
 
     # Saved keep ranges as [[first, last], …]: pairs of positive Integers,
@@ -100,12 +109,12 @@ module Samagotchi
       entry
     end
 
-    # Whether +entry+ holds a saved drop (applied or not): the cheap check
-    # LLMContextView#messages makes under none.
+    # Whether +entry+ holds a saved always-on edit (applied or not): the
+    # cheap check LLMContextView#messages makes under none.
     def self.drop_on?(entry)
       saved = entry[:edits]
       saved.is_a?(Hash) && saved.each_value.any? do |hash|
-        hash.is_a?(Hash) && (hash["kind"] || hash[:kind]).to_s == "drop"
+        hash.is_a?(Hash) && ALWAYS_ON.include?((hash["kind"] || hash[:kind]).to_s.to_sym)
       end
     end
 
