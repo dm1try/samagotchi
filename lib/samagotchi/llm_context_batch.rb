@@ -193,10 +193,13 @@ module Samagotchi
       end
     end
 
-    # The [index, key] pairs a restore of +target+ takes off.
+    # The [index, key] pairs a restore of +target+ takes off. An output of
+    # a step whose model entry holds a SELF edit of the same batch takes
+    # that SELF edit off too (its was back): the step goes in the safe form
+    # and a later edit of the output never makes it look left out whole.
     def restore_keys(conversation, target)
       case target
-      when LLMContextRefs::Output then [[target.index, target.id]]
+      when LLMContextRefs::Output then [[target.index, target.id], *step_self(conversation, target)]
       when LLMContextRefs::Step then [[target.model, LLMContextEdit::SELF], *target.results]
       when LLMContextRefs::Entry then [[target.index, LLMContextEdit::SELF]]
       when LLMContextRefs::Batch
@@ -204,6 +207,18 @@ module Samagotchi
           LLMContextEdit.on(entry).values.select { |edit| edit.batch == target.ref }.map { |edit| [index, edit.id] }
         end
       end
+    end
+
+    # [[model index, SELF]] when +output+'s step's model entry holds a SELF
+    # edit of the output's edit's batch, else none.
+    def step_self(conversation, output)
+      edit = LLMContextEdit.on(conversation[output.index])[output.id]
+      return [] unless edit&.batch
+
+      model = output.index - 1
+      model -= 1 while model.positive? && conversation[model][:role].to_s == "tool_response"
+      own = model >= 0 ? LLMContextEdit.on(conversation[model])[LLMContextEdit::SELF] : nil
+      own && own.batch == edit.batch ? [[model, LLMContextEdit::SELF]] : []
     end
 
     # The ✂ row for the always-on edits a call saved (LLMContextNotice); a
@@ -227,6 +242,6 @@ module Samagotchi
       end
     end
 
-    private_class_method :save, :edit_op, :add, :refuse, :build, :restore_op, :restore_keys, :emit_always_on
+    private_class_method :save, :edit_op, :add, :refuse, :build, :restore_op, :restore_keys, :step_self, :emit_always_on
   end
 end
