@@ -319,10 +319,13 @@ module Samagotchi
       # it, which call_tool reaches: a built-in or a plugin's, never one of
       # the index's own (they are declared when they reach something) or a
       # layer's (always declared). On the nil toolkit (full) only a
-      # kit-only tool is: full declares every other one.
+      # kit-only tool is: full declares every other one. A strict closed kit
+      # reaches nothing (#reaches_rest? false: a kit whose call_tool is not
+      # in its core or added, not removed): nothing is reachable.
       def reachable?(entry, layers, toolkit)
         return false if index_entry?(entry) || !entry.layer.nil? || !entry.offered?(layers)
         return entry.kit_only? if toolkit.nil?
+        return false unless toolkit.reaches_rest?
 
         !toolkit.removed.include?(entry.name) && !toolkit.declares?(entry)
       end

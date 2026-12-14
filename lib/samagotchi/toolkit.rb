@@ -2,6 +2,7 @@
 
 require_relative "config"
 require_relative "model_match"
+require_relative "tools/builtin_calls"
 
 module Samagotchi
   # A session's toolkit: which of the registered tools its prompts declare
@@ -119,10 +120,12 @@ module Samagotchi
       end
 
       # What the prompt carries before the kit's prompt text: the declared
-      # names, reachable and removed ones (the not-loaded line, find_tools'
-      # chi line), and, when either list has any, the kit name the line gives.
+      # names, the tools left out (reachable and removed ones), and, when
+      # either list has any, the kit name the line gives. The left-out list
+      # is the non-:outside one (a strict closed kit's tools are never
+      # named in the prompt, so the key carries only what the prompt does).
       def tools_key
-        [declared.map(&:name), reachable, removed, resolved.groups,
+        [declared.map(&:name), left_out, reachable, removed, resolved.groups,
          reachable.empty? && removed.empty? ? nil : resolved.name]
       end
 
@@ -134,14 +137,17 @@ module Samagotchi
       #   every tool on full (full, full +delegate), which has no chip unless
       #   its groups are filtered.
       # +left_out+ is +reachable+ and +removed+ together; +prompt+ (the
-      # kit's text) only when the kit has one.
+      # kit's text) only when the kit has one; +closed+ only when the kit
+      # is closed (a `tools:` kit).
       def summary
         return nil if toolkit.name == Toolkit::FULL && left_out.empty? && resolved.fallback.nil? &&
                       resolved.groups == :all
 
         summary = { name: toolkit.name, label: toolkit.label, left_out: left_out, reachable: reachable,
                     removed: removed, fallback: resolved.fallback, groups: resolved.groups }
-        resolved.prompt ? summary.merge(prompt: resolved.prompt) : summary
+        summary.merge!(prompt: resolved.prompt) if resolved.prompt
+        summary.merge!(closed: true) if resolved.closed
+        summary
       end
     end
 
@@ -170,6 +176,29 @@ module Samagotchi
       return nil if value.is_a?(Array) && value.all? { |group| group.is_a?(String) || group.is_a?(Symbol) || group.is_a?(Numeric) }
 
       "groups must be a list of group names or globs"
+    end
+
+    # Why +value+ can't be a kit's tools: a list of tool names. A nil value
+    # is not a list either.
+    def self.tools_error(value)
+      return "tools must be a list of tool names" unless value.is_a?(Array) &&
+                                                         value.all? { |tool| tool.is_a?(String) || tool.is_a?(Symbol) || tool.is_a?(Numeric) }
+
+      nil
+    end
+
+    # config.yml's toolkit.kits.NAME line for a spec whose tools: is
+    # invalid (base: and tools: together, or a tools: that isn't a list),
+    # nil when it can be: the one wording a worker's warning and a
+    # creation's refusal both start with.
+    def self.config_tools_error(name, spec)
+      return nil unless spec.key?("tools")
+
+      base = spec["base"]
+      return "toolkit.kits.#{name}: base: and tools: together" if base.is_a?(String) && !base.strip.empty?
+
+      problem = tools_error(spec["tools"])
+      problem && "toolkit.kits.#{name}: #{problem}"
     end
 
     # config.yml's toolkit.kits.NAME line for a +value+ that can't be its
@@ -210,8 +239,15 @@ module Samagotchi
         break unless spec.is_a?(Hash)
 
         spec = spec.transform_keys(&:to_s)
+        if (problem = config_tools_error(name, spec))
+          raise Refused.for(toolkit.name, problem)
+        end
+
         problem = config_groups_error(name, spec["groups"])
         raise Refused.for(toolkit.name, problem) if problem
+
+        # A closed kit declares nothing from a base; the walk stops here.
+        break if spec.key?("tools")
 
         name = (spec["base"] || FULL).to_s
       end
@@ -226,14 +262,18 @@ module Samagotchi
     #   it. +groups+: :all or a sorted list of source group names/globs; nil
     #   inherits the base's.
     #   +description+: optional classifier text; it is not prompt text.
-    Kit = Data.define(:name, :base, :tools, :add, :remove, :source, :prompt, :groups, :description) do
+    #   +closed+: true for a kit whose +tools+ is the whole list (a closed
+    #   kit: nothing comes from a base, rules 1–6 of the Toolkits docs; set
+    #   only by config, memory and bundle kits, never inferred from +tools:).
+    Kit = Data.define(:name, :base, :tools, :add, :remove, :source, :prompt, :groups, :description, :closed) do
       def initialize(name:, base: nil, tools: nil, add: [], remove: [], source: "core", prompt: nil, groups: nil,
-                     description: nil)
+                     description: nil, closed: false)
         super(name: name.to_s, base: base&.to_s, tools: tools == :all ? :all : Toolkit.tool_names(tools),
               add: Toolkit.tool_names(add), remove: Toolkit.tool_names(remove), source: source.to_s,
               prompt: prompt.is_a?(String) ? prompt.strip.freeze : nil,
               groups: groups.nil? ? nil : Toolkit.group_names(groups),
-              description: description.is_a?(String) ? description.strip.freeze : nil)
+              description: description.is_a?(String) ? description.strip.freeze : nil,
+              closed: closed == true)
       end
     end
 
@@ -292,10 +332,12 @@ module Samagotchi
     # own toolkit couldn't be resolved (this is FULL then), nil when it was.
     # +prompt+: the kit's prompt text (its own or its base's), nil without.
     # +groups+: :all or the sorted source group names/globs it reaches.
-    Resolved = Data.define(:name, :all_core, :core, :added, :removed, :fallback, :prompt, :groups) do
-      def initialize(name:, all_core: false, core: [], added: [], removed: [], fallback: nil, prompt: nil, groups: :all)
+    Resolved = Data.define(:name, :all_core, :core, :added, :removed, :fallback, :prompt, :groups, :closed) do
+      def initialize(name:, all_core: false, core: [], added: [], removed: [], fallback: nil, prompt: nil, groups: :all,
+                     closed: false)
         super(name: name.to_s, all_core: all_core, core: core.dup.freeze, added: added.dup.freeze,
-              removed: removed.dup.freeze, fallback: fallback, prompt: prompt, groups: Toolkit.group_names(groups))
+              removed: removed.dup.freeze, fallback: fallback, prompt: prompt,
+              groups: Toolkit.group_names(groups), closed: closed == true)
       end
 
       KitChange = Data.define(:before, :after)
@@ -309,13 +351,28 @@ module Samagotchi
       # tool (chi.tool(declare: :kit)) declares it, which nil never does.
       def everything? = all_core && added.empty? && removed.empty? && prompt.nil? && groups == :all
 
+      # Whether the tool index reaches tools the kit leaves out: true for an
+      # open kit (today's behaviour); for a closed one, only when call_tool is
+      # in the kit's core or added and not removed (nano-lazy). Registry
+      # #reachable? returns false when this is false, so a strict closed kit
+      # leaves nothing out and declares no find_tools/call_tool.
+      def reaches_rest?
+        return true unless closed
+
+        !removed.include?(Tools::BuiltinCalls::VIA) &&
+          (core.include?(Tools::BuiltinCalls::VIA) || added.include?(Tools::BuiltinCalls::VIA))
+      end
+
       # A plugin tool's declare: (Registry::Entry#declare) picks its rule:
       # :always is declared unless removed, :kit only when added; any other
-      # tool by the kit's list (all of them on full).
+      # tool by the kit's list (all of them on full). A closed kit answers
+      # from its core right after the removed / added / layer checks: rule 3,
+      # an :always tool comes in only when listed.
       # @param entry [Tools::Registry::Entry]
       def declares?(entry)
         return false if removed.include?(entry.name)
         return true if added.include?(entry.name) || !entry.layer.nil?
+        return core.include?(entry.name) if closed
         return true if entry.declare == :always
         return false if entry.declare == :kit
 
@@ -399,27 +456,31 @@ module Samagotchi
                resolve_kit(kit.base, kits, seen + [name])
              else
                Resolved.new(name: name, all_core: kit.tools == :all, core: kit.tools == :all ? [] : kit.tools,
-                            groups: kit.groups || :all)
+                            groups: kit.groups || (kit.closed ? [] : :all), closed: kit.closed)
              end
       prompt = kit.prompt.nil? ? base.prompt : kit.prompt
       groups = kit.groups.nil? ? base.groups : kit.groups
       base.changed(add: kit.add, remove: kit.remove)
-          .with(name: name, prompt: prompt.to_s.empty? ? nil : prompt, groups: groups)
+          .with(name: name, prompt: prompt.to_s.empty? ? nil : prompt, groups: groups, closed: base.closed)
     end
 
     # The keys a config kit entry takes.
-    KIT_KEYS = %w[base add remove prompt groups description].freeze
+    KIT_KEYS = %w[base add remove tools prompt groups description].freeze
 
     # The kits known: the built-ins, then config's toolkit.kits, then the
     # plugins' (chi.toolkit). A config kit with a built-in's name is left
     # out (one it can't redefine) with a line in +errors+, and so is one
-    #   that isn't a {base:, add:, remove:, prompt:, groups:, description:} map. One with another key
-    # (a typo, a tools: list) still loads, with a line naming the key, and
+    #   that isn't a {base:, add:, remove:, tools:, prompt:, groups:, description:} map. One with another key
+    # (a typo) still loads, with a line naming the key, and
     # so does one whose prompt isn't text or is over PROMPT_MAX characters:
     # without the prompt, with a line saying why. One whose groups: isn't
     # a name or a list (config_groups_error) loads reaching no group, with
     # a line: a session saved on it before the typo (no new one starts on
-    # it: check_new!) never reaches wider than written.
+    # it: check_new!) never reaches wider than written. One with a tools:
+    # key is closed: its tools are the list, nothing comes from a base
+    # (base + tools: together, or a tools: that isn't a list, leaves it
+    # out, with a line); groups: defaults to [] and written groups work,
+    # and the kit carries closed: true.
     # @param config [Hash, nil] toolkit.kits
     # @param plugins [Array<Kit>]
     # @param errors [Array<String>] gets a line per kit left out or unknown key
@@ -436,7 +497,34 @@ module Samagotchi
           spec = spec.transform_keys(&:to_s)
           (spec.keys - KIT_KEYS).each do |key|
             errors << "toolkit.kits.#{name}: unknown key #{key} " \
-                      "(a kit takes base:, add:, remove:, prompt:, groups:, description:)"
+                      "(a kit takes base:, add:, remove:, tools:, prompt:, groups:, description:)"
+          end
+          if spec.key?("tools")
+            if (problem = config_tools_error(name, spec))
+              errors << problem
+              next
+            end
+            if (problem = prompt_error(spec["prompt"]))
+              errors << "toolkit.kits.#{name}: #{problem}; the kit loads without it"
+              spec.delete("prompt")
+            end
+            if (problem = description_error(spec["description"]))
+              errors << "toolkit.kits.#{name}: #{problem}; the kit loads without it"
+              spec.delete("description")
+            end
+            if (problem = config_groups_error(name, spec["groups"]))
+              errors << "#{problem}; the kit reaches no tool-index group until it is fixed"
+              spec["groups"] = []
+            end
+            tools = spec["tools"]
+            if tools.include?("find_tools") && !tools.include?("call_tool")
+              errors << "toolkit.kits.#{name}: find_tools is ignored without call_tool"
+              spec["tools"] = tools.reject { |tool| tool == "find_tools" }
+            end
+            kits[name] = Kit.new(name: name, base: nil, tools: spec["tools"], add: spec["add"],
+                                 remove: spec["remove"], prompt: spec["prompt"], groups: spec["groups"],
+                                 source: "config", description: spec["description"], closed: true)
+            next
           end
           if (problem = prompt_error(spec["prompt"]))
             errors << "toolkit.kits.#{name}: #{problem}; the kit loads without it"
