@@ -187,7 +187,7 @@ module Samagotchi
         @peer_facts = peer_facts
         @kit_change = kit_change
         @toolkit_check = toolkit_check
-        @service_stop = service_stop || ->(_bundle, services) { services.each(&:stop) }
+        @service_stop = service_stop || ->(_bundle, services, reason = nil) { services.each { |service| service.stop(reason) } }
         @audience_swap = audience_swap || ->(_bundle) { 0 }
       end
 
@@ -742,7 +742,7 @@ module Samagotchi
       end
 
       def stop_services(bundle, services)
-        @service_stop.call(bundle, services) unless services.empty?
+        @service_stop.call(bundle, services, :reload) unless services.empty?
       end
 
       def service_change(started, stopped)

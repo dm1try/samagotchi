@@ -433,7 +433,7 @@ RSpec.describe "Plugin services reload" do
     expect(service_log(log)).to eq(["start late"])
   end
 
-  it "a copy of decision-card reloads after an edit; an open short ends with its cut-off words; the answer has the services line" do
+  it "a copy of decision-card reloads after an edit; an open short ends with its reload words; the answer has the services line" do
     shipped = File.expand_path("../../../lib/samagotchi/bundles/decision-card", __dir__)
     copy = File.join(tmpdir, "decision-card")
     FileUtils.cp_r(shipped, copy)
@@ -464,7 +464,7 @@ RSpec.describe "Plugin services reload" do
 
     expect(status).to eq(:ok)
     expect(output).to include("Its service short_requests starts fresh; the old version's was stopped.")
-    expect(cards.last).to eq(id: "short-card", title: "Short version", body: plugin.class.const_get(:SHORT_CUT_OFF))
+    expect(cards.last).to eq(id: "short-card", title: "Short version", body: plugin.class.const_get(:SHORT_RELOADED))
   ensure
     release << true if release && short_thread&.alive?
     join!(short_thread, "the short request") if short_thread

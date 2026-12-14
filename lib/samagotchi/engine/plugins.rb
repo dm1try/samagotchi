@@ -135,15 +135,15 @@ module Samagotchi
                            },
                            kit_change: ->(bundle, kits) { @toolkit_binding.plugin_kit_change(bundle, kits) },
                            toolkit_check: ->(bundle, kits) { @toolkit_binding.validate_plugin_kits(bundle, kits) },
-                           service_stop: ->(bundle, services) { stop_plugin_services(bundle, services) },
+                           service_stop: ->(bundle, services, reason = nil) { stop_plugin_services(bundle, services, reason) },
                            audience_swap: ->(bundle) { @audiences_changed ? @audiences_changed.call(bundle) : 0 },
                            after_switch: ->(name, changed, **facts) { after_plugin_switch(name, changed, **facts) })
       end
       private :plugin_reloader
 
-      def stop_plugin_services(bundle, services)
+      def stop_plugin_services(bundle, services, reason = nil)
         thread = BackgroundThread.start("plugin-stop:#{bundle}", area: :plugins, kind: :one_shot,
-                                        report_on_exception: false) { services.reverse_each(&:stop) }
+                                        report_on_exception: false) { services.reverse_each { |service| service.stop(reason) } }
         @lifecycle_mutex.synchronize do
           @plugin_service_stop_threads.select!(&:alive?)
           @plugin_service_stop_threads << thread

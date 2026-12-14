@@ -29,6 +29,19 @@ RSpec.describe Samagotchi::Plugin::Service do
     expect { service.value }.to raise_error(described_class::Stopped, /b:srv is stopped/)
   end
 
+  it "passes the stop's reason to a one-argument on_stop callback, and ignores it for a callback with none" do
+    log = []
+    service = described_class.new("b:srv") do |svc|
+      svc.on_stop { log << :old }
+      svc.on_stop { |reason| log << [:new, reason] }
+      :client
+    end
+    service.value
+    service.stop(:reload)
+    expect(log).to eq([%i[new reload], :old])
+    expect(service.state).to eq(:stopped)
+  end
+
   it "stops a service that never started without running anything" do
     service = described_class.new("b:srv") { raise "never" }
     service.stop
@@ -74,6 +87,16 @@ RSpec.describe Samagotchi::Plugin::Services do
     end
     services.stop_all
     expect(log).to eq(%w[c b a])
+  end
+
+  it "passes the stop's reason to every service in stop_all" do
+    log = []
+    services = described_class.new
+    %w[a b].each do |name|
+      services.add(Samagotchi::Plugin::Service.new(name) { |svc| svc.on_stop { |reason| log << [name, reason] } }).value
+    end
+    services.stop_all(:reload)
+    expect(log).to eq([["b", :reload], ["a", :reload]])
   end
 
   it "swaps one bundle's services in place and restores them without touching another bundle" do
