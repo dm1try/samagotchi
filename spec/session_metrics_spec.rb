@@ -385,6 +385,40 @@ RSpec.describe Samagotchi::SessionMetrics do
   describe "the turn record's tokens" do
     def usage(prompt, completion) = { "usage" => { "prompt_tokens" => prompt, "completion_tokens" => completion } }
 
+    def usage_cached(prompt, completion, cached)
+      { "usage" => { "prompt_tokens" => prompt, "completion_tokens" => completion,
+                     "prompt_tokens_details" => { "cached_tokens" => cached } } }
+    end
+
+    it "keeps the last server-backed generation's cached reads, not the turn's sum" do
+      feed([
+        { type: :turn_started, session_id: "sess-1", prompt: "hi" },
+        { type: :generation_started, iteration: 1 },
+        { type: :generation_chunk, iteration: 1, content: "a", payload: usage_cached(100_000, 5, 100_000) },
+        { type: :generation_completed, iteration: 1 },
+        { type: :generation_started, iteration: 2 },
+        { type: :generation_chunk, iteration: 2, content: "b", payload: usage_cached(182_000, 5, 176_000) },
+        { type: :generation_completed, iteration: 2 },
+        { type: :turn_completed }
+      ])
+
+      record = metrics.snapshot[:turn_records].last
+      expect(record[:cached_tokens_last]).to eq(176_000)
+      expect(record[:cached_tokens_sum]).to eq(276_000)
+    end
+
+    it "leaves the cached reads out for an estimate-only generation" do
+      feed([
+        { type: :turn_started, session_id: "sess-1", prompt: "hi" },
+        { type: :generation_started, iteration: 1 },
+        { type: :generation_chunk, iteration: 1, content: "x" * 40, payload: { "content" => "x" * 40 } },
+        { type: :generation_completed, iteration: 1 },
+        { type: :turn_completed }
+      ])
+
+      expect(metrics.snapshot[:turn_records].last[:cached_tokens_last]).to be_nil
+    end
+
     it "folds each generation: last prompt, sums, context at the end, model and counts" do
       feed([
         { type: :turn_started, session_id: "sess-1", prompt: "hi" },

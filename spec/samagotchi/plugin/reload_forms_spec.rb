@@ -656,7 +656,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
   end
 
   describe "the question before a cache restart" do
-    before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000) }
+    before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil) }
 
     it "asks for a trial that renames a tool; Apply loads the bytes the question named, not the folder's edit" do
       install("spikey", version("v0"))

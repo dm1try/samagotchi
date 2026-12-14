@@ -35,6 +35,8 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
     FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir)
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     allow_any_instance_of(Samagotchi::Engine).to receive(:cache_restart_tokens).and_return(41_000)
+    allow_any_instance_of(Samagotchi::Engine).to receive(:cache_restart_cached).and_return(nil)
+    allow_any_instance_of(Samagotchi::Engine).to receive(:cache_restart_price).and_return(nil)
   end
 
   after { FileUtils.rm_rf(tmpdir) }

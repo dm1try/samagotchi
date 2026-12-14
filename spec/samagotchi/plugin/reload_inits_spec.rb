@@ -259,7 +259,7 @@ RSpec.describe "Plugin init tasks reload" do
     log = File.join(tmpdir, "init.log")
     dir = install("thing", plugin_source("chi.tool('old_tool', 'old') { 'old' }; #{init_declaration("old", log, body: "nil")}"))
     engine = build_engine
-    allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+    allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
     new_source = plugin_source("chi.tool('new_tool', 'new') { 'new' }; #{init_declaration("new", log, body: "File.write(#{log.inspect}, 'new')")}")
     File.write(File.join(dir, "plugin.rb"), new_source)
 

@@ -19,6 +19,9 @@ module Samagotchi
         def history? = history ? true : false
         def cache_restart_tokens = tokens
         def cache_restart_anthropic? = false
+        def cache_restart_cached = nil
+        def cache_restart_price = nil
+        def model_price_for(_name) = nil
       end
 
       module_function

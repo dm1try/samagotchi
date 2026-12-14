@@ -14,6 +14,9 @@ RSpec.describe Samagotchi::ReasoningHistoryCommand do
 
       def history? = !!replied
       def cache_restart_tokens = nil
+      def cache_restart_cached = nil
+      def cache_restart_price = nil
+      def model_price_for(_name) = nil
       def cache_restart_anthropic? = false
 
       def reasoning_history_cache_cost(from, to) = cost_for&.call(from, to)

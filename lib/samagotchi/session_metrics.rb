@@ -130,6 +130,10 @@ module Samagotchi
       # prompt (an LLM context edit can make a later one smaller).
       :generations,
       :prompt_last,
+      # The last server-backed generation's cached reads (the cached twin of
+      # prompt_last: an estimated generation has no count, so the turn's last
+      # known one stands in, as prompt_last does).
+      :cached_last,
       :prompt_max,
       :prompt_sum,
       :completion_last,
@@ -746,6 +750,7 @@ module Samagotchi
           gen_reasoning_max: 0,
           generations: 0,
           prompt_last: nil,
+          cached_last: nil,
           prompt_max: nil,
           prompt_sum: 0,
           completion_last: 0,
@@ -905,6 +910,7 @@ module Samagotchi
       if turn.gen_had_server
         completion = turn.gen_completion_max
         turn.prompt_last = turn.gen_prompt_max
+        turn.cached_last = turn.gen_cached_max
         turn.prompt_max = [turn.prompt_max.to_i, turn.gen_prompt_max].max
         turn.prompt_sum += turn.gen_prompt_max
         turn.token_sources |= ["server"]
@@ -1032,6 +1038,7 @@ module Samagotchi
         model_ref: turn.model_ref,
         generations: turn.generations,
         prompt_tokens: turn.prompt_last,
+        cached_tokens_last: turn.cached_last,
         prompt_tokens_max: turn.prompt_max,
         prompt_tokens_sum: turn.prompt_sum,
         completion_tokens: turn.completion_sum,

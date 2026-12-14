@@ -27,7 +27,7 @@ RSpec.describe "Plugin reload with prompt sections" do
   before do
     FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir)
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
-    allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+    allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
   end
 
   after { FileUtils.rm_rf(tmpdir) }

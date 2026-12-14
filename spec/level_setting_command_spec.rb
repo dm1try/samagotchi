@@ -32,6 +32,9 @@ RSpec.describe Samagotchi::LevelSettingCommand do
       def thinking_explained(own: thinking_override) = explained(own, :medium)
       def reasoning_history_explained(native: false, own: reasoning_history_override) = native && explained(own, :turn)
       def cache_restart_tokens = nil
+      def cache_restart_cached = nil
+      def cache_restart_price = nil
+      def model_price_for(_name) = nil
       def cache_restart_anthropic? = false
 
       def explained(own, model_level)

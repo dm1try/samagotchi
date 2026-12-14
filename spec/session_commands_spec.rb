@@ -552,6 +552,9 @@ RSpec.describe Samagotchi::SessionCommands do
 
       it "names the size it rereads when known" do
         allow(engine).to receive(:cache_restart_tokens).and_return(12_400)
+        allow(engine).to receive(:cache_restart_cached).and_return(nil)
+        allow(engine).to receive(:cache_restart_price).and_return(nil)
+        allow(engine).to receive(:model_price_for).and_return(nil)
 
         expect(commands.run("/model alpha:gemma-small").output)
           .to include("reads the whole conversation again (about 12.4k tokens).")
