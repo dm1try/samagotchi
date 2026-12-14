@@ -98,6 +98,27 @@ RSpec.describe "Plugin services reload" do
     stop_threads(engine).each { |thread| thread.join(10) or raise "service stop thread still running" }
   end
 
+  it "lists services and toolkits in the answer" do
+    old_source = plugin_source("thing", <<~RUBY)
+      chi.toolkit("probe-kit", base: "lean", prompt: "x")
+      #{service_declaration(:worker, "v1", File.join(tmpdir, "services.log"))}
+    RUBY
+    dir = install("thing", old_source)
+    engine = build_engine
+    new_source = plugin_source("thing", <<~RUBY)
+      chi.toolkit("probe-kit", base: "lean", prompt: "y")
+      #{service_declaration(:worker, "v2", File.join(tmpdir, "services.log"))}
+    RUBY
+    File.write(File.join(dir, "plugin.rb"), new_source)
+
+    output, status, = reload(engine, "thing")
+    wait_for_stops(engine)
+
+    expect(status).to eq(:ok)
+    expect(output).to include("1 service, 1 toolkit")
+    expect(output).not_to include("tool kits")
+  end
+
   it "after a reload the Engine's list holds only the new service, the old one is stopped, and shutdown stops the new one" do
     log = File.join(tmpdir, "services.log")
     old_source = plugin_source("thing", service_declaration(:worker, "v1", log))
