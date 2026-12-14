@@ -97,13 +97,18 @@ module Samagotchi
       # @return [Symbol] a key of MESSAGES
       attr_reader :reason
 
-      def initialize(reason)
+      # +by+: who made the drop the reason names (LLMContextEdit#by): a
+      # plugin's is named by the plugin's name instead of "the user".
+      def initialize(reason, by: nil)
         @reason = reason
-        super(MESSAGES.fetch(reason))
+        super(self.class.text(reason, by: by))
       end
 
       # The words for +reason+, for a caller that only reports it.
-      def self.text(reason) = MESSAGES.fetch(reason)
+      def self.text(reason, by: nil)
+        words = MESSAGES.fetch(reason)
+        LLMContextEdit.plugin?(by) ? words.sub("the user", LLMContextEdit.who(by)) : words
+      end
     end
 
     # What a KEY names: an item's identity (WorkingSet's kind and key) and
@@ -244,8 +249,8 @@ module Samagotchi
       raise Refused, :already_pinned if pinned?(pins, target)
 
       undone = nil
-      if outputs.any? { |output| drop_of(conversation, output) }
-        raise Refused, :undrop_first unless pending?(conversation, DROP, target)
+      if (held = outputs.filter_map { |output| drop_of(conversation, output) }.first)
+        raise Refused.new(:undrop_first, by: held.by) unless pending?(conversation, DROP, target)
 
         undone = undrop(conversation, target, strategy: strategy, cwd: cwd, sent: false)
       end
@@ -280,7 +285,8 @@ module Samagotchi
       raise Refused, reason if reason
 
       outputs = WorkingSet.outputs_of(conversation, kind: target.kind, key: target.key, strategy: strategy, cwd: cwd)
-      raise Refused, :undrop_first if outputs.any? { |output| drop_of(conversation, output) }
+      held = outputs.filter_map { |output| drop_of(conversation, output) }.first
+      raise Refused.new(:undrop_first, by: held.by) if held
       raise Refused, :in_prompt if outputs.empty? && prompt_memory?(target, in_prompt)
       raise Refused, :already_sent if outputs.any?(&:sent) && live?(conversation, target, strategy, cwd)
 
@@ -313,6 +319,8 @@ module Samagotchi
     end
 
     # +output+'s drop (an LLMContextEdit), or nil.
+    # The drop +output+ holds, whoever made it (the user's or a plugin's:
+    # the user may undrop any; refusals name its maker by its +by+).
     def drop_of(conversation, output)
       edit = LLMContextEdit.on(conversation[output.index])[output.id]
       edit if edit&.kind == LLMContextEdit::DROP
