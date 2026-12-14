@@ -560,7 +560,7 @@ module Samagotchi
     # and the ones the toolkit removes (only the user brings those back)
     # get a sentence each; with call_tool not declared, one list.
     def not_loaded_line(surface)
-      names = surface.left_out.keys
+      names = surface.left_out.reject { |_, reason| reason == :outside }.keys
       return nil if names.empty?
 
       toolkit = "(toolkit #{surface.toolkit&.name})"

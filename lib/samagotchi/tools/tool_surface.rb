@@ -53,7 +53,7 @@ module Samagotchi
         new(declared: registry.entries(layers: layers, toolkit: toolkit),
             index_only: reachable.map { |name| registry[name] },
             left_out: registry.left_out_names(layers: layers, toolkit: toolkit)
-                              .to_h { |name| [name, reachable.include?(name) ? :indexed : :user_only] },
+                              .to_h { |name| [name, reason_for(name, toolkit, reachable)] },
             removed: registry.removed_names(layers: layers, toolkit: toolkit),
             stranded: registry.stranded_names(layers: layers, toolkit: toolkit),
             registered: registry.registered.to_h { |entry| [entry.name, entry] },
@@ -77,6 +77,22 @@ module Samagotchi
       # @param context [TurnContext]
       # @return [ToolSurface]
       def self.of(context) = context.surface || raise(MissingSurface)
+
+      # The reason a left-out name is left out: :indexed when call_tool
+      # reaches it; :outside when the toolkit is a strict closed one (the
+      # tool is not part of the kit at all); :user_only otherwise. The
+      # prompt, the explainer, /toolkit and the chip skip :outside; the
+      # gate and the error keep it.
+      # @param name [String, Symbol]
+      # @param toolkit [Toolkit::Resolved, nil]
+      # @param reachable [Array<String>]
+      # @return [Symbol]
+      def self.reason_for(name, toolkit, reachable)
+        return :indexed if reachable.include?(name)
+        return :outside if toolkit&.closed && !toolkit.reaches_rest?
+
+        :user_only
+      end
 
       # A bare kernel's or loop's own +context+ (no Engine turn: a spec, a
       # bench) with a surface: its own, else one built now from +registry+
@@ -165,6 +181,8 @@ module Samagotchi
           schema = " (#{ToolIndex::FIND_NAME} gives its inputSchema)" if names.include?(ToolIndex::FIND_NAME)
           "Error: #{name} isn't declared#{in_toolkit}; call it with #{BuiltinCalls::VIA}(tool: \"chi/#{name}\", args: {…})" \
             "#{schema}. Available: #{names.join(", ")}"
+        elsif left_out_reason?(name)
+          "Error: no such tool. Available: #{names.join(", ")}"
         elsif left_out?(name)
           "Error: #{name} isn't loaded#{in_toolkit} and can't be loaded from " \
             "here; only the user can (/toolkit add #{name}). Available: #{names.join(", ")}"
@@ -183,6 +201,10 @@ module Samagotchi
       def deferred_for(conversation) = DeferredTools.list(self, conversation)
 
       private
+
+      # Whether +name+ is a tool the surface leaves out as :outside (a
+      # strict closed kit's: not part of the kit at all).
+      def left_out_reason?(name) = left_out[name.to_s] == :outside
 
       # +list+ itself when frozen, else a frozen copy (the caller's stays
       # as it is).

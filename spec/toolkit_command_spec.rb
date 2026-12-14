@@ -104,6 +104,25 @@ RSpec.describe Samagotchi::ToolkitCommand do
     expect(output).to start_with("Switching to mykit declares the same tools under its own name.")
   end
 
+  it "asks first for a switch between an open and a closed kit that declare the same tools" do
+    allow(Samagotchi::Toolkit).to receive(:config_kits)
+      .and_return("strict-open" => { "base" => "lean", "groups" => [],
+                                     "remove" => %w[read write edit memory_read memory_write task_create task_get task_list
+                                                    task_stop ask_user_question web_fetch context_read
+                                                    delegate delegate_result ask_session list_sessions send_note
+                                                    register_reminder cancel_reminder list_reminders
+                                                    schedule_task list_schedules cancel_schedule objectives plugin_reload] },
+                  "nano" => { "tools" => %w[execute task_wait] })
+    session.toolkit = Samagotchi::Toolkit.new(name: "strict-open")
+    allow(engine).to receive(:history?).and_return(true)
+
+    _, changed, ask = command.run("nano")
+
+    expect(changed).to be(false)
+    expect(ask&.line).to eq("/toolkit nano --yes")
+    expect(session.toolkit).to eq(Samagotchi::Toolkit.new(name: "strict-open"))
+  end
+
   it "asks first for a kit with the same tools and another prompt text, and says so; the same text is no change" do
     allow(Samagotchi::Toolkit).to receive(:config_kits)
       .and_return("terse" => { "base" => "lean", "prompt" => "- Be concise" },

@@ -194,11 +194,11 @@ RSpec.describe Samagotchi::Toolkit do
 
   it "loads a config kit with an unknown key and warns about the key (a typo, not a broken kit)" do
     errors = []
-    kits = described_class.kits(config: { "audit" => { "base" => "lean", "tools" => ["read"], remvoe: ["x"] } },
+    kits = described_class.kits(config: { "audit" => { "base" => "lean", ftools: ["read"], remvoe: ["x"] } },
                                 errors: errors)
     expect(kits["audit"].base).to eq("lean")
-    expect(errors).to eq(["toolkit.kits.audit: unknown key tools (a kit takes base:, add:, remove:, prompt:, groups:, description:)",
-                          "toolkit.kits.audit: unknown key remvoe (a kit takes base:, add:, remove:, prompt:, groups:, description:)"])
+    expect(errors).to eq(["toolkit.kits.audit: unknown key ftools (a kit takes base:, add:, remove:, tools:, prompt:, groups:, description:)",
+                          "toolkit.kits.audit: unknown key remvoe (a kit takes base:, add:, remove:, tools:, prompt:, groups:, description:)"])
   end
 
   it "doesn't let a plugin kit replace one already known" do
@@ -372,6 +372,114 @@ RSpec.describe Samagotchi::Toolkit do
       expect(kits["limit"].description.length).to eq(300)
       expect(errors).to eq(["toolkit.kits.odd: description must be text; the kit loads without it",
                             "toolkit.kits.long: description is over 300 characters; the kit loads without it"])
+    end
+  end
+
+  describe "a closed kit (tools:)" do
+    it "resolves closed with no warning, with no base and no group default beyond []" do
+      errors = []
+      kits = described_class.kits(config: { "nano" => { "tools" => %w[execute task_wait] } }, errors: errors)
+      resolved = described_class.new(name: "nano").resolve(kits)
+      expect(resolved.closed).to be(true)
+      expect(resolved.all_core).to be(false)
+      expect(resolved.core).to eq(%w[execute task_wait])
+      expect(resolved.groups).to eq([])
+      expect(resolved.fallback).to be_nil
+      expect(resolved.everything?).to be(false)
+      expect(resolved.reaches_rest?).to be(false)
+      expect(errors).to eq([])
+    end
+
+    it "keeps built-ins open: lean's tools: list is not a closed kit" do
+      lean = described_class.new(name: "lean").resolve(described_class.kits)
+      expect(lean.closed).to be(false)
+      expect(lean.reaches_rest?).to be(true)
+      expect(lean.everything?).to be(false)
+    end
+
+    it "refuses base: and tools: together, and leaves the kit out" do
+      errors = []
+      kits = described_class.kits(config: { "mix" => { "base" => "lean", "tools" => ["execute"] } }, errors: errors)
+      expect(kits["mix"]).to be_nil
+      expect(errors).to eq(["toolkit.kits.mix: base: and tools: together"])
+    end
+
+    it "warns about a tools: that isn't a list and leaves the kit out" do
+      errors = []
+      kits = described_class.kits(config: { "odd" => { "base" => "lean", "tools" => { "execute" => true } },
+                                            "nil" => { "tools" => nil } }, errors: errors)
+      expect(kits["odd"]).to be_nil
+      expect(kits["nil"]).to be_nil
+      expect(errors).to eq(["toolkit.kits.odd: base: and tools: together",
+                            "toolkit.kits.nil: tools must be a list of tool names"])
+    end
+
+    it "keeps a kit on a closed base closed, with add: and remove: applied to the list" do
+      errors = []
+      kits = described_class.kits(config: { "nano" => { "tools" => %w[execute task_wait] },
+                                            "nano-child" => { "base" => "nano", "add" => ["read"] },
+                                            "pruned" => { "base" => "nano", "remove" => ["execute"] },
+                                            "leaf" => { "base" => "nano", "remove" => ["read"] } }, errors: errors)
+      child = described_class.new(name: "nano-child").resolve(kits)
+      expect(child.closed).to be(true)
+      expect(child.core).to eq(%w[execute task_wait])
+      expect(child.added).to eq(["read"])
+      expect(child.removed).to eq([])
+      expect(child.reaches_rest?).to be(false)
+
+      pruned = described_class.new(name: "pruned").resolve(kits)
+      expect(pruned.closed).to be(true)
+      expect(pruned.removed).to eq(["execute"])
+      leaf = described_class.new(name: "leaf").resolve(kits)
+      expect(leaf.removed).to eq(["read"])
+      expect(errors).to eq([])
+    end
+
+    it "defaults groups to [] with a base-less closed kit and inherits them through a base" do
+      kits = described_class.kits(config: { "nano" => { "tools" => ["execute"] },
+                                            "nano-child" => { "base" => "nano" } })
+      expect(described_class.new(name: "nano").resolve(kits).groups).to eq([])
+      expect(described_class.new(name: "nano-child").resolve(kits).groups).to eq([])
+      kits = described_class.kits(config: { "nano" => { "tools" => ["execute"], "groups" => ["chrome"] } })
+      expect(described_class.new(name: "nano").resolve(kits).groups).to eq(["chrome"])
+    end
+
+    it "ignores find_tools without call_tool, with a line" do
+      errors = []
+      kits = described_class.kits(config: { "odd" => { "tools" => %w[execute find_tools] } }, errors: errors)
+      expect(kits["odd"].tools).to eq(["execute"])
+      expect(errors).to eq(["toolkit.kits.odd: find_tools is ignored without call_tool"])
+    end
+
+    it "keeps find_tools with call_tool listed, declared by the index" do
+      kits = described_class.kits(config: { "lazy" => { "tools" => %w[execute find_tools call_tool] } })
+      resolved = described_class.new(name: "lazy").resolve(kits)
+      expect(resolved.core).to eq(%w[execute find_tools call_tool])
+      expect(resolved.reaches_rest?).to be(true)
+    end
+  end
+
+  describe "a new session refused by check_new! on a broken closed kit" do
+    let(:config) do
+      { "nano" => { "tools" => %w[execute task_wait] },
+        "bad-base" => { "base" => "lean", "tools" => ["execute"] },
+        "bad-list" => { "tools" => "execute" },
+        "nano-child" => { "base" => "nano" } }
+    end
+
+    it "refuses base: + tools: together and a tools: that isn't a list" do
+      expect { described_class.check_new!(described_class.new(name: "bad-base"), config: config) }
+        .to raise_error(Samagotchi::Toolkit::Refused,
+                        "toolkit.kits.bad-base: base: and tools: together; fix config.yml to start a session on toolkit bad-base")
+      expect { described_class.check_new!(described_class.new(name: "bad-list"), config: config) }
+        .to raise_error(Samagotchi::Toolkit::Refused,
+                        "toolkit.kits.bad-list: tools must be a list of tool names; fix config.yml to start a session on toolkit bad-list")
+    end
+
+    it "takes a valid tools: kit and a kit on a closed base" do
+      expect(described_class.check_new!(described_class.new(name: "nano"), config: config).name).to eq("nano")
+      expect(described_class.check_new!(described_class.new(name: "nano-child"), config: config).name)
+        .to eq("nano-child")
     end
   end
 

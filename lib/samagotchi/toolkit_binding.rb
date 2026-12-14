@@ -136,7 +136,8 @@ module Samagotchi
       tools = published
       surface = Tools::ToolSurface.for(tools, toolkit: filter)
       Toolkit::Explained.new(toolkit: toolkit, resolved: resolved, declared: surface.declared,
-                             left_out: surface.left_out.keys, reachable: surface.index_only.map(&:name),
+                             left_out: surface.left_out.reject { |_, reason| reason == :outside }.keys,
+                             reachable: surface.index_only.map(&:name),
                              removed: surface.removed, pending: filter != tools.toolkit)
     end
 
@@ -239,6 +240,7 @@ module Samagotchi
       resolved = Toolkit.of(session&.toolkit).resolve(kits(errors))
       warn_unresolved(session, resolved, errors, on_event)
       warn_unknown_groups(resolved, on_event)
+      warn_unknown_tools(resolved, @tools.call, on_event)
       resolved = nil if resolved.everything?
       tools = @tools.call
       tools.reaching_kit = ->(group) { reaching_kit(group) }
@@ -409,5 +411,24 @@ module Samagotchi
         @emit.call(on_event, { type: :guardrail_warning, message: line, label: "toolkit" })
       end
     end
+
+    # One line, once per process, per tool a closed kit's `tools:` names that
+    # no registered tool has (a typo, a bundle that isn't installed): the
+    # kit still loads.
+    def warn_unknown_tools(resolved, tools, on_event)
+      return unless resolved.closed
+
+      resolved.core.uniq.each do |name|
+        next if tools.key?(name)
+
+        line = "toolkit.kits.#{resolved.name}: tools names no tool #{name}"
+        next if @warned.include?(line)
+
+        @warned << line
+        Log.warn(:config, "toolkit_tools_unknown", message: line)
+        @emit.call(on_event, { type: :guardrail_warning, message: line, label: "toolkit" })
+      end
+    end
+    private :warn_unknown_tools
   end
 end
