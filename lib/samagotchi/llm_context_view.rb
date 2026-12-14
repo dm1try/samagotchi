@@ -214,7 +214,10 @@ module Samagotchi
       edit = LLMContextEdit.on(entry)[LLMContextEdit::SELF]
       return entry unless edit && sends?(edit) && !self.class.step?(entry)
 
-      entry.merge(content: edit.stub(whole: true), EDITED => true).except(:anthropic_content, :thinking, :images, :image_counts)
+      # A note's text is never a literal-preserved line's (a recovery
+      # message's): it takes the escape.
+      entry.merge(content: edit.stub(whole: true), EDITED => true)
+           .except(:anthropic_content, :thinking, :images, :image_counts, :preserve_literals)
     end
 
     # The steps whose every part holds a sent edit: the model entry's SELF
@@ -229,20 +232,29 @@ module Samagotchi
         next unless edit && sends?(edit) && self.class.step?(entry)
 
         results = self.class.step_results(conversation, index)
-        next if results.empty? || !results.all? { |at| results_sent?(conversation, at) }
+        next if results.empty? || !results.all? { |at| results_sent?(conversation, at, edit) }
 
         LeftOut.new(model: index, results: results, edit: edit)
       end
     end
 
-    # Whether every run of the result at +index+ holds a sent edit and it
-    # loaded no tools.
-    def results_sent?(conversation, index)
+    # Whether every run of the result at +index+ holds a sent edit of the
+    # same call as the model entry's SELF edit (+own+: its batch, else the
+    # view's key) and it loaded no tools. A result edit of another call (the
+    # user's own drop of an output after a partial restore, a stale stub)
+    # never completes a step: the step goes in the safe form.
+    def results_sent?(conversation, index, own)
       entry = conversation[index]
       return false if entry[ToolResponse::LOADED].is_a?(Array) && !entry[ToolResponse::LOADED].empty?
 
       edits = LLMContextEdit.on(entry)
-      ToolIds.refs_at(conversation, index).all? { |ref| (edit = edits[ref.id]) && sends?(edit) }
+      ToolIds.refs_at(conversation, index).all? do |ref|
+        (edit = edits[ref.id]) && sends?(edit) && same_call?(edit, own)
+      end
+    end
+
+    def same_call?(edit, own)
+      own.batch ? edit.batch == own.batch : [edit.note, edit.by, edit.staged_at] == [own.note, own.by, own.staged_at]
     end
 
     # Per forget key, the steps of it left out.
@@ -278,12 +290,18 @@ module Samagotchi
       LLMContextEdit.steps_line(edit.by, edit.note, count)
     end
 
-    # Where the turn holding +index+ starts: the entry after its user
-    # message (or an entry that starts a turn); 0 for none.
+    # Where the turn holding +index+ starts: the entry after its opener (a
+    # user message with no kind, or an entry that starts a turn); 0 for
+    # none. A user-role entry with a kind (a steer, a merged input, a
+    # recovery line) sits inside the turn.
     def turn_start(conversation, index)
       at = index - 1
-      at -= 1 while at >= 0 && conversation[at][:role].to_s != "user" && conversation[at][:turn_start] != true
+      at -= 1 while at >= 0 && !opener?(conversation[at])
       at + 1
+    end
+
+    def opener?(entry)
+      entry[:turn_start] == true || (entry[:role].to_s == "user" && entry[:kind].to_s.empty?)
     end
 
     # The nearest sent tool result before +index+, from +start+ on.
