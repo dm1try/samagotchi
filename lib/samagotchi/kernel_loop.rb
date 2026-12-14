@@ -458,7 +458,8 @@ module Samagotchi
     def prepare_request(turn)
       apply_llm_context!(turn.conversation, context: turn.context, emit: turn.emit)
       prompt, images, sent = format_prompt(turn)
-      image_tokens = images.empty? ? 0 : ImagePlan.estimated_tokens(turn.conversation)
+      # Of what the view sends: a left-out step's or a stub's images go with it.
+      image_tokens = images.empty? ? 0 : ImagePlan.estimated_tokens(sent)
       window = ContextWindow.resolve(client: @client, model: turn.model_name, setting: turn_settings.window_setting)
       emit_context_status_event(turn.on_stream_event, turn.context, prompt, iteration_index: turn.iteration - 1,
                                                                              window: window, image_tokens: image_tokens)

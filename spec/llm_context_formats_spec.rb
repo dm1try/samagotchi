@@ -324,6 +324,19 @@ RSpec.describe "LLM context edits on the request formats" do
     end
   end
 
+  describe "the context estimate" do
+    it "counts no reasoning of a left-out step or a stubbed answer" do
+      history = EditCases.base_history
+      stored = edited(EditCases.chat_entries(history, thinking: true), history,
+                      drops: [{ steps: ["t2"], note: "dup" }], stub_answers: [{ index: 5, note: "old" }])
+      loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new)
+      kept = stored.select { |entry| entry[:thinking] }.map { |entry| entry[:thinking] }
+                   .reject { |text| ["thought t2", "thought ans5"].include?(text) }
+
+      expect(loop_.reasoning_chars(view.messages(stored), reasoning: :all)).to eq(kept.sum(&:length))
+    end
+  end
+
   describe "the marks" do
     it "live on the view's copies only: the stored entries hold none, and a left-out entry counts 0 chars" do
       history = EditCases.base_history

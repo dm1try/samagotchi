@@ -346,9 +346,12 @@ module Samagotchi
 
       # The reasoning +conversation+'s wire messages carry from +since+ on
       # (#reasoning_boundary), in characters.
+      # A left-out entry (the view's mark) sends none.
       def reasoning_chars(conversation, since: nil, reasoning: reasoning_history)
         boundary = reasoning_boundary(conversation, since: since, level: reasoning) or return 0
-        conversation.drop(boundary).sum { |entry| entry[:role].to_s == "model" && thought?(entry) ? entry[:thinking].length : 0 }
+        conversation.drop(boundary).sum do |entry|
+          entry[:role].to_s == "model" && thought?(entry) && !LLMContextView.left_out?(entry) ? entry[:thinking].length : 0
+        end
       end
 
       # The turn's ReasoningHistory level (the turn's settings); drop
@@ -1130,8 +1133,10 @@ module Samagotchi
         # for): contents (a parts list's text parts), the tool calls'
         # names and arguments, and the reasoning sent back.
         def prompt_chars
-          LLMContextView.chars(@loop.llm_context_view.messages(@conversation)) +
-            @loop.reasoning_chars(@conversation, since: @reasoning_start, reasoning: reasoning_level)
+          sent = @loop.llm_context_view.messages(@conversation)
+          # The reasoning of the entries sent: none of a left-out step, none
+          # of a stubbed answer (the view's copies carry no thinking).
+          LLMContextView.chars(sent) + @loop.reasoning_chars(sent, since: @reasoning_start, reasoning: reasoning_level)
         end
 
         # The server's counts for this request (prompt + answer): the status
