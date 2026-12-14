@@ -5,7 +5,6 @@ require_relative "tool_response"
 require_relative "tool_ids"
 require_relative "token_usage"
 require_relative "llm_context_edit"
-require_relative "llm_context_batch"
 require_relative "llm_context_stale"
 require_relative "llm_context_apply"
 require_relative "llm_context_view"
@@ -14,6 +13,9 @@ require_relative "tools/forget_outputs"
 require_relative "working_set_steer"
 
 module Samagotchi
+  # The one place edits are made (LLMContextBatch), loaded on first use:
+  # the test kit loads this file and never stores an edit.
+  autoload :LLMContextBatch, File.expand_path("llm_context_batch", __dir__)
   # The forget layer (LLMContextStrategy :forget, experimental): the
   # model's forget_outputs call on the running turn's conversation. A
   # forget saves an LLMContextEdit of kind :forget on each output's entry

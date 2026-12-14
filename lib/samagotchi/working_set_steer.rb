@@ -2,7 +2,6 @@
 
 require "time"
 require_relative "llm_context_edit"
-require_relative "llm_context_batch"
 require_relative "llm_context_view"
 require_relative "llm_context_apply"
 require_relative "token_usage"
@@ -11,6 +10,9 @@ require_relative "working_set"
 require_relative "working_set_pin"
 
 module Samagotchi
+  # The one place edits are made (LLMContextBatch), loaded on first use:
+  # the test kit loads this file and never stores an edit.
+  autoload :LLMContextBatch, File.expand_path("llm_context_batch", __dir__)
   # The user steering the working set (/working-set, the web's popover):
   # drop an item (every content output of it still sent goes out of the
   # prompt as a stub) and undrop it; pin one (the model's forget_outputs
