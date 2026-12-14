@@ -86,7 +86,9 @@ module Samagotchi
     # @param line [String] the full command line without --yes
     # @param cost [Symbol, nil] the change's cache cost
     # @param changed [Boolean] whether the effective setting changes
-    # @param engine [Engine] supplies history, used tokens and model host
+    # @param engine [Engine] supplies history, used tokens, the cached reads
+    #   of the last request and the effective model's price (and, for /model,
+    #   the new model's via model_price_for)
     # @param kind [Symbol] a KINDS key: the title and the button
     # @param subject [String, nil] what the title names (the model, the level)
     # @param apply [String, nil] the line that applies it when not +line+
@@ -97,7 +99,12 @@ module Samagotchi
 
       apply_line = apply || "#{line.to_s.strip} --yes"
       words = KINDS.fetch(kind, KINDS[:plugin])
-      notes = cost_notes(cost, engine, reader: kind == :model && subject ? subject.to_s : "the model")
+      reader = kind == :model && subject ? subject.to_s : "the model"
+      # The model that will read the conversation again pays for the size:
+      # for /model the new model (the reader names it), otherwise the
+      # effective model.
+      price = kind == :model && subject ? engine.model_price_for(subject.to_s) : engine.cache_restart_price
+      notes = cost_notes(cost, engine, reader: reader, price: price)
       Confirm.new(line: apply_line, text: [*notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
                   title: format(words[:title], subject: subject.to_s), body: [*notes, NOTHING_YET].join(" "),
                   button: words[:button])
@@ -105,21 +112,47 @@ module Samagotchi
 
     # When the cost lands (the next turn: the change itself costs nothing)
     # and about how much; +reader+ is who reads the conversation again.
-    def cost_notes(cost, engine, reader:)
-      size = size_text(engine.cache_restart_tokens)
+    # +price+ is the model that will read the conversation again's configured
+    # price (nil: nothing to say); the facts of the parenthesis come from
+    # +engine+ (its size, the cached reads of the last request, the price the
+    # caller hands in).
+    def cost_notes(cost, engine, reader:, price: nil)
+      tokens = engine.cache_restart_tokens
+      paren = parenthesis(tokens, cached: engine.cache_restart_cached, price: price, up_to: cost == :history)
       notes = []
       case cost
       when :full, :provider
         notes << "The next turn starts without a prompt cache: #{reader} reads the whole conversation again" \
-                 "#{" (about #{size} tokens)" if size}."
+                 "#{" #{paren}" if paren}."
         if engine.cache_restart_anthropic?
           notes << "On an `api: anthropic` host, preserved thinking in replies is dropped from then on."
         end
       when :history
         notes << "The next turn reads the conversation again from the first changed reply" \
-                 "#{" (up to about #{size} tokens)" if size}."
+                 "#{" #{paren}" if paren}."
       end
       notes
+    end
+
+    # The shared parenthesis of a cache restart: "(about 182k tokens, 176k of
+    # them cached now, ≈$0.27)" — the tokens the next turn reads again, how
+    # many of them the last request read from the cache (left out at zero),
+    # and the cost of reading them uncached at the reader's input rate (left
+    # out without a configured price). +size+ and +cached+ are counts, +price+
+    # a ModelPrice; +up_to+ (:history) adds "up to". nil without a size.
+    def parenthesis(size, cached: nil, price: nil, up_to: false)
+      return nil unless size
+
+      text = "about #{size_text(size)} tokens"
+      text = "up to #{text}" if up_to
+      text = "#{text}, #{size_text(cached)} of them cached now" if cached.to_i.positive?
+      if price
+        # A configured price whose input rate is 0 (a free local model) costs
+        # nothing: the part is left out rather than ", ≈)".
+        cost = price.cost(prompt_tokens: size, cached_tokens: 0, cache_write_tokens: 0, completion_tokens: 0)
+        text = "#{text}, ≈#{cost_text(cost)}" if cost.positive?
+      end
+      "(#{text})"
     end
 
     # "104k", "8.2k", "950"; nil without a count.
@@ -127,6 +160,16 @@ module Samagotchi
       return nil unless tokens
 
       tokens >= 1000 ? "#{format("%.1f", tokens / 1000.0).delete_suffix(".0")}k" : tokens.to_s
+    end
+
+    # "$0.42", "$0.0012" — the money a cache restart's reader pays, the
+    # info bar tooltip's form (Formatting#cost_text; ~$0.12 for an estimate is
+    # the tooltip's own, the /stats switch-prefill line says "≈$0.0060").
+    def cost_text(value)
+      value = value.to_f
+      return "" unless value.positive?
+
+      value >= 0.01 ? format("$%.2f", value) : format("$%.4f", value)
     end
   end
 end

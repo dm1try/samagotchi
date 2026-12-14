@@ -151,7 +151,7 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
     it "asks before a cache restart for its tool, changing nothing; the apply line loads it with the same words" do
       engine = build_engine
       install("late", version("L"))
-      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
       before = registries(engine)
 
       asked = reload(engine, "late")

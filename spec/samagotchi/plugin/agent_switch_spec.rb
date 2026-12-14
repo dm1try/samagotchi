@@ -8,6 +8,7 @@ require "digest"
 require "samagotchi/engine"
 require "samagotchi/reload_command"
 require "samagotchi/memory_bundle/installer"
+require "samagotchi/model_price"
 
 # Plan D1: the agent's plugin_reload seat (Plugin::AgentSwitch) in a real
 # Engine. Every switch asks on the card (r5: no road without one); an
@@ -107,7 +108,7 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
 
   # The seat over +engine+, its approver a recorder that answers from
   # +answers+ (:allow, else a Deny).
-  def seat(engine, session: nil, interface: :worker, approve: nil)
+  def seat(engine, session: nil, interface: :worker, approve: nil, cache_reader: nil)
     approve ||= lambda do |verdict, _turn|
       asked << verdict
       if answers.shift == :allow
@@ -116,11 +117,15 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
         verdict.settle!(:deny, decided_by: "user", note: "The user declined this call.")
       end
     end
-    inner = described_class.new(runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) }, approve: approve,
-                                words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
-                                failures: engine.instance_variable_get(:@plugin_failures),
-                                guard_failures: engine.instance_variable_get(:@guardrail_failures),
-                                session: -> { session }, interface: -> { interface })
+    args = { runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) }, approve: approve,
+             words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
+             failures: engine.instance_variable_get(:@plugin_failures),
+             guard_failures: engine.instance_variable_get(:@guardrail_failures),
+             session: -> { session }, interface: -> { interface } }
+    # The cache-reader kwarg only exists once the feature lands (an older
+    # seat must not receive it).
+    args[:cache_reader] = cache_reader if cache_reader
+    inner = described_class.new(**args)
     agent_words(inner)
   end
 
@@ -748,6 +753,72 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
 
   it "the agent card's rights sentence names services and setup tasks" do
     expect([described_class::RIGHTS, described_class::AGENT_RIGHTS]).to all(include("start its services and setup tasks"))
+  end
+
+  describe "the cache cost sentence on the card" do
+    def reader(history: true, tokens: 182_000, cached: 176_000, price: nil)
+      -> { { history: history, tokens: tokens, cached: cached, price: price } }
+    end
+
+    it "adds the sentence when the session has a model reply, before the rights sentence" do
+      engine = build_engine
+      seat(engine, cache_reader: reader).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(asked.first.reason).to include("If its tools or prompt text change, the next turn reads the whole conversation again " \
+                                             "(about 182k tokens, 176k of them cached now).")
+      expect(asked.first.reason).to end_with(described_class::RIGHTS)
+    end
+
+    it "adds the effective model's price when one is configured" do
+      engine = build_engine
+      price = Samagotchi::ModelPrice.new(input: 2.6, cache_read: 2.6, cache_write: 2.6, output: 10.0)
+      seat(engine, cache_reader: reader(price: price)).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(asked.first.reason).to include("(about 182k tokens, 176k of them cached now, ≈$0.47)")
+    end
+
+    it "leaves the parenthesis at today's words when nothing is known" do
+      engine = build_engine
+      seat(engine, cache_reader: reader(tokens: nil, cached: nil)).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(asked.first.reason).to include("If its tools or prompt text change, the next turn reads the whole conversation again.")
+      expect(asked.first.reason).not_to include("cached", "$", "about")
+    end
+
+    it "says nothing when the session has no model reply" do
+      engine = build_engine
+      seat(engine, cache_reader: reader(history: false)).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(asked.first.reason).not_to include("reads the whole conversation again", "cached", "$", "about")
+    end
+
+    it "reads the cache facts once, not per use" do
+      engine = build_engine
+      reads = 0
+      reader = -> { reads += 1; { history: true, tokens: 182_000, cached: 176_000, price: nil } }
+      seat(engine, cache_reader: reader).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(reads).to eq(1)
+    end
+
+    it "keeps the sentence on the Deny answer, with only the rights sentence swapped" do
+      engine = build_engine
+      answer = seat(engine, cache_reader: reader).call(bundle: "probe", from: folder("probe", version("one")))
+
+      expect(answer).to include("If its tools or prompt text change, the next turn reads the whole conversation again " \
+                                "(about 182k tokens, 176k of them cached now).")
+      expect(answer).to include(described_class::AGENT_RIGHTS)
+      expect(answer).not_to include("your rights")
+      expect(asked.first.reason).to end_with(described_class::RIGHTS)
+    end
+
+    it "keeps the cost sentence on the card for a version that registers an audience" do
+      engine = build_engine
+      seat(engine, cache_reader: reader).call(bundle: "probe", from: folder("probe", audience_source("one")))
+
+      expect(asked.first.reason).to include("(about 182k tokens, 176k of them cached now)")
+      expect(asked.first.reason).to end_with(described_class::RIGHTS_AUDIENCE)
+    end
   end
 
   it "the agent's plugin_reload ask that the user declines starts no service" do

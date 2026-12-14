@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../lib/samagotchi/cache_confirm"
+require_relative "../lib/samagotchi/model_price"
 
 RSpec.describe Samagotchi::CacheConfirm do
   it "takes --yes or -y out from anywhere, and says whether it was there" do
@@ -88,7 +89,97 @@ RSpec.describe Samagotchi::CacheConfirm do
     expect(confirm.text).not_to include("preserved thinking")
   end
 
-  def cache_engine(tokens: 104_000, api: :openai, history: true)
-    double(history?: history, cache_restart_tokens: tokens, cache_restart_anthropic?: api.to_s == "anthropic")
+  def cache_engine(tokens: 104_000, api: :openai, history: true, cached: nil, price: nil, new_model_price: nil)
+    engine = double(history?: history, cache_restart_tokens: tokens,
+                    cache_restart_anthropic?: api.to_s == "anthropic",
+                    cache_restart_cached: cached, cache_restart_price: price)
+    allow(engine).to receive(:model_price_for) { |_name| new_model_price }
+    engine
+  end
+
+  def price(input: 2.6) = Samagotchi::ModelPrice.new(input: input, cache_read: input, cache_write: input, output: 10.0)
+
+  describe "the cached reads of the last request" do
+    it "is left out at zero or none" do
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true,
+                                    engine: cache_engine(tokens: 104_000, cached: 0))
+      expect(confirm.text).to include("(about 104k tokens)")
+      expect(confirm.text).not_to include("cached")
+
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true,
+                                    engine: cache_engine(cached: nil))
+      expect(confirm.text).to include("(about 104k tokens)")
+      expect(confirm.text).not_to include("cached")
+    end
+
+    it "names how many of the tokens the last request read from the cache" do
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true,
+                                    engine: cache_engine(tokens: 104_000, cached: 90_000))
+      expect(confirm.text).to include("(about 104k tokens, 90k of them cached now)")
+
+      confirm = described_class.ask(line: "/reasoning-history all", cost: :history, changed: true,
+                                    engine: cache_engine(tokens: 8_200, cached: 6_100))
+      expect(confirm.text).to include("(up to about 8.2k tokens, 6.1k of them cached now)")
+    end
+  end
+
+  describe "the price of the model that reads the conversation again" do
+    it "is left out without a configured price" do
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true,
+                                    engine: cache_engine(tokens: 104_000, price: nil))
+      expect(confirm.text).to include("(about 104k tokens)")
+      expect(confirm.text).not_to include("$")
+    end
+
+    it "names the cost of reading the tokens uncached at the input rate" do
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true,
+                                    engine: cache_engine(tokens: 104_000, price: price(input: 2.6)))
+      expect(confirm.text).to include("(about 104k tokens, ≈$0.27)")
+
+      confirm = described_class.ask(line: "/reasoning-history all", cost: :history, changed: true,
+                                    engine: cache_engine(tokens: 104_000, price: price(input: 2.6)))
+      expect(confirm.text).to include("(up to about 104k tokens, ≈$0.27)")
+    end
+
+    it "says the cached reads and the price together" do
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true,
+                                    engine: cache_engine(tokens: 104_000, cached: 90_000, price: price(input: 2.6)))
+      expect(confirm.text).to include("(about 104k tokens, 90k of them cached now, ≈$0.27)")
+
+      confirm = described_class.ask(line: "/reasoning-history all", cost: :history, changed: true,
+                                    engine: cache_engine(tokens: 8_200, cached: 6_100, price: price(input: 2.6)))
+      expect(confirm.text).to include("(up to about 8.2k tokens, 6.1k of them cached now, ≈$0.02)")
+    end
+  end
+
+  describe "a configured price whose input rate is 0" do
+    it "leaves out the price part (a free local model costs nothing)" do
+      engine = cache_engine(tokens: 104_000,
+                            price: Samagotchi::ModelPrice.new(input: 0.0, cache_read: 0.0, cache_write: 0.0, output: 10.0))
+      confirm = described_class.ask(line: "/thinking low", cost: :full, changed: true, engine: engine)
+
+      expect(confirm.text).to include("(about 104k tokens)")
+      expect(confirm.text).not_to include("≈")
+    end
+  end
+
+  describe "for /model" do
+    it "reads the new model's price, not the effective model's" do
+      engine = cache_engine(tokens: 41_000, price: price(input: 2.6), new_model_price: price(input: 4.0))
+      confirm = described_class.ask(line: "/model qwen-3.5", cost: :full, changed: true,
+                                    engine: engine, kind: :model, subject: "qwen-3.5")
+
+      expect(confirm.text).to include("(about 41k tokens, ≈$0.16)")
+      expect(confirm.text).not_to include("$0.11")
+      expect(confirm.body).to include("qwen-3.5 reads the whole conversation again (about 41k tokens, ≈$0.16).")
+    end
+
+    it "says the size only when the new model has no price configured" do
+      confirm = described_class.ask(line: "/model qwen-3.5", cost: :full, changed: true,
+                                    engine: cache_engine(tokens: 41_000, price: price(input: 2.6), new_model_price: nil),
+                                    kind: :model, subject: "qwen-3.5")
+      expect(confirm.text).to include("(about 41k tokens)")
+      expect(confirm.text).not_to include("$")
+    end
   end
 end

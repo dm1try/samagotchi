@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../degrade"
+require_relative "../effective_model"
 require_relative "../session_setting"
 
 module Samagotchi
@@ -76,6 +78,36 @@ module Samagotchi
       def cache_restart_tokens
         used = @metrics.snapshot.dig(:context, :used_tokens)
         used if used.is_a?(Integer)
+      end
+
+      # How many tokens of the last request were read from the cache (the
+      # newest turn record's cached reads); nil before any turn finishes,
+      # or when the count exceeds the size it names (a report that disagrees
+      # with the context is not printed).
+      # @return [Integer, nil]
+      def cache_restart_cached
+        record = @metrics.snapshot[:turn_records]&.last
+        cached = record&.dig(:cached_tokens_last)
+        size = cache_restart_tokens
+        return nil unless cached.is_a?(Integer) && size.is_a?(Integer)
+        return nil if cached > size
+
+        cached
+      end
+
+      # The effective model's price on its host (hosts.<name>.models.<id>.price),
+      # nil without one — the price a cache restart's reader pays.
+      # @return [ModelPrice, nil]
+      def cache_restart_price = @model_settings.turn_price
+
+      # The price of +name+ on its host (EffectiveModel#price, for the model a
+      # cache restart's reader names — a /model's new model), nil when it can't
+      # be resolved.
+      # @return [ModelPrice, nil]
+      def model_price_for(name)
+        Degrade.call(:config, "model_price_unreadable", fallback: nil, model: name) do
+          effective_model(ModelChoice.new(name: name, typed: name)).price
+        end
       end
 
       # Whether a cache restart can invalidate preserved thinking blocks.

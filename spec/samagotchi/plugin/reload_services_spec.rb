@@ -397,7 +397,7 @@ RSpec.describe "Plugin services reload" do
     old_source = plugin_source("thing", "chi.tool('old_tool', 'old') { |_args, _ctx| 'old' }; #{service_declaration(:worker, "v1", log)}")
     dir = install("thing", old_source)
     engine = build_engine
-    allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+    allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
     new_source = plugin_source("thing", "chi.tool('new_tool', 'new') { |_args, _ctx| 'new' }; #{service_declaration(:worker, "v2", log)}")
     File.write(File.join(dir, "plugin.rb"), new_source)
     asked = reload(engine, "thing")

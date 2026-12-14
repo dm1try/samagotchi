@@ -383,7 +383,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
     it "asks before a cache restart when it holds a tool, changing nothing; --out --yes applies it" do
       engine = build_engine
       reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
-      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
       before = snapshot(engine)
 
       asked = reload(engine, "probe --out")

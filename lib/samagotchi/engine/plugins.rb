@@ -167,9 +167,19 @@ module Samagotchi
                                 approve: ->(verdict, turn) { @guardrail_wiring.request_approval(verdict, turn) },
                                 words: ->(outcome, line) { ReloadCommand.new(engine: self).words(outcome, line) },
                                 failures: @plugin_failures, guard_failures: @guardrail_failures,
-                                session: -> { @session }, interface: -> { interface })
+                                session: -> { @session }, interface: -> { interface },
+                                cache_reader: -> { cache_card_facts })
       end
       private :agent_switch
+
+      # The cache-restart facts the agent's reload card may say: whether the
+      # session has a model reply (a cache to restart at all), the size the
+      # next turn reads again, the cached reads of the last request, and the
+      # effective model's price (nil: everything left out).
+      def cache_card_facts
+        { history: history?, tokens: cache_restart_tokens, cached: cache_restart_cached, price: cache_restart_price }
+      end
+      private :cache_card_facts
 
       # A worker's start: the start lines of the session's trial file
       # (Plugin::Runtime#take_start_lines: a bundle that ran another version

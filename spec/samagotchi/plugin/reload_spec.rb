@@ -389,7 +389,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       started = []
       $svc_started = started
       edit(src, version("v2", tool: "new_ping", extra: "chi.service('s', eager: true) { $svc_started << :started }"))
-      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+      allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
 
       answer = reload(engine, "spikey")
 
@@ -765,7 +765,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
   end
 
   describe "the question before a cache restart" do
-    before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000) }
+    before { allow_any_instance_of(Samagotchi::Engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil) }
 
     it "asks first when a declared tool changes, naming the hash; --to HASH --yes applies" do
       src = install("spikey", version("v1"))

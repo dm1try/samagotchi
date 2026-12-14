@@ -878,9 +878,15 @@ first: an unknown host or a bad alias is an error at once, not a question.
 
 - The reply says when the cost lands and changes nothing yet: the change itself costs nothing, the next turn pays
   (`The next turn starts without a prompt cache: qwen-3.5 reads the whole conversation again (about 41k tokens).`;
-  for reasoning history, `The next turn reads the conversation again from the first changed reply`). The size is an
+  for reasoning history, `The next turn reads the conversation again from the first changed reply`). The parenthesis
+  can also hold how many of those tokens the last request read from the cache (`176k of them cached now`, when the
+  provider reported cached reads, left out when it reported none) and, when the model that will read the conversation
+  again has a configured price, the cost of reading those tokens uncached at its input rate
+  (`≈$0.27`, left out when no price is configured; for `/model` it is the new model's price). The size is an
   estimate, left out when unknown. On `api: anthropic`, a full-prefix change also says preserved thinking in replies
-  is dropped from then on.
+  is dropped from then on. The agent's plugin_reload card says the same sentence — `If its tools or prompt text
+  change, the next turn reads the whole conversation again (about 41k tokens, 176k of them cached now, ≈$0.27).` —
+  before its rights sentence, only when the session has a model reply (`plugin-switch`).
 - `Nothing has changed yet: send /thinking low --yes to apply.` names the line that applies it.
 - `--yes` (or `-y`, anywhere after the command) applies it at once.
 - The attached terminal puts the `--yes` line in the next input: Enter applies it.

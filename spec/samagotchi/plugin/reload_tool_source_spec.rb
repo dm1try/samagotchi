@@ -150,7 +150,7 @@ RSpec.describe "Plugin tool source reload" do
   it "a cache question not applied keeps the old source serving call_tool" do
     dir = install("probe", plugin_source("probe", "v1", declared_tool: "old_tool"))
     engine = build_engine
-    allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000)
+    allow(engine).to receive_messages(history?: true, cache_restart_tokens: 41_000, cache_restart_cached: nil, cache_restart_price: nil)
     File.write(File.join(dir, "plugin.rb"), plugin_source("probe", "v2", declared_tool: "new_tool"))
 
     answer = reload(engine, "probe")
