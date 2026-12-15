@@ -203,7 +203,7 @@ RSpec.describe "toolkit memories with tools:", :memory_kits do
   end
 
   it "loads a tools: kit closed, with no base and no group default beyond []" do
-    write_memory("project", "toolkit_nano.md", memory("Shell only", tools: ["execute", "task_wait"]))
+    write_memory("project", "toolkit_nano.md", memory("Shell only", tools: %w[execute task_wait]))
 
     kits = binding.kits
     kit = kits.fetch("nano")
@@ -238,7 +238,7 @@ RSpec.describe "toolkit memories with tools:", :memory_kits do
   end
 
   it "ignores find_tools without call_tool, with a warning and a strip" do
-    write_memory("project", "toolkit_odd.md", memory("Odd", tools: ["execute", "find_tools"]))
+    write_memory("project", "toolkit_odd.md", memory("Odd", tools: %w[execute find_tools]))
     errors = []
 
     kits = binding.kits(errors)
@@ -248,7 +248,7 @@ RSpec.describe "toolkit memories with tools:", :memory_kits do
   end
 
   it "keeps find_tools with call_tool listed" do
-    write_memory("project", "toolkit_lazy.md", memory("Lazy", tools: ["execute", "task_wait", "find_tools", "call_tool"]))
+    write_memory("project", "toolkit_lazy.md", memory("Lazy", tools: %w[execute task_wait find_tools call_tool]))
 
     kits = binding.kits
     resolved = Samagotchi::Toolkit.new(name: "lazy").resolve(kits)
@@ -257,7 +257,7 @@ RSpec.describe "toolkit memories with tools:", :memory_kits do
   end
 
   it "inherits closed through a config closed base" do
-    allow(Samagotchi::Toolkit).to receive(:config_kits).and_return("nano" => { "tools" => ["execute", "task_wait"] })
+    allow(Samagotchi::Toolkit).to receive(:config_kits).and_return("nano" => { "tools" => %w[execute task_wait] })
     write_memory("project", "toolkit_nano_child.md", memory("Child", base: "nano", add: ["read"]))
 
     resolved = Samagotchi::Toolkit.new(name: "nano_child").resolve(binding.kits)

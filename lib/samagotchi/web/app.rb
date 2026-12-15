@@ -1191,13 +1191,9 @@ module Samagotchi
       PICKER_HIDDEN_KITS = [Toolkit::CHILD, ToolkitSuggest::UNDECIDED].freeze
 
       # The start page's toolkit picker: {default:, suggest:, kits: [{name,
-      # description?, closed?, tools?}]}. Built-in and config kits only
-      # (a bundle's load in the worker), less PICKER_HIDDEN_KITS and any kit a
-      # new session would refuse (Toolkit.check_new!) or that doesn't resolve
-      # (a base that is a bundle kit); the configured default always listed,
-      # first when it isn't one of them. A closed kit carries closed: true and
-      # its tools: (the row says it declares only its list, the same words as
-      # /toolkit). +suggest+: "on" only when the worker would ask
+      # description?, closed?, tools?}]}. Built-in and config kits only, less
+      # PICKER_HIDDEN_KITS and any kit a new session would refuse or that doesn't resolve; the default always
+      # listed; a closed kit carries closed: true and its tools:. +suggest+: "on" when the worker would ask
       # (toolkit.suggest.mode on, a System 1 host, at least 2 described
       # candidates), else the mode ("audit") or "off". nil when it can't be
       # read: the picker stays hidden.
@@ -1210,10 +1206,7 @@ module Samagotchi
           next unless new_session_kit?(kit.name, config)
 
           entry = kit.description.to_s.empty? ? { name: kit.name } : { name: kit.name, description: kit.description }
-          if kit.closed
-            entry[:closed] = true
-            entry[:tools] = kit.tools
-          end
+          entry.merge!(closed: true, tools: kit.tools) if kit.closed
           entry
         end
         listed.unshift({ name: default }) if listed.none? { |kit| kit[:name] == default }

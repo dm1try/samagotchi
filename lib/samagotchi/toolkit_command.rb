@@ -77,12 +77,12 @@ module Samagotchi
         lines << "  #{fallback}: every tool is declared (full) until it resolves"
       end
       declared = explained.declared
-      if explained.resolved.closed
-        lines << "  declares only: #{declared.map(&:name).join(", ")}"
-      else
-        lines << "  declared (#{declared.size}, ~#{format_tokens(declared.sum { |entry| tokens(entry) })} tokens): " \
-                 "#{declared.map { |entry| "#{entry.name} ~#{format_tokens(tokens(entry))}" }.join(", ")}"
-      end
+      lines << if explained.resolved.closed
+                 "  declares only: #{declared.map(&:name).join(", ")}"
+               else
+                 "  declared (#{declared.size}, ~#{format_tokens(declared.sum { |entry| tokens(entry) })} tokens): " \
+                          "#{declared.map { |entry| "#{entry.name} ~#{format_tokens(tokens(entry))}" }.join(", ")}"
+               end
       lines << prompt_line(explained.resolved.prompt) if explained.resolved.prompt
       groups = explained.resolved.groups
       group_names = if groups == :all

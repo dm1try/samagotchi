@@ -389,6 +389,7 @@ RSpec.describe "The slow-commands bundle", :bundle do
       expect(cmd.call("nope")).to start_with("usage: /slow-commands")
     end
   end
+
   describe "advice words for a kit that doesn't declare the task tools" do
     it "names only the tools the turn declares" do
       p = plugin(declared_tools: ["task_create"])

@@ -172,10 +172,10 @@ RSpec.describe "Plugin toolkits" do
 
     it "declares a closed kit with tools:, no base, and commits it" do
       chi = api
-      chi.toolkit("web", tools: ["read", "web_fetch"], description: "Browsing websites")
+      chi.toolkit("web", tools: %w[read web_fetch], description: "Browsing websites")
       chi.commit!
 
-      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: ["read", "web_fetch"],
+      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: %w[read web_fetch],
                                                        source: "mine", description: "Browsing websites", closed: true)])
     end
 
@@ -198,7 +198,7 @@ RSpec.describe "Plugin toolkits" do
 
     it "ignores find_tools without call_tool, keeping the kit" do
       chi = api
-      chi.toolkit("web", tools: ["read", "find_tools"])
+      chi.toolkit("web", tools: %w[read find_tools])
       chi.commit!
 
       expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: ["read"], source: "mine", closed: true)])
@@ -206,10 +206,10 @@ RSpec.describe "Plugin toolkits" do
 
     it "keeps find_tools with call_tool listed" do
       chi = api
-      chi.toolkit("web", tools: ["read", "find_tools", "call_tool"])
+      chi.toolkit("web", tools: %w[read find_tools call_tool])
       chi.commit!
 
-      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: ["read", "find_tools", "call_tool"],
+      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: %w[read find_tools call_tool],
                                                        source: "mine", closed: true)])
     end
 

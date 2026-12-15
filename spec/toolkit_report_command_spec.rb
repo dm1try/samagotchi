@@ -173,7 +173,8 @@ RSpec.describe Samagotchi::ToolkitReportCommand do
   describe "closed kits" do
     def rules_for(name, config_kits)
       Samagotchi::ToolkitSuggest.rules(Samagotchi::Toolkit.new(name: name).resolve(
-        Samagotchi::Toolkit.kits(config: config_kits)))
+        Samagotchi::Toolkit.kits(config: config_kits)
+      ))
     end
 
     def use(name, group = nil) = described_class::ToolUse.new(name: name, group: group, label: name)

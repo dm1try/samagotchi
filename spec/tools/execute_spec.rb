@@ -329,7 +329,7 @@ RSpec.describe Samagotchi::Tools::Execute do
     it "keeps today's kill-mode words when all the tools are declared" do
       short_limit
 
-      expect(described_class.call("sleep 30", on_timeout: :kill, declared_names: ["task_create", "task_wait"]))
+      expect(described_class.call("sleep 30", on_timeout: :kill, declared_names: %w[task_create task_wait]))
         .to eq("Error: command timed out after 0.2s\n(killed at the limit; for a long command use task_create, then task_wait)")
     end
 

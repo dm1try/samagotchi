@@ -401,8 +401,11 @@ module Samagotchi
         declared = declared_names.nil? ? %w[task_create task_wait] : Array(declared_names).map(&:to_s)
         return "(killed at the limit)" unless declared.include?("task_create")
 
-        declared.include?("task_wait") ? "(killed at the limit; for a long command use task_create, then task_wait)"
-                                       : "(killed at the limit; for a long command use task_create)"
+        if declared.include?("task_wait")
+          "(killed at the limit; for a long command use task_create, then task_wait)"
+        else
+          "(killed at the limit; for a long command use task_create)"
+        end
       end
       private_class_method :timeout_hint
       private_class_method :hand_over
