@@ -221,9 +221,9 @@ RSpec.describe Samagotchi::Web::App, "principals and route permissions" do
       expect(reached_by(Samagotchi::Web::Principal.new(kind: :participant, grant: grant))).to eq(participant_rows)
     end
 
-    it "lets the owner reach every row (88), and a principal of any other kind none" do
-      expect(rows.size).to eq(88)
-      expect(reached_by(Samagotchi::Web::Principal::OWNER).size).to eq(88)
+    it "lets the owner reach every row (90), and a principal of any other kind none" do
+      expect(rows.size).to eq(90)
+      expect(reached_by(Samagotchi::Web::Principal::OWNER).size).to eq(90)
       expect(reached_by(Samagotchi::Web::Principal.new(kind: :visitor, grant: nil))).to be_empty
     end
   end
