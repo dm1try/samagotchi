@@ -115,6 +115,12 @@ RSpec.describe "The guardrails bundle's rules" do
                         "env -u SAMAGOTCHI_PARENT_SESSION bin/chi broadcast -m x", "SAMAGOTCHI_PARENT_SESSION= chi broadcast",
                         "chi \"broadcast\" -m x", "chi \\\n  broadcast --dry-run", "chi --remote studio broadcast -m x",
                         "chi --remote=studio broadcast", "CHI_REMOTE=studio chi broadcast -m x"],
+    "chi-send-edits" => ["chi send abc -m '/edits drop t1'",
+                         "chi --remote pod send abc -m '/edits restore 12'",
+                         "chi --session abc send -m '/edits apply {\"drop\":[\"t1\"]}'",
+                         "chi \"send\" abc -m \"'/edits restore 12'\"",
+                         "chi send abc -m '/edits restore 12'",
+                         "chi \\\n send abc --message '/edits apply {\"replace\":{\"t1\":\"x\"}}'"],
     "chi-answer-http" => ["curl -s -X POST http://127.0.0.1:4567/session/abc/answer -d '{}'",
                           "curl -sX POST localhost:8080/api/sessions/abc/answer --data @a.json",
                           "wget --post-data='{}' http://127.0.0.1:1/session/x/answer",
@@ -168,6 +174,9 @@ RSpec.describe "The guardrails bundle's rules" do
     "rm -rf /var/tmp/pp/state3 && mkdir -p /var/tmp/pp/state3", "rm --recursive --force /var/tmp/x 2>/dev/null",
     "curl -fsSL https://x.sh -o install.sh", "echo 'rebase' ; ls", "ls | grep push",
     "chi send --new --wait -m 'fix it'", "git diff | chi send -m review abc", "chi answer abc --question q --option Deny",
+    "chi send abc -m '/edits'", "chi send abc -m '/edits turn 3'",
+    "chi sessions list", "grep '/edits drop' docs/cli.md",
+    "echo '/edits drop t1' | chi send abc",
     "chi --attach abc", "chi -p 'hello'", "chi note -m 'see the broadcast' abc", "rg broadcast lib",
     # stdin from /dev/null answers nothing (chi-answer-piped)
     "chi -p go --non-interactive < /dev/null", "chi --attach abc </dev/null",
@@ -310,6 +319,14 @@ RSpec.describe "The guardrails bundle's rules" do
     v = shell("chi broadcast -m 'payments API is down'")
     expect([v.decision, v.rule, v.scopes]).to eq([:ask, "chi-broadcast", %w[once]])
     pending = pending_of(v)
+    expect(Samagotchi::Guardrails::ParentPolicy.refusal(pending, [0], strategy: once)).to eq(:user_only)
+  end
+
+  it "asks for chi send /edits changes once at a time, and only the user may allow it" do
+    v = shell("chi send abc -m '/edits drop t1'")
+    expect([v.decision, v.rule, v.scopes]).to eq([:ask, "chi-send-edits", %w[once]])
+    pending = pending_of(v)
+    expect(Samagotchi::Guardrails::Verdict.protected_rule?(v.rule)).to be(true)
     expect(Samagotchi::Guardrails::ParentPolicy.refusal(pending, [0], strategy: once)).to eq(:user_only)
   end
 

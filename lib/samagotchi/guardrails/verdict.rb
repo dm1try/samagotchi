@@ -31,9 +31,9 @@ module Samagotchi
       # A parent agent may never allow them (ParentApprovals.protected?,
       # ParentPolicy's user_only); System 1 may, only if the user lists the
       # rule by name in guardrails.system_one.rules, and never for the
-      # chi-answer/chi-broadcast/chi-schedule-if/plugin-switch/llm-context-* ones (SystemOne::SelfProtect::NEVER_AUTO).
+      # chi-answer/chi-broadcast/chi-send-edits/chi-schedule-if/plugin-switch/llm-context-* ones (SystemOne::SelfProtect::NEVER_AUTO).
       PROTECTED_RULES = %w[chi-config chi-home chi-shim chi-hooks shell-touches-chi chi-context-cmd chi-broadcast prompt-memory-write
-                           model-overlay-write chi-answer-piped chi-answer-http chi-command-http bundle-secrets-shell
+                           chi-send-edits model-overlay-write chi-answer-piped chi-answer-http chi-command-http bundle-secrets-shell
                            chi-schedule-if plugin-switch llm-context-wipe llm-context-edit].freeze
       SCOPES = %w[once session repo rule].freeze
       # Who answered an ask when it was a parent agent, not the user.

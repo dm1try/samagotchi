@@ -41,7 +41,8 @@ and commands may change between minor versions. How releases are made:
   change or a `dry_run` with its cost (docs/internals/llm-context-edits.md). A worker that runs an older chi
   answers "restart it".
 - The guardrails bundle (0.10.1) asks before a shell line posts to a session's `edits` route too (rule
-  `chi-command-http`).
+  `chi-command-http`), and before `chi send` sends a session an `/edits` change (rule `chi-send-edits`,
+  only you may allow it).
 - chi web shows what the model is sent: a session with edits has a ✂ chip in its bar (`✂ 37`; on a phone, the ⋯
   row "Edits · 37"). It opens the list of edits — the newest turn open, who made each edit, what it covers and
   frees, and Restore with what it costs — and the switch between **Everything** (the conversation as it happened)
