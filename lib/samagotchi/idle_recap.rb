@@ -379,6 +379,30 @@ module Samagotchi
       @mutex.synchronize { @generation += 1 }
     end
 
+    # The saved recap and an attempt in flight dropped (messages-edit P2b:
+    # an entry they cover was hidden or masked, so their text may hold it).
+    # The generation bumps (the attempt's result is not saved), the state
+    # and the store go, so the next attempt starts over with no previous
+    # recap. Never takes the run lock: the Engine calls it under the event
+    # lock, which #collect's emit takes inside the run lock.
+    def discard!
+      @mutex.synchronize do
+        @generation += 1
+        @state = nil
+        @store&.delete
+      end
+    rescue StandardError => e
+      Log.warn(:recap, "delete_failed", echo: "[IdleRecap] discarding the recap failed: #{e.class}: #{e.message}", error: e.class.name)
+    end
+
+    # How many session messages the saved recap and an attempt in flight
+    # cover (the larger; 0 for none).
+    # @return [Integer]
+    def covered
+      job = @in_flight
+      [state&.dig(:covered).to_i, job ? job[:covered].to_i : 0].max
+    end
+
     # One detector step, called by the shared IdleScheduler. Public so specs
     # can drive it deterministically. Never waits on the summarizer: it
     # collects a finished (or overdue) request, else starts one when
@@ -398,6 +422,8 @@ module Samagotchi
     #   :too_short, :nothing_new or :failed
     def request_now
       @run_mutex.synchronize do
+        # A discarded attempt (#discard!, #invalidate!) is not waited for.
+        @in_flight = nil if in_flight? && !valid_generation?(@in_flight[:generation])
         next :in_flight if in_flight?
         next :busy if @turn_state.running?
 
@@ -549,8 +575,17 @@ module Samagotchi
       title = split.title || job[:previous_title]
       saved = { text: text, title: title, covered: job[:covered], covered_digest: job[:covered_digest],
                 model: served || job[:model], created_at: Time.now.utc.iso8601 }.compact
-      @mutex.synchronize { @state = saved }
-      save(saved)
+      # Checked again with the state: a #discard! since the check above
+      # (a mask landed while the reply was read) leaves nothing saved.
+      kept = @mutex.synchronize do
+        next false unless @generation == job[:generation]
+
+        @state = saved
+        save(saved)
+        true
+      end
+      return unless kept
+
       @emit_recap.call(recap: text, generation: job[:generation], covered: job[:covered], created_at: saved[:created_at])
     rescue StandardError
       @in_flight = nil

@@ -60,6 +60,22 @@ module Samagotchi
       end
     end
 
+    # The always-on edits in force on +conversation+ (what side swaps), as
+    # [index, id, kind, batch, staged_at, note, text]: a new one between
+    # two conversations is a drop or a replace that landed (Engine: the
+    # recap that covers it is discarded).
+    # @return [Set<Array>]
+    def self.hidden_edits(conversation)
+      view = new
+      Array(conversation).each_with_index.with_object(Set.new) do |(entry, index), found|
+        next unless entry.is_a?(Hash) && LLMContextEdit.drop_on?(entry)
+
+        LLMContextEdit.on(entry).each_value do |edit|
+          found << [index, edit.id, edit.kind, edit.batch, edit.staged_at, edit.note, edit.text] if view.sends?(edit)
+        end
+      end
+    end
+
     # Whether +entry+ is a side copy of a hidden or masked entry.
     def self.hidden?(entry) = entry.is_a?(Hash) && entry[HIDDEN] == true
 

@@ -1009,6 +1009,7 @@ module Samagotchi
         raise
       ensure
         release_turn(probe_cancel_before)
+        recap_after_hide
         @context_judge.show_cards_after_turn
         # Only a completed turn shows its proposal cards; any other's are
         # dropped, so the next turn does not show them either.
@@ -1296,12 +1297,6 @@ module Samagotchi
 
     # The due reminders on their way into a turn (ReminderQueue).
     attr_reader :reminder_queue
-
-    # The one named seam for replacing a session's conversation (the array is replaced, never mutated in place).
-    # No lock: a reader gets the old array or the new one, and both are whole.
-    def replace_session_messages(session, messages)
-      session.messages = messages
-    end
 
     # Bundles' judgments (chi.judgment), on this Engine's Runs and side asks.
     # A judgment's own host and model are for bundles only: core's clients

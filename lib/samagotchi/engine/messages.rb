@@ -28,7 +28,7 @@ module Samagotchi
       def replace_messages(messages)
         raise ArgumentError, "no current session" unless @session
 
-        replace_session_messages(@session, messages)
+        replace_session_messages(@session, messages).tap { recap_after_hide }
       end
 
       # Add a context note to the session's conversation, between turns: a
@@ -137,6 +137,16 @@ module Samagotchi
         return {} unless message[:turn_start]
 
         { turn_start: true, turn_id: message[:turn_id] }
+      end
+
+      # The one named seam for replacing a session's conversation (the
+      # array is replaced, never mutated in place). No lock: a reader gets
+      # the old array or the new one, and both are whole. A drop or replace
+      # that lands on what the recap covers discards it
+      # (RecapPart#discard_recap_of_hidden).
+      def replace_session_messages(session, messages)
+        discard_recap_of_hidden(session.messages, messages) if session.equal?(@session)
+        session.messages = messages
       end
     end
   end

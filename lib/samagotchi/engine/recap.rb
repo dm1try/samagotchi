@@ -23,6 +23,39 @@ module Samagotchi
         JSON.generate(AnswerDisplay.strip_all(LLMContextView.side(snapshot)).map(&:dup))
       end
 
+      # When a drop or a replace (LLMContextView.hidden_edits) landed on an
+      # entry the saved recap or an attempt in flight covers (messages-edit
+      # P2b): the recap is discarded (IdleRecap#discard!; its text may hold
+      # what was hidden) and a new one is due (#recap_after_hide). Called
+      # from Engine#replace_session_messages, under the event lock or not.
+      def discard_recap_of_hidden(before, after)
+        return unless @recap
+
+        landed = LLMContextView.hidden_edits(after) - LLMContextView.hidden_edits(before)
+        return if landed.empty?
+
+        covered = @recap.covered
+        return unless landed.any? { |index, *| index < covered }
+
+        @recap.discard!
+        @recap_due = true
+      end
+      private :discard_recap_of_hidden
+
+      # The new recap a discard made due (#discard_recap_of_hidden), asked
+      # for now (IdleRecap#request_now): between turns, never under the event
+      # lock (the recap's emit takes it inside the recap's own lock). Under
+      # it, or while a turn runs, it stays due until the next call (after a
+      # turn, Engine#run_turn; #replace_messages).
+      def recap_after_hide
+        return unless @recap_due && @recap && !@event_log.held?
+
+        @recap_due = false unless @recap.request_now == :busy
+      rescue StandardError => e
+        Log.warn(:recap, "request_failed", error: e.class.name, msg: e.message.to_s[0, 200])
+      end
+      private :recap_after_hide
+
       # Emit a :recap_ready event (additive slot) carrying the generated recap
       # and the generation id an observer uses to reject an invalidated recap.
       # +covered+ counts the session messages it summarizes; +created_at+ is
