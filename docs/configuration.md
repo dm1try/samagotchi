@@ -1702,7 +1702,7 @@ toolkit:
   has no switch on any kit (the tool refuses it): its parent's user switches. A `kits:` entry takes
   `base:` (default `full`), `add:`, `remove:`, `prompt:`, `groups:` and `description:` (any other key, a typo, is ignored with a warning); it can't reuse a built-in's name
   (`full`, `lean`, `child`; `review` is an ordinary name since there is no review kit). A bundle declares its own with `chi.toolkit`
-  ([plugins](plugins.md#chitoolkitname-base-add--remove--prompt-nil-groups-nil-description-nil)).
+  ([plugins](plugins.md#chitoolkitname-base-nil-add--remove--prompt-nil-groups-nil-description-nil-tools-nil)).
   `description:` is optional classifier input, up to 300 characters; it is not included in the session prompt.
 - **`:always` and `:kit` plugin tools.** A bundle may give a tool its own rule (`chi.tool(…, declare:)`,
   [plugins](plugins.md#declare-which-kits-declare-it)). `declare: :always` is declared by **every** kit, `lean`,
