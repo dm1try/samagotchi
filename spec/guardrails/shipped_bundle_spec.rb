@@ -147,13 +147,20 @@ RSpec.describe "The guardrails bundle's rules" do
                            # a line continued past a trailing backslash, HTTPie's https, xh's xhs, any case
                            "curl -X POST \\\n  \"$BASE/ask\"", "https POST chi.example/api/sessions/x/ask",
                            "xhs POST chi.example/api/sessions/x/turn", "CURL -s $BASE/ask", "Curl -s $BASE/command",
-                           "curl${IFS}-s${IFS}$BASE/ask"]
+                           "curl${IFS}-s${IFS}$BASE/ask",
+                           # the edits route (messages-edit P4a): the user's change of what the model is sent
+                           "curl -sX POST localhost:4567/api/sessions/abc/edits -d '{\"ops\":[]}'",
+                           "curl -s -X POST http://127.0.0.1:5001/session/abc/edits -d @e.json",
+                           "curl -s https://chi.example.com/api/sessions/abc/edits",
+                           "python3 -c \"import requests; requests.post('http://localhost:4567/api/sessions/x/edits')\""]
   }.freeze
 
   let_through = [
     "curl -s https://example.com/commands/list", "curl -s https://example.com/turns/1",
     # a URL's http:// scheme is not the http tool (chi-command-http, chi-answer-http)
-    "git clone http://host/turn", "echo http://x/ask", "echo see http://host/answer", "open http://curl.se/ask",
+    "git clone http://host/turn", "echo http://x/ask", "git clone http://host/edits", "echo see http://x/edits",
+    "curl -s https://example.com/edits_log", "curl https://x.com/a/edits?x=1", "curl -s $BASE/edits",
+    "wget https://wiki.example.org/page/edits", "curl -s https://evil.example/localhost/edits", "echo see http://host/answer", "open http://curl.se/ask",
     "git remote add o http://xh.example/turn", "git status", "git log --oneline", "git commit -m 'push the button'", "git pull", "git stash push",
     "git reset HEAD~1", "git clean -n", "git branch -d merged", "git fetch --prune",
     "rm -rf build", "rm -rf ./tmp/cache", "rm -f /tmp/one-file", "rm -r ~/dir-without-force",
