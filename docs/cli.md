@@ -1070,6 +1070,10 @@ asked, not forced: a model may skip the read.
 `/working-set` alone answers mid-turn too; `drop`/`undrop`/`pin`/`unpin`/`add`/`unadd`
 sent while a turn runs wait for the turn's end.
 
+When a plugin search lists a file, memory or URL, a later `/working-set` row
+may end with `found by <tool> <tool_id>`. This is provenance only: it does not
+change what the model receives.
+
 `/edits` lists the edits of what the model is sent: what the agent forgot, what you
 or a plugin dropped or replaced, and chi's stubs of outdated outputs. One edit is
 what one call changed, with one note and an id (`b3f9a`). The head line says how

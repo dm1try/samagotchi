@@ -7,6 +7,21 @@ and URLs a session's tool runs brought into the model's context, and model notes
 changed since the model last saw it) or **forgotten** (nothing of it is still sent), and its size in tokens. This
 page covers the server's side and how the page overlays it.
 
+## Found-by attribution
+
+A plugin tool can call `ctx.found` with file paths, memory names or URLs that its
+result lists. Chi saves those findings with the successful tool response. When a
+later tool row first touches one of those items, `WorkingSet.build` records the
+earlier finding as `found_by` (`tool`, `tool_id` and the saved step). A finding
+from the same step is not used: the model could not have seen that result yet.
+The first touch also must be after the finding, so old or unrelated rows are
+never attributed.
+
+The terminal appends `found by <tool> <tool_id>` to `/working-set` rows. The web
+working-set list and reader show a quiet `found by <tool> · <step>` line; a
+current tool call is a jump tag, while an old turn keeps `step N`. Missing
+attribution leaves old sessions unchanged.
+
 ## Stamps: `tool_stamps`
 
 `ToolRunner#run` stamps an ok `read`, `edit` or `write` (`result[:activity][:status] == "ok"`) with its file right
