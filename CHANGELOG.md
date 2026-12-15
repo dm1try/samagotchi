@@ -60,6 +60,12 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- After you Revise an answer, the model is no longer sent its earlier version: when the Revise turn completes, chi
+  drops the old answer by itself (its prompt and steps stay sent), with no question first. The turn's ✂ line says
+  it with what the next turn reads again (`✂ chi dropped 1 answer · frees ~1.2k tokens. The next turn reads …`),
+  the log has the record, and `/edits` and the list of edits show it as chi's ("revised in turn 8"); Restore sends
+  both versions again. A session that holds such a drop and is run by an older chi sends the old answer again
+  (docs/internals/llm-context-edits.md, "chi's own drop").
 - chi web: every item of a session's conversation carries its ref (`#57:3fa2`, `step:t41`) and a turn's end read
   names its prompt's and answer's, with or without edits (they were only sent once the session held an edit); a
   first turn's bubbles get theirs while they are still on the stage. A tool row carries its output's id. The list

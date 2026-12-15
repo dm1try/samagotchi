@@ -122,3 +122,26 @@ test("the walk: Show in the conversation switches to the Model's view at the edi
   assert.ok(!document.body.classList.contains(BODY_CLASS));
   history.remove();
 });
+
+test("the walk to chi's drop of a revised answer (messages-edit P6) unfolds the superseded turn that hides it", async () => {
+  const history = document.createElement("div");
+  history.id = "history";
+  history.innerHTML = `
+    <button type="button" class="stack-stub" data-stack-stub="v1" aria-expanded="false">v1 · superseded by v2</button>
+    <div class="bubble user stack-hidden" data-stack-of="v1" data-turn-id="v1">write the ticket</div>
+    <div class="bubble output llm-edited stack-hidden" data-stack-of="v1" data-ref="#2:ab12">PROJ-1: a long draft<div class="llm-form" data-edit="b7" data-order="1">(dropped by chi: revised in turn 2)</div></div>
+    <div class="bubble user" data-turn-id="v2" data-revises="v1">shorter</div>
+    <div class="bubble output" data-ref="#4:cd34">PROJ-1: shorter</div>`;
+  document.body.appendChild(history);
+  const list = { turns: [{ turn: 2, edits: [{ id: "b7", order: 1, who: "chi", turn: 2, note: "revised in turn 2", items: [{ kind: "answer", ref: "#2:ab12" }] }] }] };
+  const walk = createEditsWalk({ historyEl: history, view: { show: () => Promise.resolve(), drawLine: () => {} } });
+
+  assert.equal(await walk.start("b7", list), true);
+  const old = history.querySelector("[data-ref='#2:ab12']");
+  assert.ok(old.classList.contains(RING), "the old answer ringed");
+  assert.ok(!old.classList.contains("stack-hidden"), "its turn shown");
+  assert.ok(!history.querySelector(".bubble.user[data-turn-id=v1]").classList.contains("stack-hidden"));
+  assert.ok(history.querySelector(".stack-stub").classList.contains("open"), "the stub opened (not saved)");
+  walk.end();
+  history.remove();
+});

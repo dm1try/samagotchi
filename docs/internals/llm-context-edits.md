@@ -152,3 +152,45 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
   [web-frontend.md](web-frontend.md) ("Asking from the page, walking through the edits"). Specs:
   `edit_ask.test.js`, `edits_walk.test.js`, `annotate_bar.test.js`, `session_view.test.js`; the e2e "dropping an
   answer from the selection bar…".
+
+## chi's own drop: after a Revise (messages-edit P6)
+
+After you Revise an answer, its old version is not sent to the model any more (`ReviseDrop`, `revise_drop.rb`).
+It is the one edit chi makes by itself, with the forget setting off too (a drop is always on), and it asks nothing.
+
+- **When.** In `Engine#end_turn`'s event step, right after `TurnStages::VerifyAnchors#stamp_opening` returns the
+  turn the Revise revised (`Engine::VerifyPart#stamp_turn_opening`): only a completed Revise turn with an answer
+  has one. A canceled, failed or empty Revise, and a draft no prompt carries, have no anchor: nothing is dropped.
+  A Revise that stops at its step limit ends as "completed" (`exhausted`) and may keep its stamp (the page folds
+  the old version), but it drops nothing: `end_turn` passes `exhausted:` and `ReviseDrop` also refuses a Revise
+  turn whose last answer is a step (`LLMContextView.step?`). A Continue of such a turn is a new turn, not a Revise
+  (`ContinueOffer` runs it with no `revises`), so the old answer stays sent, though the page shows that version
+  folded; drop it with `/edits drop` if it should go. A later Revise of the stack's top drops that top's answer
+  (the continued one), not the older version.
+  The drop lands on the messages the turn keeps, before they replace the session's, where the staged edits of a
+  turn land too.
+- **What.** One `LLMContextBatch` drop of the revised turn's final answer (`AnswerTail.turn_slice` of that turn,
+  never `AnswerTail.find`'s fall back to the newest answer), `by: "chi"`, note `revised in turn N` (N: the Revise
+  turn's number, `LLMContextListing.turn_numbers`, as the list numbers turns). The model reads
+  `(dropped by chi: revised in turn N)` in its place. Not the revised turn's opening (your message) and not its
+  steps: they stay sent, as the new answer builds on that work. A re-targeted draft drops the stack's top (a v3
+  drops v2's answer; v1's was dropped by v2). An answer that holds a drop already is left as it is; an agent's
+  forget on it goes into the drop's `was`, and Restore puts it back. The edit goes on a copy of the answer's entry,
+  so a `!rollback` checkpoint keeps the old answer sent.
+- **The cost.** No card. The turn's ✂ row at its end (`:llm_context_edited`, `moment: "turn_end"`, its `batches`
+  naming chi's batch) says it: `✂ chi dropped 1 answer · frees ~1.2k tokens. The next turn reads what comes after
+  the first change again (about 74k tokens, ≈$0.37).` (`LLMContextNotice`'s line, then
+  `LLMContextBatch::Guard.cost_sentence` with the turn's price). The log has one `llm_context_edit` record
+  (`via: "revise"`, `by: "chi"`, `batch`, `refs`, `what`, `freed_tokens`, `tail_tokens`, `sent`, `turn_id`,
+  `revised`, `model`). A failure is logged (`revise_drop_failed`) and never breaks the turn's end.
+- **After it.** It is in the list like any edit, under the Revise turn ("chi · 1 answer · revised in turn 8"); you
+  restore it with Restore or `/edits restore ID`, and then both versions are sent. The agent may neither forget nor
+  restore it ("dropped by chi": `WorkingSetSteer::Refused` names any maker that isn't you). As a drop it is
+  hidden from the side requests too (`LLMContextView.side`), and a saved recap that covers the old answer is
+  discarded and asked for again (`Engine#discard_recap_of_hidden`: one recap request).
+- **The page.** "Show in the conversation" of this edit lands on the old answer inside the folded version:
+  `history_reveal.js` unfolds the version's stub in place (not saved), as any jump into a folded version does.
+- **An older chi** that runs such a session doesn't know the whole-entry key (`"self"`): it sends the old answer
+  again, as before this change, and its native loop's save drops the edit (design 10 of the plan).
+- Specs: `spec/revise_drop_spec.rb`, `spec/engine_spec.rb` ("a Revise turn's stamp"),
+  `spec/web/public/edits_walk.test.js`.

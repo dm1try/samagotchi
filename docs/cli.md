@@ -1597,7 +1597,10 @@ that chip, a "‹ 3/3 ›" switcher reads an earlier version's answer in the
 newest one's place (its left edge dashed while it shows; Copy copies the
 version on view, and the chip names it, "v1 of 3"); › back to the newest. Switching only changes what this
 page shows, and a reload shows the newest again. Revise
-again on the newest version adds to the stack. Stacks are session data (the
+again on the newest version adds to the stack. The model is no longer sent the earlier version's answer (its prompt
+and steps still are): chi drops it by itself when the Revise turn completes, says so on the turn's ✂ line with what
+the next turn reads again, and lists it under `/edits` as chi's ("revised in turn 8"), where Restore sends both
+versions again. Stacks are session data (the
 stamp is on the Revise prompt, see [sessions.md](sessions.md), Revise
 stacks): every page shows them, live and after a reload, a participant's too.
 A participant (`chi share`) gets Revise on the answer to their own message

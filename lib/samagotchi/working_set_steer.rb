@@ -98,7 +98,8 @@ module Samagotchi
       attr_reader :reason
 
       # +by+: who made the drop the reason names (LLMContextEdit#by): a
-      # plugin's is named by the plugin's name instead of "the user".
+      # plugin's is named by the plugin's name instead of "the user", chi's
+      # (the old answer after a Revise, ReviseDrop) as "chi".
       def initialize(reason, by: nil)
         @reason = reason
         super(self.class.text(reason, by: by))
@@ -107,7 +108,7 @@ module Samagotchi
       # The words for +reason+, for a caller that only reports it.
       def self.text(reason, by: nil)
         words = MESSAGES.fetch(reason)
-        LLMContextEdit.plugin?(by) ? words.sub("the user", LLMContextEdit.who(by)) : words
+        LLMContextEdit.user?(by) ? words : words.sub("the user", LLMContextEdit.who(by))
       end
     end
 

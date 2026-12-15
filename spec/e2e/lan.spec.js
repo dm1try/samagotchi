@@ -281,6 +281,12 @@ test("a participant: the owner invites from the panel, warned that their turns a
   await expect(page.locator("#history .stack-stub")).toHaveCount(1);
   await expect(page.locator("#history .stack-versions > summary")).toHaveText("v2 · 1 earlier");
   await expect(owner.locator("#history .stack-stub")).toHaveCount(1);
+  // The old answer is no longer sent (messages-edit P6): chi's drop, its ✂
+  // row and the edits chip on the owner's page; nothing of it on Alex's.
+  await expect(owner.locator("#history .llm-context", { hasText: "chi dropped 1 answer" })).toHaveCount(1);
+  await expect(owner.locator("#infoText .edits-chip")).toHaveText("✂ 1");
+  await expect(page.locator("#history .llm-context")).toHaveCount(0);
+  await expect(page.locator("#infoText .edits-chip")).toHaveCount(0);
   expect(refused, "requests answered 403").toEqual([]);
   await guest.close();
   expect(errors, "page errors").toEqual([]);
