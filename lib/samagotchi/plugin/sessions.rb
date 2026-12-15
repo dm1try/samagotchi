@@ -50,6 +50,10 @@ module Samagotchi
       # Each image a message names is copied into the child, or dropped with
       # a note in its message when its file is gone. This session's movable
       # attached context goes too (ContextMove), with a note naming it.
+      # Side copies (LLMContextView.side: ctx.messages) go as the model read
+      # them: a dropped step's are left out, the marks come off, and no
+      # drawing of a turn that held one is carried (it would hold the
+      # original), so the child never holds what you or a plugin hid.
       # @param messages [Array<Hash>] the child's conversation to start with
       # @param title [String, nil] what the lists show for it (the prompt, or
       #   the first user message, by default)
@@ -66,6 +70,7 @@ module Samagotchi
         state_dir = self.state_dir
         prompt = prompt.to_s.strip.empty? ? nil : prompt.to_s
         check_children(parent_id, state_dir) if prompt
+        messages, held = unmarked(messages)
 
         # The fork takes this session's movable attached context, its
         # subscriptions as its seed last had them, and the drawings of the
@@ -74,12 +79,13 @@ module Samagotchi
           ContextMove.call(from: parent_id, to: forked.id, mode: :fork, seed: forked.messages, state_dir: state_dir)
           Degrade.call(:plugins, "fork_drawings_not_carried", fallback: 0) do
             Bridge::TurnDrawings.carry(from_dir: Session.session_dir(parent_id, state_dir: state_dir),
-                                       to_dir: Session.session_dir(forked.id, state_dir: state_dir), messages: forked.messages)
+                                       to_dir: Session.session_dir(forked.id, state_dir: state_dir), messages: forked.messages,
+                                       skip: held)
           end
         end
         child = SessionManager.spawn_session(
           prompt: prompt, working_directory: @host.cwd.call || Dir.pwd, model_name: @host.model_name&.call,
-          parent_id: parent_id, messages: Array(messages).map { |message| unfrozen(message) }, preview: title,
+          parent_id: parent_id, messages: messages, preview: title,
           images_from: Session.session_dir(parent_id, state_dir: state_dir), state_dir: state_dir,
           setup: @host.setup&.call || SessionSetup.new, before_spawn: before_spawn,
           # The first prompt is the plugin's, as #send's is: no command of the
@@ -288,6 +294,25 @@ module Samagotchi
         first = messages.first
         system = first && first[:role].to_s == "system" && first[:kind].to_s.empty?
         system ? messages.drop(1) : messages
+      end
+
+      # +messages+ unfrozen, without side copies' marks (LLMContextView.side):
+      # a dropped step's copies left out, a hidden copy kept as the model
+      # read it. And the indexes (in the list returned) of the turns whose
+      # drawing must not be carried: each hidden copy's, and the entry before
+      # a left-out run (the same turn).
+      # @return [Array(Array<Hash>, Array<Integer>)]
+      def unmarked(messages)
+        held = []
+        kept = Array(messages).each_with_object([]) do |message, list|
+          if message.is_a?(Hash) && LLMContextView.left_out?(message)
+            held << (list.size - 1) unless list.empty?
+            next
+          end
+          held << list.size if LLMContextView.hidden?(message)
+          list << unfrozen(message.is_a?(Hash) ? message.except(LLMContextView::HIDDEN, LLMContextView::LEFT_OUT) : message)
+        end
+        [kept, held.uniq]
       end
 
       # A message a plugin got frozen (ctx.messages), as a session holds it.
