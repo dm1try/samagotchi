@@ -76,6 +76,34 @@ module Samagotchi
       end
     end
 
+    # +value+, a field copied from a user message (session.last_prompt, a
+    # first_preview), for a side reader: as it is when nothing is hidden or
+    # masked, or when it is the text (in +form+) of a user message that is
+    # not; else the last (+from+ :first: the first) user text as the model
+    # reads it, in +form+. A field that matches no message is never handed
+    # out as it is once something is hidden.
+    # @param messages [Array<Hash>] the stored conversation
+    # @param sent [Array<Hash>] .side of it
+    # @param form [#call] what the field makes of a message's text
+    #   (Session.preview_of for a first_preview)
+    def self.side_field(messages, sent, value, from: :last, form: ->(text) { text })
+      return value if value.to_s.empty? || sent.equal?(messages)
+
+      users = sent.each_index.select { |at| sent[at].is_a?(Hash) && sent[at][:role].to_s == "user" }
+      return value if users.any? { |at| !hidden?(sent[at]) && form.call(user_text(messages[at])) == value }
+
+      texts = users.map { |at| user_text(sent[at]) }.reject { |text| text.strip.empty? }
+      form.call((from == :first ? texts.first : texts.last).to_s)
+    end
+
+    # A user message's text (a parts list's text parts, one per line).
+    def self.user_text(message)
+      content = message[:content]
+      return content.to_s unless content.is_a?(Array)
+
+      content.filter_map { |part| part.is_a?(Hash) ? part[:text] || part["text"] : nil }.join("\n")
+    end
+
     # Whether +entry+ is a side copy of a hidden or masked entry.
     def self.hidden?(entry) = entry.is_a?(Hash) && entry[HIDDEN] == true
 

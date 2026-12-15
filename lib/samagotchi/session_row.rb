@@ -155,11 +155,13 @@ module Samagotchi
       flag + (stopped_by.to_s == "loop-guard" ? " [looped]" : " [stopped by #{stopped_by}]")
     end
 
-    def self.desc_of(session)
-      desc = [File.basename(session.working_directory.to_s), summary_text(session)].reject(&:empty?).join(" · ")
-      cut(desc, DESC_LIMIT)
-    end
+    def self.desc_of(session) = desc_for(session.working_directory, summary_text(session))
     private_class_method :desc_of
+
+    # "<+cwd+ basename> · <+summary+>", cut to DESC_LIMIT.
+    def self.desc_for(cwd, summary)
+      cut([File.basename(cwd.to_s), summary.to_s].reject(&:empty?).join(" · "), DESC_LIMIT)
+    end
 
     def self.cut(text, limit)
       text.length > limit ? "#{text[0, limit - 1]}…" : text

@@ -2,6 +2,7 @@
 
 require "pathname"
 require_relative "../session"
+require_relative "../session_row"
 require_relative "../paths"
 require_relative "../context_sources"
 require_relative "../git_head"
@@ -54,29 +55,34 @@ module Samagotchi
                                 .map { |attached| [attached.name, attached.source.hint] }
         ScopeCard.new(id: session.id, project: recipient.project && File.basename(recipient.project),
                       folder: folder(session.working_directory, recipient.project), branch: branch,
-                      title: recipient.desc, tags: Tags.of_session(branch: branch, messages: prompts, sources: sources,
-                                                                   ticket: ticket),
+                      title: title(recipient, session, sent), tags: Tags.of_session(branch: branch, messages: prompts, sources: sources,
+                                                                                    ticket: ticket),
                       started: cut(prompts.first, STARTED_CHARS),
                       recap: cut(RecapStore.read(Session.session_dir(session.id, state_dir: state_dir))&.dig(:text),
                                  RECAP_CHARS),
                       recent: cut(recent(session, sent), RECENT_CHARS))
       end
 
-      # The session's last prompt (session.last_prompt) when nothing is
-      # hidden or masked, or when it is a message that is not; else the last
-      # user text as the model reads it (+sent+: LLMContextView.side of the
-      # messages): a prompt that matches no message is never sent as it is.
-      def recent(session, sent)
-        prompt = session.last_prompt
-        return prompt if prompt.to_s.empty? || sent.equal?(session.messages)
-
-        kept = sent.each_with_index.any? do |message, at|
-          message[:role].to_s == "user" && !LLMContextView.hidden?(message) &&
-            user_texts([session.messages[at]]).first == prompt
-        end
-        kept ? prompt : user_texts(sent).last
-      end
+      # The session's last prompt (session.last_prompt), for the model
+      # (+sent+: LLMContextView.side of the messages): LLMContextView.side_field.
+      def recent(session, sent) = LLMContextView.side_field(session.messages, sent, session.last_prompt)
       private_class_method :recent
+
+      # The recipient's desc (SessionRow: its folder and /title, else its
+      # last prompt or first preview), built again from the side copies when
+      # something is hidden or masked: those fields copy a prompt.
+      def title(recipient, session, sent)
+        return recipient.desc if sent.equal?(session.messages) || !session.title.to_s.strip.empty?
+
+        summary = if session.last_prompt.to_s.strip.empty?
+                    LLMContextView.side_field(session.messages, sent, session.first_preview.to_s, from: :first,
+                                                                                                  form: ->(text) { Session.preview_of(text) })
+                  else
+                    recent(session, sent)
+                  end
+        SessionRow.desc_for(session.working_directory, SessionRow.one_line(summary))
+      end
+      private_class_method :title
 
       # The user's own messages, as text (an image part leaves its text).
       def user_texts(messages)

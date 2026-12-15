@@ -311,8 +311,14 @@ module Samagotchi
 
       # Lazy: a page's runner loads this file alone (pages_runtime_spec.rb).
       require_relative "llm_context_side"
-      LLMContextView.side(messages.map { |message| message.transform_keys(&:to_sym) })
-                    .map { |message| message.transform_keys(&:to_s) }
+      LLMContextView.side(messages.map { |message| symbolized(message) }).map { |message| message.transform_keys(&:to_s) }
+    end
+
+    # Symbol keys, as Session.load gives them (its image refs too).
+    def symbolized(message)
+      message = message.transform_keys(&:to_sym)
+      message[:images] = message[:images].map { |ref| ref.is_a?(Hash) ? ref.transform_keys(&:to_sym) : ref } if message[:images].is_a?(Array)
+      message
     end
   end
 end

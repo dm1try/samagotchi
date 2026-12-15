@@ -164,8 +164,9 @@ module Samagotchi
             messages += Bridge::TurnAccumulator.messages_of(deep_symbolize(turn))
           end
         end
-        { id: sid, title: session.display_title, status: session.status.to_s, parent_id: session.parent_id,
-          running: running, messages: without_system_head(LLMContextView.side(messages)) }
+        sent = LLMContextView.side(messages)
+        { id: sid, title: side_title(session, messages, sent), status: session.status.to_s, parent_id: session.parent_id,
+          running: running, messages: without_system_head(sent) }
       end
 
       # This project's saved sessions (ctx.project's root; a session in no
@@ -288,6 +289,16 @@ module Samagotchi
         live.is_a?(Hash) && live["snapshot"].is_a?(Hash) ? live["snapshot"] : nil
       rescue StandardError
         nil
+      end
+
+      # Its /title, else its first preview as the model reads that prompt
+      # (LLMContextView.side_field: a hidden or masked first prompt is not
+      # handed out).
+      def side_title(session, messages, sent)
+        return session.display_title unless session.title.to_s.strip.empty?
+
+        LLMContextView.side_field(messages, sent, session.first_preview.to_s, from: :first,
+                                                                              form: ->(text) { Session.preview_of(text) })
       end
 
       def without_system_head(messages)

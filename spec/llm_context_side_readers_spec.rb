@@ -224,26 +224,48 @@ RSpec.describe "Hidden and masked text and the side requests" do
     it "7. another session's messages for a plugin (ctx.sessions.read: the knowledge bundle)" do
       host = Samagotchi::Plugin::Host.new(session_id: -> { session.id }, cwd: -> { tmpdir }, model_name: -> { "gemma4" },
                                           state_dir: -> { tmpdir })
+      session.first_preview = Samagotchi::Session.preview_of("My key is #{user_mark}: where is it validated?")
+      session.save(state_dir: tmpdir)
       read = Samagotchi::Plugin::Context.new(bundle: "b", label: "l", settings: {}, host: host).sessions.read(session.id)
 
       expect_no_marks(read[:messages])
+      expect_no_marks(read[:title])
     end
 
-    it "9. chi broadcast's card for its small model (its prompts and its recent line)" do
-      recipient = Samagotchi::Broadcast::Recipient.new(id: session.id, short_id: session.id[0, 8], project: tmpdir,
-                                                       cwd: tmpdir, desc: "d", live: false, owner: nil)
-      card = Samagotchi::Broadcast::ScopeCards.build(recipient, state_dir: tmpdir,
-                                                                ticket: Samagotchi::Broadcast::Tags.ticket_regexp(nil))
+    it "9. chi broadcast's card for its small model (its title, prompts and recent line, through Recipients)" do
+      card = lambda do
+        id = session.id
+        recipient = Samagotchi::Broadcast::Recipients.list(state_dir: tmpdir, active_hours: 24, include_tests: true)
+                                                     .find { |row| row.id == id }
+        Samagotchi::Broadcast::ScopeCards.build(recipient, state_dir: tmpdir,
+                                                           ticket: Samagotchi::Broadcast::Tags.ticket_regexp(nil))
+      end
 
-      expect_no_marks(card.to_s)
-      expect(card.recent).to start_with("(edited by redact: API key)")
+      expect_no_marks(card.call.to_s)
+      expect(card.call.recent).to start_with("(edited by redact: API key)")
+      expect(card.call.title).to include("(edited by redact: API")
       # A last prompt that matches no message as it is (framed, trimmed) is not sent either.
       session.last_prompt = "#{session.last_prompt}  "
       session.save(state_dir: tmpdir)
-      card = Samagotchi::Broadcast::ScopeCards.build(recipient, state_dir: tmpdir,
-                                                                ticket: Samagotchi::Broadcast::Tags.ticket_regexp(nil))
-      expect_no_marks(card.to_s)
+      expect_no_marks(card.call.to_s)
+      # With no last prompt the title is the first preview: a hidden first prompt is not sent.
+      session.last_prompt = nil
+      session.first_preview = Samagotchi::Session.preview_of("My key is #{user_mark}: where is it validated?")
+      session.save(state_dir: tmpdir)
+      expect_no_marks(card.call.to_s)
     end
+  end
+
+  it "10. turn excerpts: a run dropped from a result with images, read from the file's string keys" do
+    native = EditCases.native_entries(EditCases.batch_history, :gemma4)
+    result = native.index { |entry| entry[:tool_ids] == %w[t2 t3] }
+    native[result] = native[result].merge(content: "[read] A\n\n---\n\n[read] #{step_mark}", images: [{ path: "a.png" }, { path: "b.png" }],
+                                          image_counts: [1, 1])
+    edit(native, :drop, "t3", actor: "user", note: "secret")
+    copy = Samagotchi::TurnExcerpts.side(JSON.parse(JSON.generate(native)))[result]
+
+    expect(copy["content"]).to end_with(Samagotchi::LLMContextEdit::DROP_STUB)
+    expect_no_marks(copy)
   end
 
   it "10. a page's turn excerpts (runtime.turn_excerpts), their text too" do
