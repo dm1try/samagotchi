@@ -140,7 +140,7 @@ test("an answer not sent to the model: the route's own words, no Ask in chat", a
   await settle();
   assert.equal(el.nextElementSibling.dataset.fix, "refused");
   assert.ok(noteText(el).endsWith(` · ${detail}`), noteText(el));
-  assert.equal(el.nextElementSibling.querySelector(".block-fix-ask"), null);
+  assert.ok(el.nextElementSibling.querySelector(".block-fix-ask") === null);
 });
 
 test("the worker's event: fixed redraws the answer from a tail read; failed and dropped say a fix didn't help", async () => {
