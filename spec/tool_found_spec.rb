@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "samagotchi/tool_found"
+require "samagotchi/plugin/context"
 
 RSpec.describe Samagotchi::ToolFound do
   it "collects valid memory, file and URL entries and restores the previous slot" do
@@ -34,5 +35,14 @@ RSpec.describe Samagotchi::ToolFound do
   it "does nothing outside a collection slot" do
     expect { described_class.add(kind: "memory", name: "design") }.not_to raise_error
     expect(described_class.current).to be_nil
+  end
+
+  it "accepts one finding hash through the plugin context API" do
+    context = Samagotchi::Plugin::Context.allocate
+    allow(context).to receive(:found).and_call_original
+    found = described_class.collect do
+      context.found(kind: "file", path: "README.md")
+    end
+    expect(found).to eq([{ kind: "file", path: "README.md" }])
   end
 end

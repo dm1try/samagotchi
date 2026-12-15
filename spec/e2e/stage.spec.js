@@ -888,9 +888,24 @@ test.describe("the working set", () => {
           await phone.close();
         }
       });
+
     } finally {
       fs.rmSync(note, { force: true });
     }
+  });
+
+  test("a working-set item shows the plugin tool that found it and jumps back to that call", async ({ page, script }) => {
+    script("found_by");
+    await send(page, "Find and read the README.");
+    await expect(stageEl(page)).toBeVisible();
+    await expect(page.locator("#history .activity-row")).toHaveCount(4);
+    await clickBarItem(page, "workingSet");
+    await expect(page.locator(".ws-found")).toHaveText(/found by e2e_find/);
+    const mark = page.locator(".ws-found").first();
+    const at = await mark.locator("[data-ws=jump]").getAttribute("data-at");
+    await mark.locator("[data-ws=jump]").click();
+    const [turn, step, row] = at.split(".");
+    await expect(page.locator(`#history .turn-work[data-turn="${turn}"] .activity-row[data-at="${step}.${row}"]`)).toHaveClass(/ref-flash/);
   });
 
   // The list's lens: the list is always the session's; a turn's footprint

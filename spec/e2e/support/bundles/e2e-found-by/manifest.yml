@@ -1,0 +1,9 @@
+---
+name: e2e-found-by
+version: 0.1.0
+scope: system
+description: "E2E plugin finding marker"
+plugin:
+  file: plugin.rb
+  sha256: sha256:e8eeaa2e08b14ca1a2927e3e722188212df15d682d80a0d2e68e441a3d4a685a
+requires_chi: ">= 0.212.0"

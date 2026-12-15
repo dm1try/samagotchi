@@ -236,6 +236,7 @@ module Samagotchi
       # Tell chi which working-set entries this tool listed. Only calls made
       # on the handler's own thread during the tool run are recorded.
       def found(entries)
+        entries = [entries] if entries.is_a?(Hash)
         Array(entries).each { |entry| ToolFound.add(entry) }
         nil
       end
