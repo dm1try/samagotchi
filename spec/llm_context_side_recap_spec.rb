@@ -69,6 +69,9 @@ RSpec.describe "The recap after a mask" do
     copy
   end
 
+  # The running attempt's summarize thread (joined at the end: no thread outlives its example).
+  def attempt_thread = recap.instance_variable_get(:@in_flight)&.dig(:thread)
+
   def collect
     wait_for("the recap attempt to be collected") do
       next true unless recap.in_flight?
@@ -102,11 +105,13 @@ RSpec.describe "The recap after a mask" do
       "The old recap, #{mark}."
     end
     expect(recap.request_now).to eq(:started)
+    stale = attempt_thread
     expect(pop!(prompts, "a recap request")).to include(mark)
 
     engine.replace_messages(masked(session.messages))
     expect(pop!(prompts, "a recap request")).not_to include(mark)
     gate << :go
+    join!(stale, "the stale recap attempt")
     collect
 
     expect(recap.state[:text]).to eq("A new recap.")
@@ -149,12 +154,14 @@ RSpec.describe "The recap after a mask" do
       "The old recap."
     end
     expect(recap.request_now).to eq(:started)
+    stale = attempt_thread
     pop!(prompts, "the first recap request")
     recap.discard!
 
     expect(recap.write_now).to eq("A new recap.")
   ensure
     gate << :go
+    join!(stale, "the stale recap attempt") if stale
   end
 
   it "still waits for an attempt a new turn made stale when nothing was discarded" do
@@ -165,12 +172,14 @@ RSpec.describe "The recap after a mask" do
       "A recap."
     end
     expect(recap.request_now).to eq(:started)
+    stale = attempt_thread
     pop!(prompts, "the recap request")
     recap.invalidate!
 
     expect(recap.request_now).to eq(:in_flight)
   ensure
     gate << :go
+    join!(stale, "the stale recap attempt") if stale
     collect
   end
 
