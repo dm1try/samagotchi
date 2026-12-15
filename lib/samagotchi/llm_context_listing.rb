@@ -126,7 +126,8 @@ module Samagotchi
       entry[:role].to_s == "model" && !LLMContextView.step?(entry) && !LLMContextRefs.text(entry).strip.empty?
     end
 
-    # "sent", or the edit on the row and its batch: "forgotten (b7k2)",
+    # "sent", or the edit on the row and its batch (public: a plugin's rows
+    # say it too, LLMContextPlugin): "forgotten (b7k2)",
     # "forgotten, staged (b7k2)", "dropped by the user (b3x9)", "edited by
     # redact (b1c2)", "stubbed by chi" (an outdated output).
     def state(edit)
@@ -141,7 +142,7 @@ module Samagotchi
       edit.batch ? "#{words} (#{edit.batch})" : words
     end
 
-    # Per entry, the chars sent from it to the end.
+    # Per entry, the chars sent from it to the end (public: LLMContextPlugin).
     def suffix_sums(sizes)
       total = 0
       sizes.reverse.map { |size| total += size }.reverse
@@ -171,7 +172,6 @@ module Samagotchi
     # "8.2k" from chars.
     def tokens(chars) = CacheConfirm.size_text((chars / TokenUsage::CHARS_PER_TOKEN).ceil)
 
-    private_class_method :head, :turn_line, :line, :more_line, :rows, :sizes_of, :answer?, :state, :suffix_sums,
-                         :step_numbers, :tokens
+    private_class_method :head, :turn_line, :line, :more_line, :rows, :sizes_of, :answer?, :step_numbers, :tokens
   end
 end

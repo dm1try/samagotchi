@@ -198,6 +198,22 @@ module Samagotchi
       @lock.synchronize { @ended = true }
     end
 
+    # Where +thread+ stands against the turn: :between (none runs), :turn
+    # (the running turn's own thread, before its end event), :post (the
+    # turn's own thread after it: its after_turn / session_end hooks), or
+    # :beside (another thread while a turn runs: an anytime command, a
+    # service). Where a plugin's ctx.conversation edits
+    # (Engine#plugin_conversation_place).
+    # @return [Symbol]
+    def phase(thread = Thread.current)
+      @lock.synchronize do
+        next :between unless @running
+        next :beside unless @thread.equal?(thread)
+
+        @ended ? :post : :turn
+      end
+    end
+
     # @return [TurnContext, nil] the running turn's context (nil between
     #   turns); its settings are nil until Engine#generate
     def context

@@ -201,8 +201,12 @@ module Samagotchi
       emit(on_stream_event, completed)
       # After the completed event: a hook's card (check-in, skills) prints
       # under the call's tool row, not before it.
-      fire(:after_tool_call, { type: :after_tool_call, iteration: iteration, tool: call[:name], output: capped,
-                               status: status || "error", call: call.dup, elapsed_ms: elapsed_ms, result: tool_text })
+      # Its tool_id: the output's id in the conversation (a plugin's
+      # ctx.conversation ref, "t41").
+      after = { type: :after_tool_call, iteration: iteration, tool: call[:name], output: capped, status: status || "error",
+                call: call.dup, elapsed_ms: elapsed_ms, result: tool_text }
+      after[:tool_id] = tool_id if tool_id
+      fire(:after_tool_call, after)
 
       ToolRun.new(output: output, capped_output: capped, truncated: truncated, activity: result[:activity],
                   images: images&.any? ? images : nil,

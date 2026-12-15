@@ -1,0 +1,233 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "samagotchi/llm_context_plugin"
+require "samagotchi/prompt"
+require "samagotchi/guardrails/verdict"
+
+# messages-edit P5 (~/.claude/plans/messages-edit.md): a plugin's edits
+# through core (LLMContextPlugin): its rows, drops and replaces as
+# "plugin:NAME", its rules and asks (LLMContextBatch::Guard), its own
+# restores only.
+RSpec.describe Samagotchi::LLMContextPlugin do
+  let(:actor) { "plugin:tidy" }
+  let(:now) { "2026-12-15T10:00:00.000Z" }
+  let(:asked) { [] }
+  let(:log) { (1..30).map { |n| "make: line #{n} of the failed build" }.join("\n") }
+
+  def step(n, name, args, output)
+    [{ role: "model", content: "", tool_calls: [{ id: "c#{n}", name: name, arguments: args }] },
+     { role: "tool_response", content: "[#{name}]\n#{output}", tool_call_id: "c#{n}", tool_ids: ["t#{n}"] }]
+  end
+
+  def conversation
+    [{ role: "system", content: "base" }, { role: "user", content: "fix the build, my key is sk-123" },
+     *step(1, "execute", { "command" => "make" }, log),
+     *step(2, "execute", { "command" => "make" }, log),
+     { role: "model", content: "The build fails at the linker." },
+     { role: "user", content: "try again" },
+     *step(3, "read", { "path" => "Makefile" }, log),
+     { role: "model", content: "Fixed." }]
+  end
+
+  def guard(decision: :allow, interface: :worker)
+    session = Struct.new(:working_directory) { def delegate? = false }.new(Dir.pwd)
+    approve = lambda do |verdict, _turn|
+      asked << verdict
+      verdict.settle!(decision, decided_by: "user", note: decision == :deny ? "The user denied it." : nil)
+    end
+    Samagotchi::LLMContextBatch::Guard.new(approve: approve, session: -> { session }, interface: -> { interface })
+  end
+
+  def place(entries, where: :stored, guard: self.guard, commit: nil, tally: nil, emit: nil)
+    fields = { where: where, conversation: entries, layers: [], guard: guard, commit: commit, emit: emit }
+    fields[:tally] = tally if tally
+    described_class::Place.new(**fields)
+  end
+
+  def sent(entries) = Samagotchi::Prompt.sent(Samagotchi::LLMContextView.new(strategy: []).messages(entries))
+
+  def ref_of(entries, text) = Samagotchi::LLMContextRefs.entry_ref(entries, entries.index { |e| e[:content] == text })
+
+  describe ".rows" do
+    it "lists tool results, steps, answers and messages with refs, sizes, states and the text the model reads" do
+      entries = conversation
+      rows = described_class.rows(place(entries))
+
+      expect(rows.map(&:kind)).to eq(%i[message step tool_result step tool_result answer message step tool_result answer])
+      result = rows.find { |row| row.ref == "t2" }
+      expect(result).to have_attributes(kind: :tool_result, tool: "execute", state: "sent", turn: 1)
+      expect(result.text).to start_with("[execute]\nmake: line 1")
+      expect(result.tokens).to be_positive
+      expect(rows.find { |row| row.ref == "step:t2" }).to have_attributes(tool: "execute")
+      expect(described_class.rows(place(entries), kind: :answer).map(&:text)).to eq(["The build fails at the linker.", "Fixed."])
+      expect { described_class.rows(place(entries), kind: :nope) }.to raise_error(ArgumentError, /kind: one of/)
+    end
+
+    it "gives a masked message's and a dropped output's text as the model reads it, never the original" do
+      entries = conversation
+      key = ref_of(entries, "fix the build, my key is sk-123")
+      described_class.edit(place(entries, where: :turn), [{ op: :replace, ref: key, text: "fix the build, my key is [redacted]" }],
+                           note: "redact: API key", actor: actor)
+      described_class.edit(place(entries, where: :turn), [{ op: :drop, refs: ["t1"] }], note: "repeat", actor: actor)
+
+      rows = described_class.rows(place(entries))
+      message = rows.find { |row| row.ref == key }
+      expect(message.text).to include("[redacted]")
+      expect(message.text).not_to include("sk-123")
+      expect(message.state).to start_with("edited by tidy (b")
+      expect(rows.find { |row| row.ref == "t1" }.text).not_to include("make: line")
+    end
+  end
+
+  describe ".edit" do
+    it "drops a step between turns on a copy the commit puts in place, as the plugin, and logs one record" do
+      entries = conversation
+      committed = nil
+      logged = []
+      allow(Samagotchi::Log).to receive(:info).and_call_original
+      allow(Samagotchi::Log).to receive(:info).with(:model, "llm_context_edit", anything) { |*_a, **f| logged << f }
+
+      done = described_class.edit(place(entries, commit: ->(list) { committed = list }), [{ op: :drop, refs: ["step:t2"] }],
+                                  note: "repeated call", actor: actor, now: now)
+
+      expect(done).to have_attributes(stored: ["step:t2"], refused: [], dry_run?: false)
+      expect(done.batch).to match(/\Ab[0-9a-f]{4}\z/)
+      expect(done.cost).to start_with("Frees about")
+      expect(done.cost).to include("The next turn reads")
+      expect(entries.none? { |entry| entry[:edits] }).to be(true)
+      expect(Samagotchi::LLMContextEdit.on(committed[5])["t2"]).to have_attributes(kind: :drop, by: actor, note: "repeated call")
+      # The entries it didn't edit are the same objects (the answer's display keeps its target).
+      expect(committed.last).to equal(entries.last)
+      expect(sent(committed).map { |m| m[:content] }.join).not_to include("c2")
+      expect(logged).to contain_exactly(include(via: "plugin", by: actor, refs: "step:t2", where: "stored", sent: true))
+    end
+
+    it "edits the turn's own copy in place and emits the ✂ row" do
+      entries = conversation
+      events = []
+      described_class.edit(place(entries, where: :turn, emit: ->(event) { events << event }),
+                           [{ op: :drop, refs: ["t1"] }], note: "repeated call", actor: actor)
+
+      expect(Samagotchi::LLMContextEdit.on(entries[3])["t1"]).to have_attributes(kind: :drop, by: actor)
+      expect(events.map { |event| event[:type] }).to eq([:llm_context_edited])
+    end
+
+    it "saves nothing on a dry run, and asks nothing" do
+      entries = conversation
+      key = ref_of(entries, "try again")
+      done = described_class.edit(place(entries), [{ op: :drop, refs: [key, "t1"] }], note: "n", actor: actor, dry_run: true)
+
+      expect(done).to have_attributes(dry_run?: true, batch: nil, stored: [key, "t1"])
+      expect(done.freed_tokens).to be_positive
+      expect(entries.none? { |entry| entry[:edits] }).to be(true)
+      expect(asked).to be_empty
+    end
+
+    it "asks the user (rule llm-context-edit) before it changes a message that is not the model's; Deny changes nothing" do
+      entries = conversation
+      key = ref_of(entries, "fix the build, my key is sk-123")
+      committed = nil
+      done = described_class.edit(place(entries, guard: guard(decision: :deny), commit: ->(list) { committed = list }),
+                                  [{ op: :replace, ref: key, text: "fix the build, my key is [redacted]" }],
+                                  note: "redact: API key", actor: actor)
+
+      expect(asked.map(&:rule)).to eq(["llm-context-edit"])
+      expect(asked.first.reason).to start_with("tidy wants to change what the model is sent of messages that are not the model's: " \
+                                               "1 message from turn 1. Its note: \"redact: API key\". What was sent before stays sent.")
+      expect(asked.first).to be_fresh_ask
+      expect(done.stored).to be_empty
+      expect(done.refused.map { |item| item[:ref] }).to eq([key])
+      expect(done.refused.first[:why]).to start_with("The user denied it.").and end_with("Nothing was changed.")
+      expect(committed).to be_nil
+
+      allowed = described_class.edit(place(entries, commit: ->(list) { committed = list }),
+                                     [{ op: :replace, ref: key, text: "fix the build, my key is [redacted]" }],
+                                     note: "redact: API key", actor: actor)
+      expect(allowed.stored).to eq([key])
+      expect(sent(committed)[1][:content]).to eq("(edited by tidy: redact: API key)\nfix the build, my key is [redacted]")
+    end
+
+    it "refuses the ask where nobody can be asked (a one-turn run) and without a guard" do
+      entries = conversation
+      key = ref_of(entries, "try again")
+      done = described_class.edit(place(entries, guard: guard(interface: :non_interactive)), [{ op: :drop, ref: key }],
+                                  note: "n", actor: actor)
+      expect(done.refused).to eq([{ ref: key, why: "not done: it needs the user's OK, and a one-turn run has nobody to ask; " \
+                                                   "nothing was changed" }])
+      expect(described_class.edit(place(entries, guard: nil), [{ op: :drop, ref: key }], note: "n", actor: actor).stored).to be_empty
+    end
+
+    it "asks before a wipe of more than half (rule llm-context-wipe), counting the turn's earlier edits" do
+      entries = conversation
+      tally = Samagotchi::LLMContextForget::Tally.new(started_chars: nil, batches: [])
+      first = described_class.edit(place(entries, where: :turn, tally: tally), [{ op: :drop, refs: ["step:t1"] }], note: "a",
+                                                                                                                   actor: actor)
+      expect(first.stored).to eq(["step:t1"])
+      expect(asked).to be_empty
+
+      second = described_class.edit(place(entries, where: :turn, tally: tally, guard: guard(decision: :deny)),
+                                    [{ op: :drop, refs: %w[step:t2 step:t3] }], note: "b", actor: actor)
+      expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      expect(asked.first.reason).to start_with("tidy wants to stop sending more than half of what the model is sent: 2 steps")
+      expect(second.stored).to be_empty
+    end
+
+    it "refuses what holds the user's drop or another plugin's replace, a whole step's part, and a ref that changed" do
+      entries = conversation
+      Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: ["t1"])], note: ""
+      ), actor: "user")
+      answer = ref_of(entries, "Fixed.")
+      Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :replace, refs: [answer], text: "Done.")], note: "x"
+      ), actor: "plugin:other")
+
+      done = described_class.edit(place(entries), [{ op: :drop, refs: ["t1", answer, "#2:0000"] },
+                                                   { op: :replace, refs: ["step:t3"], text: "x" }], note: "n", actor: actor)
+      expect(done.refused).to contain_exactly(
+        { ref: "t1", why: "dropped by the user" }, { ref: answer, why: "edited by other" },
+        { ref: "#2:0000", why: "the conversation changed: list again" }, { ref: "step:t3", why: "the whole step or nothing" }
+      )
+      expect(done.stored).to be_empty
+    end
+
+    it "takes no forget, no restore op, no replace without its text or a note" do
+      entries = conversation
+      expect { described_class.edit(place(entries), [{ op: :forget, refs: ["t1"] }], note: "n", actor: actor) }
+        .to raise_error(ArgumentError, /op: one of drop, replace/)
+      expect { described_class.edit(place(entries), [{ op: :replace, refs: ["t1"] }], note: "n", actor: actor) }
+        .to raise_error(ArgumentError, /text/)
+      expect { described_class.edit(place(entries), [{ op: :replace, refs: ["t1"], text: "x" }], note: "", actor: actor) }
+        .to raise_error(ArgumentError, /note/)
+      expect { described_class.edit(place(entries), [], note: "n", actor: actor) }.to raise_error(ArgumentError, /ops/)
+    end
+  end
+
+  describe ".restore" do
+    it "takes back its own batch, and refuses the user's and another plugin's" do
+      entries = conversation
+      mine = described_class.edit(place(entries, where: :turn), [{ op: :drop, refs: ["step:t2"] }], note: "n", actor: actor).batch
+      Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: ["t3"])], note: ""
+      ), actor: "user")
+      theirs = Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
+        ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: ["t1"])], note: ""
+      ), actor: "plugin:other").batch_id
+
+      committed = nil
+      done = described_class.restore(place(entries, commit: ->(list) { committed = list }), [mine, "t3", theirs], actor: actor)
+      expect(done.restored).to eq([mine])
+      expect(done.refused).to contain_exactly({ ref: "t3", why: "made by the user: a plugin takes back its own edits only" },
+                                              { ref: theirs, why: "made by other: a plugin takes back its own edits only" })
+      expect(done.cost).to start_with("The next turn reads")
+      expect(Samagotchi::LLMContextEdit.on(committed[5])["t2"]).to be_nil
+    end
+  end
+
+  it "makes both asks rules only the user answers: never a parent agent, never System 1" do
+    expect(Samagotchi::Guardrails::Verdict::PROTECTED_RULES).to include("llm-context-edit", "llm-context-wipe")
+    require "samagotchi/system_one/self_protect"
+    expect(Samagotchi::SystemOne::SelfProtect::NEVER_AUTO).to include("llm-context-edit", "llm-context-wipe")
+  end
+end

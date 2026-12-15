@@ -104,7 +104,15 @@ module Samagotchi
         # A restore of chi's stub of an outdated output (design 7).
         stale: "chi's stub of an outdated output: a newer copy is sent; nothing to restore",
         # The edits route's body (or /edits apply's JSON) that isn't one.
-        bad_request: "not an edits request (%<why>s)"
+        bad_request: "not an edits request (%<why>s)",
+        # A plugin's (messages-edit P5, ctx.conversation): its restore of an
+        # edit it didn't make (design 7: its own batches only), its edit of
+        # what holds another's replace, after a Deny of its card, and a card
+        # where nobody can be asked (design 6: refused instead).
+        not_own: "made by %<who>s: a plugin takes back its own edits only",
+        edited_by: "edited by %<who>s",
+        nothing_changed: "Nothing was changed.",
+        plugin_not_here: "not done: it needs the user's OK, and %<where>s; nothing was changed"
       }.freeze
 
       # The words for +key+, formatted with +fields+.
@@ -312,14 +320,27 @@ module Samagotchi
     # participant's turn, a delegate's session, a one-turn run, no seat) the
     # wipe is refused instead. Trust model: a guard against an accident of
     # a trusted model, not a wall.
+    #
+    # A plugin's way (P5, ctx.conversation: LLMContextPlugin): its rules
+    # (.plugin_refusal, .plugin_restore_refusal) and two asks (#plugin_ask):
+    # the same wipe, and rule llm-context-edit, an edit of an entry that is
+    # not the model's or a tool's (a message of the user's, a participant's
+    # or a peer's, a note), each asked fresh, only the user answers.
     class Guard
       RULE = "llm-context-wipe"
+      EDIT_RULE = "llm-context-edit"
       SOURCE = "chi"
       TOOL = "forget_outputs"
+      # The call a plugin's card is about (no tool of that name: the card's
+      # line names the plugin).
+      PLUGIN_CALL = "conversation_edit"
       # The facts a wipe card says: what the batch names ("3 steps and 1
       # output"), the turns it reaches ("turns 1–6"), its note, the chars it
       # frees and the tail it makes the server read again.
       Wipe = Data.define(:what, :turns, :note, :freed_chars, :tail_chars)
+      # A plugin's card: +who+ (the plugin's name), +between_turns+ (the
+      # cost says "the next turn"), the rest as a Wipe's.
+      PluginAsk = Data.define(:who, :what, :turns, :note, :freed_chars, :tail_chars, :between_turns)
 
       # Whether +stopped+ chars, of the +started+ the turn began with, is
       # more than half (a fixed bound, design 6: no setting).
@@ -378,16 +399,52 @@ module Samagotchi
       end
       private_class_method :held_refusal
 
+      # Whether a plugin (+actor+ "plugin:NAME") may edit +target+ (an
+      # LLMContextRefs Output, Step or Entry) of +conversation+: nil when it
+      # may, :ask for an entry that is not the model's (rule
+      # llm-context-edit), else the refusal's words: what holds a drop or a
+      # replace of someone else (their edits are theirs, design 4).
+      # @return [nil, Symbol, String]
+      def self.plugin_refusal(conversation, target, actor)
+        keys = LLMContextBatch.restore_keys(conversation, target)
+        held = keys.filter_map { |index, key| LLMContextEdit.on(conversation[index])[key] }
+        other = held.find { |edit| LLMContextEdit::ALWAYS_ON.include?(edit.kind) && edit.by != actor }
+        if other
+          return WorkingSetSteer::Refused.text(:dropped, by: other.by) if other.kind == LLMContextEdit::DROP
+
+          return Refused.text(:edited_by, who: other.who)
+        end
+        return nil unless target.is_a?(LLMContextRefs::Entry)
+
+        conversation[target.index][:role].to_s == "model" ? nil : :ask
+      end
+
+      # Why a plugin (+actor+) may not restore +target+: only what it made
+      # comes back (design 7); nil when it may.
+      # @return [String, nil]
+      def self.plugin_restore_refusal(conversation, target, actor)
+        edits = LLMContextBatch.restore_keys(conversation, target).filter_map do |index, key|
+          LLMContextEdit.on(conversation[index])[key]
+        end
+        return Refused.text(:not_forgotten) if edits.empty?
+
+        other = edits.find { |edit| edit.by != actor }
+        return nil unless other
+
+        Refused.text(:not_own, who: other.kind == :stale ? "chi" : other.who)
+      end
+
       # "Frees about 118k tokens. The next request reads what comes after
       # the first change again (about 74k tokens, ≈$0.37)." — the cost words
       # of an edit (design 6), the bracket CacheConfirm.parenthesis with the
       # tail's size; +between_turns+: "the next turn". +freed_chars+ nil
-      # (a restore: it frees nothing) leaves the first sentence out.
+      # (a restore) or not above 0 leaves the first sentence out.
       def self.cost_sentence(freed_chars, tail_chars, price: nil, between_turns: false)
         tail = (tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil
         paren = CacheConfirm.parenthesis(tail, price: price)
         reads = "The next #{between_turns ? "turn" : "request"} reads what comes after the first change again #{paren}."
-        return reads if freed_chars.nil?
+        # A replace may send more than it held: it frees nothing to say.
+        return reads if freed_chars.nil? || !freed_chars.positive?
 
         "Frees about #{CacheConfirm.size_text((freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil)} tokens. #{reads}"
       end
@@ -421,10 +478,26 @@ module Samagotchi
         where = not_here(turn)
         return Refused.text(:wipe_not_here, where: Refused.text(where)) if where
 
-        approval = @approve.call(verdict(wipe), turn)
+        approval = @approve.call(verdict(TOOL, RULE, "forget #{wipe.what} from #{wipe.turns}", reason(wipe)), turn)
         return nil if approval.allow?
 
         "#{approval.deny_text} #{Refused.text(:nothing_forgotten)}"
+      end
+
+      # Asks the user before a plugin's edit: +rule+ RULE (it would stop
+      # sending more than half) or EDIT_RULE (an entry not the model's or a
+      # tool's). +turn+: the running turn's TurnContext, nil between turns.
+      # @param ask [PluginAsk]
+      # @return [String, nil] nil when allowed; else the plugin's refusal
+      def plugin_ask(rule, ask, turn)
+        where = not_here(turn)
+        return Refused.text(:plugin_not_here, where: Refused.text(where)) if where
+
+        line = "#{ask.who}: #{rule == RULE ? "stop sending" : "change"} #{ask.what} from #{ask.turns}"
+        approval = @approve.call(verdict(PLUGIN_CALL, rule, line, plugin_reason(rule, ask)), turn)
+        return nil if approval.allow?
+
+        "#{approval.deny_text} #{Refused.text(:nothing_changed)}"
       end
 
       private
@@ -439,18 +512,30 @@ module Samagotchi
         nil
       end
 
-      # Tool forget_outputs, rule llm-context-wipe, a fresh once-only ask
-      # (no stored approval, no System 1); its targets carry the card's line,
-      # its reason the facts, the agent's note escaped.
-      def verdict(wipe)
-        verdict = Guardrails::Verdict.new(call: { name: TOOL, args: {} })
-        verdict.ask!(reason(wipe), scopes: %w[once], rule: RULE, source: SOURCE, decided_by: "core")
+      # Tool +tool+, rule +rule+, a fresh once-only ask (no stored approval,
+      # no System 1); its targets carry the card's +line+, its +reason+ the
+      # facts.
+      def verdict(tool, rule, line, reason)
+        verdict = Guardrails::Verdict.new(call: { name: tool, args: {} })
+        verdict.ask!(reason, scopes: %w[once], rule: rule, source: SOURCE, decided_by: "core")
         verdict.fresh_ask = true
         cwd = @session.call&.working_directory
         verdict.context = Guardrails::Context.new(cwd: cwd || Dir.pwd)
-        verdict.targets = Guardrails::Targets.new(tool: TOOL, command: "forget #{wipe.what} from #{wipe.turns}",
-                                                  paths: [], cwd: cwd, repo_root: cwd && verdict.context.repo_root(cwd))
+        verdict.targets = Guardrails::Targets.new(tool: tool, command: line, paths: [], cwd: cwd,
+                                                  repo_root: cwd && verdict.context.repo_root(cwd))
         verdict
+      end
+
+      # A plugin card's facts, its note escaped.
+      def plugin_reason(rule, ask)
+        cost = self.class.cost_sentence(ask.freed_chars, ask.tail_chars, price: @price&.call, between_turns: ask.between_turns)
+        if rule == RULE
+          "#{ask.who} wants to stop sending more than half of what the model is sent: #{ask.what} from #{ask.turns}. " \
+            "Its note: \"#{ShownText.escape(ask.note)}\". #{cost}"
+        else
+          "#{ask.who} wants to change what the model is sent of messages that are not the model's: #{ask.what} " \
+            "from #{ask.turns}. Its note: \"#{ShownText.escape(ask.note)}\". What was sent before stays sent. #{cost}"
+        end
       end
 
       def reason(wipe)

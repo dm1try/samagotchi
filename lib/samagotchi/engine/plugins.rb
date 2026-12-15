@@ -20,6 +20,7 @@ require_relative "../plugin/reload_words"
 require_relative "../session_chips"
 require_relative "../session_inbox"
 require_relative "../session_setup"
+require_relative "plugin_conversation"
 
 module Samagotchi
   class Engine
@@ -31,6 +32,9 @@ module Samagotchi
     # @plugin_failures, @guardrail_failures, @extension_load, @hook_routes, @tools,
     # @tool_index, @toolkit_binding, @prompt_builder, @session.
     module PluginsPart
+      # ctx.conversation's seat (#plugin_conversation_place).
+      include PluginConversationPart
+
       # @return [Bridge::AudienceContract::Declared, nil] the audiences the
       #   loaded bundles draw (chi.audience; Worker#audiences); nil when no
       #   plugin loaded
@@ -431,7 +435,8 @@ module Samagotchi
           # A plugin's prompt section is in the stable part: a full re-read.
           cache_confirm: ->(line, changed) { CacheConfirm.ask(line: line, cost: :full, changed: changed, engine: self) },
           candidate_proposed: ->(_candidate) { judge_late_candidates },
-          judgments: -> { @judgments }
+          judgments: -> { @judgments },
+          conversation: ->(handler) { plugin_conversation_place(handler) }
         )
       end
 

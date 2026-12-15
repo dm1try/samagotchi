@@ -78,8 +78,8 @@ module Samagotchi
           # list is stored now (and the turn is over on every path).
           refs.close!
           messages = Array(session.messages)
-          changed = display.changed? && messages.last.equal?(display.target)
-          added = refs.added? && messages.last.equal?(refs.target)
+          changed = display.changed? && answer_entry?(messages.last, display.target)
+          added = refs.added? && answer_entry?(messages.last, refs.target)
           if changed || added
             merged = messages.last.dup
             merged[AnswerDisplay::KEY] = display.text if changed
@@ -94,6 +94,16 @@ module Samagotchi
         end
       end
       private :store_answer_display
+
+      # Whether +last+ is still the answer the after_turn hooks saw: the
+      # same entry, or a plugin's copy of it with only its edits changed
+      # (ctx.conversation copies the entries it edits; messages-edit P5).
+      def answer_entry?(last, target)
+        return true if last.equal?(target)
+
+        last.is_a?(Hash) && target.is_a?(Hash) && last.except(:edits, "edits") == target.except(:edits, "edits")
+      end
+      private :answer_entry?
 
       # A turn stopped before the model was asked (#prepare_turn returned
       # false): canceled with nothing kept, like a Ctrl-C there; the result

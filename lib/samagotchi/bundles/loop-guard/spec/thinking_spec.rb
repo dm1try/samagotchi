@@ -476,7 +476,10 @@ RSpec.describe "The loop-guard thinking watch", :bundle do
     end
 
     it "registers no stream hooks with watch: false" do
-      expect(events(plugin("thinking" => { "watch" => false }))).to contain_exactly(:before_turn, :before_tool_call, :after_tool_call)
+      # (drop_repeats: off too: its own before_generation hook comes with
+      # log, the default.)
+      expect(events(plugin("thinking" => { "watch" => false }, "drop_repeats" => "off")))
+        .to contain_exactly(:before_turn, :before_tool_call, :after_tool_call)
       expect(events(plugin)).to include(:before_generation, :generation_progress)
     end
 

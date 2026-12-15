@@ -585,6 +585,14 @@ loop-guard breaks that:
   message can make an old call right again. A steering message merged into
   a running turn doesn't reset them.
 - The polling tools, where repeating is the point, are ignored.
+- A repeat can also leave what the model is sent (`drop_repeats`): a step whose every call returned what an
+  earlier same call did this turn is dropped at the next request (one batch, note "a repeat of an earlier call,
+  with the same result"; the user sees the ✂ row and can take it back with `/edits restore`). The first call
+  stays, and so do a step that also holds another call, a denied call (its advice is what the model reads
+  next) and a call whose result changed. `log`, the default, drops nothing: it writes what it would drop and
+  what that would free (a `loop_guard_drop` record in the session's log). `on` drops, `off` neither. It uses
+  [`ctx.conversation`](plugins.md#editing-what-the-model-is-sent-ctxconversation): an older chi only logs, and
+  a participant's turn drops nothing.
 
 ```yaml
 # config.yml
@@ -594,6 +602,7 @@ bundles:
     stop_after: 4        # stop the turn at this many denies
     ignore_tools: [task_wait, task_get, delegate_result, list_sessions, list_reminders, context_read, forget_outputs]
     mode: deny           # deny | notify: notify only warns, once per call per turn
+    drop_repeats: log    # log | on | off: leave repeated steps out of what the model is sent (log: only write it)
 ```
 
 Its hooks run at the default priority (100), after known-names (50), so in

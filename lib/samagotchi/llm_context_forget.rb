@@ -284,7 +284,8 @@ module Samagotchi
 
     # What the turn's forgets stop sending, in chars: the view of
     # +conversation+ without the edits of the turn's +batches+, less the
-    # view with them and the new +places+ applied.
+    # view with them and the new +places+ applied. Public, as #turns_words:
+    # a plugin's wipe count is the same (LLMContextPlugin).
     def stopped_chars(conversation, layers, batches, places, now)
       view = LLMContextView.new(strategy: layers)
       without = conversation.dup
@@ -586,7 +587,7 @@ module Samagotchi
       tokens >= 1000 ? format("%.1fk tokens", tokens / 1000.0) : "#{tokens} tokens"
     end
 
-    private_class_method :list, :plan, :step_refusal, :forget, :stopped_chars, :turns_words, :dry_line, :forgotten_lines,
+    private_class_method :list, :plan, :step_refusal, :forget, :dry_line, :forgotten_lines,
                          :tokens, :restore, :output_restore_refusal, :refusal, :keep_refusal, :restored_line,
                          :whole_batch, :restored_names, :dry_with_restore, :batch_counts, :result_step,
                          :read_offset, :applied_line, :staged, :refused_lines, :frees, :k, :log_record

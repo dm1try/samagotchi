@@ -223,11 +223,19 @@ module Samagotchi
     # number"); the block does not run.
     def run_bundle_command(entry, text, confirm: false, user_ui: false, values: nil)
       args, confirm = self.class.bundle_args(entry, text, values, confirm)
-      value = Plugin.command_value(entry, UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { Plugin.private_command(entry.private_command) { entry.handler.call(args) } } })
-      return reply(nil).tap { |result| result.reply = value } if Plugin.reply?(value)
+      require_relative "plugin/conversation_change"
+      raw, edited = Plugin::ConversationChange.watch do
+        UserTyped.as(user_ui) { CacheConfirm.asking(confirm) { Plugin.private_command(entry.private_command) { entry.handler.call(args) } } }
+      end
+      # Its ctx.conversation edit changed the stored messages: the worker
+      # saves them, the page reads them again, a rollback past it is closed.
+      @turn_flow.note_conversation_changed if edited
+      changed = edited ? [:messages] : []
+      value = Plugin.command_value(entry, raw)
+      return reply(nil, changed: changed).tap { |result| result.reply = value } if Plugin.reply?(value)
 
       output, ask = bundle_reply(value)
-      reply(output, confirm: ask)
+      reply(output, confirm: ask, changed: changed)
     rescue Commands::Params::Invalid => e
       output = "#{entry.name}: #{e.message}"
       output = "#{output}\n/help #{entry.name.delete_prefix("/")} lists its fields" if values.nil?

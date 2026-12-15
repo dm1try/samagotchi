@@ -114,6 +114,15 @@ RSpec.describe Samagotchi::ToolRunner do
       expect(seen).to eq([{ call: call, elapsed_ms: 1250, result: "exit: 0" }])
     end
 
+    it "names the output's id (a ctx.conversation ref) when the run has one" do
+      tool_ids = []
+      hooks.register(:after_tool_call) { |event| tool_ids << event.fetch(:tool_id, :none) }
+      run
+      runner.run(call, context: context, iteration: 1, call_index: 1, call_count: 1, on_stream_event: nil,
+                       max_tool_output_chars: nil, tool_id: "t41")
+      expect(tool_ids).to eq([:none, "t41"])
+    end
+
     it "gives a gate-replaced call's result without the ran-as line" do
       hooks.register(:before_tool_call) { |e| e[:call] = { name: "execute", content: "pwd" } }
       run

@@ -30,6 +30,7 @@ lib/samagotchi/delivery.rb
 lib/samagotchi/engine.rb
 lib/samagotchi/engine/models.rb
 lib/samagotchi/engine/participants.rb
+lib/samagotchi/engine/plugin_conversation.rb
 lib/samagotchi/engine/side_requests.rb
 lib/samagotchi/engine/turn_end.rb
 lib/samagotchi/engine_snapshots.rb
@@ -81,6 +82,7 @@ lib/samagotchi/participants_watch.rb
 lib/samagotchi/peer_note.rb
 lib/samagotchi/plugin/api.rb
 lib/samagotchi/plugin/context.rb
+lib/samagotchi/plugin/conversation.rb
 lib/samagotchi/plugin/project.rb
 lib/samagotchi/plugin/reload.rb
 lib/samagotchi/plugin/session_grants.rb
@@ -131,6 +133,7 @@ lib/samagotchi/terminal_ui/status_row.rb
 lib/samagotchi/testing/audience.rb
 lib/samagotchi/testing/boundary.rb
 lib/samagotchi/testing/bundle.rb
+lib/samagotchi/testing/host.rb
 lib/samagotchi/testing/judgments.rb
 lib/samagotchi/testing/recorder.rb
 lib/samagotchi/tool_runner.rb

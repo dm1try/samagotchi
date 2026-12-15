@@ -48,6 +48,17 @@ RSpec.describe Samagotchi::TurnState do
       expect([state.running?, state.controller, state.in_turn_sink]).to eq([false, nil, [false, nil]])
     end
 
+    it "says where a thread stands against the turn: between, its own thread before and after its end, beside it" do
+      expect(state.phase).to eq(:between)
+      state.begin!(controller: controller, sink: nil)
+      expect(state.phase).to eq(:turn)
+      expect(Thread.new { state.phase }.value).to eq(:beside)
+      state.ended!
+      expect(state.phase).to eq(:post)
+      state.finish!
+      expect(state.phase).to eq(:between)
+    end
+
     it "cancel! cancels the turn's controller outside the lock" do
       held = nil
       allow(controller).to receive(:cancel!).and_wrap_original do |original, reason|

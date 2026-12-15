@@ -1190,6 +1190,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.speaker(message)` | who wrote a message of `ctx.messages` or `ctx.sessions.read`: `:owner`, `:participant`, `:chi` (a note, a reminder, a `!cmd` line), `:sender` (an agent, a parent, `chi send`), `:plugin`, `:model` or `:tool`; nil for a non-Hash. Read it rather than the message's keys, which stay chi's own. Needs the next chi (guard it with `ctx.respond_to?(:speaker)`) |
 | `ctx.last_answer` | the newest answer's text as the user saw it: the newest answer bubble of `ctx.messages`, its thoughts (one cut off before it closed too) and tool-call markup taken out, the rule chi's continue note uses. nil when there is none or it was a thought alone; mid-turn, a worker's can be the running turn's interim text. Needs chi newer than 0.153.0 |
 | `ctx.messages_partial?` | whether `ctx.messages` leaves out a running turn (a `--non-interactive` one-shot mid-turn), so a plugin can say what its answer is about |
+| `ctx.conversation` | what the model is sent, to read and change: `entries(kind:)`, `edit(ops, note:, dry_run:)`, `restore(batch)`. From a hook on the turn or a command between turns, never a thread of the plugin's own: see [Editing what the model is sent](#editing-what-the-model-is-sent-ctxconversation). Needs the next chi (`ctx.respond_to?(:conversation)`) |
 | `ctx.prompt_files` | the files whose text is in the session's system prompt now: the AGENTS.md chain (the work tree top down to the cwd) and the appended files (`append_system_prompt:`, `--append-system-prompt`); absolute paths, in prompt order, `[]` before the first build |
 | `ctx.objectives` | the session's [objectives](internals/objectives.md), read now, as a frozen value: `empty?`, `items` (each `id`, `text`, `status` `"active"`, `"done"` or `"dropped"`, `done_when`), `find(id)`, `text` (the lines the model is shown) and `moves` (the latest move per id; mid-turn, a worker's leaves the running turn's out). An edit not yet absorbed counts. Empty when the session has none. Use its methods, not its class. Needs chi newer than 0.148.0 |
 | `ctx.notify(text, level: :info, fallback_for: nil)` | one line to the user, labelled by the bundle (`my-bundle> …`). Every UI shows it, during a turn (a tool, a hook) or between turns (a command). `fallback_for: :display` marks a line that repeats the answer's display (`event[:present]`), which a UI that renders the display leaves out (`fallback_for: :editor`: a file the viewer could open from a ref in its editor): see [Hooks](hooks.md#what-a-hook-can-do-the-runtime). The keyword needs chi 0.35.0 (it raises on an older chi) |
@@ -1219,6 +1220,54 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.cache_confirm(line, changed:)` | inside a command: nil to apply a prompt-cache-restarting change now, or a confirm to return as `[text, confirm]`: see [Commands that ask](#commands-that-ask-ctxcache_confirm). Needs chi 0.132.0 |
 
 The Engine itself is never handed to a plugin.
+
+### Editing what the model is sent: `ctx.conversation`
+
+`ctx.messages` is a copy to read. `ctx.conversation` changes what the model is sent from the conversation, the way
+`/edits` and the page's "Don't send … to the model" do ([llm-context-edits](internals/llm-context-edits.md)): the
+session keeps every original, the user sees each edit (a ✂ row, `/edits`, the page's list) and can take it back.
+
+```ruby
+rows = ctx.conversation.entries(kind: :tool_result)   # also :step, :answer, :message; no kind: all
+rows.first  # => ref "t41", kind :tool_result, turn 3, tokens 2100, tail_tokens 9400,
+            #    state "sent" (or "dropped by loop-guard (b3f9)", "edited by tidy", "forgotten"…),
+            #    text (what the model reads), tool "execute"
+plan = ctx.conversation.edit([{ op: :drop, refs: ["t41", "step:t44"] }], note: "big outputs", dry_run: true)
+plan.freed_tokens; plan.tail_tokens; plan.cost   # what it would free, what the server reads again, in words
+done = ctx.conversation.edit([{ op: :replace, ref: "#57:3fa2", text: "my key is [redacted]" }], note: "redact: API key")
+done.batch    # => "b7k2": restore(done.batch) takes the edit back
+done.refused  # => [{ ref:, why: }]: refs chi kept as they were, with why
+```
+
+- **Ops.** `drop` leaves entries out: a tool result (`t41`), a whole step (`step:t41`: the model's calls and their
+  results), an answer or a message. `replace` sends `text` in place of one entry, after a line naming your bundle and
+  the note (`(edited by tidy: redact: API key)`); it needs a note. A dropped tool result keeps its call, with a
+  short stub for its output, so the step still reads whole; a dropped step is left out. `restore(batch)` (or a
+  ref, or a list) takes back your bundle's own edits only; `forget` is the agent's.
+- **Text.** `text` is what the model reads: a hidden or masked entry gives its masked form, never the original.
+- **Asks.** A plugin's edit is the user's to see, so some ask first, as a card (rule `llm-context-edit`): a change to
+  a message that is not the model's (the user's, a participant's, a note). So does a batch that would stop sending
+  more than half of what the model is sent this turn (`llm-context-wipe`, counted with the agent's forgets). A Deny
+  raises nothing: the call returns with every ref in `refused`. Where nobody can be asked (a delegate's session, a
+  one-turn run) such an edit is refused. A dry run never asks.
+- **Others' edits.** An entry another hand dropped or replaced (the user, the model, another bundle) is theirs:
+  your edit of it is refused (`dropped by the user`, `edited by tidy`).
+- **Where it runs.** From a hook on the running turn (`before_generation`, `after_tool_call` and later), an edit
+  goes on the turn's own copy: the next request sends it. In `after_tool_call` the running call's own result
+  isn't in it yet: edit it from the next `before_generation` (the event's `tool_id` names it). From `after_turn`
+  or a command between turns it goes on the stored conversation (the next turn sends it). These raise
+  `Samagotchi::Plugin::ConversationError`, and nothing changes: a thread of the plugin's own (a service, a
+  `Thread.new`), a command beside a running turn, a `before_turn` hook (the turn's conversation starts with its
+  first request) and any call in a participant's turn. An edit between turns that waited (a card) while the
+  conversation changed (a turn ran) saves nothing and raises too: "the conversation changed while this ran:
+  nothing was saved; run it again".
+- **Cost.** The model's provider reads what follows an edit again (a prompt-cache miss): `cost` says how much.
+  Edit what is big and will not be needed; a dry run first tells you whether it is worth it. Dropping useful steps
+  confuses a model: drop what failed or repeated.
+
+A whole sample, a key masked in the user's message (asked) and big outputs dropped between turns, is
+`spec/fixtures/conversation_tidy_bundle/plugin.rb`; loop-guard's `drop_repeats`
+([bundles.md](bundles.md#the-loop-guard-bundle)) is the shipped user.
 
 ### Per-session settings
 
@@ -2288,6 +2337,10 @@ that calls it, or for a real external bundle that does. No method on the chance 
    `Http::SseReader` (its SSE reader, `SseReader.new.feed(bytes) { |event| … }`, for an `each_chunk` loop that checks
    a deadline of its own) are **experimental until 1.0**, like the test kit. So are `ctx.secrets`' errors,
    `Samagotchi::Plugin::Secrets::Busy` and `Samagotchi::Plugin::Secrets::Unavailable` (a bundle rescues them by name).
+   `Samagotchi::Plugin::ConversationError` (what `ctx.conversation` raises where it can't edit), and the values its
+   calls return by their members (`entries`' rows: `ref`, `kind`, `turn`, `tokens`, `tail_tokens`, `state`, `text`,
+   `tool`; `edit`'s and `restore`'s: `batch`, `stored`, `restored`, `refused`, `freed_tokens`, `tail_tokens`,
+   `dry_run?`, `changed?`, `cost`).
    `ctx.panels` is experimental with [Panels](#panels). `ctx.reply` returns a `Samagotchi::Plugin::Reply`: a bundle
    returns it from its command and never names the class (only a test reads its `rows`, `actions`, `secret`).
 2. `Samagotchi::Plugin::Peer` as a base class. A subclass defines `post`,
@@ -2400,6 +2453,9 @@ bundle.set(cost: 2.5)                                    # ctx.cost: reported US
 bundle.chips["cap"]["label"]                             # ctx.chips, in memory; bundle.chip_writes counts the changes written
 bundle.set(usage: { tool_calls: 40, active_ms: 600_000 }) # ctx.usage: { turns:, tool_calls:, tool_calls_by_tool:, steps:, active_ms:, tool_ms_by_tool: }
 bundle.set(turn_author: "p:p_0123abcd")                  # a participant's turn: ctx.turn_author, and author: on every event
+bundle.set(conversation: entries)                        # ctx.conversation's entries (chi's message shape, the system prompt first)
+bundle.conversation                                      # after the edits: each edited entry with its edits, as chi stores it
+bundle.edit_answers << :allow                            # the next llm-context-edit / -wipe ask's answer (default: Deny); bundle.edit_asks: the asks
 bundle.set(turn_interactive: false)                      # ctx.turn_interactive? (default true: the owner's turn from a screen)
 bundle.set(session_settings: { "cap" => 1 })             # the session's --set values (Bundle.load takes session_settings: too)
 bundle.tool_loads.last.names                             # ctx.load_tools calls; set(load_tools_staged: [...]) limits what they stage
