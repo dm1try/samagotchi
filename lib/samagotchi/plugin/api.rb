@@ -544,7 +544,7 @@ module Samagotchi
         name = name.to_s
         raise ArgumentError, "toolkit name #{name.inspect} must be a-z, 0-9, _ and -" unless name.match?(TOOLKIT_NAME)
 
-        if base.is_a?(String) && !base.strip.empty? && !tools.nil?
+        if base.respond_to?(:to_s) && !base.to_s.strip.empty? && !tools.nil?
           raise ArgumentError, "toolkit #{name}: base: and tools: together"
         end
         if base.nil? && tools.nil?
@@ -556,7 +556,11 @@ module Samagotchi
                   (tools && Toolkit.tools_error(tools))
         raise ArgumentError, "toolkit #{name}: #{problem}" if problem
 
-        tools = tools.reject { |tool| tool == "find_tools" } if tools && tools.include?("find_tools") && !tools.include?("call_tool")
+        if tools && tools.include?("find_tools") && !tools.include?("call_tool")
+          Log.warn(:plugins, "toolkit_tools_find_tools", bundle: @bundle, code_hash: @code_hash,
+                   msg: "chi.toolkit #{name} (#{@bundle}): find_tools is ignored without call_tool")
+          tools = tools.reject { |tool| tool == "find_tools" }
+        end
 
         raise ArgumentError, "this chi has no toolkits (plugins: false)" unless @registries.toolkits
         if Toolkit::BUILTIN_KITS.key?(name)

@@ -294,9 +294,11 @@ module Samagotchi
     # adds; a kit-only one (+kit_tools+) by its adds alone; any other (the
     # index's own, a layer's, an :always one, one that registered after the
     # ask) unless the kit removes it. A closed kit is strict: it declares
-    # only its list; a kit that lists call_tool reaches the rest (the
-    # report grades it as covering); and it is not graded as missing an
-    # :always tool it doesn't list (its deliberate strictness, not a miss).
+    # only its list — a removed tool, no; an added one, yes; a layer's tool
+    # or any tool that isn't a core tool, yes (not the kit's to miss); an
+    # :always tool, only when listed; otherwise only its own list. A kit
+    # that lists call_tool reaches the rest (the report grades it as
+    # covering).
     def covers?(rules, core_tools, use, kit_tools = [], always_tools = [])
       return group_reached?(rules["groups"], use.group) if use.group && use.group != "chi"
 
@@ -306,9 +308,12 @@ module Samagotchi
 
       if rules["closed"] == true
         return true if rules["reaches_rest?"] == true
-        return true if always_tools.include?(use.name)
 
-        return Array(rules["core"]).include?(use.name) || Array(rules["added"]).include?(use.name)
+        listed = Array(rules["core"]).include?(use.name) || Array(rules["added"]).include?(use.name)
+        return false if always_tools.include?(use.name) && !listed
+        return true unless core_tools.include?(use.name)
+
+        return listed
       end
 
       return true unless core_tools.include?(use.name)

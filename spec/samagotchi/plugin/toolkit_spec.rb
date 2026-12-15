@@ -182,6 +182,8 @@ RSpec.describe "Plugin toolkits" do
     it "is refused with base: and tools: together" do
       expect { api.toolkit("web", base: "lean", tools: ["read"]) }
         .to raise_error(ArgumentError, "toolkit web: base: and tools: together")
+      expect { api.toolkit("web", base: :lean, tools: ["read"]) }
+        .to raise_error(ArgumentError, "toolkit web: base: and tools: together")
     end
 
     it "is refused with neither base: nor tools:" do
@@ -196,12 +198,16 @@ RSpec.describe "Plugin toolkits" do
         .to raise_error(ArgumentError, "toolkit web: needs one of base: or tools:")
     end
 
-    it "ignores find_tools without call_tool, keeping the kit" do
+    it "ignores find_tools without call_tool, with a warning, keeping the kit" do
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
       chi = api
       chi.toolkit("web", tools: %w[read find_tools])
       chi.commit!
 
       expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: ["read"], source: "mine", closed: true)])
+      expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "toolkit_tools_find_tools",
+                                                           bundle: "mine", code_hash: nil,
+                                                           msg: "chi.toolkit web (mine): find_tools is ignored without call_tool")
     end
 
     it "keeps find_tools with call_tool listed" do
