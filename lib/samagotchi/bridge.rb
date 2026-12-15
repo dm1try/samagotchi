@@ -102,7 +102,7 @@ module Samagotchi
       session: "session reference; messages are replace-only",
       session_state_snapshot: "snapshot; event lock for consistency",
       stats_snapshot: "stats snapshot; may probe model",
-      steer_cut_after: "per-read model setting"
+      steer_cut_after: "per-read model setting", cache_restart_price: "per-read model setting (edits list's restore costs)"
     }.freeze
 
     DEFAULT_BIND = "127.0.0.1"
