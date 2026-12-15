@@ -65,7 +65,7 @@ class Plugin
     page = page_of(args["page"])
     res = ctx.http.get("#{root}/search?#{URI.encode_www_form(pairs(query, page, args["time_range"], settings))}",
                        timeout: timeout_of(settings["timeout"]))
-    answer(res, query, page, max_of(settings["max_results"]))
+    answer(res, query, page, max_of(settings["max_results"]), ctx)
   rescue SettingError => e
     "Error: #{e.message}"
   rescue Samagotchi::Plugin::HttpCancelled
@@ -74,7 +74,7 @@ class Plugin
     "Error: SearXNG is not reachable: #{e.message}. Is it running? (bundles: web-search: url)"
   end
 
-  def answer(res, query, page, max)
+  def answer(res, query, page, max, ctx)
     return status_error(res.status) unless res.ok?
 
     data = begin
@@ -84,7 +84,7 @@ class Plugin
     end
     return "Error: SearXNG's answer isn't JSON (is url the SearXNG root?)" unless data.is_a?(Hash)
 
-    listing(data, query, page, max)
+    listing(data, query, page, max, ctx)
   end
 
   def status_error(status)
@@ -95,12 +95,14 @@ class Plugin
     end
   end
 
-  def listing(data, query, page, max)
+  def listing(data, query, page, max, ctx)
     results = Array(data["results"]).select { |entry| entry.is_a?(Hash) && !squash(entry["url"]).empty? }.first(max)
     if results.empty?
       failed = Array(data["unresponsive_engines"]).map { |pair| squash(Array(pair).first) }.reject(&:empty?)
       return [%(No results for "#{query}".), (failed.empty? ? nil : "Engines that failed: #{failed.join(", ")}")].compact.join("\n")
     end
+
+    ctx.found(results.map { |entry| { kind: "url", url: squash(entry["url"]) } }) if ctx.respond_to?(:found)
 
     lines = [%(SearXNG results for "#{query}" (page #{page}):)]
     if (first = first_answer(data["answers"]))
