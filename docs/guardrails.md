@@ -255,7 +255,7 @@ with `only the user can allow it`. The same holds for the guardrails bundle's
 other user-only rules (`chi-context-cmd`, `chi-broadcast`,
 `prompt-memory-write`, `model-overlay-write`, and `chi-answer-piped` /
 `chi-answer-http`, which answer a grandchild's question as the user,
-`chi-command-http`, a session command posted as if the user typed it,
+`chi-command-http`, a session command or edit posted as if the user typed it,
 `chi-schedule-if`, a schedule's condition the tick runs unattended), and core's
 `bundle-secrets-shell` (a command naming a bundle's secrets),
 `plugin-switch` (the agent's `plugin_reload`, below) and `llm-context-wipe` (the agent's
@@ -1460,8 +1460,9 @@ questions around `chi answer`: `chi --attach` or `chi -p` with stdin from a
 pipe, a here-string or a file, not `/dev/null` (`chi-answer-piped`, which also sees
 `chi --remote NAME --attach|--resume|-p` and `CHI_REMOTE=NAME chi …`), and `curl`/`wget` to a
 session's `/answer` route (`chi-answer-http`), both once or for the session, and only by the
-user (a parent agent allowing one would answer as the user); and `curl`/`wget` posting to a session's `/command`, `/turn` or
-`/ask` route (`chi-command-http`: a session command, `/reload` among them, as if the user typed it in a web tab), once,
+user (a parent agent allowing one would answer as the user); and `curl`/`wget` posting to a session's `/command`, `/turn`,
+`/ask` or `/edits` route (`chi-command-http`: a session command, `/reload` among them, or an edit of what the model is
+sent, as if the user typed it in a web tab), once,
 only by the user. Both match a tool run as a command word (`curl`, `wget`, HTTPie's `http`/`https`, `xh`/`xhs`, any case:
 `curl …`, `$(curl …)`, `sudo curl …`, a line continued past a trailing `\`) or a URL to chi's own server
 (`localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, or any host's `/api/sessions/`), so a one-line script such as

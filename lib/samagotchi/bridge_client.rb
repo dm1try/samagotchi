@@ -248,6 +248,16 @@ module Samagotchi
       post("command", payload, read_body: true)
     end
 
+    # POST /session/:id/edits (Bridge::EditsRoute): the user's change of
+    # what the model is sent, +body+ the route's ({ops, note, dry_run});
+    # 200 a dry run's answer, 202 accepted (a command_id, its outcome the
+    # command's event), 400 invalid_request, 403 a sender that may not, a
+    # 404 not_found: a worker older than the route.
+    # @return [Response]
+    def post_edits(body, client_id:)
+      post("edits", body.merge("client_id" => client_id, "deadline" => deadline), read_body: true)
+    end
+
     # POST /session/:id/exit: ask the worker to exit now (+restart+: hand
     # the session to a new worker, a worker with the "restart" feature). 200
     # = it will (status "exiting"/"restarting"), 409 = something keeps it up (reason), 404 with

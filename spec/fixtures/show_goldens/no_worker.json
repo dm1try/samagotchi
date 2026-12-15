@@ -364,6 +364,15 @@
       "source": "core"
     },
     {
+      "name": "/edits",
+      "description": "list the edits of what the model is sent; restore ID…, drop REF… [NOTE]",
+      "anytime": false,
+      "mid_turn": "depends",
+      "local": false,
+      "uis": null,
+      "source": "core"
+    },
+    {
       "name": "/parent-answers",
       "description": "show or set what a parent agent may answer here (hard|standard|soft|default; never looser than config.yml's)",
       "anytime": false,

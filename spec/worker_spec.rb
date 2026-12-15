@@ -16,6 +16,7 @@ require "samagotchi/bridge"
 require "samagotchi/bridge_client"
 require "samagotchi/worker"
 require "support/participants_bundle"
+require "support/edit_cases"
 
 RSpec.describe Samagotchi::Worker do
   include BridgeAuth
@@ -2685,6 +2686,53 @@ RSpec.describe Samagotchi::Worker do
         done = ran(JSON.parse(post_command("/parent-answers default", client_id: "tui:9").body)["command_id"])
         expect(done).to include(status: "ok")
         wait_for("parent_answers to be cleared") { stored.call.nil? }
+      end
+
+      # messages-edit P4a, design 6: the worker tells /edits whether the line
+      # is the user's own (CommandQueuePart#yours?): an agent's change and
+      # chi answer's are refused, chi send from the user's script runs.
+      it "lets only the user's own line change /edits; anyone lists" do
+        session.messages = EditCases.chat_entries(EditCases.base_history)
+        session.save(state_dir: tmpdir)
+        start_worker(poll_interval: 5)
+        edited = -> { Samagotchi::Session.load(session.id, state_dir: tmpdir).messages.any? { |entry| entry[:edits] } }
+
+        ["agent:claude", "cli:answer"].each do |client_id|
+          done = ran(JSON.parse(post_command("/edits drop t1", client_id: client_id).body)["command_id"])
+          expect(done).to include(status: "error", output: Samagotchi::LLMContextBatch::Refused.text(:agent_line)), client_id
+        end
+        expect(ran(JSON.parse(post_command("/edits", client_id: "agent:claude").body)["command_id"])).to include(status: "ok")
+        expect(edited.call).to be(false)
+
+        done = ran(JSON.parse(post_command("/edits drop t1", client_id: "cli:send").body)["command_id"])
+        expect(done).to include(status: "ok", changed: ["messages"])
+        expect(done[:output]).to start_with("dropped 1 output (b")
+        wait_for("the drop to be saved") { edited.call }
+      end
+
+      # The edits route's change and a typed /edits apply run on the worker
+      # as the command; the JSON (its text and note) is in no event.
+      it "runs the edits route's change and a typed /edits apply as /edits …, their JSON in no event" do
+        session.messages = EditCases.chat_entries(EditCases.base_history)
+        session.save(state_dir: tmpdir)
+        start_worker(poll_interval: 5)
+        ref = Samagotchi::LLMContextRefs.entry_ref(session.messages, session.messages.index { |entry| entry[:role].to_s == "user" })
+        body = { client_id: "web:1", ops: [{ op: "replace", refs: [ref], text: "SECRET-TEXT" }], note: "SECRET-NOTE" }
+        reply = Net::HTTP.post(URI("http://127.0.0.1:#{port}/session/#{session.id}/edits"), JSON.generate(body),
+                               "Content-Type" => "application/json", **bridge_auth(sidecar))
+
+        expect(reply.code).to eq("202")
+        done = ran(JSON.parse(reply.body)["command_id"])
+        expect(done).to include(status: "ok", line: "/edits …", changed: ["messages"])
+        expect(done[:output]).to start_with("edited 1 message (b")
+        stored = -> { Samagotchi::Session.load(session.id, state_dir: tmpdir).messages }
+        wait_for("the replace to be saved") { stored.call.any? { |entry| entry[:edits] } }
+
+        typed = JSON.generate(ops: [{ op: "replace", refs: ["t1"], text: "TYPED-TEXT" }], note: "TYPED-NOTE")
+        done = ran(JSON.parse(post_command("/edits apply #{typed}", client_id: "web:1").body)["command_id"])
+        expect(done).to include(line: "/edits …")
+        expect(seen.select { |e| e[:type] == :command_queued }.map { |e| e[:line] }).to eq(["/edits …", "/edits …"])
+        expect(JSON.generate(seen)).not_to match(/SECRET-|TYPED-/)
       end
 
       it "runs /llm-context: the session keeps its own values, and the command_ran carries what the next turn runs under" do

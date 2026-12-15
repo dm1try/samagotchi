@@ -9,7 +9,6 @@ require "time"
 require "uri"
 require "rack"
 require "rack/request"
-
 require_relative "../analytics_file"
 require_relative "../background_thread"
 require_relative "../client_id"
@@ -87,6 +86,7 @@ require_relative "verify_fresh_routes"
 require_relative "block_fix_routes"
 require_relative "reload_check_route"
 require_relative "working_set_routes"
+require_relative "edits_routes"
 require_relative "context_routes"
 require_relative "page_routes"
 require_relative "push_routes"
@@ -108,9 +108,8 @@ module Samagotchi
     #
     # This is the single-port control plane for Chi Web. It never constructs
     # an Engine directly — it talks to SessionManager over the file IPC layer.
-    # Live SSE is proxied from each session's Bridge
-    # (the single live client transport); history for any session — including
-    # dead ones — is served by GET /api/sessions/:id/output from output/ files.
+    # Live SSE is proxied from each session's Bridge (the single live client transport); history for
+    # any session — including dead ones — is served by GET /api/sessions/:id/output from output/ files.
     class App
       # @lan holds the LAN access token.
       include RedactedInspect
@@ -133,6 +132,7 @@ module Samagotchi
       include BlockFixRoutes
       include ReloadCheckRoute
       include WorkingSetRoutes
+      include EditsRoutes
       include ContextRoutes
       include PageRoutes
       include PushRoutes
@@ -349,7 +349,7 @@ module Samagotchi
         ["POST", %r{\A/api/sessions/([^/]+)/context\z}, :handle_context_add, :context, :session],
         ["POST", %r{\A/api/sessions/([^/]+)/context/([^/]+)/push\z}, :handle_context_push, :context, :session],
         ["DELETE", %r{\A/api/sessions/([^/]+)/context/([^/]+)\z}, :handle_context_delete, :context, :session],
-        *WorkingSetRoutes::ROUTES,
+        *WorkingSetRoutes::ROUTES, *EditsRoutes::ROUTES,
         ["GET", %r{\A/api/sessions/([^/]+)/prompt_history\z}, :handle_prompt_history, :own_prompt_history, :session],
         ["GET", %r{\A/api/sessions/([^/]+)/participants\z}, :handle_participants_list, :participants_admin, :session],
         ["POST", %r{\A/api/sessions/([^/]+)/participants\z}, :handle_participants_invite, :participants_admin, :session],

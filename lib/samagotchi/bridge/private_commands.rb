@@ -100,7 +100,7 @@ module Samagotchi
         output = if private_command
                    CommandIntake.private_refusal(name, command_registry.fallback_words(line))
                  else
-                   CommandIntake::PRIVATE_REFUSED[2][:detail]
+                   CommandIntake.private_args_refused(name)[2][:detail]
                  end
         @event_log.announce(type: :command_ran, **command.event_fields, status: "error", output: output, changed: [],
                             error: CommandIntake::PRIVATE_COMMAND_ERROR)

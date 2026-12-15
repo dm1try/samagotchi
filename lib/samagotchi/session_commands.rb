@@ -35,6 +35,7 @@ module Samagotchi
   autoload :ObjectivesCommand, File.expand_path("objectives_command", __dir__)
   autoload :DriverCommand, File.expand_path("driver_command", __dir__)
   autoload :ReloadCommand, File.expand_path("reload_command", __dir__)
+  autoload :EditsCommand, File.expand_path("edits_command", __dir__)
 
   # The session commands a session worker runs (a -p one-shot too): /model,
   # /models, /llm-context, /guardrails, /context, !rollback, !cmd and the answer to a continue offer. They act on
@@ -126,14 +127,20 @@ module Samagotchi
     #   form's), with +line+ the name alone
     # @param asked_by [Symbol, nil] :agent: the worker's line for the agent's
     #   approved plugin switch (plan D), passed to ReloadCommand#run
+    # @param yours [Boolean] the line is the user's own (a web tab, a chi
+    #   TUI, chi send; not an agent's nor chi answer's:
+    #   Worker::CommandQueuePart#yours?): only such a line changes /edits.
+    #   False unless the worker says so.
     # @return [Result, nil] nil when +line+ is not one of these commands
-    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil)
+    def run(line, confirm: true, as_parent: false, user_ui: false, values: nil, asked_by: nil, yours: false)
       text = line.to_s.strip
       entry = @registry.lookup(text)
       return nil unless entry&.handler
 
       # A card it shows names it (Engine#running_command).
-      @engine.running_command(entry.name) { dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:) }
+      @engine.running_command(entry.name) do
+        dispatch(entry, text, confirm:, as_parent:, user_ui:, values:, asked_by:, yours:)
+      end
     end
 
     # /continue [yes|no|no, <reason>]: the continue offer's answer.
@@ -174,7 +181,7 @@ module Samagotchi
 
     private
 
-    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil)
+    def dispatch(entry, text, confirm:, as_parent:, user_ui:, values: nil, asked_by: nil, yours: false)
       return run_bundle_command(entry, text, confirm: confirm, user_ui: user_ui, values: values) unless entry.source == "core"
       # A fallback (Entry#fallback) answers its words, with values too.
       return reply("#{entry.name} takes no fields", status: :error) unless values.nil? || entry.fallback
@@ -188,6 +195,7 @@ module Samagotchi
       return driver(text, user_ui: user_ui) if entry.id == :driver
       return reload(text, confirm: confirm, user_ui: user_ui, asked_by: asked_by) if entry.id == :reload
       return callback(text, as_parent: as_parent) if entry.id == :callback
+      return edits(text, yours: yours) if entry.id == :edits
 
       instance_exec(text, &entry.handler)
     end
@@ -561,6 +569,19 @@ module Samagotchi
     def working_set(text)
       output, changed, status = WorkingSetCommand.new(engine: @engine, save: ->(_session) { save_session })
                                                  .run(text.delete_prefix(WORKING_SET_COMMAND))
+      @turn_flow.note_conversation_changed if changed.include?(:messages)
+      @engine.announce_working_set unless changed.empty?
+      reply(output, status: status, changed: changed)
+    rescue ArgumentError => e
+      reply(e.message, status: :error)
+    end
+
+    # /edits (EditsCommand): a change (changed :messages: the worker saves
+    # it, the web reads it again) closes the rollback window, as a
+    # /working-set drop does, and the working set goes out again.
+    def edits(text, yours: false)
+      output, changed, status = EditsCommand.new(engine: @engine, save: ->(_session) { save_session })
+                                            .run(text.delete_prefix(EDITS_COMMAND), yours: yours)
       @turn_flow.note_conversation_changed if changed.include?(:messages)
       @engine.announce_working_set unless changed.empty?
       reply(output, status: status, changed: changed)

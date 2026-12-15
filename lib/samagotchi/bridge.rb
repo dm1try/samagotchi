@@ -14,12 +14,12 @@ require_relative "degrade"
 require_relative "delivery"
 require_relative "session_inbox"
 require_relative "turn_anchors"
-
 require_relative "bridge/audience_routes"
 require_relative "bridge/accept_loop"
 require_relative "bridge/block_fix_route"
 require_relative "bridge/bounded_queue"
 require_relative "bridge/card_store"
+require_relative "bridge/edits_route"
 require_relative "bridge/event_id"
 require_relative "bridge/file_observers"
 require_relative "bridge/plugins_route"
@@ -74,6 +74,7 @@ module Samagotchi
     include AudienceRoutes
     include AcceptLoop
     include BlockFixRoute
+    include EditsRoute
     include PluginsRoute
     include PrivateCommands
     include QuestionRoutes
@@ -95,6 +96,7 @@ module Samagotchi
       request_recap: "idle-recap monitor",
       working_set_snapshot: "idle working-set snapshot under event lock",
       working_set_item: "turn view under its mutex, else session messages under event lock",
+      edits_list: "turn view under its mutex, else session messages under event lock", edits_dry_run: "a copy of the replace-only session messages",
       "running_turn_messages=": "callback writer; Bridge lifecycle",
       saved_recap: "recap mutex; replace-only session messages",
       session: "session reference; messages are replace-only",
@@ -775,8 +777,7 @@ module Samagotchi
     # what the page's delivery line and chi web's ack say depends on it
     # (Delivery::OWN_TURN_STEER_FEATURE).
     # cancel_turn_id: POST cancel with a turn_id cancels that turn only
-    # (Delivery::CANCEL_TURN_ID_FEATURE), what chi web needs to relay a
-    # participant's cancel.
+    # (Delivery::CANCEL_TURN_ID_FEATURE), what chi web needs to relay a participant's cancel.
     # participant_revise: a participant's Revise draft is kept, and the
     # Engine checks it at the stamp (ParticipantRevise): what chi web needs
     # to pass one on (ReviseAnchor::PARTICIPANT_FEATURE).
@@ -784,17 +785,16 @@ module Samagotchi
     # plugins: GET /plugins answers with Plugin::Runtime#state (chi self plugins asks its own worker's).
     # participant_client_id: the previous release's chi web checks this before
     # sending a participant's client id as participant:<id>.
-    # working_set_item: GET working_set/item answers one item's timeline,
-    # the running turn's mid-turn (WorkingSet::ITEM_FEATURE); chi web asks
-    # an older worker for its whole snapshot instead.
-    FEATURES = ["restart", "task_stop", "reparent", Delivery::QUEUE_FEATURE, ReplyWait::TURN_IDS_FEATURE,
-                VerifyAnchor::FEATURE, ReviseAnchor::FEATURE,
-                SessionInbox::UNQUEUE_FEATURE, Delivery::REVIEW_FEATURE, Delivery::PAIR_FEATURE, TurnDrawings::FEATURE,
+    # working_set_item: GET working_set/item answers one item's timeline, the running turn's mid-turn
+    # (WorkingSet::ITEM_FEATURE); chi web asks an older worker for its whole snapshot instead.
+    # llm_context_edits: GET and POST edits (EditsRoute), the list and the user's change.
+    FEATURES = ["restart", "task_stop", "reparent", Delivery::QUEUE_FEATURE, ReplyWait::TURN_IDS_FEATURE, VerifyAnchor::FEATURE,
+                ReviseAnchor::FEATURE, SessionInbox::UNQUEUE_FEATURE, Delivery::REVIEW_FEATURE, Delivery::PAIR_FEATURE, TurnDrawings::FEATURE,
                 WorkerLink::ACTIVITY_FEATURE, ObjectivesTrack::FEATURE, Delivery::OWN_TURN_STEER_FEATURE,
                 Delivery::CANCEL_TURN_ID_FEATURE, ReviseAnchor::PARTICIPANT_FEATURE, Delivery::PARTICIPANT_ID_FEATURE,
                 WorkingSet::ITEM_FEATURE, BlockFix::FEATURE, Delivery::AGENT_FEATURE,
                 Delivery::ASK_FEATURE, ReplyFor::FEATURE, PeerMailbox::FEATURE, ModelSwitchMark::FEATURE,
-                Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE].freeze
+                Delivery::PARTICIPANT_ROLE_FEATURE, WorkerLink::PLUGINS_FEATURE, EditsRoute::FEATURE].freeze
 
     # The routes, by method and what follows /session/:id/: a handler takes
     # the session id and the request body and returns [headers, status, body].
@@ -821,7 +821,7 @@ module Samagotchi
       %w[GET snapshot] => :handle_snapshot,
       %w[GET tail] => :handle_tail,
       %w[GET working_set/item] => :handle_working_set_item,
-      %w[POST blocks/fix] => :handle_block_fix
+      %w[POST blocks/fix] => :handle_block_fix, %w[GET edits] => :handle_edits, %w[POST edits] => :handle_post_edits
     }.freeze
     ROUTE_PATH = %r{\A/session/([^/]+)/(.+)\z}u
     # The handlers that take the request's query string as a third
@@ -968,7 +968,7 @@ module Samagotchi
     # status, body]: 202 with its command_id, or 408. +author+: a POST
     # /turn's (a /word sent as a message).
     def queue_command_request(session_id, line, client_id:, deadline: nil, card: false, author: nil)
-      # A card's action: the UIs leave its line out (the card is the echo).
+      # A card's action: the UIs leave its line out (the card is the echo). Hidden args: /callback's, /edits apply's.
       command = QueuedCommand.mint(line, client_id: client_id, card: card, author: author, private_args: command_registry.private_args?(line))
       queued = @event_log.synchronize do
         raise IntakeClosed if stopped?
@@ -1211,7 +1211,7 @@ module Samagotchi
           return queue_command_request(sid, prompt.to_s.strip, client_id: client_id, deadline: deadline, author: author)
         end
       end
-      return CommandIntake::PRIVATE_REFUSED if command_registry.private_args?(prompt.to_s) # never a message
+      return CommandIntake.private_args_refused(command_registry.command_name(prompt.to_s)) if command_registry.private_args?(prompt.to_s)
 
       enqueued_id = fetched(parsed, "enqueued_id")
       enqueued_id = SessionInbox.new_enqueued_id unless SessionInbox.valid_enqueued_id?(enqueued_id)

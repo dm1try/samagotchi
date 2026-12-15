@@ -1070,6 +1070,28 @@ asked, not forced: a model may skip the read.
 `/working-set` alone answers mid-turn too; `drop`/`undrop`/`pin`/`unpin`/`add`/`unadd`
 sent while a turn runs wait for the turn's end.
 
+`/edits` lists the edits of what the model is sent: what the agent forgot, what you
+or a plugin dropped or replaced, and chi's stubs of outdated outputs. One edit is
+what one call changed, with one note and an id (`b3f9a`). The head line says how
+many are in force, what they free and how much of the conversation the model gets;
+then the newest turn's edits (who, what, size, note), one line per older turn (at
+most 12 turns), chi's stubs as one line and the edits that wait for a running turn's
+end. `/edits turn N` lists one turn's. `/edits restore ID…` sends an edit again,
+whole: its id, or any entry it covers. `/edits drop REF… [NOTE]` stops sending
+entries: `t41` a tool output, `step:t41` the whole step that made it, `#57:3fa2` any
+other entry (an answer, a message: the refs `forget_outputs` lists); the model reads
+one line in their place, `(dropped by the user: NOTE)`, and a dropped step leaves
+nothing of itself. A change asks nothing first; its answer says what it frees and
+what the next turn reads again, as `/working-set drop` does. Refused, with why: what
+is dropped already, a ref from an older list (`the conversation changed: list
+again`), the system prompt, chi's stub of an outdated output (a newer copy is sent).
+`/edits` alone and `/edits turn N` answer mid-turn too; a change sent while a turn
+runs waits for the turn's end. A change is yours only (a web tab, a chi TUI, your
+own `chi send`): an agent's line is refused (its way in is `forget_outputs`). The
+original text stays in the session file and on your page. chi web has the same
+as `GET` and `POST /api/sessions/:id/edits` (the list, and a change or a dry run;
+[internals/llm-context-edits.md](internals/llm-context-edits.md)).
+
 `/thinking` shows the thinking level the next turn runs at and where it came
 from (`session`, `--thinking` / `SAMAGOTCHI_THINKING_LEVEL`, `models: <key>`,
 `hosts.<name>`, `thinking.level`). `/thinking off|low|medium|high` sets the

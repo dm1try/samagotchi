@@ -37,6 +37,7 @@ RSpec.describe Samagotchi::ComposerRoute do
     "/reload" => %w[command command],
     "/objectives" => %w[command command],
     "/working-set" => %w[command command],
+    "/edits" => %w[command command],
     "/help" => %w[command command],
     "/callback" => %w[command command],
     "/stats" => %w[local local],

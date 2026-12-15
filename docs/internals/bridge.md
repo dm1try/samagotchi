@@ -569,6 +569,13 @@ The Bridge exposes:
   (`WorkingSet::INVALID_ITEM`, chi web's words) for a kind it doesn't know or a blank key. Owner-only is chi web's
   (its route's action is `working_set_items`, the owner's); the Bridge's gate is its secret. Advertised as `working_set_item`
   ([working-set.md](working-set.md#delivery)).
+- `GET  /session/:id/edits` — the list of the session's edits (`Engine#edits_list`, `LLMContextBatch.list`: the
+  running turn's view mid-turn); `POST /session/:id/edits {client_id, ops, note, dry_run, deadline}` — the user's
+  change of what the model is sent: an agent's or chi answer's sender is `403 command_not_permitted` in its own words,
+  a body that isn't a request `400 invalid_request`, a dry run is answered at once (`Engine#edits_dry_run`), a change
+  is queued as `POST /command` queues (`202`, its `command_id`) and runs as `/edits apply JSON`, its arguments private
+  (events and logs show `/edits …`). Advertised as `llm_context_edits`
+  ([llm-context-edits.md](llm-context-edits.md#the-routes)).
 - No browser: only chi's own clients talk to a Bridge. A request with an `Origin` header, a `Sec-Fetch-Site`
   other than `none`, or a `Host` that isn't loopback (a DNS-rebound page) is `403 cross_origin`
   (`Bridge#browser_request?`, before any route); there is no CORS and no `OPTIONS` route. The browser reaches a
@@ -733,6 +740,7 @@ compatibility from its version. `Bridge::FEATURES` advertises:
 | `participant_client_id` | chi web can identify a participant as `participant:<id>` instead of using the legacy `review:<id>`. |
 | `block_fix` | `POST /session/:id/blocks/fix` asks again for a block the page couldn't draw; the owner's page without it says "restart this session to fix". |
 | `working_set_item` | `GET /session/:id/working_set/item` answers one item's timeline (the running turn's mid-turn), so chi web asks for it instead of the whole snapshot. |
+| `llm_context_edits` | `GET` and `POST /session/:id/edits`: the edits list and the user's change; without it chi web builds the list from the snapshot or the file, and a change is `501 not_supported` with the restart words. |
 | `peer_mail` | The worker takes a peer's messages from the mailbox (`WorkerInbound#absorb_mail`, [peers.md](peers.md)); `chi peer pair` and `say` refuse a live worker without it ("restart the session"), read through `WorkerLink.live_features`. |
 | `model_mark` | A `/model` switch leaves its line (`ModelSwitchMark`, a between-turns hook notice of hook `model`). The page leaves a picked switch's command lines out only then (`model_switch.js workerMarks`); an older worker keeps them, and draws no mark. |
 | `agent_sender` | The worker reads an agent's id (`agent:<name>`: a driver's or a visitor's turn, `Visitor`). chi web lists it in `/api/info` too. |

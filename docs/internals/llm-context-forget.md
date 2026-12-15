@@ -137,6 +137,8 @@ on frontier models" (both layers with a budget). The pieces:
   sent`; a step's row counts its call only (its outputs have rows), the newest answer is not listed, a row's state names
   an edit and its batch ("forgotten (b3f9a)", "dropped by the user (b1c2d)"). Never the texts. The tool's tail is
   computed in one pass over the view.
+- **Your edits** (messages-edit P4a): `/edits` and the edits route, the user's own way to list, drop, replace and
+  restore, and the list they share (`LLMContextBatch.list`), are in [llm-context-edits.md](llm-context-edits.md).
 - **The big-wipe card** (design 6): before a forget is saved it is weighed (a dry run); when the turn's forgets
   (`LLMContextForget::Turn#tally`: the sent chars when the turn's first forget came, and the batches its calls saved)
   would stop sending more than half of that (one tally per loop run, which is one Engine turn; a step-limit Continue

@@ -60,7 +60,8 @@ module Samagotchi
     end
 
     # The edits' groups: the stale ones in one, then one per call (a forget,
-    # a drop, a replace), in the order applied.
+    # a drop, a replace), in the order applied (public: the list of edits,
+    # LLMContextBatch::List, names an edit's items so).
     def groups(conversation, places, calls, cwd)
       stale = places.select { |_, edit| edit.kind == :stale }
       groups = []
@@ -75,7 +76,8 @@ module Samagotchi
       groups
     end
 
-    # The edits of one call: its batch, else the view's key.
+    # The edits of one call: its batch, else the view's key (public: the
+    # list of edits groups by it).
     def key(edit) = edit.batch || [edit.kind, edit.note, edit.by, edit.staged_at]
 
     # One call's items: its outputs (as before), its steps (a step's
@@ -187,7 +189,7 @@ module Samagotchi
 
     def cut(note) = note.length > NOTE_MAX ? "#{note[0, NOTE_MAX - 1]}…" : note
 
-    private_class_method :groups, :key, :group_items, :output_item, :entry_item, :step_of, :step_ids, :batches, :item,
+    private_class_method :group_items, :output_item, :entry_item, :step_of, :step_ids, :batches, :item,
                          :text, :counted, :count, :tokens, :k, :cut
   end
 end

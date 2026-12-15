@@ -40,8 +40,9 @@ module Samagotchi
       # @!attribute source [String] "core", or the bundle that added it
       # @!attribute annotations [Array<Annotation>] its selection-bar pills
       #   (a bundle's command; empty for the rest)
-      # @!attribute private_args [Boolean] its words are kept out of sight
-      #   (/callback's one-time code: QueuedCommand.mint's hidden form)
+      # @!attribute private_args [Boolean, Regexp] its words are kept out of
+      #   sight (/callback's one-time code: QueuedCommand.mint's hidden
+      #   form); a Regexp: only a line it matches (/edits apply's JSON)
       # @!attribute private_command [Boolean] it answers only the screen that
       #   asked (chi.command private: true): it runs only through a held POST
       #   /command (or a one-shot's own process), never as a message
@@ -166,7 +167,11 @@ module Samagotchi
         Entry.new(id: id || name.delete_prefix("/").to_sym, name: name, description: description,
                   mid_turn: mid_turn || (anytime ? :anytime : :refuse), local: local, uis: uis, match: match || default_match(name, any_case: private_command),
                   handler: handler, source: source, annotations: annotations.dup.freeze,
-                  private_args: private_args || private_command ? true : false,
+                  private_args: if private_args.is_a?(Regexp) && !private_command
+                                  private_args
+                                else
+                                  (private_args || private_command ? true : false)
+                                end,
                   private_command: private_command ? true : false, params: params, fallback: fallback)
       end
 
@@ -229,7 +234,10 @@ module Samagotchi
 
       # Whether +line+'s command keeps its arguments out of sight
       # (QueuedCommand.mint's private_args: /callback's address).
-      def private_args?(line) = lookup(line)&.private_args == true
+      def private_args?(line)
+        hidden = lookup(line)&.private_args
+        hidden.is_a?(Regexp) ? line.to_s.strip.match?(hidden) : hidden == true
+      end
 
       # Whether +line+'s command answers only the screen that asked
       # (chi.command private: true): asked first at every place a message

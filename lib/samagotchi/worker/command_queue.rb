@@ -205,7 +205,7 @@ module Samagotchi
         @engine.holding_announcements do
           command_result(command) do
             @commands.run(command.run_line, confirm: confirm, as_parent: as_parent?(command), user_ui: user_ui,
-                                            **(asked_by ? { asked_by: asked_by } : {}))
+                                            yours: yours?(command), **(asked_by ? { asked_by: asked_by } : {}))
           end
         end
       end
@@ -236,6 +236,13 @@ module Samagotchi
       # /parent-answers. chi send, a delegate's follow-up, a plugin and an
       # input with no client never do (ParentAnswersCommand).
       def user_ui?(command) = ClientId.interactive?(command.client_id) && !as_parent?(command)
+
+      # Whether +command+ is the user's own line (a web tab, a chi TUI, a
+      # card's click, chi send from the user's script), not an agent's nor
+      # chi answer's (#as_parent?): only such a line changes /edits
+      # (messages-edit design 6; an agent's way in is forget_outputs).
+      # Fails closed: an id chi doesn't know is nobody's.
+      def yours?(command) = ClientId.owner?(command.client_id) && !as_parent?(command)
 
       # The block's Result for +command+; one that raised, or found no
       # command for the line, is an error Result saying so.
@@ -305,7 +312,8 @@ module Samagotchi
         @engine.spawn_anytime do
           result = command_result(command) do
             @engine.running_anytime do
-              @commands.run(command.run_line, confirm: confirm?(command), as_parent: as_parent?(command), user_ui: user_ui?(command))
+              @commands.run(command.run_line, confirm: confirm?(command), as_parent: as_parent?(command), user_ui: user_ui?(command),
+                                              yours: yours?(command))
             end
           end
           # Saved before its command_ran: a client that reads the file on the reply finds it.

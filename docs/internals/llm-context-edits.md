@@ -1,0 +1,118 @@
+# Your edits: `/edits` and the edits route
+
+What a session's conversation sends to the model can be changed by three callers (the plan:
+`~/.claude/plans/messages-edit.md`): the agent with `forget_outputs`, a plugin, and you. This page is about
+**your** way in: the `/edits` session command and the HTTP route behind it (messages-edit P4a). The one operation
+they all call, `LLMContextBatch`, its refs, the view and the side requests are in
+[llm-context-forget.md](llm-context-forget.md) ("Edits on any entry", "Hidden or masked text and the side
+requests", "Steps, old answers, the list"). The user-facing words are in [cli.md](../cli.md) (`/edits`).
+
+## The list (`LLMContextBatch.list`)
+
+`LLMContextBatch.list(conversation, strategy:, cwd:)` (`llm_context_batch_list.rb`, `LLMContextBatch::List`) is a
+pure read: no Engine, no save. So `/edits`, the Bridge and chi web (with no worker, from the session file) build the
+same list.
+
+- **One edit** is one call's batch with something in force: saved, applied and sent under the strategy
+  (`LLMContextView#sends?`). An edit saved before batches had ids is grouped by the view's key (kind, note, author,
+  staged_at: `LLMContextNotice.key`); its id is then its first output's id, which `/edits restore` takes for the
+  whole group. What an edit covers comes from `LLMContextNotice.groups` (steps, outputs, answers, messages), so the
+  list and the turn's ✂ row name the same things.
+- **The turn** an edit is listed under: the last turn whose opening's time (`MessageTime`, local) is not after the
+  edit's `staged_at` (UTC); both are read as Times. An edit made between turns sits under the turn before it. In a
+  session whose openings carry no time, the turn that holds its first entry (`LLMContextListing.turn_numbers`).
+- **The order number** is its place among the edits in force, by `applied_at`, then `staged_at`, then the batch id
+  (the view's own order). chi's stale stubs are one count (`Stubs`), never numbered. A forget that waits for the
+  turn's end (staged, the forget layer on) is in `waiting`, never numbered. An edit whose kind the strategy doesn't
+  send (a forget with the forget setting off) is not listed.
+- **Sizes** come from one pass over the view: an entry's own size less what the view sends of it, split evenly
+  between the edits in force on it. A stub longer than its output counts 0. A restore's tail is what is sent from
+  the edit's first entry on, plus what the edit frees. `sent` and `whole` are what the view sends of the whole
+  conversation and its own size ("the model gets 96k of 275k").
+- **Who**, in the list's own words: the model's edits are "the agent"; the others as the stubs name them
+  (`LLMContextEdit.who`: "the user", a plugin by its name, "chi"). The stub bytes keep "the model".
+
+The JSON (`List::Result#to_h`, `v: 1`): `strategy`, `count`, `freed_tokens`, `sent_tokens`, `whole_tokens`,
+`turns` (newest first: `turn`, `at`, `count`, `freed_tokens`, `makers`, `edits`), `waiting`, `stubs` (`count`,
+`freed_tokens`). Each edit: `id`, `by` (as saved), `who`, `kind`, `turn`, `order`, `note`, `what` ("3 steps,
+1 output"), `items`, `freed_tokens`, `restore_tail_tokens`, `at`, `waiting`. Tokens are chars over
+`TokenUsage::CHARS_PER_TOKEN`.
+
+## `/edits` (`EditsCommand`)
+
+- `/edits` lists: a head line, the newest turn's edits (id, who, what, size, note), then one line per older turn,
+  two to a line, at most `TURNS_SHOWN` (12) turns in all, then "… N older turns", chi's stubs as one line, the waiting
+  ones as one line, and two lines of hints. `/edits turn N` lists one turn's edits. The list reads the
+  conversation as the model has it now (`Engine#working_set_view`: the running turn's view mid-turn), so it runs
+  mid-turn too, at once.
+- `/edits restore ID…` takes an edit off whole (design 7): a batch id, or any ref of what it covers (`t41`,
+  `step:t41`, `#57:3fa2`), widened to its batch, or to its group for an edit saved before batches. chi's stale stub
+  is refused ("chi's stub of an outdated output: a newer copy is sent; nothing to restore").
+- `/edits drop REF… [NOTE]`: the refs first, then the note (optional; the stubs carry it: a dropped output keeps
+  `LLMContextEdit::DROP_STUB`, which names no note, as a `/working-set` drop does). A step drops whole
+  (`step:t41`). Refused, with the ref: what holds a drop already ("already dropped", `WorkingSetSteer::Refused`), a
+  ref that no longer fits, the system prompt (`LLMContextRefs::WORDS`).
+- `/edits apply JSON`: a request of the route (`{"ops": [{"op": "drop"|"replace"|"restore", "refs": […],
+  "text":}], "note":}`, `EditsCommand.request`; a replace needs its text and a note). The route queues it so.
+  However it comes (the route's change, a typed line), its JSON stays hidden: the catalog entry's
+  `private_args: SessionCommandCatalog::EDITS_APPLY` is the check `/callback`'s address has, so events, echoes,
+  previews and logs show `/edits …`, and sent as a message by a sender that may not send commands it is refused
+  (`CommandIntake.private_args_refused`), never a prompt.
+- A change runs between turns (its `mid_turn` is `:queue`: typed during a turn it waits for the turn's end, with
+  the queued command's line), on a copy of the session's messages (`Engine#clone_messages`), through
+  `EditsCommand.apply` (the user's rules above, then `LLMContextBatch.call` as `"user"`, weighed by
+  `LLMContextApply.weigh`), put in place by `Engine#replace_messages` (a hidden entry the saved recap covers
+  discards it) and saved. The rollback window closes (`TurnFlow#note_conversation_changed`) and the working set is
+  announced, as after a `/working-set` drop. `changed: [:messages]` makes the pages read the session again.
+- It asks nothing first. Its answer names what it did, then the cost, in
+  `LLMContextBatch::Guard.cost_sentence`'s words with "the next turn": "dropped 1 step and 1 answer (b3f9a)" /
+  "Frees about 2.1k tokens. The next turn reads what comes after the first change again (about 48k tokens,
+  ≈$0.24)."; a restore: "restored b3f9a: 3 steps and 1 output are sent again" and the second sentence alone
+  (`cost_sentence(nil, …)`). The price is the model's (`Engine#cache_restart_price`).
+- One structured record per change: `llm_context_edit` (`via: "edits"`, `by`, `batch`, `refs`, `what`,
+  `freed_tokens`, `tail_tokens`, `sent: true`), and `llm_context_restore` for what it took back.
+
+## Who may change (the sender check)
+
+A change is yours only (design 6): a web tab, a chi TUI, a card's click, `chi send` from your own script. The
+worker tells the command (`Worker::CommandQueuePart#yours?`: `ClientId.owner?`, and not `#as_parent?`;
+`SessionCommands#run(yours:)`, false unless the worker says so, so a one-shot `chi -p "/edits drop …"
+--non-interactive` is refused too). An agent's line (`agent:<name>`, which chi gives `chi send` from a chi
+session's shell, Claude Code and Codex: `AgentCaller`) and chi answer's are refused with
+`LLMContextBatch::Refused` `:agent_line`'s words: the agent's way in is `forget_outputs`. The list is anyone's.
+Participants never reach `/edits`: chi web and the Bridge refuse their commands first (`CommandIntake.allowed?`).
+Trust model: senders name themselves, as for `/reload`; this guards a trusted agent against an accident.
+
+## The routes
+
+- **Bridge** (`Bridge::EditsRoute`, feature `llm_context_edits`, `LLMContextBatch::List::FEATURE`):
+  `GET /session/:id/edits` answers the list (`Engine#edits_list`: the running turn's view mid-turn).
+  `POST /session/:id/edits {client_id, ops, note, dry_run, deadline}`: the sender check first (403
+  `command_not_permitted`: `CommandIntake::COMMAND_REFUSED` for a sender that may send no command, the
+  `:agent_line` words for an agent or chi answer), then the body (400 `invalid_request`, "not an edits request
+  (…)"). A dry run answers at once (200, `Engine#edits_dry_run`: `EditsCommand.apply` on a copy of the stored
+  messages, the conversation the change would find between turns; `dry_run`, `stored`, `restored`, `refused`
+  `[{ref, why}]`, `what`, `restores`, `freed_tokens`, `tail_tokens`, `restore_tail_tokens`, `cost`). A change is
+  queued as `POST /command` queues a line (202 `accepted`, its `command_id`): it runs as `/edits apply JSON`, minted
+  with its arguments private (`QueuedCommand`), so every event, echo and log shows `/edits …` and never the JSON;
+  its outcome is the command's `:command_ran`.
+- **chi web** (`Web::EditsRoutes`, action `:session_controls`, as `/command`'s: owner-only; the participant gate's
+  generated spec covers both rows): `GET /api/sessions/:id/edits` starts no worker. A live worker with the
+  feature answers it (its own view, so the waiting forgets of a running turn are listed); otherwise, or on its
+  404, chi web builds it from the worker's snapshot messages (they lag a running turn) or the session file, under
+  the strategy its llm_context summary names (`WorkingSetRoutes#working_set_source`). A worker with the feature
+  that fails to answer is a 502. `POST /api/sessions/:id/edits` starts the worker (a state-changing action runs the
+  session; the page's question asks the worker for its numbers) and relays to the Bridge (`BridgeClient#post_edits`):
+  200, 202, 400, 403 and 409 pass on as they are; an archived session is 409 first.
+- **Compat N-1.** An older worker has no route: its 404 is chi web's 501 `not_supported` with the restart words
+  (`BridgeClient.stale_worker_message`, "can't edit what the model is sent"); `/edits` sent as a command to it is
+  `unknown_command`, which the UIs already name as an older worker's (`SessionCommandCatalog.builtin_name`). An older
+  page or CLI calls neither route, and `/edits` is only one more entry in the command list a snapshot carries.
+- **Guardrails.** The guardrails bundle's `chi-command-http` asks the user before a shell line posts to a session's
+  `edits` route, as for `command`, `turn` and `ask` ([guardrails.md](../guardrails.md)).
+- Not here: the ask road (`…/ask`) and chi's MCP server have no edit verb; `SessionAccess::Contract` lists `chi`
+  subcommands and flags only, and this phase adds none (a `--remote` TUI reaches `/edits` as a command through chi
+  web's `/command`).
+- Specs: `spec/llm_context_batch_list_spec.rb`, `spec/edits_command_spec.rb`, `spec/bridge/edits_route_spec.rb`,
+  `spec/web/edits_routes_spec.rb`, `spec/worker_spec.rb` (the sender check through a real worker),
+  `spec/guardrails/shipped_bundle_spec.rb` (the rule).

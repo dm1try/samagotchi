@@ -31,6 +31,17 @@ and commands may change between minor versions. How releases are made:
   context with sizes and costs (`list`), answers a `dry_run`, and restores a whole edit by its id. When the agent's
   forgets in one turn would stop sending more than half of what the turn sent at its first forget, you get a card
   first (rule `llm-context-wipe`, Allow once or Deny; refused where nobody can be asked) (docs/guardrails.md).
+- `/edits` lists the edits of what the model is sent (what the agent forgot, what you or a plugin dropped or
+  replaced, chi's stubs of outdated outputs): the newest turn's edits with who made them, what they cover, their
+  size and note, then one line per older turn. `/edits restore ID` sends an edit again, whole; `/edits drop REF…
+  [NOTE]` stops sending a tool output, a whole step (`step:t41`) or any other entry. A change asks nothing first,
+  says what it frees and what the next turn reads again, waits for a running turn's end, and is yours only: an
+  agent's line is refused (docs/cli.md).
+- chi web has the same as `GET` and `POST /api/sessions/:id/edits`: the list (no worker started for it), and a
+  change or a `dry_run` with its cost (docs/internals/llm-context-edits.md). A worker that runs an older chi
+  answers "restart it".
+- The guardrails bundle (0.10.1) asks before a shell line posts to a session's `edits` route too (rule
+  `chi-command-http`).
 
 ### Changed
 
