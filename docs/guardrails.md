@@ -7,7 +7,7 @@ voter. Of two asks the first one names the rule, except a rule only the
 user may allow (`chi-config`, `chi-home`, `chi-shim`, `chi-hooks`, `shell-touches-chi`,
 `chi-context-cmd`, `chi-broadcast`, `prompt-memory-write`, `model-overlay-write`,
 `chi-answer-piped`, `chi-answer-http`, `chi-command-http`, `bundle-secrets-shell`, `chi-schedule-if`,
-`plugin-switch`): it takes over, and only the
+`plugin-switch`, `llm-context-wipe`): it takes over, and only the
 scopes both asks offer are offered. When a second YAML rule with another id asks about the same call (`git merge y && git push`), no
 [rule grant](#approvals) answers it and none is offered.
 
@@ -257,8 +257,9 @@ other user-only rules (`chi-context-cmd`, `chi-broadcast`,
 `chi-answer-http`, which answer a grandchild's question as the user,
 `chi-command-http`, a session command posted as if the user typed it,
 `chi-schedule-if`, a schedule's condition the tick runs unattended), and core's
-`bundle-secrets-shell` (a command naming a bundle's secrets) and
-`plugin-switch` (the agent's `plugin_reload`, below).
+`bundle-secrets-shell` (a command naming a bundle's secrets),
+`plugin-switch` (the agent's `plugin_reload`, below) and `llm-context-wipe` (the agent's
+big forget, below).
 
 `child-boundary` isn't one of them: an ask before a delegate child acts outside
 its folder follows the level, so a `soft` parent may give Allow once. If that
@@ -363,6 +364,22 @@ could reach the same rights in other ways your rules don't stop (`chi bundle ins
 line that edits an installed plugin). One accident rule is new beside it: `chi-command-http` (the guardrails
 bundle) asks the user before a shell line posts to a session's `/command`, `/turn` or `/ask` route (a `/reload` line
 there runs as a person's; the rule is a pattern, so it holds accidents, not a determined agent).
+
+## The agent's big forget: `llm-context-wipe`
+
+Under the `forget` layer the agent's `forget_outputs` forgets its own outputs, whole steps and old answers without a
+card (docs/internals/llm-context-forget.md). One case asks: when its forgets in one turn would stop sending more than
+half of what the turn's sent context was when its first forget came (a fixed bound, no setting; the turn's earlier
+forgets count, so two calls can't slip past it). The card has rule `llm-context-wipe` (source `chi`, decided by core,
+`Allow once` or `Deny`, a fresh ask every time) and says what the call forgets, from which turns, its note, and the
+cost ("Frees about 118k tokens. The next request reads what comes after the first change again (about 74k tokens,
+≈$0.37)."). The seat (`LLMContextBatch::Guard`, the kernel's `edit_guard` service) calls
+`GuardrailWiring#request_approval` itself, as `plugin-switch` does. The rule is user-only (`Verdict::PROTECTED_RULES`)
+and never System 1's (`SelfProtect::NEVER_AUTO`). After a Deny nothing is forgotten and the agent reads the denied
+answer then "Nothing was forgotten.". Where nobody can be asked (a participant's turn, a delegate's session, a one-turn
+run) the forget is refused instead: "not done: …, and a one-turn run has nobody to ask; nothing was forgotten; forget
+less in one call". A bare kernel (no Engine: specs, the bench) has no seat and is not checked. The tool itself is a
+normal tool: a `config.yml` rule by its name adds an ask or a deny as for any tool.
 
 ## Protected paths
 
@@ -1276,7 +1293,8 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    questions — `chi-answer-piped`, `chi-answer-http`, `chi-command-http`,
    `chi-broadcast` — nor `chi-schedule-if` (a schedule's condition, which the
    tick runs unattended, is the owner's), nor `plugin-switch` (plugin code the
-   agent asks to load): these are never auto-allowed, even when listed
+   agent asks to load), nor `llm-context-wipe` (the agent forgetting more than half
+   of its context in one turn): these are never auto-allowed, even when listed
    (`SystemOne::SelfProtect::NEVER_AUTO`);
 4. the call does not change chi itself (`SystemOne::SelfProtect.refuse?`), by
    its own set of chi's dirs (`Guardrails::ChiDirs.self_protect`: the dirs whose

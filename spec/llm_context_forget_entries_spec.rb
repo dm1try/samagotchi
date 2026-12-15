@@ -8,6 +8,10 @@ require "samagotchi/llm_context_strategy"
 require "samagotchi/llm_context_listing"
 require "samagotchi/prompt"
 require "samagotchi/tools/builtin_calls"
+require "samagotchi/kernel_loop"
+require "samagotchi/llm/chat_loop"
+require_relative "support/fake_chat_adapter"
+require_relative "support/test_kernel"
 
 # messages-edit P3 (~/.claude/plans/messages-edit.md): the agent's tool
 # grows. forget_outputs forgets whole steps and old answers in one batch
@@ -328,6 +332,25 @@ RSpec.describe Samagotchi::LLMContextForget do
       expect(entries.none? { |entry| entry[:edits] }).to be(true)
     end
 
+    it "asks the user's card through the Engine's real approval road, and a Deny there saves nothing" do
+      require "samagotchi/engine"
+      engine = Samagotchi::Engine.new(client: instance_double(Samagotchi::Client))
+      engine.interface = :worker
+      entries = conversation
+      result = nil
+
+      thread = Thread.new { result = forget(entries, wipe, guard: engine.instance_variable_get(:@kernel).services.edit_guard) }
+      wait_for("the wipe card", interval: 0.005) { engine.pending_question }
+      pending = engine.pending_question
+      expect(pending).to have_attributes(kind: "approval", user_only: true, effects: %w[permit deny])
+      expect(pending.approval).to include(rule: "llm-context-wipe", scopes: %w[once])
+      engine.answer_question(id: pending.id, selected: [pending.options[pending.effects.index("deny")]])
+      join!(thread, "the wipe card")
+
+      expect(result).to end_with("Nothing was forgotten.")
+      expect(entries.none? { |entry| entry[:edits] }).to be(true)
+    end
+
     it "counts the turn's earlier forgets too: two calls can't slip past it" do
       entries = conversation
       turn = described_class::Turn.new(conversation: entries, context: nil)
@@ -363,6 +386,34 @@ RSpec.describe Samagotchi::LLMContextForget do
       expect(asked).to be_empty
       expect(result).to start_with("forgot 1 step (b")
     end
+
+    it "is asked through the kernel's seat in a turn: the model reads the Deny, nothing is forgotten" do
+      adapter = FakeChatAdapter.new(FakeChatAdapter.tools(["a", "execute", { "command" => "seq 1 400" }]),
+                                    FakeChatAdapter.tools(["b", "forget_outputs", { "ids" => ["t1"], "note" => "a count" }]),
+                                    FakeChatAdapter.text("Done."))
+      kernel = test_kernel(edit_guard: guard(decision: :deny))
+      chat = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+      resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[stale forget], strategy: %i[stale forget],
+                                                              source: :config, apply: :next_request, protect_steps: 0)
+      context = run_context(tools: Samagotchi::Tools::Builtins.default,
+                            settings: Samagotchi::LLM::TurnSettings.none.with(llm_context: resolved))
+
+      chat.complete(messages: [{ role: "system", content: "base" }, { role: "user", content: "go" }], max_iterations: 5,
+                    on_stream_event: ->(_event) {}, context: context)
+
+      expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+      last = adapter.requests.last[:messages]
+      expect(last.find { |message| message[:tool_call_id] == "b" }[:content])
+        .to end_with("Do not retry it or reach the same result another way; ask the user how to proceed. " \
+                     "Nothing was forgotten.")
+      expect(last.find { |message| message[:tool_call_id] == "a" }[:content]).to include("400")
+    end
+
+    it "is a rule only the user answers: never a parent agent, never System 1" do
+      expect(Samagotchi::Guardrails::Verdict::PROTECTED_RULES).to include("llm-context-wipe")
+      require "samagotchi/system_one/self_protect"
+      expect(Samagotchi::SystemOne::SelfProtect::NEVER_AUTO).to include("llm-context-wipe")
+    end
   end
 end
 
@@ -382,3 +433,26 @@ RSpec.describe Samagotchi::Tools::ForgetOutputs do
   end
 end
 
+RSpec.describe "The Engine's big-wipe seat" do
+  it "gives its kernel an LLMContextBatch::Guard that asks through the guardrail wiring" do
+    require "samagotchi/engine"
+    engine = Samagotchi::Engine.new(client: test_client)
+    guard = engine.instance_variable_get(:@kernel).services.edit_guard
+    expect(guard).to be_a(Samagotchi::LLMContextBatch::Guard)
+    asked = []
+    allow(engine.instance_variable_get(:@guardrail_wiring)).to receive(:request_approval) do |verdict, _turn|
+      asked << verdict
+      verdict.settle!(:allow)
+    end
+
+    facts = Samagotchi::LLMContextBatch::Guard::Wipe.new(what: "2 steps", turns: "turn 1", note: "n", freed_chars: 4000,
+                                                         tail_chars: 8000)
+    # A one-turn run (the Engine's interface by default) has nobody to ask.
+    expect(guard.wipe(facts, nil)).to include("a one-turn run has nobody to ask")
+    expect(asked).to be_empty
+
+    engine.interface = :worker
+    expect(guard.wipe(facts, nil)).to be_nil
+    expect(asked.map(&:rule)).to eq(["llm-context-wipe"])
+  end
+end

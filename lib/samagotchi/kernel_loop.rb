@@ -168,17 +168,21 @@ module Samagotchi
     # - plugin_switch: the agent's plugin_reload seat (Plugin::AgentSwitch:
     #   asks the user, parks the switch for the turn's end); nil without
     #   plugins
+    # - edit_guard: the big-wipe card's seat for forget_outputs
+    #   (LLMContextBatch::Guard: asks the user); nil: not checked (a bare
+    #   kernel: the Engine always gives one)
     #
     # The client is not one of them: a model switch swaps it
     # (#client=, Engine#sync_kernel_client!).
     Services = Data.define(:hooks, :tools, :reminder_store, :muted_memory_names, :question_handler, :peers, :gate,
-                           :warmup, :generation_guard, :plugin_switch) do
+                           :warmup, :generation_guard, :plugin_switch, :edit_guard) do
       # A bare kernel's (specs, a kernel built without its Engine): the
       # built-in tools and nothing else, or the +fields+ given.
       # @return [Services]
       def self.none(**fields)
         new(hooks: nil, tools: Tools::Builtins.default, reminder_store: nil, muted_memory_names: nil,
-            question_handler: nil, peers: nil, gate: nil, warmup: nil, generation_guard: nil, plugin_switch: nil).with(**fields)
+            question_handler: nil, peers: nil, gate: nil, warmup: nil, generation_guard: nil, plugin_switch: nil,
+            edit_guard: nil).with(**fields)
       end
     end
 
@@ -1035,7 +1039,8 @@ module Samagotchi
                                                            model: context.settings.model_name)
       }
       LLMContextForget.call(turn, call, llm_context: llm_context, apply: apply,
-                                        pinned: ->(conversation) { pinned_ids(conversation, context) })
+                                        pinned: ->(conversation) { pinned_ids(conversation, context) },
+                                        guard: services.edit_guard, turn_context: context)
     end
 
     # The ids of +conversation+'s outputs the session's pins hold (the
