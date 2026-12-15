@@ -109,6 +109,7 @@ module Samagotchi
         "chi.no_reload" => "0.211.0",
         "chi.on_reload" => "0.211.0",
         "ctx.reload" => "0.211.0"
+        # Unreleased: "chi.toolkit(tools:)".
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
@@ -525,24 +526,38 @@ module Samagotchi
 
       # A named toolkit sessions can be put on (/toolkit NAME, chi --toolkit,
       # toolkit.default, ctx.use_toolkit): +base+'s tools (a toolkit chi or
-      # a bundle has) with +add+ declared and +remove+ left out, and
-      # +prompt+: text the sessions on it get in their system prompt (nil:
-      #   its base's, "" none; at most Toolkit::PROMPT_MAX characters);
-      #   +groups+: MCP source group names/globs (nil inherits its base);
-      #   +description+: optional classifier text, not included in prompts
-      #   (at most Toolkit::DESCRIPTION_MAX characters).
-      #   A
-      # name chi (full, lean, child) or another bundle has is a load error,
-      # and so is a prompt that isn't text or is too long; a base that
-      # doesn't resolve leaves the sessions on it with every tool
-      # (Toolkit#resolve).
-      def toolkit(name, base:, add: [], remove: [], prompt: nil, groups: nil, description: nil)
+      # a bundle has) with +add+ declared and +remove+ left out, or +tools+:
+      # the same form as config's toolkit.kits — a closed kit whose tools are
+      # exactly the list, nothing from a base (as a base's +add:/+remove:+
+      # are applied to the list), with +prompt+: text the sessions on it get
+      # in their system prompt (nil: its base's, "" none; at most
+      # Toolkit::PROMPT_MAX characters); +groups+: MCP source group names/globs
+      # (nil inherits its base; a tools: kit defaults to []);
+      # +description+: optional classifier text, not included in prompts
+      # (at most Toolkit::DESCRIPTION_MAX characters). Exactly one of
+      # +base+ or +tools+ (both or neither is a load error); find_tools
+      # without call_tool is ignored. A name chi (full, lean, child) or
+      # another bundle has is a load error, and so is a prompt that isn't
+      # text or is too long; a base that doesn't resolve leaves the
+      # sessions on it with every tool (Toolkit#resolve).
+      def toolkit(name, base: nil, add: [], remove: [], prompt: nil, groups: nil, description: nil, tools: nil)
         name = name.to_s
         raise ArgumentError, "toolkit name #{name.inspect} must be a-z, 0-9, _ and -" unless name.match?(TOOLKIT_NAME)
 
+        if base.is_a?(String) && !base.strip.empty? && !tools.nil?
+          raise ArgumentError, "toolkit #{name}: base: and tools: together"
+        end
+        if base.nil? && tools.nil?
+          raise ArgumentError, "toolkit #{name}: needs one of base: or tools:"
+        end
+
         problem = Toolkit.prompt_error(prompt) || Toolkit.description_error(description) ||
-                  (Toolkit.groups_error(groups) unless groups == :all)
+                  (Toolkit.groups_error(groups) unless groups == :all) ||
+                  (tools && Toolkit.tools_error(tools))
         raise ArgumentError, "toolkit #{name}: #{problem}" if problem
+
+        tools = tools.reject { |tool| tool == "find_tools" } if tools && tools.include?("find_tools") && !tools.include?("call_tool")
+
         raise ArgumentError, "this chi has no toolkits (plugins: false)" unless @registries.toolkits
         if Toolkit::BUILTIN_KITS.key?(name)
           raise ArgumentError, "toolkit #{name} is chi's own"
@@ -551,8 +566,8 @@ module Samagotchi
         end
         raise ArgumentError, "toolkit #{name} is declared twice" if @toolkits.any? { |kit| kit.name == name }
 
-        @toolkits << Toolkit::Kit.new(name: name, base: base, add: add, remove: remove, prompt: prompt,
-                                      groups: groups, source: @bundle, description: description)
+        @toolkits << Toolkit::Kit.new(name: name, base: base, tools: tools, add: add, remove: remove, prompt: prompt,
+                                      groups: groups, source: @bundle, description: description, closed: !tools.nil?)
         nil
       end
 
