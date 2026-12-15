@@ -17,7 +17,8 @@ module Samagotchi
       def provider = :native
 
       def complete(messages:, max_iterations: IterationLimit::DEFAULT, on_stream_event: nil, cancel_controller: nil,
-                   model_name: nil, max_tool_output_chars: nil, pending_input: nil, reasoning_since: nil, context: nil)
+                   model_name: nil, max_tool_output_chars: nil, pending_input: nil, reasoning_since: nil, wipe_tally: nil,
+                   context: nil)
         @kernel.run(
           messages,
           max_iterations: max_iterations,
@@ -27,6 +28,7 @@ module Samagotchi
           max_tool_output_chars: max_tool_output_chars,
           pending_input: pending_input,
           reasoning_since: reasoning_since,
+          wipe_tally: wipe_tally,
           context: context || @kernel.own_context
         )
       end

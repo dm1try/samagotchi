@@ -113,16 +113,20 @@ module Samagotchi
 
       # +reasoning_since+ (ModelBackend#complete): the resumed run's start,
       # the Run's own start then (Run#initialize, #reasoning_boundary).
+      # +wipe_tally+ (ModelBackend#complete): the previous turn's count on a
+      # step-limit Continue; nil starts a fresh count.
       # +context+: the run's turn (TurnContext, Engine#generate's): its
       # settings are what the requests send, its tool calls run in it; a
       # bare loop's (#turn_context) when none is given.
       def complete(messages:, max_iterations: IterationLimit::DEFAULT, on_stream_event: nil, cancel_controller: nil,
-                   model_name: nil, max_tool_output_chars: nil, pending_input: nil, reasoning_since: nil, context: nil)
+                   model_name: nil, max_tool_output_chars: nil, pending_input: nil, reasoning_since: nil, wipe_tally: nil,
+                   context: nil)
         raise ArgumentError, "ChatLoop has no adapter" unless @adapter
 
         @turn_context = context if context
         conversation = Array(messages).map(&:dup)
-        Run.new(self, conversation, on_stream_event, cancel_controller, model_name, pending_input, start: reasoning_since)
+        Run.new(self, conversation, on_stream_event, cancel_controller, model_name, pending_input,
+                start: reasoning_since, wipe_tally: wipe_tally)
            .call(max_iterations: max_iterations || 1, cap: ToolOutputCut.max_chars(max_tool_output_chars))
       rescue StandardError, Interrupt => e
         # A failure, or a Ctrl-C (its calls answered: ToolResponse.run_batch),
@@ -647,7 +651,8 @@ module Samagotchi
 
         # +start+: where the run a step-limit Continue resumes started (nil:
         # this run starts at the conversation's end).
-        def initialize(loop, conversation, on_stream_event, cancel_controller, model_name, pending_input, start: nil)
+        def initialize(loop, conversation, on_stream_event, cancel_controller, model_name, pending_input, start: nil,
+                       wipe_tally: nil)
           @loop = loop
           @conversation = conversation
           @on_stream_event = on_stream_event
@@ -685,7 +690,8 @@ module Samagotchi
           # The run's turn: its tool calls run in it.
           @turn_context = loop.turn_context
           loop.llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: @context,
-                                                             emit: method(:emit), turn_id: @turn_context.id)
+                                                             emit: method(:emit), turn_id: @turn_context.id,
+                                                             tally: wipe_tally)
         end
 
         def call(max_iterations:, cap:)

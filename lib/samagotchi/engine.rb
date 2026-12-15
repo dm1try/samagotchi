@@ -1274,6 +1274,9 @@ module Samagotchi
       # end keeps it, so a Continue resumes this run.
       run_start = turn.messages.length
       reasoning_since = resumed_run_start(turn, run_start)
+      # A step-limit Continue shares its previous turn's wipe count. This is
+      # in-memory only, so a worker restart naturally starts a fresh count.
+      wipe_tally = @kernel.llm_context_turn&.tally if turn.resumed?
       result = model_backend.complete(
         messages: turn.messages,
         max_iterations: turn.limit,
@@ -1284,6 +1287,7 @@ module Samagotchi
         max_tool_output_chars: max_tool_output_chars,
         pending_input: turn_drain(pending_input),
         reasoning_since: reasoning_since,
+        wipe_tally: wipe_tally,
         context: turn.context
       )
       result.run_start = run_start

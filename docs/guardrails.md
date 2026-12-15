@@ -378,7 +378,8 @@ cost ("Frees about 118k tokens. The next request reads what comes after the firs
 and never System 1's (`SelfProtect::NEVER_AUTO`). After a Deny nothing is forgotten and the agent reads the denied
 answer then "Nothing was forgotten.". Where nobody can be asked (a participant's turn, a delegate's session, a one-turn
 run) the forget is refused instead: "not done: …, and a one-turn run has nobody to ask; nothing was forgotten; forget
-less in one call". A bare kernel (no Engine: specs, the bench) has no seat and is not checked. The tool itself is a
+less in one call". A step-limit Continue keeps the count from the turn it continues; any other turn or a worker restart
+starts a new count. A bare kernel (no Engine: specs, the bench) has no seat and is not checked. The tool itself is a
 normal tool: a `config.yml` rule by its name adds an ask or a deny as for any tool.
 
 ### A plugin's edit: `llm-context-edit`

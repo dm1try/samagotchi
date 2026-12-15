@@ -141,9 +141,10 @@ on frontier models" (both layers with a budget). The pieces:
   restore, and the list they share (`LLMContextBatch.list`), are in [llm-context-edits.md](llm-context-edits.md).
 - **The big-wipe card** (design 6): before a forget is saved it is weighed (a dry run); when the turn's forgets
   (`LLMContextForget::Turn#tally`: the sent chars when the turn's first forget came, and the batches its calls saved)
-  would stop sending more than half of that (one tally per loop run, which is one Engine turn; a step-limit Continue
-  is a new turn and starts a new tally), `LLMContextBatch::Guard#wipe` asks the user (rule `llm-context-wipe`,
-  [guardrails.md](../guardrails.md#the-agents-big-forget-llm-context-wipe)); Deny, or nobody to ask, saves nothing.
+  would stop sending more than half of that, `LLMContextBatch::Guard#wipe` asks the user (rule `llm-context-wipe`,
+  [guardrails.md](../guardrails.md#the-agents-big-forget-llm-context-wipe)). A step-limit Continue keeps the tally
+  of the turn it continues; any other turn or a worker restart starts a new tally.
+  Deny, or nobody to ask, saves nothing.
   The seat is the kernel's `edit_guard` service (`Engine#edit_guard`); without one nothing is checked.
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs

@@ -359,9 +359,36 @@ RSpec.describe Samagotchi::LLMContextForget do
       forget(entries, { "steps" => %w[t1 t2], "note" => "first half" }, guard: seat, turn: turn)
       expect(asked).to be_empty
       forget(entries, { "steps" => %w[t3 t4 t5], "ids" => [answer_ref(entries, ANSWER_ONE)], "note" => "the rest" },
-             guard: seat, turn: turn)
+             guard: seat, turn: described_class::Turn.new(conversation: entries, context: nil, tally: turn.tally))
 
       expect(asked.size).to eq(1)
+    end
+
+    it "does not count a restored batch carried into a Continue" do
+      entries = conversation
+      turn = described_class::Turn.new(conversation: entries, context: nil)
+      seat = guard
+      first = forget(entries, { "steps" => %w[t1 t2], "note" => "first half" }, guard: seat, turn: turn)
+      batch = first[/\((b\h{4})\)/, 1]
+
+      expect(asked).to be_empty
+      forget(entries, { "restore" => [batch] }, guard: seat, turn: turn)
+      forget(entries, { "steps" => ["t3"], "note" => "one more step" },
+             guard: seat, turn: described_class::Turn.new(conversation: entries, context: nil, tally: turn.tally))
+
+      expect(asked).to be_empty
+    end
+
+    it "starts a new tally on a normal turn after a step-limit Continue offer" do
+      entries = conversation
+      seat = guard
+      first = described_class::Turn.new(conversation: entries, context: nil)
+
+      forget(entries, { "steps" => %w[t1 t2], "note" => "first half" }, guard: seat, turn: first)
+      forget(entries, { "steps" => %w[t3 t4 t5], "ids" => [answer_ref(entries, ANSWER_ONE)], "note" => "the rest" },
+             guard: seat, turn: described_class::Turn.new(conversation: entries, context: nil))
+
+      expect(asked).to be_empty
     end
 
     it "is refused where nobody can be asked: a delegate's session, a one-turn run, a participant's turn" do

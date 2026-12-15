@@ -27,9 +27,15 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
     allow(Samagotchi::Tools::Read).to receive(:call).and_return("x")
   end
 
-  def use_chat_loop
-    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
+  def use_chat_loop(chat_adapter = adapter)
+    backend = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: chat_adapter)
     allow(engine).to receive(:backend_for).and_return(backend)
+  end
+
+  def seed_wipe_tally
+    tally = Samagotchi::LLMContextForget::Tally.new(started_chars: 1000, batches: ["b1234"])
+    kernel.llm_context_turn = Samagotchi::LLMContextForget::Turn.new(conversation: [], context: nil, tally: tally)
+    tally
   end
 
   def call(id, reasoning)
@@ -68,10 +74,46 @@ RSpec.describe Samagotchi::Engine, "a step-limit Continue's reasoning" do
     expect(Samagotchi::Log).to have_received(:warn).with(:turn, "resume_start_invalid", resume_from: 99, length: anything)
   end
 
+  it "carries the wipe tally across a chain of step-limit Continues, even when they start cold" do
+    use_chat_loop(FakeChatAdapter.new(FakeChatAdapter.text("continued"), FakeChatAdapter.text("continued again")))
+    session.messages = [{ role: "system", content: "base" }, { role: "user", content: "go" }]
+    session.last_prompt = "go"
+    tally = seed_wipe_tally
+
+    engine.run_turn(session, nil, continue: true, resumed: true)
+    expect(kernel.llm_context_turn.tally).to equal(tally)
+    engine.run_turn(session, nil, continue: true, resumed: true)
+
+    expect(kernel.llm_context_turn.tally).to equal(tally)
+  end
+
+  it "starts a fresh wipe tally for a user turn and a non-resumed wake Continue" do
+    use_chat_loop(FakeChatAdapter.new(FakeChatAdapter.text("user turn"), FakeChatAdapter.text("wake")))
+    seed = seed_wipe_tally
+
+    engine.run_turn(session, "go")
+    user_turn_tally = kernel.llm_context_turn.tally
+    engine.run_turn(session, nil, continue: true, resumed: false)
+
+    expect(user_turn_tally).not_to equal(seed)
+    expect(kernel.llm_context_turn.tally).not_to equal(user_turn_tally)
+    expect(kernel.llm_context_turn.tally).to have_attributes(started_chars: nil, batches: [])
+  end
+
   # The native loop: the saved run (its model messages raw, thought and
   # all) goes back into the Continue's prompt with its thoughts.
   describe "on the native loop" do
     let(:raw) { %(<|channel>thought\nplan the listing\n<channel|><|tool_call>call:read{path: "a.rb"}<tool_call|>) }
+
+    it "carries the wipe tally into a step-limit Continue" do
+      allow(client).to receive(:complete).and_return("done")
+
+      engine.run_turn(session, "go")
+      tally = kernel.llm_context_turn.tally
+      engine.run_turn(session, nil, continue: true, resumed: true)
+
+      expect(kernel.llm_context_turn.tally).to equal(tally)
+    end
 
     def prompts_after_limit(**continue_args)
       prompts = []
