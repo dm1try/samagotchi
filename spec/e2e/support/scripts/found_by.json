@@ -1,7 +1,7 @@
 {
  "delay": 0.005,
  "iterations": [
-  {"thinking": "Search first.", "tools": [{"name": "e2e_find", "arguments": {"path": "README.md"}}], "text": "Found the README."},
-  {"thinking": "Read the hit.", "tools": [{"name": "read", "arguments": {"path": "README.md"}}], "text": "Read the README.", "hold": 3}
+  {"thinking": "Search first.", "tools": [{"name": "knowledge_search", "arguments": {"path": "README.md", "memory": "e2e-style"}}], "text": "Found the README and style memory."},
+  {"thinking": "Read both hits.", "tools": [{"name": "read", "arguments": {"path": "README.md"}}, {"name": "memory_read", "arguments": {"name": "e2e-style"}}], "text": "Read the README and style memory.", "hold": 3}
  ]
 }

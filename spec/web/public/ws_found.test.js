@@ -16,15 +16,15 @@ test("foundTemplate: current finding links to its tool row", () => {
   const tag = mark.querySelector("[data-ws=jump]");
   assert.equal(tag.dataset.at, "2.1.0");
   assert.equal(tag.className, "ws-step p");
-  assert.equal(mark.querySelector(".ws-found-tag"), null);
-  assert.equal(mark.querySelector(".ws-found-tool"), null);
+  assert.ok(mark.querySelector(".ws-found-tag") === null);
+  assert.ok(mark.querySelector(".ws-found-tool") === null);
 });
 
 test("foundTemplate: old finding keeps its saved step when the row is gone", () => {
   const host = document.createElement("div");
   render(foundTemplate({ tool: "search", tool_id: "old", step: 4 }, document), host);
   assert.equal(host.textContent.replace(/\s+/g, " ").trim(), "found by search · step 4");
-  assert.equal(host.querySelector("[data-ws=jump]"), null);
+  assert.ok(host.querySelector("[data-ws=jump]") === null);
   const tag = host.querySelector(".ws-step");
   assert.equal(tag.tagName, "SPAN");
   assert.equal(tag.title, "the search's row is not in the page");
