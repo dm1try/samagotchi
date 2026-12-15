@@ -423,7 +423,10 @@ module Samagotchi
     def iterate(turn)
       inject_pending_input!(turn)
       request = prepare_request(turn)
-      generation = generate(turn, request)
+      # A before_generation hook's ctx.conversation edit is sent by this
+      # request: the prompt is formatted again (the ChatLoop builds its
+      # request after the hook).
+      generation = generate(turn, request) { request = prepare_request(turn) }
       return after_cut(turn, generation) if generation.cut
       if (reason = parser.malformed(generation.response))
         return after_malformed(turn, generation, reason)
@@ -494,8 +497,13 @@ module Samagotchi
       # Before the generation starts: a hook that waits (a question) isn't
       # the generation's time, and a Stop there leaves none started.
       guard_generation(@context)
+      edits = @llm_context_turn&.tally&.batches&.size
       fire_hook(:before_generation, { type: :before_generation, iteration: turn.iteration }) if hooks
       raise Client::RequestCancelled, turn.cancel_controller.reason if turn.cancel_controller&.cancelled?
+
+      # The hook edited the turn's copy (a plugin's batch): the block
+      # formats the prompt again.
+      request = yield if block_given? && @llm_context_turn&.tally&.batches&.size != edits
 
       # Each ask splits its own stream (run_generation rebuilds the
       # splitter), so one that ended inside a thought or a tool call doesn't

@@ -23,6 +23,12 @@
 #   stop_after: 4      stop the turn at this many loop-guard denies
 #   ignore_tools: [task_wait, task_get, delegate_result, list_sessions, list_reminders]
 #   mode: deny         deny | notify (warn once per call, never deny or stop)
+#   drop_repeats: log  log | on | off: a repeated call with the same result
+#                      (the second and later, the first is kept) leaves what
+#                      the model is sent (ctx.conversation, a drop of its
+#                      step); log only writes what it would drop (a
+#                      loop_guard_drop record), on drops it, off neither.
+#                      A step that also holds another call is kept whole.
 #   thinking:          the thinking watch (ThinkingWatch::DEFAULTS)
 #     watch: true      false: the tool-call guard only
 #     action: retry    retry (cut, ask again; then stop) | stop | notify
@@ -285,11 +291,15 @@ class Plugin
   THOUGHT_CHARS = 80
   SOURCE = "bundle loop-guard"
 
+  DROP_MODES = %w[log on off].freeze
+  DROP_NOTE = "a repeat of an earlier call, with the same result"
+
   def initialize(settings = {})
     @deny_after = positive(settings["deny_after"]) || 2
     @stop_after = positive(settings["stop_after"]) || 4
     @ignore = settings.key?("ignore_tools") ? Array(settings["ignore_tools"]).map(&:to_s) : DEFAULT_IGNORE
     @mode = settings["mode"].to_s == "notify" ? :notify : :deny
+    @drop = DROP_MODES.include?(settings["drop_repeats"].to_s) ? settings["drop_repeats"].to_s : "log"
     @thinking = ThinkingWatch.settings(settings["thinking"])
     reset
   end
@@ -298,6 +308,12 @@ class Plugin
     chi.on(:before_turn) { |_event| reset }
     chi.on(:before_tool_call) { |event, ctx| before(event, ctx) }
     chi.on(:after_tool_call) { |event, ctx| after(event, ctx) }
+    # The steps a repeat made are in the turn's conversation by its next
+    # generation (after_tool_call runs before its step lands). A repeat in
+    # the turn's last step stays: no after_turn hook (one makes every
+    # turn's answer wait for the hooks, Engine#complete_turn's
+    # display_pending), and the next request reads the turn again anyway.
+    chi.on(:before_generation) { |_event, ctx| drop_repeats(ctx) } unless @drop == "off"
     return unless @thinking["watch"]
 
     chi.on(:before_generation) do |_event|
@@ -381,6 +397,8 @@ class Plugin
     @thinking_loops = 0
     @good_steps = 0
     @watch = nil
+    @steps = Hash.new { |hash, iteration| hash[iteration] = [] } # iteration => its calls' tool ids
+    @repeats = {}      # tool id => true: a call that returned what an earlier same call did
   end
 
   def before(event, ctx)
@@ -415,6 +433,7 @@ class Plugin
   # deny text would become the key's result and the next call would pass.
   def after(event, ctx)
     post_stop_card(ctx)
+    @steps[event[:iteration]] << event[:tool_id] if event[:tool_id]
     pending = @pending
     @pending = nil
     return unless pending && event[:tool].to_s == pending[:key].first
@@ -426,6 +445,33 @@ class Plugin
     @last_result[key] = hash
     @results[[key, hash]] += 1
     @previews[key] = preview(output)
+    @repeats[event[:tool_id]] = true if event[:tool_id] && @results[[key, hash]] > 1
+  end
+
+  # The steps whose every call repeated an earlier one with the same
+  # result leave what the model is sent (drop_repeats: on), or are only
+  # logged (log): one batch, one record (loop_guard_drop). A step that also
+  # holds another call is kept (leaving it out would take that call too;
+  # every call of a step has its tool_id, a denied one too).
+  # An older chi (no ctx.conversation), or a place chi refuses (a turn
+  # another person runs), logs why and drops nothing.
+  def drop_repeats(ctx)
+    return if @repeats.empty?
+
+    whole, mixed = @steps.values.select { |ids| ids.any? { |id| @repeats[id] } }.partition { |ids| ids.all? { |id| @repeats[id] } }
+    @steps.each_value { |ids| ids.each { |id| @repeats.delete(id) } }
+    return if whole.empty? && mixed.empty?
+
+    refs = whole.map { |ids| "step:#{ids.first}" }
+    fields = { mode: @drop, refs: refs.join(","), mixed: mixed.size }
+    return ctx.log.info("loop_guard_drop", **fields, why: "no_conversation") unless ctx.respond_to?(:conversation)
+    return ctx.log.info("loop_guard_drop", **fields) if refs.empty?
+
+    done = ctx.conversation.edit([{ op: :drop, refs: refs }], note: DROP_NOTE, dry_run: @drop == "log")
+    ctx.log.info("loop_guard_drop", **fields, batch: done.batch, stored: done.stored.join(","), freed_tokens: done.freed_tokens,
+                                    tail_tokens: done.tail_tokens, refused: done.refused.map { |item| "#{item[:ref]}: #{item[:why]}" }.join("; "))
+  rescue Samagotchi::Plugin::ConversationError => e
+    ctx.log.info("loop_guard_drop", **fields, why: e.message)
   end
 
   # The turn stops now; its card waits for the denied call's
