@@ -64,3 +64,24 @@ test("chipModel: a name that didn't resolve, and the file's reading (no left_out
   assert.match(chip.title, /no toolkit named coordinator: every tool is declared \(full\) until it resolves\. Nothing left out\./);
   assert.doesNotMatch(chipModel({ name: "lean", label: "lean" }).title, /Not loaded|Nothing left out/);
 });
+
+test("chipModel: a closed kit says it declares only its list, never the tools it leaves out", () => {
+  const chip = chipModel({ name: "nano", label: "nano", closed: true,
+    tools: ["execute", "task_wait"], left_out: [], reachable: [], removed: [], groups: [], fallback: null });
+  assert.equal(chip.text, "nano");
+  assert.equal(chip.title, "Toolkit: nano, declares only: execute, task_wait. Source groups: none. " +
+    "/toolkit lists them; /toolkit NAME, add TOOL or remove TOOL changes them from the next turn.");
+  assert.equal(chipModel(null, "nano").text, "full");
+});
+
+test("chipModel: a lazy closed kit says it declares only its list and shows what is reachable", () => {
+  const chip = chipModel({ name: "nano-lazy", label: "nano-lazy", closed: true,
+    tools: ["execute", "task_wait", "call_tool", "find_tools"],
+    left_out: ["read"], reachable: ["read"], removed: [], groups: [], fallback: null });
+  assert.match(chip.title, /^Toolkit: nano-lazy, declares only: execute, task_wait, call_tool, find_tools\./);
+  assert.match(chip.title, /Reachable with find_tools: read\./);
+  const removed = chipModel({ name: "nano-lazy", label: "nano-lazy", closed: true,
+    tools: ["execute", "task_wait", "call_tool", "find_tools"],
+    left_out: ["read"], reachable: ["read"], removed: ["memory_write"], groups: [], fallback: null });
+  assert.match(removed.title, /Removed: memory_write\./);
+});

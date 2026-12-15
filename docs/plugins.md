@@ -879,11 +879,15 @@ end
 - Each task runs once per session start. A `-p … --non-interactive` run
   starts them with its turn and shows nothing but the answer.
 
-### `chi.toolkit(name, base:, add: [], remove: [], prompt: nil, groups: nil, description: nil)`
+### `chi.toolkit(name, base: nil, add: [], remove: [], prompt: nil, groups: nil, description: nil, tools: nil)`
 
 A toolkit sessions can be put on: `base`'s tools (`full`, `lean`, `child`, a
-config or bundle toolkit) with `add` declared and `remove` left out, and
-`prompt`: text the sessions on it get in their system prompt, verbatim (nil
+config or bundle toolkit) with `add` declared and `remove` left out, or
+`tools`: exactly its list — a closed kit whose tools are the list, nothing
+from a base (rules 1–6 of [Toolkits](configuration.md#toolkits)); `add` and
+`remove` apply to the list, `groups` defaults to `[]` (no MCP group) and
+`prompt` and `description` work as on a `base:` kit. Exactly one of
+`base:` or `tools:`: both or neither is a load error. `prompt`: text the sessions on it get in their system prompt, verbatim (nil
 inherits the base's, `""` clears it; at most 2000 characters, and one that
 isn't a String or is longer is a load error). `groups` selects the source
 groups the toolkit reaches (names or globs, sorted and deduplicated; nil
@@ -899,12 +903,15 @@ tool (full) until it comes back, with a warning at its first turn. See
 [Toolkits](configuration.md#toolkits). `prompt:` needs chi 0.72.0 (an older
 chi refuses the keyword, a load error: a bundle that passes it sets
 `requires_chi: ">= 0.72.0"`). `groups:` needs chi 0.121.0: an older chi refuses that keyword
-too, so a bundle passing it sets `requires_chi: ">= 0.121.0"` (`chi bundle check` warns on a lower one).
+too, so a bundle passing it sets `requires_chi: ">= 0.121.0"` (`chi bundle check` warns on a lower one). `tools:`
+needs a chi newer than 0.211.0: an older chi refuses the keyword, a load error —
+a bundle that passes it sets `requires_chi` past it (`chi bundle check` warns on a lower one once it is released).
 
 ```ruby
 chi.toolkit "audit", base: "lean", add: %w[delegate delegate_result]
 chi.toolkit "coding", base: "child", prompt: "- Be concise in your responses"
 chi.toolkit "web", base: "lean", groups: %w[chrome db*]
+chi.toolkit "nano", tools: ["execute", "task_wait"]  # a closed kit: exactly these
 ```
 
 ### `chi.prompt_section(name) { |ctx| … }` and `chi.prompt_changed!`

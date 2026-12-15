@@ -1702,7 +1702,7 @@ toolkit:
   has no switch on any kit (the tool refuses it): its parent's user switches. A `kits:` entry takes
   `base:` (default `full`), `add:`, `remove:`, `prompt:`, `groups:` and `description:` (any other key, a typo, is ignored with a warning); it can't reuse a built-in's name
   (`full`, `lean`, `child`; `review` is an ordinary name since there is no review kit). A bundle declares its own with `chi.toolkit`
-  ([plugins](plugins.md#chitoolkitname-base-add--remove--prompt-nil-groups-nil-description-nil)).
+  ([plugins](plugins.md#chitoolkitname-base-nil-add--remove--prompt-nil-groups-nil-description-nil-tools-nil)).
   `description:` is optional classifier input, up to 300 characters; it is not included in the session prompt.
 - **`:always` and `:kit` plugin tools.** A bundle may give a tool its own rule (`chi.tool(…, declare:)`,
   [plugins](plugins.md#declare-which-kits-declare-it)). `declare: :always` is declared by **every** kit, `lean`,
@@ -1715,7 +1715,9 @@ toolkit:
   it never brings `find_tools`/`call_tool` into a session that had none. `full` with an add stays its own toolkit
   (`full +knowledge_add`), which declares the add.
 - **Memory kits.** A memory named `toolkit_<name>.md` defines kit `<name>` with one fenced YAML block containing
-  optional `base:`, `add:`, `remove:` and `groups:`, plus a required `description:` (up to 300 characters).
+  optional `base:`, `add:`, `remove:`, `groups:` and `tools:` (a closed kit, exactly its list, no base: `base:`
+  with `tools:` or a non-list `tools:` is refused with the same warning style as config kits), plus a required
+  `description:` (up to 300 characters).
   `prompt:` is refused. A memory kit may use a config or bundle kit as its base. Built-ins cannot be redefined.
   The precedence is built-ins, config, bundles, then memory kits; within memories, project scope wins over system
   scope. Muted memory kits are skipped, and `/toolkit` shows each one's `memory:project` or `memory:system` source.

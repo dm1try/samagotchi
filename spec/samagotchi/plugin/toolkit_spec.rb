@@ -161,4 +161,72 @@ RSpec.describe "Plugin toolkits" do
       expect { ctx.use_toolkit("nope") }.to raise_error(ArgumentError, "no toolkit named nope")
     end
   end
+
+  describe "chi.toolkit's tools:" do
+    let(:kits) { [] }
+    let(:registries) { Samagotchi::Plugin::Registries.new(commands: nil, tools: nil, hooks: nil, toolkits: kits) }
+
+    def api(bundle = "mine", reload: false)
+      Samagotchi::Plugin::Api.new(bundle: bundle, label: "plugin.rb (bundle #{bundle})", registries: registries, reload: reload)
+    end
+
+    it "declares a closed kit with tools:, no base, and commits it" do
+      chi = api
+      chi.toolkit("web", tools: %w[read web_fetch], description: "Browsing websites")
+      chi.commit!
+
+      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: %w[read web_fetch],
+                                                       source: "mine", description: "Browsing websites", closed: true)])
+    end
+
+    it "is refused with base: and tools: together" do
+      expect { api.toolkit("web", base: "lean", tools: ["read"]) }
+        .to raise_error(ArgumentError, "toolkit web: base: and tools: together")
+      expect { api.toolkit("web", base: :lean, tools: ["read"]) }
+        .to raise_error(ArgumentError, "toolkit web: base: and tools: together")
+    end
+
+    it "is refused with neither base: nor tools:" do
+      expect { api.toolkit("web") }
+        .to raise_error(ArgumentError, "toolkit web: needs one of base: or tools:")
+    end
+
+    it "is refused a tools: that isn't a list" do
+      expect { api.toolkit("web", tools: { "read" => true }) }
+        .to raise_error(ArgumentError, "toolkit web: tools must be a list of tool names")
+      expect { api.toolkit("web", tools: nil, base: nil) }
+        .to raise_error(ArgumentError, "toolkit web: needs one of base: or tools:")
+    end
+
+    it "ignores find_tools without call_tool, with a warning, keeping the kit" do
+      allow(Samagotchi::Log).to receive(:warn).and_call_original
+      chi = api
+      chi.toolkit("web", tools: %w[read find_tools])
+      chi.commit!
+
+      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: ["read"], source: "mine", closed: true)])
+      expect(Samagotchi::Log).to have_received(:warn).with(:plugins, "toolkit_tools_find_tools",
+                                                           bundle: "mine", code_hash: nil,
+                                                           msg: "chi.toolkit web (mine): find_tools is ignored without call_tool")
+    end
+
+    it "keeps find_tools with call_tool listed" do
+      chi = api
+      chi.toolkit("web", tools: %w[read find_tools call_tool])
+      chi.commit!
+
+      expect(kits).to eq([Samagotchi::Toolkit::Kit.new(name: "web", base: nil, tools: %w[read find_tools call_tool],
+                                                       source: "mine", closed: true)])
+    end
+
+    it "resolves closed and inherits closed through a closed config base" do
+      chi = api
+      chi.toolkit("web", base: "nano")
+      chi.commit!
+
+      config = { "nano" => { "tools" => ["execute"] } }
+      resolved_kits = Samagotchi::Toolkit.kits(config: config, plugins: kits)
+      expect(Samagotchi::Toolkit.new(name: "web").resolve(resolved_kits).closed).to be(true)
+    end
+  end
 end

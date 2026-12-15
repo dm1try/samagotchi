@@ -66,7 +66,10 @@ module Samagotchi
     # The toolkit, its declared tools with tokens, its kit's prompt text
     # (when it has one), and the ones left out: reachable with find_tools /
     # call_tool, removed (only /toolkit add brings one back), or, with
-    # call_tool not declared, not loaded.
+    # call_tool not declared, not loaded. A closed kit says it declares
+    # only its list (new words, short) and lists it, never the tools it
+    # leaves out (a strict closed kit's own tools: the :outside ones are
+    # never named).
     def listing(explained)
       toolkit = explained.toolkit
       lines = ["toolkit: #{toolkit.label}#{" (applies at the next turn's start)" if explained.pending}"]
@@ -74,8 +77,12 @@ module Samagotchi
         lines << "  #{fallback}: every tool is declared (full) until it resolves"
       end
       declared = explained.declared
-      lines << "  declared (#{declared.size}, ~#{format_tokens(declared.sum { |entry| tokens(entry) })} tokens): " \
-               "#{declared.map { |entry| "#{entry.name} ~#{format_tokens(tokens(entry))}" }.join(", ")}"
+      lines << if explained.resolved.closed
+                 "  declares only: #{declared.map(&:name).join(", ")}"
+               else
+                 "  declared (#{declared.size}, ~#{format_tokens(declared.sum { |entry| tokens(entry) })} tokens): " \
+                          "#{declared.map { |entry| "#{entry.name} ~#{format_tokens(tokens(entry))}" }.join(", ")}"
+               end
       lines << prompt_line(explained.resolved.prompt) if explained.resolved.prompt
       groups = explained.resolved.groups
       group_names = if groups == :all
@@ -88,7 +95,7 @@ module Samagotchi
       lines << "  groups: #{group_names}"
       left_out = explained.left_out
       if explained.reachable.empty?
-        lines << "  not loaded: #{left_out.empty? ? "none" : left_out.join(", ")}"
+        lines << "  not loaded: #{left_out.empty? ? "none" : left_out.join(", ")}" unless explained.resolved.closed
       else
         route = explained.removed.include?("find_tools") ? "call_tool" : "find_tools"
         lines << "  reachable (#{route}): #{explained.reachable.join(", ")}"

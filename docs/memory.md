@@ -464,8 +464,21 @@ groups: [browser]
 description: Inspect browser behavior and verify web changes
 ```
 
-`base`, `add`, `remove` and `groups` are optional; without a base the kit uses
-`full`. A kit can build on a config or bundle kit. `prompt:` is refused, and
+A closed kit takes `tools:` instead of a base — exactly its list, nothing
+from a base (rules 1–6 of
+[Toolkits](configuration.md#toolkits)); `add` and `remove` apply to the list,
+`groups` defaults to `[]` (no MCP group), and `prompt:` stays refused:
+
+```yaml
+tools: [execute, task_wait]
+description: Shell only
+```
+
+`base`, `add`, `remove`, `groups` and `tools` are optional; without a base or
+`tools` the kit uses `full`. A kit can build on a config or bundle kit. `base:`
+and `tools:` together, or a `tools:` that isn't a list, is refused (the kit is
+left out with a warning); `find_tools` without `call_tool` is ignored with a
+warning (the kit still loads). `prompt:` is refused, and
 the built-in names (`full`, `lean`, `child`) cannot be redefined.
 Only registered tools can be declared.
 

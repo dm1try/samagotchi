@@ -293,7 +293,7 @@ module Samagotchi
     private
 
     MEMORY_KIT_PREFIX = "toolkit_"
-    MEMORY_KIT_KEYS = %w[base add remove groups description].freeze
+    MEMORY_KIT_KEYS = %w[base add remove groups description tools].freeze
     MEMORY_KIT_BLOCK = /\A[ \t]*```yaml[ \t]*\r?\n(.*?)\r?\n```[ \t]*\r?\n?\z/m
 
     # Read once per (folder, muted names): a call before the session exists
@@ -350,6 +350,22 @@ module Samagotchi
         return memory_kit_error(errors, memory_name, scope, "unknown key #{unknown.first}")
       end
 
+      if spec.key?("tools")
+        base = spec["base"]
+        if base.is_a?(String) && !base.strip.empty?
+          return memory_kit_error(errors, memory_name, scope, "base: and tools: together")
+        end
+
+        problem = Toolkit.tools_error(spec["tools"])
+        return memory_kit_error(errors, memory_name, scope, problem) if problem
+
+        tools = spec["tools"]
+        if tools.include?("find_tools") && !tools.include?("call_tool")
+          errors << "#{memory_name} (memory:#{scope}): find_tools is ignored without call_tool"
+          spec = spec.merge("tools" => tools.reject { |tool| tool == "find_tools" })
+        end
+      end
+
       description = spec["description"]
       unless spec.key?("description") && !description.nil?
         return memory_kit_error(errors, memory_name, scope, "description is required")
@@ -368,9 +384,15 @@ module Samagotchi
         return memory_kit_error(errors, memory_name, scope, problem)
       end
 
-      Toolkit::Kit.new(name: name, base: spec["base"] || Toolkit::FULL, add: spec.fetch("add", []),
-                       remove: spec.fetch("remove", []), groups: spec["groups"], description: description,
-                       source: "memory:#{scope}")
+      if spec.key?("tools")
+        Toolkit::Kit.new(name: name, base: nil, tools: spec["tools"], add: spec.fetch("add", []),
+                         remove: spec.fetch("remove", []), groups: spec["groups"], description: description,
+                         source: "memory:#{scope}", closed: true)
+      else
+        Toolkit::Kit.new(name: name, base: spec["base"] || Toolkit::FULL, add: spec.fetch("add", []),
+                         remove: spec.fetch("remove", []), groups: spec["groups"], description: description,
+                         source: "memory:#{scope}")
+      end
     rescue Psych::Exception, SystemCallError, EncodingError => e
       memory_kit_error(errors, memory_name, scope, e.message.lines.first.to_s.strip)
     end
@@ -412,6 +434,21 @@ module Samagotchi
       end
     end
 
+    # The `tools:` warning's line prefix: the config style for a config kit,
+    # the memory style for a memory kit, the plugin style for a bundle's.
+    def tools_unknown_prefix(resolved)
+      kit = kits([])[resolved.name]
+      source = kit&.source.to_s
+      if source.start_with?("memory:")
+        "#{MEMORY_KIT_PREFIX}#{resolved.name}.md (memory:#{source.split(":", 2).last})"
+      elsif source == "config"
+        "toolkit.kits.#{resolved.name}"
+      else
+        "chi.toolkit #{resolved.name} (#{source})"
+      end
+    end
+    private :tools_unknown_prefix
+
     # One line, once per process, per tool a closed kit's `tools:` names that
     # no registered tool has (a typo, a bundle that isn't installed): the
     # kit still loads.
@@ -421,7 +458,7 @@ module Samagotchi
       resolved.core.uniq.each do |name|
         next if tools.key?(name)
 
-        line = "toolkit.kits.#{resolved.name}: tools names no tool #{name}"
+        line = "#{tools_unknown_prefix(resolved)}: tools names no tool #{name}"
         next if @warned.include?(line)
 
         @warned << line

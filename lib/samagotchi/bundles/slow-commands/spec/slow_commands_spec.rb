@@ -19,7 +19,7 @@ RSpec.describe "The slow-commands bundle", :bundle do
   # The plugin as chi loads it, its session in +project+. Each call is a
   # new load (another session's or a restarted worker's plugin): the same
   # sandbox, so the same data dir.
-  def plugin(settings = {}) = shipped_bundle("slow-commands", settings: settings, host: { cwd: project })
+  def plugin(settings = {}, declared_tools: nil) = shipped_bundle("slow-commands", settings: settings, host: { cwd: project, **(declared_tools ? { declared_tools: declared_tools } : {}) })
 
   def notices(p) = p.notices.map { |notice| [notice.text, notice.level] }
 
@@ -187,7 +187,7 @@ RSpec.describe "The slow-commands bundle", :bundle do
             expect(notices(p)).to eq([])
           end
           with_on_timeout("kill") do
-            p = plugin("mode" => "notify")
+            p = plugin({ "mode" => "notify" })
             expect(call(p, "timeout 300 npm test")).not_to be_deny
             expect(notices(p).last.first).to end_with("is past the 120 s limit")
           end
@@ -293,7 +293,7 @@ RSpec.describe "The slow-commands bundle", :bundle do
     end
 
     it "only warns in notify mode" do
-      p = plugin("mode" => "notify")
+      p = plugin({ "mode" => "notify" })
       call(p, "rspec", result: timed_out, elapsed_s: 120)
       expect(call(p, "rspec")).not_to be_deny
       expect(notices(p)).to eq([["execute rspec: ran past 120 s before", :warn]])
@@ -387,6 +387,27 @@ RSpec.describe "The slow-commands bundle", :bundle do
       expect(cmd.call("forget all")).to eq("slow-commands: forgot rspec")
       expect(store.map { |e| e["command"] }).to eq(%w[make])
       expect(cmd.call("nope")).to start_with("usage: /slow-commands")
+    end
+  end
+
+  describe "advice words for a kit that doesn't declare the task tools" do
+    it "names only the tools the turn declares" do
+      p = plugin(declared_tools: ["task_create"])
+      call(p, "rspec", result: timed_out, elapsed_s: 120)
+      turn(p)
+
+      verdict = call(p, "rspec")
+      expect(verdict).to be_deny
+      expect(verdict.deny_text).to include("Start it with task_create")
+      expect(verdict.deny_text).not_to include("task_wait")
+
+      p = plugin(declared_tools: [])
+      call(p, "npm test", result: timed_out, elapsed_s: 120)
+      turn(p)
+
+      verdict = call(p, "npm test")
+      expect(verdict).to be_deny
+      expect(verdict.deny_text).not_to include("task_create", "task_wait")
     end
   end
 end

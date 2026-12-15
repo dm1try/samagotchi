@@ -105,6 +105,7 @@ module Samagotchi
         Execute::NAME => lambda do |call, kctx|
           Execute.call(call[:content], cwd: call[:cwd], cancelled: cancelled_proc(kctx), stop_reason: stop_reason_proc(kctx),
                                        message_waiting: input_waiting_proc(kctx),
+                                       declared_names: turn_declared_names(kctx),
                                        **participant_execute(kctx, project_env(kctx).merge(parent_env(kctx))))
         end,
         RegisterReminder::NAME => lambda do |call, kctx|
@@ -227,6 +228,14 @@ module Samagotchi
       def cancelled_proc(kctx)
         peers = kctx.peers
         -> { !!peers&.cancelled? }
+      end
+
+      # The turn's declared tool names (kctx.turn.surface.declared_names),
+      # nil without a turn (the shell path, a bare kernel): the hand-over
+      # and the kill-mode hint then name every task tool, as today.
+      def turn_declared_names(kctx)
+        turn = kctx.respond_to?(:turn) ? kctx.turn : nil
+        turn&.surface&.declared_names
       end
 
       # A person's message waits for the turn's next boundary

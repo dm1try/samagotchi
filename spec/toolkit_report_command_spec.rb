@@ -169,4 +169,76 @@ RSpec.describe Samagotchi::ToolkitReportCommand do
     expect(summaries.map(&:id)).to include("22222222-2222-4222-8222-222222222222")
     expect(summaries.find { |session| session.id.start_with?("2222") }.archived).to be(true)
   end
+
+  describe "closed kits" do
+    def rules_for(name, config_kits)
+      Samagotchi::ToolkitSuggest.rules(Samagotchi::Toolkit.new(name: name).resolve(
+        Samagotchi::Toolkit.kits(config: config_kits)
+      ))
+    end
+
+    def use(name, group = nil) = described_class::ToolUse.new(name: name, group: group, label: name)
+
+    it "logs closed and reaches_rest? only when true" do
+      closed = rules_for("nano", { "nano" => { "tools" => %w[execute task_wait] } })
+      expect(closed["closed"]).to be(true)
+      expect(closed).not_to have_key("reaches_rest?")
+      open = rules_for("lean", {})
+      expect(open).not_to have_key("closed")
+      expect(open).not_to have_key("reaches_rest?")
+      lazy = rules_for("nano-lazy", { "nano-lazy" => { "tools" => %w[execute task_wait call_tool] } })
+      expect(lazy["closed"]).to be(true)
+      expect(lazy["reaches_rest?"]).to be(true)
+    end
+
+    it "grades a closed kit as missing the :always tool it doesn't list" do
+      report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
+      entry = { "core_tools" => %w[read], "plugin_tools" => [], "always_tools" => %w[knowledge_search],
+                "kit_tools" => [],
+                "kits" => { "nano" => rules_for("nano", { "nano" => { "tools" => %w[execute task_wait] } }) } }
+
+      expect(report.send(:grade, entry, "nano", [use("knowledge_search")]).first).to eq("short of a tool")
+      expect(report.send(:grade, entry, "nano", [use("read")]).first).to eq("short of a tool")
+
+      entry = entry.merge("kits" => { "nano-always" => rules_for("nano-always",
+                                                                 { "nano-always" => { "tools" => %w[execute knowledge_search] } }) })
+      expect(report.send(:grade, entry, "nano-always", [use("knowledge_search")]).first).to eq("covers")
+    end
+
+    it "grades a strict closed kit as covering a layer tool it doesn't list" do
+      report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
+      entry = { "core_tools" => %w[read], "plugin_tools" => [], "always_tools" => [], "kit_tools" => [],
+                "kits" => { "nano" => rules_for("nano", { "nano" => { "tools" => %w[execute task_wait] } }) } }
+
+      expect(report.send(:grade, entry, "nano", [use("forget_outputs")]).first).to eq("covers")
+    end
+
+    it "grades a strict closed kit by its list: a used tool it declares covers, an unlogged one misses" do
+      report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
+      entry = { "core_tools" => %w[execute task_wait read], "plugin_tools" => [],
+                "always_tools" => [], "kit_tools" => [],
+                "kits" => { "nano" => rules_for("nano", { "nano" => { "tools" => %w[execute task_wait] } }) } }
+
+      expect(report.send(:grade, entry, "nano", [use("execute"), use("task_wait")]).first).to eq("covers")
+      expect(report.send(:grade, entry, "nano", [use("read")]).first).to eq("short of a tool")
+    end
+
+    it "grades a lazy closed kit as covering the rest" do
+      report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
+      entry = { "core_tools" => %w[read], "plugin_tools" => [],
+                "always_tools" => [], "kit_tools" => [],
+                "kits" => { "nano-lazy" => rules_for("nano-lazy", { "nano-lazy" => { "tools" => %w[execute task_wait call_tool] } }) } }
+
+      expect(report.send(:grade, entry, "nano-lazy", [use("read")]).first).to eq("covers")
+    end
+
+    it "counts an older line as open" do
+      report = described_class.new(["report"], sessions_dir: sessions_dir, log: log)
+      old = { "all_core" => false, "core" => %w[read], "added" => [], "removed" => [], "groups" => [] }
+      entry = { "core_tools" => %w[read], "plugin_tools" => [], "always_tools" => %w[knowledge_search],
+                "kit_tools" => [], "kits" => { "lean" => old } }
+
+      expect(report.send(:grade, entry, "lean", [use("knowledge_search")]).first).to eq("covers")
+    end
+  end
 end

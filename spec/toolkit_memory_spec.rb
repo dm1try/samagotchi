@@ -166,3 +166,103 @@ RSpec.describe Samagotchi::ToolkitBinding, "memory kits" do
     expect(command.listing(explained)).to include("toolkits: full, lean, child, project (memory:project);")
   end
 end
+
+RSpec.describe "toolkit memories with tools:", :memory_kits do
+  let(:working_directory) { Dir.mktmpdir("toolkit-memory-tools") }
+  let(:session) { double(working_directory: working_directory, muted_memory_names: []) }
+  let(:config_kits) { {} }
+  let(:binding) do
+    Samagotchi::ToolkitBinding.new(tools: -> {}, session: -> { session }, state_dir: -> {}, can_stage: -> { true },
+                                   reset_prompt: -> {}, emit: ->(*) {}, notify: ->(*) {})
+  end
+
+  around do |example|
+    home = Dir.mktmpdir("toolkit-memory-config")
+    with_config_home(home) { example.run }
+  ensure
+    FileUtils.rm_rf(home) if home
+  end
+
+  before do
+    allow(Samagotchi::Toolkit).to receive(:config_kits).and_return(config_kits)
+  end
+
+  after do
+    FileUtils.rm_rf(working_directory)
+  end
+
+  def write_memory(scope, filename, content)
+    dir = Samagotchi::MemoryPaths.scope_dir(scope, cwd: working_directory)
+    FileUtils.mkdir_p(dir)
+    File.write(File.join(dir, filename), content)
+  end
+
+  def memory(description, **values)
+    YAML.dump(values.transform_keys(&:to_s).merge("description" => description))
+      .then { |yaml| "```yaml\n#{yaml}```\n" }
+  end
+
+  it "loads a tools: kit closed, with no base and no group default beyond []" do
+    write_memory("project", "toolkit_nano.md", memory("Shell only", tools: %w[execute task_wait]))
+
+    kits = binding.kits
+    kit = kits.fetch("nano")
+
+    expect(kit.closed).to be(true)
+    expect(kit.tools).to eq(%w[execute task_wait])
+    expect(kit.base).to be_nil
+    expect(kit.description).to eq("Shell only")
+    expect(kit.source).to eq("memory:project")
+    resolved = Samagotchi::Toolkit.new(name: "nano").resolve(kits)
+    expect(resolved.closed).to be(true)
+    expect(resolved.core).to eq(%w[execute task_wait])
+    expect(resolved.groups).to eq([])
+  end
+
+  it "refuses base: and tools: together, and leaves the kit out" do
+    write_memory("project", "toolkit_mix.md", memory("Mixed", base: "lean", tools: ["execute"]))
+    errors = []
+
+    expect(binding.kits(errors)).not_to have_key("mix")
+    expect(errors.size).to eq(1)
+    expect(errors.first).to include("toolkit_mix", "base: and tools: together")
+  end
+
+  it "refuses a tools: that isn't a list, and leaves the kit out" do
+    write_memory("project", "toolkit_bad.md", memory("Bad", tools: { "execute" => true }))
+    errors = []
+
+    expect(binding.kits(errors)).not_to have_key("bad")
+    expect(errors.size).to eq(1)
+    expect(errors.first).to include("toolkit_bad", "tools must be a list of tool names")
+  end
+
+  it "ignores find_tools without call_tool, with a warning and a strip" do
+    write_memory("project", "toolkit_odd.md", memory("Odd", tools: %w[execute find_tools]))
+    errors = []
+
+    kits = binding.kits(errors)
+    expect(kits.fetch("odd").tools).to eq(["execute"])
+    expect(kits.fetch("odd").closed).to be(true)
+    expect(errors).to contain_exactly(a_string_including("toolkit_odd", "find_tools is ignored without call_tool"))
+  end
+
+  it "keeps find_tools with call_tool listed" do
+    write_memory("project", "toolkit_lazy.md", memory("Lazy", tools: %w[execute task_wait find_tools call_tool]))
+
+    kits = binding.kits
+    resolved = Samagotchi::Toolkit.new(name: "lazy").resolve(kits)
+    expect(resolved.core).to include("find_tools", "call_tool")
+    expect(resolved.reaches_rest?).to be(true)
+  end
+
+  it "inherits closed through a config closed base" do
+    allow(Samagotchi::Toolkit).to receive(:config_kits).and_return("nano" => { "tools" => %w[execute task_wait] })
+    write_memory("project", "toolkit_nano_child.md", memory("Child", base: "nano", add: ["read"]))
+
+    resolved = Samagotchi::Toolkit.new(name: "nano_child").resolve(binding.kits)
+    expect(resolved.closed).to be(true)
+    expect(resolved.added).to eq(["read"])
+    expect(resolved.core).to eq(%w[execute task_wait])
+  end
+end
