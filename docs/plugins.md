@@ -1186,7 +1186,7 @@ full label, `plugin.rb (bundle my-bundle)`.
 | `ctx.data_dir` | `$XDG_STATE_HOME/samagotchi/plugins/<bundle>/`, created on first use: what the bundle keeps across sessions (its pages read it as `runtime.data_dir`) |
 | `ctx.session_dir` | this session's own folder there, created on use, read now; nil with no session yet. `ctx.session_dir(create: false)` is the same path with no folder made, for a read, so a session that saved nothing leaves none (a `File.read` of what isn't there raises `Errno::ENOENT`); needs chi newer than 0.143.0. chi removes it when the session is deleted, discarded or pruned, so don't build the path yourself. A `sessions/<id>.json` an older version of your bundle kept moves in as `state.json` (chi still removes one left there). Needs chi newer than 0.142.0 |
 | `ctx.log` | `ctx.log.info(:event, key: value)`: debug-log records tagged `plugins`, with `bundle=<bundle>` |
-| `ctx.messages` | the conversation, as a frozen copy, without the system prompt. While a turn runs, a session worker's (attached, web) adds that turn so far: its prompt, the model's text and the lines merged into it (no tool calls or thinking); a `--non-interactive` one-shot's is the conversation before that turn. An entry may carry `at`, when it happened (docs/sessions.md, Message times) |
+| `ctx.messages` | the conversation, as a frozen copy, without the system prompt. While a turn runs, a session worker's (attached, web) adds that turn so far: its prompt, the model's text and the lines merged into it (no tool calls or thinking); a `--non-interactive` one-shot's is the conversation before that turn. An entry may carry `at`, when it happened (docs/sessions.md, Message times). An entry you or a plugin hid or masked comes as the model reads it, marked `hidden: true` (a dropped step's entries empty, `left_out: true`); an edit made in the running turn shows after it ends |
 | `ctx.speaker(message)` | who wrote a message of `ctx.messages` or `ctx.sessions.read`: `:owner`, `:participant`, `:chi` (a note, a reminder, a `!cmd` line), `:sender` (an agent, a parent, `chi send`), `:plugin`, `:model` or `:tool`; nil for a non-Hash. Read it rather than the message's keys, which stay chi's own. Needs the next chi (guard it with `ctx.respond_to?(:speaker)`) |
 | `ctx.last_answer` | the newest answer's text as the user saw it: the newest answer bubble of `ctx.messages`, its thoughts (one cut off before it closed too) and tool-call markup taken out, the rule chi's continue note uses. nil when there is none or it was a thought alone; mid-turn, a worker's can be the running turn's interim text. Needs chi newer than 0.153.0 |
 | `ctx.messages_partial?` | whether `ctx.messages` leaves out a running turn (a `--non-interactive` one-shot mid-turn), so a plugin can say what its answer is about |
@@ -1851,7 +1851,7 @@ id = ctx.sessions.fork(messages: ctx.messages + [{ role: "user", content: q }, {
                        title: "btw: #{q}")
 ctx.sessions.send(id, "go on from here")
 ctx.sessions.send(id, "then the docs", delivery: :queue)  # after its running turn
-ctx.sessions.read(id)      # => {id:, title:, status:, parent_id:, running:, messages:}  (title: its /title, else its preview)
+ctx.sessions.read(id)      # => {id:, title:, status:, parent_id:, running:, messages:}  (title: its /title, else its preview; messages as ctx.messages gives hidden ones)
 ctx.sessions.children      # => [{id:, short_id:, state:, branch:, last_reply:, reported:, ...}]
 ctx.sessions.stop(id)      # one of this session's own children
 ctx.sessions.waiting_schedules(id)  # => [{id:, title:}]  this child's enabled schedules
@@ -1870,6 +1870,9 @@ ctx.sessions.present_ids   # => ["3f2a9c1e-…", …]  every saved session's id
     `/title` of its own (see [Session titles](sessions.md#session-titles)).
   - An image a message names is copied into the child. One whose file is
     gone is dropped, with `[image x.png was not copied]` in its message.
+  - Hidden or masked entries of `ctx.messages` go as the model read them,
+    unmarked; a dropped step's entries are left out, and a turn that held one
+    starts with no saved drawing. The child never holds the original.
   - This session's movable attached context goes too, with a note naming it
     (see [Movable context](context.md#movable-context)).
   - A child chi won't start raises `Error` with chi's reason: the session's

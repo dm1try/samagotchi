@@ -33,6 +33,7 @@ require_relative "tool_runner"
 require_relative "tool_response"
 require_relative "tool_ids"
 require_relative "llm_context_view"
+require_relative "llm_context_side"
 require_relative "llm_context_apply"
 require_relative "llm_context_forget"
 require_relative "working_set"
@@ -698,7 +699,7 @@ module Samagotchi
       return unless hooks
 
       fire_hook(:after_generation, { type: :after_generation, iteration: turn.iteration, response: generation.response,
-                                     messages: AnswerDisplay.strip_all(turn.conversation).map(&:dup).freeze })
+                                     messages: AnswerDisplay.strip_all(LLMContextView.side(turn.conversation)).map(&:dup).freeze })
     end
 
     # A cut generation (CutPolicy): a Stop after it raises as any cancel,

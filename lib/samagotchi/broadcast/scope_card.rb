@@ -2,9 +2,11 @@
 
 require "pathname"
 require_relative "../session"
+require_relative "../session_row"
 require_relative "../paths"
 require_relative "../context_sources"
 require_relative "../git_head"
+require_relative "../llm_context_side"
 require_relative "../recap_store"
 require_relative "tags"
 
@@ -44,20 +46,43 @@ module Samagotchi
       # @return [ScopeCard]
       def build(recipient, state_dir:, ticket:)
         session = Session.load(recipient.id, state_dir: state_dir)
-        prompts = user_texts(session.messages)
+        # A hidden or masked prompt as the model reads it (LLMContextView.side).
+        sent = LLMContextView.side(session.messages)
+        prompts = user_texts(sent)
         branch = GitHead.branch(session.working_directory)
         sources = ContextSources.attached(session.id, project_root: session.project_root, project_id: session.project_id,
                                                       state_dir: state_dir)
                                 .map { |attached| [attached.name, attached.source.hint] }
         ScopeCard.new(id: session.id, project: recipient.project && File.basename(recipient.project),
                       folder: folder(session.working_directory, recipient.project), branch: branch,
-                      title: recipient.desc, tags: Tags.of_session(branch: branch, messages: prompts, sources: sources,
-                                                                   ticket: ticket),
+                      title: title(recipient, session, sent), tags: Tags.of_session(branch: branch, messages: prompts, sources: sources,
+                                                                                    ticket: ticket),
                       started: cut(prompts.first, STARTED_CHARS),
                       recap: cut(RecapStore.read(Session.session_dir(session.id, state_dir: state_dir))&.dig(:text),
                                  RECAP_CHARS),
-                      recent: cut(session.last_prompt, RECENT_CHARS))
+                      recent: cut(recent(session, sent), RECENT_CHARS))
       end
+
+      # The session's last prompt (session.last_prompt), for the model
+      # (+sent+: LLMContextView.side of the messages): LLMContextView.side_field.
+      def recent(session, sent) = LLMContextView.side_field(session.messages, sent, session.last_prompt)
+      private_class_method :recent
+
+      # The recipient's desc (SessionRow: its folder and /title, else its
+      # last prompt or first preview), built again from the side copies when
+      # something is hidden or masked: those fields copy a prompt.
+      def title(recipient, session, sent)
+        return recipient.desc if sent.equal?(session.messages) || !session.title.to_s.strip.empty?
+
+        summary = if session.last_prompt.to_s.strip.empty?
+                    LLMContextView.side_field(session.messages, sent, session.first_preview.to_s, from: :first,
+                                                                                                  form: ->(text) { Session.preview_of(text) })
+                  else
+                    recent(session, sent)
+                  end
+        SessionRow.desc_for(session.working_directory, SessionRow.one_line(summary))
+      end
+      private_class_method :title
 
       # The user's own messages, as text (an image part leaves its text).
       def user_texts(messages)

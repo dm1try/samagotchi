@@ -132,6 +132,17 @@ test("each answer of the route: 200 failed, 501, any other; 200 fixed reads the 
   assert.ok(root.querySelector("pre[data-block-fixed]"));
 });
 
+test("an answer not sent to the model: the route's own words, no Ask in chat", async () => {
+  const detail = "that answer is not sent to the model: restore it first (/edits)";
+  const { root } = setup(bubble("t1", pre("a")), { answers: [{ status: 409, body: { error: "answer_not_sent", detail } }] });
+  const el = root.querySelector("pre");
+  fail(el);
+  await settle();
+  assert.equal(el.nextElementSibling.dataset.fix, "refused");
+  assert.ok(noteText(el).endsWith(` · ${detail}`), noteText(el));
+  assert.ok(el.nextElementSibling.querySelector(".block-fix-ask") === null);
+});
+
 test("the worker's event: fixed redraws the answer from a tail read; failed and dropped say a fix didn't help", async () => {
   const reads = [];
   reads.answer = { messages: [{ role: "assistant", content: "src t2", display: null, html: `<p>now</p>${pre("graph LR", "mermaid", " data-block-fixed")}`, display_refs: [] }] };
@@ -423,7 +434,7 @@ test("postFix: 202 is running, a refusal its status; wireBlockFix only on the ow
   };
   assert.deepEqual(await postFix("s1", { source: "x" }, { fetchImpl }), { status: 202, body: { state: "running" } });
   assert.deepEqual(await postFix("s1", { source: "known" }, { fetchImpl }), { status: 200, body: { state: "failed" } });
-  assert.equal((await postFix("s1", { source: "bad" }, { fetchImpl })).status, 429);
+  assert.deepEqual(await postFix("s1", { source: "bad" }, { fetchImpl }), { status: 429, body: { error: "fix_busy", detail: "busy" } });
   const viewer = (yes) => ({ can: (what) => what === "block_renderers" && yes });
   const args = { roots: [], store: { selected: "s1", current: { workerFeatures: [], bridgeUp: true } }, getSession: async () => ({}), composerText: () => "", fillComposer() {} };
   document.body.dataset.blockFix = "auto";

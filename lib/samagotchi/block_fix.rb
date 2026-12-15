@@ -35,6 +35,7 @@ module Samagotchi
     REFUSALS = {
       block_too_large: "the block is over #{MAX_SOURCE_BYTES / 1024} KB",
       block_not_found: "that block isn't in the turn's answer",
+      answer_not_sent: "that answer is not sent to the model: restore it first (/edits)",
       fix_busy: "#{MAX_RUNNING} fixes are being asked for already",
       fix_limit: "#{PER_ANSWER} blocks of this answer were asked for already",
       fix_unavailable: "this session can't ask for a fix"

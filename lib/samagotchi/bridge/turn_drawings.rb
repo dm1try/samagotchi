@@ -352,11 +352,16 @@ module Samagotchi
         # head back at index 0 (ContextNote.with_system_head): the lines keep
         # the parent's indices, and hold from then on. Its other turns are
         # made from their messages at read.
+        # +skip+: indexes of +messages+ whose turn's line is not carried (a
+        # fork's side copies of hidden text: Plugin::Sessions#fork).
         # @return [Integer] the lines carried
-        def carry(from_dir:, to_dir:, messages:)
+        def carry(from_dir:, to_dir:, messages:, skip: [])
           seed = Array(messages)
-          seed = [{ role: "system", content: "" }] + seed unless ContextNote.system_head?(seed.first)
-          lines = valid(read(from_dir), seed)
+          offset = ContextNote.system_head?(seed.first) ? 0 : 1
+          seed = [{ role: "system", content: "" }] + seed unless offset.zero?
+          lines = valid(read(from_dir), seed).reject do |line|
+            skip.any? { |index| (line.from...line.to).cover?(index + offset) }
+          end
           return 0 if lines.empty?
 
           FileUtils.mkdir_p(to_dir)

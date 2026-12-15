@@ -4,6 +4,7 @@ require "securerandom"
 
 require_relative "answer_text"
 require_relative "context_note"
+require_relative "llm_context_side"
 require_relative "llm_context_stale"
 require_relative "redact"
 require_relative "speaker"
@@ -30,9 +31,11 @@ module Samagotchi
 
     module_function
 
+    # Hidden or masked entries as the model reads them, a dropped step left
+    # out (LLMContextView.side_text).
     # @return [String]
     def record(conversation)
-      conversation = Array(conversation)
+      conversation = LLMContextView.side_text(Array(conversation))
       runs = LLMContextStale.paired_runs(conversation).group_by(&:index)
       parts = conversation.each_with_index.flat_map do |entry, index|
         runs.key?(index) ? runs[index].filter_map { |run| run_part(run) } : Array(said_part(entry))

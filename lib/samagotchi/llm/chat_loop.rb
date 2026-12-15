@@ -32,6 +32,7 @@ require_relative "../tool_loads"
 require_relative "../vision_context"
 require_relative "../llm_context_apply"
 require_relative "../llm_context_view"
+require_relative "../llm_context_side"
 require_relative "../log"
 require_relative "../reprefill_meter"
 require_relative "../empty_answer_retry"
@@ -925,7 +926,7 @@ module Samagotchi
                **(dropped.positive? ? { thinking_dropped: dropped } : {}))
           dump_response(response, iteration)
           @loop.fire_hook(:after_generation, { type: :after_generation, iteration: iteration, response: response.text,
-                                               messages: AnswerDisplay.strip_all(@conversation).map(&:dup).freeze })
+                                               messages: AnswerDisplay.strip_all(LLMContextView.side(@conversation)).map(&:dup).freeze })
           [response, nil]
         rescue RequestCancelled => e
           [e.reason, streamed, thought]

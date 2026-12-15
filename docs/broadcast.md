@@ -113,7 +113,9 @@ start"). Nothing starts a turn anywhere.
 `--dry-run` prints the note's tags, each recipient's verdict ("would get it" or
 "skipped"; triage runs) and its scope card: what chi knows about it from local
 state, and what the triage model reads. A line before them names the triage model
-and the setting it came from.
+and the setting it came from. A prompt you or a plugin hid or masked in a session
+shows on its card (`started:`, `recent:`, the tags) as the model reads it, never
+its original text.
 
 ```
 3f2a1c9e  would get it  ticket PAY-123 matches (branch)

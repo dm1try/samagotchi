@@ -379,6 +379,38 @@ module Samagotchi
       @mutex.synchronize { @generation += 1 }
     end
 
+    # The saved recap and an attempt in flight dropped (messages-edit P2b:
+    # an entry they cover was hidden or masked, so their text may hold it).
+    # The generation bumps (the attempt's result is not saved), the state
+    # and the store go, so the next attempt starts over with no previous
+    # recap. Never takes the run lock: the Engine calls it under the event
+    # lock, which #collect's emit takes inside the run lock.
+    def discard!
+      @mutex.synchronize do
+        @generation += 1
+        @discarded_below = @generation
+        @state = nil
+        @store&.delete
+      end
+    rescue StandardError => e
+      Log.warn(:recap, "delete_failed", echo: "[IdleRecap] discarding the recap failed: #{e.class}: #{e.message}", error: e.class.name)
+    end
+
+    # Whether an attempt of +generation+ started before the last #discard!
+    # (its text may hold what was hidden: not saved, not announced, not
+    # waited for). False when nothing was discarded.
+    def discarded?(generation)
+      @mutex.synchronize { !@discarded_below.nil? && generation.to_i < @discarded_below }
+    end
+
+    # How many session messages the saved recap and an attempt in flight
+    # cover (the larger; 0 for none).
+    # @return [Integer]
+    def covered
+      job = @in_flight
+      [state&.dig(:covered).to_i, job ? job[:covered].to_i : 0].max
+    end
+
     # One detector step, called by the shared IdleScheduler. Public so specs
     # can drive it deterministically. Never waits on the summarizer: it
     # collects a finished (or overdue) request, else starts one when
@@ -398,6 +430,7 @@ module Samagotchi
     #   :too_short, :nothing_new or :failed
     def request_now
       @run_mutex.synchronize do
+        drop_discarded_attempt
         next :in_flight if in_flight?
         next :busy if @turn_state.running?
 
@@ -414,6 +447,7 @@ module Samagotchi
     # @return [String, nil] the recap written, nil when none was
     def write_now(on_start: nil)
       @run_mutex.synchronize do
+        drop_discarded_attempt
         unless in_flight?
           start
           on_start&.call if in_flight?
@@ -549,8 +583,17 @@ module Samagotchi
       title = split.title || job[:previous_title]
       saved = { text: text, title: title, covered: job[:covered], covered_digest: job[:covered_digest],
                 model: served || job[:model], created_at: Time.now.utc.iso8601 }.compact
-      @mutex.synchronize { @state = saved }
-      save(saved)
+      # Checked again with the state: a #discard! since the check above
+      # (a mask landed while the reply was read) leaves nothing saved.
+      kept = @mutex.synchronize do
+        next false unless @generation == job[:generation]
+
+        @state = saved
+        save(saved)
+        true
+      end
+      return unless kept
+
       @emit_recap.call(recap: text, generation: job[:generation], covered: job[:covered], created_at: saved[:created_at])
     rescue StandardError
       @in_flight = nil
@@ -589,6 +632,12 @@ module Samagotchi
 
     def bump_generation
       @mutex.synchronize { @generation += 1 }
+    end
+
+    # An attempt in flight a #discard! made stale is not waited for (its
+    # thread ends on its own; its result is never saved). Under the run lock.
+    def drop_discarded_attempt
+      @in_flight = nil if in_flight? && discarded?(@in_flight[:generation])
     end
 
     def valid_generation?(gen)

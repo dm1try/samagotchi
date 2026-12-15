@@ -83,6 +83,37 @@ on frontier models" (both layers with a budget). The pieces:
   non-model maker ("loop-guard dropped 2 steps") and carries `batches`; `LLMContextBatch.call(emit:)` gives an
   always-on batch made in a turn its row. Specs: `llm_context_formats_spec.rb` (P1's checks on the three formats),
   `llm_context_inturn_drop_spec.rb`, `llm_context_entries_spec.rb`, `llm_context_refs_spec.rb`.
+- **Hidden or masked text and the side requests** (messages-edit P2b, design 13): what you or a plugin hid or masked
+  (a `drop` or a `replace` in force) is in no later request to a model. `LLMContextView.side(conversation)`
+  (`llm_context_side.rb`) is the one reader: the entries in their places, never fewer; each entry the view changes
+  for an always-on edit is a copy whose content is what the model reads, marked `hidden`, with those edits taken off
+  and nothing else of the original (`SIDE_DROPPED`: images, `anthropic_content`, `thinking`, `tool_calls`, `display`,
+  `display_refs`); a dropped step's copies (its model entry too) are empty and also marked `left_out`
+  (`side_text` leaves them out for a text reader). A step in the safe form keeps its call, as the request does.
+  Forgets and stale stubs are not applied: what the agent forgot to save space can still be read. With no always-on
+  edit it returns the same Array. The marks live on the copies only. The readers, each before any slice or copy:
+  `Engine#plugin_messages` (`ctx.messages`: `/btw`, a fork, a peer's last answer, the late context judge),
+  `Engine#hook_messages` (`before_turn`, `after_turn`) and both loops' `after_generation`,
+  `Engine#messages_json_for_recap`, `ObjectivesRecord.record` (the objectives check and tracker),
+  `ContextCandidates.owner_texts` (the context judge), `SessionChain#last_answer` (the continue note),
+  `Plugin::Sessions#read` (the knowledge bundle's index), `Engine#fix_block` (409 `answer_not_sent` for a hidden
+  answer), `Broadcast::ScopeCards.build` (its prompts; its `title` and `recent` lines copy a prompt field, `session.last_prompt` or
+  `first_preview`, read through `LLMContextView.side_field`: as it is when nothing is hidden or it matches a message that
+  is not, else that prompt as the model reads it); `Plugin::Sessions#read`'s `title` the same way and `TurnExcerpts` (a dropped step's turn does not pair). `Plugin::Sessions#fork` leaves the `left_out`
+  copies out, takes the marks off and carries no drawing of a turn that held a marked copy
+  (`TurnDrawings.carry(skip:)`). When a drop or replace lands on an entry the saved recap (or an attempt in flight)
+  covers, `Engine#replace_session_messages` discards it (`IdleRecap#discard!`) and a new one is asked for once no
+  turn runs (`IdleRecap#request_now`). Specs: `llm_context_side_spec.rb`, `llm_context_side_readers_spec.rb` (the
+  promise, one marker per hidden entry through each reader; it covers the listed readers only: **a new reader of a
+  session's text is a review point**), `llm_context_side_fork_spec.rb`, `llm_context_side_recap_spec.rb`.
+  What it cannot cover: what was already sent; copies made before the edit (a reply file, a child forked or
+  delegated earlier, the knowledge store's chunks until it indexes the session again, a peer's mail, logs); text read
+  before it is an entry (`before_turn`'s `prompt:`, `after_turn`'s `answer:`, `after_tool_call`'s `output:`, the
+  objectives audit of the prompt and the answer); a plugin's read in the turn the edit was made in (the running
+  turn's copy shows its edits after it ends); your own page, the session file, a participant's page and
+  `session.last_prompt`; an older chi (design 10: it knows neither `replace` nor `self`). A forked child's model
+  entry that was hidden is plain model text there (no `edited` mark), so a replace's text is not escaped in the
+  child's native prompt.
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs
   refuses an output of it, in `WorkingSetSteer::Refused`'s words ("pinned by the user: it stays in your context").
