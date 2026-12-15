@@ -433,6 +433,70 @@ test("the Model's view shows a forgotten step's note and an old answer's stub wi
   await expect(chip).toHaveText("✂ 1");
 });
 
+// messages-edit P4c (mock-up sections 3 and 4): selecting text in an answer
+// drawn live (its ref from the turn's tail read, no reload) offers "Don't
+// send to the model…"; its question counts on the worker ("counting…" first),
+// "Don't send" runs `/edits drop REF "NOTE"`; the next request sends the note's
+// stub, not the answer; the list shows the edit, and Show in the conversation
+// walks to it ("after edit 1 of 1", the answer ringed); the pill on it now
+// reads "Not sent: show the edit".
+test("dropping an answer from the selection bar: the next request doesn't send it, the list shows the edit and walks to it", async ({ page, chi }) => {
+  test.setTimeout(60_000);
+  const scriptFile = path.join(chi.dirs.fake, "script.json");
+  const write = (iterations) => fs.writeFileSync(scriptFile, JSON.stringify({ delay: 0.02, iterations }));
+  write([{ text: "E2E_OLD_ANSWER the first plan." }]);
+  await send(page, "Plan it");
+  await turnEnded(page, 1);
+  write([{ text: "E2E_NEWER_ANSWER the second plan." }]);
+  await send(page, "Plan again");
+  await turnEnded(page, 2);
+  const old = page.locator("#history .bubble.output", { hasText: "E2E_OLD_ANSWER" });
+  await expect(old).toHaveAttribute("data-ref", /^#\d+:[0-9a-f]{4}$/);
+  const select = (bubble) => bubble.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector("p") || el);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await select(old);
+  const pill = page.locator("#annotateBar .annotate-extra");
+  await expect(pill).toHaveText("Don't send to the model…");
+  await pill.click();
+  const ask = page.locator("#editAsk");
+  await expect(ask.locator("strong")).toHaveText("Don't send this answer to the model");
+  await expect(ask.locator(".ea-cost")).toHaveText(/^Frees about \d+ tokens\. The next turn reads what comes after the first change again/);
+  await ask.locator(".ea-why").fill("E2E_DROP_NOTE replaced by the second plan");
+  await ask.getByRole("button", { name: "Don't send" }).click();
+  await expect(page.locator("#history .bubble.command").last()).toContainText(/\/edits drop #\d+:[0-9a-f]{4} "E2E_DROP_NOTE replaced by the second plan"/);
+  await expect(page.locator("#history .bubble.command").last()).toContainText("dropped 1 answer");
+  await expect(page.locator("#infoText .edits-chip")).toHaveText("✂ 1");
+
+  // The next request: the note's stub in the answer's place, not the answer.
+  const log = path.join(chi.dirs.fake, "requests.log");
+  const before = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length;
+  write([{ text: "Done." }]);
+  await send(page, "Go on");
+  await turnEnded(page, 3);
+  const chat = fs.readFileSync(log, "utf8").split("\n").filter(Boolean).slice(before).map((l) => JSON.parse(l))
+    .filter((r) => r.p.endsWith("/chat/completions"));
+  const body = chat.at(-1).body;
+  expect(body).toContain("E2E_DROP_NOTE");
+  expect(body).not.toContain("E2E_OLD_ANSWER");
+  expect(body).toContain("E2E_NEWER_ANSWER");
+
+  // The list shows it; Show in the conversation walks to it.
+  await page.locator("#infoText .edits-chip").click();
+  const panel = page.locator("#editsPopover");
+  await panel.locator(".ed", { hasText: "E2E_DROP_NOTE" }).click();
+  await panel.getByRole("button", { name: "Show in the conversation" }).click();
+  await expect(page.locator("#llmViewLine")).toHaveText(/Model's view · after edit 1 of 1 · the user/);
+  await expect(page.locator("#history .bubble.llm-sel")).toContainText("E2E_DROP_NOTE");
+  await page.locator("#llmViewLine").getByRole("button", { name: "Everything" }).click();
+  await expect(page.locator("#history .llm-sel")).toHaveCount(0);
+  await select(page.locator("#history .bubble.output", { hasText: "E2E_OLD_ANSWER" }));
+  await expect(pill).toHaveText("Not sent: show the edit");
+});
+
 // A price under hosts.<name>.models: the fake reports usage without
 // usage.cost, so the info bar's ctx tooltip shows the estimate with "~".
 test("a configured price estimates the cost the provider doesn't report: ~$ in the info bar's ctx tooltip", async ({ page, script, hostModels }) => {
@@ -932,7 +996,7 @@ test("an annotate preset fills the composer with the quote and never sends; a pl
     sel.addRange(range);
   });
   const bar = page.locator("#annotateBar");
-  await expect(bar.locator("button")).toHaveText(["Annotate", "Agreed", "Could you please elaborate?", "Verify", "E2E check", "Copy link"]);
+  await expect(bar.locator("button")).toHaveText(["Annotate", "Agreed", "Could you please elaborate?", "Verify", "E2E check", "Copy link", "Don't send to the model…"]);
   await bar.getByRole("button", { name: "Agreed" }).click();
   await expect(page.locator("#prompt")).toHaveValue("> PONG from the fake model.\n\nAgreed");
   await expect(bar).toBeHidden();

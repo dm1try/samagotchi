@@ -145,3 +145,10 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
 - Specs: `spec/llm_context_forms_spec.rb`, `spec/web/session_show_edits_spec.rb`, `spec/bridge_spec.rb` (the tail's
   refs), `spec/web/participant_view_spec.rb`; `spec/web/public/llm_forms.test.js`, `edits_chip.test.js`,
   `edits_panel.test.js`, `llm_view.test.js`; the e2e "the Model's view shows a forgotten step's note…".
+- **Asking from the page** (messages-edit P4c, mock-up sections 3–5): the selection bar's "Don't send to the
+  model…" names the entry by its `ref` (a row by its output id, or its step), asks the worker for the cost with
+  the route's dry run, and runs `/edits drop REF "NOTE"`; on an entry already not sent it reads "Not sent: show
+  the edit". "Show in the conversation" walks the edits in force by their order number. Details:
+  [web-frontend.md](web-frontend.md) ("Asking from the page, walking through the edits"). Specs:
+  `edit_ask.test.js`, `edits_walk.test.js`, `annotate_bar.test.js`, `session_view.test.js`; the e2e "dropping an
+  answer from the selection bar…".
