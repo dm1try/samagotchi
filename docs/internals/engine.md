@@ -325,11 +325,17 @@ The two events' payloads are in "Events" below.
 `Tools::ToolSurface` (`tools/tool_surface.rb`): the turn's tools as **one frozen value**, built once in
 `Engine#generate` (`ToolSurface.for(registry, layers:, loads_tools:)`) into `TurnContext#surface`. The Registry is its
 only input (`entries`, `reachable_names`, `left_out_names`, `removed_names`, `stranded_names`). It holds `declared`
-(prompt order), `index_only` (reached by `call_tool`), `left_out` (`{name => :indexed | :user_only}`), `removed`,
+(prompt order), `index_only` (reached by `call_tool`), `left_out` (`{name => :indexed | :user_only | :outside}`), `removed`,
 `stranded`, `registered`, `toolkit`, `reaching_kit`, `index`, `layers`, `loads_tools`, and answers `entry_for(call)` (a `via:` call only from
 `index_only`; a direct one from `declared`, or `index_only` under `loads_tools`), `unknown_tool_error`, `schemas` and
 `deferred_for(conversation)` (the index's source tools are asked per request, so a late MCP server joins mid-turn).
 
+- **The `:outside` reason** (a strict closed kit's tools): a tool the kit does not declare is left out with
+  the `:outside` reason (a strict closed kit — a `tools:` kit not listing `call_tool` — reaches nothing
+  besides its list), kept in `left_out` but skipped by the prompt, the explainer, `/toolkit` and the chip:
+  the model never sees its name, and a direct call gets the no-such-tool answer before the gate (it never
+  reaches the guardrail gate or an approval card). The gate and the error keep it. A kit that lists
+  `call_tool` is not strict: its tools are reachable as an open kit's are, and `:indexed` is the reason.
 - **Who reads it**: `KernelLoop#dispatch`, `ChatLoop#tool_definitions` / `#deferred_tools` (whether to append
   deferred ones is still the adapter's `#loads_tools?` per request: a refusal turns it off mid-turn), the runner's
   wrap / unwrap / left-out / group-refusal checks, `find_tools` and `call_tool` (`KernelLoop::ToolContext#surface`),

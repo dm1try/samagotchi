@@ -90,6 +90,11 @@ right-hand column happens.
   `SystemPrompt` build reads the Registry once as `ToolSurface.for(registry, layers:)` (its `declared`, `left_out`
   and `index_only`, its toolkit's prompt), so the three agree and match the turn's (engine.md, "ToolSurface"). Under `full` nothing is filtered and no line is added: the bytes are what they were before
   toolkits.
+- A strict closed kit (a `tools:` kit that does not list `call_tool`) never changes with new tools: its
+  `left_out` tools all carry the `:outside` reason, which the prompt skips, and the not-loaded line and the
+  tools part stay the same bytes (its prompt and declared tools are exactly its list, so a new built-in or
+  plugin tool never reaches them). A lazy closed kit (one that lists `call_tool`) is the exception: its
+  not-loaded line lists the undeclared tools, so it grows as new tools appear — as an open kit's does.
 - A toolkit suggestion (`toolkit.suggest.mode: on`) is set before `apply_toolkit!` of the turn it was asked on
   (`TurnStages::ToolkitSuggestion#settle` → `ToolkitBinding#suggest`), and no request goes out before that, so on a
   session's first turn it costs nothing. Its **deferred switch** (a later prompt after `undecided`, within

@@ -17,6 +17,15 @@ and commands may change between minor versions. How releases are made:
   rest of the session's tools are reachable through `find_tools`/`call_tool` (group `chi`), as on an open kit —
   while `find_tools` alone is ignored with a warning. `base:` and `tools:` together, or a `tools:` that is not a
   list, leaves the kit out with a warning.
+- A memory kit (`toolkit_<name>.md`) may take `tools:` the same way, and a bundle may declare one with
+  `chi.toolkit(tools:)`: a closed kit exactly like a config kit. `base:` is optional in `chi.toolkit`;
+  exactly one of `base:` or `tools:`, both or neither is a load error.
+- `/toolkit`, the 🧰 chip and the start page's 🧰 list say a closed kit's list ("declares only: …") and never
+  the tools it leaves out. The toolkit report grades a closed kit by its list (a kit that lists `call_tool`
+  reaches everything it doesn't remove) and never as missing an `:always` tool it doesn't list.
+- The long-`execute` words (the hand-over line and the kill-mode timeout hint, and the slow-commands deny's
+  advice) name only the task tools the turn declares — `task_wait`, `task_stop` and `task_create` — and, when
+  none is declared, ask to check the task's log and exit-code paths with `execute`, never promising a new turn.
 
 ## [0.211.0] - 2026-12-13
 
