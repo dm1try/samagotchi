@@ -267,16 +267,21 @@ module Samagotchi
       # older line has none; its :always tools aren't in plugin_tools, so
       # every kit but one removing them covers them, below).
       kit_tools = Array(entry["kit_tools"])
+      # chi.tool(declare: :always) tools: an :always tool comes in with every
+      # kit that doesn't remove it; a closed kit is not graded as missing one
+      # it doesn't list (the deliberate strictness of a closed kit, not a
+      # miss).
+      always_tools = Array(entry["always_tools"])
       return ["ungradable", " (no rules logged for #{kit})"] unless rules.is_a?(Hash)
       return ["ungradable", " (tool calls not readable)"] if uses == :ungradable
 
-      missing = uses.reject { |use| covers?(rules, core_tools, use, kit_tools) }
+      missing = uses.reject { |use| covers?(rules, core_tools, use, kit_tools, always_tools) }
       return ["short of a tool", " (#{missing.map(&:name).uniq.join(", ")})"] unless missing.empty?
 
       narrower = kits.filter_map do |name, other|
         next if name == kit || !other.is_a?(Hash) || !narrower?(other, rules, core_tools)
 
-        name if uses.all? { |use| covers?(other, core_tools, use, kit_tools) }
+        name if uses.all? { |use| covers?(other, core_tools, use, kit_tools, always_tools) }
       end
       return ["wider than needed", " (#{narrower.sort.join(", ")} would also cover)"] unless narrower.empty?
 
@@ -288,13 +293,24 @@ module Samagotchi
     # tool (+core_tools+) by the kit's list (all of them on full) and its
     # adds; a kit-only one (+kit_tools+) by its adds alone; any other (the
     # index's own, a layer's, an :always one, one that registered after the
-    # ask) unless the kit removes it.
-    def covers?(rules, core_tools, use, kit_tools = [])
+    # ask) unless the kit removes it. A closed kit is strict: it declares
+    # only its list; a kit that lists call_tool reaches the rest (the
+    # report grades it as covering); and it is not graded as missing an
+    # :always tool it doesn't list (its deliberate strictness, not a miss).
+    def covers?(rules, core_tools, use, kit_tools = [], always_tools = [])
       return group_reached?(rules["groups"], use.group) if use.group && use.group != "chi"
 
       removed = Array(rules["removed"])
       return false if removed.include?(use.name)
       return Array(rules["added"]).include?(use.name) if kit_tools.include?(use.name)
+
+      if rules["closed"] == true
+        return true if rules["reaches_rest?"] == true
+        return true if always_tools.include?(use.name)
+
+        return Array(rules["core"]).include?(use.name) || Array(rules["added"]).include?(use.name)
+      end
+
       return true unless core_tools.include?(use.name)
 
       rules["all_core"] || Array(rules["core"]).include?(use.name) || Array(rules["added"]).include?(use.name)

@@ -338,13 +338,16 @@ module Samagotchi
     # core_tools and plugin_tools by the same rule (Resolved#declares?).
     # @return [Hash{String => Object}]
     def self.rules(resolved)
-      {
+      rules = {
         "all_core" => resolved.all_core,
         "core" => resolved.core.map { |name| name.to_s.dup.freeze }.freeze,
         "added" => resolved.added.map { |name| name.to_s.dup.freeze }.freeze,
         "removed" => resolved.removed.map { |name| name.to_s.dup.freeze }.freeze,
         "groups" => resolved.groups == :all ? "all" : resolved.groups.map { |name| name.to_s.dup.freeze }.freeze
-      }.freeze
+      }
+      rules["closed"] = true if resolved.closed
+      rules["reaches_rest?"] = true if resolved.closed && resolved.reaches_rest?
+      rules.freeze
     end
 
     def self.log_path(sessions_dir)
