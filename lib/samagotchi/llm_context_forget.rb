@@ -112,8 +112,8 @@ module Samagotchi
       return list(conversation, request, llm_context) if request.list
 
       if request.restore? && !request.forget?
-        line, restored, refused, batch_id = restore(turn, request.restore, llm_context, now)
-        log_record(kind: "restore", restored: restored, batch: batch_id)
+        line, restored, refused, batch_id = restore(turn, request.restore, llm_context, now, dry_run: request.dry_run)
+        log_record(kind: "restore", restored: restored, batch: batch_id) unless request.dry_run
         return [line, *refused_lines(refused)].compact.join("\n")
       end
 
@@ -126,7 +126,7 @@ module Samagotchi
       pinned_ids = pinned ? pinned.call(conversation) : Set.new
       plan = plan(conversation, request, llm_context.protect_steps, root, pinned_ids)
       forgotten = forget(turn, plan, request, llm_context, now, guard, turn_context)
-      return forgotten if forgotten.is_a?(String)
+      return dry_with_restore(turn, forgotten, request, llm_context, now) if forgotten.is_a?(String)
 
       restore_line = nil
       restored = []
@@ -392,11 +392,12 @@ module Samagotchi
     # forget (LLMContextBatch::Guard.restore_refusal), restored whole, a
     # read in it too. The next request sends them whole, whatever the apply
     # rule (the model wants the text now), so the context estimate starts
-    # over (ContextStatus#edited!).
+    # over (ContextStatus#edited!). +dry_run+: what it would restore,
+    # nothing taken off.
     # @return [Array(String, Array<String>, Hash{String => String}, String)]
     #   the line (nil: nothing restored), the refs restored, the refused
     #   ones with why and the batch id (nil: nothing restored)
-    def restore(turn, refs, llm_context, now)
+    def restore(turn, refs, llm_context, now, dry_run: false)
       conversation = turn.conversation
       outputs = outputs(conversation)
       restorable = []
@@ -413,13 +414,27 @@ module Samagotchi
       return [nil, [], refused, nil] if restorable.empty?
 
       result = LLMContextBatch.call(conversation, LLMContextBatch::Request.new(
-        ops: [LLMContextBatch::Op.new(kind: :restore, refs: restorable)], note: ""
+        ops: [LLMContextBatch::Op.new(kind: :restore, refs: restorable)], note: "", dry_run: dry_run
       ),
                                     actor: BY, now: now)
       result.refused.each { |item| refused[item.id] = item.why }
       restored = result.restored
+      if dry_run && restored.any?
+        return ["dry run, nothing saved: would restore #{restored_names(conversation, restored, result.taken)}", restored,
+                refused, nil]
+      end
+
       line = restored.empty? ? nil : restored_line(turn, restored, result.taken, llm_context)
       [line, restored, refused, result.batch_id]
+    end
+
+    # +answer+, the forget's whole answer; on a dry run that also restores,
+    # what it would restore after it: "would restore b3f9a (2 steps)".
+    def dry_with_restore(turn, answer, request, llm_context, now)
+      return answer unless request.dry_run && request.restore?
+
+      line, _restored, refused, = restore(turn, request.restore, llm_context, now, dry_run: true)
+      [answer, line&.delete_prefix("dry run, nothing saved: "), *refused_lines(refused)].compact.join("\n")
     end
 
     # Why the output +id+'s forget can't be taken off by the model, nil
@@ -573,7 +588,7 @@ module Samagotchi
 
     private_class_method :list, :plan, :step_refusal, :forget, :stopped_chars, :turns_words, :dry_line, :forgotten_lines,
                          :tokens, :restore, :output_restore_refusal, :refusal, :keep_refusal, :restored_line,
-                         :whole_batch, :restored_names, :batch_counts, :result_step,
+                         :whole_batch, :restored_names, :dry_with_restore, :batch_counts, :result_step,
                          :read_offset, :applied_line, :staged, :refused_lines, :frees, :k, :log_record
   end
 end

@@ -202,6 +202,27 @@ RSpec.describe Samagotchi::LLMContextForget do
       expect(sent(entries).map { |entry| entry[:content] }).to include(ANSWER_ONE)
     end
 
+    it "takes nothing off on a dry run" do
+      entries = conversation
+      batch = forget(entries, { "steps" => %w[t1 t2], "note" => "noise" })[/\(b\h{4}\)/][1..-2]
+
+      answer = forget(entries, { "restore" => [batch], "dry_run" => true })
+
+      expect(answer).to eq("dry run, nothing saved: would restore #{batch} (2 steps)")
+      expect(Samagotchi::LLMContextEdit.on(entries[5])["t2"].batch).to eq(batch)
+    end
+
+    it "names what a dry run would restore beside what it would forget" do
+      entries = conversation
+      batch = forget(entries, { "steps" => %w[t1 t2], "note" => "noise" })[/\(b\h{4}\)/][1..-2]
+
+      answer = forget(entries, { "steps" => ["t3"], "restore" => [batch], "dry_run" => true, "note" => "noise" })
+
+      expect(answer).to match(/\Adry run, nothing saved: would forget 1 step · .*\nwould restore #{batch} \(2 steps\)\z/)
+      expect(Samagotchi::LLMContextEdit.on(entries[5])["t2"].batch).to eq(batch)
+      expect(Samagotchi::LLMContextEdit.on(entries[7])).to be_empty
+    end
+
     it "refuses to restore the user's drop by its batch id, and an edit not its own" do
       entries = conversation
       result = Samagotchi::LLMContextBatch.call(entries, Samagotchi::LLMContextBatch::Request.new(
