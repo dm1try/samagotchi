@@ -40,12 +40,6 @@ module Samagotchi
       # The first words of a command killed at the limit in kill mode (hooks
       # match on it).
       TIMEOUT_PREFIX = "Error: command timed out after"
-      # Only in kill mode (execute.on_timeout: kill, the !cmd bang): in task
-      # mode a command at the limit is handed over (HANDED_OVER).
-      TIMEOUT_HINT = "(killed at the limit; for a long command use task_create, then task_wait)"
-      # The kill-mode hint words only the task tools the turn declares
-      # (task_create, task_wait); when no task tool is declared the hint
-      # names nothing. The default (nil) is every tool, as today.
       # How long the output may stay open once the shell has exited: a
       # `server &` child keeps the logs (Leftovers).
       BACKGROUND_GRACE_SEC = Leftovers::GRACE_SEC
@@ -385,7 +379,7 @@ module Samagotchi
         prefix = early_sec ? "Read the message first. " : ""
         if declared.include?("task_wait")
           line = "Wait for it with task_wait (it may take minutes)"
-          line += "; task_stop stops it." if declared.include?("task_stop")
+          line += declared.include?("task_stop") ? "; task_stop stops it." : "."
           return "#{prefix}#{line}"
         end
 
@@ -395,8 +389,9 @@ module Samagotchi
       end
       private_class_method :hand_over_words
 
-      # The kill-mode hint: only the task tools the turn declares. With
-      # nothing declared, it names nothing at all.
+      # The kill-mode hint: only the task tools the turn declares
+      # (task_create, task_wait); when no task tool is declared it names
+      # nothing. The default (nil) is every tool, as today.
       def self.timeout_hint(declared_names = nil)
         declared = declared_names.nil? ? %w[task_create task_wait] : Array(declared_names).map(&:to_s)
         return "(killed at the limit)" unless declared.include?("task_create")

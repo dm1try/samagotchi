@@ -733,9 +733,9 @@ RSpec.describe Samagotchi::Tools::Execute do
       it "names only task_wait when the turn declares it, and drops task_stop" do
         short_limit
 
-        result = described_class.call("echo before; sleep 30", declared_names: ["task_wait"])
+        result = described_class.call("echo before; sleep 30", declared_names: %w[task_wait])
 
-        expect(result).to include("Wait for it with task_wait (it may take minutes)")
+        expect(result).to include("Wait for it with task_wait (it may take minutes).\n")
         expect(result).not_to include("task_stop")
         expect(result).not_to include("Check the task")
       end
@@ -761,6 +761,23 @@ RSpec.describe Samagotchi::Tools::Execute do
         expect(result).to include("Check the task's log (")
         expect(result).to include("task_stop stops it")
         expect(result).not_to include("Wait for it")
+      end
+
+      # The builtin handler passes the turn's declared names down: a turn
+      # whose surface lacks task_wait gets the log/exit-code line.
+      it "names only the declared tools through the handler" do
+        require "samagotchi/tools/builtins"
+        short_limit
+        surface = Struct.new(:declared_names).new(["execute"])
+        turn = Struct.new(:surface).new(surface)
+        kctx = Struct.new(:peers, :turn).new(nil, turn)
+        execute = Samagotchi::Tools::Builtins::HANDLERS.fetch("execute")
+
+        result = execute.call({ content: "echo before; sleep 30", cwd: "." }, kctx)
+
+        expect(result).to include("Check the task's log (")
+        expect(result).not_to include("Wait for it")
+        expect(result).not_to include("task_wait")
       end
 
       # perl's setpgrp stands in for GNU timeout's setpgid (no coreutils
