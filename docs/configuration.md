@@ -1902,6 +1902,14 @@ models:
   output chi can't pair with its call for sure (it shows no id). The system prompt, user messages, steers and context
   notes have no ids. An output you dropped, or one of an item you pinned, is refused too (`dropped by the user`,
   `pinned by the user: it stays in your context`).
+- **Steps, old answers, the list.** `forget_outputs(steps: ["t52", "t53"], note: "…")` forgets whole steps (a call
+  and its outputs): the first keeps its call and carries the note, the others are left out. An old answer's ref from
+  the list (`ids: ["#31:9c1e"]`) forgets that answer (never the newest one, never your messages: `your last answer:
+  it stays`, `not yours: …`). `list: true` answers the model's context as rows (ref, kind, turn, age, size, tail,
+  state; at most 30, the biggest first; `list: "turn:7"` one turn), never their texts; `dry_run: true` says what a
+  call would do. One call is one edit with an id (`b3f9a`), which `restore` takes too. A forget that would stop
+  sending more than half of what the turn sent at its first forget asks you first
+  ([guardrails.md](guardrails.md#the-agents-big-forget-llm-context-wipe)).
 - **Pins.** `/working-set pin KEY…` (or the web list's `pin`, shown under forget only) keeps an item from the model's
   forget: every read of it, those to come too, until `/working-set unpin KEY…` (see [cli.md](cli.md#the-working-set)).
   It sends nothing different, so the prompt cache holds. The pins are the session's own (`working_set_pins` in the

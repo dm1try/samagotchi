@@ -15,10 +15,11 @@ on frontier models" (both layers with a budget). The pieces:
   (`ToolIds`, `tool_ids` on the entry) is sent as `[name]` lead, then `[#tN] `, then its text; derived ids of legacy
   entries are never shown or forgettable.
 - **The schema** is `ToolDeclarations.forget_outputs_schema(policy:)` (not in `TOOL_SCHEMAS`, which every turn
-  declares; `BUILTIN_SCHEMAS` adds it for `BuiltinCalls`). Its description (about 330 tokens by chars/4, 515 with the
-  parameters) carries the spike's refined text, `llm_context.policy` (read when the Engine builds its registry), the
-  note contract and the cost lesson. Parameters: `ids`, `note`, `keep` (`"t42:12-40"`: forget t42 except
-  those lines; a read's are file lines, kept with the edit's `keep_offset`, start_line - 1), `restore`, none required
+  declares; `BUILTIN_SCHEMAS` adds it for `BuiltinCalls`). Its description (about 535 tokens by chars/4, 836 with the
+  parameters, since messages-edit P3) carries the spike's refined text, `llm_context.policy` (read when the Engine
+  builds its registry), the note contract, the cost lesson and the words for steps, old answers and the list.
+  Parameters: `ids`, `note`, `keep` (`"t42:12-40"`: forget t42 except those lines; a read's are file lines, kept
+  with the edit's `keep_offset`, start_line - 1), `restore`, `steps`, `list`, `dry_run` (below), none required
   (a restore needs no note); `Tools::ForgetOutputs.parse` reads ids and ranges from lists, JSON strings or words.
 - **The call** (`KernelLoop#forget_outputs`, through the handler's kctx as ask_user_question does) runs
   `LLMContextForget.call` on the running turn (`KernelLoop#llm_context_turn`, a `LLMContextForget::Turn` of the
@@ -114,6 +115,34 @@ on frontier models" (both layers with a budget). The pieces:
   `session.last_prompt`; an older chi (design 10: it knows neither `replace` nor `self`). A forked child's model
   entry that was hidden is plain model text there (no `edited` mark), so a replace's text is not escaped in the
   child's native prompt.
+- **Steps, old answers, the list** (messages-edit P3): `forget_outputs` also takes `steps` (a step named by one of its
+  outputs' ids, `"t52"` or `"step:t52"`), an old answer's ref in `ids` (`"#31:9c1e"`), `list` (`true`, or
+  `"turn:7"` for one turn) and `dry_run`; `restore` also takes a step, an entry or a batch id. One call is one
+  `LLMContextBatch` call: outputs, steps and answers in one forget op, so one first step keeps its call and carries the
+  note (an output of a step the call names goes with its step). The checks (`LLMContextForget#plan`): an output by the
+  rules above; a step by the protect_steps rule, its outputs' pins, the protect_steps rule's reads
+  (`LLMContextBatch::Refused` `:step_read`) and no part edited already; an answer by `LLMContextBatch::Guard.refusal`
+  (the model's own answers only, never the conversation's newest: "your last answer: it stays"; a message of the
+  user's or a note: "not yours: …"). The small-output rule is an output's only. A restore of a step, an entry or a
+  batch goes through only when every edit it covers is the model's own forget (`Guard.restore_refusal`: the user's
+  drop answers in `WorkingSetSteer::Refused`'s words, case 19), and it is restored whole, a read in it too (a read
+  named by its own id is still refused once sent). The output id a step's stub names (`[restore: t1]`) brings its whole
+  batch back when the batch holds a SELF edit (steps or answers; design 7, `LLMContextForget#whole_batch`), named with
+  what it held: "restored b3f9a (3 steps)". An answer's ref or a batch id in `steps` is refused ("not a step: …"). The
+  answer for outputs alone is today's line; with steps or
+  answers it is "forgot 3 steps and 1 output (b3f9a) · frees ~14k tokens", then "applied: the next request sends it;
+  it reads 70k again" or "staged until the turn ends: now it would read 70k again"; a dry run says "dry run, nothing
+  saved: would forget …" (and "would restore b3f9a (2 steps)" when it restores too). `list` answers
+  `LLMContextListing`: a head line (tokens sent, steps, turns), the biggest turns, then at most 30 rows, the biggest first: `t41 · output · turn 4 · 12 steps ago · 8.2k tokens · tail 70k ·
+  sent`; a step's row counts its call only (its outputs have rows), the newest answer is not listed, a row's state names
+  an edit and its batch ("forgotten (b3f9a)", "dropped by the user (b1c2d)"). Never the texts. The tool's tail is
+  computed in one pass over the view.
+- **The big-wipe card** (design 6): before a forget is saved it is weighed (a dry run); when the turn's forgets
+  (`LLMContextForget::Turn#tally`: the sent chars when the turn's first forget came, and the batches its calls saved)
+  would stop sending more than half of that (one tally per loop run, which is one Engine turn; a step-limit Continue
+  is a new turn and starts a new tally), `LLMContextBatch::Guard#wipe` asks the user (rule `llm-context-wipe`,
+  [guardrails.md](../guardrails.md#the-agents-big-forget-llm-context-wipe)); Deny, or nobody to ask, saves nothing.
+  The seat is the kernel's `edit_guard` service (`Engine#edit_guard`); without one nothing is checked.
 - **The user's pins**: an item the user pinned in the working set (`Session#working_set_pins`,
   [working-set.md](working-set.md#steering-pin-and-unpin)) is guarded against the model's forget only: forget_outputs
   refuses an output of it, in `WorkingSetSteer::Refused`'s words ("pinned by the user: it stays in your context").

@@ -642,7 +642,7 @@ stripped of surrounding whitespace, except file text, an edit's
 | `ask_user_question` | `question` | — | `question`, `options`, `header`, `multi_select`, `allow_freeform` |
 | `objectives` | `note` | — | `action`, `id`, `note`, `evidence`, `state`, `change`, `text` |
 | `plugin_reload` | `bundle` | — | `from`, `back`, `to`, `out` |
-| `forget_outputs` | `note` | — | `ids`, `note`, `keep`, `restore` |
+| `forget_outputs` | `note` | — | `ids`, `note`, `keep`, `restore`, `steps`, `list`, `dry_run` |
 
 A `write`'s `content:` is the file text; an `edit` carries `old_text:` and
 `new_text:` (its `content:` is `""`). A plugin or MCP tool's call has its

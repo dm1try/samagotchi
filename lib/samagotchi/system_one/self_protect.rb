@@ -51,7 +51,10 @@ module Samagotchi
       # runs later, outside every gate, which only the owner sets.
       # And plugin-switch: plugin code an agent asked to load into its own
       # session (Plugin::AgentSwitch), which tool approvals never see again.
-      NEVER_AUTO = %w[chi-answer-piped chi-answer-http chi-command-http chi-broadcast chi-schedule-if plugin-switch].freeze
+      # And llm-context-wipe: the agent forgetting more than half of its
+      # conversation in one turn (LLMContextBatch::Guard).
+      NEVER_AUTO = %w[chi-answer-piped chi-answer-http chi-command-http chi-broadcast chi-schedule-if plugin-switch
+                      llm-context-wipe].freeze
       # chi's default state dir as a shell command may spell it when the
       # settings point elsewhere (the sessions and the guardrails store live
       # there).

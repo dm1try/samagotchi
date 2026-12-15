@@ -24,14 +24,16 @@ module Samagotchi
       # a schedule's condition set from the shell (chi-schedule-if: a shell
       # command chi's tick runs later, ungated); and the agent's own ask to
       # load plugin code into its session (plugin-switch, Plugin::AgentSwitch:
-      # the code runs inside chi, outside every tool approval).
+      # the code runs inside chi, outside every tool approval); and the
+      # agent's forget of more than half of its conversation in one turn
+      # (llm-context-wipe, LLMContextBatch::Guard).
       # A parent agent may never allow them (ParentApprovals.protected?,
       # ParentPolicy's user_only); System 1 may, only if the user lists the
       # rule by name in guardrails.system_one.rules, and never for the
-      # chi-answer/chi-broadcast/chi-schedule-if/plugin-switch ones (SystemOne::SelfProtect::NEVER_AUTO).
+      # chi-answer/chi-broadcast/chi-schedule-if/plugin-switch/llm-context-wipe ones (SystemOne::SelfProtect::NEVER_AUTO).
       PROTECTED_RULES = %w[chi-config chi-home chi-shim chi-hooks shell-touches-chi chi-context-cmd chi-broadcast prompt-memory-write
                            model-overlay-write chi-answer-piped chi-answer-http chi-command-http bundle-secrets-shell
-                           chi-schedule-if plugin-switch].freeze
+                           chi-schedule-if plugin-switch llm-context-wipe].freeze
       SCOPES = %w[once session repo rule].freeze
       # Who answered an ask when it was a parent agent, not the user.
       PARENT_AGENT = "parent agent"

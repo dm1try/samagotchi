@@ -581,7 +581,19 @@ module Samagotchi
                                  "it touches, so forget in one batch at a natural break, prefer older outputs, and " \
                                  "skip small ones. The result says whether the stubs go out at once or at the " \
                                  "turn's end. restore brings a forgotten output back (for a read, read the file " \
-                                 "again)."
+                                 "again).\n" \
+                                 "Steps: steps forgets whole steps (a call and its outputs), named by an output's " \
+                                 "id. The first keeps its call and carries your note; the others are left out. Use " \
+                                 "it for failed or repeated attempts; for useful work, forget the outputs.\n" \
+                                 "Old answers: an answer's ref from list (like \"#31:9c1e\") in ids forgets that " \
+                                 "answer. Only when what it told the user is settled or repeated later: the note " \
+                                 "must keep what it told the user. Never your last answer, never the user's " \
+                                 "messages.\n" \
+                                 "list: true lists your context, the biggest first, with refs, sizes, tails (what " \
+                                 "a change there makes the server read again) and states; list: \"turn:7\" one " \
+                                 "turn. dry_run: true says what a call would do. One call is one edit with one " \
+                                 "note; restore takes its id (like b3f9a) too. Forgetting more than half of the " \
+                                 "context in one turn asks the user first."
 
     module_function
 
@@ -605,7 +617,14 @@ module Samagotchi
                     description: "Lines to keep from an output you are forgetting: \"t42:12-40\" forgets t42 except " \
                                  "those lines (a read's are the file's line numbers; other outputs count from 1)" },
             restore: { type: "array", items: { type: "string" },
-                       description: "Ids of forgotten outputs to bring back instead" }
+                       description: "Ids of forgotten outputs to bring back instead (an edit's id like b3f9a, a " \
+                                    "step like step:t52, an answer's ref)" },
+            steps: { type: "array", items: { type: "string" },
+                     description: "Steps to forget whole, each named by one of its outputs' ids, e.g. [\"t52\"]" },
+            list: { type: "string",
+                    description: "\"true\" lists your context (refs, sizes, tails, states) and does nothing else; " \
+                                 "\"turn:7\" lists one turn" },
+            dry_run: { type: "boolean", description: "Say what the call would forget and cost; save nothing" }
           }
         }
       }

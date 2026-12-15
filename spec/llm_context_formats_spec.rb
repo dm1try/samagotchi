@@ -10,6 +10,9 @@ require "samagotchi/llm/anthropic_messages"
 require_relative "support/test_kernel"
 require_relative "support/fake_chat_adapter"
 require_relative "support/edit_cases"
+require "samagotchi/llm_context_forget"
+require "samagotchi/llm_context_strategy"
+require "samagotchi/tools/builtin_calls"
 
 # messages-edit P2: edits on any entry on the three request formats (P1's
 # checks, ~/.claude/plans/messages-edit-p1-report.md section 4). The edits
@@ -247,6 +250,28 @@ RSpec.describe "LLM context edits on the request formats" do
         expect(wire.select { |m| m[:role] == "tool" }.map { |m| m[:tool_call_id] }).to eq(%w[t1 t4])
         expect(wire.find { |m| m[:tool_call_id] == "t1" }[:content])
           .to include("(forgotten) found Config.parse [restore: t1] · 2 more steps left out")
+        next unless adapter.equal?(anthropic)
+
+        body = adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 })
+        expect(anthropic_problems(body)).to eq([])
+      end
+    end
+
+    it "the model's restore of the id the stub names brings every step back, the pairs whole (P3)" do
+      history = EditCases.base_history
+      resolved = Samagotchi::LLMContextStrategy::Resolved.new(layers: %i[stale forget], strategy: %i[stale forget],
+                                                              source: :config, apply: :next_request, protect_steps: 1)
+      [FakeChatAdapter.new(FakeChatAdapter.text("x")), anthropic].each do |adapter|
+        stored = edited(EditCases.chat_entries(history, thinking: true), history,
+                        forgets: [{ steps: %w[t1 t2 t3], note: "found Config.parse" }])
+        turn = Samagotchi::LLMContextForget::Turn.new(conversation: stored, context: nil)
+        call = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "restore" => ["t1"] })
+        Samagotchi::LLMContextForget.call(turn, call, llm_context: resolved, apply: -> {}, root: Dir.pwd,
+                                                      now: "2026-12-15T10:00:00.000Z")
+        wire = forget_wire(adapter, stored)
+        expect(openai_problems(wire)).to eq([])
+        expect(wire.select { |m| m[:role] == "tool" }.map { |m| m[:tool_call_id] }).to include("t1", "t2", "t3")
+        expect(wire.map { |m| m[:content].to_s }.join).not_to include("(forgotten)")
         next unless adapter.equal?(anthropic)
 
         body = adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 })

@@ -8,6 +8,7 @@ require_relative "../cache_confirm"
 require_relative "../client_id"
 require_relative "../installed_bundles"
 require_relative "../llm_context_side"
+require_relative "../llm_context_batch"
 require_relative "../log"
 require_relative "../plugin/agent_switch"
 require_relative "../plugin/context"
@@ -172,6 +173,18 @@ module Samagotchi
                                 cache_reader: -> { cache_card_facts })
       end
       private :agent_switch
+
+      # The agent's big-wipe card seat for forget_outputs
+      # (LLMContextBatch::Guard, messages-edit design 6): it asks the user
+      # on the approval card (GuardrailWiring#request_approval, directly),
+      # as #agent_switch does; its bracket prices the turn's model.
+      # @return [LLMContextBatch::Guard]
+      def edit_guard
+        LLMContextBatch::Guard.new(approve: ->(verdict, turn) { @guardrail_wiring.request_approval(verdict, turn) },
+                                   session: -> { @session }, interface: -> { interface },
+                                   price: -> { cache_restart_price })
+      end
+      private :edit_guard
 
       # The cache-restart facts the agent's reload card may say: whether the
       # session has a model reply (a cache to restart at all), the size the

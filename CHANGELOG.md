@@ -22,10 +22,15 @@ and commands may change between minor versions. How releases are made:
   exactly one of `base:` or `tools:`, both or neither is a load error.
 - `/toolkit`, the 🧰 chip and the start page's 🧰 list say a closed kit's list ("declares only: …") and never
   the tools it leaves out. The toolkit report grades a closed kit by its list (a kit that lists `call_tool`
-  reaches everything it doesn't remove) and never as missing an `:always` tool it doesn't list.
+  reaches everything it doesn't remove), the same way the kit declares tools: an `:always` tool counts only when listed.
 - The long-`execute` words (the hand-over line and the kill-mode timeout hint, and the slow-commands deny's
   advice) name only the task tools the turn declares — `task_wait`, `task_stop` and `task_create` — and, when
   none is declared, ask to check the task's log and exit-code paths with `execute`, never promising a new turn.
+- Under the `forget` layer, `forget_outputs` forgets whole steps (`steps`: the first keeps its call and the note,
+  the others are left out) and the agent's old answers (never its last one, never your messages), lists the agent's
+  context with sizes and costs (`list`), answers a `dry_run`, and restores a whole edit by its id. When the agent's
+  forgets in one turn would stop sending more than half of what the turn sent at its first forget, you get a card
+  first (rule `llm-context-wipe`, Allow once or Deny; refused where nobody can be asked) (docs/guardrails.md).
 
 ### Changed
 

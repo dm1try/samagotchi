@@ -187,3 +187,4 @@ lib/samagotchi/worker_inbound.rb
 lib/samagotchi/worker_link.rb
 lib/samagotchi/worker_participant_gate.rb
 lib/samagotchi/plugin/agent_switch.rb
+lib/samagotchi/llm_context_batch.rb
