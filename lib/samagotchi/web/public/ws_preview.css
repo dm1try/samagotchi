@@ -57,6 +57,13 @@
 .ws-peek-copy.warn+.ws-peek-copy{border-top:0;padding-top:0}
 .ws-popover.sheet .ws-tabs{flex-wrap:wrap}
 
+.ws-found{margin:-2px 0 6px 26px;color:var(--ws-faint);font-size:11px;line-height:16px}
+.ws-found-tool{color:var(--ws-muted)}
+.ws-found-tag{padding:0;border:0;background:transparent;color:var(--ws-muted);font:inherit;cursor:pointer}
+.ws-found-tag:hover:not(:disabled){filter:none}@media(hover:hover){.ws-found-tag:hover{text-decoration:underline;color:var(--accent)}}
+.ws-found-step{color:var(--ws-faint)}
+.wsr-item-wrap .ws-found{margin:0 0 2px 26px}
+
 /* A tool row's way in. */
 .activity-ws{flex:none;padding:0 6px;border:1px solid var(--ws-act-border);border-radius:4px;background:transparent;font-size:11px;line-height:16px;color:var(--ws-muted);cursor:pointer;opacity:0}
 .activity-row:hover .activity-ws,.activity-row:focus-within .activity-ws{opacity:1}
