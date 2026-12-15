@@ -68,7 +68,7 @@ module Samagotchi
         "ctx.continues" => "0.141.0", "ctx.context.left_behind" => "0.141.0", "ctx.context.attach(movable:)" => "0.141.0",
         "ctx.session_dir" => "0.143.0", "ctx.session_dir(create:)" => "0.144.0",
         "ctx.objectives" => "0.149.0", "ctx.turn_running?" => "0.149.0",
-        "ctx.last_answer" => "0.154.0", # Unreleased: ctx.found
+        "ctx.last_answer" => "0.154.0",
         "chi.on(on_error:)" => "0.157.0",
         "ctx.http.stream" => "0.183.0",
         "ctx.cancel_controller" => "0.183.0",
@@ -111,6 +111,7 @@ module Samagotchi
         "ctx.reload" => "0.211.0",
         "chi.toolkit(tools:)" => "0.212.0",
         "ctx.conversation" => "0.212.0"
+        # Unreleased: "ctx.found"
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes
