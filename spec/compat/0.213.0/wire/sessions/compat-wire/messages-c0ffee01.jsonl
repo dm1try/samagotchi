@@ -1,0 +1,5 @@
+{"content":"<system prompt>","role":"system"}
+{"at":"2026-01-01T00:00:00Z","client_id":"web:compat","content":"compatibility corpus","role":"user","turn_id":"compat-turn"}
+{"content":"Reading.","role":"model","tool_calls":[{"arguments":"{\"path\":\"README.md\"}","id":"c1","name":"read"}]}
+{"content":"[read]\ncompat","role":"tool_response","tool_call_id":"c1","tool_ids":["compat-t1"]}
+{"content":"It says compat.","role":"model"}

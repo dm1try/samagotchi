@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/api/sessions/compat-wire",
+  "query": {
+    "brief": "1"
+  },
+  "reply": {
+    "brief": true,
+    "pending_question": null,
+    "session": {
+      "display_title": "compatibility corpus",
+      "id": "compat-wire",
+      "model_name": "compat:model",
+      "model_typed": null,
+      "owner": "worker",
+      "parent_answers": null,
+      "project_id": null,
+      "project_root": null,
+      "status": "idle",
+      "title": null,
+      "working_directory": "/compat-fixture"
+    }
+  },
+  "request": null,
+  "status": 200
+}

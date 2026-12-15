@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/api/sessions/resolve",
+  "query": {
+    "id": "compat-w"
+  },
+  "reply": {
+    "id": "compat-wire"
+  },
+  "request": null,
+  "status": 200
+}

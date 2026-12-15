@@ -8,16 +8,27 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.213.0] - 2026-12-15
+
+### Added
+
+- The working set shows which earlier search found a file, memory or URL: a "found by knowledge_search · t3·s2" line
+  under its row (`/working-set` adds "found by knowledge_search t41" at the line end). In chi web the step tag jumps
+  to the search's row when it is still on the page. chi knows the order, not the reason: it says "found by", never
+  "because".
+- Plugin tools can call `ctx.found` to say which files, memories and URLs their result listed. knowledge 0.3.4 reports
+  its hits; web-search 0.1.1 reports its result URLs, so a later `web_fetch` of one is marked.
+
 ### Changed
 
 - The big-forget card counts a step-limit Continue with its earlier turn; two near-half forgets now ask first.
 
-### Added
+### Fixed
 
-- Working-set rows can show which earlier plugin tool found the file, memory or URL; the web mark jumps to the finding
-  call when it is still on the page.
-- Plugin tools can call `ctx.found` to report the files, memories and URLs listed by their results for working-set
-  provenance.
+- A working-set peek of long plain text (a fetched page) scrolls inside its box instead of running under the
+  "Open the timeline · go to the call" line.
+
+Update with `chi update` (knowledge 0.3.4, web-search 0.1.1).
 
 ## [0.212.0] - 2026-12-15
 
@@ -7862,7 +7873,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.212.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.213.0...HEAD
+[0.213.0]: https://github.com/dm1try/samagotchi/compare/v0.212.0...v0.213.0
 [0.212.0]: https://github.com/dm1try/samagotchi/compare/v0.211.0...v0.212.0
 [0.211.0]: https://github.com/dm1try/samagotchi/compare/v0.210.0...v0.211.0
 [0.210.0]: https://github.com/dm1try/samagotchi/compare/v0.209.0...v0.210.0

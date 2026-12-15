@@ -1970,6 +1970,9 @@
     "linesTemplate",
     "textTemplate"
   ],
+  "ws_found.js": [
+    "foundTemplate"
+  ],
   "ws_item_sig.js": [
     "ITEM_STATES",
     "olderAnswer",
