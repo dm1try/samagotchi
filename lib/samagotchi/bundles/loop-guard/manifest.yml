@@ -7,8 +7,7 @@ trust_level: reviewed
 plugin:
   file: plugin.rb
   sha256: sha256:d8ce76ca34eb1937f55d94c0c7eb92effcbe417eabf4c92fa59fa895ee429173
-requires_chi: ">= 0.143.0"
+requires_chi: ">= 0.212.0"
 # drop_repeats calls ctx.conversation (guarded with respond_to?: an older chi logs and drops nothing)
-requires_chi_next: "ctx.conversation"
 # config.yml bundles: loop-guard: (another key warns; an older chi ignores this)
 settings: [deny_after, stop_after, ignore_tools, mode, drop_repeats, thinking]

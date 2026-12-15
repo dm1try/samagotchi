@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.212.0] - 2026-12-15
+
 ### Added
 
 - A config kit (`toolkit.kits`) may take `tools:` — a closed kit whose tools are exactly the list (built-ins
@@ -110,7 +112,7 @@ and commands may change between minor versions. How releases are made:
 
 - mcp 0.9.6: a server start cut short by a reload logs one info line, not a failure warning.
 
-Update with `chi update` (decision-card 0.2.2, guardrails 0.10.1, loop-guard 0.4.0, mcp 0.9.6, slow-commands 0.2.7).
+Update with `chi update` (decision-card 0.2.2, guardrails 0.10.1, loop-guard 0.4.0, mcp 0.9.6, slow-commands 0.2.7, the core profile 0.4.6).
 
 ## [0.211.0] - 2026-12-13
 
@@ -7849,7 +7851,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.211.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.212.0...HEAD
+[0.212.0]: https://github.com/dm1try/samagotchi/compare/v0.211.0...v0.212.0
 [0.211.0]: https://github.com/dm1try/samagotchi/compare/v0.210.0...v0.211.0
 [0.210.0]: https://github.com/dm1try/samagotchi/compare/v0.209.0...v0.210.0
 [0.209.0]: https://github.com/dm1try/samagotchi/compare/v0.208.0...v0.209.0

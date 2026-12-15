@@ -509,6 +509,49 @@
   "drafts.js": [
     "createDrafts"
   ],
+  "edit_ask.js": [
+    "COUNTING",
+    "askTarget",
+    "askWords",
+    "costWords",
+    "createEditAsk",
+    "dropLine",
+    "notSentIndex",
+    "pillWords",
+    "quoteWord",
+    "shownEdit",
+    "withListedEdit"
+  ],
+  "edits_chip.js": [
+    "editsChipModel",
+    "editsChipTemplate",
+    "editsRow"
+  ],
+  "edits_panel.js": [
+    "TURNS_SHOWN",
+    "clock",
+    "createEditsPanel",
+    "footWords",
+    "makersWords",
+    "partsWords",
+    "restoreWords",
+    "sumWords",
+    "tokens"
+  ],
+  "edits_walk.js": [
+    "BODY_CLASS",
+    "LATER",
+    "RING",
+    "applyStep",
+    "createEditsWalk",
+    "editPlace",
+    "walkEdits",
+    "walkLineTemplate",
+    "walkWords"
+  ],
+  "edits_wiring.js": [
+    "wireEdits"
+  ],
   "families_view.js": [
     "createFamilyPop",
     "familyChipTemplate",
@@ -683,6 +726,27 @@
     "ownValues",
     "parseBudget",
     "strategyValue"
+  ],
+  "llm_forms.js": [
+    "bubbleFormTemplate",
+    "formClasses",
+    "hasForm",
+    "leftOutStep",
+    "rowFormTemplate",
+    "sentFoldText",
+    "sentSummaryText",
+    "sentWork",
+    "stampTurnRefs"
+  ],
+  "llm_view.js": [
+    "BODY_CLASS",
+    "EVERYTHING",
+    "MODEL",
+    "createLlmView",
+    "lineWords"
+  ],
+  "llm_view_key.js": [
+    "LLM_VIEW"
   ],
   "markdown_place.js": [
     "createMarkdownPlace"
