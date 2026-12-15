@@ -154,4 +154,8 @@ test("rows drawn before a ✂ event carry no form: the list read after it names 
   assert.equal(withListedEdit({ kind: "answer", ref: "#9:aaaa", step: null, edit: null }, index).edit, null);
   assert.equal(withListedEdit({ kind: "answer", ref: "#57:3fa2", step: null, edit: "b9" }, index).edit, "b9", "a form's own edit first");
   assert.equal(withListedEdit(null, index), null);
+  // A step of two calls: its second row finds it by its own id (the list's +ids+).
+  const two = notSentIndex({ turns: [{ edits: [{ id: "b3", items: [{ kind: "step", ref: "step:t52", ids: ["t52", "t53"] }] }] }] });
+  assert.equal(withListedEdit({ kind: "output", ref: "t53", step: "step:t53", edit: null }, two).edit, "b3", "the step's second row");
+  assert.equal(withListedEdit({ kind: "output", ref: "t52", step: "step:t52", edit: null }, two).edit, "b3");
 });

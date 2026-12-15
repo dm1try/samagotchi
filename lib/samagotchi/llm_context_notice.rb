@@ -109,9 +109,10 @@ module Samagotchi
       item(edit, calls, cwd).merge(kept: kept.empty? ? nil : kept.join(", ")).compact
     end
 
-    # A whole entry's item (once per entry): a step (its ref, and its first
-    # call's tool and row title, as an output's item names them), an answer
-    # or a message.
+    # A whole entry's item (once per entry): a step (its ref, its first
+    # call's tool and row title, as an output's item names them, and +ids+:
+    # every result's output id, which the page finds the step's rows by),
+    # an answer or a message.
     def entry_item(conversation, index, seen, calls, cwd)
       return nil unless seen.add?(index)
 
@@ -119,7 +120,8 @@ module Samagotchi
       if LLMContextView.step?(entry)
         ref = LLMContextRefs.step_ref(conversation, index)
         named = ref ? named(ref.delete_prefix(LLMContextRefs::STEP_PREFIX), calls, cwd).except(:id) : {}
-        { kind: "step", ref: ref, **named }.compact
+        ids = step_ids(conversation, index)
+        { kind: "step", ref: ref, **named, ids: ids.empty? ? nil : ids }.compact
       else
         { kind: entry[:role].to_s == "model" ? "answer" : "message", ref: LLMContextRefs.entry_ref(conversation, index) }
       end

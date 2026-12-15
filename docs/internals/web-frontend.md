@@ -1416,7 +1416,10 @@ messages-edit P4c (the design: `~/.claude/plans/messages-edit.mockup.html`, sect
   (`annotationSource`'s answer, user, tool; thinking and a step's narration get none). "Don't send to the model…"
   (phone: "Don't send…"); on an entry whose Model's view form names an edit (`shownEdit`: a bubble's `.llm-form`,
   a row's stub or `.llm-left`, never a dropped step's `.llm-added`) "Not sent: show the edit", which opens the list
-  at that edit (`edits_panel.js open(…, {edit})`, the older turns shown when it is behind "Older turns…").
+  at that edit (`edits_panel.js open(…, {edit})`, the older turns shown when it is behind "Older turns…"). Rows
+  and bubbles drawn before a ✂ event have no form: after one the page reads the list and asks it too
+  (`notSentIndex`: each item's `ref` and `id`, and a step item's `ids`, every result of the step, from
+  `LLMContextNotice`).
 - **The question** (`createEditAsk`, on `chip_popover.js`: a popover at the selection's box, a sheet on a phone):
   the title by kind, a row's "this output" / "the whole step" (`step:t41`), the note, the cost line, Cancel and
   "Don't send" ("Don't send (after this turn)" while a turn runs). It shows at once with "counting…"; the dry run
