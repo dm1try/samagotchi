@@ -44,7 +44,7 @@ RSpec.describe "The recap after a mask" do
   end
   let(:recap) do
     Samagotchi::IdleRecap.new(turn_state: engine.turn_state, messages_json: -> { engine.messages_json_for_recap },
-                              emit_recap: ->(**) {}, client: summarizer, min_user_turns: 1, inactivity: 0, timeout: 5)
+                              emit_recap: ->(**fields) { engine.emit_recap(**fields) }, client: summarizer, min_user_turns: 1, inactivity: 0, timeout: 5)
   end
 
   before do
@@ -134,6 +134,58 @@ RSpec.describe "The recap after a mask" do
 
     expect(recap.state).to be_nil
     expect(pop!(prompts, "a recap request")).not_to include(mark)
+  end
+
+  it "writes a new recap when the worker leaves right after a discard, not waiting for the stale attempt" do
+    recap.instance_variable_set(:@state, nil)
+    gate = Queue.new
+    calls = 0
+    allow(summarizer).to receive(:summarize) do |prompt, **|
+      calls += 1
+      prompts << JSON.generate(prompt)
+      next "A new recap." unless calls == 1
+
+      gate.pop
+      "The old recap."
+    end
+    expect(recap.request_now).to eq(:started)
+    pop!(prompts, "the first recap request")
+    recap.discard!
+
+    expect(recap.write_now).to eq("A new recap.")
+  ensure
+    gate << :go
+  end
+
+  it "still waits for an attempt a new turn made stale when nothing was discarded" do
+    gate = Queue.new
+    allow(summarizer).to receive(:summarize) do |prompt, **|
+      prompts << JSON.generate(prompt)
+      gate.pop
+      "A recap."
+    end
+    expect(recap.request_now).to eq(:started)
+    pop!(prompts, "the recap request")
+    recap.invalidate!
+
+    expect(recap.request_now).to eq(:in_flight)
+  ensure
+    gate << :go
+    collect
+  end
+
+  it "announces no recap a discard made stale after it was saved" do
+    events = []
+    engine.subscribe(observer: ->(event) { events << event[:type] })
+    recap.instance_variable_set(:@state, nil)
+    allow(recap).to receive(:save).and_wrap_original do |original, *args|
+      original.call(*args)
+      recap.discard!
+    end
+    expect(recap.request_now).to eq(:started)
+    collect
+
+    expect(events).not_to include(:recap_ready)
   end
 
   it "keeps a recap that covers no masked entry" do

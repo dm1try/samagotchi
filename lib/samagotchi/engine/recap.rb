@@ -37,7 +37,8 @@ module Samagotchi
         covered = @recap.covered
         return unless landed.any? { |index, *| index < covered }
 
-        @recap.discard!
+        # Under the event lock (reentrant), as #emit_recap's check is.
+        synchronize_events { @recap.discard! }
         @recap_due = true
       end
       private :discard_recap_of_hidden
@@ -60,10 +61,17 @@ module Samagotchi
       # and the generation id an observer uses to reject an invalidated recap.
       # +covered+ counts the session messages it summarizes; +created_at+ is
       # the saved recap's (UTC ISO; the UIs show its local time).
+      # A recap of an attempt a discard made stale (IdleRecap#discarded?: a
+      # mask landed after it was saved) is not announced: checked under the
+      # event lock, which a discard holds (Engine#replace_session_messages).
       def emit_recap(recap:, generation:, covered: nil, created_at: nil)
         event = { type: :recap_ready, recap: recap, generation: generation, covered: covered }
         event[:created_at] = created_at if created_at
-        @event_log.notify(event)
+        synchronize_events do
+          next if @recap.respond_to?(:discarded?) && @recap.discarded?(generation)
+
+          @event_log.notify(event)
+        end
       end
 
       # @return [IdleRecap, nil] the idle recap detector, or nil when disabled

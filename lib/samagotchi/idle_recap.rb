@@ -388,11 +388,19 @@ module Samagotchi
     def discard!
       @mutex.synchronize do
         @generation += 1
+        @discarded_below = @generation
         @state = nil
         @store&.delete
       end
     rescue StandardError => e
       Log.warn(:recap, "delete_failed", echo: "[IdleRecap] discarding the recap failed: #{e.class}: #{e.message}", error: e.class.name)
+    end
+
+    # Whether an attempt of +generation+ started before the last #discard!
+    # (its text may hold what was hidden: not saved, not announced, not
+    # waited for). False when nothing was discarded.
+    def discarded?(generation)
+      @mutex.synchronize { !@discarded_below.nil? && generation.to_i < @discarded_below }
     end
 
     # How many session messages the saved recap and an attempt in flight
@@ -422,8 +430,7 @@ module Samagotchi
     #   :too_short, :nothing_new or :failed
     def request_now
       @run_mutex.synchronize do
-        # A discarded attempt (#discard!, #invalidate!) is not waited for.
-        @in_flight = nil if in_flight? && !valid_generation?(@in_flight[:generation])
+        drop_discarded_attempt
         next :in_flight if in_flight?
         next :busy if @turn_state.running?
 
@@ -440,6 +447,7 @@ module Samagotchi
     # @return [String, nil] the recap written, nil when none was
     def write_now(on_start: nil)
       @run_mutex.synchronize do
+        drop_discarded_attempt
         unless in_flight?
           start
           on_start&.call if in_flight?
@@ -624,6 +632,12 @@ module Samagotchi
 
     def bump_generation
       @mutex.synchronize { @generation += 1 }
+    end
+
+    # An attempt in flight a #discard! made stale is not waited for (its
+    # thread ends on its own; its result is never saved). Under the run lock.
+    def drop_discarded_attempt
+      @in_flight = nil if in_flight? && discarded?(@in_flight[:generation])
     end
 
     def valid_generation?(gen)
