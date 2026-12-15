@@ -152,8 +152,10 @@ module Samagotchi
         require_relative "working_set_own_changes"
         own ||= OwnChanges.from_runs(runs, conversation, cwd: cwd)
       end
-      items = all_touches(conversation, cwd, view, runs: runs).group_by { |touch| [touch.kind, touch.key] }.map do |(kind, key), group|
-        item(kind, key, group, conversation, view, stat, pinned.include?([kind, key]), root, own_of, runs, cwd)
+      findings = Hash.new { |index, key| index[key] = [] }
+      touches = all_touches(conversation, cwd, view, runs: runs, findings: findings)
+      items = touches.group_by { |touch| [touch.kind, touch.key] }.map do |(kind, key), group|
+        item(kind, key, group, conversation, view, stat, pinned.include?([kind, key]), root, own_of, findings)
       end
       Snapshot.new(items: items, at: conversation.size, adds: pending_adds(conversation))
     end
@@ -491,7 +493,7 @@ module Samagotchi
     def memory_scope(path) = File.basename(File.dirname(path, 2)) == "projects" ? "project" : "system"
 
     # Every paired run's touches, with what +view+ sends of its output.
-    def all_touches(conversation, cwd, view, runs: nil)
+    def all_touches(conversation, cwd, view, runs: nil, findings: nil)
       stored = runs || LLMContextStale.paired_runs(conversation)
       # Under none with no drop the view sends the conversation as it is.
       messages = view.messages(conversation)
@@ -503,13 +505,21 @@ module Samagotchi
                  [run.ref.id, LLMContextView.left_out?(messages[run.index]) ? "" : run.text]
                end
              end
-      stored.flat_map { |run| touches(run, sent.fetch(run.ref.id, run.text), cwd) }
+      stored.flat_map do |run|
+        failed = failed?(run.text)
+        if findings && !failed
+          found_entries(conversation[run.index], run.ref.run)&.each do |entry|
+            findings[entry_kind_key(entry)] << { tool: run.call[:name].to_s, tool_id: run.ref.id, step: run.step }
+          end
+        end
+        touches(run, sent.fetch(run.ref.id, run.text), cwd, failed: failed)
+      end
     end
 
     # The items +run+ touched (none when it failed or was interrupted).
-    def touches(run, sent, cwd)
+    def touches(run, sent, cwd, failed:)
       name = run.call[:name].to_s
-      return [] if failed?(run.text)
+      return [] if failed
 
       base = { run: run, sent: sent, content: CONTENT.include?(name), share: 1 }
       if FILE_OPS.key?(name)
@@ -549,7 +559,7 @@ module Samagotchi
       names - missing
     end
 
-    def item(kind, key, group, conversation, view, stat, pinned, root, own_of, runs, cwd)
+    def item(kind, key, group, conversation, view, stat, pinned, root, own_of, findings)
       first = group.first
       contents = group.select(&:content)
       tokens = contents.sum { |touch| touch.sent.length / TokenUsage::CHARS_PER_TOKEN / touch.share }.ceil
@@ -565,7 +575,7 @@ module Samagotchi
       Item.new(kind: kind, key: key, state: state, tokens: tokens, ops: group.map(&:op).uniq, count: group.size,
                first_id: first.run.ref.id, pinned: pinned, has_drop: contents.any? { |touch| dropped?(touch, conversation) },
                scope: kind == MEMORY ? memory_item_scope(key, group, conversation) : nil,
-               found_by: found_by(kind, key, first.run, runs: runs, conversation: conversation, cwd: cwd))
+               found_by: found_by(kind, key, first.run, findings))
     end
 
     # The scope a memory's latest memory_read answered from, by its stamp's
@@ -738,20 +748,8 @@ module Samagotchi
       stamp.is_a?(Hash) ? stamp : nil
     end
 
-    def found_by(kind, key, first_touch, runs:, conversation:, cwd:)
-      runs.take_while { |run| run.step < first_touch.step }.reverse_each do |run|
-        next if failed?(run.text)
-
-        entries = found_entries(conversation[run.index], run.ref.run)
-        next unless entries
-
-        entries.each do |entry|
-          next unless entry_kind_key(entry) == [kind, key]
-
-          return { tool: run.call[:name].to_s, tool_id: run.ref.id, step: run.step }
-        end
-      end
-      nil
+    def found_by(kind, key, first_touch, findings)
+      findings[[kind, key]].reverse_each.find { |finding| finding[:step] < first_touch.step }
     end
 
     def found_entries(entry, place)

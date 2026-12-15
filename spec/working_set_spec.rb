@@ -94,11 +94,14 @@ RSpec.describe Samagotchi::WorkingSet do
                       chat_model(chat_call("s1", "knowledge_search", { "query" => "cart" })),
                       chat_result("s1", "knowledge_search", "hit", "t1",
                                   found: [{ kind: "file", key: cart }]),
-                      *read_turn("lib/cart.rb", "r1", "t2", stamp: stamp(cart))]
+                      chat_model(chat_call("s2", "knowledge_search", { "query" => "cart" })),
+                      chat_result("s2", "knowledge_search", "hit again", "t2",
+                                  found: [{ kind: "file", key: cart }]),
+                      *read_turn("lib/cart.rb", "r1", "t3", stamp: stamp(cart))]
 
       item = build(conversation).items.first
-      expect(item.found_by).to eq(tool: "knowledge_search", tool_id: "t1", step: 1)
-      expect(item.to_h[:found_by]).to eq(tool: "knowledge_search", tool_id: "t1", step: 1)
+      expect(item.found_by).to eq(tool: "knowledge_search", tool_id: "t2", step: 2)
+      expect(item.to_h[:found_by]).to eq(tool: "knowledge_search", tool_id: "t2", step: 2)
     end
 
     it "does not mark a same-step touch or a touch before the listing" do
