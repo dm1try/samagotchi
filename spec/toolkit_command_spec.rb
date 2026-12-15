@@ -248,4 +248,34 @@ RSpec.describe Samagotchi::ToolkitCommand do
       expect(commands.run("/toolkit lean").changed).to eq([:toolkit])
     end
   end
+
+  describe "a closed kit's listing" do
+    it "says it declares only its list, and never the tools it leaves out" do
+      allow(Samagotchi::Toolkit).to receive(:config_kits)
+        .and_return("nano" => { "tools" => %w[execute task_wait] })
+      session.toolkit = Samagotchi::Toolkit.new(name: "nano")
+      output, changed, ask = command.run("")
+
+      expect([changed, ask]).to eq([false, nil])
+      lines = output.lines.map(&:chomp)
+      expect(lines[0]).to eq("toolkit: nano (applies at the next turn's start)")
+      expect(lines[1]).to eq("  declares only: execute, task_wait")
+      expect(lines.join("\n")).not_to include("declared (")
+      expect(lines.join("\n")).not_to include("not loaded")
+      expect(lines.join("\n")).not_to include("reachable")
+      expect(lines.join("\n")).not_to include("read")
+      expect(lines.join("\n")).to include("toolkits: full, lean, child, nano; /toolkit [NAME | add TOOL | remove TOOL] changes it")
+    end
+
+    it "lists a lazy closed kit with the reachable line, not the not-loaded one" do
+      allow(Samagotchi::Toolkit).to receive(:config_kits)
+        .and_return("nano-lazy" => { "tools" => %w[execute task_wait call_tool] })
+      session.toolkit = Samagotchi::Toolkit.new(name: "nano-lazy")
+      output = command.run("")[0]
+
+      expect(output.lines[1]).to start_with("  declares only: execute, task_wait, call_tool, find_tools")
+      expect(output).to include("reachable (find_tools):")
+      expect(output).not_to include("not loaded")
+    end
+  end
 end
