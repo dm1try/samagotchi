@@ -166,11 +166,14 @@ test("llmEditLine: a reloaded row's ✂ mark for each kind of LLM context edit",
   assert.equal(llmEditLine({ kind: "file" }), "");
 });
 
-test("toolRowInnerTemplate: the ✂ mark goes above the output, its hover naming the output's id", () => {
+test("toolRowInnerTemplate: no ✂ mark on a row (messages-edit P4b); the Model's view's form goes above the output", () => {
   const html = toolRowInnerHtml({ key: "1:1", tool: "read", title: "a.rb", status: "ok", output: "[read]\nx", tool_id: "t1",
     edit: { kind: "forget", note: "a <b>" } });
-  assert.match(html, /<div class="activity-edit" title="t1: ✂ forgotten: a <b>\nThe model is sent this instead of the output; the session keeps it.">✂ forgotten: a &lt;b&gt;<\/div><div class="activity-output"/);
-  assert.doesNotMatch(toolRowInnerHtml({ key: "1:1", tool: "read", status: "ok" }), /activity-edit/);
+  assert.doesNotMatch(html, /activity-edit|✂/);
+  const formed = toolRowInnerHtml({ key: "1:1", tool: "read", title: "a.rb", status: "ok", output: "[read]\nx", tool_id: "t1",
+    edit: { kind: "forget", note: "a <b>", llm: { text: "(forgotten) a <b>", edit: "b1", order: 2 } } });
+  assert.match(formed, /<div class="llm-form llm-row-text" data-edit="b1" data-order="2">\(forgotten\) a &lt;b&gt;<\/div><div class="activity-output"/);
+  assert.doesNotMatch(toolRowInnerHtml({ key: "1:1", tool: "read", status: "ok" }), /llm-form/);
 });
 
 test("statusParts / toolRowHtml: a grep's no-match is done, with a muted 'no match' word of its own class", () => {

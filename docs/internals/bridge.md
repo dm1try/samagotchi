@@ -558,7 +558,10 @@ The Bridge exposes:
   `cards` (`CardStore#list`; a card an earlier worker showed during a turn comes back read-only, with no
   actions: its turn no longer runs), `event_seq`, `event_id`, all taken in one event-log hold; no message
   list, so it costs the same however long the session is. `?turn_id=` answers that turn's answer
-  (an unknown or missing id: the newest). A handler in `Bridge::QUERY_HANDLERS` gets the query string; no other one does.
+  (an unknown or missing id: the newest). In a session that holds a saved edit (`LLMContextEdit.saved_in?`) it also
+  answers `refs: {opening, answer}` (`LLMContextRefs.tail_refs`: the refs of the turn's opening and of its answer,
+  nil for an answer that is a step), which the page stamps on the turn's live bubbles (messages-edit P4b); without
+  an edit the frame is as before. A handler in `Bridge::QUERY_HANDLERS` gets the query string; no other one does.
 - `GET  /session/:id/working_set/item?kind=&key=[&now=1][&latest=1]` — what the model has of one working-set item
   (`Engine#working_set_item`: `WorkingSet.timeline_of`'s `{kind, key, events}`, `now:` for a memory with `now=1`;
   with `latest=1` only the peek's events and `counts`, `WorkingSet::Timeline#peek_h`), plus
@@ -648,7 +651,9 @@ The page's frequent reads of `GET /api/sessions/:id` stay light too:
   alone (no session file parsed, no `analytics.json`); `timing` carries the worker's recent records
   and `turn_count` (finished turns). The page merges the records by id (`timing.js mergeTiming`) and
   finishes the ended turn's own line by its `turn_id` (sent as `&turn_id=`, which also picks that
-  turn's answer). A tail read's timing is always the newest turn's; `recent=1` is accepted and not needed.
+  turn's answer). With a saved edit in the session it carries `refs: {opening, answer}` too (the worker's tail's,
+  or the file's: `SessionShow#saved_turn_refs`); `llm_forms.js stampTurnRefs` puts them on the live prompt and
+  answer bubbles as `data-ref`. A tail read's timing is always the newest turn's; `recent=1` is accepted and not needed.
   The page binds an answer's `display_refs` to its bubble (`answer_refs.js`: on a reload's render and on this
   read's re-render) and pairs them with the bubble's links and text before the `path:line` scan. A question's
   refs (`pending_question.refs`, `:question_asked`) pair the same way (`markdown_place.js` `linkRefsIn`/`pairRefsIn`):

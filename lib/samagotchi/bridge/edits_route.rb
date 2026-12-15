@@ -17,7 +17,8 @@ module Samagotchi
     # - GET /session/:id/edits: the list (LLMContextBatch.list's to_h) of
     #   the conversation as the model has it now: the running turn's view
     #   mid-turn (Engine#edits_list, as working_set/item reads it), so the
-    #   forgets waiting for the turn's end are listed.
+    #   forgets waiting for the turn's end are listed; each edit's
+    #   restore_cost at the session's model's price (Engine#cache_restart_price).
     # - POST /session/:id/edits {client_id, ops, note, dry_run, deadline}:
     #   a dry run answers at once (200, Engine#edits_dry_run: the stored
     #   conversation, as the change would find it between turns); a change
@@ -33,7 +34,7 @@ module Samagotchi
       # @return [Array(Hash, Integer, Hash)]
       def handle_edits(_session_id, _body = nil)
         list = @engine.edits_list
-        list ? [{}, 200, list.to_h] : [{}, 409, { error: "no_session" }]
+        list ? [{}, 200, list.to_h(price: @engine.cache_restart_price)] : [{}, 409, { error: "no_session" }]
       end
 
       # @return [Array(Hash, Integer, Hash)]

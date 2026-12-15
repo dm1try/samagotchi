@@ -111,9 +111,9 @@ test("the actions follow the buttons' rules", () => {
 // fold adds (id, ⚙, earlier links deleted) in their places; the bundles'
 // panels (a row each, the participants bundle's among them) after the memories.
 test("the rows' and the actions' order, from BAR_ITEMS", () => {
-  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "memories", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
+  assert.deepEqual(ROW_KEYS, ["id", "model", "settings", "toolkit", "workingSet", "edits", "memories", "panels", "pruned", "prev", "next", "parent", "delegates", "notes", "worker"]);
   assert.deepEqual(ROW_KEYS.filter((k) => !["id", "settings", "pruned", "panels"].includes(k)),
-                   ["model", "toolkit", "workingSet", "memories", "prev", "next", "parent", "delegates", "notes", "worker"]);
+                   ["model", "toolkit", "workingSet", "edits", "memories", "prev", "next", "parent", "delegates", "notes", "worker"]);
   assert.deepEqual(ACTION_KEYS, ["continue", "archive", "stop", "delete"]);
 });
 

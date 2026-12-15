@@ -42,9 +42,18 @@ and commands may change between minor versions. How releases are made:
   answers "restart it".
 - The guardrails bundle (0.10.1) asks before a shell line posts to a session's `edits` route too (rule
   `chi-command-http`).
+- chi web shows what the model is sent: a session with edits has a ✂ chip in its bar (`✂ 37`; on a phone, the ⋯
+  row "Edits · 37"). It opens the list of edits — the newest turn open, who made each edit, what it covers and
+  frees, and Restore with what it costs — and the switch between **Everything** (the conversation as it happened)
+  and the **Model's view** (each edited part shows what the model reads in its place, the steps it doesn't get are
+  gone, and a line pinned above the conversation says so). The view is kept per session in this browser
+  (docs/internals/web-frontend.md, "The two views and the list of edits").
 
 ### Changed
 
+- chi web no longer puts a ✂ line on an edited tool row of a reloaded turn: Everything shows the conversation as it
+  happened, and the Model's view shows the row's stub in place of its output. A turn's own ✂ line stays; a tap on it
+  opens the list of edits.
 - Groundwork for editing a session's conversation: an edit can now ride on any entry (a message, an answer, a whole
   step), as a drop, a forget or a new "send this instead" replace, and chi sends it marked with who made it. A
   dropped step is left out of the request whole, with one line on the result before it. Nothing changes for

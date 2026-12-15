@@ -37,6 +37,18 @@ RSpec.describe Samagotchi::LLMContextBatch::List do
     expect(result.to_h).to include(v: 1, strategy: "none", count: 0, stubs: { count: 0, freed_tokens: 0 })
   end
 
+  it "says what each restore costs at a price, and nothing without one or at a free model's" do
+    batch(:drop, "step:t2", actor: "user", at: "2026-12-15T10:10:00.000Z")
+    paid = Samagotchi::ModelPrice.new(input: 3_000_000.0, cache_read: 0.0, cache_write: 0.0, output: 0.0)
+    free = Samagotchi::ModelPrice.new(input: 0.0, cache_read: 0.0, cache_write: 0.0, output: 1.0)
+    edit = ->(price) { list.to_h(price: price)[:turns].first[:edits].first }
+
+    tail = edit.call(nil)[:restore_tail_tokens]
+    expect(edit.call(paid)[:restore_cost]).to eq(format("≈$%.2f", tail * 3.0))
+    expect(edit.call(nil)).not_to have_key(:restore_cost)
+    expect(edit.call(free)).not_to have_key(:restore_cost)
+  end
+
   it "lists each edit under the turn it was made in, by time (an edit between turns under the turn before)" do
     drop = batch(:drop, "step:t2", actor: "plugin:loop-guard", at: "2026-12-15T10:10:00.000Z")
     # Between turn 1's end and turn 2's start (11:20 local): turn 1's.

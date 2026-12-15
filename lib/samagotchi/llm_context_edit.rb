@@ -192,6 +192,15 @@ module Samagotchi
       entry
     end
 
+    # Whether one entry of +conversation+ holds a saved edit, of any kind,
+    # applied or not (symbol or string keys): the page's edit forms and
+    # refs ride only then (messages-edit P4b).
+    def self.saved_in?(conversation)
+      Array(conversation).any? do |entry|
+        entry.is_a?(Hash) && (saved = entry[:edits] || entry["edits"]).is_a?(Hash) && !saved.empty?
+      end
+    end
+
     # Whether +entry+ holds a saved always-on edit (applied or not): the
     # cheap check LLMContextView#messages makes under none.
     def self.drop_on?(entry)

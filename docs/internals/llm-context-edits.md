@@ -35,8 +35,9 @@ same list.
 The JSON (`List::Result#to_h`, `v: 1`): `strategy`, `count`, `freed_tokens`, `sent_tokens`, `whole_tokens`,
 `turns` (newest first: `turn`, `at`, `count`, `freed_tokens`, `makers`, `edits`), `waiting`, `stubs` (`count`,
 `freed_tokens`). Each edit: `id`, `by` (as saved), `who`, `kind`, `turn`, `order`, `note`, `what` ("3 steps,
-1 output"), `items`, `freed_tokens`, `restore_tail_tokens`, `at`, `waiting`. Tokens are chars over
-`TokenUsage::CHARS_PER_TOKEN`.
+1 output"), `items`, `freed_tokens`, `restore_tail_tokens`, `at`, `waiting`, and in the worker's answer, with the
+session's model's price (`Engine#cache_restart_price`), `restore_cost` ("≈$0.39", `CacheConfirm.money`; none without a
+price, at a 0 price, or in chi web's own read with no worker). Tokens are chars over `TokenUsage::CHARS_PER_TOKEN`.
 
 ## `/edits` (`EditsCommand`)
 
@@ -116,3 +117,30 @@ Trust model: senders name themselves, as for `/reload`; this guards a trusted ag
 - Specs: `spec/llm_context_batch_list_spec.rb`, `spec/edits_command_spec.rb`, `spec/bridge/edits_route_spec.rb`,
   `spec/web/edits_routes_spec.rb`, `spec/worker_spec.rb` (the sender check through a real worker),
   `spec/guardrails/shipped_bundle_spec.rb` (the rule).
+
+## The page (messages-edit P4b)
+
+The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
+
+- **The show's forms** (`LLMContextForms.build`, `llm_context_forms.rb`): a pure read like the list, so chi web
+  builds it from a worker's snapshot or the session file with no worker woken. For each whole entry the view sends
+  as a stub or a masked text (`LLMContextView::EDITED`), the text the model reads; for each tool result's run, its
+  stub (`text`), the line a dropped step's note adds after it (`added`, with `for`: the edits it speaks for), or
+  `left_out`; each with its edit's place in the list (`edit`, `order`, `who`, `kind`). The texts are
+  `LLMContextView#messages`' own. `Web::MessageDisplay#messages_for_display(forms:)` puts them on the items:
+  `ref` (`LLMContextRefs.entry_ref`, a step's `step_ref`) and `llm` on each item, and a step's rows' `marks[id].llm`.
+  The show's JSON gets `edits: {count, stubs, waiting}` (the chip's numbers).
+- **Only with a saved edit.** Without one (`LLMContextEdit.saved_in?` false) nothing is added: no `ref`, no
+  `llm`, no `edits`, no tail refs; the show's bytes and the goldens are as before. A participant's show passes none
+  of it on (`Web::ParticipantView`'s lists are unchanged).
+- **The page**: `llm_forms.js` draws the forms inside the items already there (`turn_html.js`: an answer's form after
+  its original, whose rendered html stays the bubble's own children as in Everything, its plain text in a
+  `display: contents` `span.llm-orig`; a message's and a note's form after their text, a row's form before its output); no new child of
+  `#history`. `llm_view.css` hides them in Everything and shows them in place of the originals under
+  `body.llm-model`. `llm_view.js` is the switch (a class, the session's `chi_llm_view` key, the pinned line
+  `#llmViewLine` above `#history`), `edits_chip.js` the ✂ chip (`BAR_ITEMS` key `edits`, a ⋯ row on a phone),
+  `edits_panel.js` the list (`GET …/edits` at each open; Restore sends `/edits restore ID`), `edits_wiring.js` wires
+  them (the owner's page only). Details: [web-frontend.md](web-frontend.md) ("The two views and the list of edits").
+- Specs: `spec/llm_context_forms_spec.rb`, `spec/web/session_show_edits_spec.rb`, `spec/bridge_spec.rb` (the tail's
+  refs), `spec/web/participant_view_spec.rb`; `spec/web/public/llm_forms.test.js`, `edits_chip.test.js`,
+  `edits_panel.test.js`, `llm_view.test.js`; the e2e "the Model's view shows a forgotten step's note…".

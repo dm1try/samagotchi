@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "time"
+require_relative "cache_confirm"
 require_relative "llm_context_edit"
 require_relative "llm_context_listing"
 require_relative "llm_context_notice"
@@ -54,10 +55,14 @@ module Samagotchi
         # Who made it, in the list's words: the agent, the user, a plugin by its name, chi.
         def who = List.who(by)
 
-        def to_h
+        # +price+ (the model's ModelPrice, or nil) adds +restore_cost+: what
+        # reading the restore's tail again costs ("≈$0.39"; none without a
+        # price or at 0).
+        def to_h(price: nil)
+          tail = List.tokens(restore_tail)
           { id: id, by: by, who: who, kind: kind, turn: turn, order: order, note: note, what: what, items: items,
-            freed_tokens: List.tokens(freed), restore_tail_tokens: List.tokens(restore_tail), at: at,
-            waiting: waiting }
+            freed_tokens: List.tokens(freed), restore_tail_tokens: tail, at: at, waiting: waiting,
+            restore_cost: CacheConfirm.money(tail, price) }.compact
         end
       end
 
@@ -69,9 +74,9 @@ module Samagotchi
         # {"the agent" => 2, "loop-guard" => 1}, in the order they first edited.
         def makers = edits.each_with_object(Hash.new(0)) { |edit, counts| counts[edit.who] += 1 }
 
-        def to_h
+        def to_h(price: nil)
           { turn: number, at: at, count: edits.size, freed_tokens: List.tokens(freed), makers: makers,
-            edits: edits.map(&:to_h) }
+            edits: edits.map { |edit| edit.to_h(price: price) } }
         end
       end
 
@@ -90,11 +95,12 @@ module Samagotchi
         # The edit +id+ names (a batch id, or an older edit's first output id), nil for none.
         def find(id) = (edits + waiting).find { |edit| edit.id == id.to_s }
 
-        # The JSON the routes answer.
-        def to_h
+        # The JSON the routes answer; +price+: the model's (the worker's
+        # answer: Engine#cache_restart_price), for each edit's restore_cost.
+        def to_h(price: nil)
           { v: VERSION, strategy: layers.empty? ? "none" : layers.join(","), count: count,
             freed_tokens: List.tokens(freed), sent_tokens: List.tokens(sent), whole_tokens: List.tokens(whole),
-            turns: turns.map(&:to_h), waiting: waiting.map(&:to_h),
+            turns: turns.map { |turn| turn.to_h(price: price) }, waiting: waiting.map(&:to_h),
             stubs: { count: stubs.number, freed_tokens: List.tokens(stubs.freed) } }
         end
       end

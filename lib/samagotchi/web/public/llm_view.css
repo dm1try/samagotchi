@@ -1,0 +1,108 @@
+/* The conversation's two views, the ✂ chip and its list (messages-edit P4b; the design:
+   ~/.claude/plans/messages-edit.mockup.html, sections 1 and 2). llm_forms.js draws what the model reads inside each
+   edited item (.llm-form); Everything hides it, the Model's view (body.llm-model, llm_view.js) shows it in place of
+   the original. These rules follow index.html's own <style>, so they name #history to win over it.
+   Colours are the :root tokens only (tokens.css). */
+
+/* Everything: the conversation as it happened, no mark on a row. */
+.llm-form{display:none}
+
+/* The Model's view: an edited bubble's original goes, its form shows (an answer's rendered html is the bubble's own
+   children, as in Everything: all but its form and the page's chrome, copy.js CHROME). */
+.llm-orig{display:contents}
+body.llm-model #history .llm-edited>:is(.llm-orig,.user-message,.note-text){display:none}
+body.llm-model #history .bubble.output.markdown.llm-edited>:not(.llm-form,.copy-btn,.turn-timing,.state-badge,.origin-label,.thumbs){display:none}
+body.llm-model #history .llm-form{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+body.llm-model #history .bubble>.llm-form{font-size:inherit;color:inherit}
+body.llm-model #history .llm-by{display:inline-block;color:var(--text-3)}
+/* A whole entry the model reads as one stub line (a dropped answer, a forgotten message): the stub's look, not a bubble's. */
+body.llm-model #history>.bubble.llm-edited.llm-stub{align-self:stretch;max-width:100%;color:var(--text-3);font-size:13px;line-height:1.45;background:var(--bg-inset);border:1px solid var(--border);border-left-width:1px;border-radius:8px;padding:6px 10px;box-shadow:none}
+body.llm-model #history>.bubble.llm-edited.llm-stub :is(.copy-btn,.turn-timing){display:none}
+body.llm-model #history>.bubble.llm-edited.llm-stub+.revise-row{display:none}
+/* A folded long answer the model reads as a stub: the stub shows, its fold row goes with the long form. */
+body.llm-model #history>.bubble.folded.llm-edited.llm-stub{display:block}
+body.llm-model #history>.answer-fold:has(+.bubble.llm-edited.llm-stub){display:none}
+body.llm-model #history>.answer-fold:not(.folded):has(+.bubble.llm-edited.llm-stub)+.bubble{border-top:1px solid var(--border);border-radius:8px}
+
+/* A tool row: its stub in place of its output (the mock-up's .stub inside a row). */
+body.llm-model #history .activity-row>.llm-form{flex:1 1 100%;min-width:0;margin:3px 0 0 var(--row-gutter);font-size:12px;line-height:1.45;color:var(--text-3);background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;padding:4px 8px}
+body.llm-model #history .activity-row:has(>.llm-row-text)>:is(.activity-output,.activity-read,.thumbs,.thumbs-hidden,.activity-diff){display:none}
+/* A step the model doesn't get (a step is left out whole: its rows all carry .llm-left, its <details> .llm-left-step,
+   turn_block.js): its rows, its thinking and its text go; the step goes whole unless it holds a ✂ line, a card or a
+   steer, which stay. */
+body.llm-model #history .activity-row:has(>.llm-left){display:none}
+body.llm-model #history .gen.llm-left-step>:is(.thinking,.gen-text){display:none}
+body.llm-model #history .gen.llm-left-step:not(:has(.hook-notice, .plugin-card, .steer-row)){display:none}
+/* The turn's summary line and an outline's fold count what the model is sent (turn_block.js .llm-sum, set only when
+   a step is left out). */
+.llm-sum{display:none}
+body.llm-model #history :is(.tw-sum,.outline-fold)>.llm-sum:not([hidden]){display:inline}
+body.llm-model #history .tw-sum:has(>.llm-sum:not([hidden]))>.turn-steps{display:none}
+body.llm-model #history .outline-fold>.fold-all{display:none}
+/* A dropped step's note: the last line of the row before it, after its output. */
+body.llm-model #history .activity-row>.llm-added{order:1}
+
+/* The turn's own ✂ line opens the list at its first edit (edits_wiring.js). */
+body.llm-edits .hook-notice.llm-context{cursor:pointer}
+
+/* The pinned line (#llmViewLine, above #history): always in view while the Model's view is on, in the conversation's
+   column (#history's own side padding, index.html: 960px wide, 8px on a phone); a phone's wraps its links under it. */
+#llmViewLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;margin:8px max(16px,calc((100% - 960px)/2)) 0;font-size:12px;color:var(--text-2);background:var(--accent-bg);border:1px solid var(--accent-border);border-radius:8px;padding:5px 10px}
+#llmViewLine[hidden]{display:none}
+#llmViewLine b{color:var(--text-bright)}
+#llmViewLine .llm-line-acts{margin-left:auto;display:inline-flex;gap:10px;align-items:center}
+#llmViewLine .llm-line-link{padding:0;font:inherit;color:var(--accent);background:transparent;border:0;cursor:pointer}
+@media(hover:hover){#llmViewLine .llm-line-link:hover{filter:none;text-decoration:underline}}
+@media(max-width:600px){
+  body.has-session #llmViewLine{margin:8px 8px 0}
+  #llmViewLine .llm-line-acts{flex-basis:100%;justify-content:flex-end}
+}
+
+/* The ✂ chip: the working set chip's look; the dot: the list changed since you last opened it; on: the Model's view. */
+#infoBar .meta .edits-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid transparent;cursor:pointer;font-family:inherit;font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
+#infoBar .meta .edits-chip:hover:not(:disabled){filter:none}
+#infoBar .meta .edits-chip:is(.on,[aria-expanded="true"]){color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}
+@media(hover:hover){#infoBar .meta .edits-chip:hover:not(:disabled){color:var(--text);border-color:var(--accent-border);background:var(--accent-bg)}}
+.edits-dot{display:none;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--accent-ring)}
+.edits-chip.changed .edits-dot{display:inline-block}
+
+/* The list (edits_panel.js): a popover at the chip, a bottom sheet on a phone. */
+.edits-popover .edits-head{display:flex;align-items:center;gap:10px}
+.edits-popover .edits-head strong{font-family:inherit;font-size:14px;color:var(--text-bright)}
+.edits-popover .edits-head .ctx-pop-close{margin-left:auto}
+.edits-popover .seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;font-size:12.5px;width:max-content}
+.edits-popover .seg button{padding:4px 12px;font:inherit;color:var(--text-2);background:var(--bg-panel);border:0;border-radius:0;cursor:pointer}
+.edits-popover .seg button.on{background:var(--accent);color:#fff;font-weight:600}
+.edits-popover .edits-sum{font-size:12px;color:var(--text-muted)}
+.edits-popover .grp{display:flex;align-items:baseline;gap:8px;width:100%;padding:6px 2px;font:inherit;font-size:13px;color:var(--text);text-align:left;background:transparent;border:0;border-top:1px solid var(--border);border-radius:0;cursor:pointer}
+.edits-popover .grp-w{color:var(--text-muted);width:12px;flex:none}
+.edits-popover .grp-mk{color:var(--text-muted);font-size:12px}
+.edits-popover .grp-r{margin-left:auto;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.edits-popover .grp-older{color:var(--accent)}
+.edits-popover :is(.ed,.ed-head){display:grid;grid-template-columns:78px 1fr 46px;gap:2px 8px;align-items:baseline;width:100%;padding:4px 2px 4px 20px;font:inherit;font-size:12.5px;color:var(--text-2);text-align:left;background:transparent;border:0;border-radius:0;cursor:pointer}
+.edits-popover .ed.open{display:grid;grid-template-columns:1fr;gap:2px;background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;padding:8px 10px 10px;margin:2px 0;cursor:default}
+.edits-popover .ed.open .ed-head{padding:0}
+.edits-popover .ed-who{color:var(--text-3)}
+.edits-popover .ed-fr{text-align:right;color:var(--text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.edits-popover .ed-nt{grid-column:2 / 4;color:var(--text-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edits-popover .ed.open .ed-nt{white-space:normal;color:var(--text-2)}
+.edits-popover .ed.open>:is(.ed-parts,.ed-cost,.ed-acts){margin-left:86px}
+.edits-popover .ed-parts{font-size:12px;color:var(--text-3);overflow-wrap:anywhere}
+.edits-popover .ed-cost{font-size:12px;color:var(--warn-text);background:var(--warn-bg);border:1px solid var(--warn-border);border-radius:6px;padding:4px 8px;margin-top:4px}
+.edits-popover .ed-acts{display:flex;gap:6px;margin-top:6px}
+.edits-popover .ed-restore{padding:4px 12px;font-size:12px;border-radius:6px}
+.edits-popover .foot-line{border-top:1px solid var(--border);padding-top:6px;font-size:12px;color:var(--text-muted)}
+.edits-popover .foot-line.next{border-top:0;padding-top:0}
+
+/* A phone: the sheet's larger targets; the switch full width; the pinned line wraps. */
+.edits-popover:not(.sheet) .more-grip{display:none}
+.edits-popover.sheet .edits-head{flex-wrap:wrap}
+.edits-popover.sheet .seg{order:3;width:100%;font-size:14px}
+.edits-popover.sheet .seg button{flex:1;text-align:center;padding:8px 6px}
+.edits-popover.sheet .grp{font-size:14px;padding:9px 2px}
+.edits-popover.sheet :is(.ed:not(.open),.ed-head){font-size:13.5px;grid-template-columns:74px 1fr 44px;padding-left:16px}
+.edits-popover.sheet .ed.open{padding-left:10px}
+.edits-popover.sheet .ed.open>:is(.ed-parts,.ed-cost,.ed-acts){margin-left:0}
+.edits-popover.sheet .grp-mk,.edits-popover.sheet .sum-free,.edits-popover.sheet .foot-more{display:none}
+.edits-popover.sheet .ed-restore{flex:1;min-height:44px;font-size:14px}
+@media(max-width:600px){body.llm-model #history .activity-row>.llm-form{margin-left:0}}

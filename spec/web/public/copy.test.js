@@ -117,3 +117,22 @@ test("installCopy: code blocks get a copy button in answers and delegate reports
   assert.ok(prompt.querySelector(".copy-code") === null);
   history.remove();
 });
+
+test("an edited bubble copies its original in Everything and what the Model's view shows in it (its form)", () => {
+  const bubble = document.createElement("div");
+  bubble.className = "bubble output markdown llm-edited";
+  bubble.setAttribute("data-copy-source", "Use sk-1");
+  bubble.innerHTML = '<p>Use sk-1</p><div class="llm-form"><span class="llm-by">(edited by redact: masked)</span>\nUse [r]</div>';
+  document.body.appendChild(bubble);
+  try {
+    assert.equal(bubbleCopyText(bubble), "Use sk-1");
+    document.body.classList.add("llm-model");
+    assert.equal(bubbleCopyText(bubble), "(edited by redact: masked)\nUse [r]");
+    bubble.removeAttribute("data-copy-source");
+    document.body.classList.remove("llm-model");
+    assert.equal(bubbleCopyText(bubble), "Use sk-1", "no source: its text without the hidden form");
+  } finally {
+    document.body.classList.remove("llm-model");
+    bubble.remove();
+  }
+});

@@ -146,13 +146,20 @@ module Samagotchi
       text = "about #{size_text(size)} tokens"
       text = "up to #{text}" if up_to
       text = "#{text}, #{size_text(cached)} of them cached now" if cached.to_i.positive?
-      if price
-        # A configured price whose input rate is 0 (a free local model) costs
-        # nothing: the part is left out rather than ", ≈)".
-        cost = price.cost(prompt_tokens: size, cached_tokens: 0, cache_write_tokens: 0, completion_tokens: 0)
-        text = "#{text}, ≈#{cost_text(cost)}" if cost.positive?
-      end
+      money = money(size, price)
+      text = "#{text}, #{money}" if money
       "(#{text})"
+    end
+
+    # "≈$0.27": reading +size+ tokens uncached at +price+'s input rate (a
+    # ModelPrice); nil without a size or a price, and at a price whose input
+    # rate is 0 (a free local model costs nothing: the part is left out
+    # rather than ", ≈)").
+    def money(size, price)
+      return nil unless size && price
+
+      cost = price.cost(prompt_tokens: size, cached_tokens: 0, cache_write_tokens: 0, completion_tokens: 0)
+      "≈#{cost_text(cost)}" if cost.positive?
     end
 
     # "104k", "8.2k", "950"; nil without a count.

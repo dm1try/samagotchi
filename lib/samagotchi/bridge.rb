@@ -503,14 +503,14 @@ module Samagotchi
     # The session's folder (working_directory) rides along: what the web
     # checks the answer's file refs against without reading the session file.
     # @return [Hash] {session_id:, working_directory:, session_state_snapshot:, answer:, cards:, event_seq:, event_id:}
-    # +turn_id+: that turn's answer, not the newest (Engine#last_answer_message).
+    # +turn_id+: that turn's answer, not the newest (Engine#last_answer_message); refs: LLMContextRefs.tail_refs.
     def tail_frame(turn_id: nil)
       @event_log.synchronize do
         seq = @event_log.event_count
         state = @engine.session_state_snapshot.merge(event_seq: seq, event_id: event_id(seq))
         { session_id: @session_id, working_directory: @engine.session&.working_directory,
           session_state_snapshot: state, answer: @engine.last_answer_message(turn_id: turn_id),
-          cards: cards_listing, event_seq: seq, event_id: event_id(seq) }
+          cards: cards_listing, event_seq: seq, event_id: event_id(seq), **LLMContextRefs.tail_refs(@engine.session&.messages, turn_id) }
       end
     end
 

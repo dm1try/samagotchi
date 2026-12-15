@@ -8,6 +8,7 @@ import { drawingTurn, drawnIds, drawnKind } from "../../../lib/samagotchi/web/pu
 import { turnGroups } from "../../../lib/samagotchi/web/public/timing.js";
 import { turnHistoryNodes } from "../../../lib/samagotchi/web/public/turn_block.js";
 import { historyShape } from "../../../lib/samagotchi/web/public/history_shape.js";
+import fs from "node:fs";
 
 const started = { type: "turn_started", prompt: "hi", turn_id: "T1" };
 const gen = (n) => ({ type: "generation_started", iteration: n });
@@ -202,3 +203,74 @@ test("a turn made from its messages draws each kind of row as live: stopped, blo
   assert.match(rows[8], /activity-status error.*activity-state error/);
   assert.ok(host.querySelector("[data-undrawn]") === null);
 });
+
+// The Model's view counts what the model is sent (llm_forms.js sentWork): a
+// step left out (its rows' llm.left_out) is out of the count, said plainly.
+test("a drawn turn with a step left out: its summary line for the Model's view counts what is sent", () => {
+  const row2 = (n, id) => row(n).map((e) => ({ ...e, tool_id: id }));
+  const events = [started, gen(1), say(1, "a"), ...row2(1, "t1"), gen(2), say(2, "b"), ...row2(2, "t2"), gen(3), say(3, "Done.")];
+  const items = (marks) => [{ role: "user", content: "hi", turn_id: "T1", drawn: "T1" },
+    { role: "assistant", content: "a", drawn: "T1", ...(marks ? { marks } : {}) },
+    { role: "assistant", content: "b", drawn: "T1" }, { role: "assistant", content: "Done.", drawn: "T1" }];
+  const left = drawn(events, items({ t1: { llm: { left_out: true, edit: "b1" } } }));
+  assert.equal(left.querySelector(".tw-sum > .turn-steps").textContent, "2 steps · 2 tool calls");
+  const sent = left.querySelector(".tw-sum > .llm-sum");
+  assert.equal(sent.hidden, false);
+  assert.equal(sent.textContent, "1 step · 1 tool call · 1 step left out");
+  const all = drawn(events, items(null)).querySelector(".tw-sum > .llm-sum");
+  assert.ok(all.hidden && all.textContent === "", "nothing left out: Everything's line in both views");
+});
+
+// The Model's view hides a step left out (llm_view.css, under body.llm-model):
+// its rows, thinking and text, and the whole step unless a ✂ line, a card or
+// a steer sits in it (those stay: the turn's ✂ line must not vanish).
+test("a step left out is marked; the Model's view hides it whole, or all but the ✂ line in it", () => {
+  const css = fs.readFileSync(new URL("../../../lib/samagotchi/web/public/llm_view.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const hides = [...css.matchAll(/([^{}]*\.llm-left-step[^{}]*)\{display:none\}/g)].map((m) => m[1].trim());
+  assert.equal(hides.length, 2);
+  const row2 = (n, id) => row(n).map((e) => ({ ...e, tool_id: id }));
+  const scissors = { type: "llm_context_edited", text: "✂ loop-guard dropped 1 step · frees nothing", batches: [{ id: "b1" }] };
+  const events = [started, gen(1), say(1, "a"), ...row2(1, "t1"), scissors, gen(2), say(2, "b"), ...row2(2, "t2"), gen(3), say(3, "c"),
+    ...row2(3, "t3"), gen(4), say(4, "Done.")];
+  const leftOut = { llm: { left_out: true, edit: "b1" } };
+  const items = [{ role: "user", content: "hi", turn_id: "T1", drawn: "T1" },
+    { role: "assistant", content: "a", drawn: "T1", marks: { t1: leftOut } },
+    { role: "assistant", content: "b", drawn: "T1", marks: { t2: leftOut } },
+    { role: "assistant", content: "c", drawn: "T1" }, { role: "assistant", content: "Done.", drawn: "T1" }];
+  const host = drawn(events, items);
+  const gens = [...host.querySelectorAll(".gen")];
+  assert.deepEqual(gens.map((g) => g.classList.contains("llm-left-step")), [true, true, false]);
+  assert.ok(gens[0].querySelector(".hook-notice.llm-context"), "the ✂ line sits in the first step");
+  document.body.append(host);
+  host.id = "history";
+  document.body.classList.add("llm-model");
+  try {
+    const hidden = new Set(hides.flatMap((sel) => [...document.querySelectorAll(sel)]));
+    assert.ok(!hidden.has(gens[0]), "the step holding the ✂ line stays");
+    assert.ok(hidden.has(gens[0].querySelector(":scope > .gen-text")), "its text goes");
+    assert.ok(hidden.has(gens[1]), "a step with nothing else goes whole");
+    assert.ok(!hidden.has(gens[2]));
+  } finally {
+    document.body.classList.remove("llm-model");
+    host.remove();
+  }
+});
+
+test("an outline's fold with a step left out: its Model's view count beside Everything's", () => {
+  const row2 = (n, id) => row(n).map((e) => ({ ...e, tool_id: id }));
+  // Step 1 says something (an outline needs a narrated step); 2-4 fold.
+  const quiet = [1, 2, 3, 4].flatMap((n) => [gen(n), ...(n === 1 ? [say(1, "Looking.")] : []), ...row2(n, `t${n}`)]);
+  const events = [started, ...quiet, gen(5), say(5, "Done.")];
+  const items = (marks) => [{ role: "user", content: "hi", turn_id: "T1", drawn: "T1" },
+    ...[1, 2, 3, 4].map((n) => ({ role: "assistant", content: n === 1 ? "Looking." : "", drawn: "T1", ...(marks?.[n] ? { marks: marks[n] } : {}) })),
+    { role: "assistant", content: "Done.", drawn: "T1" }];
+  const fold = (host) => host.querySelector(".outline-fold");
+  const plain = fold(drawn(events, items(null)));
+  assert.ok(plain, "the quiet steps fold");
+  assert.equal(plain.children.length, 0, "nothing left out: the fold's text as before");
+  const left = fold(drawn(events, items({ 2: { t2: { llm: { left_out: true, edit: "b1" } } } })));
+  assert.equal(left.querySelector(".fold-all").textContent, plain.textContent);
+  assert.equal(plain.textContent, "3 steps");
+  assert.equal(left.querySelector(".llm-sum").textContent, "2 steps · 1 left out");
+});
+

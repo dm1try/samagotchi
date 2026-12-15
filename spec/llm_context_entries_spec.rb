@@ -145,7 +145,7 @@ RSpec.describe "LLM context edits on any entry" do
   end
 
   describe "the ✂ row" do
-    it "groups a plugin's dropped steps and names who dropped them; a batch made in a turn emits it" do
+    it "groups a plugin's dropped steps and names who dropped them, each step by its first call; a batch made in a turn emits it" do
       rows = []
       request = Samagotchi::LLMContextBatch::Request.new(
         ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: %w[step:t2 step:t3])], note: "repeated call"
@@ -155,7 +155,9 @@ RSpec.describe "LLM context edits on any entry" do
       expect(rows.size).to eq(1)
       expect(rows.first[:text]).to eq("✂ loop-guard dropped 2 steps · frees nothing")
       expect(rows.first[:groups]).to eq([{ kind: "drop", note: "repeated call", by: "plugin:loop-guard",
-                                           items: [{ kind: "step", ref: "step:t2" }, { kind: "step", ref: "step:t3" }] }])
+                                           items: [{ kind: "step", ref: "step:t2", tool: "read", title: "lib/config.rb" },
+                                                   { kind: "step", ref: "step:t3", tool: "execute",
+                                                     title: "grep -n parse lib/engine.rb" }] }])
       expect(rows.first[:batches]).to eq([{ id: result.batch_id, kind: "drop", by: "plugin:loop-guard" }])
     end
 

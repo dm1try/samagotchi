@@ -69,6 +69,19 @@ RSpec.describe Samagotchi::Bridge::EditsRoute do
     expect(status).to eq(200)
     expect(body).to include("v" => 1, "strategy" => "none", "count" => 1)
     expect(body["turns"].first["edits"].first).to include("id" => made.batch_id, "who" => "the user", "what" => "1 output")
+    expect(body["turns"].first["edits"].first).not_to have_key("restore_cost")
+  end
+
+  it "gives each edit what its restore costs at the session's model's price" do
+    request = Samagotchi::LLMContextBatch::Request.new(ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: ["t2"])], note: "x")
+    Samagotchi::LLMContextBatch.call(session.messages, request, actor: "user")
+    price = Samagotchi::ModelPrice.new(input: 3_000_000.0, cache_read: 0.0, cache_write: 0.0, output: 0.0)
+    allow(engine).to receive(:cache_restart_price).and_return(price)
+
+    edit = client.get("edits").last["turns"].first["edits"].first
+
+    tokens = edit["restore_tail_tokens"]
+    expect(edit["restore_cost"]).to eq(Samagotchi::CacheConfirm.money(tokens, price)).and start_with("≈$")
   end
 
   # Mid-turn the list is the running turn's view (EventFanout#turn_view,

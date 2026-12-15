@@ -12,6 +12,9 @@ require_relative "../objectives"
 require_relative "../output_formatter"
 require_relative "../question_asked"
 require_relative "../guardrails/approvals"
+require_relative "../llm_context_forms"
+require_relative "../llm_context_refs"
+require_relative "../working_set_part"
 require_relative "../session_command_catalog"
 require_relative "../session_metrics"
 require_relative "../session_setting"
@@ -149,7 +152,8 @@ module Samagotchi
         timing = timing_payload(id, live_metrics: reads.state && reads.state["metrics"], persisted: persisted)
         raw_cards = live_or_saved(turn_snapshot, "cards") { saved_cards(id, messages: raw_messages) }
         drawn = show_drawn_lines(reads, timing: timing, entries: raw_cards)
-        messages = messages_for_display(raw_messages, cwd: session.working_directory, drawings: drawn)
+        forms = show_forms(reads)
+        messages = messages_for_display(raw_messages, cwd: session.working_directory, drawings: drawn, forms: forms)
         json_response(200, {
           session: session_json,
           history: read_history(id),
@@ -189,8 +193,30 @@ module Samagotchi
           last_event_seq: reads.event_seq,
           last_event_id: reads.event_id,
           timing: timing,
-          **objectives_field(id, raw_messages, turn_snapshot)
+          **objectives_field(id, raw_messages, turn_snapshot),
+          **edits_field(forms)
         })
+      end
+
+      # What the page's Model's view draws in place of each edited part and
+      # the chip's numbers (LLMContextForms, messages-edit P4b), under the
+      # strategy the session's llm_context summary names (the working set's
+      # and the list's source, #working_set_source): no worker is woken. An
+      # empty one when it fails: the history then carries its refs and no
+      # edit data.
+      def show_forms(reads)
+        live = reads.state && { "session_state_snapshot" => reads.state }
+        source = working_set_source(live, reads.session)
+        messages = WorkingSetPart.symbolized(reads.raw_messages)
+        LLMContextForms.build(messages, strategy: source.strategy, cwd: source.cwd)
+      rescue StandardError => e
+        Log.debug(:web, "show_forms_failed", sid: reads.id, error: e.class.name)
+        LLMContextForms.empty
+      end
+
+      # The chip's numbers, only for a session with something to list.
+      def edits_field(forms)
+        forms.empty? ? {} : { edits: forms.summary }
       end
 
       # The session's list (the page's strip), and no key with no list: a
@@ -393,6 +419,7 @@ module Samagotchi
           cwd = tail_working_directory(id, tail, answer)
           answer = without_file_refs(answer) unless cwd
           messages = last_assistant_for_display([answer].compact, cwd: cwd)
+          refs = tail["refs"]
         else
           session = @session_class.load(id, state_dir: default_state_dir)
           status = displayed_status(session)
@@ -400,6 +427,7 @@ module Samagotchi
           notes = session.prompt_notes.map(&:to_h)
           parts = saved_prompt_parts(session)
           messages = last_assistant_for_display(session.messages, turn_id: turn_id, cwd: session.working_directory)
+          refs = saved_turn_refs(session, turn_id)
         end
         session_json = { id: id, status: status, used_memory_names: Array(used), prompt_notes: Array(notes) }
         # A live worker's state without the key (an older worker) leaves it out:
@@ -411,11 +439,20 @@ module Samagotchi
           tail: true,
           session: session_json,
           messages: messages,
+          # The refs of the turn's opening and answer (messages-edit P4b): the
+          # page stamps them on the bubbles it drew live. An older worker's
+          # tail has none: the key is left out.
+          **(refs.is_a?(Hash) ? { refs: refs.slice("opening", "answer", :opening, :answer) } : {}),
           markdown_warning: @markdown_renderer.warning,
           markdown_tip: @markdown_renderer.tip,
           **viewer_capabilities(req),
           timing: timing
         })
+      end
+
+      # The saved session's turn refs (LLMContextRefs.tail_refs), nil without.
+      def saved_turn_refs(session, turn_id)
+        LLMContextRefs.tail_refs(WorkingSetPart.symbolized(session.messages), turn_id)[:refs]
       end
 
       # The folder the live tail's answer's file refs must stay under: the

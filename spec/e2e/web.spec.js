@@ -1,5 +1,6 @@
 // Happy paths of the web UI against a scripted fake model (support/scripts).
 // Assertions are on page state only; every wait is on the DOM, no sleeps.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -314,9 +315,10 @@ test("a reload mid-turn and after it keeps the retry row, the answered card and 
 
 // LLM context edits (llm_context.strategy stale, apply next_request): the
 // second read of a file stubs the first from the next request, a ✂ row of
-// the step that read it again, live and after a reload; the reload also
-// marks the first read's row with what the model is sent instead.
-test("a stale read's stub shows as a ✂ row live and after a reload, and a reload marks the stubbed read", async ({ page, script, configExtra, projectFile }) => {
+// the step that read it again, live and after a reload. The stubbed read's
+// row has no mark (messages-edit P4b: Everything shows the conversation as
+// it happened); chi's own stub alone gives the bar a bare ✂ chip.
+test("a stale read's stub shows as a ✂ row live and after a reload; the stubbed read's row has no mark, the bar a bare ✂", async ({ page, script, configExtra, projectFile }) => {
   projectFile("e2e-notes.txt",
     Array.from({ length: 40 }, (_, i) => `${i + 1}: a note line long enough to be worth a stub`).join("\n") + "\n");
   configExtra("llm_context:\n  strategy: [stale]\n  apply: next_request\n");
@@ -337,9 +339,98 @@ test("a stale read's stub shows as a ✂ row live and after a reload, and a relo
   await expect(page.locator("#history .hook-notice.llm-context")).toHaveCount(1);
   const rows = work.locator(".activity-row");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator(".activity-edit")).toHaveText(/^✂ stubbed: superseded by a later read · ~\d+ tokens$/);
-  await expect(rows.nth(0).locator(".activity-edit")).toHaveAttribute("title", /^t1: ✂ stubbed/);
-  await expect(rows.nth(1).locator(".activity-edit")).toHaveCount(0);
+  await expect(work.locator(".activity-edit")).toHaveCount(0);
+  await expect(rows.nth(0).locator(".llm-row-text")).toBeHidden();
+  await expect(page.locator("#infoText .edits-chip")).toHaveText("✂");
+});
+
+// The two views (messages-edit P4b): the agent forgets two steps and an old
+// answer of an earlier turn (forget_outputs, applied at the turn's end: the
+// first step keeps its call and the note, the second is left out). With no
+// reload, Everything shows no mark; the Model's view (the chip's panel) shows
+// the step's note, not the left-out step, and the answer's stub, the line
+// pinned above the history; Restore in the list brings them back. With the
+// Model's view on, a later turn's forget shows at its end with no click.
+test("the Model's view shows a forgotten step's note and an old answer's stub with no reload; Everything shows no mark; Restore brings both back", async ({ page, chi, configExtra }) => {
+  test.setTimeout(60_000);
+  configExtra("llm_context:\n  strategy: [forget]\n  protect_steps: 0\n");
+  const scriptFile = path.join(chi.dirs.fake, "script.json");
+  const write = (iterations) => fs.writeFileSync(scriptFile, JSON.stringify({ delay: 0.02, iterations }));
+  // An answer's ref (LLMContextRefs.entry_ref): its place and 4 hex of its role and text, from the session file.
+  const refOf = (prefix) => {
+    const id = page.url().match(/#\/s\/([0-9a-f-]+)$/)[1];
+    const dir = path.join(chi.dirs.state, "samagotchi", "sessions");
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), "utf8"));
+    const entries = meta.messages_log
+      ? fs.readFileSync(path.join(dir, id, meta.messages_log.file), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e && e.role)
+      : meta.messages;
+    const at = entries.findIndex((e) => e.role === "model" && String(e.content).startsWith(prefix));
+    const head = entries[0]?.role === "system" && !entries[0]?.kind;
+    return `#${head ? at : at + 1}:${crypto.createHash("sha256").update(`model\n${entries[at].content}`).digest("hex").slice(0, 4)}`;
+  };
+  const openWork = async (work) => {
+    await work.locator(":scope > summary").click();
+    for (const gen of await work.locator("details.gen > summary").all()) if (await gen.isVisible()) await gen.click();
+  };
+  write([{ tools: [{ name: "execute", arguments: { command: "echo E2E_SURVEY_OUT" } }] },
+         { tools: [{ name: "execute", arguments: { command: "echo E2E_SECOND_OUT" } }] },
+         { text: "E2E_OLD_ANSWER the first survey." }]);
+  await send(page, "Survey the folder");
+  await turnEnded(page, 1);
+  // A newer answer (the agent's last answer stays: LLMContextForget).
+  write([{ text: "E2E_NEWER_ANSWER the plan." }]);
+  await send(page, "Plan it");
+  await turnEnded(page, 2);
+  write([{ tools: [{ name: "forget_outputs", arguments: { steps: ["step:t1", "step:t2"], ids: [refOf("E2E_OLD_ANSWER")], note: "E2E_NOTE dead end: the survey" } }] },
+         { text: "Cleaned up." }]);
+  await send(page, "Clean up");
+  await turnEnded(page, 3);
+
+  // Everything: no mark, the old answer as it was, the forgotten steps' rows
+  // (their turn's work opened) as they ran; the chip counts the edit.
+  const chip = page.locator("#infoText .edits-chip");
+  await expect(chip).toHaveText("✂ 1");
+  const old = page.locator("#history .bubble.output").first();
+  await expect(old).toContainText("E2E_OLD_ANSWER");
+  const work = page.locator("#history .turn-work").first();
+  await openWork(work);
+  await expect(work.locator(".activity-row:visible")).toHaveCount(2);
+  await expect(page.locator("#history .llm-form:visible")).toHaveCount(0);
+  await expect(page.locator("#llmViewLine")).toBeHidden();
+
+  // The Model's view from the chip's panel: the first step's note, the second
+  // step gone, the answer's stub, the pinned line.
+  await chip.click();
+  const panel = page.locator("#editsPopover");
+  await expect(panel.locator(".edits-sum")).toContainText("1 edit in force");
+  await panel.getByRole("button", { name: "Model's view" }).click();
+  await expect(page.locator("#llmViewLine")).toHaveText(/Model's view · all 1 edit/);
+  // The switch read the session again (a ✂ event since the rows were drawn): the turn's work is drawn folded.
+  await page.keyboard.press("Escape");
+  await openWork(work);
+  await expect(work.locator(".activity-row:visible")).toHaveCount(1);
+  await expect(work.locator(".llm-row-text:visible")).toContainText("E2E_NOTE");
+  await expect(page.locator("#history .bubble.llm-edited.llm-stub .llm-form")).toBeVisible();
+  await expect(page.locator("#history .bubble.llm-edited.llm-stub > :not(.llm-form, .copy-btn)").first()).toBeHidden();
+
+  // Restore in the list (the pinned line's List): they come back, the chip goes.
+  await page.locator("#llmViewLine").getByRole("button", { name: "List" }).click();
+  await panel.locator(".ed").first().click();
+  await expect(panel.locator(".ed-cost")).toContainText("Restore sends");
+  await panel.getByRole("button", { name: "Restore" }).click();
+  await expect(chip).toHaveCount(0);
+  await expect(page.locator("#history .llm-form")).toHaveCount(0);
+  await expect(page.locator("#history .bubble.output").first()).toContainText("E2E_OLD_ANSWER");
+  await expect(page.locator("#history .bubble.output").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The Model's view stays on: a turn that forgets an answer shows its stub at its end, no click.
+  write([{ tools: [{ name: "forget_outputs", arguments: { ids: [refOf("E2E_NEWER_ANSWER")], note: "E2E_NOTE2 the plan is done" } }] },
+         { text: "Done." }]);
+  await send(page, "Forget the plan");
+  await turnEnded(page, 4);
+  await expect(page.locator("#history .bubble.llm-edited.llm-stub .llm-form")).toContainText("E2E_NOTE2");
+  await expect(chip).toHaveText("✂ 1");
 });
 
 // A price under hosts.<name>.models: the fake reports usage without
