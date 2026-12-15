@@ -64,7 +64,9 @@ module Samagotchi
     # conversation from the last one's (Engine#live_conversation).
     # +tally+: the turn's wipe count (Tally), shared by the turn's calls.
     Turn = Data.define(:conversation, :context, :emit, :turn_id, :tally) do
-      def initialize(emit: nil, turn_id: nil, tally: Tally.new(started_chars: nil, batches: []), **fields) = super
+      def initialize(emit: nil, turn_id: nil, tally: nil, **fields)
+        super(**fields, emit: emit, turn_id: turn_id, tally: tally || Tally.new(started_chars: nil, batches: []))
+      end
     end
 
     # What one turn's forgets have stopped sending, for the big-wipe card

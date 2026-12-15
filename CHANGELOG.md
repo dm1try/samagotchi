@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- The big-forget card counts a step-limit Continue with its earlier turn; two near-half forgets now ask first.
+
 ## [0.212.0] - 2026-12-15
 
 ### Added

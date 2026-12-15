@@ -311,18 +311,20 @@ module Samagotchi
     #   run it resumes started in +messages+; that run's model messages keep
     #   their thought blocks (#prepare_conversation), as within one run. nil:
     #   every earlier thought is stripped.
+    # @param wipe_tally [LLMContextForget::Tally, nil] a step-limit Continue's
+    #   previous turn count; nil starts a fresh count.
     # @param context [TurnContext] the run's turn (Engine#generate's); a
     #   bare kernel's own (#own_context) by default. Its settings take the
     #   run's model name: this run's own copy, never published.
     # @return [LLM::ModelResult] final visible response with continuation metadata
     def run(messages, max_iterations: IterationLimit::DEFAULT, on_stream_event: nil, cancel_controller: nil, model_name: nil, max_tool_output_chars: nil, pending_input: nil,
-            reasoning_since: nil, context: own_context)
+            reasoning_since: nil, wipe_tally: nil, context: own_context)
       settings = context.settings || LLM::TurnSettings.none
       @context = context.with(settings: settings.with(model_name: completion_model_name(model_name)))
       @last_slot = nil
       turn = start_turn(messages, on_stream_event: on_stream_event, cancel_controller: cancel_controller,
                                   pending_input: pending_input, cap: ToolOutputCut.max_chars(max_tool_output_chars),
-                                  reasoning_since: reasoning_since)
+                                  reasoning_since: reasoning_since, wipe_tally: wipe_tally)
 
       max_iterations.times do |iteration_index|
         turn.iteration = iteration_index + 1
@@ -380,13 +382,13 @@ module Samagotchi
                             :buffer_mark, keyword_init: true)
     private_constant :Turn, :Request, :Generation
 
-    def start_turn(messages, on_stream_event:, cancel_controller:, pending_input:, cap:, reasoning_since: nil)
+    def start_turn(messages, on_stream_event:, cancel_controller:, pending_input:, cap:, reasoning_since: nil, wipe_tally: nil)
       conversation = prepare_conversation(messages, keep_thought_from: ReasoningHistory.run_start(messages, reasoning_since))
       context = ContextStatus.new(conversation: conversation, llm_context: turn_settings.llm_context,
                                   counted_chars_per_token: @counted_chars_per_token)
       emit = ->(event) { emit_stream_event(on_stream_event, event) }
       @llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: context, emit: emit,
-                                                     turn_id: @context.id)
+                                                     turn_id: @context.id, tally: wipe_tally)
       Turn.new(
         conversation: conversation, context: context,
         empty_retry: EmptyAnswerRetry.new, empty_steps: [], tool_activity: [], buffer: +"", streamed_thinking: +"",

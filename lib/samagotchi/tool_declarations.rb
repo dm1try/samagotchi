@@ -593,7 +593,8 @@ module Samagotchi
                                  "a change there makes the server read again) and states; list: \"turn:7\" one " \
                                  "turn. dry_run: true says what a call would do. One call is one edit with one " \
                                  "note; restore takes its id (like b3f9a) too. Forgetting more than half of the " \
-                                 "context in one turn asks the user first."
+                                 "context in one turn asks the user first. A step-limit Continue counts with the " \
+                                 "turn it continues."
 
     module_function
 
