@@ -120,7 +120,8 @@ module Samagotchi
         LLMContextBatch::Request.new(ops: [op], note: "")
       when "drop"
         words = WorkingSetSteer.words(rest)
-        refs = words.take_while { |word| word.match?(REF) }
+        # A quoted word is the note's, never a ref: `/edits drop t9 "t41 was wrong"`, `/edits drop t9 "t41"`.
+        refs = rest.to_s.scan(WorkingSetSteer::WORD).map(&:last).take_while { |bare| bare&.match?(REF) }
         raise ArgumentError, USAGE if refs.empty?
 
         note = words.drop(refs.size).join(" ")
