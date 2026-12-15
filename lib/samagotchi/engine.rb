@@ -759,7 +759,7 @@ module Samagotchi
         kept, event = yield(seconds)
         event[:turn_id] = turn.id
         event[:verify] = true if turn.verify
-        revises = @verify_anchors.stamp_opening(kept, turn, outcome)
+        revises = stamp_turn_opening(kept, turn, outcome, exhausted:)
         kept_range!(event, turn, kept)
         replace_session_messages(turn.session, kept) if kept
         @event_fanout.drop_turn_view

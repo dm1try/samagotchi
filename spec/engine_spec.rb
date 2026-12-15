@@ -409,6 +409,66 @@ RSpec.describe Samagotchi::Engine do
         expect(events.find { |event| event[:type] == :turn_completed }[:revises]).to eq(turn_id: v2)
       end
 
+      def self_edit(message) = Samagotchi::LLMContextEdit.on(message)[Samagotchi::LLMContextEdit::SELF]
+
+      it "drops the old answer from what is sent (by chi), its ✂ row at the turn's end before :turn_completed" do
+        session = make_session
+        session.messages = history.dup
+        events = []
+
+        run_revise(build_engine(profile: "gemma4"), session, revises: v1, events: events)
+
+        old = session.messages.find { |message| message[:content] == "PROJ-1: a long draft" }
+        expect(self_edit(old)).to have_attributes(kind: :drop, by: "chi", note: "revised in turn 2")
+        expect(self_edit(opening(session, v1))).to be_nil
+        sent = Samagotchi::LLMContextView.new.messages(session.messages).map { |message| message[:content] }
+        expect(sent).to include("write the ticket", "(dropped by chi: revised in turn 2)", "PROJ-1: shorter")
+        expect(sent).not_to include("PROJ-1: a long draft")
+        types = events.map { |event| event[:type] }
+        expect(types.index(:llm_context_edited)).to be < types.index(:turn_completed)
+        expect(events.find { |event| event[:type] == :llm_context_edited }).to include(moment: "turn_end")
+      end
+
+      it "leaves the old answer sent after a Revise that stopped at its step limit (no finished new answer)" do
+        session = make_session
+        session.messages = history.dup
+        step = { role: "model", content: "Let me check. <|tool_call>call:read{path:<|\"|>a<|\"|>}<tool_call|>" }
+        conversation = session.messages + [{ role: "user", content: "shorter", turn_id: v3 }, step,
+                                           { role: "tool_response", content: "[read] a", tool_ids: ["t1"] }]
+        allow(kernel).to receive(:run).and_return(
+          Samagotchi::LLM::ModelResult.new(text: "", conversation: conversation, exhausted: true, pending_tool_calls: true,
+                                           tool_activity: [])
+        )
+        events = []
+
+        build_engine(profile: "gemma4").run_turn(session, "shorter", id: v3, revises: Samagotchi::ReviseAnchor.new(turn_id: v1),
+                                                                     on_event: proc { |event| events << event })
+
+        expect(session.messages.none? { |message| message.key?(:edits) }).to be(true)
+        expect(events.map { |event| event[:type] }).not_to include(:llm_context_edited)
+        expect(events.find { |event| event[:type] == :turn_completed }).to be_truthy
+      end
+
+      it "leaves the old answer sent after a canceled Revise (no anchor)" do
+        session = make_session
+        session.messages = history.dup
+        # Its answer came before the cancel: only the canceled outcome keeps the old one sent.
+        conversation = session.messages + [{ role: "user", content: "shorter", turn_id: v3 },
+                                           { role: "model", content: "PROJ-1: short" }]
+        allow(kernel).to receive(:run).and_return(
+          Samagotchi::LLM::ModelResult.new(text: "PROJ-1: short", conversation: conversation, exhausted: false,
+                                           pending_tool_calls: false, tool_activity: [], canceled: true,
+                                           cancellation_reason: "user_interrupt")
+        )
+        events = []
+
+        build_engine(profile: "gemma4").run_turn(session, "shorter", id: v3, revises: Samagotchi::ReviseAnchor.new(turn_id: v1),
+                                                                     on_event: proc { |event| events << event })
+
+        expect(session.messages.none? { |message| message.key?(:edits) }).to be(true)
+        expect(events.map { |event| event[:type] }).not_to include(:llm_context_edited)
+      end
+
       it "is not stamped when no prompt carries the draft's turn (a stale page, a rolled-back turn)" do
         session = make_session
         session.messages = history.dup
