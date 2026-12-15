@@ -85,8 +85,30 @@ module Samagotchi
           commands: commands,
           # ctx.grants' store: the recorder's double, in memory (seeded by the test).
           grants: -> { recorder[:session_id] ? recorder.grants : nil },
-          sign_in: ->(bundle, **options, &build) { recorder.sign_in(bundle, **options, &build) }
+          sign_in: ->(bundle, **options, &build) { recorder.sign_in(bundle, **options, &build) },
+          conversation: ->(handler) { conversation_place(recorder, handler) }
         )
+      end
+
+      # Where ctx.conversation's call lands in the kit (chi's is
+      # Engine#plugin_conversation_place): the recorder's +conversation+, a
+      # hook's of a running turn in place (the turn's own copy), else (a
+      # command, a hook with running: false) on a copy that replaces it.
+      # A participant's turn (turn_author:) is refused, as in chi; the
+      # cards go to Recorder#edit_ask.
+      # @return [LLMContextPlugin::Place, Symbol]
+      def conversation_place(recorder, handler)
+        require_relative "../llm_context_plugin"
+        return :participant if Speaker.participant_author?(recorder[:turn_author])
+
+        session = Struct.new(:working_directory) { def delegate? = false }.new(recorder[:cwd])
+        guard = LLMContextBatch::Guard.new(approve: ->(verdict, _turn) { recorder.edit_ask(verdict) }, session: -> { session },
+                                           interface: -> { recorder[:frontend] })
+        list = recorder[:conversation]
+        return LLMContextPlugin::Place.new(where: :turn, conversation: list, layers: [], guard: guard) if handler && recorder[:running]
+
+        LLMContextPlugin::Place.new(where: :stored, conversation: list, layers: [], guard: guard,
+                                    commit: ->(messages) { recorder.set(conversation: messages) })
       end
 
       # ctx.model_names for a model ref when the test sets none: the ref,

@@ -18,6 +18,9 @@ module Samagotchi
       # The thread-local Context#with_event keeps its handler events in;
       # the start block runs with it cleared.
       CURRENT_EVENTS = :samagotchi_plugin_current_events
+      # The thread-local Context#as_command keeps its commands in (cleared
+      # the same way: a service started from a command is no command).
+      CURRENT_COMMANDS = :samagotchi_plugin_commands
       # Thread.current key: true while a start block runs (the turn's own
       # thread too: a ctx.http call there isn't the turn's).
       STARTING = :samagotchi_plugin_service_starting
@@ -99,12 +102,15 @@ module Samagotchi
       # #value started it: no event helper or ctx.http turn cancel inside.
       def start_outside_handler
         events = Thread.current[CURRENT_EVENTS]
+        commands = Thread.current[CURRENT_COMMANDS]
         starting = Thread.current[STARTING]
         Thread.current[CURRENT_EVENTS] = nil
+        Thread.current[CURRENT_COMMANDS] = nil
         Thread.current[STARTING] = true
         @start.call(self)
       ensure
         Thread.current[CURRENT_EVENTS] = events
+        Thread.current[CURRENT_COMMANDS] = commands
         Thread.current[STARTING] = starting
       end
 

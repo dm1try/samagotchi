@@ -51,6 +51,10 @@ module Samagotchi
     # ctx.project's value: it reads the guardrails' denylist, which a
     # plugin that never asks (and the bundle test kit) doesn't load.
     autoload :Project, File.expand_path("project", __dir__)
+    # ctx.conversation's value: loaded with a bundle's first call (it loads
+    # the edits' core, LLMContextPlugin).
+    autoload :Conversation, File.expand_path("conversation", __dir__)
+    autoload :ConversationError, File.expand_path("conversation", __dir__)
 
     # The Engine's side of a Context: callables, so the Engine itself is
     # never handed out. +messages+ returns the conversation, +notify+ takes
@@ -111,13 +115,16 @@ module Samagotchi
     # the test kit's in memory), nil with no session yet. +panel_names+
     # (bundle) returns that bundle's session_bar panels' names from its
     # manifest, nil when it isn't at hand (ctx.panels then checks a name's
-    # shape only).
+    # shape only). +conversation+ takes (handler: true when a hook of
+    # the plugin runs on this thread) and returns where ctx.conversation's call
+    # lands (LLMContextPlugin::Place), or a key of Conversation::WORDS for a
+    # place it can't (Engine#plugin_conversation_place; the test kit's in memory).
     Host = Struct.new(:session_id, :cwd, :messages, :messages_partial, :notify, :ask_user, :cancelled, :card,
                       :ask_model, :model_name, :model_key, :state_dir, :scratch, :setup, :prompt_files,
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, :panel_names, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, :panel_names, :conversation, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.
@@ -141,6 +148,9 @@ module Samagotchi
     class Context
       # Thread.current key: {Context => the event its handler runs for}.
       CURRENT_EVENTS = Service::CURRENT_EVENTS
+      # Thread.current key: {Context => true} while one of its commands runs
+      # (#as_command).
+      CURRENT_COMMANDS = Service::CURRENT_COMMANDS
       # Debug-log records tagged plugins, with bundle=<bundle> (tags are a
       # closed list, LogLine::TAGS).
       class Logger
@@ -422,6 +432,27 @@ module Samagotchi
         content = found && (found[:content] || found["content"])
         text = content.is_a?(String) ? AnswerText.visible(content) : ""
         text.empty? ? nil : text
+      end
+
+      # What the session's conversation sends to the model, to read and
+      # change from this plugin's hooks and commands (messages-edit P5,
+      # Conversation, docs/plugins.md).
+      # @return [Conversation]
+      def conversation
+        @conversation ||= Conversation.new(bundle: @bundle, seat: @host.conversation, handler: -> { in_handler? },
+                                           command: -> { in_command? })
+      end
+
+      # Run +block+ as one of this plugin's commands (Api's command
+      # handlers): until it returns, ctx.conversation knows the call is the
+      # command's. Nests; threads the block starts don't inherit it.
+      def as_command
+        commands = (Thread.current[CURRENT_COMMANDS] ||= {}.compare_by_identity)
+        had = commands.key?(self)
+        commands[self] = true
+        yield
+      ensure
+        commands&.delete(self) unless had
       end
 
       # Whether a turn runs now. Its :after_turn hooks run inside it, so a thread
@@ -778,6 +809,9 @@ module Samagotchi
 
       # Whether this plugin's handler runs on this thread (#with_event).
       def in_handler? = !!Thread.current[CURRENT_EVENTS]&.key?(self)
+
+      # Whether this plugin's command runs on this thread (#as_command).
+      def in_command? = !!Thread.current[CURRENT_COMMANDS]&.key?(self)
 
       # The controller a ctx.http call without cancel: stops with: nil inside
       # a service's start block, even on the turn's thread.

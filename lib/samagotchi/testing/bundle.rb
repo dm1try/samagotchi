@@ -462,6 +462,13 @@ module Samagotchi
       # @return [Judgments]
       def judgments = @recorder.judgments.scoped(@name)
 
+      # ctx.conversation's list as it is now (bundle.set(conversation: …) seeds it).
+      def conversation = @recorder[:conversation]
+      # The cards ctx.conversation asked (Guardrails::Verdict: rule, reason).
+      def edit_asks = @recorder.edit_asks
+      # Queue the cards' answers: :allow, anything else a Deny (none: a Deny).
+      def edit_answers = @recorder.edit_answers
+
       # Queue ask_user answers ({selected:, freeform:, selected_indices:},
       # or a callable given the HookQuestion).
       def answer(*answers)

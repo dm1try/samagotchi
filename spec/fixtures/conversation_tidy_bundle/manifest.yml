@@ -1,0 +1,8 @@
+name: conversation-tidy
+version: 1.0.0
+description: "Sample bundle that edits what the model is sent with ctx.conversation: masks an API key in the user's messages (asked first) and drops big tool outputs with /tidy"
+files: {}
+plugin:
+  file: plugin.rb
+  sha256: sha256:9aa3832666c5e9ae407862e49f7d225bc8a8704ce92c957025202887cd780c16
+trust_level: reviewed

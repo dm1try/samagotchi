@@ -60,11 +60,16 @@ module Samagotchi
         model_names: nil,
         # ctx.secrets: seeds its in-memory store ({"name" => "value"}); a
         # set replaces what it holds. bundle.secrets reads it.
-        secrets: nil
+        secrets: nil,
+        # ctx.conversation's list (engine-format entries, symbol keys, the
+        # system head first): a hook of a running turn edits it in place,
+        # a command (and a hook with running: false) on a copy that
+        # replaces it. bundle.conversation reads it.
+        conversation: []
       }.freeze
 
       attr_reader :sign_ins, :notices, :cards, :steers, :stops, :questions, :model_requests, :toolkit_uses, :tool_loads, :answers,
-                  :model_answers, :values
+                  :model_answers, :values, :edit_asks, :edit_answers
 
       def initialize(**values)
         unknown = values.keys - DEFAULTS.keys
@@ -86,6 +91,8 @@ module Samagotchi
         @tool_loads = []
         @answers = []
         @model_answers = []
+        @edit_asks = []
+        @edit_answers = []
         @mutex = Mutex.new
       end
 
@@ -195,6 +202,18 @@ module Samagotchi
         record(@questions, question)
         answer = @mutex.synchronize { @answers.shift }
         answer.respond_to?(:call) ? answer.call(@questions.last) : answer
+      end
+
+      # A ctx.conversation card (rule llm-context-edit or llm-context-wipe):
+      # the Verdict recorded (#edit_asks), settled by the next queued answer
+      # (#edit_answers: :allow, anything else or none a Deny).
+      # @return [Guardrails::Verdict]
+      def edit_ask(verdict)
+        record(@edit_asks, verdict)
+        answer = @mutex.synchronize { @edit_answers.shift }
+        return verdict.settle!(:allow, decided_by: "user") if answer == :allow
+
+        verdict.settle!(:deny, decided_by: "user", note: "The user denied it.")
       end
 
       # The next queued model answer (#model_answers): a String, an

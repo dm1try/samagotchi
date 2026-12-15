@@ -759,7 +759,9 @@ module Samagotchi
           annotations = @annotations.select { |item| item[:name] == cmd[:name] }.map { |item| item[:annotation] }
           fields = { anytime: cmd[:anytime], source: @bundle, annotations: annotations, private_command: cmd[:private],
                      params: cmd[:params] }
-          yield cmd[:name], cmd[:description], fields, proc { |args| block.call(args, context) }
+          # ctx.conversation knows the call is the command's (Context#as_command).
+          handler = proc { |args| context ? context.as_command { block.call(args, context) } : block.call(args, context) }
+          yield cmd[:name], cmd[:description], fields, handler
         end
       end
       private :each_command
