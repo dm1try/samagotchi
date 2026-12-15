@@ -57,6 +57,18 @@ and commands may change between minor versions. How releases are made:
 - chi web: an opened edit in the list has **Show in the conversation**: the Model's view as it was after that edit,
   with its place outlined, and ‹ › on the pinned line ("Model's view · after edit 12 of 37") to the edit before
   and after (docs/internals/web-frontend.md, "Asking from the page, walking through the edits").
+- Plugins: `ctx.conversation` reads and changes what the model is sent — `entries(kind:)` (each entry's ref, size,
+  state and the text the model reads), `edit(ops, note:, dry_run:)` (drops and replaces, shown as the bundle's
+  edits) and `restore(batch)` (its own edits only). From a hook on the turn or a command between turns; a thread
+  of the plugin's own, a command during a turn, `before_turn` and a participant's turn raise
+  `Plugin::ConversationError`. A change to a message that is not the model's asks first (new user-only rule
+  `llm-context-edit`), and so does one that would stop sending more than half (`llm-context-wipe`). The test kit
+  gets `bundle.set(conversation:)`, `bundle.conversation`, `bundle.edit_answers` and `bundle.edit_asks`
+  (docs/plugins.md, "Editing what the model is sent").
+- Hooks: `after_tool_call`'s event names the output's id (`tool_id`, "t41"), the ref `ctx.conversation` takes.
+- loop-guard 0.4.0: `drop_repeats` (`log`, the default, `on`, `off`) leaves a step whose calls repeated an earlier
+  call with the same result out of what the model is sent (the first stays); `log` only writes what it would drop
+  (docs/bundles.md, "The loop-guard bundle").
 
 ### Changed
 

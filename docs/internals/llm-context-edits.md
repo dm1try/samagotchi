@@ -84,6 +84,40 @@ session's shell, Claude Code and Codex: `AgentCaller`) and chi answer's are refu
 Participants never reach `/edits`: chi web and the Bridge refuse their commands first (`CommandIntake.allowed?`).
 Trust model: senders name themselves, as for `/reload`; this guards a trusted agent against an accident.
 
+## A plugin's way in (`ctx.conversation`, messages-edit P5)
+
+`Plugin::Conversation` (plugin/conversation.rb) is the plugin side: `entries`, `edit`, `restore`, as
+`"plugin:NAME"`; it finds where the call lands through the host's `conversation` seat and runs `LLMContextPlugin`
+(llm_context_plugin.rb) there. The user-facing contract is in [plugins.md](../plugins.md#editing-what-the-model-is-sent-ctxconversation).
+
+- **Where** (`Engine::PluginConversationPart#plugin_conversation_place`, by `TurnState#phase`): on the turn's thread
+  before its end (`:turn`), a hook edits the loop's own copy (`KernelLoop#llm_context_turn`, matched by turn id:
+  `before_turn` still sees the last turn's copy and is refused), with the turn's emit (the ✂ row) and wipe tally.
+  After `end_turn` (`:post`: `after_turn`, `session_end`; `TurnState#ended!`) and between turns (`:between`, a
+  command) it edits the stored messages: on a shallow copy with only the touched entries dup'd, put in place by
+  `replace_messages` and announced. That commit is a compare-and-swap under the event lock: the list the call
+  read must still be the session's, and between turns no turn may run, else `ConversationError` `:changed` and
+  nothing is saved (a panel command waiting on a card can outlast a queued turn). After the turn's end the edits
+  share the ended turn's wipe tally. `store_answer_display` takes a plugin's copy of the answer (the same entry
+  but its edits) as the answer. In the native loop (`KernelLoop#generate`) the prompt is formatted again when a
+  `before_generation` hook added a batch, so the edit goes with that request, as in the ChatLoop. A command beside a running turn
+  (`:beside`) is refused (its edit would be lost at the turn's end), so is a thread with neither a hook marker
+  (`Context#with_event`) nor a command marker (`Context#as_command`, which `Api#each_command` wraps), and any call
+  in a participant's turn. A plugin command's edit flags `Plugin::ConversationChange`, so `SessionCommands`
+  answers `changed: [:messages]` (the worker saves) and closes the rollback window; an `after_turn` edit lands in
+  the turn's own save.
+- **Rules** (`LLMContextBatch::Guard.plugin_refusal`, `plugin_restore_refusal`): ops are `drop` and `replace` only;
+  an entry another hand dropped or replaced is refused (`WorkingSetSteer::Refused` `:dropped`'s words, or "edited
+  by …"); a restore takes back the plugin's own edits only ("made by …: a plugin takes back its own edits only").
+- **Asks** (`Guard#plugin_ask`, through `GuardrailWiring#request_approval` as the agent's wipe does): a change to an
+  entry that is not the model's or a tool's asks rule `llm-context-edit`; a batch over half of the turn's sent
+  context (`Tally#started_chars`, shared with the agent's forgets) asks `llm-context-wipe`. Both user-only
+  (`Verdict::PROTECTED_RULES`, `SelfProtect::NEVER_AUTO`). A dry run asks nothing and saves nothing.
+- **Log**: `llm_context_edit` / `llm_context_restore` with `via: "plugin"` and `where` (`turn`, `stored`).
+- **The test kit**: `Testing::Host`'s seat runs the same `LLMContextPlugin` on the recorder's `conversation`
+  (`bundle.set(conversation:)`), asks through `bundle.edit_answers` (Deny by default), loaded lazily (the kit's load
+  budget, spec/samagotchi/testing/sandbox_spec.rb).
+
 ## The routes
 
 - **Bridge** (`Bridge::EditsRoute`, feature `llm_context_edits`, `LLMContextBatch::List::FEATURE`):
