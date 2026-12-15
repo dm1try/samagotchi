@@ -74,7 +74,10 @@ of the hook about to run) and the callables `notify:`, `ask_user:`,
 `messages:` is a **read-only copy**: a frozen array of copied message hashes
 (`{role:, content:, …}`). A hook that mutates it, or its strings, gets
 undefined behaviour. `:before_tool_call` carries no messages (the gate stays
-cheap).
+cheap). An entry you or a plugin hid or masked (a drop or a replace of the
+conversation) comes as the model reads it, marked `hidden: true`, and a
+dropped step's entries come empty, marked `left_out: true`
+([llm-context-forget.md](internals/llm-context-forget.md), "Hidden or masked text").
 
 ## Participants' turns
 

@@ -24,6 +24,11 @@ and commands may change between minor versions. How releases are made:
   step), as a drop, a forget or a new "send this instead" replace, and chi sends it marked with who made it. A
   dropped step is left out of the request whole, with one line on the result before it. Nothing changes for
   sessions without such edits (docs/internals/llm-context-forget.md, "Edits on any entry").
+- What you or a plugin hid or masked in a session's conversation also stays out of the side requests: the recap,
+  a plugin's `ctx.messages` and `ctx.sessions.read`, the hooks' messages, the objectives checks, the context judge,
+  the continue note, a block fix, `chi broadcast`'s card and a page's turn excerpts read it as the model does. A
+  fork from `ctx.messages` never holds the original, a recap that covered it is made again, and a block fix of a
+  hidden answer is refused (docs/internals/llm-context-forget.md, "Hidden or masked text and the side requests").
 
 ## [0.211.0] - 2026-12-13
 
