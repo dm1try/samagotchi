@@ -28,6 +28,12 @@ test("annotationSource finds thinking, own messages and answers", () => {
   assert.deepEqual(annotationSource(fakeEl({ ".bubble.output": answer })), { kind: "answer", root: answer });
 });
 
+// messages-edit P4c: in the Model's view a masked or dropped message shows its form; .user-message is hidden.
+test("annotationSource names your message by its Model's view form too", () => {
+  const form = fakeEl({});
+  assert.deepEqual(annotationSource(fakeEl({ ".bubble.user > .llm-form": form })), { kind: "user", root: form });
+});
+
 test("annotationSource starts from a text node's parent", () => {
   const answer = fakeEl({}, { classes: ["bubble", "output"] });
   const parent = fakeEl({ ".bubble.output": answer });

@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import {
   COUNTING, askTarget, askWords, costWords, createEditAsk, dropLine, notSentIndex, pillWords, quoteWord, shownEdit, withListedEdit,
 } from "../../../lib/samagotchi/web/public/edit_ask.js";
+import { annotationSource } from "../../../lib/samagotchi/web/public/annotations.js";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -37,6 +38,10 @@ test("askTarget: an answer and a message by their ref, a row by its output and s
   assert.equal(askTarget({ kind: "tool", root: liveRow }), null);
   assert.equal(askTarget({ kind: "thinking", root: answer }), null);
   assert.equal(askTarget({ kind: "answer", root: answer }, { live: () => true }), null, "the running turn's");
+  // The Model's view: a masked message's form (annotations.js names it as yours): not sent, its edit.
+  const masked = make('<div class="bubble user" data-ref="#9:cd34"><div class="user-message">Mine</div><div class="llm-form" data-edit="b7">(edited by redact)</div></div>').firstElementChild;
+  assert.deepEqual(askTarget(annotationSource(masked.querySelector(".llm-form"))), { kind: "message", ref: "#9:cd34", step: null, edit: "b7" });
+  masked.parentElement.remove();
   liveAnswer.dataset.ref = "step:t3";
   assert.equal(askTarget({ kind: "answer", root: liveAnswer }), null, "a step's ref is never asked as an answer's");
   host.remove();
