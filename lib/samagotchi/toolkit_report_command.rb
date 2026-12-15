@@ -268,9 +268,8 @@ module Samagotchi
       # every kit but one removing them covers them, below).
       kit_tools = Array(entry["kit_tools"])
       # chi.tool(declare: :always) tools: an :always tool comes in with every
-      # kit that doesn't remove it; a closed kit is not graded as missing one
-      # it doesn't list (the deliberate strictness of a closed kit, not a
-      # miss).
+      # kit that doesn't remove it; a closed kit covers one only when it
+      # lists it (as Toolkit::Resolved#declares? does).
       always_tools = Array(entry["always_tools"])
       return ["ungradable", " (no rules logged for #{kit})"] unless rules.is_a?(Hash)
       return ["ungradable", " (tool calls not readable)"] if uses == :ungradable
