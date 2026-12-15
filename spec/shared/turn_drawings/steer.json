@@ -321,11 +321,13 @@
         "content": "build it",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-steer",
+        "ref": "#1:0827",
         "drawn": "turn-steer"
       },
       {
         "role": "assistant",
         "content": "Building.",
+        "ref": "step:t1",
         "drawn": "turn-steer"
       },
       {
@@ -333,11 +335,13 @@
         "content": "keep going",
         "source": "check-in",
         "step": 2,
+        "ref": "#4:a492",
         "drawn": "turn-steer"
       },
       {
         "role": "assistant",
         "content": "Built.",
+        "ref": "#5:b9cc",
         "drawn": "turn-steer"
       }
     ],

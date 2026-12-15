@@ -1375,7 +1375,7 @@ RSpec.describe Samagotchi::Web::App do
 
       _status, _headers, body = app.call(env_for("/api/sessions/s1"))
 
-      expect(JSON.parse(body.first)["messages"].map { |m| m.except("drawn") }).to eq([
+      expect(JSON.parse(body.first)["messages"].map { |m| m.except("drawn", "ref") }).to eq([
         { "role" => "user", "content" => "hi" },
         { "role" => "note", "content" => "deploy frozen", "label" => "slack", "at" => message_at },
         { "role" => "note", "content" => "api moved", "label" => "session 3f2a1c (/work/foo)", "at" => message_at }
@@ -1742,7 +1742,7 @@ RSpec.describe Samagotchi::Web::App do
 
       expect(status).to eq(200)
       payload = JSON.parse(body.first)
-      expect(payload["messages"].map { |m| m.except("drawn") }).to eq([
+      expect(payload["messages"].map { |m| m.except("drawn", "ref") }).to eq([
         { "role" => "user", "content" => "first" },
         { "role" => "assistant", "content" => "answer" },
         { "role" => "user", "content" => "second" }
@@ -2692,7 +2692,7 @@ RSpec.describe Samagotchi::Web::App do
         ["", "?parts=1"].each do |query|
           shown = payload_for(build_app(state_dir: Dir.mktmpdir), "/api/sessions/s1#{query}")["messages"]
 
-          expect(shown.map { |m| m.except("drawn") }).to eq([
+          expect(shown.map { |m| m.except("drawn", "ref") }).to eq([
             { "role" => "user", "content" => "check" },
             { "role" => "assistant", "content" => "Let me look." },
             { "role" => "assistant", "content" => "" },
@@ -2735,9 +2735,9 @@ RSpec.describe Samagotchi::Web::App do
                             { "role" => "assistant", "content" => "", "parts" => { "thinking" => "first" } },
                             { "role" => "assistant", "content" => "", "parts" => { "thinking" => "second" } },
                             { "role" => "empty_answer", "content" => "", "retries" => 1 }])
-        expect(chat.map { |m| m.except("drawn") }).to eq([{ "role" => "user", "content" => "hi" },
-                                                          { "role" => "assistant", "content" => "" }, { "role" => "assistant", "content" => "" },
-                                                          { "role" => "empty_answer", "content" => "", "retries" => 1 }])
+        expect(chat.map { |m| m.except("drawn", "ref") }).to eq([{ "role" => "user", "content" => "hi" },
+                                                                 { "role" => "assistant", "content" => "" }, { "role" => "assistant", "content" => "" },
+                                                                 { "role" => "empty_answer", "content" => "", "retries" => 1 }])
       end
 
       it "hands a refused turn's notice item its refusal" do
@@ -2767,8 +2767,8 @@ RSpec.describe Samagotchi::Web::App do
         chat = JSON.parse(app.call(env_for("/api/sessions/s1"))[2].first)["messages"]
 
         expect(turn.filter_map { |m| m.dig("parts", "thinking") }).to eq(["run it", "it passed"])
-        expect(chat.map { |m| m.except("drawn") }).to eq([{ "role" => "user", "content" => "check" }, { "role" => "assistant", "content" => "" },
-                                                          { "role" => "assistant", "content" => "Passed." }])
+        expect(chat.map { |m| m.except("drawn", "ref") }).to eq([{ "role" => "user", "content" => "check" }, { "role" => "assistant", "content" => "" },
+                                                                 { "role" => "assistant", "content" => "Passed." }])
       end
 
       it "the turn-end tail stays light (no parts)" do

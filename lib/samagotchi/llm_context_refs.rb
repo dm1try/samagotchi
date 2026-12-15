@@ -92,8 +92,6 @@ module Samagotchi
     # a UI shows), as {opening:, answer:}, each nil when it has none: what
     # the page stamps on a turn's live bubbles (Bridge#tail_frame, chi web's
     # tail read). +turn_id+: that turn's, else the newest answer's turn.
-    # The callers ask only in a conversation that holds an edit
-    # (LLMContextEdit.saved_in?): without one their answers stay as they were.
     def turn_refs(conversation, turn_id: nil)
       answer = AnswerTail.find(conversation, turn_id: turn_id)
       at = answer && conversation.rindex { |entry| entry.equal?(answer) }
@@ -105,12 +103,12 @@ module Samagotchi
       { opening: opening && entry_ref(conversation, opening), answer: at && !LLMContextView.step?(answer) ? entry_ref(conversation, at) : nil }
     end
 
-    # Bridge#tail_frame's part: {refs: #turn_refs} in a conversation that
-    # holds an edit (LLMContextEdit.saved_in?), {} otherwise or on a failure
-    # (logged once: the page then stamps nothing).
+    # Bridge#tail_frame's part: {refs: #turn_refs}, in any conversation
+    # (messages-edit P4c: the page's pill names a live bubble by it), {} on a
+    # failure (logged once: the page then stamps nothing).
     def tail_refs(conversation, turn_id)
       Degrade.call(:bridge, "tail_refs_failed", fallback: {}) do
-        LLMContextEdit.saved_in?(conversation) ? { refs: turn_refs(conversation, turn_id: turn_id) } : {}
+        { refs: turn_refs(Array(conversation), turn_id: turn_id) }
       end
     end
 

@@ -1387,7 +1387,7 @@ without `viewer.can("session_controls")`).
   open session's, closed in the step that selects another): after one, the switch to the Model's view, and a turn's end
   while it is on, call `resync({place})` first (the reader's place taken before the class moves the layout). With
   the view on and no turn running (a forget applied as the turn ends, a restore or drop), it reads again at once.
-- **Refs**: drawn items carry `data-ref` (the show's `ref`, only in a session with a saved edit); a finished turn's
+- **Refs**: drawn items carry `data-ref` (the show's `ref`, on every item since P4c); a finished turn's
   live prompt and answer get theirs from the tail read (`stampTurnRefs`).
 - **The chip** (`edits_chip.js`, `BAR_ITEMS` `edits`, group setup after the working set's, `phone: "menu"`, the
   `#infoBar[data-folded~="edits"]` selector): `✂ N` with an edit in force, a bare ✂ with only chi's stubs, none

@@ -154,11 +154,13 @@
         "content": "hello",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-remind",
+        "ref": "#2:fa82",
         "drawn": "turn-remind"
       },
       {
         "role": "assistant",
         "content": "Hi, and tea time.",
+        "ref": "#3:7e6f",
         "drawn": "turn-remind"
       }
     ],

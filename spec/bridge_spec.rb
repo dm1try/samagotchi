@@ -1617,7 +1617,7 @@ RSpec.describe Samagotchi::Bridge do
           body = tail
           state = Samagotchi::BridgeClient.new(session_id: @session.id, port: @bridge_port, secret: @bridge_secret).get_json("state")
 
-          expect(body.keys).to contain_exactly("session_id", "working_directory", "session_state_snapshot", "answer", "cards", "event_seq", "event_id")
+          expect(body.keys).to contain_exactly("session_id", "working_directory", "session_state_snapshot", "answer", "cards", "event_seq", "event_id", "refs")
           expect(body["working_directory"]).to eq(@session.working_directory)
           expect(body["answer"]).to eq("role" => "assistant", "content" => "All **good**.")
           expect(body["cards"].map { |c| c["id"] }).to eq(["card-1"])
@@ -1626,9 +1626,9 @@ RSpec.describe Samagotchi::Bridge do
           expect(body["event_id"]).to eq("#{body["event_seq"]}-#{@bridge.epoch}")
         end
 
-        # messages-edit P4b: in a session that holds an edit, the refs of the
-        # turn's opening and answer, which the page stamps on its live bubbles.
-        it "names the turn's opening and answer by their refs once the session holds an edit" do
+        # messages-edit P4b/P4c: the refs of the turn's opening and answer, which the page stamps on its live
+        # bubbles, in any session (P4c: before its first edit too, for the pill).
+        it "names the turn's opening and answer by their refs, before an edit and after one" do
           start_bridge
           @engine.session = @session
           @session.messages = [
@@ -1637,7 +1637,8 @@ RSpec.describe Samagotchi::Bridge do
             { role: "user", content: "again", turn_id: "t2" },
             { role: "assistant", content: "New." }
           ]
-          expect(tail).not_to have_key("refs")
+          expect(tail["refs"]).to eq("opening" => Samagotchi::LLMContextRefs.entry_ref(@session.messages, 2),
+                                     "answer" => Samagotchi::LLMContextRefs.entry_ref(@session.messages, 3))
 
           Samagotchi::LLMContextEdit.store(@session.messages[1], Samagotchi::LLMContextEdit.new(
             id: Samagotchi::LLMContextEdit::SELF, kind: :drop, note: "n", by: "user",

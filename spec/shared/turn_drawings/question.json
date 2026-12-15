@@ -321,16 +321,19 @@
         "content": "pick one",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-question",
+        "ref": "#1:82ba",
         "drawn": "turn-question"
       },
       {
         "role": "assistant",
         "content": "Which one do you want?",
+        "ref": "step:t1",
         "drawn": "turn-question"
       },
       {
         "role": "assistant",
         "content": "A it is.",
+        "ref": "#4:d6ee",
         "drawn": "turn-question"
       }
     ],

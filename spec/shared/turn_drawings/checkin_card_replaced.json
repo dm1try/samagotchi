@@ -508,21 +508,25 @@
         "content": "long task",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-card-again",
+        "ref": "#1:6067",
         "drawn": "turn-card-again"
       },
       {
         "role": "assistant",
         "content": "Working.",
+        "ref": "step:t1",
         "drawn": "turn-card-again"
       },
       {
         "role": "assistant",
         "content": "Still working.",
+        "ref": "step:t2",
         "drawn": "turn-card-again"
       },
       {
         "role": "assistant",
         "content": "Finished.",
+        "ref": "#6:16b7",
         "drawn": "turn-card-again"
       }
     ],

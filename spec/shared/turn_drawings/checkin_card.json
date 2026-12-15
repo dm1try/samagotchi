@@ -332,16 +332,19 @@
         "content": "long task",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-card",
+        "ref": "#1:6067",
         "drawn": "turn-card"
       },
       {
         "role": "assistant",
         "content": "Working.",
+        "ref": "step:t1",
         "drawn": "turn-card"
       },
       {
         "role": "assistant",
         "content": "Finished.",
+        "ref": "#4:16b7",
         "drawn": "turn-card"
       }
     ],

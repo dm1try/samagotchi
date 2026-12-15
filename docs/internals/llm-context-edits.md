@@ -130,9 +130,10 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
   `LLMContextView#messages`' own. `Web::MessageDisplay#messages_for_display(forms:)` puts them on the items:
   `ref` (`LLMContextRefs.entry_ref`, a step's `step_ref`) and `llm` on each item, and a step's rows' `marks[id].llm`.
   The show's JSON gets `edits: {count, stubs, waiting}` (the chip's numbers).
-- **Only with a saved edit.** Without one (`LLMContextEdit.saved_in?` false) nothing is added: no `ref`, no
-  `llm`, no `edits`, no tail refs; the show's bytes and the goldens are as before. A participant's show passes none
-  of it on (`Web::ParticipantView`'s lists are unchanged).
+- **Refs always, forms only with a saved edit** (messages-edit P4c: the pill names any entry). Every item gets its
+  `ref` and every tail read (the Bridge's `tail_frame`, chi web's `?tail=1`) its `refs`, edits or not. Without a
+  saved edit (`LLMContextEdit.saved_in?` false) no `llm` and no `edits` are added. A participant's show passes none
+  of it on (`Web::ParticipantView`'s lists are unchanged; their tail read builds its own answer, no refs).
 - **The page**: `llm_forms.js` draws the forms inside the items already there (`turn_html.js`: an answer's form after
   its original, whose rendered html stays the bubble's own children as in Everything, its plain text in a
   `display: contents` `span.llm-orig`; a message's and a note's form after their text, a row's form before its output); no new child of

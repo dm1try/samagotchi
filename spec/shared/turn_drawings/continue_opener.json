@@ -131,18 +131,21 @@
         "role": "note",
         "content": "from the parent",
         "label": "continue",
-        "at": "2026-11-08T09:00:00.000Z"
+        "at": "2026-11-08T09:00:00.000Z",
+        "ref": "#1:1b55"
       },
       {
         "role": "user",
         "content": "carry on",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-continue",
+        "ref": "#2:c309",
         "drawn": "turn-continue"
       },
       {
         "role": "assistant",
         "content": "Carrying on.",
+        "ref": "#3:8c1a",
         "drawn": "turn-continue"
       }
     ],

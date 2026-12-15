@@ -124,11 +124,13 @@
         "content": "hi",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-plain",
+        "ref": "#1:4a2f",
         "drawn": "turn-plain"
       },
       {
         "role": "assistant",
         "content": "Hello there.",
+        "ref": "#2:87f6",
         "drawn": "turn-plain"
       }
     ],

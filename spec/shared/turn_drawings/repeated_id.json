@@ -276,11 +276,13 @@
         "content": "fix it",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-again",
+        "ref": "#1:8ce8",
         "drawn": "turn-again~1"
       },
       {
         "role": "assistant",
         "content": "Step one.",
+        "ref": "step:t1",
         "drawn": "turn-again~1"
       },
       {
@@ -288,11 +290,13 @@
         "content": "fix it",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-again",
+        "ref": "#5:8ce8",
         "drawn": "turn-again"
       },
       {
         "role": "assistant",
         "content": "Fixed.",
+        "ref": "#6:54c5",
         "drawn": "turn-again"
       }
     ],

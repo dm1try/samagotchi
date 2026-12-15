@@ -1191,26 +1191,31 @@
             "content": "do it",
             "at": "2026-11-12T10:00:00.000+01:00",
             "turn_id": "turn-csa",
+            "ref": "#1:a301",
             "drawn": "turn-csa"
           },
           {
             "role": "assistant",
             "content": "",
+            "ref": "step:t1",
             "drawn": "turn-csa"
           },
           {
             "role": "assistant",
             "content": "",
+            "ref": "step:t2",
             "drawn": "turn-csa"
           },
           {
             "role": "assistant",
             "content": "Running the command.",
+            "ref": "step:t3",
             "drawn": "turn-csa"
           },
           {
             "role": "assistant",
             "content": "Done.",
+            "ref": "#8:0d52",
             "drawn": "turn-csa"
           }
         ],

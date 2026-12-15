@@ -34,7 +34,7 @@ module Samagotchi
 
     # +entries+ {index => Hash}, +outputs+ {tool id => Hash}, +list+
     # (LLMContextBatch::List::Result), +edited+ (the conversation holds a
-    # saved edit, in force or not: the page's items then carry their refs).
+    # saved edit, in force or not: the page's items then carry their forms).
     Result = Data.define(:entries, :outputs, :list, :edited) do
       # Nothing the Model's view would draw otherwise, and no edit to list.
       def empty? = entries.empty? && outputs.empty? && list.empty?
