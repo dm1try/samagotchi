@@ -84,7 +84,7 @@ reference); a subcommand's class is `XCommand` under `lib/samagotchi/` (`chi hom
 - Audiences (`Bridge::Audiences`, `Audience`, the feed, the gate, settle, poison, the `…/audience/<name>/…` routes) → `docs/internals/audiences.md`
 - System prompt order, request layout, prompt caching → `docs/internals/prompt-caching.md`
 - Anthropic's Messages API (`api: anthropic`: wire translation, dialects, cache breakpoints, thinking replay) → `docs/internals/anthropic.md`
-- LLM context strategies (`llm_context`, the forget layer) → `docs/internals/llm-context-forget.md`
+- LLM context strategies (`llm_context`, the forget layer) → `docs/internals/llm-context-forget.md`; the user's edits (`/edits`, `EditsCommand`, `LLMContextBatch.list`, the `…/edits` routes) → `docs/internals/llm-context-edits.md`
 - LLM context benchmarks (the offline replay, the live runs) → `docs/internals/llm-context-bench.md`, `docs/internals/llm-context-live.md`
 - Context-usage telemetry (`:context_status`, the CONTEXT line) → `docs/internals/context-telemetry.md`
 - Attached context (`chi context`, refreshed outside text) → `docs/context.md`; the mechanism (`ContextSources`, poller, absorber, candidates, judge, `ContextMove`, `left.json`) → `docs/internals/attached-context.md`
