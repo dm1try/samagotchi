@@ -180,6 +180,9 @@ module Samagotchi
       parts << "part dropped" if item.has_drop && item.state != WorkingSet::DROPPED
       parts << "pinned" if item.pinned
       parts << "~#{item.tokens} tokens" if item.tokens.positive?
+      if item.found_by
+        parts << "found by #{item.found_by[:tool]} #{item.found_by[:tool_id]}"
+      end
       parts.join(" · ")
     end
 

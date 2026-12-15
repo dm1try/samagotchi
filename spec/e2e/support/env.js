@@ -214,6 +214,10 @@ export async function startEnv({ lan = false, installed = null, proxy = false } 
     // answer, for the answer refs scenario.
     execFileSync(path.join(CHECKOUT, "bin", "chi"), ["bundle", "install", path.join(CHECKOUT, "spec", "e2e", "support", "bundles", "e2e-answer-refs")],
       { cwd: dirs.project, env: childEnv, stdio: "ignore" });
+    // A test bundle whose tool reports the README as found, for the
+    // working-set provenance scenario.
+    execFileSync(path.join(CHECKOUT, "bin", "chi"), ["bundle", "install", path.join(CHECKOUT, "spec", "e2e", "support", "bundles", "e2e-found-by")],
+      { cwd: dirs.project, env: childEnv, stdio: "ignore" });
     // A test bundle whose plugin adds an annotation action ("E2E check",
     // /e2e-check), for the annotate scenario.
     execFileSync(path.join(CHECKOUT, "bin", "chi"), ["bundle", "install", path.join(CHECKOUT, "spec", "e2e", "support", "bundles", "e2e-annotation")],

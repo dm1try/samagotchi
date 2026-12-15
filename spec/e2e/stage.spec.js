@@ -888,6 +888,32 @@ test.describe("the working set", () => {
           await phone.close();
         }
       });
+
+    } finally {
+      fs.rmSync(note, { force: true });
+    }
+  });
+
+  test("file and memory findings show their search and jump back to that call", async ({ page, script, chi }) => {
+    const memories = path.join(chi.dirs.config, "samagotchi", "memories");
+    fs.mkdirSync(memories, { recursive: true });
+    const note = path.join(memories, "e2e-style.md");
+    fs.writeFileSync(note, "Keep it short.\n");
+    try {
+      script("found_by");
+      await send(page, "Find and read the README.");
+      await expect(stageEl(page)).toBeVisible();
+      await expect(page.locator('#history .activity-row[data-tool="knowledge_search"]')).toBeAttached();
+      await expect(page.locator('#history .activity-row[data-tool="read"]')).toBeAttached();
+      await expect(page.locator('#history .activity-row[data-tool="memory_read"]')).toBeAttached();
+      await clickBarItem(page, "workingSet");
+      await expect(page.locator(".ws-found")).toHaveCount(2);
+      await expect(page.locator(".ws-found")).toHaveText(["found by knowledge_search · t1·s1", "found by knowledge_search · t1·s1"]);
+      const mark = page.locator(".ws-found").first();
+      const at = await mark.locator("[data-ws=jump]").getAttribute("data-at");
+      await mark.locator("[data-ws=jump]").click();
+      const [turn, step, row] = at.split(".");
+      await expect(page.locator(`#history .turn-work[data-turn="${turn}"] .activity-row[data-at="${step}.${row}"]`)).toHaveClass(/ref-flash/);
     } finally {
       fs.rmSync(note, { force: true });
     }

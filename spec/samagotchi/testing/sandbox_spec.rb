@@ -145,9 +145,11 @@ RSpec.describe Samagotchi::Testing::Sandbox do
   #  log.rb and stdlib json, with log.rb already loaded by the kit). Budget 313 plus a one-file
   #  margin (under 314: up to 313). 314 with MemoryBundle::SourceFiles (source_files.rb, the
   #  plugin file checks the install and a plugin trial share since hot reload B1, 2026-12-12;
-  #  requires only bundle_manifest.rb, already loaded by the kit). Budget 314 plus a one-file
-  #  margin (under 316: up to 315).
-  it "requires no Engine with the kit, in under 316 chi files" do
+  #  requires only bundle_manifest.rb, already loaded by the kit). 316 with ToolFound
+  #  (tool_found.rb, the plugin API's per-call ctx.found slot since found-by P1, 2026-12-15;
+  #  requires only log.rb, already loaded by the kit). Budget 317 plus a one-file margin
+  #  (under 318: up to 317).
+  it "requires no Engine with the kit, in under 318 chi files" do
     lib = File.expand_path("../../../lib", __dir__)
     script = 'lib = ARGV.fetch(0); require "samagotchi/testing"; ' \
              'print [$LOADED_FEATURES.count { |f| f.start_with?(lib + "/samagotchi/") }, ' \
@@ -156,6 +158,6 @@ RSpec.describe Samagotchi::Testing::Sandbox do
     expect(status).to be_success, err
     count, engine = out.split
     expect(engine).to eq("nil")
-    expect(Integer(count)).to be < 316
+    expect(Integer(count)).to be < 318
   end
 end

@@ -4,6 +4,7 @@ require_relative "tool_activity"
 require_relative "tool_row_fields"
 require_relative "row_refs"
 require_relative "tool_ids"
+require_relative "tool_found"
 require_relative "file_ref"
 require_relative "guardrails"
 require_relative "vision_context"
@@ -26,16 +27,16 @@ module Samagotchi
   # One call's result from ToolRunner#run, read by ToolResponse (the loops'
   # tool_response entries) and the loops' activity list. Fields a call didn't
   # produce (images, shown_params, shown_label, refs, diff, output_file,
-  # loaded, stamp) are nil. +loaded+: the tools a find_tools hit loads
+  # loaded, stamp, found) are nil. +loaded+: the tools a find_tools hit loads
   # (Tools::ToolIndex::FoundText#loaded), by their wire names. +stamp+: an
   # ok read/edit/write's file right after it ran ({path:, mtime_ns:,
   # size:}), what WorkingSet tells a file changed since by; for an ok
   # memory_read, one entry per name it read, with the file that answered and
   # the model overlay read with it (ToolRunner#memory_stamp).
   ToolRun = Data.define(:output, :capped_output, :truncated, :activity, :images, :shown_params, :shown_label, :refs, :diff,
-                        :output_file, :loaded, :stamp) do
+                        :output_file, :loaded, :stamp, :found) do
     def initialize(output: nil, capped_output: nil, truncated: nil, activity: nil, images: nil, shown_params: nil,
-                   shown_label: nil, refs: nil, diff: nil, output_file: nil, loaded: nil, stamp: nil)
+                   shown_label: nil, refs: nil, diff: nil, output_file: nil, loaded: nil, stamp: nil, found: nil)
       super
     end
   end
@@ -213,7 +214,8 @@ module Samagotchi
                   shown_params: params && plugin_tool?(call[:name]) ? params : nil,
                   shown_label: label, refs: refs.empty? ? nil : refs, diff: diff, output_file: output_file,
                   loaded: result[:loaded],
-                  stamp: status == "ok" ? file_stamp(call, context) || memory_stamp(result) : nil)
+                  stamp: status == "ok" ? file_stamp(call, context) || memory_stamp(result) : nil,
+                  found: found_keys(result[:found], context))
     end
 
     private
@@ -252,7 +254,18 @@ module Samagotchi
         entry.merge!(read.slice(:requested_scope, :model_key, :fallback_model_key, :project_dir))
         [name, entry]
       end
+
       entries.empty? ? nil : { memories: entries.to_h }
+    end
+
+    def found_keys(entries, context)
+      Array(entries).filter_map do |entry|
+        kind = entry[:kind].to_s
+        key = { "memory" => entry[:name].to_s,
+                "file" => FileRef.for("read", { content: entry[:path] }, cwd: session_cwd(context))&.path,
+                "url" => entry[:url].to_s.gsub(/\s+/, " ").strip }[kind]
+        { kind: kind, key: key } unless key.to_s.empty?
+      end
     end
 
     # A file as it is now: {path:, mtime_ns:, size:}; nil for a path that is
@@ -611,7 +624,9 @@ module Samagotchi
     # The handler runs on this thread with +tool_id+ as ToolIds.current (a
     # plugin's ctx.tool_id), the id its row's refs got too.
     def dispatch(call, context, tool_id = nil)
-      ToolIds.with_current(tool_id) { @kernel.dispatch_tool_call(call, context) }
+      result = nil
+      found = ToolFound.collect { result = ToolIds.with_current(tool_id) { @kernel.dispatch_tool_call(call, context) } }
+      found.empty? ? result : result.merge(found: found)
     rescue StandardError => e
       { output: "[#{call[:name]}] Error: #{e.class}: #{e.message}", activity: nil }
     end

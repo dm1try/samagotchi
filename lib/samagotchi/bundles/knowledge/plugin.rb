@@ -256,6 +256,7 @@ class Plugin
                               else
                                 [find(store, words, names, since, limit, skip: own_rows(selected, ctx))]
                               end
+    report_findings(hits, catalog.sources, ctx)
     text = render(hits, catalog.sources.select { |source| selected.any? { |s| s["name"] == source["name"] } }, states,
                   ctx, dropped: !dropped.empty?, catalog: catalog, query: args["query"])
     text = "#{text}\n#{ranked_by}" if ranked_by
@@ -268,6 +269,24 @@ class Plugin
 
   def absent(catalog)
     "no #{catalog.label} (#{ADD} … catalog: \"#{catalog.name}\" creates it)"
+  end
+
+  def report_findings(hits, sources, ctx)
+    return unless ctx.respond_to?(:found)
+
+    kinds = sources.to_h { |source| [source["name"], source["kind"]] }
+    entries = hits.filter_map do |hit|
+      if kinds[hit["source"]] == CHI_KIND && hit["ptr"].to_s.start_with?("memory_read ")
+        name = hit["ptr"].to_s.delete_prefix("memory_read ").split.first
+        { kind: "memory", name: name } unless name.to_s.empty?
+      elsif hit["url"].to_s.empty?
+        path = hit["path"].to_s
+        { kind: "file", path: path } unless path.empty?
+      else
+        { kind: "url", url: hit["url"] }
+      end
+    end
+    ctx.found(entries) unless entries.empty?
   end
 
   # The sources +wanted+ (names or kinds) names, or an error line.

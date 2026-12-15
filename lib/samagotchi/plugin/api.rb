@@ -111,6 +111,7 @@ module Samagotchi
         "ctx.reload" => "0.211.0",
         "chi.toolkit(tools:)" => "0.212.0",
         "ctx.conversation" => "0.212.0"
+        # Unreleased: "ctx.found"
       }.freeze
 
       # chi.on's on_error: values. :log (the default) logs a raise and goes

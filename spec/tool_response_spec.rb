@@ -26,7 +26,8 @@ RSpec.describe Samagotchi::ToolResponse do
                                          activity: { tool: "shots" }, images: [shot], shown_params: "all",
                                          shown_label: "chrome: shots", refs: [ticket]),
       "write" => Samagotchi::ToolRun.new(output: "[write]\nwrote", capped_output: "[write]\nwrote",
-                                         activity: { tool: "write" }, diff: { path: "x" }, stamp: stamp),
+                                         activity: { tool: "write" }, diff: { path: "x" }, stamp: stamp,
+                                         found: [{ kind: "file", key: "/w/x" }]),
       "broken" => Samagotchi::ToolRun.new(output: "[broken] Error: RuntimeError: x", capped_output: "[broken] Error")
     }
   end
@@ -98,7 +99,8 @@ RSpec.describe Samagotchi::ToolResponse do
         content: "[shots]\none\n\n---\n\n[write]\nwrote\n\n---\n\n[broken] Error",
         images: [shot], image_counts: [1, 0, 0],
         tool_params: ["all", nil, nil], tool_labels: ["chrome: shots", nil, nil], tool_diffs: [nil, { path: "x" }, nil],
-        tool_refs: [[ticket], nil, nil], tool_stamps: [nil, stamp, nil], tool_ids: %w[t4 t5 t6]
+        tool_refs: [[ticket], nil, nil], tool_stamps: [nil, stamp, nil],
+        tool_found: [nil, [{ kind: "file", key: "/w/x" }], nil], tool_ids: %w[t4 t5 t6]
       )
     end
 
@@ -118,7 +120,7 @@ RSpec.describe Samagotchi::ToolResponse do
       )
       expect(described_class.single(write, tool_call_id: "c2", ids: %w[t2])).to eq(
         role: "tool_response", content: "[write]\nwrote", tool_call_id: "c2", tool_diffs: { path: "x" }, tool_ids: %w[t2],
-        tool_stamps: [stamp]
+        tool_stamps: [stamp], tool_found: [[{ kind: "file", key: "/w/x" }]]
       )
     end
 
@@ -132,7 +134,7 @@ RSpec.describe Samagotchi::ToolResponse do
   end
 
   it "names the saved-only keys (never sent to the model)" do
-    expect(described_class::SAVED_KEYS).to eq(%i[tool_params tool_labels tool_diffs tool_refs tool_ids tool_stamps edits])
+    expect(described_class::SAVED_KEYS).to eq(%i[tool_params tool_labels tool_diffs tool_refs tool_ids tool_stamps tool_found edits])
   end
 
   describe ".split" do

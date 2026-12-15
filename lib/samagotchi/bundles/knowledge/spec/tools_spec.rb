@@ -64,6 +64,8 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
       expect(out).to include("«state» «cookie»")
       expect(out.lines.last).to match(/^Sources: project-docs as of just now · chi-memories as of just now$/)
       expect(out).not_to include("app.rb")
+      expect(bundle.found).to include({ kind: "file", path: File.join(repo, "docs/sso.md") },
+                                      { kind: "memory", name: "handoff_sso" })
     end
 
     it "refuses a query with no word, and says so for no hits" do

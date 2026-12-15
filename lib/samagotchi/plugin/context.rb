@@ -9,6 +9,7 @@ require_relative "../guardrails/context"
 require_relative "../hook_question"
 require_relative "../idle_client"
 require_relative "../tool_ids"
+require_relative "../tool_found"
 require_relative "../cache_confirm"
 require_relative "../user_typed"
 require_relative "../speaker"
@@ -231,6 +232,14 @@ module Samagotchi
       # the handler started) and for a run with no id.
       # @return [String, nil]
       def tool_id = ToolIds.current
+
+      # Tell chi which working-set entries this tool listed. Only calls made
+      # on the handler's own thread during the tool run are recorded.
+      def found(entries)
+        entries = [entries] if entries.is_a?(Hash)
+        Array(entries).each { |entry| ToolFound.add(entry) }
+        nil
+      end
 
       # @api private
       # The session store's root, as used by the host.

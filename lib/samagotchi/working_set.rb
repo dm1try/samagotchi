@@ -65,8 +65,8 @@ module Samagotchi
     # written or read before memory stamps. The set has one item per name,
     # so a session that read both a project x and a system x has one item
     # with the latest read's scope.
-    Item = Data.define(:kind, :key, :state, :tokens, :ops, :count, :first_id, :pinned, :has_drop, :scope) do
-      def initialize(kind:, key:, state:, tokens:, ops:, count:, first_id:, pinned:, has_drop:, scope: nil)
+    Item = Data.define(:kind, :key, :state, :tokens, :ops, :count, :first_id, :pinned, :has_drop, :scope, :found_by) do
+      def initialize(kind:, key:, state:, tokens:, ops:, count:, first_id:, pinned:, has_drop:, scope: nil, found_by: nil)
         super
       end
 
@@ -75,6 +75,7 @@ module Samagotchi
       def to_h
         hash = super
         hash.delete(:scope) unless kind == MEMORY && scope
+        hash.delete(:found_by) unless found_by
         hash
       end
     end
@@ -151,8 +152,10 @@ module Samagotchi
         require_relative "working_set_own_changes"
         own ||= OwnChanges.from_runs(runs, conversation, cwd: cwd)
       end
-      items = all_touches(conversation, cwd, view, runs: runs).group_by { |touch| [touch.kind, touch.key] }.map do |(kind, key), group|
-        item(kind, key, group, conversation, view, stat, pinned.include?([kind, key]), root, own_of)
+      findings = Hash.new { |index, key| index[key] = [] }
+      touches = all_touches(conversation, cwd, view, runs: runs, findings: findings)
+      items = touches.group_by { |touch| [touch.kind, touch.key] }.map do |(kind, key), group|
+        item(kind, key, group, conversation, view, stat, pinned.include?([kind, key]), root, own_of, findings)
       end
       Snapshot.new(items: items, at: conversation.size, adds: pending_adds(conversation))
     end
@@ -490,7 +493,7 @@ module Samagotchi
     def memory_scope(path) = File.basename(File.dirname(path, 2)) == "projects" ? "project" : "system"
 
     # Every paired run's touches, with what +view+ sends of its output.
-    def all_touches(conversation, cwd, view, runs: nil)
+    def all_touches(conversation, cwd, view, runs: nil, findings: nil)
       stored = runs || LLMContextStale.paired_runs(conversation)
       # Under none with no drop the view sends the conversation as it is.
       messages = view.messages(conversation)
@@ -502,13 +505,21 @@ module Samagotchi
                  [run.ref.id, LLMContextView.left_out?(messages[run.index]) ? "" : run.text]
                end
              end
-      stored.flat_map { |run| touches(run, sent.fetch(run.ref.id, run.text), cwd) }
+      stored.flat_map do |run|
+        failed = failed?(run.text)
+        if findings && !failed
+          found_entries(conversation[run.index], run.ref.run)&.each do |entry|
+            findings[entry_kind_key(entry)] << { tool: run.call[:name].to_s, tool_id: run.ref.id, step: run.step }
+          end
+        end
+        touches(run, sent.fetch(run.ref.id, run.text), cwd, failed: failed)
+      end
     end
 
     # The items +run+ touched (none when it failed or was interrupted).
-    def touches(run, sent, cwd)
+    def touches(run, sent, cwd, failed:)
       name = run.call[:name].to_s
-      return [] if failed?(run.text)
+      return [] if failed
 
       base = { run: run, sent: sent, content: CONTENT.include?(name), share: 1 }
       if FILE_OPS.key?(name)
@@ -548,7 +559,7 @@ module Samagotchi
       names - missing
     end
 
-    def item(kind, key, group, conversation, view, stat, pinned, root, own_of)
+    def item(kind, key, group, conversation, view, stat, pinned, root, own_of, findings)
       first = group.first
       contents = group.select(&:content)
       tokens = contents.sum { |touch| touch.sent.length / TokenUsage::CHARS_PER_TOKEN / touch.share }.ceil
@@ -563,7 +574,8 @@ module Samagotchi
               end
       Item.new(kind: kind, key: key, state: state, tokens: tokens, ops: group.map(&:op).uniq, count: group.size,
                first_id: first.run.ref.id, pinned: pinned, has_drop: contents.any? { |touch| dropped?(touch, conversation) },
-               scope: kind == MEMORY ? memory_item_scope(key, group, conversation) : nil)
+               scope: kind == MEMORY ? memory_item_scope(key, group, conversation) : nil,
+               found_by: found_by(kind, key, first.run, findings))
     end
 
     # The scope a memory's latest memory_read answered from, by its stamp's
@@ -736,6 +748,22 @@ module Samagotchi
       stamp.is_a?(Hash) ? stamp : nil
     end
 
+    def found_by(kind, key, first_touch, findings)
+      findings[[kind, key]].reverse_each.find { |finding| finding[:step] < first_touch.step }
+    end
+
+    def found_entries(entry, place)
+      saved = field(entry, :tool_found)
+      found = saved.is_a?(Array) ? saved[place] : saved
+      found.is_a?(Array) ? found : nil
+    end
+
+    def entry_kind_key(entry)
+      kind = field(entry, :kind).to_s
+      key = field(entry, :key).to_s
+      [kind, key]
+    end
+
     # A file run's stamp: {path:, mtime_ns:, size:}. A memory_read's stamp
     # has no mtime_ns at its top ({memories: {name => ...}}), so a reader
     # that knows only file stamps - one from before memory stamps, any
@@ -747,7 +775,7 @@ module Samagotchi
 
     def field(hash, key) = hash.key?(key) ? hash[key] : hash[key.to_s]
 
-    private_class_method :all_touches, :touches, :shared_with, :item, :still_sent?, :dropped?, :with_id,
+    private_class_method :all_touches, :touches, :shared_with, :item, :found_by, :found_entries, :entry_kind_key, :still_sent?, :dropped?, :with_id,
                          :changed?, :memory_stale?, :written_differs?, :read_project_dir, :memory_differs, :same_path?, :stamp_hash, :stamp_of, :field, :event, :body_of,
                          :lines_of, :saved_diff, :memory_entries, :memory_part, :overlay_tail, :memory_scope, :memory_item_scope
   end

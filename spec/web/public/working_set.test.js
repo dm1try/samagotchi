@@ -49,6 +49,13 @@ test("urlLabel: host and the last two segments", () => {
   assert.equal(urlLabel("not a url"), "not a url");
 });
 
+test("overlay: carries the server's found-by attribution without changing item identity", () => {
+  const item = { kind: "file", key: "/p/a.rb", state: "live" };
+  const server = { items: [{ kind: "file", key: "/p/a.rb", state: "live", found_by: { tool: "search", tool_id: "t1", step: 2 } }], at: 1 };
+  assert.deepEqual(overlay([item], server)[0].foundBy, { tool: "search", tool_id: "t1", step: 2 });
+  assert.equal(overlay([item], server)[0].key, item.key);
+});
+
 test("dirLabel: the path when it fits 22 characters, else …/ and its last two segments", () => {
   assert.equal(dirLabel("lib/samagotchi/llm"), "lib/samagotchi/llm/");
   assert.equal(dirLabel("lib/samagotchi/web/public"), "…/web/public/");

@@ -14,7 +14,7 @@ module Samagotchi
     # run's chi-owned id, ToolIds, and a strategy's edits by id,
     # LLMContextEdit) and for WorkingSet (a file run's stamp, ToolRun#stamp);
     # the prompt never renders them.
-    SAVED_KEYS = %i[tool_params tool_labels tool_diffs tool_refs tool_ids tool_stamps edits].freeze
+    SAVED_KEYS = %i[tool_params tool_labels tool_diffs tool_refs tool_ids tool_stamps tool_found edits].freeze
     # The tools a chat result loaded (#single), saved with it.
     LOADED = :loaded
     # A run's "[name]" lead: the name, then a newline, a space or the end.
@@ -88,8 +88,9 @@ module Samagotchi
         entry[:image_counts] = runs.map { |run| Array(run.images).size }
       end
       saved = { tool_params: runs.map(&:shown_params), tool_labels: runs.map(&:shown_label),
-                tool_diffs: runs.map(&:diff), tool_refs: runs.map(&:refs), tool_stamps: runs.map(&:stamp) }
-      saved.each { |key, values| entry[key] = values if values.any? }
+                tool_diffs: runs.map(&:diff), tool_refs: runs.map(&:refs), tool_stamps: runs.map(&:stamp),
+                tool_found: runs.map(&:found) }
+      saved.each { |key, values| entry[key] = values if values.any? { |value| value && (!value.respond_to?(:empty?) || !value.empty?) } }
       entry[:tool_ids] = ids
       entry
     end
@@ -109,6 +110,7 @@ module Samagotchi
       entry[:tool_refs] = run.refs if run.refs
       entry[:tool_ids] = ids
       entry[:tool_stamps] = [run.stamp] if run.stamp
+      entry[:tool_found] = [run.found] if run.found&.any?
       entry[LOADED] = run.loaded if run.loaded&.any?
       entry
     end
