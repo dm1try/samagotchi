@@ -5,7 +5,7 @@ loops (native and chat hosts). The verdict is **allow**, **ask** or
 **deny**; the strictest vote wins, and a deny can't be undone by a later
 voter. Of two asks the first one names the rule, except a rule only the
 user may allow (`chi-config`, `chi-home`, `chi-shim`, `chi-hooks`, `shell-touches-chi`,
-`chi-context-cmd`, `chi-broadcast`, `prompt-memory-write`, `model-overlay-write`,
+`chi-context-cmd`, `chi-broadcast`, `chi-send-edits`, `prompt-memory-write`, `model-overlay-write`,
 `chi-answer-piped`, `chi-answer-http`, `chi-command-http`, `bundle-secrets-shell`, `chi-schedule-if`,
 `plugin-switch`, `llm-context-wipe`, `llm-context-edit`): it takes over, and only the
 scopes both asks offer are offered. When a second YAML rule with another id asks about the same call (`git merge y && git push`), no
@@ -252,7 +252,7 @@ rules), the hooks dir or the approval store, by its rule (`chi-config`, `chi-hom
 config.yml rewrite would allow everything from then on, so those questions are
 the user's alone (`user_only`): `chi answer` and the worker refuse the allow
 with `only the user can allow it`. The same holds for the guardrails bundle's
-other user-only rules (`chi-context-cmd`, `chi-broadcast`,
+other user-only rules (`chi-context-cmd`, `chi-broadcast`, `chi-send-edits`,
 `prompt-memory-write`, `model-overlay-write`, and `chi-answer-piped` /
 `chi-answer-http`, which answer a grandchild's question as the user,
 `chi-command-http`, a session command or edit posted as if the user typed it,
@@ -1302,7 +1302,7 @@ ask](#approvals) on the call, is judged and logged but always goes to the user):
    by default: the user names the rules they want;
 3. the rule is not one of those that let an agent answer chi's own
    questions — `chi-answer-piped`, `chi-answer-http`, `chi-command-http`,
-   `chi-broadcast` — nor `chi-schedule-if` (a schedule's condition, which the
+   `chi-broadcast`, `chi-send-edits` — nor `chi-schedule-if` (a schedule's condition, which the
    tick runs unattended, is the owner's), nor `plugin-switch` (plugin code the
    agent asks to load), nor `llm-context-wipe` (the agent forgetting more than half
    of its context in one turn), nor `llm-context-edit` (a plugin changing what the model is sent of a user's
@@ -1459,8 +1459,10 @@ time: a command chi will run every few minutes outside the guardrails; see
 [Attached context](context.md#safety); the rule also sees `chi --remote NAME context add`, and a remote's `context push`
 reaches its session with the trust of its chi web token, as your own `chi context push` does there); `chi broadcast` (`chi-broadcast`,
 once at a time and only by the user: it is the user's command, which also
-refuses to run inside a session; see [Broadcast](broadcast.md)); removing a
-memory with `memory_write remove: true` (`memory-remove`, once at a time:
+refuses to run inside a session; see [Broadcast](broadcast.md)); `chi send` with an `/edits`
+`restore`, `drop` or `apply` change (`chi-send-edits`, once at a time and only by the user:
+it changes what the model is sent in a session); removing a memory with
+`memory_write remove: true` (`memory-remove`, once at a time:
 a delegate child could otherwise remove its parent's handoff unasked; see
 [Memory](memory.md)); writing the identity memory, a model note or an overlay
 of either with `memory_write`, `write` or `edit` (`prompt-memory-write`), or a
