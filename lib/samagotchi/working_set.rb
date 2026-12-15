@@ -65,8 +65,8 @@ module Samagotchi
     # written or read before memory stamps. The set has one item per name,
     # so a session that read both a project x and a system x has one item
     # with the latest read's scope.
-    Item = Data.define(:kind, :key, :state, :tokens, :ops, :count, :first_id, :pinned, :has_drop, :scope) do
-      def initialize(kind:, key:, state:, tokens:, ops:, count:, first_id:, pinned:, has_drop:, scope: nil)
+    Item = Data.define(:kind, :key, :state, :tokens, :ops, :count, :first_id, :pinned, :has_drop, :scope, :found_by) do
+      def initialize(kind:, key:, state:, tokens:, ops:, count:, first_id:, pinned:, has_drop:, scope: nil, found_by: nil)
         super
       end
 
@@ -75,6 +75,7 @@ module Samagotchi
       def to_h
         hash = super
         hash.delete(:scope) unless kind == MEMORY && scope
+        hash.delete(:found_by) unless found_by
         hash
       end
     end
@@ -152,7 +153,7 @@ module Samagotchi
         own ||= OwnChanges.from_runs(runs, conversation, cwd: cwd)
       end
       items = all_touches(conversation, cwd, view, runs: runs).group_by { |touch| [touch.kind, touch.key] }.map do |(kind, key), group|
-        item(kind, key, group, conversation, view, stat, pinned.include?([kind, key]), root, own_of)
+        item(kind, key, group, conversation, view, stat, pinned.include?([kind, key]), root, own_of, runs, cwd)
       end
       Snapshot.new(items: items, at: conversation.size, adds: pending_adds(conversation))
     end
@@ -548,7 +549,7 @@ module Samagotchi
       names - missing
     end
 
-    def item(kind, key, group, conversation, view, stat, pinned, root, own_of)
+    def item(kind, key, group, conversation, view, stat, pinned, root, own_of, runs, cwd)
       first = group.first
       contents = group.select(&:content)
       tokens = contents.sum { |touch| touch.sent.length / TokenUsage::CHARS_PER_TOKEN / touch.share }.ceil
@@ -563,7 +564,8 @@ module Samagotchi
               end
       Item.new(kind: kind, key: key, state: state, tokens: tokens, ops: group.map(&:op).uniq, count: group.size,
                first_id: first.run.ref.id, pinned: pinned, has_drop: contents.any? { |touch| dropped?(touch, conversation) },
-               scope: kind == MEMORY ? memory_item_scope(key, group, conversation) : nil)
+               scope: kind == MEMORY ? memory_item_scope(key, group, conversation) : nil,
+               found_by: found_by(kind, key, first.run, runs: runs, conversation: conversation, cwd: cwd))
     end
 
     # The scope a memory's latest memory_read answered from, by its stamp's
@@ -736,6 +738,34 @@ module Samagotchi
       stamp.is_a?(Hash) ? stamp : nil
     end
 
+    def found_by(kind, key, first_touch, runs:, conversation:, cwd:)
+      runs.take_while { |run| run.step < first_touch.step }.reverse_each do |run|
+        next if failed?(run.text)
+
+        entries = found_entries(conversation[run.index], run.ref.run)
+        next unless entries
+
+        entries.each do |entry|
+          next unless entry_kind_key(entry) == [kind, key]
+
+          return { tool: run.call[:name].to_s, tool_id: run.ref.id, step: run.step }
+        end
+      end
+      nil
+    end
+
+    def found_entries(entry, place)
+      saved = field(entry, :tool_found)
+      found = saved.is_a?(Array) ? saved[place] : saved
+      found.is_a?(Array) ? found : nil
+    end
+
+    def entry_kind_key(entry)
+      kind = field(entry, :kind).to_s
+      key = field(entry, :key).to_s
+      [kind, key]
+    end
+
     # A file run's stamp: {path:, mtime_ns:, size:}. A memory_read's stamp
     # has no mtime_ns at its top ({memories: {name => ...}}), so a reader
     # that knows only file stamps - one from before memory stamps, any
@@ -747,7 +777,7 @@ module Samagotchi
 
     def field(hash, key) = hash.key?(key) ? hash[key] : hash[key.to_s]
 
-    private_class_method :all_touches, :touches, :shared_with, :item, :still_sent?, :dropped?, :with_id,
+    private_class_method :all_touches, :touches, :shared_with, :item, :found_by, :found_entries, :entry_kind_key, :still_sent?, :dropped?, :with_id,
                          :changed?, :memory_stale?, :written_differs?, :read_project_dir, :memory_differs, :same_path?, :stamp_hash, :stamp_of, :field, :event, :body_of,
                          :lines_of, :saved_diff, :memory_entries, :memory_part, :overlay_tail, :memory_scope, :memory_item_scope
   end

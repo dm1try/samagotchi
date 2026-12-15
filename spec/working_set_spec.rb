@@ -27,9 +27,9 @@ RSpec.describe Samagotchi::WorkingSet do
   def chat_call(id, name, args) = { id: id, name: name, arguments: args }
   def chat_model(*calls) = { role: "model", content: "", tool_calls: calls }
 
-  def chat_result(id, name, text, tool_id, stamp: nil, edits: nil)
+  def chat_result(id, name, text, tool_id, stamp: nil, edits: nil, found: nil)
     { role: "tool_response", content: "[#{name}]\n#{text}", tool_call_id: id, tool_ids: [tool_id],
-      tool_stamps: stamp && [stamp], edits: edits }.compact
+      tool_stamps: stamp && [stamp], tool_found: found && [found], edits: edits }.compact
   end
 
   # Native (Qwen XML) format: the calls in the model text, one joined result.
@@ -40,9 +40,9 @@ RSpec.describe Samagotchi::WorkingSet do
 
   def qwen_model(*calls) = { role: "model", content: calls.join("\n") }
 
-  def joined(*runs, ids: nil, stamps: nil)
+  def joined(*runs, ids: nil, stamps: nil, found: nil)
     { role: "tool_response", content: runs.map { |name, text| "[#{name}]\n#{text}" }.join("\n\n---\n\n"),
-      tool_ids: ids, tool_stamps: stamps }.compact
+      tool_ids: ids, tool_stamps: stamps, tool_found: found }.compact
   end
 
   def edit(kind, note, keep: nil, applied: true)
@@ -87,6 +87,41 @@ RSpec.describe Samagotchi::WorkingSet do
 
     it "is empty for a conversation without tool runs" do
       expect(build([head, { role: "user", content: "hi" }, { role: "model", content: "hello" }])).to be_empty
+    end
+
+    it "marks a first later touch with the latest earlier listing run" do
+      conversation = [head,
+                      chat_model(chat_call("s1", "knowledge_search", { "query" => "cart" })),
+                      chat_result("s1", "knowledge_search", "hit", "t1",
+                                  found: [{ kind: "file", key: cart }]),
+                      *read_turn("lib/cart.rb", "r1", "t2", stamp: stamp(cart))]
+
+      item = build(conversation).items.first
+      expect(item.found_by).to eq(tool: "knowledge_search", tool_id: "t1", step: 1)
+      expect(item.to_h[:found_by]).to eq(tool: "knowledge_search", tool_id: "t1", step: 1)
+    end
+
+    it "does not mark a same-step touch or a touch before the listing" do
+      same_step = [head,
+                   chat_model(chat_call("s1", "knowledge_search", {}), chat_call("r1", "read", { "path" => "lib/cart.rb" })),
+                   joined(%w[knowledge_search hit], ["read", body], ids: %w[t1 t2],
+                                                                          stamps: [nil, stamp(cart)],
+                                                                          found: [[{ kind: "file", key: cart }], nil])]
+      before = [head, *read_turn("lib/cart.rb", "r1", "t1", stamp: stamp(cart)),
+                chat_model(chat_call("s1", "knowledge_search", {})),
+                chat_result("s1", "knowledge_search", "hit", "t2", found: [{ kind: "file", key: cart }])]
+
+      expect(build(same_step).items.first.found_by).to be_nil
+      expect(build(before).items.first.found_by).to be_nil
+    end
+
+    it "uses string keys after a session reload" do
+      conversation = [head,
+                      chat_model(chat_call("s1", "knowledge_search", {})),
+                      chat_result("s1", "knowledge_search", "hit", "t1", found: [{ "kind" => "file", "key" => cart }]),
+                      *read_turn("lib/cart.rb", "r1", "t2", stamp: stamp(cart))]
+
+      expect(build(conversation).items.first.found_by).to eq(tool: "knowledge_search", tool_id: "t1", step: 1)
     end
   end
 
