@@ -1362,6 +1362,45 @@ The sweep now deletes draft **text**, not only view settings: another chi web on
 port with another state dir, a smoke run on 4567) lists other sessions, and its page's first load sweeps this
 browser's drafts of the sessions it doesn't know.
 
+## The two views and the list of edits
+
+messages-edit P4b (the design: `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2;
+[llm-context-edits.md](llm-context-edits.md), "The page"). The owner's page only (`edits_wiring.js` adds nothing
+without `viewer.can("session_controls")`).
+
+- **Everything** (a session opens with it) is the conversation as it happened, with no mark on a row: the old ✂
+  mark of a reloaded row (`turn_html.js llmEditLine`) is drawn no more. The turn's own ✂ line stays; a tap opens
+  the list at its first edit (`data-batch`, from the event's `batches`).
+- **The Model's view**: each edited item holds both forms (`llm_forms.js`: `.llm-form` beside the original, the
+  item classed `llm-edited`, `llm-stub` for a one-line stub; an answer's rendered html stays the bubble's own
+  children, as Everything's markdown rules want them); `llm_view.css` picks one by `body.llm-model`. A row the model
+  doesn't get (`.llm-left`) is hidden; its step (`.gen.llm-left-step`, `llm_forms.js leftOutStep`) loses its
+  thinking and text, and goes whole unless a ✂ line, a card or a steer sits in it. The turn's summary line and an outline's
+  fold count what the model is sent ("1 step · 1 tool call · 1 step left out", "2 steps · 1 left out": `.llm-sum`,
+  `sentWork`, `sentFoldText`). A copy button copies
+  what the view shows (`copy.js bubbleCopyText`: the form). A stubbed long answer's fold row hides with its long
+  form. `#llmViewLine` (outside `#history`, before it in `#stage`, in the conversation's column; a phone's wraps its
+  links to a second line) says "Model's view · all N edits", with List and Everything.
+- **A switch** is a class change (the reader's place kept, `reader_place.js`), no request. **Fresh rows**: rows
+  drawn live carry no edit data, so the page notes each ✂ event (`llm_context_edited`; a `/edits restore|drop|apply`
+  `command_ran` whose status is `ok`; never a snapshot's `replayed` one; a frame names no session: the stream is the
+  open session's, closed in the step that selects another): after one, the switch to the Model's view, and a turn's end
+  while it is on, call `resync({place})` first (the reader's place taken before the class moves the layout). With
+  the view on and no turn running (a forget applied as the turn ends, a restore or drop), it reads again at once.
+- **Refs**: drawn items carry `data-ref` (the show's `ref`, only in a session with a saved edit); a finished turn's
+  live prompt and answer get theirs from the tail read (`stampTurnRefs`).
+- **The chip** (`edits_chip.js`, `BAR_ITEMS` `edits`, group setup after the working set's, `phone: "menu"`, the
+  `#infoBar[data-folded~="edits"]` selector): `✂ N` with an edit in force, a bare ✂ with only chi's stubs, none
+  otherwise; its dot: the count moved since the panel last showed the list (a session opens with none); `on` while
+  the Model's view shows. Its numbers are `store.current.llmEdits` (`{count, stubs, waiting, session}`: the show's,
+  then a `GET …/edits` after each ✂ event, guarded by `latest.js`). On a phone it is the ⋯ row "Edits · N".
+- **The panel** (`edits_panel.js`, on `chip_popover.js`: a popover, a sheet on a phone): the switch, the totals, the
+  turns newest first (the newest open; 12, then "Older turns…"), chi's stubs and the waiting edits as one line
+  each, an opened edit's parts (a step by its first call's tool and title), Restore's cost (with the worker's
+  `restore_cost` money at the model's price) and Restore (`/edits restore ID` through the page's `sendCommand`). On a
+  phone the sheet has the More sheet's grip (`more-grip`).
+  Read at each open, and again while open when the chip's count moves.
+
 ## Stale answers
 
 The page switches sessions, reopens a popover or asks again while a fetch is out. An answer for the old ask must be
@@ -1422,10 +1461,12 @@ reach another device or the server.
 | `chi_notify`, `chi_push_device` | `notifications.js` (an injected storage) | the bell's state, this device's push id |
 | `chi_composer_draft:<session>` | `drafts.js` (through `session_prefs.js`; the key is `draft_keys.js COMPOSER_DRAFT`) | the session's composer draft's text (none while empty; its images are never stored) |
 | `chi_start_draft` | `drafts.js` (`draft_keys.js START_DRAFT`) | the start page's draft's text, one per browser; outside the sweep |
+| `chi_llm_view:<session>` | `llm_view.js` (through `session_prefs.js`; the key is `llm_view_key.js LLM_VIEW`) | the session's conversation view: `model` for the Model's view; none: Everything (messages-edit P4b) |
 | `chi_answer_fold:<session>` | `answer_fold.js`, `agent_runs.js` (the `open` list), `revise_stack.js` | the answers and long prompts (`<turn id>:prompt`) folded by hand, the delegate reports, agents' openings (`<turn id>:prompt`) and peer answers (`peer:<name>#<serial>`, else `peer@<opening id>`) opened by hand (its `open` list), and the Revise stubs unfolded by hand (`stub:<turn id>`) (swept with the session list) |
 
-**A session's view settings** (`session_prefs.js`): the five `<key>:<session>` view keys above and the composer's
-draft (the fifth's name is defined in `ws_sections.js`, the draft's in `draft_keys.js`, new modules, so
+**A session's view settings** (`session_prefs.js`): the five `<key>:<session>` view keys above, the composer's
+draft and the conversation's view (the fifth's name is defined in `ws_sections.js`, the draft's in `draft_keys.js`,
+the view's in `llm_view_key.js`, new modules, so
 `session_prefs.js` exports nothing new: the mixed-cache rule). `read(key, session)` is the
 session's own value, else the page's default (only the stage fold has one: `web.stage_collapsed` on `<body>`), else
 the module's; `write(key, session, value)` writes the session's key only; with no session (the start page) the value
