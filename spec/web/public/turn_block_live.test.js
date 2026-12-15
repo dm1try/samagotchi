@@ -559,3 +559,18 @@ test("a live row is stamped with its place (step.row) where it is made, across s
   assert.deepEqual(places(0), ["0.0", "0.1"]);
   assert.deepEqual(places(1), ["1.0", "1.1"]);
 });
+
+// messages-edit P4c: the selection bar's "Don't send" names a row and its step by the id its output is saved under.
+test("a row is stamped with its output's tool id once an event carries it; a row without one gets none", () => {
+  const { turnBlock } = liveBlock();
+  turnBlock.turnStarted({ prompt: "p" });
+  turnBlock.generationStarted({ iteration: 1 });
+  // ToolRunner's started and completed events both carry it; a completion with no start seen makes its row.
+  turnBlock.toolStarted({ iteration: 1, call_index: 0, tool: "read", params: 'path="A.md"', tool_id: "t41" });
+  turnBlock.toolStarted({ iteration: 1, call_index: 1, tool: "read", params: 'path="B.md"' });
+  turnBlock.toolCompleted({ iteration: 1, call_index: 2, tool: "read", status: "ok", output: "[read]\nok", tool_id: "t43" });
+  const ids = () => [...turnBlock.step(0).el.querySelectorAll(".activity-row")].map((r) => r.dataset.toolId);
+  assert.deepEqual(ids(), ["t41", undefined, "t43"]);
+  turnBlock.toolCompleted({ iteration: 1, call_index: 0, tool: "read", status: "ok", output: "[read]\nok", tool_id: "t41" });
+  assert.deepEqual(ids(), ["t41", undefined, "t43"]);
+});

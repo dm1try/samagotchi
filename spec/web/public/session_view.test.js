@@ -29,6 +29,8 @@ function fakePage({ read = async () => ({}) } = {}) {
   });
   const store = createSessionStore({ initial: emptySessionState() });
   const historyEl = document.createElement("div");
+  // The stage (turnDom.root): where a finished turn's bubbles sit until they slide into the history.
+  const stageEl = document.createElement("div");
   const page = { calls, read, pending: null, capabilities: {}, names: () => calls.map((c) => c[0]) };
   const liveTurn = {
     running: false,
@@ -55,7 +57,7 @@ function fakePage({ read = async () => ({}) } = {}) {
       return page.read(...args);
     },
     liveTurn,
-    turnDom: proxy("turnDom", { turnEnded: () => [] }),
+    turnDom: new Proxy(proxy("turnDom", { turnEnded: () => [] }), { get: (t, name) => (name === "root" ? stageEl : t[name]) }),
     questionCards: {
       ...proxy("questionCards"),
       pendingQuestion: () => page.pending,
@@ -100,7 +102,7 @@ function fakePage({ read = async () => ({}) } = {}) {
       resetTurnView: rec("resetTurnView"),
     },
   };
-  return { page, store, historyEl, liveTurn, view: createSessionView(deps) };
+  return { page, store, historyEl, stageEl, liveTurn, view: createSessionView(deps) };
 }
 
 const count = (page, name) => page.names().filter((n) => n === name).length;
@@ -217,6 +219,19 @@ test("readTurnEnd reads the turn's end into the page; on another session by then
   await settle();
   assert.equal(count(page, "mergeTurnTiming"), 1);
   assert.equal(count(page, "applyFinalMarkdown"), 1);
+});
+
+// messages-edit P4b/P4c: the tail read's refs on the turn's live prompt and answer, which may still be on the stage
+// (a session's first turn: they slide into the history later), so the pill names them with no reload.
+test("readTurnEnd stamps the turn's refs on its bubbles, in the history or still on the stage", async () => {
+  const refs = { opening: "#1:00d8", answer: "#6:9ffd" };
+  const { store, historyEl, stageEl, view } = fakePage({ read: async () => ({ session, timing: {}, messages: [], refs }) });
+  stageEl.innerHTML = '<div class="bubble user" data-turn-id="t1">p</div><div class="bubble output" data-answer-turn="t1">a</div>';
+  historyEl.innerHTML = '<div class="bubble user" data-turn-id="t0">old</div>';
+  store.update({ selected: "s1" });
+  await view.readTurnEnd();
+  assert.deepEqual([...stageEl.children].map((el) => el.dataset.ref), ["#1:00d8", "#6:9ffd"]);
+  assert.equal(historyEl.firstElementChild.dataset.ref, undefined, "another turn's bubble untouched");
 });
 
 test("historyOpts reads the page's capabilities at the call", () => {
