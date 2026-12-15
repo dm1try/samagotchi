@@ -1,12 +1,12 @@
 ---
 name: slow-commands
-version: 0.2.6
+version: 0.2.7
 scope: system
 description: "Remembers commands that ran past the execute limit in a project; the next identical execute is denied once a turn with advice to run it with task_create and task_wait; /slow-commands lists and forgets them"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:255bd833b7012f5e6d4597b97e9510f91da61eef13539ba4de2c0baece44964e
+  sha256: sha256:fb551772d70e9e1c1e523fa32c2748244a79c5a20e92f76730adc8a291fc5ba8
 # Execute::HANDED_OVER, read when the plugin loads (0.59.0); after_tool_call's
 # call:, elapsed_ms: and result: (0.57.0)
 requires_chi: ">= 0.173.0"

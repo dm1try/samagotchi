@@ -309,8 +309,7 @@ class Plugin
     else
       verdict.deny!("timeout past the execute limit", source: SOURCE,
                                                       advice: "execute stops a command at #{limit} s, so its timeout " \
-                                                              "(#{duration(seconds.ceil)}) never takes effect. Start it " \
-                                                              "with task_create, then task_wait (timeout #{wait}).")
+                                                              "(#{duration(seconds.ceil)}) never takes effect. #{task_advise(ctx, wait)}")
       ctx.notify("#{line}, denied", level: :warn)
     end
     true
@@ -398,8 +397,20 @@ class Plugin
            else
              "This command took #{duration(entry["elapsed_s"])} of the execute limit (#{entry["limit_s"]} s) here on #{date}."
            end
-    text = "#{seen} Start it with task_create, then task_wait (timeout #{wait})."
+    text = "#{seen} #{task_advise(ctx, wait)}"
     took ? "#{text} A finished task of this command took #{duration(took)}." : text
+  end
+
+  # What the deny says to do instead: only the task tools the turn declares
+  # (the kit a session runs on), the same words as the hand-over and the
+  # kill-mode hint. With none declared, nothing named: the words leave no
+  # tool promise (no task_create, no task_wait).
+  def task_advise(ctx, wait)
+    declared = Array(ctx.declared_tools).map(&:to_s)
+    return "Start it with task_create, then task_wait (timeout #{wait})." if declared.include?("task_create") && declared.include?("task_wait")
+    return "Start it with task_create." if declared.include?("task_create")
+
+    "Check the command with execute."
   end
 
   # Seconds the newest finished (exit 0) task of this key took, or nil.

@@ -311,6 +311,28 @@ RSpec.describe Samagotchi::Tools::Execute do
       expect(result).to start_with(described_class::TIMEOUT_PREFIX)
     end
 
+    # The kill-mode hint names only the task tools the turn declares.
+    it "names only task_create in the kill-mode hint when it is the only one declared" do
+      short_limit
+
+      expect(described_class.call("sleep 30", on_timeout: :kill, declared_names: ["task_create"]))
+        .to eq("Error: command timed out after 0.2s\n(killed at the limit; for a long command use task_create)")
+    end
+
+    it "names nothing in the kill-mode hint when no task tool is declared" do
+      short_limit
+
+      expect(described_class.call("sleep 30", on_timeout: :kill, declared_names: []))
+        .to eq("Error: command timed out after 0.2s\n(killed at the limit)")
+    end
+
+    it "keeps today's kill-mode words when all the tools are declared" do
+      short_limit
+
+      expect(described_class.call("sleep 30", on_timeout: :kill, declared_names: ["task_create", "task_wait"]))
+        .to eq("Error: command timed out after 0.2s\n(killed at the limit; for a long command use task_create, then task_wait)")
+    end
+
     # Tagged log lines for each command's life (turn tag): what ran how
     # long and how it ended, never its command line or output.
     describe "logging" do
@@ -704,6 +726,41 @@ RSpec.describe Samagotchi::Tools::Execute do
         waited = Samagotchi::Tools::TaskWait.call(id, timeout: 10)
         expect(waited).to include("status: completed", "exit_code: 0")
         expect(File.read(record.output_path)).to eq("before\ndone\n")
+      end
+
+      # The hand-over's third line words only the tools the turn declares:
+      # a strict closed kit (no task_wait) or a partial one.
+      it "names only task_wait when the turn declares it, and drops task_stop" do
+        short_limit
+
+        result = described_class.call("echo before; sleep 30", declared_names: ["task_wait"])
+
+        expect(result).to include("Wait for it with task_wait (it may take minutes)")
+        expect(result).not_to include("task_stop")
+        expect(result).not_to include("Check the task")
+      end
+
+      it "names the log and exit-code paths when no task tool is declared" do
+        short_limit
+
+        result = described_class.call("echo before; sleep 30", declared_names: [])
+
+        expect(result).to include("Check the task's log (")
+        expect(result).to include("exit code (")
+        expect(result).to include("with execute.")
+        expect(result).not_to include("Wait for it")
+        expect(result).not_to include("task_wait")
+        expect(result).not_to include("task_stop")
+      end
+
+      it "names only task_stop when the turn declares it and no task_wait" do
+        short_limit
+
+        result = described_class.call("echo before; sleep 30", declared_names: ["task_stop"])
+
+        expect(result).to include("Check the task's log (")
+        expect(result).to include("task_stop stops it")
+        expect(result).not_to include("Wait for it")
       end
 
       # perl's setpgrp stands in for GNU timeout's setpgid (no coreutils

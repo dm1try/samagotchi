@@ -43,6 +43,9 @@ module Samagotchi
       # Only in kill mode (execute.on_timeout: kill, the !cmd bang): in task
       # mode a command at the limit is handed over (HANDED_OVER).
       TIMEOUT_HINT = "(killed at the limit; for a long command use task_create, then task_wait)"
+      # The kill-mode hint words only the task tools the turn declares
+      # (task_create, task_wait); when no task tool is declared the hint
+      # names nothing. The default (nil) is every tool, as today.
       # How long the output may stay open once the shell has exited: a
       # `server &` child keeps the logs (Leftovers).
       BACKGROUND_GRACE_SEC = Leftovers::GRACE_SEC
@@ -108,7 +111,7 @@ module Samagotchi
       #   once, not at the limit. Never read in :kill mode, which never
       #   hands a command over.
       def self.call(command, cwd: nil, cancelled: -> { false }, stop_reason: -> {}, env: nil, on_timeout: nil,
-                    message_waiting: -> { false })
+                    message_waiting: -> { false }, declared_names: nil)
         return not_run(stop_reason) if cancelled.call
 
         command = command.strip
@@ -119,7 +122,8 @@ module Samagotchi
         timeout_sec = timeout_seconds
         stdout, stderr, status, held_open = run_command(command, timeout_sec: timeout_sec, cwd: resolved_cwd, cancelled: cancelled,
                                                                  env: env, on_timeout: on_timeout_mode(on_timeout),
-                                                                 message_waiting: message_waiting)
+                                                                 message_waiting: message_waiting,
+                                                                 declared_names: declared_names)
 
         stdout_block = output_block("stdout", stdout)
         stderr_block = output_block("stderr", stderr)
@@ -140,7 +144,7 @@ module Samagotchi
       rescue CommandTimedOut => e
         # Keep the "Error:" first line (callers classify on it), say how to run
         # a long command, and return whatever it printed before it was killed.
-        stopped_result("#{TIMEOUT_PREFIX} #{timeout_sec}s\n#{TIMEOUT_HINT}", e)
+        stopped_result("#{TIMEOUT_PREFIX} #{timeout_sec}s\n#{timeout_hint(declared_names)}", e)
       rescue CommandCancelled => e
         first = STOPPED_BY.fetch(stop_reason.call, STOPPED_BY_USER)
         stopped_result("#{first} after #{e.elapsed.round}s (killed; rerun it if still needed)", e)
@@ -181,7 +185,7 @@ module Samagotchi
       # detached at once; the waiter it returns reaps it, also after a
       # hand-over, so it never stays a zombie.
       def self.run_command(command, timeout_sec:, cwd:, cancelled: -> { false }, env: nil, on_timeout: :task,
-                           message_waiting: -> { false })
+                           message_waiting: -> { false }, declared_names: nil)
         status = nil
         timed_out = false
         was_cancelled = false
@@ -228,7 +232,7 @@ module Samagotchi
               task = TaskRecord.running(id: id, command: command, cwd: cwd, pid: pid, started_at: started_at.utc.iso8601,
                                         output_path: logs[0], stderr_path: logs[1], exit_code_path: exit_code_path)
               text = hand_over(task, waiter: wait_thr, timeout_sec: timeout_sec, dir: dir,
-                                     early_sec: monotonic_time - started)
+                                     early_sec: monotonic_time - started, declared_names: declared_names)
               if text
                 handed_over = true
                 Log.info(:turn, "execute_handed_over", id: id, after_sec: (monotonic_time - started).round, early: true)
@@ -241,7 +245,7 @@ module Samagotchi
           if timed_out && on_timeout == :task
             task = TaskRecord.running(id: id, command: command, cwd: cwd, pid: pid, started_at: started_at.utc.iso8601,
                                       output_path: logs[0], stderr_path: logs[1], exit_code_path: exit_code_path)
-            text = hand_over(task, waiter: wait_thr, timeout_sec: timeout_sec, dir: dir)
+            text = hand_over(task, waiter: wait_thr, timeout_sec: timeout_sec, dir: dir, declared_names: declared_names)
             if text
               handed_over = true
               Log.info(:turn, "execute_handed_over", id: id, after_sec: timeout_sec)
@@ -352,7 +356,7 @@ module Samagotchi
       # @param early_sec [Numeric, nil] set when a message from the user ended
       #   the wait before the limit: the seconds the command had run
       # @return [String, nil] the HANDED_OVER result
-      def self.hand_over(task, waiter:, timeout_sec:, dir:, early_sec: nil)
+      def self.hand_over(task, waiter:, timeout_sec:, dir:, early_sec: nil, declared_names: nil)
         return nil unless waiter.alive?
 
         record, error = TaskRuntime.adopt(task)
@@ -363,13 +367,44 @@ module Samagotchi
         # Ended between the deadline and the adopt: the record says how.
         TaskRuntime.get_record(record.id) unless waiter.alive?
         lines = [early_sec ? early_handed_over_line(early_sec) : handed_over_line(timeout_sec), "task_id: #{record.id}",
-                 "#{"Read the message first. " if early_sec}Wait for it with task_wait (it may take minutes); task_stop stops it."]
+                 hand_over_words(early_sec, declared_names, record)]
         { "stdout" => record.output_path, "stderr" => record.stderr_path }.each do |label, path|
           tail = TaskRuntime.output_tail_lines(path, HAND_OVER_TAIL_LINES)
           lines << "#{label} (so far, tail):\n#{tail.chomp}" unless tail.empty?
         end
         lines.join("\n")
       end
+
+      # What a hand-over's third line says about waiting for the task: only
+      # the tools the turn declares. With task_wait declared, "Wait for it";
+      # with task_stop too, the stop words. With none declared: the task's
+      # log and exit-code paths, checked with execute, never promising a
+      # new turn (no "Wait for it", no task_wait).
+      def self.hand_over_words(early_sec, declared_names, record)
+        declared = declared_names.nil? ? %w[task_wait task_stop] : Array(declared_names).map(&:to_s)
+        prefix = early_sec ? "Read the message first. " : ""
+        if declared.include?("task_wait")
+          line = "Wait for it with task_wait (it may take minutes)"
+          line += "; task_stop stops it." if declared.include?("task_stop")
+          return "#{prefix}#{line}"
+        end
+
+        line = "Check the task's log (#{record.output_path}) and its exit code (#{record.exit_code_path}) with execute"
+        line += "; task_stop stops it" if declared.include?("task_stop")
+        "#{prefix}#{line}."
+      end
+      private_class_method :hand_over_words
+
+      # The kill-mode hint: only the task tools the turn declares. With
+      # nothing declared, it names nothing at all.
+      def self.timeout_hint(declared_names = nil)
+        declared = declared_names.nil? ? %w[task_create task_wait] : Array(declared_names).map(&:to_s)
+        return "(killed at the limit)" unless declared.include?("task_create")
+
+        declared.include?("task_wait") ? "(killed at the limit; for a long command use task_create, then task_wait)"
+                                       : "(killed at the limit; for a long command use task_create)"
+      end
+      private_class_method :timeout_hint
       private_class_method :hand_over
 
       # <state dir>/execute: every command's dir (LOGS_DIRNAME).
