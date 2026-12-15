@@ -129,6 +129,34 @@ module Samagotchi
         Array(messages).map(&:dup)
       end
 
+      # The list of edits (LLMContextBatch.list) of the conversation as the
+      # model has it now (#working_set_view: the running turn's view
+      # mid-turn, so its waiting forgets are listed); the Bridge's GET
+      # edits. nil with no session.
+      # @return [LLMContextBatch::List::Result, nil]
+      def edits_list
+        view = @session && working_set_view
+        return nil unless view
+
+        require_relative "../llm_context_batch"
+        LLMContextBatch.list(view.conversation, strategy: view.strategy, cwd: view.cwd)
+      end
+
+      # The edits route's dry run of +request+ (EditsCommand.apply on a copy
+      # of the session's messages, as the change finds them between turns,
+      # under the next turn's strategy): the Bridge's answer. nil with no
+      # session.
+      # @param request [LLMContextBatch::Request] dry_run
+      # @return [Hash, nil]
+      def edits_dry_run(request)
+        session = @session
+        return nil unless session
+
+        require_relative "../edits_command"
+        done = EditsCommand.apply(clone_messages(session.messages), request, strategy: working_set_strategy)
+        EditsCommand.dry_answer(done, price: cache_restart_price)
+      end
+
       private
 
       # A wake note's opening marks for its :context_added (a web page draws

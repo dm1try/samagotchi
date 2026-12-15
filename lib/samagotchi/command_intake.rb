@@ -44,8 +44,9 @@ module Samagotchi
     ALLOWED_IDS = [ClientId::CLI_ANSWER].freeze
 
     # The Bridge's answer to a /turn line whose command hides its arguments
-    # (/callback's one-time code) that can't run as a command (with images,
-    # from a sender above): refused, never a message for the model.
+    # (/callback's one-time code, /edits apply's JSON) that can't run as a
+    # command (with images, from a sender above): refused, never a message
+    # for the model (#private_args_refused names the command).
     PRIVATE_REFUSED = [{ "Allow" => "POST" }, 400,
                        { error: "private_command",
                          detail: "/callback runs only as a command: send it alone, without images" }].freeze
@@ -56,6 +57,12 @@ module Samagotchi
     PRIVATE_COMMAND_ERROR = "private_command"
 
     module_function
+
+    # PRIVATE_REFUSED for +name+'s line (/callback's words as they were).
+    def private_args_refused(name)
+      words = PRIVATE_REFUSED[2][:detail].sub("/callback", name.to_s)
+      [PRIVATE_REFUSED[0], PRIVATE_REFUSED[1], PRIVATE_REFUSED[2].merge(detail: words)]
+    end
 
     # The one text a private command's refusal gets (+name+: the command's
     # name alone, never its words): the Bridge's 400 detail, the worker's

@@ -33,10 +33,11 @@ RSpec.describe Samagotchi::WorkerInbound do
       end
 
       def command_registry = self
-      def command?(text) = text.start_with?("/model", "!", "/pshare", "/callback")
-      # A private command (/pshare) and one that hides its words (/callback).
+      def command?(text) = text.start_with?("/model", "!", "/pshare", "/callback", "/edits")
+      # A private command (/pshare) and one that hides its words (/callback);
+      # /edits as core has it (only apply's JSON hidden).
       def private_command?(text) = text.start_with?("/pshare")
-      def private_args?(text) = text.start_with?("/callback")
+      def private_args?(text) = text.start_with?("/callback") || Samagotchi::SessionCommandCatalog.builtin_registry.private_args?(text)
       def messages_checkpoint = @session.messages.map(&:dup)
       def rollback_to(messages) = (@rolled_back = messages)
 
@@ -297,6 +298,21 @@ RSpec.describe Samagotchi::WorkerInbound do
       expect(session).not_to receive(:save)
       inbound.forget_private_preview
       expect(session.first_preview).to eq("/model x")
+    end
+
+    # chi send --new -m "/edits apply JSON": its JSON (a replace's text,
+    # the note) leaves the preview as /callback's address does; a plain
+    # /edits drop line stays.
+    it "clears an /edits apply preview at the start, never an /edits drop's" do
+      session.first_preview = '/edits apply {"ops":[{"op":"replace","refs":["t1"],"text":"MARKER4"}],"note":"n"}'
+      session.save(state_dir: tmpdir)
+      inbound.forget_private_preview
+      expect(File.read(File.join(tmpdir, "#{session.id}.json"))).not_to include("MARKER4")
+
+      session.first_preview = "/edits drop t1 noise"
+      expect(session).not_to receive(:save)
+      inbound.forget_private_preview
+      expect(session.first_preview).to eq("/edits drop t1 noise")
     end
 
     # The worker's own order: forget_private_preview as it starts, then the

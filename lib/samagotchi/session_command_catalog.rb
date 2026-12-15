@@ -43,6 +43,9 @@ module Samagotchi
     # EditsCommand::NAME (a spec keeps them the same), as DRIVER_COMMAND:
     # the class loads when the command runs.
     EDITS_COMMAND = "/edits"
+    # The /edits lines whose arguments are kept out of sight: apply's JSON
+    # (the route's change, a typed line), in no event, echo, preview or log.
+    EDITS_APPLY = %r{\A/edits\s+apply(?:\s|\z)}
     RECAP_COMMAND = RecapCommand::NAME
     # A literal: ObjectivesCommand loads on first use (SessionCommands autoloads it).
     OBJECTIVES_COMMAND = "/objectives"
@@ -103,7 +106,7 @@ module Samagotchi
       # The list (and one turn's) reads only: mid-turn too; a change waits
       # for the turn's end. A change is the user's only (#run's yours:).
       registry.register(EDITS_COMMAND, "list the edits of what the model is sent; restore ID…, drop REF… [NOTE]",
-                        id: :edits, mid_turn: ->(text) { text.match?(%r{\A/edits(?:\s+turn(?:\s.*)?)?\z}) ? :anytime : :queue },
+                        id: :edits, private_args: EDITS_APPLY, mid_turn: ->(text) { text.match?(%r{\A/edits(?:\s+turn(?:\s.*)?)?\z}) ? :anytime : :queue },
                         match: ->(text) { text.match?(%r{\A/edits(?:\s+.*)?\z}m) }) { |text| edits(text) }
       # Tighten-only from anyone; loosening is a user's at a UI (#run's user_ui:).
       registry.register(PARENT_ANSWERS_COMMAND, "show or set what a parent agent may answer here (hard|standard|soft|default; " \

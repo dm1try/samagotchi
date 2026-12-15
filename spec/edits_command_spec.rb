@@ -162,6 +162,10 @@ RSpec.describe Samagotchi::EditsCommand do
     expect(registry.mid_turn("/edits turn 3")).to eq(:anytime)
     expect(registry.mid_turn("/edits drop t1")).to eq(:queue)
     expect(registry.mid_turn("/edits apply {\"ops\": []}")).to eq(:queue)
+    # Only apply's JSON is kept out of sight (QueuedCommand.mint, previews, history).
+    expect(registry.private_args?("/edits apply {\"ops\": []}")).to be(true)
+    expect(["/edits", "/edits drop t1 noise", "/edits restore b1234", "/edits applyx"].map { |line| registry.private_args?(line) })
+      .to all(be(false))
     expect(commands.run("/help").output).to match(%r{^  /edits\s+list the edits of what the model is sent; .*\(show: mid-turn too\)$})
   end
 end
