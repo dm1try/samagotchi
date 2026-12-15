@@ -4,6 +4,7 @@ require "time"
 require_relative "answer_tail"
 require_relative "answer_text"
 require_relative "config"
+require_relative "llm_context_side"
 require_relative "log"
 require_relative "session"
 require_relative "session_inbox"
@@ -105,10 +106,13 @@ module Samagotchi
     # unless that bubble is a step of a turn (it asked for tools), old text a
     # later turn never replaced (one that failed or was cut before it
     # answered) or a thought alone. A cut reply keeps
-    # its "[interrupted]": that is what happened.
+    # its "[interrupted]": that is what happened. A hidden or masked answer
+    # is read as the model reads it, a dropped step left out
+    # (LLMContextView.side_text).
     # @param messages [Array<Hash>]
     # @return [String, nil]
     def last_answer(messages)
+      messages = LLMContextView.side_text(messages)
       found = AnswerTail.find(messages)
       return nil unless found && found[:content].is_a?(String) && Array(found[:tool_calls]).empty?
 

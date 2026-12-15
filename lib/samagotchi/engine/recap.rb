@@ -2,6 +2,7 @@
 
 require_relative "../recap_place"
 require_relative "../answer_display"
+require_relative "../llm_context_side"
 
 module Samagotchi
   class Engine
@@ -19,7 +20,7 @@ module Samagotchi
         snapshot = @session&.messages
         return "[]" if snapshot.nil?
 
-        JSON.generate(AnswerDisplay.strip_all(snapshot).map(&:dup))
+        JSON.generate(AnswerDisplay.strip_all(LLMContextView.side(snapshot)).map(&:dup))
       end
 
       # Emit a :recap_ready event (additive slot) carrying the generated recap

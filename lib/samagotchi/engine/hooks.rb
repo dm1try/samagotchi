@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../answer_display"
+require_relative "../llm_context_side"
 require_relative "../hooks/registry"
 require_relative "../peer_presence"
 
@@ -89,8 +90,10 @@ module Samagotchi
 
       # The conversation as a hook may read it: a frozen array of copied
       # messages, so a hook cannot change what the turn sends or stores.
+      # Hidden or masked entries come as the model reads them
+      # (LLMContextView.side).
       def hook_messages(messages)
-        AnswerDisplay.strip_all(messages).map(&:dup).freeze
+        AnswerDisplay.strip_all(LLMContextView.side(messages)).map(&:dup).freeze
       end
       private :hook_messages
 

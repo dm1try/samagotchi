@@ -4,6 +4,7 @@ require_relative "../answer_display"
 require_relative "../answer_tail"
 require_relative "../block_fix"
 require_relative "../bridge/turn_drawings"
+require_relative "../llm_context_side"
 require_relative "../log"
 
 module Samagotchi
@@ -40,7 +41,7 @@ module Samagotchi
       # @return [Array(Integer, Hash)] the status and the body: 200
       #   {state: "fixed" | "failed", reason:} (asked before), 202
       #   {state: "running"}, or an error ({error:, detail:}: 409
-      #   fix_unavailable / block_not_found, 413 block_too_large, 429
+      #   fix_unavailable / block_not_found / answer_not_sent, 413 block_too_large, 429
       #   fix_limit (BlockFix::PER_ANSWER) / fix_busy)
       def fix_block(turn_id:, lang:, source:, reason:)
         session = @session
@@ -58,6 +59,11 @@ module Samagotchi
         answer = AnswerTail.find(messages, turn_id: turn_id)
         index = answer && messages.index { |message| message.equal?(answer) }
         return block_fix_refused(409, :block_not_found) unless index
+
+        # The request carries the block as the page shows it: an answer you
+        # or a plugin hid or masked is not asked about (LLMContextView.side).
+        sent = LLMContextView.side(messages)
+        return block_fix_refused(409, :answer_not_sent) if LLMContextView.hidden?(sent[index])
 
         key = BlockFix.key(lang, source)
         shown = !BlockFix.locate(block_fix_shown(answer), lang: lang, source: source).nil?
@@ -79,7 +85,7 @@ module Samagotchi
           @block_fix_running << asking
         end
         anchor = Anchor.new(index: index, digest: Bridge::TurnDrawings.digest(answer), turns: turns)
-        conversation = AnswerDisplay.strip_all(messages[0..index])
+        conversation = AnswerDisplay.strip_all(sent[0..index])
         Log.info(:model, "block_fix_asked", lang: lang, key: key, bytes: source.to_s.bytesize)
         start_block_fix(conversation, turn_id: turn_id.to_s, lang: lang.to_s, key: key, source: source.to_s,
                                       reason: reason.to_s, anchor: anchor)

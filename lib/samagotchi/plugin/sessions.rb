@@ -11,6 +11,7 @@ require_relative "../tools/delegate"
 require_relative "../children_status"
 require_relative "../context_move"
 require_relative "../model_profile"
+require_relative "../llm_context_side"
 
 module Samagotchi
   # Loaded on first use: this autoload keeps SessionManager and its ~80
@@ -158,7 +159,7 @@ module Samagotchi
           end
         end
         { id: sid, title: session.display_title, status: session.status.to_s, parent_id: session.parent_id,
-          running: running, messages: without_system_head(messages) }
+          running: running, messages: without_system_head(LLMContextView.side(messages)) }
       end
 
       # This project's saved sessions (ctx.project's root; a session in no

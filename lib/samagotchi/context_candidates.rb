@@ -117,9 +117,12 @@ module Samagotchi
       out
     end
 
-    # The owner's own prompts in +messages+ (OwnerPrompt.message?), as text.
+    # The owner's own prompts in +messages+ (OwnerPrompt.message?), as text;
+    # a hidden or masked one as the model reads it (LLMContextView.side).
     def owner_texts(messages)
-      Array(messages).filter_map do |message|
+      # Lazy: the plugin test kit loads this file (spec/samagotchi/testing/sandbox_spec.rb's budget).
+      require_relative "llm_context_side"
+      LLMContextView.side(Array(messages)).filter_map do |message|
         next unless OwnerPrompt.message?(message)
 
         content = message.is_a?(Hash) ? (message[:content] || message["content"]) : nil

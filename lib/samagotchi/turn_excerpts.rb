@@ -143,7 +143,7 @@ module Samagotchi
       unreadable += 1 if analytics.nil? && File.exist?(AnalyticsFile.path(dir))
       return none.with(unreadable: unreadable) unless messages && analytics
 
-      Files.new(messages: hashes(messages), turn_records: hashes(analytics["turn_records"]),
+      Files.new(messages: side(hashes(messages)), turn_records: hashes(analytics["turn_records"]),
                 tool_records: hashes(analytics["tool_records"]), unreadable: unreadable)
     end
 
@@ -301,5 +301,18 @@ module Samagotchi
     end
 
     def hashes(value) = value.is_a?(Array) ? value.grep(Hash) : []
+
+    # The file's string-keyed messages with hidden or masked entries as the
+    # model reads them (LLMContextView.side, which reads symbol keys): a
+    # dropped step's copies are empty and have no calls, so its turn does not
+    # pair (no arguments, no result: never a guess).
+    def side(messages)
+      return messages unless messages.any? { |message| message.key?("edits") }
+
+      # Lazy: a page's runner loads this file alone (pages_runtime_spec.rb).
+      require_relative "llm_context_side"
+      LLMContextView.side(messages.map { |message| message.transform_keys(&:to_sym) })
+                    .map { |message| message.transform_keys(&:to_s) }
+    end
   end
 end

@@ -7,6 +7,7 @@ require_relative "../bundle_settings_check"
 require_relative "../cache_confirm"
 require_relative "../client_id"
 require_relative "../installed_bundles"
+require_relative "../llm_context_side"
 require_relative "../log"
 require_relative "../plugin/agent_switch"
 require_relative "../plugin/context"
@@ -475,9 +476,11 @@ module Samagotchi
       # (a session saved by an older chi's REPL may start with it), and,
       # while a turn runs, the turn so far from the Bridge (plan O1). Read
       # with the event log held, so a turn is in exactly one of the two.
+      # Hidden or masked entries come as the model reads them
+      # (LLMContextView.side; a running turn's edits show after it ends).
       def plugin_messages
         synchronize_events do
-          messages = AnswerDisplay.strip_all(messages_checkpoint)
+          messages = AnswerDisplay.strip_all(LLMContextView.side(messages_checkpoint))
           first = messages.first
           messages = messages.drop(1) if first && first[:role].to_s == "system" && first[:kind].to_s.empty?
           running = turn_running? && @running_turn_messages ? Array(@running_turn_messages.call) : []

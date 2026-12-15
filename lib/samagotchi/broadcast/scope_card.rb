@@ -5,6 +5,7 @@ require_relative "../session"
 require_relative "../paths"
 require_relative "../context_sources"
 require_relative "../git_head"
+require_relative "../llm_context_side"
 require_relative "../recap_store"
 require_relative "tags"
 
@@ -44,7 +45,9 @@ module Samagotchi
       # @return [ScopeCard]
       def build(recipient, state_dir:, ticket:)
         session = Session.load(recipient.id, state_dir: state_dir)
-        prompts = user_texts(session.messages)
+        # A hidden or masked prompt as the model reads it (LLMContextView.side).
+        sent = LLMContextView.side(session.messages)
+        prompts = user_texts(sent)
         branch = GitHead.branch(session.working_directory)
         sources = ContextSources.attached(session.id, project_root: session.project_root, project_id: session.project_id,
                                                       state_dir: state_dir)
@@ -56,8 +59,24 @@ module Samagotchi
                       started: cut(prompts.first, STARTED_CHARS),
                       recap: cut(RecapStore.read(Session.session_dir(session.id, state_dir: state_dir))&.dig(:text),
                                  RECAP_CHARS),
-                      recent: cut(session.last_prompt, RECENT_CHARS))
+                      recent: cut(recent(session, sent), RECENT_CHARS))
       end
+
+      # The session's last prompt (session.last_prompt) when nothing is
+      # hidden or masked, or when it is a message that is not; else the last
+      # user text as the model reads it (+sent+: LLMContextView.side of the
+      # messages): a prompt that matches no message is never sent as it is.
+      def recent(session, sent)
+        prompt = session.last_prompt
+        return prompt if prompt.to_s.empty? || sent.equal?(session.messages)
+
+        kept = sent.each_with_index.any? do |message, at|
+          message[:role].to_s == "user" && !LLMContextView.hidden?(message) &&
+            user_texts([session.messages[at]]).first == prompt
+        end
+        kept ? prompt : user_texts(sent).last
+      end
+      private_class_method :recent
 
       # The user's own messages, as text (an image part leaves its text).
       def user_texts(messages)
