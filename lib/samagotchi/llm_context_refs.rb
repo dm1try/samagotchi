@@ -91,7 +91,8 @@ module Samagotchi
     end
 
     # 4 hex of the entry's role and text (a model entry's without its
-    # thought blocks; a parts list's text parts).
+    # thought blocks; a parts list's text parts; #text, public: the
+    # listing and the Guard tell an answer by it).
     def check(entry)
       Digest::SHA256.hexdigest("#{entry[:role]}\n#{text(entry)}")[0, 4]
     end
@@ -156,6 +157,6 @@ module Samagotchi
       end
     end
 
-    private_class_method :step, :entry, :text, :without_thought
+    private_class_method :step, :entry, :without_thought
   end
 end

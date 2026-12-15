@@ -42,6 +42,16 @@ RSpec.describe Samagotchi::ToolActivity do
       .to include(action: "restoring outputs", params: 'restore="t2"')
   end
 
+  it "labels forget_outputs' list as listing context, and shows its steps, answers and dry run" do
+    list = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "list" => "turn:3" })
+    expect(described_class.tool_activity_event("forget_outputs", list, "context: 1k tokens sent", registry: registry)).to include(action: "listing context",
+                                                                                                                                  params: 'list="3"')
+    steps = Samagotchi::Tools::BuiltinCalls.build("forget_outputs", { "steps" => ["t5"], "ids" => ["#3:abcd"],
+                                                                      "note" => "n", "dry_run" => true })
+    expect(described_class.tool_activity_event("forget_outputs", steps, "dry run", registry: registry))
+      .to include(action: "forgetting outputs", params: 'ids="#3:abcd" steps="step:t5" note="n" dry_run')
+  end
+
   it "carries an execute's description for the TUI's line, the params as they were" do
     call = { name: "execute", content: "ls | head -3", description: "List files." }
     expect(described_class.tool_activity_event("execute", call, "a", registry: registry))

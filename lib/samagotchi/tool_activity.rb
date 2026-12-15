@@ -234,12 +234,16 @@ module Samagotchi
       "saving memory"
     end
 
-    # forget_outputs' label: a call with only restore brings outputs back.
+    # forget_outputs' label: a call with only restore brings outputs back;
+    # list reads the context and changes nothing.
     def forget_outputs_action(call)
       return "forgetting outputs" unless call.is_a?(Hash)
 
       request = Tools::ForgetOutputs.parse(call)
-      request.ids.empty? && request.restore? ? "restoring outputs" : "forgetting outputs"
+      return "listing context" if request.list
+      return "restoring outputs" if !request.forget? && request.restore?
+
+      "forgetting outputs"
     end
 
     # "error" for an "Error:" result, and for an execute whose command
@@ -447,10 +451,14 @@ module Samagotchi
       when ToolNames::ForgetOutputs::NAME
         request = Tools::ForgetOutputs.parse(call)
         parts = []
-        parts << "ids=#{preview_tool_param(request.ids.join(","))}" unless request.ids.empty?
+        ids = request.ids + request.entries
+        parts << "list=#{preview_tool_param(request.list.to_s)}" if request.list
+        parts << "ids=#{preview_tool_param(ids.join(","))}" unless ids.empty?
+        parts << "steps=#{preview_tool_param(request.steps.join(","))}" unless request.steps.empty?
         parts << "keep=#{preview_tool_param(request.keep.keys.join(","))}" unless request.keep.empty?
         parts << "restore=#{preview_tool_param(request.restore.join(","))}" if request.restore?
         parts << "note=#{preview_tool_param(request.note)}" unless request.note.empty?
+        parts << "dry_run" if request.dry_run
         parts.empty? ? nil : parts.join(" ")
       when ToolNames::ObjectivesTool::NAME
         parts = ["id=#{preview_tool_param(call[:id])}", *objectives_state_param(call), "note=#{preview_tool_param(call[:note])}"]

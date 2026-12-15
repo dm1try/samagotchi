@@ -6,6 +6,14 @@ require_relative "llm_context_edit"
 require_relative "llm_context_refs"
 require_relative "llm_context_apply"
 require_relative "log"
+require_relative "cache_confirm"
+require_relative "llm_context_view"
+require_relative "shown_text"
+require_relative "token_usage"
+require_relative "working_set_steer"
+require_relative "guardrails/context"
+require_relative "guardrails/targets"
+require_relative "guardrails/verdict"
 
 module Samagotchi
   # The one place edits are made (LLMContextBatch): the forget layer's
@@ -63,14 +71,47 @@ module Samagotchi
 
     # One ref the call couldn't do, with its reason.
     Refused = Data.define(:id, :why)
+    # The words of the refusals and answers no older class says
+    # (messages-edit design 6: one place). The ones that exist are reused
+    # where they live: WorkingSetSteer::Refused (a drop or a pin of the
+    # user's), LLMContextRefs::WORDS (a ref that no longer fits, the system
+    # prompt, the whole step), LLMContextForget (the forget layer's own).
+    class Refused
+      WORDS = {
+        # The agent names a message of the user's, a participant's or a
+        # peer's, a note or a reminder (design 4).
+        not_yours: "not yours: the user's messages and notes stay (forget your own outputs, steps and old answers)",
+        # The newest answer of the conversation (design 4: never its last one).
+        last_answer: "your last answer: it stays",
+        # Copied from LLMContextForget's refusal and restore words.
+        already: "already forgotten or stubbed",
+        not_forgotten: "not forgotten",
+        # A step whose read the protect_steps rule keeps (LLMContextStale.protected_ids).
+        step_read: "it holds a read of a file you edited in your last %<steps>s; forget that output with keep " \
+                   "(the lines you edit against) or forget the step later",
+        # After a Deny of the wipe card (design 6), behind the deny text.
+        nothing_forgotten: "Nothing was forgotten.",
+        # A wipe where nobody can be asked (design 6: refused instead).
+        wipe_not_here: "not done: it would stop sending more than half of what this turn sent at its first forget, " \
+                       "and %<where>s; nothing was forgotten; forget less in one call",
+        participant: "a participant's turn can't ask the owner",
+        delegate: "a delegate's session has nobody to ask",
+        one_turn: "a one-turn run has nobody to ask"
+      }.freeze
+
+      # The words for +key+, formatted with +fields+.
+      def self.text(key, **fields) = fields.empty? ? WORDS.fetch(key) : format(WORDS.fetch(key), **fields)
+    end
 
     # What the call did: its batch id, the refs it saved (forget, drop,
     # replace) or took back (restore), what it couldn't do, and the chars
     # its edits free and the tail they make the server read again (weighed
     # before the save); +places+: the built edits as [entry index,
     # LLMContextEdit] pairs (a step's model entry's under SELF).
-    Result = Data.define(:batch_id, :stored, :restored, :refused, :freed_chars, :tail_chars, :places) do
-      def initialize(freed_chars: 0, tail_chars: 0, refused: [], restored: [], places: [], **fields) = super
+    # +taken+: the edits a restore takes off, as [entry index,
+    # LLMContextEdit] pairs (whether one was sent, where the first is).
+    Result = Data.define(:batch_id, :stored, :restored, :refused, :freed_chars, :tail_chars, :places, :taken) do
+      def initialize(freed_chars: 0, tail_chars: 0, refused: [], restored: [], places: [], taken: [], **fields) = super
 
       def stored? = !stored.empty?
       def restored? = !restored.empty?
@@ -107,11 +148,14 @@ module Samagotchi
       freed_chars = 0
       tail_chars = 0
       freed_chars, tail_chars = weigh.call(work.built) if weigh && work.built.any?
+      # What a restore takes off, read before the save takes it.
+      taken = work.removals.map { |index, key, *| [index, LLMContextEdit.on(conversation[index])[key]] }
       save(work) unless request.dry_run
 
       result = Result.new(batch_id: work.batch_id, stored: work.stored.uniq,
                           restored: work.removals.map(&:last).uniq, refused: work.refused,
-                          freed_chars: freed_chars, tail_chars: tail_chars, places: work.built)
+                          freed_chars: freed_chars, tail_chars: tail_chars, places: work.built,
+                          taken: taken)
       emit_always_on(emit, conversation, result) if emit && !request.dry_run
       result
     end
@@ -193,7 +237,8 @@ module Samagotchi
       end
     end
 
-    # The [index, key] pairs a restore of +target+ takes off. An output of
+    # The [index, key] pairs a restore of +target+ takes off (public: the
+    # Guard reads whose edits they are first). An output of
     # a step whose model entry holds a SELF edit of the same batch takes
     # that SELF edit off too (its was back): the step goes in the safe form
     # and a later edit of the output never makes it look left out whole.
@@ -242,6 +287,169 @@ module Samagotchi
       end
     end
 
-    private_class_method :save, :edit_op, :add, :refuse, :build, :restore_op, :restore_keys, :step_self, :emit_always_on
+    private_class_method :save, :edit_op, :add, :refuse, :build, :restore_op, :step_self, :emit_always_on
+
+    # Who may edit what (messages-edit design 4 and 6): one place asked on
+    # every way in. P3 has the agent's way (forget_outputs): its refusals
+    # (#refusal, #restore_refusal: words on LLMContextBatch::Refused, the
+    # older ones reused where they live) and the big-wipe ask (#wipe).
+    #
+    # The ask: when the agent's edits in one turn would stop sending more
+    # than half of what the turn sent at its first forget (.wipe?), the user gets the
+    # approval card of rule llm-context-wipe (Allow once or Deny), asked
+    # fresh each time as the agent's plugin_reload card is
+    # (Plugin::AgentSwitch, GuardrailWiring#request_approval called
+    # directly). Only the user answers it (Guardrails::Verdict::PROTECTED_RULES,
+    # SystemOne::SelfProtect::NEVER_AUTO). Where nobody can be asked (a
+    # participant's turn, a delegate's session, a one-turn run, no seat) the
+    # wipe is refused instead. Trust model: a guard against an accident of
+    # a trusted model, not a wall.
+    class Guard
+      RULE = "llm-context-wipe"
+      SOURCE = "chi"
+      TOOL = "forget_outputs"
+      # The facts a wipe card says: what the batch names ("3 steps and 1
+      # output"), the turns it reaches ("turns 1–6"), its note, the chars it
+      # frees and the tail it makes the server read again.
+      Wipe = Data.define(:what, :turns, :note, :freed_chars, :tail_chars)
+
+      # Whether +stopped+ chars, of the +started+ the turn began with, is
+      # more than half (a fixed bound, design 6: no setting).
+      def self.wipe?(started:, stopped:) = started.to_i.positive? && stopped * 2 > started
+
+      # Why the agent (+actor+ "model") may not forget +target+ (an
+      # LLMContextRefs Entry or Step) of +conversation+, nil when it may: a
+      # message that isn't its own, its newest answer, or an entry or step
+      # that holds an edit already (a drop by its maker's words).
+      # @return [String, nil]
+      def self.refusal(conversation, target)
+        case target
+        when LLMContextRefs::Entry
+          entry = conversation[target.index]
+          return Refused.text(:not_yours) unless entry[:role].to_s == "model"
+          return Refused.text(:last_answer) if target.index == newest_answer(conversation)
+
+          held_refusal([LLMContextEdit.on(entry)[LLMContextEdit::SELF]])
+        when LLMContextRefs::Step
+          edits = [LLMContextEdit.on(conversation[target.model])[LLMContextEdit::SELF]]
+          edits += target.results.map { |index, id| LLMContextEdit.on(conversation[index])[id] }
+          held_refusal(edits)
+        end
+      end
+
+      # Why the agent may not restore +target+ (a step, an entry or a
+      # batch): only its own forgets come back; a drop names its maker.
+      # @return [String, nil]
+      def self.restore_refusal(conversation, target)
+        edits = LLMContextBatch.restore_keys(conversation, target).filter_map do |index, key|
+          LLMContextEdit.on(conversation[index])[key]
+        end
+        return Refused.text(:not_forgotten) if edits.empty?
+
+        drop = edits.find { |edit| edit.kind == LLMContextEdit::DROP }
+        return WorkingSetSteer::Refused.text(:dropped, by: drop.by) if drop
+        return Refused.text(:not_forgotten) unless edits.all? { |edit| edit.kind == :forget && edit.by == "model" }
+
+        nil
+      end
+
+      # The index of the conversation's newest answer (a model entry with
+      # text and no calls), nil for none.
+      def self.newest_answer(conversation)
+        conversation.rindex do |entry|
+          entry[:role].to_s == "model" && !LLMContextView.step?(entry) && !LLMContextRefs.text(entry).strip.empty?
+        end
+      end
+
+      def self.held_refusal(edits)
+        edits = edits.compact
+        drop = edits.find { |edit| edit.kind == LLMContextEdit::DROP }
+        return WorkingSetSteer::Refused.text(:dropped, by: drop.by) if drop
+
+        edits.empty? ? nil : Refused.text(:already)
+      end
+      private_class_method :held_refusal
+
+      # "Frees about 118k tokens. The next request reads what comes after
+      # the first change again (about 74k tokens, ≈$0.37)." — the cost words
+      # of an edit (design 6), the bracket CacheConfirm.parenthesis with the
+      # tail's size; +between_turns+: "the next turn".
+      def self.cost_sentence(freed_chars, tail_chars, price: nil, between_turns: false)
+        tail = (tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil
+        paren = CacheConfirm.parenthesis(tail, price: price)
+        freed = CacheConfirm.size_text((freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil)
+        "Frees about #{freed} tokens. The next #{between_turns ? "turn" : "request"} reads what comes after the " \
+          "first change again #{paren}."
+      end
+
+      # "3 steps, 1 output and 1 answer" (+counts+: outputs:, steps:, answers:).
+      def self.what(outputs: 0, steps: 0, answers: 0)
+        parts = { "step" => steps, "output" => outputs, "answer" => answers }.filter_map do |noun, count|
+          "#{count} #{noun}#{"s" unless count == 1}" if count.positive?
+        end
+        parts.size > 1 ? "#{parts[0..-2].join(", ")} and #{parts.last}" : parts.first.to_s
+      end
+
+      # @param approve [#call] (verdict, turn) → the settled verdict
+      #   (GuardrailWiring#request_approval)
+      # @param session [#call] → the Session (Session#delegate?)
+      # @param interface [#call] → the Engine's interface (:non_interactive:
+      #   a one-turn run, nobody to tap)
+      # @param price [#call, nil] → the effective model's price (ModelPrice),
+      #   for the card's bracket; nil: no price
+      def initialize(approve:, session:, interface:, price: nil)
+        @approve = approve
+        @session = session
+        @interface = interface
+        @price = price
+      end
+
+      # Asks the user before a wipe. +turn+: the call's TurnContext.
+      # @param wipe [Wipe]
+      # @return [String, nil] nil when allowed; else what the tool answers
+      def wipe(wipe, turn)
+        where = not_here(turn)
+        return Refused.text(:wipe_not_here, where: Refused.text(where)) if where
+
+        approval = @approve.call(verdict(wipe), turn)
+        return nil if approval.allow?
+
+        "#{approval.deny_text} #{Refused.text(:nothing_forgotten)}"
+      end
+
+      private
+
+      # Why nobody can be asked (a key of Refused::WORDS), nil when the
+      # user can be.
+      def not_here(turn)
+        return :participant if turn.respond_to?(:participant?) && turn.participant?
+        return :delegate if @session.call&.delegate?
+        return :one_turn if @interface.call == :non_interactive
+
+        nil
+      end
+
+      # Tool forget_outputs, rule llm-context-wipe, a fresh once-only ask
+      # (no stored approval, no System 1); its targets carry the card's line,
+      # its reason the facts, the agent's note escaped.
+      def verdict(wipe)
+        verdict = Guardrails::Verdict.new(call: { name: TOOL, args: {} })
+        verdict.ask!(reason(wipe), scopes: %w[once], rule: RULE, source: SOURCE, decided_by: "core")
+        verdict.fresh_ask = true
+        cwd = @session.call&.working_directory
+        verdict.context = Guardrails::Context.new(cwd: cwd || Dir.pwd)
+        verdict.targets = Guardrails::Targets.new(tool: TOOL, command: "forget #{wipe.what} from #{wipe.turns}",
+                                                  paths: [], cwd: cwd, repo_root: cwd && verdict.context.repo_root(cwd))
+        verdict
+      end
+
+      def reason(wipe)
+        price = @price&.call
+        "The agent wants to forget more than half of what this turn sent at its first forget: #{wipe.what} from " \
+          "#{wipe.turns}. " \
+          "Its note: \"#{ShownText.escape(wipe.note)}\". " \
+          "#{self.class.cost_sentence(wipe.freed_chars, wipe.tail_chars, price: price)}"
+      end
+    end
   end
 end
