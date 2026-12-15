@@ -137,8 +137,9 @@ module Samagotchi
       #   every tool on full (full, full +delegate), which has no chip unless
       #   its groups are filtered.
       # +left_out+ is +reachable+ and +removed+ together; +prompt+ (the
-      # kit's text) only when the kit has one; +closed+ only when the kit
-      # is closed (a `tools:` kit).
+      # kit's text) only when the kit has one; +closed+ and +tools+ (the
+      # kit's declared names, for the chip's "declares only" line) only
+      # when the kit is closed (a `tools:` kit).
       def summary
         return nil if toolkit.name == Toolkit::FULL && left_out.empty? && resolved.fallback.nil? &&
                       resolved.groups == :all
@@ -146,7 +147,9 @@ module Samagotchi
         summary = { name: toolkit.name, label: toolkit.label, left_out: left_out, reachable: reachable,
                     removed: removed, fallback: resolved.fallback, groups: resolved.groups }
         summary.merge!(prompt: resolved.prompt) if resolved.prompt
-        summary.merge!(closed: true) if resolved.closed
+        if resolved.closed
+          summary.merge!(closed: true, tools: declared.map(&:name))
+        end
         summary
       end
     end

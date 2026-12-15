@@ -118,3 +118,24 @@ test("refuse opens the list with the server's words; a pick clears them; nothing
   l.button.click();
   assert.equal(l.pop.hidden, true);
 });
+
+test("rows: a closed kit's line says it declares only its list, the same words as /toolkit", () => {
+  const CLOSED = { default: "nano", suggest: "off", kits: [
+    { name: "nano", closed: true, tools: ["execute", "task_wait"] },
+    { name: "web", description: "browsing the web" },
+  ] };
+  const rows = toolkitRows(CLOSED, null);
+  assert.deepEqual(rowsText(rows), [
+    "nano* — declares only: execute, task_wait · default",
+    "web — browsing the web",
+  ]);
+  const withDefault = toolkitRows({ default: "nano", suggest: "on", kits: [
+    { name: "nano", closed: true, tools: ["execute", "task_wait"] },
+    { name: "web", description: "browsing the web" },
+  ] }, null);
+  assert.deepEqual(rowsText(withDefault), [
+    "Auto* — may be picked on the first message, else nano",
+    "nano — declares only: execute, task_wait · default",
+    "web — browsing the web",
+  ]);
+});
