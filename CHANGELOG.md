@@ -64,6 +64,8 @@ and commands may change between minor versions. How releases are made:
   names its prompt's and answer's, with or without edits (they were only sent once the session held an edit); a
   first turn's bubbles get theirs while they are still on the stage. A tool row carries its output's id. The list
   opened at an edit of a turn behind "Older turns…" shows the older turns.
+- `/edits drop` reads a quoted word as the note, never as a ref: `/edits drop t9 "t41"` drops t9 with the note
+  "t41" (it dropped t41 too), and a quoted ref alone (`/edits drop "t41"`) now answers the usage; write refs bare.
 - chi web no longer puts a ✂ line on an edited tool row of a reloaded turn: Everything shows the conversation as it
   happened, and the Model's view shows the row's stub in place of its output. A turn's own ✂ line stays; a tap on it
   opens the list of edits.
