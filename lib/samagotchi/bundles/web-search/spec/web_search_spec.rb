@@ -43,6 +43,10 @@ RSpec.describe "The web-search bundle", :bundle do
     TEXT
     expect(bundle.http.requests.map(&:method)).to eq(["GET"])
     expect(urls(bundle)).to eq([base])
+    expect(bundle.found).to eq([
+      { kind: "url", url: "https://github.com/ruby/prism" },
+      { kind: "url", url: "https://example.com/2" }
+    ])
   end
 
   it "declares one tool with a preview of the query" do
@@ -52,6 +56,26 @@ RSpec.describe "The web-search bundle", :bundle do
   end
 
   describe "the list" do
+    it "reports only the result URLs it lists" do
+      bundle = plugin("max_results" => 1)
+      bundle.http.stub(:get, base, json: searxng(results: [result(1), result(2)]))
+
+      expect(search(bundle)).to include("https://example.com/1")
+      expect(bundle.found).to eq([{ kind: "url", url: "https://example.com/1" }])
+      expect(bundle.found).not_to include(kind: "url", url: "https://example.com/2")
+    end
+
+    it "still answers when the host context has no found API" do
+      bundle = plugin
+      bundle.http.stub(:get, base, json: searxng(results: [result(1)]))
+      legacy_context = Object.new
+      legacy_context.define_singleton_method(:settings) { bundle.ctx.settings }
+      legacy_context.define_singleton_method(:http) { bundle.ctx.http }
+
+      expect(bundle.plugin.send(:search, { "query" => "ruby prism" }, legacy_context))
+        .to include("https://example.com/1")
+    end
+
     it "caps it at max_results, clamped to 1..20" do
       many = searxng(results: (1..25).map { |number| result(number) })
       { 3 => 3, 0 => 1, 50 => 20, "x" => 8 }.each do |setting, shown|

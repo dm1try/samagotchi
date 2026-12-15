@@ -339,6 +339,8 @@ No profile includes it, since it needs a running [SearXNG](https://docs.searxng.
 not installed until you install it. It gives the model one tool, `web_search`, which asks your SearXNG through its
 JSON API. `web_fetch` fetches a URL but can't find one; `web_search` finds them, and the model then reads the ones it
 wants with `web_fetch`. It is an ordinary plugin tool, so it works on every host and loop.
+On chi versions with `ctx.found`, it reports the URLs it lists so a later `web_fetch` can show which search found
+them; older chi versions keep working without the mark.
 
 - **The tool:** `web_search(query, time_range?, page?)`. `time_range` is `day`, `week`, `month` or `year`; `page`
   starts at 1. It returns plain text: a header, the first answer SearXNG gives (if any), a numbered list of results
