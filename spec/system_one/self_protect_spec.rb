@@ -194,7 +194,7 @@ RSpec.describe Samagotchi::SystemOne::SelfProtect do
   end
 
   it "refuses the rules that answer chi's own questions, however the user lists them" do
-    %w[chi-answer-piped chi-answer-http chi-command-http chi-broadcast plugin-switch llm-context-wipe].each do |rule|
+    %w[chi-answer-piped chi-answer-http chi-command-http chi-broadcast chi-send-edits plugin-switch llm-context-wipe].each do |rule|
       expect(S.refuse?({ "tool" => "execute", "command" => "chi answer #{rule}", "rule" => rule })).to be true
     end
   end

@@ -191,6 +191,18 @@ rules:
     scopes: [once]
     reason: shares a note with every session it may concern; chi broadcast is for the user, not an agent
 
+  # ── chi send /edits: for the user, not an agent ───────────────────────
+  # chi send posts a message as the owner, including an /edits change that
+  # changes what the model is sent. Quoted words, continuations and --remote
+  # NAME before the send subcommand still match; the edits action must be
+  # restore, drop or apply, not the read-only /edits list or turn lookup.
+  - id: chi-send-edits
+    tool: shell
+    command: '\bchi["'']?(?:[\s\\]+["'']?--(?:remote|session)(?:=|["'']?[\s\\]+["'']?)[^\s"''\\;&|]+["'']?)*[\s\\]+["'']?send\b(?:[^\n]|\\\n)*\/edits["'']?(?:[\s\\]+)["'']?(?:restore|drop|apply)\b'
+    verdict: ask
+    scopes: [once]
+    reason: changes what the model is sent in a session; /edits is for the user, not an agent
+
   # ── answering chi's own questions around chi answer ───────────────────
   # A parent agent answers a child's question with chi answer, which holds it
   # to the option effects a parent may pick. These shapes go around that,
