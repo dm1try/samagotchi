@@ -17,6 +17,11 @@ and commands may change between minor versions. How releases are made:
   rest of the session's tools are reachable through `find_tools`/`call_tool` (group `chi`), as on an open kit —
   while `find_tools` alone is ignored with a warning. `base:` and `tools:` together, or a `tools:` that is not a
   list, leaves the kit out with a warning.
+- Under the `forget` layer, `forget_outputs` forgets whole steps (`steps`: the first keeps its call and the note,
+  the others are left out) and the agent's old answers (never its last one, never your messages), lists the agent's
+  context with sizes and costs (`list`), answers a `dry_run`, and restores a whole edit by its id. When the agent's
+  forgets in one turn would stop sending more than half of what the turn sent at its first forget, you get a card
+  first (rule `llm-context-wipe`, Allow once or Deny; refused where nobody can be asked) (docs/guardrails.md).
 
 ### Changed
 
