@@ -1387,7 +1387,7 @@ without `viewer.can("session_controls")`).
   open session's, closed in the step that selects another): after one, the switch to the Model's view, and a turn's end
   while it is on, call `resync({place})` first (the reader's place taken before the class moves the layout). With
   the view on and no turn running (a forget applied as the turn ends, a restore or drop), it reads again at once.
-- **Refs**: drawn items carry `data-ref` (the show's `ref`, only in a session with a saved edit); a finished turn's
+- **Refs**: drawn items carry `data-ref` (the show's `ref`, on every item since P4c); a finished turn's
   live prompt and answer get theirs from the tail read (`stampTurnRefs`).
 - **The chip** (`edits_chip.js`, `BAR_ITEMS` `edits`, group setup after the working set's, `phone: "menu"`, the
   `#infoBar[data-folded~="edits"]` selector): `✂ N` with an edit in force, a bare ✂ with only chi's stubs, none
@@ -1400,6 +1400,47 @@ without `viewer.can("session_controls")`).
   `restore_cost` money at the model's price) and Restore (`/edits restore ID` through the page's `sendCommand`). On a
   phone the sheet has the More sheet's grip (`more-grip`).
   Read at each open, and again while open when the chip's count moves.
+
+## Asking from the page, walking through the edits
+
+messages-edit P4c (the design: `~/.claude/plans/messages-edit.mockup.html`, sections 3–5;
+[llm-context-edits.md](llm-context-edits.md), "The page"). The owner's page only, as P4b's parts.
+
+- **What the page names.** Every drawn item carries `data-ref` (the show's `ref`); a finished turn's live prompt
+  and answer get theirs from the tail read (`session_view.js readTurnEnd` stamps both `#history` and the stage:
+  a first turn's bubbles are still on the stage then). A tool row carries `data-tool-id` (`turn_block.js
+  stampToolId`, from ToolRunner's started/completed `tool_id`; live and drawn rows alike). A live bubble before
+  its tail read, a row of the running turn, and an older session's derived id (`e12.1`) have nothing to name.
+- **The pill** (`edit_ask.js askTarget`, `pillWords`): the selection bar's `extra` (`annotate_bar.js`: the page's
+  own last pill, after a separator; a docked bar's short label) on an answer, a message of yours or a tool row
+  (`annotationSource`'s answer, user, tool; thinking and a step's narration get none). "Don't send to the model…"
+  (phone: "Don't send…"); on an entry whose Model's view form names an edit (`shownEdit`: a bubble's `.llm-form`,
+  a row's stub or `.llm-left`, never a dropped step's `.llm-added`) "Not sent: show the edit", which opens the list
+  at that edit (`edits_panel.js open(…, {edit})`, the older turns shown when it is behind "Older turns…"). Rows
+  and bubbles drawn before a ✂ event have no form: after one the page reads the list and asks it too
+  (`notSentIndex`: each item's `ref` and `id`, and a step item's `ids`, every result of the step, from
+  `LLMContextNotice`).
+- **The question** (`createEditAsk`, on `chip_popover.js`: a popover at the selection's box, a sheet on a phone):
+  the title by kind, a row's "this output" / "the whole step" (`step:t41`), the note, the cost line, Cancel and
+  "Don't send" ("Don't send (after this turn)" while a turn runs). It shows at once with "counting…"; the dry run
+  (`POST …/edits` `{ops, dry_run: true, client_id}`: chi web starts the worker) fills it with the worker's `cost`
+  sentence, or a refusal's `why` (the button then disabled), or "Can't count: …". Its answers are `latest.js`
+  guarded (a choice, a close). "Don't send" runs `/edits drop REF "NOTE"` (`dropLine`: the note quoted; `EditsCommand` reads a quoted word as the note, never a ref, so it stays the note
+  even when it is one ref-like word) through the composer's command run: the command's line is drawn, and
+  during a turn it waits with "queued: runs after this turn" (`commands.js`). The ✂ handling of P4b redraws.
+- **The walk** (`edits_walk.js`): an opened edit's "Show in the conversation" (`edits_panel.js` `onShow`) closes
+  the panel, shows the Model's view (its resync when stale), steps to that edit and rings its place (`llm-sel`).
+  Step k is the edits numbered 1…k (`walkEdits`: the list's `order`); `applyStep` classes `llm-later` every form
+  of a later edit (`data-order`), its bubble, a left-out step whose marks are all later, and a dropped step's
+  note whose edits are all later (the list's id → order); `llm_view.css` keeps the original for them (its rules
+  read `:not(.llm-later)`). chi's own stubs have no number: always applied. The place (`editPlace`): the part
+  its form is in, else the row carrying its dropped step's note, else what its items name (`data-ref`,
+  `data-tool-id`), else its turn's opening; it is opened as `refs.js showRow` opens a row (`ref:reveal`, then
+  `history_reveal.js`). The pinned line (`walkLineTemplate`, drawn by `llm_view.js` while walking): "Model's view
+  · after edit 12 of 37 · who, turn N · "note…"" (a phone: the first part), ‹ ›, List, Everything. While walking
+  (`body.llm-walk`) the summaries' "left out" counts give way to the plain ones (they count the view as it is
+  now). A redraw while walking is stepped again (a MutationObserver on `#history`'s children); a view chosen by
+  hand, another session, ends it. A step is a class change: ~30 ms on a 2 MB session (Studio).
 
 ## Stale answers
 

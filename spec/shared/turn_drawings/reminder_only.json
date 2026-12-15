@@ -158,16 +158,19 @@
         "content": "earlier",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-0",
+        "ref": "#1:6929",
         "drawn": "turn-0"
       },
       {
         "role": "assistant",
         "content": "Earlier answer.",
+        "ref": "#2:a98b",
         "drawn": "turn-0"
       },
       {
         "role": "assistant",
         "content": "Tea time.",
+        "ref": "#4:a86f",
         "drawn": "turn-reminder-only"
       }
     ],

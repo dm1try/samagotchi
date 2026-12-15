@@ -651,7 +651,7 @@ The page's frequent reads of `GET /api/sessions/:id` stay light too:
   alone (no session file parsed, no `analytics.json`); `timing` carries the worker's recent records
   and `turn_count` (finished turns). The page merges the records by id (`timing.js mergeTiming`) and
   finishes the ended turn's own line by its `turn_id` (sent as `&turn_id=`, which also picks that
-  turn's answer). With a saved edit in the session it carries `refs: {opening, answer}` too (the worker's tail's,
+  turn's answer). It carries `refs: {opening, answer}` too (messages-edit P4c: in every session; the worker's tail's,
   or the file's: `SessionShow#saved_turn_refs`); `llm_forms.js stampTurnRefs` puts them on the live prompt and
   answer bubbles as `data-ref`. A tail read's timing is always the newest turn's; `recent=1` is accepted and not needed.
   The page binds an answer's `display_refs` to its bubble (`answer_refs.js`: on a reload's render and on this

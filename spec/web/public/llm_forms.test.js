@@ -120,3 +120,11 @@ test("stampTurnRefs: the tail's refs on the turn's live prompt and answer, never
   stampTurnRefs(root, "t-1", undefined);
   stampTurnRefs(null, "t-1", { opening: "x" });
 });
+
+test("stampTurnRefs: a turn id that came again stamps the newest turn's bubbles, never an older one's", () => {
+  const root = document.createElement("div");
+  root.innerHTML = '<div class="bubble user" data-turn-id="turn-again"></div><div class="bubble output" data-answer-turn="turn-again"></div>' +
+    '<div class="bubble user" data-turn-id="turn-again"></div><div class="bubble output" data-answer-turn="turn-again"></div>';
+  stampTurnRefs(root, "turn-again", { opening: "#5:aaaa", answer: "#7:bbbb" });
+  assert.deepEqual([...root.children].map((el) => el.dataset.ref || ""), ["", "", "#5:aaaa", "#7:bbbb"]);
+});

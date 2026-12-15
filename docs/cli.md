@@ -1081,7 +1081,8 @@ whole: its id, or any entry it covers. `/edits drop REF… [NOTE]` stops sending
 entries: `t41` a tool output, `step:t41` the whole step that made it, `#57:3fa2` any
 other entry (an answer, a message: the refs `forget_outputs` lists); the model reads
 one line in their place, `(dropped by the user: NOTE)`, and a dropped step leaves
-nothing of itself. A change asks nothing first; its answer says what it frees and
+nothing of itself. A quoted word is the note's, never a ref (`/edits drop t9 "t41"`): write refs bare
+(`/edits drop "t41"` answers the usage). A change asks nothing first; its answer says what it frees and
 what the next turn reads again, as `/working-set drop` does. Refused, with why: what
 is dropped already, a ref from an older list (`the conversation changed: list
 again`), the system prompt, chi's stub of an outdated output (a newer copy is sent).

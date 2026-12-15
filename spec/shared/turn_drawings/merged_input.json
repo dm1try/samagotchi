@@ -332,11 +332,13 @@
         "content": "check a",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-merged",
+        "ref": "#1:9c25",
         "drawn": "turn-merged"
       },
       {
         "role": "assistant",
         "content": "Checking a.",
+        "ref": "step:t1",
         "drawn": "turn-merged"
       },
       {
@@ -345,6 +347,7 @@
         "at": "2026-11-08T10:00:00.000+01:00",
         "merged": true,
         "step": 2,
+        "ref": "#4:ede7",
         "drawn": "turn-merged"
       },
       {
@@ -354,11 +357,13 @@
         "merged": true,
         "step": 2,
         "source": "delegate_report",
+        "ref": "#5:c183",
         "drawn": "turn-merged"
       },
       {
         "role": "assistant",
         "content": "Both fine.",
+        "ref": "#6:bec2",
         "drawn": "turn-merged"
       }
     ],

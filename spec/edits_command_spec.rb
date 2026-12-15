@@ -143,6 +143,16 @@ RSpec.describe Samagotchi::EditsCommand do
     expect(prompt_of(server.requests.last)).to include("(edited by the user: masked)\nread [the file]")
   end
 
+  # messages-edit P4c: the page's "Don't send" quotes its note, which may start like (or be) a ref.
+  it "reads a drop's quoted words as its note, never as refs" do
+    request = described_class.line_request("drop", %(#5:ab12 "t41 was wrong"))
+    expect(request.ops.first.refs).to eq(["#5:ab12"])
+    expect(request.note).to eq("t41 was wrong")
+    expect(described_class.line_request("drop", %(step:t9 "t41")).then { |r| [r.ops.first.refs, r.note] }).to eq([["step:t9"], "t41"])
+    expect(described_class.line_request("drop", "t9 t10 dead end").then { |r| [r.ops.first.refs, r.note] }).to eq([%w[t9 t10], "dead end"])
+    expect { described_class.line_request("drop", %("t9")) }.to raise_error(ArgumentError)
+  end
+
   it "answers its usage for a line that isn't one" do
     expect(commands.run("/edits drop", yours: true).output).to eq(described_class::USAGE)
     expect(commands.run("/edits turn x").output).to eq(described_class::USAGE)

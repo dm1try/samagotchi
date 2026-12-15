@@ -11,6 +11,8 @@ import { BODY_CLASS, EVERYTHING, MODEL, createLlmView, lineWords } from "../../.
 import { LLM_VIEW } from "../../../lib/samagotchi/web/public/llm_view_key.js";
 import { read } from "../../../lib/samagotchi/web/public/session_prefs.js";
 import { wireEdits } from "../../../lib/samagotchi/web/public/edits_wiring.js";
+import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
+import { editsChipModel, editsChipTemplate } from "../../../lib/samagotchi/web/public/edits_chip.js";
 
 function harness({ sid = "s1", count = 37 } = {}) {
   const body = document.createElement("div");
@@ -176,4 +178,82 @@ test("wireEdits: an /edits command that ran is a ✂ event; a busy, dropped or f
   w.handlers.command_ran({ line: "/edits restore b1", status: "ok" });
   assert.equal(w.asked.length, 1);
   w.done();
+});
+
+// messages-edit P4c: after a ✂ event the list read names what rows drawn before it can't (no form); the walk,
+// whose numbers are its own list's, ends.
+test("wireEdits: a ✂ event's list read gives the pill \"Not sent\" on a row drawn before it, and ends a walk", async () => {
+  const listeners = {};
+  const store = { selected: "s1", current: { llmEdits: { count: 1, stubs: 0, waiting: 0, session: "s1" } }, update() {}, touch() {},
+                  on: (name, fn) => { listeners[name] = fn; } };
+  const LIST = { count: 1, stubs: { count: 0 }, waiting: [], turns: [{ turn: 1, edits: [{ id: "b1", order: 1, items: [{ id: "t41" }] }] }] };
+  const infoEl = document.createElement("div");
+  const historyEl = document.createElement("div");
+  historyEl.innerHTML = '<div class="activity-row" data-tool-id="t41">read</div>';
+  document.body.append(infoEl, historyEl);
+  const edits = wireEdits({ viewer: { can: () => true }, store, historyEl, infoEl, lineEl: document.createElement("div"),
+                            api: () => Promise.resolve(LIST), send: () => Promise.resolve(), resync: () => Promise.resolve(),
+                            clientId: "web:t", run: () => Promise.resolve() });
+  listeners.infoBar();
+  const source = { kind: "tool", root: historyEl.firstElementChild };
+  assert.equal(edits.annotate.extra(source).label, "Don't send to the model…");
+  // A walk from the list (the chip's panel: an edit, Show in the conversation).
+  render(editsChipTemplate(editsChipModel({ count: 1 })), infoEl);
+  infoEl.querySelector(".edits-chip").click();
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
+  document.querySelector('#editsPopover [data-act="edit:b1"]').click();
+  document.querySelector("#editsPopover .ed-show").click();
+  for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  assert.ok(document.body.classList.contains("llm-walk"), "walking");
+  const handlers = edits.observe({});
+  handlers.llm_context_edited({ text: "✂" });
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
+  assert.equal(edits.annotate.extra(source).label, "Not sent: show the edit");
+  assert.equal(edits.annotate.extra(source).edit, "b1");
+  assert.ok(!document.body.classList.contains("llm-walk"), "the ✂ event ended the walk");
+  infoEl.remove();
+  historyEl.remove();
+  for (const id of ["editsPopover", "editAsk"]) document.getElementById(id)?.remove();
+  document.querySelector(".edit-ask-anchor")?.remove();
+  document.body.classList.remove("llm-edits", "llm-model", "llm-walk");
+});
+
+// messages-edit P4c: "Not sent: show the edit" with the ✂ chip folded into ⋯ opens the list at ⋯, not at the
+// pinned line (hidden in Everything).
+test("wireEdits: \"Not sent\" opens the list at the chip, or at ⋯ when the chip is folded into it", async () => {
+  const listeners = {};
+  const store = { selected: "s1", current: { llmEdits: { count: 1, stubs: 0, waiting: 0, session: "s1" } }, update() {}, touch() {},
+                  on: (name, fn) => { listeners[name] = fn; } };
+  const LIST = { count: 1, stubs: { count: 0 }, waiting: [], turns: [{ turn: 1, edits: [{ id: "b1", order: 1, items: [{ id: "t41" }] }] }] };
+  const bar = document.createElement("div");
+  bar.id = "infoBar";
+  bar.innerHTML = '<div id="infoText"></div><button id="infoMoreBtn">⋯</button>';
+  const infoEl = bar.querySelector("#infoText");
+  const lineEl = document.createElement("div");
+  document.body.append(bar, lineEl);
+  const edits = wireEdits({ viewer: { can: () => true }, store, historyEl: document.createElement("div"), infoEl, lineEl,
+                            api: () => Promise.resolve(LIST), send: () => Promise.resolve(), resync: () => Promise.resolve(),
+                            clientId: "web:t", run: () => Promise.resolve() });
+  listeners.infoBar();
+  render(editsChipTemplate(editsChipModel({ count: 1 })), infoEl);
+  const tick = async () => { await new Promise((r) => setTimeout(r, 0)); for (let i = 0; i < 4; i += 1) await Promise.resolve(); };
+  const chip = infoEl.querySelector(".edits-chip");
+  const more = bar.querySelector("#infoMoreBtn");
+
+  edits.annotate.onExtra({ edit: "b1" }, null);
+  await tick();
+  assert.equal(chip.getAttribute("aria-expanded"), "true", "the chip on the bar");
+  document.getElementById("editsPopover").hidden = true;
+  chip.setAttribute("aria-expanded", "false");
+
+  bar.setAttribute("data-folded", "notes edits");
+  edits.annotate.onExtra({ edit: "b1" }, null);
+  await tick();
+  assert.equal(more.getAttribute("aria-expanded"), "true", "folded: at ⋯");
+  assert.notEqual(lineEl.getAttribute("aria-expanded"), "true");
+  bar.remove();
+  lineEl.remove();
+  for (const id of ["editsPopover", "editAsk"]) document.getElementById(id)?.remove();
+  document.querySelector(".edit-ask-anchor")?.remove();
+  document.body.classList.remove("llm-edits", "llm-model", "llm-walk");
 });

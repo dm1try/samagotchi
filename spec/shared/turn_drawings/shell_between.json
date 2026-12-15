@@ -234,28 +234,33 @@
         "content": "one",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-a",
+        "ref": "#1:1abf",
         "drawn": "turn-a"
       },
       {
         "role": "assistant",
         "content": "A.",
+        "ref": "#2:4413",
         "drawn": "turn-a"
       },
       {
         "role": "user",
         "content": "!(ls)\na.txt",
-        "at": "2026-11-08T10:00:00.000+01:00"
+        "at": "2026-11-08T10:00:00.000+01:00",
+        "ref": "#3:3c5e"
       },
       {
         "role": "user",
         "content": "two",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-b",
+        "ref": "#4:91aa",
         "drawn": "turn-b"
       },
       {
         "role": "assistant",
         "content": "B.",
+        "ref": "#5:e58d",
         "drawn": "turn-b"
       }
     ],

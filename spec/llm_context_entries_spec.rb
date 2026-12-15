@@ -155,10 +155,20 @@ RSpec.describe "LLM context edits on any entry" do
       expect(rows.size).to eq(1)
       expect(rows.first[:text]).to eq("✂ loop-guard dropped 2 steps · frees nothing")
       expect(rows.first[:groups]).to eq([{ kind: "drop", note: "repeated call", by: "plugin:loop-guard",
-                                           items: [{ kind: "step", ref: "step:t2", tool: "read", title: "lib/config.rb" },
+                                           items: [{ kind: "step", ref: "step:t2", tool: "read", title: "lib/config.rb", ids: ["t2"] },
                                                    { kind: "step", ref: "step:t3", tool: "execute",
-                                                     title: "grep -n parse lib/engine.rb" }] }])
+                                                     title: "grep -n parse lib/engine.rb", ids: ["t3"] }] }])
       expect(rows.first[:batches]).to eq([{ id: result.batch_id, kind: "drop", by: "plugin:loop-guard" }])
+    end
+
+    # messages-edit P4c: the page finds every row of a dropped step by these ids, not only its first call's.
+    it "lists a step of two calls by its first call, with both results' ids" do
+      two = EditCases.chat_entries(EditCases.batch_history)
+      rows = []
+      request = Samagotchi::LLMContextBatch::Request.new(ops: [Samagotchi::LLMContextBatch::Op.new(kind: :drop, refs: %w[step:t2])], note: "dup reads")
+      Samagotchi::LLMContextBatch.call(two, request, actor: "user", emit: rows.method(:<<))
+
+      expect(rows.first[:groups].first[:items]).to eq([{ kind: "step", ref: "step:t2", tool: "read", title: "a", ids: %w[t2 t3] }])
     end
 
     it "counts a forget's steps and answers beside its outputs" do

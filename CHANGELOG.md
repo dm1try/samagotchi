@@ -48,9 +48,24 @@ and commands may change between minor versions. How releases are made:
   and the **Model's view** (each edited part shows what the model reads in its place, the steps it doesn't get are
   gone, and a line pinned above the conversation says so). The view is kept per session in this browser
   (docs/internals/web-frontend.md, "The two views and the list of edits").
+- chi web: select text in an answer, a message of yours or a tool row, and the selection bar offers **Don't send to
+  the model…** (on a phone, "Don't send…"). It asks why (the note the model reads in its place; a tool row also
+  asks: this output or the whole step) and says what it frees and what the next turn reads again, counted by the
+  session's worker (it starts the worker; "counting…" until it answers, and the button already works). Don't send
+  runs `/edits drop REF "NOTE"`; during a turn it waits for the turn's end ("queued: runs after this turn"). On
+  something already not sent the pill reads **Not sent: show the edit** and opens the list at that edit.
+- chi web: an opened edit in the list has **Show in the conversation**: the Model's view as it was after that edit,
+  with its place outlined, and ‹ › on the pinned line ("Model's view · after edit 12 of 37") to the edit before
+  and after (docs/internals/web-frontend.md, "Asking from the page, walking through the edits").
 
 ### Changed
 
+- chi web: every item of a session's conversation carries its ref (`#57:3fa2`, `step:t41`) and a turn's end read
+  names its prompt's and answer's, with or without edits (they were only sent once the session held an edit); a
+  first turn's bubbles get theirs while they are still on the stage. A tool row carries its output's id. The list
+  opened at an edit of a turn behind "Older turns…" shows the older turns.
+- `/edits drop` reads a quoted word as the note, never as a ref: `/edits drop t9 "t41"` drops t9 with the note
+  "t41" (it dropped t41 too), and a quoted ref alone (`/edits drop "t41"`) now answers the usage; write refs bare.
 - chi web no longer puts a ✂ line on an edited tool row of a reloaded turn: Everything shows the conversation as it
   happened, and the Model's view shows the row's stub in place of its output. A turn's own ✂ line stays; a tap on it
   opens the list of edits.

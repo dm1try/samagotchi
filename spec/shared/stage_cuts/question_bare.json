@@ -439,16 +439,19 @@
             "content": "do it",
             "at": "2026-11-12T10:00:00.000+01:00",
             "turn_id": "turn-qb",
+            "ref": "#1:a301",
             "drawn": "turn-qb"
           },
           {
             "role": "assistant",
             "content": "",
+            "ref": "step:t1",
             "drawn": "turn-qb"
           },
           {
             "role": "assistant",
             "content": "Done.",
+            "ref": "#4:0d52",
             "drawn": "turn-qb"
           }
         ],

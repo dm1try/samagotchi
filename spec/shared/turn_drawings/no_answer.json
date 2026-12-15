@@ -207,6 +207,7 @@
         "content": "say something",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-none",
+        "ref": "#1:bb4d",
         "drawn": "turn-none"
       },
       {

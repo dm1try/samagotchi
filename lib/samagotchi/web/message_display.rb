@@ -114,9 +114,10 @@ module Samagotchi
       #   step); nil: no stamps (the participant review, a lone answer)
       # @param forms [LLMContextForms::Result, nil] the owner show's: each
       #   item of an entry gets its +ref+ (LLMContextRefs: a step's its step
-      #   ref) and an edited one what the model reads in its place (+llm+; a
-      #   step's rows by output id, in its marks' +llm+: #with_forms); nil:
-      #   neither (the participant review, a lone answer)
+      #   ref), always (messages-edit P4c: the page's pill names any entry), and
+      #   an edited one what the model reads in its place (+llm+; a step's rows
+      #   by output id, in its marks' +llm+: #with_forms), only in a session
+      #   that holds an edit; nil: neither (the participant review, a lone answer)
       def messages_for_display(msgs, parts: false, cwd: nil, markdown: true, drawings: nil, forms: nil)
         filtered = []
         list = Array(msgs)
@@ -258,7 +259,7 @@ module Samagotchi
           filtered << message
         end
         origins.fill(list.size - 1, origins.size...filtered.size)
-        filtered = with_forms(filtered, origins, list, forms) if forms&.edited
+        filtered = with_forms(filtered, origins, list, forms) if forms
         stamp_drawn(filtered, origins, Array(drawings))
       rescue StandardError
         []
@@ -267,11 +268,11 @@ module Samagotchi
       # The roles of the entries an item of each display role can be.
       FORM_ROLES = { "user" => %w[user], "assistant" => %w[model assistant], "note" => nil, "steer" => %w[user] }.freeze
 
-      # +items+ with each one's ref and its Model's view form (+forms+,
-      # LLMContextForms: messages-edit P4b), in a session that holds an edit
-      # (without one the show stays as it was): an entry's "#57:3fa2", a step's
-      # "step:t41" (its rows' forms, by output id, merged into its marks as
-      # +llm+). A ref is made on the whole conversation (symbol keys at the
+      # +items+ with each one's ref, an entry's "#57:3fa2", a step's
+      # "step:t41" (messages-edit P4c: on every item, so the page's pill names
+      # any entry), and its Model's view form (+forms+, LLMContextForms:
+      # messages-edit P4b), only in a session that holds an edit (its rows'
+      # forms, by output id, merged into its marks as +llm+). A ref is made on the whole conversation (symbol keys at the
       # top, as LLMContextRefs reads them), so it resolves on it. Anything
       # that fails leaves the items as they were: no edit data, never a
       # blank history.

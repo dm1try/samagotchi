@@ -191,11 +191,13 @@
         "content": "again",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-second",
+        "ref": "#1:91b8",
         "drawn": "turn-second"
       },
       {
         "role": "assistant",
         "content": "Same.",
+        "ref": "#2:5b4d",
         "drawn": "turn-second"
       }
     ],

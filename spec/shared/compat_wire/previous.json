@@ -207,16 +207,19 @@
         "at": "2026-01-01T00:00:00Z",
         "client_id": "web:compat",
         "turn_id": "compat-turn",
+        "ref": "#1:149e",
         "drawn": "compat-turn"
       },
       {
         "role": "assistant",
         "content": "Reading.",
+        "ref": "step:compat-t1",
         "drawn": "compat-turn"
       },
       {
         "role": "assistant",
         "content": "It says compat.",
+        "ref": "#4:db5c",
         "drawn": "compat-turn"
       }
     ],

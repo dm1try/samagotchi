@@ -99,12 +99,20 @@ RSpec.describe Samagotchi::Web::App, "the show's edit forms" do
     expect(from_snapshot).to eq(from_file)
   end
 
-  it "adds nothing to a session without edits" do
-    plain = EditCases.chat_entries(items)
+  # messages-edit P4c: refs on every item and in the tail, edits or not (the page's pill names any entry);
+  # the edit forms and the chip's numbers stay with a saved edit.
+  it "gives a session without edits its refs and no edit data" do
+    plain = EditCases.chat_entries(items).tap { |entries| entries[9][:turn_id] = "turn-2" }
     data = get(app_for(plain))
-    expect(data["messages"].map(&:keys).flatten).not_to include("ref", "llm")
+    refs = data["messages"].map { |m| m["ref"] }
+    expect(refs).to all(be_a(String))
+    step = plain.index { |entry| Samagotchi::LLMContextView.step?(entry) }
+    expect(refs).to include(Samagotchi::LLMContextRefs.entry_ref(plain, 1), Samagotchi::LLMContextRefs.step_ref(plain, step))
+    expect(data["messages"].map(&:keys).flatten).not_to include("llm")
     expect(data).not_to have_key("edits")
-    expect(get(app_for(plain), "?tail=1")).not_to have_key("refs")
+    expect(get(app_for(plain), "?tail=1&turn_id=turn-2")["refs"]).to eq(
+      "opening" => Samagotchi::LLMContextRefs.entry_ref(plain, 9), "answer" => Samagotchi::LLMContextRefs.entry_ref(plain, 12)
+    )
   end
 
   it "logs a failed pass over the items and shows them as they are" do

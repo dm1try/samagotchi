@@ -306,16 +306,19 @@
         "content": "run it",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-hook",
+        "ref": "#1:283b",
         "drawn": "turn-hook"
       },
       {
         "role": "assistant",
         "content": "Running.",
+        "ref": "step:t1",
         "drawn": "turn-hook"
       },
       {
         "role": "assistant",
         "content": "Done.",
+        "ref": "#4:0d52",
         "drawn": "turn-hook"
       }
     ],

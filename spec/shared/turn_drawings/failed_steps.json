@@ -236,11 +236,13 @@
         "content": "fix it",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-failed",
+        "ref": "#1:8ce8",
         "drawn": "turn-failed"
       },
       {
         "role": "assistant",
         "content": "Step one.",
+        "ref": "step:t1",
         "drawn": "turn-failed"
       }
     ],

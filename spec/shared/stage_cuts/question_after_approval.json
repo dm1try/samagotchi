@@ -1008,16 +1008,19 @@
             "content": "do it",
             "at": "2026-11-12T10:00:00.000+01:00",
             "turn_id": "turn-qa",
+            "ref": "#1:a301",
             "drawn": "turn-qa"
           },
           {
             "role": "assistant",
             "content": "Checking first.",
+            "ref": "step:t1",
             "drawn": "turn-qa"
           },
           {
             "role": "assistant",
             "content": "Done.",
+            "ref": "#5:0d52",
             "drawn": "turn-qa"
           }
         ],

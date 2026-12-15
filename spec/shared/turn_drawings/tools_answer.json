@@ -257,16 +257,19 @@
         "content": "look at a.txt",
         "at": "2026-11-08T10:00:00.000+01:00",
         "turn_id": "turn-tools",
+        "ref": "#1:3ce3",
         "drawn": "turn-tools"
       },
       {
         "role": "assistant",
         "content": "Let me look.",
+        "ref": "step:t1",
         "drawn": "turn-tools"
       },
       {
         "role": "assistant",
         "content": "It says alpha, beta.",
+        "ref": "#4:4d8e",
         "drawn": "turn-tools"
       }
     ],

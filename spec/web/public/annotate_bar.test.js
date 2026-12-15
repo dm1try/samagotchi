@@ -30,7 +30,8 @@ function el(tag, { classes = [] } = {}) {
   };
 }
 
-function fakePage({ selectionText = "the answer", inRoot = true, commands = [], touch = false, dock = null, options = {} } = {}) {
+function fakePage({ selectionText = "the answer", inRoot = true, commands = [], touch = false, dock = null, options = {},
+  box = { top: 100, bottom: 120, left: 50, right: 300 } } = {}) {
   const docListeners = {};
   const doc = {
     body: el("body"),
@@ -49,7 +50,7 @@ function fakePage({ selectionText = "the answer", inRoot = true, commands = [], 
     cloneRange() { return this; },
     setEnd() {},
     toString: () => selectionText,
-    getClientRects: () => [{ top: 100, bottom: 120, left: 50, right: 300 }],
+    getClientRects: () => [box],
   };
   const frames = [];
   const winListeners = {};
@@ -290,8 +291,8 @@ test("a send pill is disabled while a turn runs unless its command is anytime", 
 test("Copy link: hidden without a link for the selection; with one, last, titled, and it hands the link over", () => {
   const plain = fakePage();
   plain.selectionChange();
-  const linkBtn = plain.bar.el.children.at(-1);
-  assert.equal(linkBtn.className, "annotate-link");
+  const linkBtn = plain.bar.el.children.find((b) => b.className === "annotate-link");
+  assert.ok(linkBtn);
   assert.equal(linkBtn.hidden, true);
 
   const links = [];
@@ -301,7 +302,7 @@ test("Copy link: hidden without a link for the selection; with one, last, titled
     onLink: (target) => links.push(target.url),
   } });
   selectionChange();
-  const btn = bar.el.children.at(-1);
+  const btn = bar.el.children.find((b) => b.className === "annotate-link");
   assert.equal(btn.hidden, false);
   assert.equal(btn.textContent, "Copy link");
   assert.equal(btn.title, "For Alex's browser");
@@ -310,6 +311,51 @@ test("Copy link: hidden without a link for the selection; with one, last, titled
   assert.deepEqual(links, ["http://x/#s=1&t=2"]);
   assert.deepEqual(quotes, []);
   assert.equal(bar.el.hidden, true);
+});
+
+// messages-edit P4c: the page's own last pill (the owner's "Don't send to the model…", edit_ask.js).
+test("the extra pill: last, after its separator, for the selection's source; a docked bar's short label; it hands the box over", () => {
+  const plain = fakePage();
+  plain.selectionChange();
+  const pill = (bar) => bar.el.children.find((b) => b.className === "annotate-extra");
+  assert.equal(pill(plain.bar).hidden, true, "none by default");
+
+  const asked = [];
+  const got = [];
+  const options = {
+    extra: (source) => { asked.push(source.kind); return { label: "Don't send to the model…", short: "Don't send…", title: "Stop sending", target: 1 }; },
+    onExtra: (p, rect) => got.push([p.target, rect]),
+  };
+  const { bar, quotes, selectionChange } = fakePage({ options });
+  selectionChange();
+  const btn = pill(bar);
+  assert.equal(bar.el.children.at(-1), btn, "last");
+  assert.equal(bar.el.children.at(-2).hidden, false, "its separator shows");
+  assert.equal(btn.hidden, false);
+  assert.equal(btn.textContent, "Don't send to the model…");
+  assert.equal(btn.title, "Stop sending");
+  assert.deepEqual(asked, ["answer"]);
+  click(bar.el, btn);
+  assert.equal(got.length, 1);
+  assert.equal(got[0][0], 1, "the pill the page gave");
+  assert.equal(got[0][1].left, 50);
+  assert.equal(got[0][1].top, 100);
+  assert.deepEqual(quotes, []);
+  assert.equal(bar.el.hidden, true);
+
+  const docked = fakePage({ touch: true, dock: { getBoundingClientRect: () => ({ top: 650, height: 120 }) }, options });
+  docked.selectionChange();
+  assert.equal(pill(docked.bar).textContent, "Don't send…", "a phone's bar: the short label");
+
+  const away = fakePage({ options, box: { top: -700, bottom: -680, left: 50, right: 300 } });
+  away.selectionChange();
+  click(away.bar.el, pill(away.bar));
+  assert.equal(got.at(-1)[1].top, 0, "a selection scrolled out of sight: the bar's box");
+
+  const none = fakePage({ options: { extra: () => null } });
+  none.selectionChange();
+  assert.equal(pill(none.bar).hidden, true);
+  assert.equal(none.bar.el.children.at(-2).hidden, true);
 });
 
 test("a {label, text} preset (Verify): its label on the button, its text the title and the note", () => {

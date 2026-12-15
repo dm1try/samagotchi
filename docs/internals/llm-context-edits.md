@@ -130,9 +130,10 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
   `LLMContextView#messages`' own. `Web::MessageDisplay#messages_for_display(forms:)` puts them on the items:
   `ref` (`LLMContextRefs.entry_ref`, a step's `step_ref`) and `llm` on each item, and a step's rows' `marks[id].llm`.
   The show's JSON gets `edits: {count, stubs, waiting}` (the chip's numbers).
-- **Only with a saved edit.** Without one (`LLMContextEdit.saved_in?` false) nothing is added: no `ref`, no
-  `llm`, no `edits`, no tail refs; the show's bytes and the goldens are as before. A participant's show passes none
-  of it on (`Web::ParticipantView`'s lists are unchanged).
+- **Refs always, forms only with a saved edit** (messages-edit P4c: the pill names any entry). Every item gets its
+  `ref` and every tail read (the Bridge's `tail_frame`, chi web's `?tail=1`) its `refs`, edits or not. Without a
+  saved edit (`LLMContextEdit.saved_in?` false) no `llm` and no `edits` are added. A participant's show passes none
+  of it on (`Web::ParticipantView`'s lists are unchanged; their tail read builds its own answer, no refs).
 - **The page**: `llm_forms.js` draws the forms inside the items already there (`turn_html.js`: an answer's form after
   its original, whose rendered html stays the bubble's own children as in Everything, its plain text in a
   `display: contents` `span.llm-orig`; a message's and a note's form after their text, a row's form before its output); no new child of
@@ -144,3 +145,10 @@ The design is `~/.claude/plans/messages-edit.mockup.html`, sections 1 and 2.
 - Specs: `spec/llm_context_forms_spec.rb`, `spec/web/session_show_edits_spec.rb`, `spec/bridge_spec.rb` (the tail's
   refs), `spec/web/participant_view_spec.rb`; `spec/web/public/llm_forms.test.js`, `edits_chip.test.js`,
   `edits_panel.test.js`, `llm_view.test.js`; the e2e "the Model's view shows a forgotten step's note…".
+- **Asking from the page** (messages-edit P4c, mock-up sections 3–5): the selection bar's "Don't send to the
+  model…" names the entry by its `ref` (a row by its output id, or its step), asks the worker for the cost with
+  the route's dry run, and runs `/edits drop REF "NOTE"`; on an entry already not sent it reads "Not sent: show
+  the edit". "Show in the conversation" walks the edits in force by their order number. Details:
+  [web-frontend.md](web-frontend.md) ("Asking from the page, walking through the edits"). Specs:
+  `edit_ask.test.js`, `edits_walk.test.js`, `annotate_bar.test.js`, `session_view.test.js`; the e2e "dropping an
+  answer from the selection bar…".

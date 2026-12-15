@@ -138,11 +138,13 @@
         "author": "p:abc",
         "author_name": "Ana",
         "participant_mode": "pair",
+        "ref": "#1:39a3",
         "drawn": "turn-pair"
       },
       {
         "role": "assistant",
         "content": "Checked.",
+        "ref": "#2:0363",
         "drawn": "turn-pair"
       }
     ],
