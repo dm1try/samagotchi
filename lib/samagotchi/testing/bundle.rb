@@ -311,8 +311,14 @@ module Samagotchi
         entry = tools[name.to_s]
         raise ArgumentError, "no tool #{name}" unless entry
 
-        failing { entry.handler.call({ name: name.to_s, args: stringify(args) }, nil) }
+        result = nil
+        found = Samagotchi::ToolFound.collect { result = failing { entry.handler.call({ name: name.to_s, args: stringify(args) }, nil) } }
+        @found = found
+        result
       end
+
+      # The raw entries recorded by the most recent #tool call.
+      def found = @found || []
 
       # Install this bundle's dir into its sandbox as chi does and load the
       # installed copy with chi's loaders (Install.run, with its settings):
