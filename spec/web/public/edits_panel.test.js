@@ -56,7 +56,7 @@ test("the words: the totals, a turn's makers, an edit's parts, Restore's cost, t
   assert.deepEqual(footWords({ stubs: { count: 0 }, waiting: [] }), []);
 });
 
-function harness({ list = LIST, model = false } = {}) {
+function harness({ list = LIST, model = false, onShow = undefined } = {}) {
   const el = document.createElement("div");
   document.body.appendChild(el);
   render(editsChipTemplate(editsChipModel({ count: list.count })), el);
@@ -72,6 +72,7 @@ function harness({ list = LIST, model = false } = {}) {
     read: (id) => { reads.push(id); return Promise.resolve(list); },
     send: (line) => { sent.push(line); return Promise.resolve(); },
     onSeen: () => { seen += 1; },
+    onShow,
   });
   const pop = () => document.getElementById("editsPopover");
   const done = () => { panel.reset(); el.remove(); pop()?.remove(); };
@@ -178,3 +179,38 @@ test("a list read that lands after the panel closed and opened for another sessi
   pop()?.remove();
 });
 
+
+// messages-edit P4c: Show in the conversation (edits_walk.js) on an opened edit, before Restore.
+test("an opened edit's Show in the conversation: the panel closes, the walk gets the edit and the list", async () => {
+  const shows = [];
+  const h = harness({ onShow: (id, list) => shows.push([id, list.count]) });
+  h.el.querySelector(".edits-chip").click();
+  await tick();
+  h.pop().querySelector('[data-act="edit:b7a1"]').click();
+  const acts = [...h.pop().querySelectorAll(".ed.open .ed-acts button")].map((b) => b.textContent);
+  assert.deepEqual(acts, ["Show in the conversation", "Restore"]);
+  h.pop().querySelector(".ed-show").click();
+  assert.deepEqual(shows, [["b7a1", 37]]);
+  assert.equal(h.pop().hidden, true);
+  h.done();
+  const none = harness();
+  none.el.querySelector(".edits-chip").click();
+  await tick();
+  none.pop().querySelector('[data-act="edit:b7a1"]').click();
+  assert.ok(none.pop().querySelector(".ed-show") === null, "no walk wired: no button");
+  none.done();
+});
+
+// messages-edit P4c: "Not sent: show the edit" (and a ✂ line) on an edit of a turn behind "Older turns…".
+test("opened at an edit of an older turn: the older turns show, that turn and edit open", async () => {
+  const many = { ...LIST, turns: Array.from({ length: TURNS_SHOWN + 3 }, (_, i) => turn(30 - i, [edit(`b${i}`, 30 - i)])) };
+  const h = harness({ list: many });
+  const line = document.createElement("div");
+  document.body.appendChild(line);
+  h.panel.open(line, { edit: `b${TURNS_SHOWN + 1}` });
+  await tick();
+  assert.equal(h.pop().querySelector(".ed.open").dataset.edit, `b${TURNS_SHOWN + 1}`);
+  assert.ok(h.pop().querySelector(".grp-older") === null, "no Older turns… left");
+  line.remove();
+  h.done();
+});

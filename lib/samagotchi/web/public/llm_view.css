@@ -10,29 +10,29 @@
 /* The Model's view: an edited bubble's original goes, its form shows (an answer's rendered html is the bubble's own
    children, as in Everything: all but its form and the page's chrome, copy.js CHROME). */
 .llm-orig{display:contents}
-body.llm-model #history .llm-edited>:is(.llm-orig,.user-message,.note-text){display:none}
-body.llm-model #history .bubble.output.markdown.llm-edited>:not(.llm-form,.copy-btn,.turn-timing,.state-badge,.origin-label,.thumbs){display:none}
-body.llm-model #history .llm-form{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+body.llm-model #history .llm-edited:not(.llm-later)>:is(.llm-orig,.user-message,.note-text){display:none}
+body.llm-model #history .bubble.output.markdown.llm-edited:not(.llm-later)>:not(.llm-form,.copy-btn,.turn-timing,.state-badge,.origin-label,.thumbs){display:none}
+body.llm-model #history .llm-form:not(.llm-later){display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 body.llm-model #history .bubble>.llm-form{font-size:inherit;color:inherit}
 body.llm-model #history .llm-by{display:inline-block;color:var(--text-3)}
 /* A whole entry the model reads as one stub line (a dropped answer, a forgotten message): the stub's look, not a bubble's. */
-body.llm-model #history>.bubble.llm-edited.llm-stub{align-self:stretch;max-width:100%;color:var(--text-3);font-size:13px;line-height:1.45;background:var(--bg-inset);border:1px solid var(--border);border-left-width:1px;border-radius:8px;padding:6px 10px;box-shadow:none}
-body.llm-model #history>.bubble.llm-edited.llm-stub :is(.copy-btn,.turn-timing){display:none}
-body.llm-model #history>.bubble.llm-edited.llm-stub+.revise-row{display:none}
+body.llm-model #history>.bubble.llm-edited.llm-stub:not(.llm-later){align-self:stretch;max-width:100%;color:var(--text-3);font-size:13px;line-height:1.45;background:var(--bg-inset);border:1px solid var(--border);border-left-width:1px;border-radius:8px;padding:6px 10px;box-shadow:none}
+body.llm-model #history>.bubble.llm-edited.llm-stub:not(.llm-later) :is(.copy-btn,.turn-timing){display:none}
+body.llm-model #history>.bubble.llm-edited.llm-stub:not(.llm-later)+.revise-row{display:none}
 /* A folded long answer the model reads as a stub: the stub shows, its fold row goes with the long form. */
-body.llm-model #history>.bubble.folded.llm-edited.llm-stub{display:block}
-body.llm-model #history>.answer-fold:has(+.bubble.llm-edited.llm-stub){display:none}
-body.llm-model #history>.answer-fold:not(.folded):has(+.bubble.llm-edited.llm-stub)+.bubble{border-top:1px solid var(--border);border-radius:8px}
+body.llm-model #history>.bubble.folded.llm-edited.llm-stub:not(.llm-later){display:block}
+body.llm-model #history>.answer-fold:has(+.bubble.llm-edited.llm-stub:not(.llm-later)){display:none}
+body.llm-model #history>.answer-fold:not(.folded):has(+.bubble.llm-edited.llm-stub:not(.llm-later))+.bubble{border-top:1px solid var(--border);border-radius:8px}
 
 /* A tool row: its stub in place of its output (the mock-up's .stub inside a row). */
 body.llm-model #history .activity-row>.llm-form{flex:1 1 100%;min-width:0;margin:3px 0 0 var(--row-gutter);font-size:12px;line-height:1.45;color:var(--text-3);background:var(--bg-inset);border:1px solid var(--border);border-radius:8px;padding:4px 8px}
-body.llm-model #history .activity-row:has(>.llm-row-text)>:is(.activity-output,.activity-read,.thumbs,.thumbs-hidden,.activity-diff){display:none}
+body.llm-model #history .activity-row:has(>.llm-row-text:not(.llm-later))>:is(.activity-output,.activity-read,.thumbs,.thumbs-hidden,.activity-diff){display:none}
 /* A step the model doesn't get (a step is left out whole: its rows all carry .llm-left, its <details> .llm-left-step,
    turn_block.js): its rows, its thinking and its text go; the step goes whole unless it holds a ✂ line, a card or a
    steer, which stay. */
-body.llm-model #history .activity-row:has(>.llm-left){display:none}
-body.llm-model #history .gen.llm-left-step>:is(.thinking,.gen-text){display:none}
-body.llm-model #history .gen.llm-left-step:not(:has(.hook-notice, .plugin-card, .steer-row)){display:none}
+body.llm-model #history .activity-row:has(>.llm-left:not(.llm-later)){display:none}
+body.llm-model #history .gen.llm-left-step:not(.llm-later)>:is(.thinking,.gen-text){display:none}
+body.llm-model #history .gen.llm-left-step:not(.llm-later):not(:has(.hook-notice, .plugin-card, .steer-row)){display:none}
 /* The turn's summary line and an outline's fold count what the model is sent (turn_block.js .llm-sum, set only when
    a step is left out). */
 .llm-sum{display:none}
@@ -106,3 +106,49 @@ body.llm-edits .hook-notice.llm-context{cursor:pointer}
 .edits-popover.sheet .grp-mk,.edits-popover.sheet .sum-free,.edits-popover.sheet .foot-more{display:none}
 .edits-popover.sheet .ed-restore{flex:1;min-height:44px;font-size:14px}
 @media(max-width:600px){body.llm-model #history .activity-row>.llm-form{margin-left:0}}
+
+/* Walking through the edits (edits_walk.js, messages-edit P4c; mock-up section 3): a form of a later edit than the one
+   shown is .llm-later (the rules above keep its original); the edit's part has the blue outline (the mock-up's .sel);
+   the summaries' "left out" counts are the view's as it is now, so the walk shows the plain ones. */
+body.llm-model #history .llm-sel{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+body.llm-walk.llm-model #history :is(.tw-sum,.outline-fold)>.llm-sum:not([hidden]){display:none}
+body.llm-walk.llm-model #history .tw-sum:has(>.llm-sum:not([hidden]))>.turn-steps{display:inline}
+body.llm-walk.llm-model #history .outline-fold>.fold-all{display:inline}
+#llmViewLine .llm-walk-who,#llmViewLine .llm-walk-note .q{color:var(--text-3)}
+#llmViewLine .llm-walk-nav{min-width:26px;padding:1px 8px;font:inherit;font-size:13px;line-height:1.4;color:var(--text-2);background:var(--bg-panel);border:1px solid var(--accent-border);border-radius:6px;cursor:pointer}
+#llmViewLine .llm-walk-nav:disabled{opacity:.45;cursor:default}
+@media(max-width:600px){
+  #llmViewLine :is(.llm-walk-who,.llm-walk-note){display:none}
+  #llmViewLine .llm-walk-nav{min-width:40px;min-height:32px;font-size:16px}
+}
+
+/* The opened edit's Show in the conversation (the mock-up's primary button). */
+.edits-popover .ed-show,.edit-ask .ea-send{color:var(--on-solid);background:var(--accent);border-color:var(--accent);font-weight:600}
+@media(hover:hover){.edits-popover .ed-show:hover:not(:disabled),.edit-ask .ea-send:hover:not(:disabled){color:var(--on-solid);background:var(--accent);filter:brightness(1.08)}}
+.edits-popover .ed-show{padding:4px 12px;font-size:12px;border-radius:6px}
+.edits-popover.sheet .ed-show{flex:1;min-height:44px;font-size:14px}
+.edits-popover.sheet .ed-acts{flex-direction:column}
+
+/* The selection bar's last pill (annotate_bar.js extra: edit_ask.js) and its question (mock-up section 4). */
+#annotateBar .annotate-extra{background:var(--bg-raised);color:var(--text-2);border:1px solid var(--border-strong);padding:3px 10px;white-space:nowrap}
+.edit-ask-anchor{position:fixed;pointer-events:none;visibility:hidden}
+.edit-ask{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text-2)}
+.edit-ask:not(.sheet) .more-grip{display:none}
+.edit-ask .ea-title strong{font-family:inherit;font-size:13.5px;color:var(--text-bright)}
+.edit-ask .seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;font-size:12.5px;width:max-content}
+.edit-ask .seg button{padding:4px 12px;font:inherit;color:var(--text-2);background:var(--bg-panel);border:0;border-radius:0;cursor:pointer}
+.edit-ask .seg button.on{background:var(--accent);color:var(--on-solid);font-weight:600}
+.edit-ask .ea-why{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-inset);color:var(--text);width:100%;box-sizing:border-box}
+.edit-ask .ea-fine{font-size:11px;color:var(--text-muted)}
+.edit-ask .ea-cost{padding:6px 8px;border-radius:6px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:12px}
+.edit-ask .ea-cost.counting{color:var(--text-muted);background:var(--bg-inset);border-color:var(--border)}
+.edit-ask .ea-foot{display:flex;justify-content:flex-end;gap:6px}
+.edit-ask .ea-foot button{padding:4px 11px;font-size:12px;border-radius:6px;line-height:1.4}
+.edit-ask.sheet{gap:10px;font-size:14px}
+.edit-ask.sheet .seg{width:100%;font-size:14px}
+.edit-ask.sheet .seg button{flex:1;text-align:center;padding:8px 6px}
+.edit-ask.sheet .ea-why{font-size:15px;padding:9px 10px;border-radius:8px}
+.edit-ask.sheet .ea-fine{font-size:12px}
+.edit-ask.sheet .ea-cost{font-size:13px;padding:8px 10px;border-radius:8px}
+.edit-ask.sheet .ea-foot{flex-direction:column-reverse}
+.edit-ask.sheet .ea-foot button{font-size:15px;padding:11px 12px;border-radius:10px;min-height:44px}
