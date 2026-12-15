@@ -1,0 +1,167 @@
+# frozen_string_literal: true
+
+require "samagotchi/engine"
+require "samagotchi/session"
+require "samagotchi/client"
+require "samagotchi/kernel_loop"
+require "samagotchi/session_commands"
+require "samagotchi/edits_command"
+require "samagotchi/turn_flow"
+require "tmpdir"
+require_relative "support/fake_provider_server"
+
+# /edits (messages-edit P4a) through the real Engine and KernelLoop over
+# HTTP: the list, a drop and a restore between turns (the next request is
+# the first with them), the answer's cost words, and the sender check.
+RSpec.describe Samagotchi::EditsCommand do
+  around do |example|
+    original = ENV["SAMAGOTCHI_DEFAULT_MODEL"]
+    ENV["SAMAGOTCHI_DEFAULT_MODEL"] = "gemma-4-e4b"
+    Dir.mktmpdir("edits-engine") do |dir|
+      @dir = dir
+      FakeProviderServer.without_webmock { example.run }
+    end
+  ensure
+    ENV["SAMAGOTCHI_DEFAULT_MODEL"] = original
+  end
+
+  let(:server) { FakeProviderServer.start }
+  let(:client) { Samagotchi::Client.new(host: "127.0.0.1", port: server.port, sleeper: ->(_s) {}) }
+  let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "gemma-4-e4b", working_directory: @dir) }
+  let(:kernel) { Samagotchi::KernelLoop.new(client: client, profile: Samagotchi::ModelProfile.normalize("gemma4")) }
+  let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4") }
+  let(:path) { File.join(@dir, "notes.txt") }
+  let(:saved) { [] }
+  let(:commands) do
+    Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine), default_model: nil,
+                                    save: ->(session) { saved << session })
+  end
+
+  before do
+    allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
+    File.write(path, "the original text\n")
+    stream(%(<|tool_call>call:read{path:<|"|>#{path}<|"|>}<tool_call|>))
+    stream("Read it: the original text.")
+    engine.session = session
+    run_turn("read notes.txt")
+  end
+
+  after { server.stop }
+
+  def stream(*pieces)
+    server.enqueue("/completion", sse: pieces.map { |piece| "data: #{JSON.generate(content: piece)}\n\n" } +
+                                       ["data: #{JSON.generate(content: "", stop: true)}\n\n"])
+  end
+
+  def run_turn(prompt) = engine.run_turn(session, prompt, on_event: ->(_e) {})
+
+  def prompt_of(request) = request.json["prompt"].to_s
+
+  def answer_ref
+    index = session.messages.index { |entry| entry[:role].to_s == "model" && entry[:content].to_s.include?("Read it:") }
+    Samagotchi::LLMContextRefs.entry_ref(session.messages, index)
+  end
+
+  it "lists no edits at first, with what the model gets and the hint" do
+    result = commands.run("/edits")
+
+    expect(result).to have_attributes(status: :ok, changed: [])
+    expect(result.output).to match(/\Ano edits in force · the model gets \S+ of \S+ tokens\n/)
+    expect(result.output).to include("/edits drop t57 stops sending an entry")
+  end
+
+  it "drops a step and an old answer from the next request, says the cost, lists the edit and restores it whole" do
+    ref = answer_ref
+    result = commands.run(%(/edits drop step:t1 #{ref} "dead end"), yours: true)
+
+    expect(result).to have_attributes(status: :ok, changed: [:messages])
+    batch = result.output[/\(b[0-9a-f]{4}\)/][1..-2]
+    expect(result.output.lines.first).to eq("dropped 1 step and 1 answer (#{batch})\n")
+    expect(result.output.lines.last).to match(/\AFrees about \S+ tokens\. The next turn reads what comes after the first change again \(about \S+ tokens\)\.\z/)
+    expect(saved).to eq([session])
+
+    listing = commands.run("/edits").output
+    expect(listing).to start_with("1 edit in force · they free ~")
+    expect(listing).to include("turn 1 · 1 edit · ~", "  #{batch}  the user     1 step, 1 answer", %(        "dead end"))
+
+    stream("Ok.")
+    run_turn("go on")
+    sent = prompt_of(server.requests.last)
+    expect(sent).not_to include("the original text")
+    expect(sent).to include("(dropped by the user: dead end)")
+
+    restored = commands.run("/edits restore #{batch}", yours: true)
+    expect(restored.output.lines.first).to eq("restored #{batch}: 1 step and 1 answer are sent again\n")
+    expect(restored.output.lines.last).to match(/\AThe next turn reads what comes after the first change again \(about \S+ tokens\)\.\z/)
+    stream("Back.")
+    run_turn("and now")
+    expect(prompt_of(server.requests.last)).to include("the original text")
+    expect(commands.run("/edits").output).to start_with("no edits in force")
+  end
+
+  it "restores the whole edit from any ref it covers" do
+    ref = answer_ref
+    commands.run(%(/edits drop step:t1 #{ref}), yours: true)
+
+    result = commands.run("/edits restore t1", yours: true)
+
+    expect(result.output).to start_with("restored b")
+    expect(session.messages.none? { |entry| entry[:edits] }).to be(true)
+  end
+
+  it "refuses a change that isn't the user's own, and runs nothing: an agent's way in is forget_outputs" do
+    before = session.messages.map(&:dup)
+
+    result = commands.run("/edits drop t1")
+
+    expect(result).to have_attributes(status: :error, changed: [])
+    expect(result.output).to eq(Samagotchi::LLMContextBatch::Refused.text(:agent_line))
+    expect(session.messages).to eq(before)
+    # The list is anyone's.
+    expect(commands.run("/edits").status).to eq(:ok)
+  end
+
+  it "answers each refusal with the ref and its words, and changes nothing when every ref is refused" do
+    commands.run("/edits drop t1", yours: true)
+
+    result = commands.run("/edits drop t1 #9:0000", yours: true)
+
+    expect(result).to have_attributes(status: :error, changed: [])
+    expect(result.output).to eq("drop t1: already dropped\ndrop #9:0000: the conversation changed: list again")
+  end
+
+  it "applies a route's JSON (a replace of the user's message, as the user), its words marked" do
+    index = session.messages.index { |entry| entry[:role].to_s == "user" }
+    ref = Samagotchi::LLMContextRefs.entry_ref(session.messages, index)
+    json = JSON.generate("ops" => [{ "op" => "replace", "refs" => [ref], "text" => "read [the file]" }], "note" => "masked")
+
+    result = commands.run("/edits apply #{json}", yours: true)
+
+    expect(result.output).to start_with("edited 1 message (b")
+    stream("Ok.")
+    run_turn("go on")
+    expect(prompt_of(server.requests.last)).to include("(edited by the user: masked)\nread [the file]")
+  end
+
+  it "answers its usage for a line that isn't one" do
+    expect(commands.run("/edits drop", yours: true).output).to eq(described_class::USAGE)
+    expect(commands.run("/edits turn x").output).to eq(described_class::USAGE)
+    expect(commands.run("/edits apply {", yours: true).output).to eq("not an edits request (not JSON)")
+  end
+
+  it "keeps its name the same as the catalog's" do
+    expect(Samagotchi::SessionCommandCatalog::EDITS_COMMAND).to eq(described_class::NAME)
+  end
+
+  # What a TUI (and the web's list) reads of the entry: the list and one
+  # turn's run at once mid-turn, a change waits for the turn's end; /help
+  # names it with "show: mid-turn too".
+  it "lists mid-turn at once and queues a change for the turn's end, as /help says" do
+    registry = Samagotchi::SessionCommandCatalog.builtin_registry
+    expect(registry.mid_turn("/edits")).to eq(:anytime)
+    expect(registry.mid_turn("/edits turn 3")).to eq(:anytime)
+    expect(registry.mid_turn("/edits drop t1")).to eq(:queue)
+    expect(registry.mid_turn("/edits apply {\"ops\": []}")).to eq(:queue)
+    expect(commands.run("/help").output).to match(%r{^  /edits\s+list the edits of what the model is sent; .*\(show: mid-turn too\)$})
+  end
+end

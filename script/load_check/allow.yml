@@ -35,6 +35,10 @@
   constant: Samagotchi::Objectives
   reason: objectives.rb requires objectives_backing.rb and objectives_edit.rb, and nothing else does.
 - rule: 3
+  file: "*"
+  constant: Samagotchi::LLMContextBatch
+  reason: llm_context_batch.rb requires llm_context_batch_list.rb (LLMContextBatch::List), and nothing else does.
+- rule: 3
   file: lib/samagotchi/log.rb
   constant: Samagotchi::Config
   reason: config.rb requires config/restart_watch.rb, and nothing else does.

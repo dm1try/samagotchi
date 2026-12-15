@@ -40,6 +40,9 @@ module Samagotchi
     RELOAD_COMMAND = "/reload"
     REASONING_HISTORY_COMMAND = ReasoningHistoryCommand::NAME
     WORKING_SET_COMMAND = WorkingSetCommand::NAME
+    # EditsCommand::NAME (a spec keeps them the same), as DRIVER_COMMAND:
+    # the class loads when the command runs.
+    EDITS_COMMAND = "/edits"
     RECAP_COMMAND = RecapCommand::NAME
     # A literal: ObjectivesCommand loads on first use (SessionCommands autoloads it).
     OBJECTIVES_COMMAND = "/objectives"
@@ -97,6 +100,11 @@ module Samagotchi
       registry.register(WORKING_SET_COMMAND, "list the working set; drop, undrop, pin or unpin an item (drop KEY…)",
                         id: :working_set, mid_turn: show_mid_turn(WORKING_SET_COMMAND),
                         match: ->(text) { text.match?(%r{\A/working-set(?:\s+.*)?\z}) }) { |text| working_set(text) }
+      # The list (and one turn's) reads only: mid-turn too; a change waits
+      # for the turn's end. A change is the user's only (#run's yours:).
+      registry.register(EDITS_COMMAND, "list the edits of what the model is sent; restore ID…, drop REF… [NOTE]",
+                        id: :edits, mid_turn: ->(text) { text.match?(%r{\A/edits(?:\s+turn(?:\s.*)?)?\z}) ? :anytime : :queue },
+                        match: ->(text) { text.match?(%r{\A/edits(?:\s+.*)?\z}m) }) { |text| edits(text) }
       # Tighten-only from anyone; loosening is a user's at a UI (#run's user_ui:).
       registry.register(PARENT_ANSWERS_COMMAND, "show or set what a parent agent may answer here (hard|standard|soft|default; " \
                                                 "never looser than config.yml's)",

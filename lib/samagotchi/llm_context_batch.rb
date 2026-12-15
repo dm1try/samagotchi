@@ -96,7 +96,15 @@ module Samagotchi
                        "and %<where>s; nothing was forgotten; forget less in one call",
         participant: "a participant's turn can't ask the owner",
         delegate: "a delegate's session has nobody to ask",
-        one_turn: "a one-turn run has nobody to ask"
+        one_turn: "a one-turn run has nobody to ask",
+        # An agent's /edits change or POST …/edits (design 6: the user's
+        # commands act for the user only; the agent's way in is its tool).
+        agent_line: "/edits changes are the user's own (a web tab, a chi TUI, the user's script): " \
+                    "an agent's line is not run; forget your own outputs, steps and old answers with forget_outputs",
+        # A restore of chi's stub of an outdated output (design 7).
+        stale: "chi's stub of an outdated output: a newer copy is sent; nothing to restore",
+        # The edits route's body (or /edits apply's JSON) that isn't one.
+        bad_request: "not an edits request (%<why>s)"
       }.freeze
 
       # The words for +key+, formatted with +fields+.
@@ -373,13 +381,15 @@ module Samagotchi
       # "Frees about 118k tokens. The next request reads what comes after
       # the first change again (about 74k tokens, ≈$0.37)." — the cost words
       # of an edit (design 6), the bracket CacheConfirm.parenthesis with the
-      # tail's size; +between_turns+: "the next turn".
+      # tail's size; +between_turns+: "the next turn". +freed_chars+ nil
+      # (a restore: it frees nothing) leaves the first sentence out.
       def self.cost_sentence(freed_chars, tail_chars, price: nil, between_turns: false)
         tail = (tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil
         paren = CacheConfirm.parenthesis(tail, price: price)
-        freed = CacheConfirm.size_text((freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil)
-        "Frees about #{freed} tokens. The next #{between_turns ? "turn" : "request"} reads what comes after the " \
-          "first change again #{paren}."
+        reads = "The next #{between_turns ? "turn" : "request"} reads what comes after the first change again #{paren}."
+        return reads if freed_chars.nil?
+
+        "Frees about #{CacheConfirm.size_text((freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil)} tokens. #{reads}"
       end
 
       # "3 steps, 1 output and 1 answer" (+counts+: outputs:, steps:, answers:).
@@ -453,3 +463,5 @@ module Samagotchi
     end
   end
 end
+
+require_relative "llm_context_batch_list"
