@@ -397,6 +397,22 @@ RSpec.describe Samagotchi::Web::ParticipantView do
     end
   end
 
+  # messages-edit P4b: the owner's edit forms and refs never reach a
+  # participant (their page is unchanged: no chip, no second view).
+  describe ".messages, the owner's edit forms" do
+    it "passes no ref, no Model's view text and no row form" do
+      list = [
+        { role: "user", content: "a key sk-1", turn_id: "t1", ref: "#1:abcd", llm: { text: "(edited by redact: masked)\nkey [redacted]" } },
+        { role: "assistant", content: "", ref: "step:t1", marks: { "t1" => { kind: "drop", llm: { left_out: true } } },
+          parts: { tools: [{ tool: "execute", params: "ls", output: "x", edit: { kind: "drop", llm: { left_out: true } } }] } },
+        { role: "assistant", content: "Done.", ref: "#4:beef", llm: { text: "(dropped by the user: n)" } }
+      ]
+      shown = described_class.messages(list, viewer)
+      expect(JSON.generate(shown)).not_to include("ref\":\"#", "llm", "marks", "[redacted]", "dropped by")
+      expect(shown.map { |m| m["content"] }).to eq(["a key sk-1", "", "Done."])
+    end
+  end
+
   describe ".messages, a Revise stamp" do
     it "passes the turn a prompt revised (the page could draw stacks); never a malformed one" do
       v1 = "123e4567-e89b-12d3-a456-426614174000"

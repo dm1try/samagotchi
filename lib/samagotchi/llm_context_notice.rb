@@ -91,11 +91,11 @@ module Samagotchi
       seen = Set.new
       items = group.filter_map do |index, edit|
         if edit.id == LLMContextEdit::SELF
-          entry_item(conversation, index, seen) unless steps.include?(index) && seen.include?(index)
+          entry_item(conversation, index, seen, calls, cwd) unless steps.include?(index) && seen.include?(index)
         else
           model = index && step_of(conversation, index)
           if model && (steps.include?(model) || (!steps.empty? && step_ids(conversation, model).all? { |id| held.include?(id) }))
-            entry_item(conversation, model, seen)
+            entry_item(conversation, model, seen, calls, cwd)
           else
             output_item(edit, calls, cwd)
           end
@@ -109,13 +109,17 @@ module Samagotchi
       item(edit, calls, cwd).merge(kept: kept.empty? ? nil : kept.join(", ")).compact
     end
 
-    # A whole entry's item (once per entry): a step, an answer or a message.
-    def entry_item(conversation, index, seen)
+    # A whole entry's item (once per entry): a step (its ref, and its first
+    # call's tool and row title, as an output's item names them), an answer
+    # or a message.
+    def entry_item(conversation, index, seen, calls, cwd)
       return nil unless seen.add?(index)
 
       entry = conversation[index]
       if LLMContextView.step?(entry)
-        { kind: "step", ref: LLMContextRefs.step_ref(conversation, index) }.compact
+        ref = LLMContextRefs.step_ref(conversation, index)
+        named = ref ? named(ref.delete_prefix(LLMContextRefs::STEP_PREFIX), calls, cwd).except(:id) : {}
+        { kind: "step", ref: ref, **named }.compact
       else
         { kind: entry[:role].to_s == "model" ? "answer" : "message", ref: LLMContextRefs.entry_ref(conversation, index) }
       end
@@ -142,12 +146,14 @@ module Samagotchi
 
     # An output's id, its tool and its row's title (ToolActivity.tool_title;
     # none when its call can't be told).
-    def item(edit, calls, cwd)
-      call = calls[edit.id]
-      return { id: edit.id } unless call
+    def item(edit, calls, cwd) = named(edit.id, calls, cwd)
+
+    def named(id, calls, cwd)
+      call = calls[id]
+      return { id: id } unless call
 
       name = call[:name].to_s
-      { id: edit.id, tool: name, title: ToolActivity.tool_title(name, call, cwd: cwd) }.compact
+      { id: id, tool: name, title: ToolActivity.tool_title(name, call, cwd: cwd) }.compact
     end
 
     # "✂ forgot 2 outputs, loop-guard dropped 1 step, stubbed 1 stale
@@ -189,7 +195,7 @@ module Samagotchi
 
     def cut(note) = note.length > NOTE_MAX ? "#{note[0, NOTE_MAX - 1]}…" : note
 
-    private_class_method :group_items, :output_item, :entry_item, :step_of, :step_ids, :batches, :item,
+    private_class_method :group_items, :output_item, :entry_item, :step_of, :step_ids, :batches, :item, :named,
                          :text, :counted, :count, :tokens, :k, :cut
   end
 end

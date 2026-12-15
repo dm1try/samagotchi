@@ -1626,6 +1626,28 @@ RSpec.describe Samagotchi::Bridge do
           expect(body["event_id"]).to eq("#{body["event_seq"]}-#{@bridge.epoch}")
         end
 
+        # messages-edit P4b: in a session that holds an edit, the refs of the
+        # turn's opening and answer, which the page stamps on its live bubbles.
+        it "names the turn's opening and answer by their refs once the session holds an edit" do
+          start_bridge
+          @engine.session = @session
+          @session.messages = [
+            { role: "user", content: "check", turn_id: "t1" },
+            { role: "assistant", content: "Old." },
+            { role: "user", content: "again", turn_id: "t2" },
+            { role: "assistant", content: "New." }
+          ]
+          expect(tail).not_to have_key("refs")
+
+          Samagotchi::LLMContextEdit.store(@session.messages[1], Samagotchi::LLMContextEdit.new(
+            id: Samagotchi::LLMContextEdit::SELF, kind: :drop, note: "n", by: "user",
+            staged_at: "2026-12-15T10:00:00Z", applied_at: "2026-12-15T10:00:00Z"
+          ))
+          refs = Samagotchi::BridgeClient.new(session_id: @session.id, port: @bridge_port, secret: @bridge_secret).get_json("tail?turn_id=t2")["refs"]
+          expect(refs).to eq("opening" => Samagotchi::LLMContextRefs.entry_ref(@session.messages, 2),
+                             "answer" => Samagotchi::LLMContextRefs.entry_ref(@session.messages, 3))
+        end
+
         it "has a null answer on a fresh session, and 404s another session's id" do
           start_bridge
           @engine.session = @session

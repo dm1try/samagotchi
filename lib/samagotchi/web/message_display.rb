@@ -8,6 +8,10 @@ require_relative "../peer_note"
 require_relative "../context_note"
 require_relative "../image_store"
 require_relative "../message_parts"
+require_relative "../llm_context_forms"
+require_relative "../llm_context_refs"
+require_relative "../log"
+require_relative "../working_set_part"
 require_relative "../message_time"
 require_relative "../objectives"
 require_relative "../output_formatter"
@@ -108,7 +112,12 @@ module Samagotchi
       #   {tool_id => edit}` (an overlay on the drawing's rows), and a
       #   text-less step stays (empty content: its marks, the turn's last
       #   step); nil: no stamps (the participant review, a lone answer)
-      def messages_for_display(msgs, parts: false, cwd: nil, markdown: true, drawings: nil)
+      # @param forms [LLMContextForms::Result, nil] the owner show's: each
+      #   item of an entry gets its +ref+ (LLMContextRefs: a step's its step
+      #   ref) and an edited one what the model reads in its place (+llm+; a
+      #   step's rows by output id, in its marks' +llm+: #with_forms); nil:
+      #   neither (the participant review, a lone answer)
+      def messages_for_display(msgs, parts: false, cwd: nil, markdown: true, drawings: nil, forms: nil)
         filtered = []
         list = Array(msgs)
         steps = !drawings.nil?
@@ -249,9 +258,54 @@ module Samagotchi
           filtered << message
         end
         origins.fill(list.size - 1, origins.size...filtered.size)
+        filtered = with_forms(filtered, origins, list, forms) if forms&.edited
         stamp_drawn(filtered, origins, Array(drawings))
       rescue StandardError
         []
+      end
+
+      # The roles of the entries an item of each display role can be.
+      FORM_ROLES = { "user" => %w[user], "assistant" => %w[model assistant], "note" => nil, "steer" => %w[user] }.freeze
+
+      # +items+ with each one's ref and its Model's view form (+forms+,
+      # LLMContextForms: messages-edit P4b), in a session that holds an edit
+      # (without one the show stays as it was): an entry's "#57:3fa2", a step's
+      # "step:t41" (its rows' forms, by output id, merged into its marks as
+      # +llm+). A ref is made on the whole conversation (symbol keys at the
+      # top, as LLMContextRefs reads them), so it resolves on it. Anything
+      # that fails leaves the items as they were: no edit data, never a
+      # blank history.
+      def with_forms(items, origins, list, forms)
+        entries = WorkingSetPart.symbolized(list)
+        items.each_with_index.map do |item, i|
+          index = origins[i]
+          entry = entries[index]
+          roles = FORM_ROLES.fetch(item[:role], [])
+          next item unless entry.is_a?(Hash) && (roles.nil? || roles.include?(entry[:role].to_s))
+
+          step = LLMContextView.step?(entry)
+          ref = step ? LLMContextRefs.step_ref(entries, index) : LLMContextRefs.entry_ref(entries, index)
+          out = ref ? item.merge(ref: ref) : item
+          next with_output_forms(out, entries, index, forms) if step
+
+          forms.entries[index] ? out.merge(llm: forms.entries[index]) : out
+        end
+      rescue StandardError => e
+        Log.debug(:web, "with_forms_failed", error: e.class.name)
+        items
+      end
+
+      # A step's item with its rows' forms (by output id) in its marks.
+      def with_output_forms(item, entries, index, forms)
+        return item if forms.outputs.empty?
+
+        ids = LLMContextView.step_results(entries, index).flat_map { |at| ToolIds.refs_at(entries, at).map(&:id) }
+        found = ids.select { |id| forms.outputs.key?(id) }
+        return item if found.empty?
+
+        marks = (item[:marks] || {}).dup
+        found.each { |id| marks[id] = (marks[id] || {}).merge(llm: forms.outputs[id]) }
+        item.merge(marks: marks)
       end
 
       # A peer's text in its note (+peer+'s `inline`), rendered as an
