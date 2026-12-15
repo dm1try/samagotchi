@@ -97,8 +97,9 @@ on frontier models" (both layers with a budget). The pieces:
   `Engine#messages_json_for_recap`, `ObjectivesRecord.record` (the objectives check and tracker),
   `ContextCandidates.owner_texts` (the context judge), `SessionChain#last_answer` (the continue note),
   `Plugin::Sessions#read` (the knowledge bundle's index), `Engine#fix_block` (409 `answer_not_sent` for a hidden
-  answer), `Broadcast::ScopeCards.build` (its prompts; `recent` is `session.last_prompt` when nothing is
-  hidden or it matches a message that is not, else the last prompt as the model reads it) and `TurnExcerpts` (a dropped step's turn does not pair). `Plugin::Sessions#fork` leaves the `left_out`
+  answer), `Broadcast::ScopeCards.build` (its prompts; its `title` and `recent` lines copy a prompt field, `session.last_prompt` or
+  `first_preview`, read through `LLMContextView.side_field`: as it is when nothing is hidden or it matches a message that
+  is not, else that prompt as the model reads it); `Plugin::Sessions#read`'s `title` the same way and `TurnExcerpts` (a dropped step's turn does not pair). `Plugin::Sessions#fork` leaves the `left_out`
   copies out, takes the marks off and carries no drawing of a turn that held a marked copy
   (`TurnDrawings.carry(skip:)`). When a drop or replace lands on an entry the saved recap (or an attempt in flight)
   covers, `Engine#replace_session_messages` discards it (`IdleRecap#discard!`) and a new one is asked for once no

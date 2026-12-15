@@ -158,7 +158,8 @@ characters.
 
 **The route's answers** (`Engine#fix_block`): 409 `fix_unavailable` (no session, a scratch one, no commonmarker), 413
 `block_too_large` (over 16 KB), then the turn's answer (`AnswerTail.find` by turn id; none: 409 `block_not_found`; one
-you or a plugin hid or masked: 409 `answer_not_sent`, the request would carry its text; the conversation sent goes
+you or a plugin hid or masked: 409 `answer_not_sent`, the request would carry its text, and the page's line
+shows the refusal's own words (`block_fix_note.js` state `refused`, no Ask in chat); the conversation sent goes
 through `LLMContextView.side`) and
 **its stamp before its text**: 200 with the stamp's state when the stamp knows the block, even when the block is no
 longer in the answer (a page that drew the answer before its fix, a second tab: `fixed`, and it reads the answer
