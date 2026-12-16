@@ -1226,6 +1226,56 @@ test("the model picker lists chi web's models; searching 'deepseek4.1 fla' picks
   await expect(button).toBeHidden();
 });
 
+test("picking an alias uses its target and sampling, and keeps its name in the bar after reload", async ({ page, script, configExtra, chi }) => {
+  configExtra(`model_aliases:
+  quick: fake-script
+models:
+  quick:
+    sampling:
+      reasoning_effort: high
+`);
+  script("plain");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => localStorage.setItem("chi_model_recent", JSON.stringify(["fake-script"])));
+  await page.reload();
+
+  const pick = page.locator("#modelPick");
+  await expect(pick).toHaveText("fake-script");
+  await pick.click();
+  const alias = page.locator("#modelList .model-option.alias");
+  await expect(alias).toHaveCount(1);
+  await expect(alias.locator(".model-alias")).toHaveText("quick");
+  await expect(alias.locator(".model-to")).toHaveText("→ main · fake-script");
+  await expect(alias.locator(".model-note")).toHaveText("sampling high");
+  await alias.click();
+  await expect(pick).toHaveText("quick");
+
+  await send(page, "Say pong");
+  await turnEnded(page, 1);
+  const infoModel = page.locator("#infoText .meta .model-name");
+  await expect(infoModel).toHaveText("quick");
+  await expect(infoModel).toHaveAttribute("title", /quick → fake-script/);
+  const chats = fs.readFileSync(path.join(chi.dirs.fake, "requests.log"), "utf8").trim().split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((request) => request.p.endsWith("/chat/completions"))
+    .map((request) => JSON.parse(request.body));
+  expect(chats.at(-1)).toMatchObject({ model: "fake-script", reasoning_effort: "high" });
+
+  await infoModel.click();
+  await expect(page.locator("#modelPanel")).toBeVisible();
+  fs.mkdirSync("tmp", { recursive: true });
+  await page.screenshot({ path: "tmp/model-picker-desktop-dark.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("#modelPanel")).toBeVisible();
+  await page.screenshot({ path: "tmp/model-picker-phone-light.png" });
+
+  await page.reload();
+  await turnEnded(page, 1);
+  await expect(page.locator("#infoText .meta .model-name")).toHaveText("quick");
+  await expect(page.locator("#infoText .meta .model-name")).toHaveAttribute("title", /quick → fake-script/);
+});
+
 test("archive hides a session from the strip, include archived finds it, unarchive brings it back", async ({ page, script }) => {
   script("plain");
   await send(page, "Say pong");
