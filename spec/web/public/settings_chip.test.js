@@ -119,6 +119,47 @@ test("the session panel refreshes when model rows load; its own levels win and a
   c.done();
 });
 
+test("the worker's levels and missing mapping stay independent of the model row", (t) => {
+  const state = { summaries: {
+    thinking: { level: "max", source: "config", own: "max", levels: ["off", "high"], why: "failed" },
+    modelThinking: { levels: ["low"], runs_at: { max: "xhigh" }, model_default: "max", why: "not_offered" },
+  } };
+  const c = control(state);
+  t.after(c.done);
+  c.chip().click();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default", "off", "high", "max*"]);
+  assert.ok(c.pop.querySelector("#session-thinking-level-note") === null);
+  assert.doesNotMatch(c.chip().title, /runs at/);
+
+  state.summaries.thinking = { level: "default", source: "config", own: null, levels: ["off", "high"], why: "failed" };
+  c.ctl.refresh();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default*", "off", "high"]);
+  assert.ok(c.pop.querySelector("#session-thinking-level-note") === null);
+});
+
+test("without worker levels the session panel takes only model-row capabilities", (t) => {
+  const state = { summaries: {
+    thinking: { level: "default", source: "config", own: null },
+    modelThinking: { level: "low", source: "row", own: "low", levels_at: { max: "low" },
+                     levels: ["off", "high"], runs_at: { max: "xhigh" },
+                     model_default: "max", why: "not_offered" },
+  } };
+  const c = control(state);
+  t.after(c.done);
+  c.chip().click();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default (max → xhigh)*", "off", "high"]);
+  assert.match(c.pop.textContent, /This model has no max: it runs at xhigh, the nearest\./);
+  assert.match(c.chip().title, /Thinking: default \(config\)/);
+  const chip = chipModel({ thinking: { level: "high" }, modelThinking: state.summaries.modelThinking });
+  assert.equal(chip.text, "");
+  assert.match(chip.title, /Thinking: high \(the model's own\)/);
+
+  state.summaries.modelThinking = null;
+  c.ctl.refresh();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default*", "off", "low", "medium", "high"]);
+  assert.ok(c.pop.querySelector("#session-thinking-level-note") === null);
+});
+
 test("the note: from the next turn's start, after the running turn while one runs, each drawn row's cost", () => {
   assert.equal(noteText({ thinking: true, llmContext: true }),
     "From the next turn's start. A thinking change on Gemma or a hosted API: the next turn starts without a prompt " +
