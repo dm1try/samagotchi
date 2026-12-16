@@ -17,8 +17,8 @@ module Samagotchi
       # What the row shows:
       #   title                 the session's own title (Session#title; not
       #                         the first message's preview), or nil
-      #   model, default_model  the model in use, and the config's default
-      #                         (named beside another model)
+      #   model, model_alias, default_model  the model in use (its alias, if
+      #                         any), and the config's default (beside another)
       #   model_served          the id a served model (main:served) runs on
       #                         now, or nil (shown as main:served·<id>)
       #   served                [served, asked, expected]: what the server said it
@@ -34,7 +34,7 @@ module Samagotchi
       #                         records them as used)
       #   muted                 its --mute list
       #   running               a turn runs: the row trails STEER_HINT
-      FIELDS = %i[title model default_model model_served served parent_id children participants context used_memories preloaded muted
+      FIELDS = %i[title model model_alias default_model model_served served parent_id children participants context used_memories preloaded muted
                   running].freeze
 
       # The tail while a turn runs: where a typed line goes (the next step)
@@ -76,7 +76,10 @@ module Samagotchi
       def take_state(state, default_model: nil)
         fields = { served: state[:served_model] ? [state[:served_model], state[:served_model_for], state[:served_expected_by]] : nil }
         # model_served: an older worker's state has none (the plain ref shows).
-        fields.merge!(model: state[:model_name], default_model: default_model, model_served: state[:model_served]) if state[:model_name]
+        if state[:model_name]
+          fields.merge!(model: state[:model_name], model_alias: state[:model_alias], default_model: default_model,
+                        model_served: state[:model_served])
+        end
         STATE_LISTS.each { |field, key| fields[field] = Array(state[key]) if state.key?(key) }
         fields[:parent_id] = state[:parent_id] if state.key?(:parent_id)
         fields[:title] = state[:title] if state.key?(:title)
@@ -144,7 +147,8 @@ module Samagotchi
         if model
           model_text = status_model_text(model, @values[:default_model], served: served, served_for: served_for,
                                                                          expected: expected.is_a?(String),
-                                                                         model_served: @values[:model_served])
+                                                                         model_served: @values[:model_served],
+                                                                         model_alias: @values[:model_alias])
         end
         segments = [title_text(@values[:title], width),
                     model_text,

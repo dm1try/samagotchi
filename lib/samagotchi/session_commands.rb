@@ -203,11 +203,12 @@ module Samagotchi
     # The resolved ref (what the session stores and --alias/--default write).
     def model_name = @engine.effective_model_ref
 
-    # The model as /model shows it: a served one with the id it runs on now
-    # ("main:served → q8"), else its ref.
+    # Display the alias first with its ref; a served model also names its current id.
     def model_shown
       id = Degrade.call(:model, "served_id_unreadable") { @engine.served_model_id }
-      id ? "#{model_name} → #{id}" : model_name
+      name = @engine.model_alias
+      shown = name && name != model_name ? "#{name} (#{model_name})" : model_name
+      id ? "#{shown} → #{id}" : shown
     end
 
     # A bundle plugin's command: its handler gets the text after the name
@@ -720,14 +721,14 @@ module Samagotchi
         begin
           previous = ConfigFile.write_model_alias!(alias_name, model_name)
         rescue ArgumentError => e
-          return ["invalid alias: #{e.message} (runtime model set to #{model_name}#{model_note})#{cleared}", true]
+          return ["invalid alias: #{e.message} (runtime model set to #{model_shown}#{model_note})#{cleared}", true]
         rescue StandardError => e
-          return ["runtime model set to #{model_name}#{model_note}#{cleared} but failed to persist alias: #{e.message}", true]
+          return ["runtime model set to #{model_shown}#{model_note}#{cleared} but failed to persist alias: #{e.message}", true]
         end
 
         key = alias_name.strip.downcase
         warn_prefix = previous ? "warning: overwriting alias '#{key}' (#{previous} -> #{model_name}); " : ""
-        base = persist_default ? "runtime model set to #{model_name}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}" : "runtime model set to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}"
+        base = persist_default ? "runtime model set to #{model_shown}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}" : "runtime model set to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}"
         ["#{warn_prefix}#{base}#{cleared}; alias '#{key}' -> '#{model_name}' persisted", true]
       else
         return ["--default requires a model name: usage /model --default <name> or /model <name> [--default]", false] if arg.empty?
@@ -741,7 +742,7 @@ module Samagotchi
           return ask if ask
 
           switch_model(@default_model)
-          return ["runtime model reset to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
+          return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
 
         ask = confirm && model_ask(arg, input, explicit: true)
@@ -749,9 +750,9 @@ module Samagotchi
 
         cleared = switch_model(arg, persist_default: persist_default, explicit: true)
         if persist_default
-          ["runtime model set to #{model_name}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
+          ["runtime model set to #{model_shown}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         else
-          ["runtime model set to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
+          ["runtime model set to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         end
       end
     end
@@ -768,7 +769,7 @@ module Samagotchi
                               kind: :model, subject: name)
       return nil unless step
 
-      ["runtime model: #{model_name}\n#{step.title}\n#{step.text}", false, step]
+      ["runtime model: #{model_shown}\n#{step.title}\n#{step.text}", false, step]
     end
 
     # Engine owns the switch; the session keeps the new model. A switch

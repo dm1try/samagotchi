@@ -416,13 +416,22 @@ test("prompt_restored: a full composer keeps its text", async () => {
   assert.ok(!page.names().includes("restoreVerify"));
 });
 
-test("command_ran: a /model run sets the open session's model and draws its bubble", async () => {
+test("command_ran: a /model run sets the ref and alias and draws its bubble", async () => {
   const { page, handlers } = fakePage();
   page.open("s2", { model: "old" });
-  await handlers.command_ran({ line: "/model new", output: "ok", model_name: "new", client_id: ME });
-  assert.equal(page.current.model, "new");
+  await handlers.command_ran({ line: "/model small", output: "ok", model_name: "box:gemma-small", model_alias: "small", client_id: ME });
+  assert.equal(page.current.model, "box:gemma-small");
+  assert.equal(page.current.modelAlias, "small");
   assert.equal(page.current.served, null);
   assert.deepEqual(page.names(), ["updateInfoBar", "addCommandBubble"]);
+});
+
+test("command_ran from an older worker leaves the ref display without an alias", async () => {
+  const { page, handlers } = fakePage();
+  page.open("s2", { model: "old", modelAlias: "stale" });
+  await handlers.command_ran({ line: "/model new", output: "ok", model_name: "new", client_id: ME });
+  assert.equal(page.current.model, "new");
+  assert.equal(page.current.modelAlias, null);
 });
 
 test("command_ran: a /reload's command list replaces the session's, from any tab; others leave it", async () => {

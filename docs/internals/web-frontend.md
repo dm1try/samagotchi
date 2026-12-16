@@ -259,6 +259,10 @@ reads fresh too.
 field only when the payload carries it: `session_payload.js` reads its sources from here), its hub card source
 (`fieldsFromCard`: owner, workerVersion, workerFeatures, bridgeUp; never status), its redraws (store `ORDER` names)
 and its writers. A new field starts in `emptySessionState` and gets an entry (its spec checks both).
+The model ref is `model`; its owner-facing alias is `modelAlias`. A full show reads both from the session, and
+`command_ran` patches both from `model_name` and `model_alias` (an older event without `model_alias` clears the alias
+so the ref is shown). The info bar puts the alias first and keeps the ref in its title; session cards and family rows
+show the alias with the ref in their tooltip. Participant views never receive this owner-only model label.
 
 A source's `undefined` means "this payload doesn't say", never "none": `promptParts` (the show's `prompt_parts`)
 is the case to copy. A turn end's `?tail=1` re-read from an older live worker leaves the key out, so the page keeps
@@ -608,6 +612,10 @@ in place (`tickNowAges` on a page-lifetime interval over both lists' `.now-age[d
 again. The line comes from the hub's `session` events like the rest of the card (the worker's `now.json` read at the
 next tick, ≤ 1 s); the open session's card does not take its step from its own Bridge stream (its stage shows the
 live step already). A done line stays as the idle line until the next turn, over the recap. An untitled card with a now line takes its first message as its title line (cut with "…"), so the cards stay told apart; "Untitled" stays only on one without a now line.
+
+The owner-facing session cards also show the model label in their metadata row: the alias when present, otherwise
+the ref, with the alias's resolved ref in its tooltip. This comes from the hub summary; participant views do not
+receive it.
 
 ## Render idioms
 

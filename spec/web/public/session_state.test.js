@@ -20,6 +20,7 @@ test("starts every field empty", () => {
   assert.equal(s.status, "");
   assert.deepEqual(s.verdicts, []);
   assert.equal(s.model, "");
+  assert.equal(s.modelAlias, null);
   assert.equal(s.dir, "");
   assert.equal(s.firstPreview, "");
   assert.deepEqual(s.commands, []);
@@ -63,6 +64,7 @@ test("sessionStateFrom reads the session's fields, with the empty defaults for m
   const st = sessionStateFrom(payload());
   assert.equal(st.status, "idle");
   assert.equal(st.model, "m");
+  assert.equal(st.modelAlias, null);
   assert.equal(st.dir, "/w");
   assert.equal(st.served, null);
   assert.equal(st.owner, null);
@@ -80,6 +82,12 @@ test("sessionStateFrom reads the session's fields, with the empty defaults for m
   assert.deepEqual(st.commands, []);
   assert.deepEqual(st.verdicts, []);
   assert.deepEqual(st.timing, normalizeTiming(undefined));
+});
+
+test("sessionStateFrom reads the current alias separately from the resolved model ref", () => {
+  const st = sessionStateFrom(payload({ session: { model_name: "box:gemma-small", model_alias: "small" } }));
+  assert.equal(st.model, "box:gemma-small");
+  assert.equal(st.modelAlias, "small");
 });
 
 test("sessionStateFrom: a titled session's info-bar title is its title, not its first message", () => {

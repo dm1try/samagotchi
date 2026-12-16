@@ -9,7 +9,7 @@ import { withLiveStatus } from "../../../lib/samagotchi/web/public/format.js";
 // A payload that carries every source.
 const FULL = {
   session: {
-    status: "idle", model_name: "m", working_directory: "/p", owner: "worker", worker_version: "1.2.0",
+    status: "idle", model_name: "m", model_alias: "small", working_directory: "/p", owner: "worker", worker_version: "1.2.0",
     worker_compat: "restart_suggested",
     worker_features: ["delivery"], bridge_up: true, used_memory_names: ["a"], preloaded_memory_names: ["b"],
     muted_memory_names: ["c"], prompt_notes: [{ name: "n" }], prompt_parts: [{ kind: "tools", label: "3 declared", chars: 40, tokens: 10 }], verdicts: [{ check_turn_id: "t" }],
@@ -82,7 +82,7 @@ test("the payload sources agree with sessionStateFrom on a full payload", () => 
 
 test("the payload sources are session_payload.js's 12", () => {
   assert.deepEqual(Object.keys(FIELDS).filter((key) => FIELDS[key].source).sort(), [
-    "commands", "dir", "model", "mutedMemories", "preloadedMemories", "promptNotes", "promptParts", "status", "timing", "usedMemories",
+    "commands", "dir", "model", "modelAlias", "mutedMemories", "preloadedMemories", "promptNotes", "promptParts", "status", "timing", "usedMemories",
     "verdicts", "verifyFresh",
   ]);
 });
