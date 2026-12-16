@@ -456,8 +456,7 @@ module Samagotchi
       if line.form == :out
         gone = [(change.removed.join(", ") unless change.removed.empty?),
                 (sections_words("its", prompt.dropped, sizes: false) if prompt)].compact
-        return ["Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{gone.join(" and ")}.",
-                differs_line(outcome)].compact.join("\n")
+        return "Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{gone.join(" and ")}."
       end
 
       parts = []

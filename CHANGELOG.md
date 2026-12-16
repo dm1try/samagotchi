@@ -11,7 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Changed
 
 - execute's guidance names task tools only when the session's toolkit declares them.
-- /reload's trial question now names manifest.yml keys that differ from the installed bundle.
+- /reload trial questions name differing manifest.yml keys, except when taking a plugin out, which reads no folder.
 
 ### Fixed
 

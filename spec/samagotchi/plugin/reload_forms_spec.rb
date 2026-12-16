@@ -464,6 +464,20 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
         .to include("Its folder's manifest.yml also differs in settings: not part of the trial")
     end
 
+    it "does not name folder manifest differences in an --out question" do
+      command = Samagotchi::ReloadCommand.new(engine: nil)
+      outcome = Samagotchi::Plugin::Reload::Outcome.new(
+        kind: :confirm,
+        bundle: "spikey",
+        running: "a1b2c3d4",
+        tools: Samagotchi::Plugin::Reload::ToolChange.new(added: [], removed: ["spikey_ping"], changed: []),
+        differs: ["settings"]
+      )
+      line = Samagotchi::ReloadCommand::Line.parse("spikey --out")
+
+      expect(command.send(:change_line, outcome, line)).to eq("Taking spikey out (a1b2c3d4) drops spikey_ping.")
+    end
+
     it "loads a plugin that failed at the start as a trial; --back then has nothing to go to" do
       install("spikey", "class Plugin\n  def register(_chi) = raise('boom')\nend\n")
       engine = build_engine
