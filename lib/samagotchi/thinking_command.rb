@@ -34,7 +34,9 @@ module Samagotchi
       own: lambda(&:thinking_override),
       explained: ->(engine, own) { engine.thinking_explained(own: own) },
       set: ->(engine, own) { engine.thinking_override = own },
-      cache_cost: ->(engine, _from, _to) { engine.thinking_cache_cost },
+      cache_cost: lambda { |engine, from, to|
+        engine.respond_to?(:thinking_change_cost) ? engine.thinking_change_cost(from, to) : engine.thinking_cache_cost
+      },
       follows: "chi web --thinking / SAMAGOTCHI_THINKING_LEVEL, the model, its host, then thinking.level",
       extra_line: nil
     )

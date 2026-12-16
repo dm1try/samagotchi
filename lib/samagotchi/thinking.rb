@@ -8,7 +8,7 @@ module Samagotchi
   # backend's own switch. The one place that knows the mapping.
   #
   #   off      thinking off where the backend can do it
-  #   low, medium, high   the effort a chat host is asked for
+  #   minimal through max   the effort a chat host is asked for
   #   default  chi sends nothing: the provider's or template's own default
   #
   # Order (#resolve): the session's own level (/thinking, chi --thinking at
@@ -17,8 +17,8 @@ module Samagotchi
   # models.<key>.thinking, hosts.<name>.thinking, thinking.level in
   # config.yml, then default.
   module Thinking
-    LEVELS = %i[off low medium high default].freeze
-    EFFORTS = %i[low medium high].freeze
+    EFFORTS = %i[minimal low medium high xhigh max].freeze
+    LEVELS = [:off, *EFFORTS, :default].freeze
     DEFAULT = :default
 
     # Gemma 4 turns thinking on with this token at the start of the system prompt.
@@ -41,7 +41,7 @@ module Samagotchi
 
     # What a native prompt gets for a level: the text before the system
     # prompt, the text after the assistant cue, and whether the level means
-    # anything there (low/medium/high have no native knob).
+    # anything there (efforts have no native knob).
     Native = Data.define(:system_token, :prefill, :honoured)
 
     # The source a session's own level reads as.
@@ -49,8 +49,20 @@ module Samagotchi
 
     module_function
 
-    # A session's own level from its file or a command word: :off, :low,
-    # :medium or :high; nil for anything else, default included (unset:
+    # The nearest offered effort, ties upward; nil means the list doesn't
+    # say, so use the common low/medium/high range. Off and default stay as is.
+    def sent_level(level, efforts)
+      return level unless EFFORTS.include?(level)
+
+      available = efforts || %i[low medium high]
+      return level if available.include?(level)
+
+      index = EFFORTS.index(level)
+      available.min_by { |candidate| [(EFFORTS.index(candidate) - index).abs, -EFFORTS.index(candidate)] }
+    end
+
+    # A session's own level from its file or a command word; nil for
+    # anything else, default included (unset:
     # the session follows the process default and the model). Never warns:
     # a session file keeps a value it can't read as written.
     # @return [Symbol, nil]

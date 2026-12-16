@@ -40,7 +40,7 @@ RSpec.describe Samagotchi::ThinkingNotices do
     notices(->(text, level, source) { said << [text, level, source] }).turn_started(:medium, target)
 
     expect(said).to eq([["medium isn't supported by native qwen36 on box; it thinks, with no effort control " \
-                         "(low, medium and high think the same)", :info, "thinking"]])
+                         "(minimal, low, medium, high, xhigh and max think the same)", :info, "thinking"]])
   end
 
   it "logs a notice that fails, warning once, and raises nothing" do
@@ -50,5 +50,41 @@ RSpec.describe Samagotchi::ThinkingNotices do
     subject.thinking_refused(level: :off, model: "qwen-small", detail: "no")
 
     expect(lines).to eq([[:warn, "thinking_notice_failed", "IOError"], [:debug, "thinking_notice_failed", "IOError"]])
+  end
+
+  it "says mapped levels once per host, model and requested level" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    event = { host: "box", model: "model-a", level: :max, sent: :xhigh, why: :not_offered }
+    allow(Samagotchi::Log).to receive(:info)
+    2.times { subject.thinking_mapped(event) }
+    subject.thinking_mapped(event.merge(model: "model-b"))
+    subject.thinking_mapped(event.merge(level: :xhigh, sent: :high))
+    expect(Samagotchi::Log).to have_received(:info).once.with(:model, "thinking_mapped",
+                                                              level: :max, sent: :xhigh, host: "box", model: "model-a", why: :not_offered)
+    expect(Samagotchi::Log).not_to have_received(:warn).with(:model, "thinking_mapped", anything)
+    expect(said.map(&:first)).to eq(["max isn't offered by model-a on box; running at xhigh",
+                                     "max isn't offered by model-b on box; running at xhigh",
+                                     "xhigh isn't offered by model-a on box; running at high"])
+  end
+
+  it "distinguishes an unknown list from a failed read and mentions sampling only on OpenAI" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    event = { host: "box", model: "m", level: :max, sent: :high, why: :unknown, messages: false }
+    subject.thinking_mapped(event)
+    subject.thinking_mapped(event.merge(model: "claude", messages: true))
+    subject.thinking_mapped(event.merge(model: "other", why: :failed))
+    expect(said.map(&:first)).to eq(["box doesn't say which levels m takes; max runs at high " \
+                                      "(sampling: {reasoning_effort: max} sends it as it is)",
+                                     "box doesn't say which levels claude takes; max runs at high",
+                                     "couldn't read box's model list; max runs at high"])
+  end
+
+  it "keeps refusal notices and off-honoured suppression specific to model and level" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    subject.turn_started(:off, target)
+    subject.thinking_refused(level: :off, model: "qwen-small", detail: "no")
+    subject.thinking_refused(level: :low, model: "qwen-small", detail: "no")
+    subject.thinking_refused(level: :off, model: "other", detail: "no")
+    expect(said.length).to eq(3)
   end
 end

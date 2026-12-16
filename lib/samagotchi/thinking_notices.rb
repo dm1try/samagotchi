@@ -9,7 +9,8 @@ module Samagotchi
   # level its host can't do (an effort on a native host, or on a llama.cpp
   # chat template that takes none), off that the model didn't honour, and a
   # host refusing the thinking fields or the reasoning sent back. Each
-  # notice once per session and host; the log lines each time.
+  # notice once per session and host; refusals and unhonoured levels log
+  # each time, mapped levels once with their notice.
   #
   # Turn thread only (the turn's settings and its stream handler): no lock.
   # What it needs from the Engine comes through lookups, called at use.
@@ -63,14 +64,40 @@ module Samagotchi
       _level, target = @turn
       return unless target
 
-      Log.warn(:model, "thinking_refused", level: event[:level], host: target.entry.name, model: event[:model],
+      host = event[:host] || target.entry.name
+      model = event[:model]
+      Log.warn(:model, "thinking_refused", level: event[:level], host: host, model: model,
                                            detail: event[:detail])
-      @said << [session_id, target.entry.name, :not_honoured]
-      notice_once(:refused, target, :warn,
-                  "#{target.entry.name} refused thinking: #{event[:level]} for #{event[:model]} (#{event[:detail]}); " \
-                  "sent without it, so thinking stays as the model has it")
+      @said << [session_id, host, model, :not_honoured]
+      return unless @said.add?([session_id, host, model, :refused, event[:level]])
+
+      @notify.call("#{host} refused thinking: #{event[:level]} for #{model} (#{event[:detail]}); " \
+                   "sent without it, so thinking stays as the model has it", :warn, "thinking")
     rescue StandardError => e
       failed(:thinking_refused, e)
+    end
+
+    # A mapped level actually sent: log and notify once per session, host,
+    # model and requested level.
+    def thinking_mapped(event)
+      level = event[:level]
+      sent = event[:sent]
+      host = event[:host]
+      model = event[:model]
+      return unless @said.add?([session_id, host, model, :mapped, level])
+
+      Log.info(:model, "thinking_mapped", level: level, sent: sent, host: host, model: model, why: event[:why])
+      text = case event[:why]
+             when :not_offered then "#{level} isn't offered by #{model} on #{host}; running at #{sent}"
+             when :failed then "couldn't read #{host}'s model list; #{level} runs at #{sent}"
+             else
+               message = "#{host} doesn't say which levels #{model} takes; #{level} runs at #{sent}"
+               message += " (sampling: {reasoning_effort: #{level}} sends it as it is)" unless event[:messages]
+               message
+             end
+      @notify.call(text, :warn, "thinking")
+    rescue StandardError => e
+      failed(:thinking_mapped, e)
     end
 
     # The host refused a sampling field (the empty-answer retry's
@@ -91,7 +118,7 @@ module Samagotchi
 
       Log.warn(:model, "reasoning_history_refused", level: event[:level], host: target.entry.name, model: event[:model],
                                                     detail: event[:detail])
-      return unless @said.add?([session_id, target.entry.name, :reasoning_history_refused])
+      return unless @said.add?([session_id, target.entry.name, event[:model], :reasoning_history_refused])
 
       @notify.call("#{target.entry.name} refused reasoning sent back (reasoning_history: #{event[:level]}) for " \
                    "#{event[:model]} (#{event[:detail]}); sent without it from now on", :warn, "reasoning history")
@@ -113,7 +140,7 @@ module Samagotchi
 
       text = if profile&.name == "qwen36" && Thinking.opens_thought?(target.client&.cached_server_props(model: target.bare_model))
                "#{level} isn't supported by native #{profile.name} on #{target.entry.name}; " \
-                 "it thinks, with no effort control (low, medium and high think the same)"
+                 "it thinks, with no effort control (#{Thinking::EFFORTS[0...-1].join(", ")} and #{Thinking::EFFORTS.last} think the same)"
              else
                "#{level} isn't supported by native #{profile.name} on #{target.entry.name}; " \
                  "thinking stays as the model has it"
@@ -160,7 +187,7 @@ module Samagotchi
     end
 
     def notice_once(kind, target, level, text)
-      return unless @said.add?([session_id, target.entry.name, kind])
+      return unless @said.add?([session_id, target.entry.name, target.bare_model, kind])
 
       @notify.call(text, level, "thinking")
     end

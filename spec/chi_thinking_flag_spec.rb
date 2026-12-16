@@ -20,7 +20,7 @@ RSpec.describe "chi --thinking" do
     out, = fork_chi("--help")
 
     expect(out).to include("--thinking LEVEL")
-    expect(out).to include("off|low|medium|high|default")
+    expect(out).to include("off|minimal|low|medium|high|xhigh|max|default")
   end
 
   # One --non-interactive turn against a fake llama.cpp, forked or with

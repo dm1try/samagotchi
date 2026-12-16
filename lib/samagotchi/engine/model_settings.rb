@@ -123,6 +123,13 @@ module Samagotchi
         effective_model.thinking_cache_cost { profile }
       end
 
+      def thinking_change_cost(from, to)
+        model = effective_model
+        return nil if model.chat? && ModelAliasSwitch.same_thinking?(model, from, to, self)
+
+        thinking_cache_cost
+      end
+
       def model_alias_switch_cost(name, ref, explicit: false)
         ModelAliasSwitch.cost(self, name, ref, explicit: explicit) { |choice| choice ? effective_model(choice) : effective_model }
       end

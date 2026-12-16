@@ -64,7 +64,7 @@ module Samagotchi
       API_VERSION = "2023-06-01"
       # The budget form's budget_tokens per level (a model that takes no
       # adaptive thinking), and Messages' smallest budget.
-      BUDGETS = { low: 2048, medium: 8192, high: 24_576 }.freeze
+      BUDGETS = { minimal: 1024, low: 2048, medium: 8192, high: 24_576, xhigh: 32_768, max: 48_000 }.freeze
       MIN_BUDGET = 1024
       # A 400 refusing adaptive thinking or its effort.
       ADAPTIVE_REFUSED_RE = /adaptive|output_config|effort/i

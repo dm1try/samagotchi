@@ -44,13 +44,32 @@ module Samagotchi
     end
 
     def thinking_fields(model, own, engine)
-      level = model.thinking(own: own)
-      return Thinking.native(level, engine.profile).system_token unless model.chat?
+      fields_for_level(model, model.thinking(own: own), engine)
+    end
+
+    def fields_for_level(model, level, engine)
+      unless model.chat?
+        native = Thinking.native(level, engine.profile)
+        return [native.system_token, native.prefill]
+      end
 
       adapter = model.registry.adapter_for(model.entry)
+      if adapter.respond_to?(:settled_efforts) && adapter.respond_to?(:models_if_fresh)
+        settled = adapter.settled_efforts(model.bare)
+        if settled || adapter.models_if_fresh
+          efforts = settled ? settled.efforts : adapter.efforts(model: model.bare)
+          level = Thinking.sent_level(level, efforts)
+        end
+      end
       fields = adapter.thinking_fields(level)
       keys = model.entry.api.to_s == "anthropic" ? %i[thinking output_config] : %i[reasoning_effort chat_template_kwargs]
       compact(merge(fields, model.sampling.slice(*keys)))
+    end
+
+    # Different requested levels can send the same fields after mapping and
+    # sampling overrides, so switching between them need not cost the cache.
+    def same_thinking?(model, from, to, engine)
+      fields_for_level(model, from, engine) == fields_for_level(model, to, engine)
     end
 
     def merge(base, over)

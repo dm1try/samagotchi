@@ -10,6 +10,7 @@ require_relative "openai_chat"
 require_relative "anthropic_wire"
 require_relative "native_tool_normalizer"
 require_relative "refusal_memo"
+require_relative "chat_thinking"
 require_relative "stream_drops"
 require_relative "stray_tool_call"
 require_relative "../kernel_loop"
@@ -64,6 +65,7 @@ module Samagotchi
     # thread; the text streamed so far is kept, marked [interrupted].
     class ChatLoop < ModelBackend
       include LLM::StreamDrops
+      include ChatThinking
 
       # The line after an answer an OpenAI-compatible host's content filter
       # cut (finish_reason content_filter with text): kept, not asked again.
@@ -392,20 +394,6 @@ module Samagotchi
 
       # The turn's thinking level (its settings').
       def thinking = settings.thinking || Thinking::DEFAULT
-
-      # The request fields the thinking level adds, as the adapter's wire
-      # takes them (OpenAIChat#thinking_fields: Thinking.chat_fields); none
-      # for a model whose host refused them (#thinking_refused!).
-      def thinking_fields(model = nil)
-        return {} if model && @refusals.refused?(:thinking, model)
-
-        adapter.thinking_fields(thinking)
-      end
-
-      # The host refused +model+'s thinking fields: leave them out from now on.
-      def thinking_refused!(model)
-        @refusals.remember(:thinking, model)
-      end
 
       # One generation's options: default.max_tokens as max_tokens (the
       # adapter's own default, OpenRouter's, otherwise), the thinking fields
@@ -884,7 +872,7 @@ module Samagotchi
           # The strategy's edits the apply rule lets through first (stale):
           # this request sends them.
           @loop.apply_llm_context!(@conversation, context: @context, emit: method(:emit))
-          window = @window = @loop.context_window(@model_name)
+          window = @window = @loop.effort_window(@model_name, iteration)
           observe_context(iteration, window)
           # Before the generation starts: a hook that waits (a question)
           # isn't the generation's time, and a Stop there leaves none started.
@@ -923,6 +911,7 @@ module Samagotchi
 
             return cut_response(iteration, thought, generation_controller.detail || Cut.new)
           end
+          @loop.emit_mapped_thinking(@model_name, retry_generation: retry_generation) { |event| emit(event) }
           dropped = settle_thinking_drop(iteration, response.thinking_drop)
           record_context_status(response.usage, window)
           emit(type: :generation_completed, iteration: iteration, content_length: response.text.length,
@@ -1111,7 +1100,8 @@ module Samagotchi
         # Once per model: asked again without the thinking fields.
         def without_thinking(iteration, error, ask)
           @loop.thinking_refused!(@model_name)
-          emit(type: :thinking_refused, iteration: iteration, model: @model_name, level: @loop.thinking, detail: error.detail)
+          emit(type: :thinking_refused, iteration: iteration, host: host_label, model: @model_name,
+               level: @loop.sent_thinking, detail: error.detail)
           ask.call
         end
 

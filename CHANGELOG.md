@@ -10,6 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
+- Set thinking to minimal, xhigh or max; chi chooses the nearest supported effort and warns when it differs.
 - Pick a model by alias, see its target and thinking level, and keep the chosen name visible
   in the conversation and terminal.
 
@@ -22,6 +23,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Failed model-list reads now back off between turns instead of repeatedly querying an unavailable host.
 - Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.
 - Continues, delegates, Verify fresh and plugin forks retain a session's model alias; a continue follows a
   retargeted alias and records the change when possible, or uses the saved model if the alias was removed.

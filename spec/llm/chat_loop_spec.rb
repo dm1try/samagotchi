@@ -92,6 +92,100 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
   end
 
   describe "thinking level" do
+    def listing_adapter(*steps, &fetch)
+      klass = Class.new(FakeChatAdapter) do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize(steps, fetch)
+          super(*steps)
+          @fetch = fetch
+          init_model_listing(300)
+        end
+
+        def remote? = true
+        def list_models = @fetch.call
+      end
+      klass.new(steps, fetch)
+    end
+
+    def listed_efforts
+      [Samagotchi::LLM::ModelInfo.new(id: "m", context_window: 4096, supports_tools: nil,
+                                      raw: { "reasoning" => { "efforts" => ["max"] } })]
+    end
+
+    it "backs off failed listings across turns and settles a later successful list" do
+      now = 10.0
+      fetches = 0
+      backend.adapter = listing_adapter(text("ok")) do
+        fetches += 1
+        raise IOError, "down" if fetches == 1
+
+        listed_efforts
+      end
+      allow(backend.adapter).to receive(:monotonic) { now }
+      use_settings(thinking: :max)
+
+      run
+      now += 59
+      run
+      expect(fetches).to eq(1)
+      expect(backend.adapter.requests.map { |request| request[:options][:reasoning_effort] }).to eq(%w[high high])
+
+      now += 2
+      run
+      expect(fetches).to eq(2)
+      expect(backend.adapter.requests.last[:options][:reasoning_effort]).to eq("max")
+    end
+
+    it "keeps a failed list's fallback through a turn even if the list recovers mid-turn" do
+      now = 10.0
+      fetches = 0
+      first_step = lambda do |**|
+        now += 61
+        tools(["c1", "read", { "path" => "a.rb" }])
+      end
+      backend.adapter = listing_adapter(first_step, text("done")) do
+        fetches += 1
+        raise IOError, "down" if fetches == 1
+
+        listed_efforts
+      end
+      allow(backend.adapter).to receive(:monotonic) { now }
+      use_settings(thinking: :max)
+
+      run
+      expect(fetches).to eq(2)
+      expect(backend.adapter.requests.map { |request| request[:options][:reasoning_effort] }).to eq(%w[high high])
+
+      run
+      expect(fetches).to eq(2)
+      expect(backend.adapter.requests.last[:options][:reasoning_effort]).to eq("max")
+    end
+
+    it "maps the turn's level to the settled model efforts before asking the adapter" do
+      use_settings(thinking: :medium)
+      answer = Samagotchi::LLM::ModelListing::EffortAnswer.new(efforts: %i[low high max], why: :not_offered)
+      adapter.define_singleton_method(:settle_efforts) { |_model, server:| answer }
+      run
+      expect(adapter.requests.last[:options]).to eq(reasoning_effort: "high")
+      expect(events).to include(include(type: :thinking_mapped, level: :medium, sent: :high, model: "m", why: :not_offered))
+    end
+
+    it "does not announce a mapped effort that sampling replaced or removed" do
+      use_settings(thinking: :max, sampling: { reasoning_effort: nil })
+      run
+      expect(events.map { |event| event[:type] }).not_to include(:thinking_mapped)
+    end
+
+    it "does not announce a mapped effort when the local template ignores effort" do
+      use_settings(thinking: :max)
+      backend.client = double(cached_server_props: Samagotchi::Client::ServerProps.new(
+        body: { "chat_template_caps" => { "supports_reasoning_effort" => false } }, status: :ok
+      ))
+      run
+      expect(events.map { |event| event[:type] }).not_to include(:thinking_mapped)
+    end
+
     it "takes the level's fields from the adapter (its wire's shape)" do
       use_settings(thinking: :high)
       allow(adapter).to receive(:thinking_fields).with(:high).and_return({ wire_thinking: "deep" })
@@ -152,8 +246,30 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
          { chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "none", temperature: 0.6 }]
       )
       expect(events.select { |e| e[:type] == :thinking_refused })
-        .to eq([{ type: :thinking_refused, iteration: 1, model: "m", level: :off,
+        .to eq([{ type: :thinking_refused, iteration: 1, model: "m", host: "m", level: :off,
                   detail: "HTTP 400: Reasoning is mandatory for this endpoint and cannot be disabled." }])
+    end
+
+    it "keeps refusals separate by host and by sent level" do
+      first = FakeChatAdapter.new(refused, text("ok"))
+      second = FakeChatAdapter.new(text("ok"))
+      backend.adapter = first
+      run
+      use_settings(thinking: :low)
+      run
+      expect(first.requests.last[:options][:reasoning_effort]).to eq("low")
+      backend.adapter = second
+      use_settings(thinking: :off)
+      run
+      expect(second.requests.last[:options][:reasoning_effort]).to eq("none")
+    end
+
+    it "reports the mapped level the provider refused" do
+      use_settings(thinking: :max)
+      backend.adapter = FakeChatAdapter.new(refused, text("ok"))
+      run
+      expect(events).to include(include(type: :thinking_refused, level: :high))
+      expect(events.map { |event| event[:type] }).not_to include(:thinking_mapped)
     end
 
     it "fails the turn when the request without them is refused too" do

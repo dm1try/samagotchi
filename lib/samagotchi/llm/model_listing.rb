@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../log"
+require_relative "../thinking"
 
 module Samagotchi
   module LLM
@@ -27,12 +28,43 @@ module Samagotchi
 
         nil
       end
+
+      # OpenRouter's reasoning.supported_efforts, Splash's reasoning.efforts,
+      # or Messages' adaptive thinking and effort capabilities. Budget-only
+      # Messages thinking accepts every level; nil means the list doesn't say.
+      def efforts
+        return nil unless raw.is_a?(Hash)
+
+        reasoning = raw["reasoning"]
+        list = reasoning["supported_efforts"] || reasoning["efforts"] if reasoning.is_a?(Hash)
+        if !list.is_a?(Array) && raw["capabilities"].is_a?(Hash)
+          capabilities = raw["capabilities"]
+          types = capabilities.dig("thinking", "types") if capabilities["thinking"].is_a?(Hash)
+          if types.is_a?(Hash) && types["adaptive"].is_a?(Hash) && types["adaptive"]["supported"] == false &&
+             types["enabled"].is_a?(Hash) && types["enabled"]["supported"] == true
+            return Thinking::EFFORTS
+          end
+
+          effort = capabilities["effort"]
+          if types.is_a?(Hash) && types["adaptive"].is_a?(Hash) && types["adaptive"]["supported"] == true &&
+             effort.is_a?(Hash) && effort["supported"] == true
+            list = Thinking::EFFORTS.select { |level| effort[level.to_s].is_a?(Hash) && effort[level.to_s]["supported"] == true }
+          end
+        end
+        return nil unless list.is_a?(Array)
+
+        found = Thinking::EFFORTS.select { |level| list.include?(level) || list.include?(level.to_s) }
+        found.empty? ? nil : found
+      end
     end
 
     # A chat adapter's model list, kept per models_ttl: what #context_window
     # and #image_input read. The adapter defines #list_models (its wire's
     # GET) and calls #init_model_listing from its initializer.
     module ModelListing
+      # The offered efforts (nil if unknown) and why a mapped level is sent.
+      EffortAnswer = Data.define(:efforts, :why)
+
       # The window (tokens) the host lists for +model+, or nil. The list is
       # read once per models_ttl; a failed listing answers nil.
       def context_window(model:)
@@ -47,6 +79,38 @@ module Samagotchi
         listed_model(model)&.image_input
       rescue StandardError
         nil
+      end
+
+      # Only the fresh list: this lookup never causes a GET.
+      def efforts(model:)
+        models = models_if_fresh
+        return nil unless models
+
+        (models.find { |m| m.id == model.to_s } || models.find { |m| m.id.casecmp?(model.to_s) })&.efforts
+      end
+
+      # The answer pinned for this model for the worker's life, so a list
+      # refresh cannot change request fields and break the prompt cache.
+      def settled_efforts(model)
+        @models_mutex.synchronize { @settled_efforts[model.to_s] }
+      end
+
+      # Pin a fresh or server-window answer, including unknown; a failed
+      # listing stays unpinned so a later turn can settle it after recovery.
+      def settle_efforts(model, server:)
+        existing = settled_efforts(model)
+        return existing if existing
+
+        fresh = models_if_fresh
+        answer = if server
+                   EffortAnswer.new(efforts: nil, why: :unknown)
+                 elsif fresh
+                   listed = efforts(model: model)
+                   EffortAnswer.new(efforts: listed, why: listed ? :not_offered : :unknown)
+                 else
+                   return EffortAnswer.new(efforts: nil, why: :failed)
+                 end
+        @models_mutex.synchronize { @settled_efforts[model.to_s] ||= answer }
       end
 
       # The cached list while it is fresh (models_ttl), else nil: never a
@@ -74,6 +138,7 @@ module Samagotchi
         @models_ttl = models_ttl
         @models_failure_ttl = [models_ttl, 60].min
         @models_mutex = Mutex.new
+        @settled_efforts = {}
         @models_failure_at = nil
         @models_failure_logged_at = nil
       end

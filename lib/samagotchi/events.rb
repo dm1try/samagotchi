@@ -84,6 +84,7 @@ module Samagotchi
       stream_retrying: :transient,
       thinking_dropped: :transient,
       thinking_refused: :internal,
+      thinking_mapped: :internal,
       tool_call_completed: :row,
       tool_call_started: :row,
       tool_dispatch_completed: :state,

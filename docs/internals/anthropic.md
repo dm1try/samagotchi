@@ -59,7 +59,7 @@ output cap a 400 named. `#with_budget_room` keeps `max_tokens` above a budget-fo
 
 `#thinking_fields(level)` is the thinking level on this wire: `off` is `thinking: {type: "disabled"}` (sent as `{type:
 "between_tools"}` to a model whose 400 for `disabled` names that form, Claude 5.x: see the 400 fallbacks); `low`, `medium`
-and `high` are `thinking: {type: "adaptive", display: <dialect's>}` with `output_config: {effort: <level>}`; `default`
+and the other efforts through `max` are `thinking: {type: "adaptive", display: <dialect's>}` with `output_config: {effort: <level>}`; `default`
 sends nothing. `#thinking_off_refused_fields` (low effort) is what `IdleClient` sends a side ask whose model refused
 thinking off.
 
@@ -297,6 +297,10 @@ client's life only):
 | `tools.N.input_schema` (`TOOL_SCHEMA_RE`) where tool N is deferred | that tool leaves the deferred list (`call_tool` still reaches it); one fix per tool (the fix value is `[:tool_schema, name]`), at most `MAX_SCHEMA_FIXES` (5) per request; the names kept by `RefusalMemo#add` | per model (`tool_schema_refused`) |
 | `tool_addition`, the inline-tools beta or a system role (`TOOL_CHANGES_RE`) on a request with a tool change | no system messages and no beta from then on (`#tool_changes?` false); the tools stay deferred and callable | per model (`tool_changes_refused`) |
 | `defer_loading` or `tool_reference` (`TOOL_LOADING_RE`) on a request that carries either | no deferred tools from then on (`#loads_tools?` false, loads go as text); a direct call of a reachable tool is refused again from the next turn (`TurnSettings#loads_tools`) | per model (`tool_loading_refused`) |
+
+The budget form uses 1024 / 2048 / 8192 / 24576 / 32768 / 48000 tokens for minimal / low / medium / high /
+xhigh / max. `with_budget_room` lowers it when needed to leave room for the answer. A thinking-fields refusal
+handled by ChatLoop instead is remembered per host, model and sent level.
 
 The display check comes before the adaptive one: its path (`thinking.adaptive.display`) names adaptive too. A context
 overflow, a refused sampling field, a signature or a binding-controls 400 is not one of these (`#refusal_fix` keeps

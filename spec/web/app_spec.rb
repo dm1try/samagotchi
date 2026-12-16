@@ -3231,7 +3231,7 @@ RSpec.describe Samagotchi::Web::App do
       manager = FakeResponsesManager.new
       ["turbo", "", 3, ["low"], { "level" => "low" }].each do |bad|
         expect(create(manager, bad)).to eq([400, { "error" => "invalid_thinking",
-                                                   "detail" => "thinking is one of off, low, medium, high, default" }]), bad.inspect
+                                                   "detail" => "thinking is one of off, minimal, low, medium, high, xhigh, max, default" }]), bad.inspect
       end
       expect(manager.spawn_calls).to be_empty
     end
