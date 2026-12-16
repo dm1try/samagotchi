@@ -7,6 +7,9 @@ import { emptySessionState } from "../../../lib/samagotchi/web/public/session_st
 import { createGapClock } from "../../../lib/samagotchi/web/public/time_gaps.js";
 import { drawnHistory } from "./drawn_history.js";
 import { historyShape } from "../../../lib/samagotchi/web/public/history_shape.js";
+import { sessionFieldsFrom } from "../../../lib/samagotchi/web/public/session_payload.js";
+import { chipTemplate, createSettingsControl } from "../../../lib/samagotchi/web/public/settings_chip.js";
+import { render } from "../../../lib/samagotchi/web/public/vendor/lit-html.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -88,7 +91,7 @@ function fakePage({ read = async () => ({}) } = {}) {
       appendToHistory: (el) => { historyEl.appendChild(el); },
       setTurnRunning: rec("setTurnRunning", (running) => { liveTurn.running = running; }),
       mergeTurnTiming: rec("mergeTurnTiming", async () => true),
-      applySessionPayload: rec("applySessionPayload"), turnEndStatus: rec("turnEndStatus"),
+      applySessionPayload: rec("applySessionPayload", (...args) => page.applySessionPayload?.(...args)), turnEndStatus: rec("turnEndStatus"),
       replaceSelectedCard: rec("replaceSelectedCard"),
     },
     later: {
@@ -222,6 +225,36 @@ test("readTurnEnd reads the turn's end into the page; on another session by then
   await settle();
   assert.equal(count(page, "mergeTurnTiming"), 1);
   assert.equal(count(page, "applyFinalMarkdown"), 1);
+});
+
+test("a turn-end tail redraws the open settings panel with the worker's failed model-list mapping", async (t) => {
+  const thinking = { level: "max", source: "session", own: "max", levels: ["off", "high"],
+                     runs_at: { max: "high" }, why: "failed" };
+  const { page, store, view } = fakePage({
+    read: async () => ({ tail: true, session: { id: "s1", status: "idle", used_memory_names: [], prompt_notes: [], thinking },
+                         timing: {}, messages: [] }),
+  });
+  const previous = { ...thinking, runs_at: { max: "xhigh" }, why: "not_offered" };
+  store.update({ selected: "s1", current: { thinking: previous } });
+  const el = document.createElement("div");
+  document.body.append(el);
+  render(chipTemplate({ thinking: previous }), el);
+  const ctl = createSettingsControl({
+    el, summaries: () => ({ thinking: store.current.thinking }), session: () => store.selected,
+    run: () => {}, win: { innerWidth: 1000, innerHeight: 800 },
+  });
+  const pop = document.getElementById("settingsPopover");
+  t.after(() => { ctl.close(); el.remove(); pop.remove(); });
+  store.on("settingsPanel", () => ctl.refresh());
+  page.applySessionPayload = (data, { fields }) => store.update({ current: sessionFieldsFrom(data, fields) });
+  el.querySelector("[data-settings-chip]").click();
+  assert.match(pop.textContent, /it runs at xhigh, the nearest/);
+
+  await view.readTurnEnd();
+
+  assert.equal(ctl.open, true);
+  assert.match(pop.textContent, /The host's model list couldn't be read: max runs at high for now\./);
+  assert.doesNotMatch(pop.textContent, /it runs at xhigh/);
 });
 
 // messages-edit P4b/P4c: the tail read's refs on the turn's live prompt and answer, which may still be on the stage

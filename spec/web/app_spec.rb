@@ -2458,6 +2458,27 @@ RSpec.describe Samagotchi::Web::App do
           expect(app).not_to have_received(:bridge_get_json)
         end
 
+        it "carries the worker's thinking summary, including its failed model-list mapping" do
+          thinking = { "level" => "max", "own" => "max", "levels" => %w[off high],
+                       "runs_at" => { "max" => "high" }, "why" => "failed" }
+          live["session_state_snapshot"]["thinking"] = thinking
+          stub_worker(app, live)
+          expect(StubSessionLoader).not_to receive(:load)
+
+          expect(read("?tail=1").dig("session", "thinking")).to eq(thinking)
+        end
+
+        it "leaves thinking out when the worker has no summary or it is not a hash" do
+          stub_worker(app, live)
+          expect(StubSessionLoader).not_to receive(:load)
+
+          expect(read("?tail=1")["session"]).not_to have_key("thinking")
+          [nil, "invalid"].each do |value|
+            live["session_state_snapshot"]["thinking"] = value
+            expect(read("?tail=1")["session"]).not_to have_key("thinking")
+          end
+        end
+
         it "an older worker without the route (404 not_found): its GET snapshot, in the same shape" do
           allow(app).to receive(:bridge_get).with("s1", "tail").and_return([404, { "error" => "not_found", "path" => "/session/s1/tail" }])
           allow(app).to receive(:bridge_get).with("s1", "snapshot").and_return(snapshot_reply)
