@@ -24,6 +24,7 @@ require_relative "session_transition"
 require_relative "continued_from"
 require_relative "recap_store"
 require_relative "bridge_client"
+require_relative "degrade"
 require_relative "worker_link"
 require_relative "model_profile"
 require_relative "log"
@@ -690,12 +691,11 @@ module Samagotchi
       before_spawn = lambda do |link|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
         if choice.notice
-          require_relative "bridge/card_store"
-          path = File.join(Session.session_dir(link.id, state_dir: state_dir), Bridge::CardStore::FILE)
-          store = Bridge::CardStore.new(path: path)
-          store.call(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: choice.notice, level: :info, between_turns: true)
-          unless Bridge::CardStore.saved(File.dirname(path)).any? { |entry| entry[:text] == choice.notice }
-            raise IOError, "could not save model retarget notice"
+          Degrade.call(:worker, "continue_model_notice_failed", sid: link.id) do
+            require_relative "bridge/card_store"
+            path = File.join(Session.session_dir(link.id, state_dir: state_dir), Bridge::CardStore::FILE)
+            store = Bridge::CardStore.new(path: path)
+            store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: choice.notice, level: :info, between_turns: true)
           end
         end
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)

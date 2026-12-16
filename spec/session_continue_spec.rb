@@ -1819,6 +1819,26 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
                                          text: "small now means main:new-model, was main:gemma-small", in_turn: false))
     end
 
+    it "starts the link and logs a failed retarget notice write" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_typed = "small"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:new-model")
+      allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, path, *args, **opts|
+        raise IOError, "cards unavailable" if File.basename(path) == Samagotchi::Bridge::CardStore::FILE
+
+        original.call(path, *args, **opts)
+      end
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+
+      link = continue(previous.id)
+      expect(load(link.id)).to have_attributes(continues: previous.id, model_name: "main:new-model", model_typed: "small")
+      expect(Process).to have_received(:spawn)
+      expect(Samagotchi::Degrade).to have_received(:note)
+        .with(:worker, "continue_model_notice_failed", an_instance_of(IOError), sid: link.id)
+    end
+
     it "runs on a model given for it, with the previous link's setup and the same note" do
       previous = make
       previous.thinking = :low

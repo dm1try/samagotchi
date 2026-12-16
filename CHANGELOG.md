@@ -19,7 +19,7 @@ and commands may change between minor versions. How releases are made:
 
 - Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.
 - Continues, delegates, Verify fresh and plugin forks retain a session's model alias; a continue follows a
-  retargeted alias and records the change, or uses the saved model if the alias was removed.
+  retargeted alias and records the change when possible, or uses the saved model if the alias was removed.
 - The forget_outputs warning now measures its limit against what this turn sent at its first forget.
 - chi-send-edits now asks when an `/edits` restore, drop or apply reaches `chi send` on stdin (a pipe, here-string
   or heredoc), or a session through `-p` with `--attach`/`--resume`.
