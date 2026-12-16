@@ -22,6 +22,7 @@ require_relative "bridge/card_store"
 require_relative "bridge/edits_route"
 require_relative "bridge/event_id"
 require_relative "bridge/file_observers"
+require_relative "bridge/http_io"
 require_relative "bridge/plugins_route"
 require_relative "bridge/private_commands"
 require_relative "bridge/question_routes"
@@ -76,6 +77,7 @@ module Samagotchi
     include AcceptLoop
     include BlockFixRoute
     include EditsRoute
+    include HttpIO
     include PluginsRoute
     include PrivateCommands
     include QuestionRoutes
@@ -1221,57 +1223,6 @@ module Samagotchi
 
     # ── HTTP plumbing ────────────────────────────────────────────────────────
 
-    def read_request(io)
-      request_line = io.gets
-      return nil if request_line.nil? || request_line.empty?
-
-      method, target, = request_line.split(" ")
-      return nil if method.nil? || target.nil?
-
-      headers = {}
-      content_length = 0
-      while (line = io.gets)
-        break if ["\r\n", "\n"].include?(line)
-
-        key, value = line.split(":", 2)
-        next unless key
-
-        headers[key.strip.downcase] = value.to_s.strip
-        content_length = value.to_s.to_i if key.strip.downcase == "content-length"
-      end
-
-      # Nothing a client sends is this big (images travel as refs): the body
-      # is skipped, not kept, so the client reads a 413 rather than a reset.
-      too_large = content_length > MAX_BODY_BYTES
-      skip_body(io, content_length) if too_large
-      body = content_length > 0 && !too_large ? io.read(content_length) : nil
-      path, query = split_target(target)
-      { method: method, path: path, query: query, headers: headers, body: body, too_large: too_large }
-    rescue Errno::EPIPE, Errno::ECONNRESET, IOError
-      nil
-    end
-
-    def skip_body(io, length)
-      left = [length, 32 * MAX_BODY_BYTES].min
-      while left.positive?
-        chunk = io.read([left, 65_536].min)
-        break if chunk.nil? || chunk.empty?
-
-        left -= chunk.bytesize
-      end
-    end
-
-    def split_target(target)
-      query = nil
-      path = target
-      if target.include?("?")
-        path, query = target.split("?", 2)
-      end
-      [URI.decode_www_form_component(path), query]
-    rescue StandardError
-      [target, nil]
-    end
-
     # One debug line per answered request (never its body): what #write_json
     # last sent on this connection's thread.
     def log_request(method, path, started)
@@ -1279,37 +1230,6 @@ module Samagotchi
 
       Log.debug(:bridge, "request", method: method, path: path, status: Thread.current[:bridge_status],
                                     ms: ((monotonic_now - started) * 1000).round)
-    end
-
-    def write_json(io, status, extra_headers, body)
-      Thread.current[:bridge_status] = status
-      extra_headers ||= {}
-      body ||= {}
-      data = JSON.generate(body)
-      reason = HTTP_REASONS.fetch(status, "OK")
-      headers = {
-        "Content-Type" => "application/json",
-        "Content-Length" => data.bytesize.to_s,
-        "Connection" => "close",
-        "Cache-Control" => "no-store"
-      }.merge(extra_headers)
-
-      io.write("HTTP/1.1 #{status} #{reason}\r\n")
-      headers.each { |k, v| io.write("#{k}: #{v}\r\n") }
-      io.write("\r\n")
-      io.write(data) unless body.nil? || status == 204
-      io.flush
-    rescue Errno::EPIPE, Errno::ECONNRESET, IOError
-      nil
-    end
-
-    # Parse a JSON body defensively; returns nil on failure.
-    def parse_json(body)
-      return nil if body.nil? || body.strip.empty?
-
-      JSON.parse(body)
-    rescue JSON::ParserError
-      nil
     end
 
     # With the event log held: IntakeClosed after #close_intake (the parts' check).
@@ -1364,10 +1284,6 @@ module Samagotchi
       end
     end
 
-    def close_after_request?(headers)
-      headers["connection"].to_s.downcase == "close"
-    end
-
     def write_sidecar
       # version: the chi this worker runs (chi update and the web's badge
       # report older ones); features: what a client may ask of it; epoch:
@@ -1395,19 +1311,5 @@ module Samagotchi
     def session_dir
       Session.session_dir(@session_id, state_dir: @state_dir)
     end
-
-    HTTP_REASONS = {
-      200 => "OK",
-      202 => "Accepted",
-      204 => "No Content",
-      400 => "Bad Request",
-      403 => "Forbidden",
-      404 => "Not Found",
-      409 => "Conflict",
-      413 => "Content Too Large",
-      429 => "Too Many Requests",
-      500 => "Internal Server Error",
-      501 => "Not Implemented"
-    }.freeze
   end
 end
