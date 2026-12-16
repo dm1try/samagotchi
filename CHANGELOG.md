@@ -26,6 +26,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- The mapped default thinking level is highlighted as a warning only while it is selected.
 - The session settings panel no longer mixes the worker's thinking levels with another model-row mapping.
 - Failed model-list reads now back off between turns instead of repeatedly querying an unavailable host.
 - Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.

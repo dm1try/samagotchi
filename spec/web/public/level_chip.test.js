@@ -37,6 +37,9 @@ test("thinking uses the model's levels, its advertised default, and maps the fol
     { value: "off", label: "off", pressed: false },
     { value: "high", label: "high", pressed: false },
   ]);
+  assert.deepEqual(segments(cfg, summary, "high")[0], {
+    value: "default", label: "default (max → xhigh)", title: "Follow the model (max → xhigh)", pressed: false,
+  });
 });
 
 test("an own level outside the model's list is appended, mapped when known, and stays its asked value", () => {
