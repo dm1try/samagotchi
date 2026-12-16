@@ -592,9 +592,9 @@ module Samagotchi
                                  "list: true lists your context, the biggest first, with refs, sizes, tails (what " \
                                  "a change there makes the server read again) and states; list: \"turn:7\" one " \
                                  "turn. dry_run: true says what a call would do. One call is one edit with one " \
-                                 "note; restore takes its id (like b3f9a) too. Forgetting more than half of the " \
-                                 "context in one turn asks the user first. A step-limit Continue counts with the " \
-                                 "turn it continues."
+                                 "note; restore takes its id (like b3f9a) too. Forgetting more than half of what " \
+                                 "this turn sent at its first forget asks the user first. A step-limit Continue " \
+                                 "counts with the turn it continues."
 
     module_function
 
@@ -671,6 +671,29 @@ module Samagotchi
       end
     end
 
+    # +schema+ with execute's optional task-tool clauses limited to the
+    # tools declared for this surface. When both are present the cached
+    # prompt text stays byte-identical.
+    def with_declared_task_tools(schema, declared_names)
+      return schema unless schema[:name] == "execute"
+
+      names = Array(declared_names).map(&:to_s)
+      return schema if names.include?("task_wait") && names.include?("task_create")
+
+      description = schema[:description]
+      finish_line = description.include?("; #{TASK_FINISH_LINE}")
+      unless names.include?("task_wait")
+        description = description.sub("; #{TASK_FINISH_LINE}", ".") if finish_line
+        description = description.sub(", and task_wait waits for it.", ".")
+        if finish_line
+          finish_sentence = TASK_FINISH_LINE.sub(/\Ai/, "I")
+          description = description.sub("Don't background with &", "#{finish_sentence} Don't background with &")
+        end
+      end
+      description = description.sub("; use task_create.", ".") unless names.include?("task_create")
+      schema.merge(description: description)
+    end
+
     # +schema+ without execute's description property: what a session
     # with execute.description off declares (the parameter isn't offered
     # at all). Any other schema as given.
@@ -741,7 +764,7 @@ module Samagotchi
     # @param surface [Tools::ToolSurface] the tools a turn (or a build
     #   under its layers) declares (ToolSurface#declared)
     def native_schemas(surface)
-      surface.declared.map { |entry| entry.core? ? entry.schema : flat_schema(entry.schema) }
+      surface.schemas.zip(surface.declared).map { |schema, entry| entry.core? ? schema : flat_schema(schema) }
     end
 
     # A plugin tool's schema in the shape the built-ins have, which is all

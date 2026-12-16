@@ -337,8 +337,9 @@ module Samagotchi
     # Qwen's one JSON list, which gives no per-tool length: names only.
     def tool_sizes(surface, chat:)
       per_tool = !chat && profile.name != "qwen36" ? ToolDeclarations.native_schemas(surface) : nil
+      schemas = surface.schemas
       surface.declared.each_with_index.map do |entry, index|
-        chars = chat ? JSON.generate(entry.schema).length : per_tool && ToolDeclarations.gemma_declaration(per_tool[index]).length
+        chars = chat ? JSON.generate(schemas[index]).length : per_tool && ToolDeclarations.gemma_declaration(per_tool[index]).length
         chars ? { "name" => entry.name, "chars" => chars } : { "name" => entry.name }
       end
     end

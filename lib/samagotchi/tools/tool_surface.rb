@@ -118,7 +118,13 @@ module Samagotchi
       def declared_names = declared.map(&:name)
 
       # @return [Array<Hash>] the declared tools' schemas, in prompt order
-      def schemas = declared.map(&:schema)
+      def schemas
+        names = declared_names
+        declared.map do |entry|
+          schema = entry.schema
+          entry.core? ? ToolDeclarations.with_declared_task_tools(schema, names) : schema
+        end
+      end
 
       # The declared entry +name+ names (the one a call dispatches to), nil
       # otherwise.

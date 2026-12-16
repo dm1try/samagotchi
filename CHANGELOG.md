@@ -8,6 +8,17 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- execute's guidance names task tools only when the session's toolkit declares them.
+- /reload trial questions name differing manifest.yml keys, except when taking a plugin out, which reads no folder.
+
+### Fixed
+
+- The forget_outputs warning now measures its limit against what this turn sent at its first forget.
+- chi-send-edits asks only when `chi send` or an attached/resumed prompt carries an `/edits` change, not for
+  incidental mentions.
+
 ## [0.213.0] - 2026-12-15
 
 ### Added

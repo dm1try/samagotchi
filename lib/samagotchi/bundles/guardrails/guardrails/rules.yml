@@ -192,13 +192,11 @@ rules:
     reason: shares a note with every session it may concern; chi broadcast is for the user, not an agent
 
   # ── chi send /edits: for the user, not an agent ───────────────────────
-  # chi send posts a message as the owner, including an /edits change that
-  # changes what the model is sent. Quoted words, continuations and --remote
-  # NAME before the send subcommand still match; the edits action must be
-  # restore, drop or apply, not the read-only /edits list or turn lookup.
+  # Match an /edits change only when chi send carries it in a message or
+  # stdin, or an attached/resumed prompt; don't match incidental mentions.
   - id: chi-send-edits
     tool: shell
-    command: '\bchi["'']?(?:[\s\\]+["'']?--(?:remote|session)(?:=|["'']?[\s\\]+["'']?)[^\s"''\\;&|]+["'']?)*[\s\\]+["'']?send\b(?:[^\n]|\\\n)*\/edits["'']?(?:[\s\\]+)["'']?(?:restore|drop|apply)\b'
+    command: '(?:\bchi["'']?(?:[\s\\]+["'']?--(?:remote|session)(?:=|["'']?[\s\\]+["'']?)[^\s"''\\;&|]+["'']?)*[\s\\]+["'']?send\b(?:[^\n]|\\\n)*\/edits["'']?[\s\\]+["'']?(?:restore|drop|apply)\b|\/edits["'']?[\s\\]+["'']?(?:restore|drop|apply)\b[^\n]*\|[^\n;&|]*\bchi["'']?(?:[\s\\]+["'']?--(?:remote|session)(?:=|["'']?[\s\\]+["'']?)[^\s"''\\;&|]+["'']?)*[\s\\]+["'']?send\b|(?:<<[^\n]*\bchi["'']?(?:[\s\\]+["'']?--(?:remote|session)(?:=|["'']?[\s\\]+["'']?)[^\s"''\\;&|]+["'']?)*[\s\\]+["'']?send\b|\bchi["'']?(?:[\s\\]+["'']?--(?:remote|session)(?:=|["'']?[\s\\]+["'']?)[^\s"''\\;&|]+["'']?)*[\s\\]+["'']?send\b[^\n]*<<)[^\n]*\n(?:[^\n]*\n)*?\s*\/edits["'']?[\s\\]+["'']?(?:restore|drop|apply)\b|\bchi["'']?(?=\s)(?=(?:[^\n]|\\\n)*--(?:attach|resume)\b)(?:[^\n]|\\\n)*?\s(?:-p|--prompt)(?:=|[\s\\]+)["'']*\/edits["'']?[\s\\]+["'']?(?:restore|drop|apply)\b)'
     verdict: ask
     scopes: [once]
     reason: changes what the model is sent in a session; /edits is for the user, not an agent

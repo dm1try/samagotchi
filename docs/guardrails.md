@@ -1460,9 +1460,10 @@ time: a command chi will run every few minutes outside the guardrails; see
 [Attached context](context.md#safety); the rule also sees `chi --remote NAME context add`, and a remote's `context push`
 reaches its session with the trust of its chi web token, as your own `chi context push` does there); `chi broadcast` (`chi-broadcast`,
 once at a time and only by the user: it is the user's command, which also
-refuses to run inside a session; see [Broadcast](broadcast.md)); `chi send` with an `/edits`
-`restore`, `drop` or `apply` change (`chi-send-edits`, once at a time and only by the user:
-it changes what the model is sent in a session); removing a memory with
+refuses to run inside a session; see [Broadcast](broadcast.md)); an `/edits`
+`restore`, `drop` or `apply` in `chi send`'s message or stdin (including a here-string or heredoc), or a
+`-p`/`--prompt` run with `--attach`/`--resume` (`chi-send-edits`, also with `--remote` and flags in any order,
+once at a time and only by the user: it changes what the model is sent in a session); removing a memory with
 `memory_write remove: true` (`memory-remove`, once at a time:
 a delegate child could otherwise remove its parent's handoff unasked; see
 [Memory](memory.md)); writing the identity memory, a model note or an overlay

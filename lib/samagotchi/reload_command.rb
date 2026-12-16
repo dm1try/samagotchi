@@ -475,7 +475,8 @@ module Samagotchi
               when :from then "version in #{outcome.origin&.path}"
               else "kept version"
               end
-      "#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}."
+      ["#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}.", differs_line(outcome)]
+        .compact.join("\n")
     end
 
     # "its prompt section picks (1,870 → 1,902 characters)", "prompt

@@ -12,9 +12,15 @@ require "samagotchi/tools/execute"
 RSpec.describe "docs/bundle-authoring.md" do
   let(:root) { File.expand_path("..", __dir__) }
   let(:doc) { File.read(File.join(root, "docs/bundle-authoring.md")) }
+  let(:ui_doc) { File.read(File.join(root, "docs/bundle-authoring-ui.md")) }
+  let(:testing_doc) { File.read(File.join(root, "docs/bundle-authoring-testing.md")) }
 
-  it "stays one read: 150 lines at most" do
-    expect(doc.lines.size).to be <= 150
+  it "keeps every linked part under the read limit" do
+    expect([doc, ui_doc, testing_doc].map(&:length)).to all(be <= 9_500)
+  end
+
+  it "links the walkthrough to its companion files" do
+    expect(doc).to include("bundle-authoring-ui.md", "bundle-authoring-testing.md")
   end
 
   it "names every hook event" do
