@@ -22,12 +22,28 @@ module Samagotchi
       alias_for(session.model_typed, session.model_name)
     end
 
-    def self.alias_for(name, ref)
+    def self.alias_for(name, ref, env: ENV, hosts: nil)
       return nil if name.to_s.empty?
 
       require_relative "host_config"
-      parsed = HostConfig.model_ref(name)
+      parsed = HostConfig.model_ref(name, env: env, hosts: hosts)
       name if parsed.alias_name && parsed.ref == ref
+    end
+
+    def self.alias_sets_thinking?(name, env: ENV, hosts: nil)
+      return false if name.to_s.strip.empty?
+
+      require_relative "host_config"
+      parsed = HostConfig.model_ref(name, env: env, hosts: hosts)
+      return false unless parsed.alias_name
+
+      require_relative "model_settings"
+      models = env.equal?(ENV) ? ModelSettings.all : ModelSettings.all(env: env)
+      [name.to_s.strip.downcase, parsed.alias_name.downcase].any? { |key| !models[key]&.thinking.nil? }
+    end
+
+    def self.thinking_cleared_note
+      "session thinking cleared; chi web --thinking or SAMAGOTCHI_THINKING_LEVEL can still override the alias"
     end
 
     module InstanceMethods

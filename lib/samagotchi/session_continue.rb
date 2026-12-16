@@ -177,8 +177,8 @@ module Samagotchi
 
     # The model a new link runs on (#model_for): the name to spawn it with,
     # and why it isn't the previous link's (nil when it is, or was given).
-    ModelChoice = Data.define(:model, :warning, :notice) do
-      def initialize(model:, warning:, notice: nil) = super
+    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking) do
+      def initialize(model:, warning:, notice: nil, clear_thinking: false) = super
     end
     # What #check! decided before anything changes: the delegates to move
     # (ChildMove::Plan), the new link's model (ModelChoice) and the snapshot
@@ -701,9 +701,11 @@ module Samagotchi
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
         CARRY.each { |step| carried[step.name] = send(step.carry, ctx) }
       end
+      setup = SessionSetup.of(previous)
+      setup = setup.with(thinking: nil) if choice.clear_thinking
       link = SessionManager.spawn_session(
         prompt: start, preview: preview, title: previous.title, working_directory: previous.working_directory,
-        model_name: choice.model, setup: SessionSetup.of(previous), review: previous.review,
+        model_name: choice.model, setup: setup, review: previous.review,
         continues: previous.id, note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
         note_source: SessionChain::NOTE_SOURCE, state_dir: state_dir, before_spawn: before_spawn, client_id: client_id,
         # The chain's driver, nil too: an agent continuing a session it
@@ -734,8 +736,9 @@ module Samagotchi
     #   a fallback with no default configured (or the default's host can't run it)
     def self.model_for(previous, given)
       unless given.to_s.strip.empty?
+        clear = SessionModelName.alias_sets_thinking?(given)
         return ModelChoice.new(model: ModelProfile.check_host!(ModelProfile.required_model_name(given.strip)),
-                               warning: nil)
+                               warning: (SessionModelName.thinking_cleared_note if clear && previous.thinking), clear_thinking: clear)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))

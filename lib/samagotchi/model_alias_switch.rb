@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require_relative "effective_model"
 require_relative "cache_confirm"
 require_relative "session_model_name"
 
@@ -12,24 +11,31 @@ module Samagotchi
     def announce(engine, from_ref:, from_name:, from_typed:)
       to_ref = engine.effective_model_ref
       to_typed = engine.typed_model_name
-      old_alias = SessionModelName.alias_for(from_typed, from_ref)
-      new_alias = SessionModelName.alias_for(to_typed, to_ref)
+      registry = engine.host_registry
+      old_alias = SessionModelName.alias_for(from_typed, from_ref, env: registry.env, hosts: registry.entries)
+      new_alias = SessionModelName.alias_for(to_typed, to_ref, env: registry.env, hosts: registry.entries)
       return if to_ref == from_ref && (from_typed == to_typed || !(old_alias || new_alias))
 
       engine.announce_model_switch(from: old_alias || from_name, to: new_alias || engine.effective_model_name)
     end
 
-    def cost(engine, name, ref)
+    def cost(engine, name, ref, explicit: false)
       current_name = engine.typed_model_name
       return nil unless engine.history?
-      return nil if current_name == name
-      return nil unless SessionModelName.alias_for(current_name, ref) || SessionModelName.alias_for(name, ref)
+
+      registry = engine.host_registry
+      clear = explicit && engine.thinking_override &&
+              SessionModelName.alias_sets_thinking?(name, env: registry.env, hosts: registry.entries)
+      return nil if current_name == name && !clear
+      return nil unless SessionModelName.alias_for(current_name, ref, env: registry.env, hosts: registry.entries) ||
+                        SessionModelName.alias_for(name, ref, env: registry.env, hosts: registry.entries)
 
       current = yield nil
       target = yield ModelChoice.new(name: name, typed: name)
       own = engine.thinking_override
+      target_own = clear ? nil : own
       cache = engine.thinking_cache_cost
-      if CacheConfirm::COSTLY.include?(cache) && thinking_fields(current, own, engine) != thinking_fields(target, own, engine)
+      if CacheConfirm::COSTLY.include?(cache) && thinking_fields(current, own, engine) != thinking_fields(target, target_own, engine)
         return cache
       end
 

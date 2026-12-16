@@ -47,6 +47,14 @@ RSpec.describe "Switching model aliases" do
     expect(events.select { |event| event[:type] == :hook_notice }.last[:text]).to include("fast → slow")
   end
 
+  it "recognizes a host-qualified alias using the worker's host registry" do
+    models({ thinking: :low }, { thinking: :high })
+
+    expect(commands.run("/model remote:slow").confirm).not_to be_nil
+    commands.run("/model remote:slow --yes")
+    expect(engine.session_state_snapshot).to include(model_name: "remote:example", model_alias: "remote:slow")
+  end
+
   it "does not ask when sampling makes the effective effort the same" do
     models({ thinking: :low, sampling: { reasoning_effort: "low" } },
            { thinking: :high, sampling: { reasoning_effort: "low" } })
@@ -82,5 +90,60 @@ RSpec.describe "Switching model aliases" do
     models({ thinking: :low }, { thinking: :high })
 
     expect(commands.run("/model slow").confirm).to be_nil
+  end
+
+  it "clears the session's thinking only after confirming an explicitly picked alias with thinking" do
+    session.thinking = :low
+    models({ thinking: :low }, { thinking: :high })
+
+    expect(commands.run("/model slow").confirm).not_to be_nil
+    expect(session.thinking).to eq(:low)
+    result = commands.run("/model slow --yes")
+    expect(session.thinking).to be_nil
+    expect(result.output).to include("thinking", "cleared", "chi web --thinking", "SAMAGOTCHI_THINKING_LEVEL")
+    expect(engine.turn_thinking).to eq(:high)
+  end
+
+  it "keeps the session's thinking for a plain model or alias without its own thinking" do
+    session.thinking = :low
+    models({ thinking: :high }, {})
+
+    commands.run("/model slow --yes")
+    expect(session.thinking).to eq(:low)
+    commands.run("/model remote:example --yes")
+    expect(session.thinking).to eq(:low)
+  end
+
+  it "asks before clearing thinking when the user explicitly picks the current alias" do
+    session.thinking = :low
+    models({ thinking: :high }, {})
+
+    expect(commands.run("/model fast").confirm).not_to be_nil
+    expect(session.thinking).to eq(:low)
+    commands.run("/model fast --yes")
+    expect(session.thinking).to be_nil
+  end
+
+  it "still follows the process thinking override after clearing the session" do
+    session.thinking = :low
+    models({ thinking: :low }, { thinking: :high })
+
+    with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") do
+      commands.run("/model slow --yes")
+      expect(engine.turn_thinking).to eq(:medium)
+      expect(session.thinking).to be_nil
+    end
+  end
+
+  it "still follows chi web's thinking override after clearing the session" do
+    session.thinking = :low
+    models({ thinking: :low }, { thinking: :high })
+    Samagotchi::Config.reload!(cli_overrides: { "thinking.level" => "off" })
+
+    commands.run("/model slow --yes")
+    expect(engine.turn_thinking).to eq(:off)
+    expect(session.thinking).to be_nil
+  ensure
+    Samagotchi::Config.reload!(cli_overrides: {})
   end
 end

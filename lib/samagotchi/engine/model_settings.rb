@@ -123,8 +123,8 @@ module Samagotchi
         effective_model.thinking_cache_cost { profile }
       end
 
-      def model_alias_switch_cost(name, ref)
-        ModelAliasSwitch.cost(self, name, ref) { |choice| choice ? effective_model(choice) : effective_model }
+      def model_alias_switch_cost(name, ref, explicit: false)
+        ModelAliasSwitch.cost(self, name, ref, explicit: explicit) { |choice| choice ? effective_model(choice) : effective_model }
       end
 
       # The model the server serves for the current model, and the name asked

@@ -7,7 +7,6 @@ require_relative "served_model"
 require_relative "prompt_note"
 require_relative "turn_flow"
 require_relative "cache_confirm"
-require_relative "model_alias_switch"
 require_relative "user_typed"
 require_relative "tools/execute"
 require_relative "tools/builtins"
@@ -713,23 +712,23 @@ module Samagotchi
         invalid = ConfigFile.model_alias_error(alias_name, arg)
         return ["invalid alias: #{invalid}", false] if invalid
 
-        ask = confirm && model_ask(arg, input)
+        ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
-        switch_model(arg, persist_default: persist_default)
+        cleared = switch_model(arg, persist_default: persist_default, explicit: true)
 
         begin
           previous = ConfigFile.write_model_alias!(alias_name, model_name)
         rescue ArgumentError => e
-          return ["invalid alias: #{e.message} (runtime model set to #{model_name}#{model_note})", true]
+          return ["invalid alias: #{e.message} (runtime model set to #{model_name}#{model_note})#{cleared}", true]
         rescue StandardError => e
-          return ["runtime model set to #{model_name}#{model_note} but failed to persist alias: #{e.message}", true]
+          return ["runtime model set to #{model_name}#{model_note}#{cleared} but failed to persist alias: #{e.message}", true]
         end
 
         key = alias_name.strip.downcase
         warn_prefix = previous ? "warning: overwriting alias '#{key}' (#{previous} -> #{model_name}); " : ""
         base = persist_default ? "runtime model set to #{model_name}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}" : "runtime model set to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}"
-        ["#{warn_prefix}#{base}; alias '#{key}' -> '#{model_name}' persisted", true]
+        ["#{warn_prefix}#{base}#{cleared}; alias '#{key}' -> '#{model_name}' persisted", true]
       else
         return ["--default requires a model name: usage /model --default <name> or /model <name> [--default]", false] if arg.empty?
 
@@ -745,14 +744,14 @@ module Samagotchi
           return ["runtime model reset to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
         end
 
-        ask = confirm && model_ask(arg, input)
+        ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
-        switch_model(arg, persist_default: persist_default)
+        cleared = switch_model(arg, persist_default: persist_default, explicit: true)
         if persist_default
-          ["runtime model set to #{model_name}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
+          ["runtime model set to #{model_name}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         else
-          ["runtime model set to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
+          ["runtime model set to #{model_name}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         end
       end
     end
@@ -762,9 +761,9 @@ module Samagotchi
     # MissingModel). Another ref restarts the cache; an alias of the same ref
     # asks only for a cache-restarting change in effective settings.
     # @param line [String] the /model line as typed (its flags too), --yes taken out
-    def model_ask(name, line)
+    def model_ask(name, line, explicit: false)
       ref = @engine.marking_model_failure(name) { @engine.model_switch_ref(name) }
-      cost = ref == model_name ? @engine.model_alias_switch_cost(name, ref) : :full
+      cost = ref == model_name ? @engine.model_alias_switch_cost(name, ref, explicit: explicit) : :full
       step = CacheConfirm.ask(line: line, cost: cost, changed: !cost.nil?, engine: @engine,
                               kind: :model, subject: name)
       return nil unless step
@@ -772,14 +771,17 @@ module Samagotchi
       ["runtime model: #{model_name}\n#{step.title}\n#{step.text}", false, step]
     end
 
-    # Engine owns the switch (alias resolution, profile, kernel, client and
-    # the optional default persist); the session keeps the new model. A switch
+    # Engine owns the switch; the session keeps the new model. A switch
     # in a session with a model reply leaves its mark (ModelSwitchMark).
-    def switch_model(name, persist_default: false)
+    def switch_model(name, persist_default: false, explicit: false)
+      require_relative "model_alias_switch"
       was_ref = model_name
       was_name = @engine.effective_model_name
       was_typed = @engine.typed_model_name
       @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
+      cleared = explicit && @engine.thinking_override &&
+                SessionModelName.alias_sets_thinking?(name, env: @engine.host_registry.env, hosts: @engine.host_registry.entries)
+      @engine.thinking_override = nil if cleared
       ModelAliasSwitch.announce(@engine, from_ref: was_ref, from_name: was_name, from_typed: was_typed) if @engine.history?
       @default_model = @engine.default_model_name if persist_default
       persist_session_model
@@ -788,6 +790,7 @@ module Samagotchi
       # stops showing the old model's % before a turn ends.
       @engine.announce_switched_context!
       @engine.metrics.persist(state_dir: @engine.session_state_dir)
+      "; #{SessionModelName.thinking_cleared_note}" if cleared
     end
 
     def persist_session_model

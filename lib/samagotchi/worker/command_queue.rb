@@ -400,7 +400,7 @@ module Samagotchi
         text = output.to_s.scrub("?")
         event = { type: :command_ran, **command.event_fields, status: status, output: command_output_shown(text),
                   changed: changed.map(&:to_s), model_name: @engine.effective_model_ref,
-                  model_alias: SessionModelName.alias_for(@engine.typed_model_name, @engine.effective_model_ref) }
+                  model_alias: @engine.model_alias }
         event[:anytime] = true if anytime
         # A served model's id now (the UIs' "served · <id>"); none for any other.
         served_id = @engine.served_model_id if @engine.respond_to?(:served_model_id)

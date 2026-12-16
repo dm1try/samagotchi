@@ -114,6 +114,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     save_recap(previous.id, "The user reviewed three PRs and merged two.")
     stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
     allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+    allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new(thinking: :high))
 
     link = continue(previous.id)
 
@@ -1769,6 +1770,30 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
   end
 
   describe "the new link's model" do
+    it "clears its own thinking when explicitly given an alias with thinking, and says what can override it" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new(thinking: :high))
+      previous = make
+      previous.thinking = :low
+      previous.save(state_dir: tmpdir)
+
+      link = continue(previous.id, model: "small")
+      expect(load(link.id)).to have_attributes(model_typed: "small", thinking: nil)
+      expect(link.model_warning).to include("cleared", "chi web --thinking", "SAMAGOTCHI_THINKING_LEVEL")
+    end
+
+    it "keeps its own thinking for an explicitly given alias without thinking" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new)
+      previous = make
+      previous.thinking = :low
+      previous.save(state_dir: tmpdir)
+
+      expect(load(continue(previous.id, model: "small").id).thinking).to eq(:low)
+    end
+
     it "uses the saved ref when its alias was removed" do
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
       previous = make
