@@ -16,7 +16,8 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - The forget_outputs warning now measures its limit against what this turn sent at its first forget.
-- chi-send-edits now asks for `/edits restore|drop|apply` sent on stdin or with an attached/resumed prompt.
+- chi-send-edits asks only when `chi send` or an attached/resumed prompt carries an `/edits` change, not for
+  incidental mentions.
 
 ## [0.213.0] - 2026-12-15
 

@@ -129,7 +129,8 @@ RSpec.describe "The guardrails bundle's rules" do
                          "chi --resume abc -p '/edits drop t1'",
                          "chi --attach abc --prompt '/edits apply {\"drop\":[\"t1\"]}'",
                          "bin/chi --remote pod --prompt '/edits drop t1' --resume abc",
-                         "chi --prompt='/edits restore 12' --remote pod --attach abc"],
+                         "chi --prompt='/edits restore 12' --remote pod --attach abc",
+                         "cat <<EOF | chi send abc\n/edits drop t1\nEOF"],
     "chi-answer-http" => ["curl -s -X POST http://127.0.0.1:4567/session/abc/answer -d '{}'",
                           "curl -sX POST localhost:8080/api/sessions/abc/answer --data @a.json",
                           "wget --post-data='{}' http://127.0.0.1:1/session/x/answer",
@@ -185,6 +186,10 @@ RSpec.describe "The guardrails bundle's rules" do
     "chi send --new --wait -m 'fix it'", "git diff | chi send -m review abc", "chi answer abc --question q --option Deny",
     "chi send abc -m '/edits'", "chi send abc -m '/edits turn 3'",
     "chi sessions list", "grep '/edits drop' docs/cli.md",
+    "cat > plan.md <<'EOF'\nchi web: the page can send it.\nThe user types /edits drop t1.\nEOF",
+    "git commit -m 'chi web: a page may send /edits drop from the list'",
+    "grep -rn '/edits drop' docs; chi send abc -m done",
+    "rg 'chi .* send' lib && rg '/edits restore' docs",
     "echo '/edits drop t1' > notes.txt", "echo '/edits' | chi send abc",
     "printf '/edits turn 3' | bin/chi --remote pod send abc",
     "chi send abc <<< '/edits turn 3'", "chi send abc <<'EOF'\n/edits turn 3\nEOF",
@@ -344,9 +349,11 @@ RSpec.describe "The guardrails bundle's rules" do
   end
 
   it "does not backtrack on a long non-matching command" do
-    command = "#{"x" * 20_000} chi sessions list"
+    commands = ["#{"x" * 20_000} chi sessions list", "chi send " * 2500, "/edits drop | " * 1500]
 
-    expect(Timeout.timeout(2) { shell(command).decision }).to eq(:allow) # timeout-ok: the long regex must finish quickly
+    Timeout.timeout(2) do # timeout-ok: the long regex must finish quickly
+      commands.each { |command| expect(shell(command).decision).to eq(:allow) }
+    end
   end
 
   describe "a chi context command source that an earlier ask rule also matches" do
