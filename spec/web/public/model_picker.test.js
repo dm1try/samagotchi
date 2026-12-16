@@ -226,8 +226,9 @@ test("Aliases follows Recent, searches target models, and picks and remembers th
   assert.match(aliasRows[0].textContent, /thinking high/);
 
   p.type("alpha");
-  assert.ok(p.list.querySelector(".model-option.alias") !== null);
+  assert.equal(p.list.querySelector(".model-option.alias .model-to mark")?.textContent, "alpha");
   p.type("fast");
+  assert.equal(p.list.querySelector(".model-option.alias .model-alias mark")?.textContent, "fast");
   p.key("Enter");
   assert.deepEqual(p.picks, ["fast"]);
   assert.equal(localStorage.getItem(MODEL_KEY), "fast");
