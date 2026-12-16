@@ -63,12 +63,15 @@ module Samagotchi
       _level, target = @turn
       return unless target
 
-      Log.warn(:model, "thinking_refused", level: event[:level], host: target.entry.name, model: event[:model],
+      host = event[:host] || target.entry.name
+      model = event[:model]
+      Log.warn(:model, "thinking_refused", level: event[:level], host: host, model: model,
                                            detail: event[:detail])
-      @said << [session_id, target.entry.name, :not_honoured]
-      notice_once(:refused, target, :warn,
-                  "#{target.entry.name} refused thinking: #{event[:level]} for #{event[:model]} (#{event[:detail]}); " \
-                  "sent without it, so thinking stays as the model has it")
+      @said << [session_id, host, model, :not_honoured]
+      return unless @said.add?([session_id, host, model, :refused, event[:level]])
+
+      @notify.call("#{host} refused thinking: #{event[:level]} for #{model} (#{event[:detail]}); " \
+                   "sent without it, so thinking stays as the model has it", :warn, "thinking")
     rescue StandardError => e
       failed(:thinking_refused, e)
     end
@@ -112,7 +115,7 @@ module Samagotchi
 
       Log.warn(:model, "reasoning_history_refused", level: event[:level], host: target.entry.name, model: event[:model],
                                                     detail: event[:detail])
-      return unless @said.add?([session_id, target.entry.name, :reasoning_history_refused])
+      return unless @said.add?([session_id, target.entry.name, event[:model], :reasoning_history_refused])
 
       @notify.call("#{target.entry.name} refused reasoning sent back (reasoning_history: #{event[:level]}) for " \
                    "#{event[:model]} (#{event[:detail]}); sent without it from now on", :warn, "reasoning history")
@@ -181,7 +184,7 @@ module Samagotchi
     end
 
     def notice_once(kind, target, level, text)
-      return unless @said.add?([session_id, target.entry.name, kind])
+      return unless @said.add?([session_id, target.entry.name, target.bare_model, kind])
 
       @notify.call(text, level, "thinking")
     end

@@ -5,6 +5,16 @@ module Samagotchi
     module ChatThinking
       def sent_thinking = Thinking.sent_level(thinking, @turn_efforts&.efforts)
 
+      def thinking_fields(model = nil)
+        return {} if model && @refusals.refused?(:thinking, [adapter, model, sent_thinking])
+
+        adapter.thinking_fields(sent_thinking)
+      end
+
+      def thinking_refused!(model)
+        @refusals.remember(:thinking, [adapter, model, sent_thinking])
+      end
+
       def prepare_efforts
         adapter.retry_failed_listing! if adapter.respond_to?(:retry_failed_listing!)
       end

@@ -176,8 +176,30 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
          { chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "none", temperature: 0.6 }]
       )
       expect(events.select { |e| e[:type] == :thinking_refused })
-        .to eq([{ type: :thinking_refused, iteration: 1, model: "m", level: :off,
+        .to eq([{ type: :thinking_refused, iteration: 1, model: "m", host: "m", level: :off,
                   detail: "HTTP 400: Reasoning is mandatory for this endpoint and cannot be disabled." }])
+    end
+
+    it "keeps refusals separate by host and by sent level" do
+      first = FakeChatAdapter.new(refused, text("ok"))
+      second = FakeChatAdapter.new(text("ok"))
+      backend.adapter = first
+      run
+      use_settings(thinking: :low)
+      run
+      expect(first.requests.last[:options][:reasoning_effort]).to eq("low")
+      backend.adapter = second
+      use_settings(thinking: :off)
+      run
+      expect(second.requests.last[:options][:reasoning_effort]).to eq("none")
+    end
+
+    it "reports the mapped level the provider refused" do
+      use_settings(thinking: :max)
+      backend.adapter = FakeChatAdapter.new(refused, text("ok"))
+      run
+      expect(events).to include(include(type: :thinking_refused, level: :high))
+      expect(events.map { |event| event[:type] }).not_to include(:thinking_mapped)
     end
 
     it "fails the turn when the request without them is refused too" do

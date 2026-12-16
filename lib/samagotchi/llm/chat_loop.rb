@@ -395,20 +395,6 @@ module Samagotchi
       # The turn's thinking level (its settings').
       def thinking = settings.thinking || Thinking::DEFAULT
 
-      # The request fields the thinking level adds, as the adapter's wire
-      # takes them (OpenAIChat#thinking_fields: Thinking.chat_fields); none
-      # for a model whose host refused them (#thinking_refused!).
-      def thinking_fields(model = nil)
-        return {} if model && @refusals.refused?(:thinking, model)
-
-        adapter.thinking_fields(sent_thinking)
-      end
-
-      # The host refused +model+'s thinking fields: leave them out from now on.
-      def thinking_refused!(model)
-        @refusals.remember(:thinking, model)
-      end
-
       # One generation's options: default.max_tokens as max_tokens (the
       # adapter's own default, OpenRouter's, otherwise), the thinking fields
       # under the sampling (a sampling key wins, chat_template_kwargs merges
@@ -1114,7 +1100,8 @@ module Samagotchi
         # Once per model: asked again without the thinking fields.
         def without_thinking(iteration, error, ask)
           @loop.thinking_refused!(@model_name)
-          emit(type: :thinking_refused, iteration: iteration, model: @model_name, level: @loop.thinking, detail: error.detail)
+          emit(type: :thinking_refused, iteration: iteration, host: host_label, model: @model_name,
+               level: @loop.sent_thinking, detail: error.detail)
           ask.call
         end
 

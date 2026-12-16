@@ -74,4 +74,13 @@ RSpec.describe Samagotchi::ThinkingNotices do
                                      "box doesn't say which levels claude takes; max runs at high",
                                      "couldn't read box's model list; max runs at high"])
   end
+
+  it "keeps refusal notices and off-honoured suppression specific to model and level" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    subject.turn_started(:off, target)
+    subject.thinking_refused(level: :off, model: "qwen-small", detail: "no")
+    subject.thinking_refused(level: :low, model: "qwen-small", detail: "no")
+    subject.thinking_refused(level: :off, model: "other", detail: "no")
+    expect(said.length).to eq(3)
+  end
 end
