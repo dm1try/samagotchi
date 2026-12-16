@@ -31,3 +31,10 @@ test("the mark is a quiet divider with its line, the same live and after a reloa
   const row = elementOf(hookNoticeTemplate({ ...SAVED, line: "model: x" }, { bubble: false }));
   assert.equal(row.className, "hook-notice");
 });
+
+test("a failed switch is the same divider with the warn class, told apart from one that worked", () => {
+  const failed = { ...SAVED, text: "still glm; deepseek-max: unknown host 'x'", level: "warn" };
+  const el = elementOf(hookNoticeTemplate({ ...failed, line: hookNoticeLine(failed) }));
+  assert.equal(el.className, "bubble hook-notice model-mark warn");
+  assert.equal(el.textContent, "model: still glm; deepseek-max: unknown host 'x'");
+});

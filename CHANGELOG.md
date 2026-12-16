@@ -18,6 +18,10 @@ and commands may change between minor versions. How releases are made:
 - The forget_outputs warning now measures its limit against what this turn sent at its first forget.
 - chi-send-edits now asks when an `/edits` restore, drop or apply reaches `chi send` on stdin (a pipe, here-string
   or heredoc), or a session through `-p` with `--attach`/`--resume`.
+- `/model` in a running session takes in a host added to config.yml since the worker started, instead of an unknown
+  host error or sending `host:id` to the default host; a changed host still needs a restart.
+- A `/model` that failed (unknown host, missing model) now leaves a warning line in the conversation, `still glm;
+  deepseek-max: <the error>`, kept after a reload; before, only the command's own output said it.
 
 ## [0.213.0] - 2026-12-15
 

@@ -5,6 +5,7 @@ require "samagotchi/session_commands"
 require "samagotchi/engine"
 require "samagotchi/session"
 require "samagotchi/turn_flow"
+require "samagotchi/bridge/card_store"
 
 # The line a /model switch leaves (ModelSwitchMark): its words, and when
 # SessionCommands#switch_model leaves it. Its place in cards.json is
@@ -103,6 +104,47 @@ RSpec.describe Samagotchi::ModelSwitchMark do
 
       expect(engine.effective_model_ref).to eq("alpha:other")
       expect(marks.map { |event| event[:text] }).to eq(["beta:Qwen3-14B → fast · Dec 3, 09:31"])
+    end
+
+    describe "a /model that failed" do
+      let(:text) { "still beta:Qwen3-14B; nosuchhost:x: unknown host 'nosuchhost' in model 'nosuchhost:x'; the configured hosts are alpha, beta" }
+
+      before do
+        allow(Samagotchi::ModelProfile).to receive(:check_host!).and_wrap_original do |original, name, **opts|
+          raise Samagotchi::ModelProfile::UnknownHost, "unknown host 'nosuchhost' in model '#{name}'; the configured hosts are alpha, beta\nmore" if name.start_with?("nosuchhost")
+
+          original.call(name, **opts)
+        end
+      end
+
+      it "leaves a warn notice with the model it stays on and the error's first line, also for --yes and before a reply" do
+        session.messages = []
+        result = run("/model nosuchhost:x --yes")
+        run("/model nosuchhost:x")
+
+        expect(result.status).to eq(:error)
+        expect(marks.size).to eq(2)
+        expect(marks.first).to eq({ type: :hook_notice, hook: "model", text: text, level: :warn, between_turns: true })
+        expect(engine.effective_model_ref).to eq("beta:Qwen3-14B")
+      end
+
+      it "is in the CardStore as a model mark, and not in the messages" do
+        store = Samagotchi::Bridge::CardStore.new
+        before = Marshal.load(Marshal.dump(session.messages))
+        run("/model nosuchhost:x --yes")
+        marks.each { |event| store.call(event) }
+
+        expect(store.list.map { |entry| described_class.mark?(entry) }).to eq([true])
+        expect(store.list.first).to include(level: :warn, in_turn: false)
+        expect(session.messages).to eq(before)
+      end
+
+      it "leaves none for a /model that only asked, nor for a switch that worked" do
+        run("/model alpha:other")
+        run("/model alpha:other --yes")
+
+        expect(marks.map { |event| event[:level] }).to eq([:info])
+      end
     end
 
     it "adds no byte to the conversation: the messages are the same before and after a marked switch" do

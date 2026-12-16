@@ -734,7 +734,8 @@ module Samagotchi
 
         if ConfigFile::RESERVED_MODEL_ALIASES.include?(arg.downcase)
           return ["--default cannot be combined with clear/default/none/off", false] if persist_default
-          raise ModelProfile::MissingModel, "no default model is configured (set default.model in config.yml, or /model <name> --default)" if @default_model.nil?
+
+          @engine.marking_model_failure(arg) { raise ModelProfile::MissingModel, "no default model is configured (set default.model in config.yml, or /model <name> --default)" } if @default_model.nil?
 
           ask = confirm && model_ask(@default_model, input)
           return ask if ask
@@ -761,7 +762,7 @@ module Samagotchi
     # model costs nothing; any other restarts the whole cache).
     # @param line [String] the /model line as typed (its flags too), --yes taken out
     def model_ask(name, line)
-      ref = @engine.model_switch_ref(name)
+      ref = @engine.marking_model_failure(name) { @engine.model_switch_ref(name) }
       step = CacheConfirm.ask(line: line, cost: :full, changed: ref != model_name, engine: @engine,
                               kind: :model, subject: name)
       return nil unless step
@@ -776,7 +777,7 @@ module Samagotchi
     def switch_model(name, persist_default: false)
       was_ref = model_name
       was_name = @engine.effective_model_name
-      @engine.switch_model!(name, persist_default: persist_default)
+      @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
       if model_name != was_ref && @engine.history?
         @engine.announce_model_switch(from: was_name, to: @engine.effective_model_name)
       end

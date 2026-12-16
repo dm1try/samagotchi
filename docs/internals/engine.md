@@ -476,7 +476,9 @@ a bare id to another host, and another process's saved model lists change what a
 - `EffectiveModel.of_session` builds a saved session's (no worker): `SessionSetting#saved_summary`, and
   `EffectiveModel.session_llm_context` / `.session_budget` (a session page, a session list's ctx %).
 - The registry: an Engine (and the TerminalUI) takes `HostRegistry.current` once at its start, so a running worker
-  keeps the hosts it started with; commands and chi web read `.current` (one per process, built again when
+  keeps the hosts it started with, and `Engine#switch_model!` / `#model_switch_ref` take in one more that config.yml has
+  now (`HostRegistry#adopt`: a new `entries` hash under the registry's mutex; hosts it has stay as they are, so a
+  changed host needs a restart); commands and chi web read `.current` (one per process, built again when
   `hosts:` changes; it refuses a client override, so a spec's `client:` goes on a registry of its own).
 
 `SessionSetting` (`session_setting.rb`) describes the four per-session settings (llm_context, thinking,

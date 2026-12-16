@@ -200,8 +200,28 @@ module Samagotchi
       # checks one (UnknownHost, MissingModel), without switching.
       # @return [String]
       def model_switch_ref(model_name)
-        model_ref_for(ModelProfile.check_host!(ModelProfile.required_model_name(model_name), hosts: @host_registry.entries))
+        model_ref_for(checked_switch_name(model_name))
       end
+
+      # +model_name+ checked against the hosts (ModelProfile.check_host!), after
+      # a host config.yml has now and the registry doesn't is taken in: a
+      # running worker names a host added since it started.
+      def checked_switch_name(model_name)
+        required = ModelProfile.required_model_name(model_name)
+        adopt_new_host!(required)
+        ModelProfile.check_host!(required, hosts: @host_registry.entries)
+      end
+      private :checked_switch_name
+
+      # Adopts (HostRegistry#adopt) the host +model_name+ names (a prefix, or
+      # its alias's) when config.yml has it and the registry doesn't. Any
+      # other name, a host config.yml lacks too, is left to check_host!.
+      def adopt_new_host!(model_name)
+        env = @host_registry.env
+        host = HostConfig.model_ref(model_name, env: env, hosts: HostConfig.all(env: env)).host_name
+        @host_registry.adopt(host) if host && !@host_registry.find_entry(host)
+      end
+      private :adopt_new_host!
 
       # Writes the effective model to +session+: the resolved ref, and the
       # name as typed when that differs (model_typed: an alias, for the
@@ -265,7 +285,7 @@ module Samagotchi
       def switch_model!(model_name, persist_default: false, typed: nil)
         # The alias is applied where the model is resolved (HostRegistry#resolve),
         # once; checked here: an unknown host, an alias naming another host.
-        resolved = ModelProfile.check_host!(ModelProfile.required_model_name(model_name), hosts: @host_registry.entries)
+        resolved = checked_switch_name(model_name)
         choice = ModelChoice.new(name: resolved, typed: typed.to_s.strip.empty? ? model_name : typed.to_s.strip)
         @model_binding.switch!(choice)
         # A served ref keys with the id known now; the next turn start compares with it.
@@ -378,6 +398,17 @@ module Samagotchi
       # @param to [String] its name now
       def announce_model_switch(from:, to:)
         hook_notify(ModelSwitchMark.text(from: from, to: to), :info, ModelSwitchMark::HOOK)
+      end
+
+      # Runs a /model's check or switch to +wanted+; a failure (UnknownHost,
+      # MissingModel) leaves the between-turns warn notice of
+      # ModelSwitchMark.failed_text and raises on.
+      def marking_model_failure(wanted)
+        yield
+      rescue ModelProfile::MissingModel => e
+        text = ModelSwitchMark.failed_text(still: effective_model_name, wanted: wanted, error: e)
+        hook_notify(text, :warn, ModelSwitchMark::HOOK)
+        raise
       end
 
       # After /model: how full the context is on the new model's window,

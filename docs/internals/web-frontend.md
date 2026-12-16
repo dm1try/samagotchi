@@ -209,7 +209,8 @@ registers its line first (`model_switch.js registerPick`), so this tab's `comman
 bubble and removes the warning block (D9 B of the plan: the `/model` mark, `model_mark.js`, is the trace); only with a
 worker that has `model_mark`. A typed `/model` is never registered. The mark is a `.bubble.hook-notice.model-mark` (a
 quiet centred divider, `bubbles.js hookNoticeTemplate`), the same live and after a reload, never a quiet item
-(`quiet_notes.js QUIET` leaves it out).
+(`quiet_notes.js QUIET` leaves it out). A failed `/model`'s notice (level `warn`) is the same divider with the `warn`
+class: its text in `--warn-text`.
 
 **A cache confirm's warning block** (`confirm_block.js`): this tab's own `command_ran` with a `confirm` that has the
 worker's `title`/`body`/`button` is drawn by `commands.js drawCommandBubble` as a `.bubble.command.cache-confirm`, so the
