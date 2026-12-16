@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "timeout"
 require "yaml"
 require "samagotchi/guardrails"
 require "samagotchi/guardrails/parent_policy"
@@ -120,7 +121,15 @@ RSpec.describe "The guardrails bundle's rules" do
                          "chi --session abc send -m '/edits apply {\"drop\":[\"t1\"]}'",
                          "chi \"send\" abc -m \"'/edits restore 12'\"",
                          "chi send abc -m '/edits restore 12'",
-                         "chi \\\n send abc --message '/edits apply {\"replace\":{\"t1\":\"x\"}}'"],
+                         "chi \\\n send abc --message '/edits apply {\"replace\":{\"t1\":\"x\"}}'",
+                         "echo \"/edits drop t1\" | chi send abc",
+                         "printf '/edits restore 12' | bin/chi --remote pod send abc",
+                         "chi send abc <<< \"/edits drop t1\"",
+                         "chi send abc <<'EOF'\n/edits restore 12\nEOF",
+                         "chi --resume abc -p '/edits drop t1'",
+                         "chi --attach abc --prompt '/edits apply {\"drop\":[\"t1\"]}'",
+                         "bin/chi --remote pod --prompt '/edits drop t1' --resume abc",
+                         "chi --prompt='/edits restore 12' --remote pod --attach abc"],
     "chi-answer-http" => ["curl -s -X POST http://127.0.0.1:4567/session/abc/answer -d '{}'",
                           "curl -sX POST localhost:8080/api/sessions/abc/answer --data @a.json",
                           "wget --post-data='{}' http://127.0.0.1:1/session/x/answer",
@@ -176,7 +185,11 @@ RSpec.describe "The guardrails bundle's rules" do
     "chi send --new --wait -m 'fix it'", "git diff | chi send -m review abc", "chi answer abc --question q --option Deny",
     "chi send abc -m '/edits'", "chi send abc -m '/edits turn 3'",
     "chi sessions list", "grep '/edits drop' docs/cli.md",
-    "echo '/edits drop t1' | chi send abc",
+    "echo '/edits drop t1' > notes.txt", "echo '/edits' | chi send abc",
+    "printf '/edits turn 3' | bin/chi --remote pod send abc",
+    "chi send abc <<< '/edits turn 3'", "chi send abc <<'EOF'\n/edits turn 3\nEOF",
+    "chi --resume abc -p '/edits'", "chi --attach abc --prompt '/edits turn 3'",
+    "chi --remote pod --prompt '/edits turn 3' --resume abc",
     "chi --attach abc", "chi -p 'hello'", "chi note -m 'see the broadcast' abc", "rg broadcast lib",
     # stdin from /dev/null answers nothing (chi-answer-piped)
     "chi -p go --non-interactive < /dev/null", "chi --attach abc </dev/null",
@@ -328,6 +341,12 @@ RSpec.describe "The guardrails bundle's rules" do
     pending = pending_of(v)
     expect(Samagotchi::Guardrails::Verdict.protected_rule?(v.rule)).to be(true)
     expect(Samagotchi::Guardrails::ParentPolicy.refusal(pending, [0], strategy: once)).to eq(:user_only)
+  end
+
+  it "does not backtrack on a long non-matching command" do
+    command = "#{"x" * 20_000} chi sessions list"
+
+    expect(Timeout.timeout(2) { shell(command).decision }).to eq(:allow) # timeout-ok: the long regex must finish quickly
   end
 
   describe "a chi context command source that an earlier ask rule also matches" do
