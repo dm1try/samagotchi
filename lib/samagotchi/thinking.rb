@@ -87,18 +87,19 @@ module Samagotchi
     # is requested here: the answer is supplied by the caller.
     def model_levels(effective, answer, level:)
       return unless answer && %i[openai anthropic].include?(effective.entry&.api&.to_sym)
-      return if level_silent?(api: effective.entry.api, sampling: effective.sampling, level: level,
-                              props: cached_props(effective))
 
       efforts = answer.efforts && EFFORTS.select { |effort| answer.efforts.include?(effort) }
       available = efforts || %i[low medium high]
       levels = [:off, *available]
+      entry = { levels: levels.map(&:to_s) }
+      return entry if level_silent?(api: effective.entry.api, sampling: effective.sampling, level: level,
+                                    props: cached_props(effective))
+
       runs_at = EFFORTS.filter_map do |asked|
         next if available.include?(asked)
 
         [asked.to_s, sent_level(asked, available).to_s]
       end.to_h
-      entry = { levels: levels.map(&:to_s) }
       unless runs_at.empty?
         entry[:runs_at] = runs_at
         entry[:why] = answer.why.to_s

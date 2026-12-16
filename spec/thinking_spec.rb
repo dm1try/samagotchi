@@ -287,6 +287,14 @@ RSpec.describe Samagotchi::Thinking do
       native = effective_class.new(api: :native)
       expect(described_class.model_levels(native, unlisted, level: :max)).to be_nil
     end
+
+    it "keeps the offered levels but omits mappings and defaults when sampling overrides thinking" do
+      effective = effective_class.new(sampling: { reasoning_effort: "max" })
+      answer = described_class::EffortAnswer.new(efforts: %i[low high], why: :not_offered, default_effort: :high)
+
+      expect(described_class.model_levels(effective, answer, level: :max)).to eq(levels: %w[off low high])
+      expect(described_class.model_levels(effective, nil, level: :max)).to be_nil
+    end
   end
 
   describe ".native" do
