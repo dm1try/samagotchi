@@ -78,7 +78,7 @@ snapshot (`from_wire` symbolizes it), so any worker's snapshot gives the page th
 (`spec/shared/turn_snapshot.json` pins it); `messages_of` gives a
 plugin's `ctx.messages` the turn so far (`Engine#running_turn_messages`); `participant_author` (and
 `participant_turn?`) tell `POST /turn` whose turn runs: input goes into it only from its own author
-(`Bridge#same_author_steer?`), so the owner's input queues behind a participant's turn, and a participant's goes in at
+(`Bridge::TurnRoutes#same_author_steer?`), so the owner's input queues behind a participant's turn, and a participant's goes in at
 the next step of their own turn only.
 
 ## TurnDrawings

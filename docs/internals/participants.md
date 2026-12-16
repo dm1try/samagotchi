@@ -354,7 +354,7 @@ worker died, `TurnCheckpoint.settle`, from its checkpoint mark's `author`).
 (`SessionInbox.waits_for_turn_end?` / `turn_end_data?` with the running turn's participant author, which the worker
 keeps from the turn's origin, `Worker#@turn_author`), so a drain never merges it into another author's turn, and a
 participant's turn takes nobody else's line; the Bridge queues their `POST /turn` unless their own turn runs
-(`Bridge#same_author_steer?`, under the event log) and never cuts for it; a line merged into their own turn first
+(`Bridge::TurnRoutes#same_author_steer?`, under the event log) and never cuts for it; a line merged into their own turn first
 gets the checks their queued turn gets at its start (below: the link, the cap), and one refused is dropped as that turn
 would be, never merged; a participant's `/word` or `!line` is refused by the Bridge (403)
 and dropped from the worker's file path. A participant's turn goes only to a worker that names the `pair_turns`
@@ -395,7 +395,7 @@ the owner restarts it. The reason is the server's (`user`), never the body's.
 
 **The owner's input during a participant's turn queues.** While a participant's turn runs, the owner's input never merges
 into it, from any client (the web, an attached TUI, `chi send` without `--queue`): the Bridge's `POST /turn` makes it
-`delivery: queue` whatever it asked, so it never steers or cuts (`Bridge#same_author_steer?`, under the event
+`delivery: queue` whatever it asked, so it never steers or cuts (`Bridge::TurnRoutes#same_author_steer?`, under the event
 lock), and its ack and `:turn_enqueued` say `queue`; the worker's drain takes only the participant's own lines
 during their turn (`Worker#pending_input_drain`, for a file the Bridge never saw), so each runs as the owner's own turn after it.
 The web's delivery line says so (`participantTurn`: Enter queues, no cut), the TUI prints its queued note, `chi send`

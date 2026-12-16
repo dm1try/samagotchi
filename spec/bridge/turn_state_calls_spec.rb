@@ -16,8 +16,8 @@ module HostTurnStateCalls
   HOST_GLOBS = %w[bridge.rb bridge/*.rb worker.rb worker_*.rb worker/*.rb continue_offer.rb idle_*.rb relay_*.rb].freeze
 
   ALLOWED = {
-    "lib/samagotchi/bridge.rb" => %i[running? controller cancel! enqueued_id? reserve_enqueued_id forget_enqueued_id
-                                     drop_enqueued_id],
+    "lib/samagotchi/bridge.rb" => %i[running? controller cancel!],
+    "lib/samagotchi/bridge/turn_routes.rb" => %i[enqueued_id? reserve_enqueued_id forget_enqueued_id drop_enqueued_id],
     # last_context: a reader (the offer turn's origin, #continue_client).
     "lib/samagotchi/continue_offer.rb" => %i[record_activity last_context],
     "lib/samagotchi/idle_recap.rb" => %i[running? activity_seq last_activity_at],

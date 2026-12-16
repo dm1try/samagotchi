@@ -5,6 +5,7 @@ lib/samagotchi/bridge/audience_contract.rb
 lib/samagotchi/bridge/audience_never_list.rb
 lib/samagotchi/bridge/turn_accumulator.rb
 lib/samagotchi/bridge/turn_drawings.rb
+lib/samagotchi/bridge/turn_routes.rb
 lib/samagotchi/bridge_client.rb
 lib/samagotchi/bundle_manifest.rb
 lib/samagotchi/bundles/check-in/plugin.rb
