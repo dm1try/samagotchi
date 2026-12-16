@@ -16,7 +16,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- `/thinking` shows the level sent when chi maps a choice and the model's listed levels and default when known.
+- `/thinking` names the levels this model has and its default, and says at which level a missing one runs
+  (`thinking: max (session), runs at xhigh on this model`).
 - Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue;
   the notice names both levels and, on `/model`, any process default overriding the alias.
 - execute's guidance names task tools only when the session's toolkit declares them.

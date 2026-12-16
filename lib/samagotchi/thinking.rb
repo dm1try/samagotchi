@@ -43,6 +43,11 @@ module Samagotchi
     # prompt, the text after the assistant cue, and whether the level means
     # anything there (efforts have no native knob).
     Native = Data.define(:system_token, :prefill, :honoured)
+
+    # efforts: the listed efforts, or nil when unknown; default_effort: the
+    # model's default, or nil. why explains a mapping: :not_offered when
+    # listed efforts exclude the choice, :unlisted when the list doesn't say,
+    # :failed when the last list read failed.
     EffortAnswer = Data.define(:efforts, :why, :default_effort) do
       def initialize(efforts:, why:, default_effort: nil) = super
 
