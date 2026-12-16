@@ -456,7 +456,8 @@ module Samagotchi
       if line.form == :out
         gone = [(change.removed.join(", ") unless change.removed.empty?),
                 (sections_words("its", prompt.dropped, sizes: false) if prompt)].compact
-        return "Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{gone.join(" and ")}."
+        return ["Taking #{outcome.bundle} out (#{short(outcome.running)}) drops #{gone.join(" and ")}.",
+                differs_line(outcome)].compact.join("\n")
       end
 
       parts = []
@@ -475,7 +476,8 @@ module Samagotchi
               when :from then "version in #{outcome.origin&.path}"
               else "kept version"
               end
-      "#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}."
+      ["#{outcome.bundle}'s #{which} (#{short(outcome.code_hash)}) #{parts.join("; ")}.", differs_line(outcome)]
+        .compact.join("\n")
     end
 
     # "its prompt section picks (1,870 → 1,902 characters)", "prompt

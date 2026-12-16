@@ -662,8 +662,10 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       install("spikey", version("v0"))
       engine = build_engine
       renamed = version("A", tool: "spikey_pong")
-      asked = reload(engine, "spikey --from #{folder(work, "spikey", renamed)}")
+      extra = { "settings" => { "level" => { "type" => "string" } } }
+      asked = reload(engine, "spikey --from #{folder(work, "spikey", renamed, extra: extra)}")
       expect(asked[:output]).to start_with("spikey's version in #{work} (#{short(renamed)}) declares spikey_pong; drops spikey_ping.")
+      expect(asked[:output]).to include("Its folder's manifest.yml also differs in settings: not part of the trial")
       expect(asked[:confirm].line).to eq("/reload spikey --to #{short(renamed)} --yes")
       expect(engine.published_tools["spikey_ping"]).not_to be_nil
 
