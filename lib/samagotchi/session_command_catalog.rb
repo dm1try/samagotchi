@@ -90,7 +90,7 @@ module Samagotchi
       # Setting it saves the session; it takes effect at the next turn's start.
       registry.register(LLM_CONTEXT_COMMAND, "show or set this session's LLM context strategy, apply rule and budget",
                         id: :llm_context, mid_turn: show_mid_turn(LLM_CONTEXT_COMMAND), match: ->(text) { text.match?(%r{\A/llm-context(?:\s+.*)?\z}) }) { |text| llm_context(text) }
-      registry.register(THINKING_COMMAND, "show or set this session's thinking level (off|low|medium|high|default)",
+      registry.register(THINKING_COMMAND, "show or set this session's thinking level (#{Thinking::LEVELS.join("|")})",
                         id: :thinking, mid_turn: show_mid_turn(THINKING_COMMAND), match: ->(text) { text.match?(%r{\A/thinking(?:\s+.*)?\z}) }) { |text| thinking(text) }
       registry.register(REASONING_HISTORY_COMMAND, "show or set which of its reasoning this session's model gets back (drop|turn|all|default)",
                         id: :reasoning_history, mid_turn: show_mid_turn(REASONING_HISTORY_COMMAND),

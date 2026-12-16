@@ -40,7 +40,7 @@ RSpec.describe Samagotchi::ThinkingNotices do
     notices(->(text, level, source) { said << [text, level, source] }).turn_started(:medium, target)
 
     expect(said).to eq([["medium isn't supported by native qwen36 on box; it thinks, with no effort control " \
-                         "(low, medium and high think the same)", :info, "thinking"]])
+                         "(minimal, low, medium, high, xhigh and max think the same)", :info, "thinking"]])
   end
 
   it "logs a notice that fails, warning once, and raises nothing" do

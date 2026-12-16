@@ -100,8 +100,8 @@ module Samagotchi
                     (--new) its own LLM context strategy (none, stale,forget),
                     apply rule and budget (64k, off), as chi takes them
         --thinking LEVEL
-                    (--new) its own thinking level (off, low, medium,
-                    high; default: none of its own), above a process
+                    (--new) its own thinking level (#{Thinking::LEVELS.join(", ")};
+                    default: none of its own), above a process
                     default such as SAMAGOTCHI_THINKING_LEVEL
         --toolkit NAME, --tool NAME, --no-tool NAME
                     (--new) its toolkit, the tools its prompts declare

@@ -113,7 +113,7 @@ module Samagotchi
 
       text = if profile&.name == "qwen36" && Thinking.opens_thought?(target.client&.cached_server_props(model: target.bare_model))
                "#{level} isn't supported by native #{profile.name} on #{target.entry.name}; " \
-                 "it thinks, with no effort control (low, medium and high think the same)"
+                 "it thinks, with no effort control (#{Thinking::EFFORTS[0...-1].join(", ")} and #{Thinking::EFFORTS.last} think the same)"
              else
                "#{level} isn't supported by native #{profile.name} on #{target.entry.name}; " \
                  "thinking stays as the model has it"

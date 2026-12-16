@@ -337,7 +337,7 @@
     },
     {
       "name": "/thinking",
-      "description": "show or set this session's thinking level (off|low|medium|high|default)",
+      "description": "show or set this session's thinking level (off|minimal|low|medium|high|xhigh|max|default)",
       "anytime": false,
       "mid_turn": "depends",
       "local": false,

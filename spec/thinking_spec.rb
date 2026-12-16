@@ -31,9 +31,9 @@ RSpec.describe Samagotchi::Thinking do
   after { Samagotchi::Config.reload!(cli_overrides: {}) }
 
   describe ".level" do
-    it "takes the five levels, any case" do
-      expect(%w[off low medium high default].map { |v| described_class.level(v, "x") })
-        .to eq(%i[off low medium high default])
+    it "takes all levels, any case" do
+      expect(%w[off minimal low medium high xhigh max default].map { |v| described_class.level(v, "x") })
+        .to eq(%i[off minimal low medium high xhigh max default])
       expect(described_class.level("Medium", "x")).to eq(:medium)
     end
 
@@ -48,7 +48,7 @@ RSpec.describe Samagotchi::Thinking do
 
     it "warns once about anything else and counts it as unset" do
       expect { expect(described_class.level("med", "models: q")).to be_nil }
-        .to output(/models: q: thinking must be one of off, low, medium, high, default; ignored/).to_stderr
+        .to output(/models: q: thinking must be one of off, minimal, low, medium, high, xhigh, max, default; ignored/).to_stderr
       expect { described_class.level("med", "models: q") }.not_to output.to_stderr
     end
 
@@ -207,6 +207,8 @@ RSpec.describe Samagotchi::Thinking do
       expect(described_class.chat_fields(:off)).to eq(chat_template_kwargs: { enable_thinking: false }, reasoning_effort: "none")
       expect(described_class.chat_fields(:low)).to eq(reasoning_effort: "low")
       expect(described_class.chat_fields(:high)).to eq(reasoning_effort: "high")
+      expect(%i[minimal xhigh max].map { |level| described_class.chat_fields(level) })
+        .to eq([{ reasoning_effort: "minimal" }, { reasoning_effort: "xhigh" }, { reasoning_effort: "max" }])
       expect(described_class.chat_fields(:default)).to eq({})
     end
   end

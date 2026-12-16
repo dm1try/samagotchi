@@ -117,7 +117,7 @@ RSpec.describe Samagotchi::ThinkingCommand do
 
   it "refuses a word that isn't a level, with the usage, and changes nothing" do
     expect { command.run("turbo --yes") }
-      .to raise_error(ArgumentError, "unknown thinking level turbo\nusage: /thinking [off|low|medium|high|default]")
+      .to raise_error(ArgumentError, "unknown thinking level turbo\nusage: /thinking [off|minimal|low|medium|high|xhigh|max|default]")
     expect(saved).to be_empty
   end
 end

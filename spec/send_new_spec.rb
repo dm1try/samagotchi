@@ -140,7 +140,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
     expect(spawned.last[:setup]).to eq(Samagotchi::SessionSetup.new)
 
     expect(run("--new", "--thinking", "turbo", "-m", "hi")).to eq(2)
-    expect(err.string).to include("--thinking takes off, low, medium, high, default, not turbo")
+    expect(err.string).to include("--thinking takes off, minimal, low, medium, high, xhigh, max, default, not turbo")
     expect(run("--thinking", "low", "-m", "hi", "abcd")).to eq(2)
     expect(err.string).to include("--thinking needs --new")
     expect(spawned.size).to eq(2)
