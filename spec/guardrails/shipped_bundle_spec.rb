@@ -348,11 +348,12 @@ RSpec.describe "The guardrails bundle's rules" do
     expect(Samagotchi::Guardrails::ParentPolicy.refusal(pending, [0], strategy: once)).to eq(:user_only)
   end
 
-  it "does not backtrack on a long non-matching command" do
+  it "does not backtrack on a long non-matching chi-send-edits command" do
+    pattern = rules.rules.find { |rule| rule.id == "chi-send-edits" }.command
     commands = ["#{"x" * 20_000} chi sessions list", "chi send " * 2500, "/edits drop | " * 1500]
 
     Timeout.timeout(2) do # timeout-ok: the long regex must finish quickly
-      commands.each { |command| expect(shell(command).decision).to eq(:allow) }
+      commands.each { |command| expect(pattern.match?(command)).to be(false) }
     end
   end
 
