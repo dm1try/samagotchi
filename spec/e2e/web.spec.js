@@ -1229,32 +1229,51 @@ test("the model picker lists chi web's models; searching 'deepseek4.1 fla' picks
 test("picking an alias uses its target and sampling, and keeps its name in the bar after reload", async ({ page, script, configExtra, chi }) => {
   configExtra(`model_aliases:
   quick: fake-script
+  fast: fake-script
 models:
   quick:
+    sampling:
+      reasoning_effort: low
+  fast:
     sampling:
       reasoning_effort: high
 `);
   script("plain");
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.evaluate(() => localStorage.setItem("chi_model_recent", JSON.stringify(["fake-script"])));
   await page.reload();
 
+  await send(page, "Start the first link");
+  await turnEnded(page, 1);
+  await page.locator("#infoContinueBtn").click();
+
   const pick = page.locator("#modelPick");
+  await expect(pick).toBeVisible();
   await expect(pick).toHaveText("fake-script");
   await pick.click();
-  const alias = page.locator("#modelList .model-option.alias");
-  await expect(alias).toHaveCount(1);
-  await expect(alias.locator(".model-alias")).toHaveText("quick");
-  await expect(alias.locator(".model-to")).toHaveText("→ main · fake-script");
-  await expect(alias.locator(".model-note")).toHaveText("thinking high");
-  await alias.click();
+  const aliases = page.locator("#modelList .model-option.alias");
+  const quick = aliases.filter({ hasText: "quick" });
+  const fast = aliases.filter({ hasText: "fast" });
+  await expect(aliases).toHaveCount(2);
+  await expect(quick.locator(".model-alias")).toHaveText("quick");
+  await expect(quick.locator(".model-to")).toHaveText("→ main · fake-script");
+  await expect(fast.locator(".model-note")).toHaveText("thinking high");
+  await quick.click();
   await expect(pick).toHaveText("quick");
+
+  await pick.click();
+  await expect(quick.first()).toHaveClass(/chosen/);
+  await fast.click();
+  await expect(pick).toHaveText("fast");
+  await expect(page.locator("#infoText .meta .model-name")).toHaveText("fast");
+  await pick.click();
+  await expect(fast.first()).toHaveClass(/chosen/);
+  await page.keyboard.press("Escape");
 
   await send(page, "Say pong");
   await turnEnded(page, 1);
   const infoModel = page.locator("#infoText .meta .model-name");
-  await expect(infoModel).toHaveText("quick");
-  await expect(infoModel).toHaveAttribute("title", /quick → fake-script/);
+  await expect(infoModel).toHaveText("fast");
+  await expect(infoModel).toHaveAttribute("title", /fast → fake-script/);
   const chats = fs.readFileSync(path.join(chi.dirs.fake, "requests.log"), "utf8").trim().split("\n")
     .map((line) => JSON.parse(line))
     .filter((request) => request.p.endsWith("/chat/completions"))
@@ -1263,11 +1282,12 @@ models:
 
   await infoModel.click();
   await expect(page.locator("#modelPanel")).toBeVisible();
+  await expect(page.locator("#modelList .model-option.alias.chosen")).toContainText("fast");
 
   await page.reload();
   await turnEnded(page, 1);
-  await expect(page.locator("#infoText .meta .model-name")).toHaveText("quick");
-  await expect(page.locator("#infoText .meta .model-name")).toHaveAttribute("title", /quick → fake-script/);
+  await expect(page.locator("#infoText .meta .model-name")).toHaveText("fast");
+  await expect(page.locator("#infoText .meta .model-name")).toHaveAttribute("title", /fast → fake-script/);
 });
 
 test("archive hides a session from the strip, include archived finds it, unarchive brings it back", async ({ page, script }) => {
