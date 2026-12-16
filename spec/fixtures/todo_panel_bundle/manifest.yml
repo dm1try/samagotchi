@@ -1,6 +1,6 @@
 name: todo-panel
 version: 1.0.0
-description: "Sample bundle with a panel and a form (docs/bundle-authoring.md, A panel with a form): /todo's list in chi web's info bar"
+description: "Sample bundle with a panel and a form (docs/bundle-authoring-ui.md, A panel with a form): /todo's list in chi web's info bar"
 files: {}
 plugin:
   file: plugin.rb

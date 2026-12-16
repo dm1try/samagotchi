@@ -6,7 +6,7 @@ require "yaml"
 require "samagotchi/testing/rspec"
 
 # spec/fixtures/todo_panel_bundle: the walkthrough's panel with a form
-# (docs/bundle-authoring.md, "A panel with a form"), shown whole there and
+# (docs/bundle-authoring-ui.md, "A panel with a form"), shown whole there and
 # run here on the test kit as a bundle's own spec would: a private command
 # with params: answering with a reply, and a view: panel naming it.
 RSpec.describe "The todo-panel bundle", :bundle do
@@ -39,9 +39,9 @@ RSpec.describe "The todo-panel bundle", :bundle do
     expect(bundle.panels(seen_by: :participant)).to eq([])
   end
 
-  it "is the code and the panel docs/bundle-authoring.md shows, and its manifest sha256 is current" do
-    doc = File.read(File.join(root, "docs/bundle-authoring.md"))
-    section = doc[/^## A panel with a form\n(.*?)^## /m, 1]
+  it "is the code and the panel docs/bundle-authoring-ui.md shows, and its manifest sha256 is current" do
+    doc = File.read(File.join(root, "docs/bundle-authoring-ui.md"))
+    section = doc[/^## A panel with a form\n(.*)\z/m, 1]
     expect(section[/^```ruby\n(.*?)^```$/m, 1]).to eq(File.read(File.join(dir, "plugin.rb")))
 
     manifest = YAML.safe_load_file(File.join(dir, "manifest.yml"))
