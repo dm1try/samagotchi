@@ -75,6 +75,18 @@
   constant: Samagotchi::Bridge::UNNAMED_COMMAND_REPLY
   reason: bridge.rb defines it and requires this part (Bridge::EditsRoute); a require back is a cycle.
 - rule: 1
+  file: lib/samagotchi/bridge/turn_routes.rb
+  constant: Samagotchi::Bridge::BAD_DEADLINE
+  reason: bridge.rb defines it and requires this part (Bridge::TurnRoutes); a require back is a cycle.
+- rule: 1
+  file: lib/samagotchi/bridge/turn_routes.rb
+  constant: Samagotchi::Bridge::IntakeClosed
+  reason: bridge.rb defines it and requires this part (Bridge::TurnRoutes); a require back is a cycle.
+- rule: 1
+  file: lib/samagotchi/bridge/http_io.rb
+  constant: Samagotchi::Bridge::MAX_BODY_BYTES
+  reason: bridge.rb defines it and requires this part (Bridge::HttpIO); a require back is a cycle.
+- rule: 1
   file: lib/samagotchi/web/*.rb
   constant: Samagotchi::Web::App::[A-Z][A-Z_]*
   reason: web/app.rb requires participant_access, proxy_gate and session_control.

@@ -22,6 +22,7 @@ require_relative "bridge/card_store"
 require_relative "bridge/edits_route"
 require_relative "bridge/event_id"
 require_relative "bridge/file_observers"
+require_relative "bridge/http_io"
 require_relative "bridge/plugins_route"
 require_relative "bridge/private_commands"
 require_relative "bridge/question_routes"
@@ -31,6 +32,7 @@ require_relative "bridge/sse_writer"
 require_relative "bridge/turn_accumulator"
 require_relative "bridge/turn_drawings"
 require_relative "bridge/turn_ranges"
+require_relative "bridge/turn_routes"
 require_relative "session"
 require_relative "engine"
 require_relative "session_commands"
@@ -75,10 +77,12 @@ module Samagotchi
     include AcceptLoop
     include BlockFixRoute
     include EditsRoute
+    include HttpIO
     include PluginsRoute
     include PrivateCommands
     include QuestionRoutes
     include RecapRoute
+    include TurnRoutes
 
     ENGINE_CALLS = {
       command_registry: "startup-built registry",
@@ -96,13 +100,15 @@ module Samagotchi
       request_recap: "idle-recap monitor",
       working_set_snapshot: "idle working-set snapshot under event lock",
       working_set_item: "turn view under its mutex, else session messages under event lock",
-      edits_list: "turn view under its mutex, else session messages under event lock", edits_dry_run: "a copy of the replace-only session messages",
+      edits_list: "turn view under its mutex, else session messages under event lock",
+      edits_dry_run: "a copy of the replace-only session messages",
       "running_turn_messages=": "callback writer; Bridge lifecycle",
       saved_recap: "recap mutex; replace-only session messages",
       session: "session reference; messages are replace-only",
       session_state_snapshot: "snapshot; event lock for consistency",
       stats_snapshot: "stats snapshot; may probe model",
-      steer_cut_after: "per-read model setting", cache_restart_price: "per-read model setting (edits list's restore costs)"
+      steer_cut_after: "per-read model setting",
+      cache_restart_price: "per-read model setting (edits list's restore costs)"
     }.freeze
 
     DEFAULT_BIND = "127.0.0.1"
@@ -1122,265 +1128,6 @@ module Samagotchi
 
     def handle_threads(_session_id, _body = nil) = [{}, 200, BackgroundThread.log_snapshot(:bridge, "threads_read", frames: 3)]
 
-    # Queue a turn for this session through its file IPC (the worker polls
-    # its input dir). Returns [headers, status, body]. Only this bridge's own
-    # session: another id, in the path or the body, is refused as on every
-    # other route.
-    #
-    # A +deadline+ (wall-clock epoch seconds; the client shares this machine's
-    # clock) is when the client stops waiting (BridgeClient#post_turn): a turn
-    # past it waited in the socket while this worker was frozen (a sleeping
-    # Mac, SIGSTOP) and its client has already said it was not sent, so it is
-    # dropped with 408 deadline_passed. It is checked with the event log held,
-    # right before the write, so nothing that holds the log (an exit check)
-    # can delay an accepted turn past it. No deadline (an older client): taken.
-    def handle_post_turn(_session_id, body)
-      parsed = parse_json(body)
-      unless parsed.is_a?(Hash)
-        return [{ "Allow" => "POST" }, 400, { error: "invalid_json" }]
-      end
-
-      sid = fetched(parsed, "session_id")
-      prompt = fetched(parsed, "prompt")
-      client_id = fetched(parsed, "client_id")
-      # --no-interrupt: the turn runs with the raised iteration limit.
-      no_interrupt = fetched(parsed, "no_interrupt") == true
-      # Who wrote it when it isn't the owner (chi web stamps it from the
-      # request's principal; the Bridge is loopback and trusts its caller).
-      author = fetched(parsed, "author")
-      author = nil unless author.is_a?(String) && !author.empty?
-      # A Verify turn's claim, a Revise turn's draft. A participant's draft
-      # is checked by chi web at the send and by the Engine at the stamp
-      # (TurnStages::VerifyAnchors#revision_target, ParticipantRevise).
-      anchors = TurnAnchors.from(parsed)
-      if sid.to_s.strip.empty? || prompt.to_s.strip.empty?
-        return [{ "Allow" => "POST" }, 400,
-                { error: "missing_fields", detail: "session_id and prompt are required" }]
-      end
-      return [{}, 404, { error: "unknown_session" }] unless own_session?(sid)
-
-      images = ImageStore.check_refs(session_dir, fetched(parsed, "images"))
-      return [{}, 400, { error: "bad_images", detail: images }] if images.is_a?(String)
-
-      deadline = fetched(parsed, "deadline")
-      return BAD_DEADLINE unless deadline_valid?(deadline)
-
-      raw_delivery = fetched(parsed, "delivery")
-      if (refused = Delivery.refusal(raw_delivery))
-        return [{ "Allow" => "POST" }, 400, refused]
-      end
-
-      delivery = Delivery.parse(raw_delivery)
-      # How many of a participant's turns may be running or waiting
-      # (chi web's, from their grant: its queue limit plus the running one).
-      pending_limit = nil
-      if Speaker.participant_author?(author)
-        # A participant's message never cuts, nor is a command or a shell
-        # line: chi web refuses those first, and this is the worker's own
-        # layer. It goes into a running turn only when that turn is theirs
-        # (#enqueue_post_turn, under the event log), else it is a turn of
-        # its own (D6).
-        return participant_refused(sid, author, "command") if command_registry.command?(prompt.to_s)
-
-        delivery = Delivery::NEXT_STEP if Delivery.cut?(delivery)
-        pending_limit = fetched(parsed, "pending_limit")
-        pending_limit = nil unless pending_limit.is_a?(Integer) && pending_limit.positive?
-      end
-      # A Verify or Revise turn is a turn of its own too (the worker holds
-      # it for the turn's end, SessionInbox.turn_end_data?): never a cut,
-      # and the ack and :turn_enqueued say it queues behind a running turn.
-      delivery = Delivery::QUEUE unless anchors.empty?
-
-      # A session command sent as a message (chi send -m "/model x", chi -p,
-      # a UI whose command list lags) runs as the command, as typed in a
-      # TUI; an unknown /word stays a prompt. Not with images: those are
-      # for the model. Only from a sender that may send commands
-      # (CommandIntake.allowed?: a person, chi answer): a delegate's, a
-      # schedule's or a plugin's /word line is a prompt, its shell line
-      # refused (403, nothing queued).
-      # A private command (chi.command private: true) is never a message,
-      # from anyone, with images or not: refused before the images branch
-      # and before CommandIntake.allowed?, nothing written or announced.
-      return private_refused(prompt.to_s, "turn") if command_registry.private_command?(prompt.to_s)
-
-      if images.empty? && @on_command && command_registry.command?(prompt.to_s)
-        if CommandIntake.refused?(prompt, client_id) # an agent's ! line too: before allowed? would queue it
-          Log.warn(:bridge, "shell_line_refused", client_id: client_id)
-          return [{}, 403, { error: CommandIntake::REFUSED_ERROR, detail: CommandIntake::REFUSED }]
-        elsif CommandIntake.allowed?(client_id)
-          return queue_command_request(sid, prompt.to_s.strip, client_id: client_id, deadline: deadline, author: author)
-        end
-      end
-      return CommandIntake.private_args_refused(command_registry.command_name(prompt.to_s)) if command_registry.private_args?(prompt.to_s)
-
-      enqueued_id = fetched(parsed, "enqueued_id")
-      enqueued_id = SessionInbox.new_enqueued_id unless SessionInbox.valid_enqueued_id?(enqueued_id)
-      enqueue_post_turn(sid: sid, prompt: prompt, client_id: client_id, no_interrupt: no_interrupt, author: author,
-                        anchors: anchors, images: images, delivery: delivery, deadline: deadline, pending_limit: pending_limit,
-                        enqueued_id: enqueued_id)
-    end
-
-    def enqueue_post_turn(sid:, prompt:, client_id:, no_interrupt:, author:, anchors:, images:, delivery:, deadline:,
-                          pending_limit:, enqueued_id:)
-      # Before it is queued: a drain after this may have taken it (#cut_for_steer).
-      @post_turn_mutex.synchronize do
-        epoch = @steer_cut.input_epoch
-        # Whether a queue waits for a running turn: read with the write under
-        # the event log, so no :turn_started or :turn_completed falls between.
-        # To an idle worker the queued file simply runs as the next turn.
-        queued_behind_turn = false
-        # Write and announce with the event log held: the worker can't emit
-        # this turn's :turn_started (or merge it mid-turn) before
-        # :turn_enqueued, and a failed write announces nothing.
-        enqueued = @event_log.synchronize do
-          raise IntakeClosed if stopped?
-
-          existing = @enqueued_requests[enqueued_id]
-          if existing
-            next(existing[:prompt] == prompt.to_s ? :duplicate : :conflict)
-          end
-          next :duplicate if @turn_state.enqueued_id?(enqueued_id)
-          next :expired if expired?("turn_expired", deadline, sid: sid, client_id: client_id)
-          next :too_many if pending_limit && pending_turns(author) >= pending_limit
-          next :duplicate unless @turn_state.reserve_enqueued_id(enqueued_id)
-
-          # Input goes into a running turn only of its own author: the
-          # owner's never into a participant's turn (a steer, a cut), a
-          # participant's only into their own; else it queues behind it as
-          # a turn of its own, and the ack and :turn_enqueued say so.
-          delivery = Delivery::QUEUE unless same_author_steer?(author)
-          queued_behind_turn = Delivery.queue?(delivery) && !@accumulator.current_turn.nil?
-          unless enqueue_turn(prompt: prompt, client_id: client_id, enqueued_id: enqueued_id,
-                              no_interrupt: no_interrupt, images: images, delivery: delivery, author: author, anchors: anchors)
-            @turn_state.forget_enqueued_id(enqueued_id)
-            next false
-          end
-
-          enqueued_event = { type: :turn_enqueued, enqueued_id: enqueued_id, client_id: client_id, prompt: prompt.to_s }
-          enqueued_event[:images] = images unless images.empty?
-          enqueued_event[:delivery] = Delivery::QUEUE if queued_behind_turn
-          enqueued_event[:author] = author if author
-          @event_log.announce(enqueued_event)
-          @on_input&.call
-          true
-        end
-        if enqueued == :duplicate
-          ack = @enqueued_requests.dig(enqueued_id, :ack) ||
-                { status: "accepted", enqueued_id: enqueued_id, session_id: @session_id }
-          return [{}, 202, ack]
-        end
-        if enqueued == :conflict
-          return [{}, 409, { error: "enqueued_id_conflict",
-                             detail: "enqueued_id was already accepted for a different prompt" }]
-        end
-        return deadline_passed("turn") if enqueued == :expired
-        return [{}, 429, { error: "too_many_turns", detail: ParticipantMessages::TOO_MANY_TURNS }] if enqueued == :too_many
-        return [{}, 500, { error: "enqueue_failed", detail: "could not write turn input" }] unless enqueued
-
-        # Queued (outside the event lock): a message sent as +cut+ cuts a
-        # running generation that has only been thinking for long, unless a
-        # plugin or a client chi doesn't know sent it. An image input never
-        # merges mid-turn, so it never cuts. Nothing else cuts: a message
-        # that says nothing (an older client, the web composer) goes in at
-        # the running turn's next step.
-        cut = nil
-        cut = @steer_cut.cut_for_steer(Steer.source_for_client(client_id), epoch: epoch) if images.empty? && Delivery.cut?(delivery)
-        # A queue to an idle worker is a turn now: the ack says next_step.
-        ack_delivery = Delivery.queue?(delivery) && !queued_behind_turn ? Delivery::NEXT_STEP : delivery
-        ack = { status: "accepted", enqueued_id: enqueued_id, session_id: @session_id, delivery: ack_delivery }
-        ack[:cut] = cut.to_s if cut
-        ack[:cut_after] = @engine.steer_cut_after if cut == :waits
-        remember_enqueued_request(enqueued_id, prompt, ack)
-        [{}, 202, ack]
-      end
-    end
-
-    def remember_enqueued_request(id, prompt, ack)
-      @enqueued_requests[id] = { prompt: prompt.to_s, ack: ack }
-      @enqueued_request_order << id
-      @enqueued_requests.delete(@enqueued_request_order.shift) while @enqueued_requests.size > TurnState::ENQUEUED_ID_HISTORY
-    end
-
-    # POST /session/:id/turn/dequeue {enqueued_id, client_id?, deadline?}:
-    # take back a queued message (one that waits for the running turn's
-    # end: a queue or an image message) before a turn takes it. With the
-    # event log held, as its enqueue was, so :turn_dequeued always follows
-    # its :turn_enqueued; the file is claimed as the drain claims it (one
-    # rename wins), deleted, and its tombstone left for a wait on its turn
-    # (SessionInbox.take_queued_input). It never wakes the worker.
-    # 200 {status: "removed", enqueued_id, prompt}; 409 already_started (a
-    # turn took it, or the snapshot still lists it with no file left: taken,
-    # not announced yet), 409 not_queued (a next-step message: a drain may
-    # merge it any moment); 404 unknown_enqueued_id (never not_found: that is
-    # the unrouted path's, what a worker older than the route answers);
-    # 408 past its +deadline+ (see #handle_post_turn), nothing removed.
-    def handle_dequeue_turn(session_id, body)
-      parsed = parse_json(body)
-      return [{ "Allow" => "POST" }, 400, { error: "invalid_json" }] unless parsed.is_a?(Hash)
-
-      id = fetched(parsed, "enqueued_id").to_s.strip
-      return [{ "Allow" => "POST" }, 400, { error: "missing_fields", detail: "enqueued_id required" }] if id.empty?
-
-      deadline = fetched(parsed, "deadline")
-      return BAD_DEADLINE unless deadline_valid?(deadline)
-
-      client_id = fetched(parsed, "client_id")
-      taken, input = @event_log.synchronize do
-        raise IntakeClosed if stopped?
-        next [:expired, nil] if expired?("dequeue_expired", deadline, sid: session_id, enqueued_id: id)
-
-        SessionInbox.take_queued_input(session_dir, id).tap do |status, _|
-          if status == :removed
-            @turn_state.drop_enqueued_id(id)
-            @event_log.announce(type: :turn_dequeued, enqueued_id: id, client_id: client_id)
-          end
-        end
-      end
-      dequeue_reply(taken, id, input)
-    end
-
-    # Whether input from +author+ may go into the running turn: the owner's
-    # into the owner's (or none running), a participant's into their own
-    # only (none running: theirs runs as the next turn, a queue). Read with
-    # the event log held.
-    def same_author_steer?(author)
-      sender = Speaker.sender_author(author)
-      running = @accumulator.participant_author
-      return running.nil? if sender.nil?
-      return false if @accumulator.current_turn.nil?
-
-      running == sender
-    end
-
-    # +author+'s turns running or waiting: the running turn when it is
-    # theirs, and their queued ones. Read with the event log held.
-    def pending_turns(author)
-      running = TurnOrigin.of(@accumulator.current_turn&.dig(:origin)).participant_author == author ? 1 : 0
-      running + @accumulator.queued.count { |row| row[:author] == author }
-    end
-
-    # 403 not_permitted for a participant's +what+ (a command, a shell
-    # line), with its audit line.
-    def participant_refused(sid, author, what)
-      Participants.log(sid, :refused, state_dir: File.dirname(session_dir), participant: Speaker.participant_id(author), what: what,
-                                      reason: "not_permitted")
-      [{}, 403, { error: "not_permitted", detail: Participants::NOT_PERMITTED }]
-    end
-
-    def dequeue_reply(taken, id, input)
-      case taken
-      when :removed then [{}, 200, { status: "removed", enqueued_id: id, prompt: input.prompt.to_s, session_id: @session_id }]
-      when :expired then deadline_passed("removal")
-      when :not_queued
-        [{}, 409, { error: "not_queued", detail: "only a message queued for after the turn can be removed", enqueued_id: id }]
-      when :claimed then [{}, 409, { error: "already_started", enqueued_id: id }]
-      else
-        return [{}, 409, { error: "already_started", enqueued_id: id }] if @accumulator.queued.any? { |q| q[:enqueued_id] == id }
-
-        [{}, 404, { error: "unknown_enqueued_id", enqueued_id: id }]
-      end
-    end
-
     # Read-only snapshot surface. AC #4: too-old reconnects re-derive state
     # from here. Read under the event lock, as snapshot_frame and tail_frame:
     # the state and its event_seq/event_id are one step of the event log.
@@ -1474,67 +1221,7 @@ module Samagotchi
       [{}, 408, { error: "deadline_passed", detail: "the #{what} arrived after its client stopped waiting; not run" }]
     end
 
-    # Write a turn into this session's input dir, reusing the file IPC the
-    # worker polls. Never calls run_turn across the boundary. Hold: worker-side.
-    def enqueue_turn(prompt:, client_id: nil, enqueued_id: nil, no_interrupt: false, images: [], delivery: nil, author: nil,
-                     anchors: nil)
-      SessionInbox.write_input(session_dir, prompt: prompt, client_id: client_id, enqueued_id: enqueued_id,
-                                            no_interrupt: no_interrupt, images: images, delivery: delivery, author: author,
-                                            anchors: anchors)
-    end
-
     # ── HTTP plumbing ────────────────────────────────────────────────────────
-
-    def read_request(io)
-      request_line = io.gets
-      return nil if request_line.nil? || request_line.empty?
-
-      method, target, = request_line.split(" ")
-      return nil if method.nil? || target.nil?
-
-      headers = {}
-      content_length = 0
-      while (line = io.gets)
-        break if ["\r\n", "\n"].include?(line)
-
-        key, value = line.split(":", 2)
-        next unless key
-
-        headers[key.strip.downcase] = value.to_s.strip
-        content_length = value.to_s.to_i if key.strip.downcase == "content-length"
-      end
-
-      # Nothing a client sends is this big (images travel as refs): the body
-      # is skipped, not kept, so the client reads a 413 rather than a reset.
-      too_large = content_length > MAX_BODY_BYTES
-      skip_body(io, content_length) if too_large
-      body = content_length > 0 && !too_large ? io.read(content_length) : nil
-      path, query = split_target(target)
-      { method: method, path: path, query: query, headers: headers, body: body, too_large: too_large }
-    rescue Errno::EPIPE, Errno::ECONNRESET, IOError
-      nil
-    end
-
-    def skip_body(io, length)
-      left = [length, 32 * MAX_BODY_BYTES].min
-      while left.positive?
-        chunk = io.read([left, 65_536].min)
-        break if chunk.nil? || chunk.empty?
-
-        left -= chunk.bytesize
-      end
-    end
-
-    def split_target(target)
-      query = nil
-      path = target
-      if target.include?("?")
-        path, query = target.split("?", 2)
-      end
-      [URI.decode_www_form_component(path), query]
-    rescue StandardError
-      [target, nil]
-    end
 
     # One debug line per answered request (never its body): what #write_json
     # last sent on this connection's thread.
@@ -1543,37 +1230,6 @@ module Samagotchi
 
       Log.debug(:bridge, "request", method: method, path: path, status: Thread.current[:bridge_status],
                                     ms: ((monotonic_now - started) * 1000).round)
-    end
-
-    def write_json(io, status, extra_headers, body)
-      Thread.current[:bridge_status] = status
-      extra_headers ||= {}
-      body ||= {}
-      data = JSON.generate(body)
-      reason = HTTP_REASONS.fetch(status, "OK")
-      headers = {
-        "Content-Type" => "application/json",
-        "Content-Length" => data.bytesize.to_s,
-        "Connection" => "close",
-        "Cache-Control" => "no-store"
-      }.merge(extra_headers)
-
-      io.write("HTTP/1.1 #{status} #{reason}\r\n")
-      headers.each { |k, v| io.write("#{k}: #{v}\r\n") }
-      io.write("\r\n")
-      io.write(data) unless body.nil? || status == 204
-      io.flush
-    rescue Errno::EPIPE, Errno::ECONNRESET, IOError
-      nil
-    end
-
-    # Parse a JSON body defensively; returns nil on failure.
-    def parse_json(body)
-      return nil if body.nil? || body.strip.empty?
-
-      JSON.parse(body)
-    rescue JSON::ParserError
-      nil
     end
 
     # With the event log held: IntakeClosed after #close_intake (the parts' check).
@@ -1628,10 +1284,6 @@ module Samagotchi
       end
     end
 
-    def close_after_request?(headers)
-      headers["connection"].to_s.downcase == "close"
-    end
-
     def write_sidecar
       # version: the chi this worker runs (chi update and the web's badge
       # report older ones); features: what a client may ask of it; epoch:
@@ -1659,19 +1311,5 @@ module Samagotchi
     def session_dir
       Session.session_dir(@session_id, state_dir: @state_dir)
     end
-
-    HTTP_REASONS = {
-      200 => "OK",
-      202 => "Accepted",
-      204 => "No Content",
-      400 => "Bad Request",
-      403 => "Forbidden",
-      404 => "Not Found",
-      409 => "Conflict",
-      413 => "Content Too Large",
-      429 => "Too Many Requests",
-      500 => "Internal Server Error",
-      501 => "Not Implemented"
-    }.freeze
   end
 end
