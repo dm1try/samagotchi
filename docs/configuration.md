@@ -725,8 +725,8 @@ models:
 On a chat host, chi uses a fresh model list's supported efforts, when available. An unavailable level runs at the
 nearest offered effort (ties go up, never to `off`), with a warning; the session keeps its requested level. If the
 list doesn't say, `minimal` runs at `low` and `xhigh` and `max` at `high`, with a warning. A failed list read is
-retried on a later turn; otherwise the answer is pinned per model for the worker's life. A local server answering
-`/props` stays unknown. A `sampling:` override can send an effort as written instead.
+retried after about a minute, on a later turn; otherwise the answer is pinned per model for the worker's life. A local
+server answering `/props` stays unknown. A `sampling:` override can send an effort as written instead.
 
 What each backend gets:
 

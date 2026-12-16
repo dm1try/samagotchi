@@ -92,6 +92,76 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
   end
 
   describe "thinking level" do
+    def listing_adapter(*steps, &fetch)
+      klass = Class.new(FakeChatAdapter) do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize(steps, fetch)
+          super(*steps)
+          @fetch = fetch
+          init_model_listing(300)
+        end
+
+        def remote? = true
+        def list_models = @fetch.call
+      end
+      klass.new(steps, fetch)
+    end
+
+    def listed_efforts
+      [Samagotchi::LLM::ModelInfo.new(id: "m", context_window: 4096, supports_tools: nil,
+                                      raw: { "reasoning" => { "efforts" => ["max"] } })]
+    end
+
+    it "backs off failed listings across turns and settles a later successful list" do
+      now = 10.0
+      fetches = 0
+      backend.adapter = listing_adapter(text("ok")) do
+        fetches += 1
+        raise IOError, "down" if fetches == 1
+
+        listed_efforts
+      end
+      allow(backend.adapter).to receive(:monotonic) { now }
+      use_settings(thinking: :max)
+
+      run
+      now += 59
+      run
+      expect(fetches).to eq(1)
+      expect(backend.adapter.requests.map { |request| request[:options][:reasoning_effort] }).to eq(%w[high high])
+
+      now += 2
+      run
+      expect(fetches).to eq(2)
+      expect(backend.adapter.requests.last[:options][:reasoning_effort]).to eq("max")
+    end
+
+    it "keeps a failed list's fallback through a turn even if the list recovers mid-turn" do
+      now = 10.0
+      fetches = 0
+      first_step = lambda do |**|
+        now += 61
+        tools(["c1", "read", { "path" => "a.rb" }])
+      end
+      backend.adapter = listing_adapter(first_step, text("done")) do
+        fetches += 1
+        raise IOError, "down" if fetches == 1
+
+        listed_efforts
+      end
+      allow(backend.adapter).to receive(:monotonic) { now }
+      use_settings(thinking: :max)
+
+      run
+      expect(fetches).to eq(2)
+      expect(backend.adapter.requests.map { |request| request[:options][:reasoning_effort] }).to eq(%w[high high])
+
+      run
+      expect(fetches).to eq(2)
+      expect(backend.adapter.requests.last[:options][:reasoning_effort]).to eq("max")
+    end
+
     it "maps the turn's level to the settled model efforts before asking the adapter" do
       use_settings(thinking: :medium)
       answer = Samagotchi::LLM::ModelListing::EffortAnswer.new(efforts: %i[low high max], why: :not_offered)

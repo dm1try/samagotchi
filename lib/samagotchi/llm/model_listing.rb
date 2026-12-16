@@ -105,10 +105,6 @@ module Samagotchi
         @models_mutex.synchronize { @settled_efforts[model.to_s] ||= answer }
       end
 
-      def retry_failed_listing!
-        @models_mutex.synchronize { @models_failure_at = nil }
-      end
-
       # The cached list while it is fresh (models_ttl), else nil: never a
       # GET (ServedLookup#cached, a Bridge read).
       # @return [Array<ModelInfo>, nil]

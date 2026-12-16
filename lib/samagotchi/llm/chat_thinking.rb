@@ -17,15 +17,7 @@ module Samagotchi
         @refusals.remember(:thinking, [adapter, model, sent_thinking])
       end
 
-      def prepare_efforts(model)
-        return unless adapter.respond_to?(:retry_failed_listing!)
-        return if adapter.respond_to?(:settled_efforts) && adapter.settled_efforts(model)
-
-        adapter.retry_failed_listing!
-      end
-
       def effort_window(model, iteration)
-        prepare_efforts(model) if iteration == 1
         window = context_window(model)
         settle_efforts(model, window) if iteration == 1
         window
