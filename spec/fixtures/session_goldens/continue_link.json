@@ -3,7 +3,7 @@
   "written_by": "<VERSION>",
   "id": "00000000-0000-4000-8000-000000000001",
   "mode": "assist",
-  "model_name": "small",
+  "model_name": "main:gemma-small",
   "model_typed": null,
   "working_directory": "<TMP>/project",
   "messages": [],

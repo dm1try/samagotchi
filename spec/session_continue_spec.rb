@@ -112,9 +112,8 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     previous.working_set_pins = [{ "kind" => "file", "key" => "/r/lib/a.rb" }]
     previous.save(state_dir: tmpdir)
     save_recap(previous.id, "The user reviewed three PRs and merged two.")
-    allow(Samagotchi::HostConfig).to receive(:model_ref).and_call_original
-    allow(Samagotchi::HostConfig).to receive(:model_ref).with("small")
-                                                         .and_return(Samagotchi::HostConfig.model_ref("main:gemma-small"))
+    stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+    allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
 
     link = continue(previous.id)
 
@@ -1770,6 +1769,31 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
   end
 
   describe "the new link's model" do
+    it "uses the saved ref when its alias was removed" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_typed = "small"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return({})
+
+      saved = load(continue(previous.id).id)
+      expect(saved).to have_attributes(model_name: "main:gemma-small", model_typed: nil)
+    end
+
+    it "follows a retargeted alias and keeps a model notice on the new link" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_typed = "small"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:new-model")
+
+      link = continue(previous.id)
+      expect(load(link.id)).to have_attributes(model_name: "main:new-model", model_typed: "small")
+      notices = Samagotchi::Bridge::CardStore.saved(dir_of(link.id))
+      expect(notices).to include(include(type: :hook_notice, hook: "model", level: "info",
+                                         text: "small now means main:new-model, was main:gemma-small", in_turn: false))
+    end
+
     it "runs on a model given for it, with the previous link's setup and the same note" do
       previous = make
       previous.thinking = :low
@@ -1821,6 +1845,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(described_class.model_for(previous, "main:x")).to have_attributes(model: "main:x", warning: nil)
       expect(described_class.model_for(previous, " ")).to have_attributes(model: "main:gemma-small", warning: nil)
       previous.model_typed = "small"
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
       expect(described_class.model_for(previous, nil).model).to eq("small")
       previous.model_typed = nil
       previous.model_name = "gone:org/m"

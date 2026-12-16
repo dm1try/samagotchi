@@ -5,6 +5,7 @@ require "json"
 require "securerandom"
 require_relative "atomic_file"
 require_relative "session"
+require_relative "session_model_name"
 require_relative "session_setup"
 require_relative "session_inbox"
 require_relative "session_chain"
@@ -176,7 +177,9 @@ module Samagotchi
 
     # The model a new link runs on (#model_for): the name to spawn it with,
     # and why it isn't the previous link's (nil when it is, or was given).
-    ModelChoice = Data.define(:model, :warning)
+    ModelChoice = Data.define(:model, :warning, :notice) do
+      def initialize(model:, warning:, notice: nil) = super
+    end
     # What #check! decided before anything changes: the delegates to move
     # (ChildMove::Plan), the new link's model (ModelChoice) and the snapshot
     # it planned from (SessionManager::Snapshot: this stretch's).
@@ -686,6 +689,15 @@ module Samagotchi
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
       before_spawn = lambda do |link|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
+        if choice.notice
+          require_relative "bridge/card_store"
+          path = File.join(Session.session_dir(link.id, state_dir: state_dir), Bridge::CardStore::FILE)
+          store = Bridge::CardStore.new(path: path)
+          store.call(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: choice.notice, level: :info, between_turns: true)
+          unless Bridge::CardStore.saved(File.dirname(path)).any? { |entry| entry[:text] == choice.notice }
+            raise IOError, "could not save model retarget notice"
+          end
+        end
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
         CARRY.each { |step| carried[step.name] = send(step.carry, ctx) }
       end
@@ -726,9 +738,12 @@ module Samagotchi
                                warning: nil)
       end
 
-      inherited = ModelProfile.required_model_name(previous.model_typed || previous.model_name)
+      inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
       begin
-        ModelChoice.new(model: ModelProfile.check_host!(inherited), warning: nil)
+        checked = ModelProfile.check_host!(inherited)
+        ref = HostConfig.model_ref(checked).ref
+        notice = "#{inherited} now means #{ref}, was #{previous.model_name}" if inherited == previous.model_typed && ref != previous.model_name
+        ModelChoice.new(model: checked, warning: nil, notice: notice)
       rescue ModelProfile::UnknownHost => e
         default = ModelProfile.check_host!(ModelProfile.required_model_name(nil))
         ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}")

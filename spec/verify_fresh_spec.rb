@@ -48,6 +48,15 @@ RSpec.describe Samagotchi::VerifyFresh do
   end
 
   describe ".start" do
+    it "starts on the parent's alias" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "m")
+      parent.model_typed = "fast"
+      parent.save(state_dir: state_dir)
+
+      start
+      expect(spawned.first[:model_name]).to eq("fast")
+    end
+
     it "spawns a delegate child in the parent's own folder whose first prompt is only the claim and the ask" do
       child = start
 

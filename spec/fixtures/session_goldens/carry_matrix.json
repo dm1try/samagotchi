@@ -27,7 +27,7 @@
     "fork": "same",
     "delegate": "same",
     "respawn": "same",
-    "continue": "own"
+    "continue": "same"
   },
   "model_typed": {
     "fork": "default",

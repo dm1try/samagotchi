@@ -412,7 +412,10 @@ module Samagotchi
       # and warns about an id the host's saved model list doesn't have
       # (ModelProfile.model_warning, added to this tool's result).
       def self.child_model(model, parent)
-        return parent.model_name if model.to_s.strip.empty?
+        if model.to_s.strip.empty?
+          require_relative "../session_model_name"
+          return SessionModelName.carry(parent)
+        end
 
         ModelProfile.required_model_name(model.to_s.strip)
       end

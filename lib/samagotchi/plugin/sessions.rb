@@ -84,7 +84,7 @@ module Samagotchi
           end
         end
         child = SessionManager.spawn_session(
-          prompt: prompt, working_directory: @host.cwd.call || Dir.pwd, model_name: @host.model_name&.call,
+          prompt: prompt, working_directory: @host.cwd.call || Dir.pwd, model_name: (@host.fork_model || @host.model_name)&.call,
           parent_id: parent_id, messages: messages, preview: title,
           images_from: Session.session_dir(parent_id, state_dir: state_dir), state_dir: state_dir,
           setup: @host.setup&.call || SessionSetup.new, before_spawn: before_spawn,
