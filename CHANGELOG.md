@@ -22,6 +22,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- chi models and GET /api/models keep colon-tag aliases on default-host routing until a successful list rules it out.
 - Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.
 - Continues, delegates, Verify fresh and plugin forks retain a session's model alias; a continue follows a
   retargeted alias and records the change when possible, or uses the saved model if the alias was removed.

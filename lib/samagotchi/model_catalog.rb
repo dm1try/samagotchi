@@ -85,7 +85,8 @@ module Samagotchi
       end
       default, typed = default_for(default_name, listing.rows, registry)
       { default: default, default_typed: typed, default_host: registry.default_entry&.name, models: models,
-        aliases: aliases(registry), warnings: listing.warnings }
+        aliases: aliases(registry, results: results).map { |row| row.slice(:name, :ref, :host) },
+        warnings: listing.warnings }
     end
 
     # The alias (or the ref) that takes +row+'s name elsewhere, or nil
@@ -173,10 +174,12 @@ module Samagotchi
       row = { name: name, ref: ref, host: host }
       if results
         listing = results[host]
-        if unknown_host || !listing
+        if unknown_host
           row[:unknown] = true
-        elsif listing.error
+        elsif listing&.error
           row[:unavailable] = true
+        elsif !listing && host != registry.default_entry&.name
+          row[:unknown] = true
         end
       elsif unknown_host
         row[:unknown] = true
@@ -203,6 +206,8 @@ module Samagotchi
 
       default = registry.default_entry
       listing = default && results&.[](default.name)
+      return nil unless listing && listing.error.nil?
+
       listed = listing&.models&.any? { |model| model.id.casecmp?(ref) }
       declared = default&.models&.key?(ref.downcase)
       prefix unless listed || declared
