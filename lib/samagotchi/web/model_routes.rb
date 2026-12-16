@@ -103,6 +103,7 @@ module Samagotchi
             model[:sampling] = summary if summary
             add_llm_context(model, effective)
             add_thinking(model, effective)
+            add_effort(model, effective) if model.key?(:ref)
           end
         end
       end
@@ -121,6 +122,21 @@ module Samagotchi
       def add_thinking(model, effective)
         explained = effective.thinking_explained(own: nil)
         model[:thinking] = explained.summary if explained
+      end
+
+      # The level the alias starts at, taking a sampling effort before the
+      # configured thinking level. The picker uses it as its right-hand
+      # label; the sampling summary remains the row's tooltip.
+      def add_effort(model, effective)
+        sampling = effective.sampling
+        reasoning = sampling[:reasoning]
+        output_config = sampling[:output_config]
+        effort = sampling[:reasoning_effort] || (reasoning[:effort] if reasoning.is_a?(Hash))
+        effort ||= output_config[:effort] if effective.entry.api&.to_sym == :anthropic && output_config.is_a?(Hash)
+        effort ||= effective.thinking(own: nil)
+        return if effort.to_s.empty? || effort.to_s == "default"
+
+        model[:effort] = effort.to_s
       end
     end
   end

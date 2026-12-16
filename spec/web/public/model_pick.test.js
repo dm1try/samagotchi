@@ -66,18 +66,32 @@ test("modelRows gives name, host, id and whether the row is the default host's",
 test("modelRows maps aliases to rows with their target and own settings", () => {
   const [alias] = modelRows({ aliases: [{
     name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
-    thinking: { level: "max", source: "models: deepseek-max" }, unavailable: true,
+    thinking: { level: "max", source: "models: deepseek-max" }, effort: "max", unavailable: true,
   }] });
 
   assert.deepEqual(alias, {
     name: "deepseek-max", host: "cloud", id: "deepseek-max", ref: "cloud:deepseek-v4.1-flash",
     targetId: "deepseek-v4.1-flash", isAlias: true, isDefaultHost: false, unavailable: true,
-    thinking: { level: "max", source: "models: deepseek-max" },
+    thinking: { level: "max", source: "models: deepseek-max" }, effort: "max",
   });
   assert.deepEqual(groupRows([alias]), []);
   assert.equal(rowNote(alias, "other"), "thinking max · host down");
   assert.equal(rowTitle(alias), "deepseek-max → cloud · deepseek-v4.1-flash; thinking: max; host cloud didn't list its models (down?); a chat on it may fail");
   assert.deepEqual(recentRows([alias], ["deepseek-max"]).map((row) => row.name), ["deepseek-max"]);
+});
+
+test("alias notes use the server's effective effort while keeping sampling text in the tooltip", () => {
+  const [alias] = modelRows({ aliases: [{
+    name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
+    effort: "max", sampling: "reasoning={effort=high} (models: deepseek-max)",
+  }] });
+
+  assert.equal(rowNote(alias, "other"), "thinking max");
+  assert.match(rowTitle(alias), /sampling: reasoning=\{effort=high\} \(models: deepseek-max\)/);
+  const noEffort = modelRows({ aliases: [{
+    name: "unset", ref: "cloud:model", host: "cloud", sampling: "reasoning={effort=high}",
+  }] })[0];
+  assert.equal(rowNote(noEffort, "other"), "");
 });
 
 test("alias search matches the alias name and its target model", () => {

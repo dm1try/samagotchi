@@ -3440,15 +3440,18 @@ RSpec.describe Samagotchi::Web::App do
     end
 
     it "lists aliases with their ref, host status and configured thinking or sampling" do
-      alias_map = { "fast" => "work:qwen", "maxed" => "work:qwen" }
+      alias_map = { "fast" => "work:qwen", "maxed" => "work:qwen", "nested" => "work:qwen",
+                    "messages-fast" => "messages:qwen", "plain" => "work:qwen" }
       allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return(alias_map)
       entries = {
         "default" => Samagotchi::HostRegistry::HostEntry.new(name: "default", host: "h", port: 1),
-        "work" => Samagotchi::HostRegistry::HostEntry.new(name: "work", host: "h", port: 2)
+        "work" => Samagotchi::HostRegistry::HostEntry.new(name: "work", host: "h", port: 2),
+        "messages" => Samagotchi::HostRegistry::HostEntry.new(name: "messages", host: "h", port: 3, api: :anthropic)
       }
       registry = FakeModelRegistry.new({
         "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("Gemma-4B-it")]),
-        "work" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("qwen")])
+        "work" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("qwen")]),
+        "messages" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("qwen")])
       }, entries: entries)
       registry.define_singleton_method(:model_ref) do |name|
         Samagotchi::ModelRef.parse(name, hosts: entries, aliases: alias_map)
@@ -3461,7 +3464,9 @@ RSpec.describe Samagotchi::Web::App do
       registry.define_singleton_method(:lookup_names) { |typed, resolved:, target:| [typed, target.bare_model].uniq }
       allow(Samagotchi::ModelSettings).to receive(:all).and_return({
         "fast" => Samagotchi::ModelSettings.new(thinking: :high),
-        "maxed" => Samagotchi::ModelSettings.new(sampling: { reasoning_effort: "max" })
+        "maxed" => Samagotchi::ModelSettings.new(sampling: { reasoning_effort: "max" }),
+        "nested" => Samagotchi::ModelSettings.new(sampling: { reasoning: { effort: "high" } }),
+        "messages-fast" => Samagotchi::ModelSettings.new(sampling: { output_config: { effort: "medium" } })
       })
 
       aliases = models_payload(registry)["aliases"].to_h { |row| [row["name"], row] }
@@ -3470,6 +3475,11 @@ RSpec.describe Samagotchi::Web::App do
                                          "thinking" => { "level" => "high", "source" => "models: fast", "own" => nil })
       expect(aliases["maxed"]).to include("ref" => "work:qwen", "host" => "work")
       expect(aliases["maxed"]["sampling"]).to include('reasoning_effort="max"')
+      expect(aliases["fast"]["effort"]).to eq("high")
+      expect(aliases["maxed"]["effort"]).to eq("max")
+      expect(aliases["nested"]["effort"]).to eq("high")
+      expect(aliases["messages-fast"]["effort"]).to eq("medium")
+      expect(aliases["plain"]).not_to have_key("effort")
     end
 
     it "leaves a model whose LLM context can't be read without one, and the later models' sampling as it is" do
