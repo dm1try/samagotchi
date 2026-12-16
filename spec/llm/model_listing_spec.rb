@@ -4,6 +4,47 @@ require "spec_helper"
 require "samagotchi/llm/model_listing"
 
 RSpec.describe Samagotchi::LLM::ModelListing do
+  def model_info(raw)
+    Samagotchi::LLM::ModelInfo.new(id: "m", context_window: nil, supports_tools: nil, raw: raw)
+  end
+
+  describe "model efforts" do
+    it "reads OpenRouter and Splash lists, filtering and ordering known efforts" do
+      router = { "reasoning" => { "mandatory" => false, "default_enabled" => true,
+                                  "supported_efforts" => %w[max high low none mystery], "default_effort" => "high" } }
+      splash = { "reasoning" => { "thinks" => true, "efforts" => %w[minimal low medium high xhigh], "default" => "high" } }
+      expect(model_info(router).efforts).to eq(%i[low high max])
+      expect(model_info(splash).efforts).to eq(%i[minimal low medium high xhigh])
+      expect(model_info("reasoning" => { "supported_efforts" => ["none"] }).efforts).to be_nil
+      expect(model_info("reasoning" => { "supported_efforts" => nil }).efforts).to be_nil
+      expect(model_info({}).efforts).to be_nil
+    end
+
+    it "reads adaptive Messages capabilities and recognizes budget-only thinking" do
+      capabilities = { "thinking" => { "types" => { "adaptive" => { "supported" => true } } },
+                       "effort" => { "supported" => true, "low" => { "supported" => true },
+                                     "medium" => { "supported" => false }, "high" => { "supported" => true },
+                                     "xhigh" => nil, "max" => { "supported" => true } } }
+      expect(model_info("capabilities" => capabilities).efforts).to eq(%i[low high max])
+      capabilities["thinking"]["types"] = { "adaptive" => { "supported" => false }, "enabled" => { "supported" => true } }
+      expect(model_info("capabilities" => capabilities).efforts).to eq(%i[minimal low medium high xhigh max])
+    end
+
+    it "never lists models when looking up efforts" do
+      adapter_class = Class.new do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize = init_model_listing(300)
+        def list_models = raise("unexpected GET")
+      end
+      adapter = adapter_class.new
+      expect(adapter.efforts(model: "m")).to be_nil
+      adapter.store_models!([model_info("reasoning" => { "efforts" => %w[high low] })])
+      expect(adapter.efforts(model: "M")).to eq(%i[low high])
+      expect(adapter.efforts(model: "m:nitro")).to be_nil
+    end
+  end
+
   it "backs off after a failed list without caching it, then retries after the backoff" do
     fetches = 0
     adapter_class = Class.new do
