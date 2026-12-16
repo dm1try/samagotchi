@@ -73,6 +73,27 @@ module Samagotchi
       failed(:thinking_refused, e)
     end
 
+    def thinking_mapped(event)
+      level = event[:level]
+      sent = event[:sent]
+      host = event[:host]
+      model = event[:model]
+      Log.warn(:model, "thinking_mapped", level: level, sent: sent, host: host, model: model, why: event[:why])
+      return unless @said.add?([session_id, host, model, :mapped, level])
+
+      text = case event[:why]
+             when :not_offered then "#{level} isn't offered by #{model} on #{host}; running at #{sent}"
+             when :failed then "couldn't read #{host}'s model list; #{level} runs at #{sent}"
+             else
+               message = "#{host} doesn't say which levels #{model} takes; #{level} runs at #{sent}"
+               message += " (sampling: {reasoning_effort: #{level}} sends it as it is)" unless event[:messages]
+               message
+             end
+      @notify.call(text, :warn, "thinking")
+    rescue StandardError => e
+      failed(:thinking_mapped, e)
+    end
+
     # The host refused a sampling field (the empty-answer retry's
     # temperature on a model that takes none) and the chat loop asked again
     # without them, as it will for the model from now on: a log line.

@@ -51,4 +51,27 @@ RSpec.describe Samagotchi::ThinkingNotices do
 
     expect(lines).to eq([[:warn, "thinking_notice_failed", "IOError"], [:debug, "thinking_notice_failed", "IOError"]])
   end
+
+  it "says mapped levels once per host, model and requested level" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    event = { host: "box", model: "model-a", level: :max, sent: :xhigh, why: :not_offered }
+    2.times { subject.thinking_mapped(event) }
+    subject.thinking_mapped(event.merge(model: "model-b"))
+    subject.thinking_mapped(event.merge(level: :xhigh, sent: :high))
+    expect(said.map(&:first)).to eq(["max isn't offered by model-a on box; running at xhigh",
+                                     "max isn't offered by model-b on box; running at xhigh",
+                                     "xhigh isn't offered by model-a on box; running at high"])
+  end
+
+  it "distinguishes an unknown list from a failed read and mentions sampling only on OpenAI" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    event = { host: "box", model: "m", level: :max, sent: :high, why: :unknown, messages: false }
+    subject.thinking_mapped(event)
+    subject.thinking_mapped(event.merge(model: "claude", messages: true))
+    subject.thinking_mapped(event.merge(model: "other", why: :failed))
+    expect(said.map(&:first)).to eq(["box doesn't say which levels m takes; max runs at high " \
+                                      "(sampling: {reasoning_effort: max} sends it as it is)",
+                                     "box doesn't say which levels claude takes; max runs at high",
+                                     "couldn't read box's model list; max runs at high"])
+  end
 end

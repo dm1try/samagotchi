@@ -886,9 +886,7 @@ module Samagotchi
           # The strategy's edits the apply rule lets through first (stale):
           # this request sends them.
           @loop.apply_llm_context!(@conversation, context: @context, emit: method(:emit))
-          @loop.prepare_efforts if iteration == 1
-          window = @window = @loop.context_window(@model_name)
-          @loop.settle_efforts(@model_name, window) if iteration == 1
+          window = @window = @loop.effort_window(@model_name, iteration)
           observe_context(iteration, window)
           # Before the generation starts: a hook that waits (a question)
           # isn't the generation's time, and a Stop there leaves none started.
@@ -927,6 +925,7 @@ module Samagotchi
 
             return cut_response(iteration, thought, generation_controller.detail || Cut.new)
           end
+          @loop.emit_mapped_thinking(@model_name, retry_generation: retry_generation) { |event| emit(event) }
           dropped = settle_thinking_drop(iteration, response.thinking_drop)
           record_context_status(response.usage, window)
           emit(type: :generation_completed, iteration: iteration, content_length: response.text.length,

@@ -98,6 +98,22 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
       adapter.define_singleton_method(:settle_efforts) { |_model, server:| answer }
       run
       expect(adapter.requests.last[:options]).to eq(reasoning_effort: "high")
+      expect(events).to include(include(type: :thinking_mapped, level: :medium, sent: :high, model: "m", why: :not_offered))
+    end
+
+    it "does not announce a mapped effort that sampling replaced or removed" do
+      use_settings(thinking: :max, sampling: { reasoning_effort: nil })
+      run
+      expect(events.map { |event| event[:type] }).not_to include(:thinking_mapped)
+    end
+
+    it "does not announce a mapped effort when the local template ignores effort" do
+      use_settings(thinking: :max)
+      backend.client = double(cached_server_props: Samagotchi::Client::ServerProps.new(
+        body: { "chat_template_caps" => { "supports_reasoning_effort" => false } }, status: :ok
+      ))
+      run
+      expect(events.map { |event| event[:type] }).not_to include(:thinking_mapped)
     end
 
     it "takes the level's fields from the adapter (its wire's shape)" do

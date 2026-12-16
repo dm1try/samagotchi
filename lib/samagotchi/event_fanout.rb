@@ -136,6 +136,7 @@ module Samagotchi
         # The chat loop asked again without the thinking fields or the
         # reasoning sent back: a notice, not an event of its own.
         next thinking_notices.thinking_refused(event) if event[:type] == :thinking_refused
+        next thinking_notices.thinking_mapped(event) if event[:type] == :thinking_mapped
         next thinking_notices.reasoning_history_refused(event) if event[:type] == :reasoning_history_refused
         next thinking_notices.sampling_refused(event) if event[:type] == :sampling_refused
 
