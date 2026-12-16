@@ -29,6 +29,9 @@ module Samagotchi
         nil
       end
 
+      # OpenRouter's reasoning.supported_efforts, Splash's reasoning.efforts,
+      # or Messages' adaptive thinking and effort capabilities. Budget-only
+      # Messages thinking accepts every level; nil means the list doesn't say.
       def efforts
         return nil unless raw.is_a?(Hash)
 
@@ -59,6 +62,7 @@ module Samagotchi
     # and #image_input read. The adapter defines #list_models (its wire's
     # GET) and calls #init_model_listing from its initializer.
     module ModelListing
+      # The offered efforts (nil if unknown) and why a mapped level is sent.
       EffortAnswer = Data.define(:efforts, :why)
 
       # The window (tokens) the host lists for +model+, or nil. The list is
@@ -85,10 +89,14 @@ module Samagotchi
         (models.find { |m| m.id == model.to_s } || models.find { |m| m.id.casecmp?(model.to_s) })&.efforts
       end
 
+      # The answer pinned for this model for the worker's life, so a list
+      # refresh cannot change request fields and break the prompt cache.
       def settled_efforts(model)
         @models_mutex.synchronize { @settled_efforts[model.to_s] }
       end
 
+      # Pin a fresh or server-window answer, including unknown; a failed
+      # listing stays unpinned so a later turn can settle it after recovery.
       def settle_efforts(model, server:)
         existing = settled_efforts(model)
         return existing if existing

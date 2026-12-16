@@ -77,6 +77,8 @@ module Samagotchi
       failed(:thinking_refused, e)
     end
 
+    # A mapped level actually sent: log and notify once per session, host,
+    # model and requested level.
     def thinking_mapped(event)
       level = event[:level]
       sent = event[:sent]

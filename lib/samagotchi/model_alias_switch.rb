@@ -66,6 +66,8 @@ module Samagotchi
       compact(merge(fields, model.sampling.slice(*keys)))
     end
 
+    # Different requested levels can send the same fields after mapping and
+    # sampling overrides, so switching between them need not cost the cache.
     def same_thinking?(model, from, to, engine)
       fields_for_level(model, from, engine) == fields_for_level(model, to, engine)
     end

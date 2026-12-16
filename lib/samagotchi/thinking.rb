@@ -49,6 +49,8 @@ module Samagotchi
 
     module_function
 
+    # The nearest offered effort, ties upward; nil means the list doesn't
+    # say, so use the common low/medium/high range. Off and default stay as is.
     def sent_level(level, efforts)
       return level unless EFFORTS.include?(level)
 
