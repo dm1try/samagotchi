@@ -189,14 +189,13 @@ RSpec.describe "Engine on a served model (main:served)" do
         .to eq("model:            main:served (now inkling-q8)\n")
     end
 
-    # A :command_ran's model_name is the name typed (ModelChoice#name), so the
-    # UIs take a served model from its model_served, which an alias has too.
     it "names the id for an alias of main:served, whose name stays the alias typed" do
       with_aliases("splash" => "main:served") do
         turn
         engine.switch_model!("splash")
 
         expect([engine.effective_model_name, engine.effective_model_ref]).to eq(%w[splash main:served])
+        expect(engine.session_state_snapshot).to include(model_name: "main:served", model_alias: "splash")
         expect(engine.served_model_id).to eq("inkling-q4")
         expect(Samagotchi::ServedRef.stored?(engine.effective_model_name)).to be(false)
       end

@@ -568,6 +568,7 @@ module Samagotchi
         effective_model: -> { effective_model },
         effective_model_name: -> { effective_model_name },
         effective_model_ref: -> { effective_model_ref },
+        typed_model_name: -> { typed_model_name },
         bare_model_name: ->(ref) { bare_model_name(ref) },
         served_model: ->(probe:) { served_model(probe: probe) },
         prompt_notes: -> { prompt_notes },

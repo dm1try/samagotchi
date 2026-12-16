@@ -22,14 +22,13 @@ require_relative "working_set_pin"
 require_relative "session_review"
 require_relative "session_field"
 require_relative "session_paths"
+require_relative "session_model_name"
 require_relative "version"
-
 require_relative "project_scope"
 require_relative "guardrails/parent_levels"
 
 module Samagotchi
-  # Loaded on first use (the first session built or read), not with this
-  # file: keeps the bundle test kit's load budget
+  # Loaded on first use (the first session built or read): keeps the bundle test kit's load budget
   # (spec/samagotchi/testing/sandbox_spec.rb).
   autoload :SessionMessages, File.expand_path("session_messages", __dir__)
 
@@ -47,6 +46,7 @@ module Samagotchi
     # The paths and the id rule (SessionPaths): Session.session_dir,
     # .session_file, .default_state_dir, .valid_id?, .check_id!.
     extend SessionPaths
+    include SessionModelName::InstanceMethods
 
     METADATA_VERSION = 3
 

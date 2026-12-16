@@ -26,7 +26,7 @@ module Samagotchi
   # SessionSummary.shown (the lifecycle state).
   SessionRow = Data.define(:id, :desc, :preview, :title, :cwd, :project, :updated_at, :status, :saved_status, :live,
                            :busy, :owner, :recap, :auto_title, :ctx_pct, :parent_id, :continues, :delegate, :archived,
-                           :scratch, :test_run, :stopped_by, :waiting, :waiting_id, :relayed_to, :damaged)
+                           :scratch, :test_run, :stopped_by, :waiting, :waiting_id, :relayed_to, :damaged, :model_name, :model_alias)
 
   class SessionRow
     DESC_LIMIT = 60
@@ -38,7 +38,7 @@ module Samagotchi
     # The summaries route's keys, in their order (#to_summary_h).
     SUMMARY_KEYS = %i[id short_id desc preview title cwd project updated_at status saved_status live busy owner recap
                       auto_title ctx_pct parent_id parent_short_id continues continues_short_id delegate archived
-                      scratch test_run stopped_by waiting waiting_id relayed_to damaged].freeze
+                      scratch test_run stopped_by waiting waiting_id relayed_to damaged model_name model_alias].freeze
     DERIVED_KEYS = %i[short_id parent_short_id continues_short_id].freeze
     # `chi sessions list --format json`'s keys (of SUMMARY_KEYS: no status).
     # owner: "worker", "tui" (a one-turn chi run: it takes no notes or
@@ -57,7 +57,7 @@ module Samagotchi
     # (the approval relay), or nil; damaged: why its messages can't be
     # read (Session#damaged: a broken row, which no turn can open), or nil.
     JSON_KEYS = %i[id short_id desc title auto_title cwd project updated_at live busy owner recap parent_id continues
-                   delegate archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged].freeze
+                   delegate archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged model_name model_alias].freeze
 
     # @param session [Session] a saved session
     # @param session_dir [String] its folder
@@ -89,7 +89,8 @@ module Samagotchi
           parent_id: session.parent_id, continues: session.continues, delegate: session.delegate?,
           archived: ArchiveStore.archived?(session_dir), scratch: session.scratch, test_run: session.test_run,
           stopped_by: session.stopped_by, waiting: waiting&.dig(:kind), waiting_id: waiting&.dig(:id),
-          relayed_to: waiting&.dig(:relayed_to), damaged: session.damaged)
+          relayed_to: waiting&.dig(:relayed_to), damaged: session.damaged, model_name: session.model_name,
+          model_alias: session.model_alias)
     end
 
     # A row read back from #to_summary_h's hash (symbol keys; a remote's

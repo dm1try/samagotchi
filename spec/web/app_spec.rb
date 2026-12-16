@@ -1915,6 +1915,25 @@ RSpec.describe Samagotchi::Web::App do
       expect(JSON.parse(app.call(env_for("/api/sessions/s1"))[2].first)["session"]).not_to have_key("model_served")
     end
 
+    it "uses a live alias, retaining the saved alias for an older worker on the same ref" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "m", "slow" => "m")
+      state_dir = Dir.mktmpdir
+      session = Samagotchi::Session.new_session(mode: "assist", model_name: "m", working_directory: "/tmp")
+      session.model_typed = "fast"
+      session.save(state_dir: state_dir)
+      app = build_app(manager: FakeResponsesManager.new, state_dir: state_dir, session_class: Samagotchi::Session)
+      live = { "snapshot" => { "messages" => [], "event_seq" => 1 },
+               "session_state_snapshot" => { "status" => "idle", "model_name" => "m", "model_alias" => "slow" } }
+      stub_snapshot_get(app, session.id, live)
+      get_alias = -> { JSON.parse(app.call(env_for("/api/sessions/#{session.id}"))[2].first).dig("session", "model_alias") }
+
+      expect(get_alias.call).to eq("slow")
+      live["session_state_snapshot"].delete("model_alias")
+      expect(get_alias.call).to eq("fast")
+      live["session_state_snapshot"]["model_name"] = "other"
+      expect(get_alias.call).to be_nil
+    end
+
     it "names the LLM context strategy the next turn runs under: the live worker's, else read from the session file" do
       state_dir = Dir.mktmpdir
       session = Samagotchi::Session.new_session(mode: "assist", model_name: "Qwen3-14B", working_directory: "/tmp")

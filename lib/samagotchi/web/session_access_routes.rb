@@ -121,7 +121,7 @@ module Samagotchi
           session: { id: session.id, status: session.status, title: session.title,
                      display_title: session.display_title, project_root: session.project_root,
                      project_id: session.project_id, working_directory: session.working_directory, model_name: session.model_name,
-                     model_typed: session.model_typed, parent_answers: session.parent_answers,
+                     model_typed: session.model_typed, model_alias: session.model_alias, parent_answers: session.parent_answers,
                      owner: owner&.kind },
           pending_question: session.pending_question&.to_file
         })

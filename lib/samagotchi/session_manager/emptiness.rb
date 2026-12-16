@@ -61,6 +61,8 @@ module Samagotchi
         return false unless no_conversation?(session.messages) && session.pending_question.nil? && session.used_memory_names.empty?
         return false unless session.last_prompt.to_s.strip.empty? && session.first_preview.to_s.strip.empty?
         return false unless session.mode.to_s == "assist" && !default_model.nil? && same_model?(session.model_name, default_model)
+        return false if session.model_alias && session.model_alias != default_model
+        return false if !session.model_alias && HostConfig.model_ref(default_model).alias_name
 
         empty_session_dir?(Session.session_dir(session_id, state_dir: sd))
       rescue ArgumentError, SystemCallError, JSON::ParserError
