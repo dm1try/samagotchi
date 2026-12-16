@@ -12,6 +12,8 @@ and commands may change between minor versions. How releases are made:
 
 - `/model` in a running session takes in a host added to config.yml since the worker started, instead of an unknown
   host error or sending `host:id` to the default host; a changed host still needs a restart.
+- A `/model` that failed (unknown host, missing model) now leaves a warning line in the conversation, `still glm;
+  deepseek-max: <the error>`, kept after a reload; before, only the command's own output said it.
 
 ## [0.213.0] - 2026-12-15
 

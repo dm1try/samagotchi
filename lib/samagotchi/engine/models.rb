@@ -400,6 +400,17 @@ module Samagotchi
         hook_notify(ModelSwitchMark.text(from: from, to: to), :info, ModelSwitchMark::HOOK)
       end
 
+      # Runs a /model's check or switch to +wanted+; a failure (UnknownHost,
+      # MissingModel) leaves the between-turns warn notice of
+      # ModelSwitchMark.failed_text and raises on.
+      def marking_model_failure(wanted)
+        yield
+      rescue ModelProfile::MissingModel => e
+        text = ModelSwitchMark.failed_text(still: effective_model_name, wanted: wanted, error: e)
+        hook_notify(text, :warn, ModelSwitchMark::HOOK)
+        raise
+      end
+
       # After /model: how full the context is on the new model's window,
       # before its first turn: the last turn's count (the old model's
       # tokenizer's, replaced at the next generation) against the new model's

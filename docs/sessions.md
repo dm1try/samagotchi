@@ -106,6 +106,9 @@ hook notice, hook `model`, text `gemma-4 → qwen-3.5 · Dec 3, 09:31` (`ModelSw
 followed and kept in a class of its own (the last 20 marks). The web and the attached terminal show it; the model never
 reads it; a continue copies no cards, so it stays on the link where the switch happened. The turn records'
 `model_ref` still says which model each turn ran on (a switch no turn followed has only the line).
+A `/model` that failed (an unknown host, a missing model, an alias naming another host) leaves a warn notice of the same
+kind, also before the first reply: `still glm; deepseek-max: <the error's first line>` (`ModelSwitchMark.failed_text`),
+drawn in the warning colour; a `/model` that only asked leaves none.
 
 A session whose worker waits for an answer (a question, a hook's question, a guardrail approval, or the step-limit question of a turn that ran out of steps, which waits between turns) reads `waiting` in the status column, and json has `waiting: "question"|"approval"|"hook"|"continue"` and `waiting_id`, the question's id for `chi answer --question` (both null otherwise). A delegate's approval its parent relayed to its own card (see *Delegating*) reads `waiting (in parent ab12)`, json `relayed_to: "ab12…"` (the parent's short id, else null). Only while a worker runs it: a question a dead worker left in the file shows the saved status. Answer it with `chi answer`, the web or `chi --attach ID`; `chi sessions stop ID` frees the worker instead.
 

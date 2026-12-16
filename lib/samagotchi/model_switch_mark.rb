@@ -15,6 +15,11 @@ module Samagotchi
   # the one-shot also switch, and are not switches the user made. Only when
   # the resolved ref changed and the session has a model reply, the same
   # condition that makes /model ask first (CacheConfirm).
+  #
+  # A /model that failed (UnknownHost, MissingModel) leaves one too, at level
+  # warn (#failed_text): "still glm; deepseek-max: <the error's first line>",
+  # also in a session with no reply yet. The page draws it as the divider in
+  # the warning colour, a terminal as "model> warning: …".
   module ModelSwitchMark
     # The notice's hook (the in-turn "model:" rows of a served follow share
     # it; a mark is never in a turn).
@@ -32,6 +37,14 @@ module Samagotchi
     # @return [String] "gemma-4 → qwen-3.5 · Dec 3, 09:31"
     def text(from:, to:, now: MessageTime.now)
       "#{from} → #{to} · #{now.getlocal.strftime("%b %-d, %H:%M")}"
+    end
+
+    # @param still [String] the model the session stays on (its name, as the bar shows it)
+    # @param wanted [String] the model the /model named
+    # @param error [Exception] why it failed (its own first line is the reason)
+    # @return [String] "still glm; deepseek-max: unknown host 'x' in model …"
+    def failed_text(still:, wanted:, error:)
+      "still #{still}; #{wanted}: #{error.message.to_s.lines.first.to_s.strip}"
     end
 
     # Whether a CardStore entry (symbol or string keys and type, as the
