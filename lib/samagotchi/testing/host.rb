@@ -50,6 +50,7 @@ module Samagotchi
                                         model: model, source: source)
           },
           model_name: -> { recorder[:model_name] },
+          fork_model: -> { recorder[:model_name] },
           model_key: -> { recorder[:model_key] },
           model_names: -> { recorder[:model_names] || model_names(recorder[:model_name]) },
           state_dir: -> { recorder[:state_dir] || Session.default_state_dir },

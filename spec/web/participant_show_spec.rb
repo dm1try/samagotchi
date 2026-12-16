@@ -445,6 +445,15 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(read(issued.token, "?brief=1").last["session"].keys).to eq(%w[id title status participants])
   end
 
+  it "never exposes a session's alias to a participant" do
+    allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("secret-alias" => "m")
+    session.model_typed = "secret-alias"
+    session.save(state_dir: state_dir)
+
+    expect(JSON.generate(read(issued.token).last)).not_to include("secret-alias", "model_alias")
+    expect(JSON.generate(read(issued.token, "?brief=1").last)).not_to include("secret-alias", "model_alias")
+  end
+
   it "never shows a participant a card, one with a url action (a sign-in) included; the owner sees it" do
     sign_in = { "type" => "card", "id" => "s1", "source" => "mcp", "title" => "Sign in to Linear", "body" => "paste line",
                 "level" => "info", "in_turn" => false, "turns_since" => 0,

@@ -125,7 +125,8 @@ module Samagotchi
                       :steer, :stop_turn, :stop_generation, :frontend, :toolkit, :declared_tools, :use_toolkit, :load_tools,
                       :cancel_controller, :cost, :usage, :turn_author, :cache_confirm, :model_names,
                       :candidate_proposed, :judgments, :turn_running, :current_cancel, :secrets_store,
-                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, :panel_names, :conversation, keyword_init: true)
+                      :sign_in, :turn_interactive, :chips, :commands, :grants, :panels, :panel_names, :conversation,
+                      :fork_model, keyword_init: true)
 
     # ctx.ask_model failed: the model couldn't be reached, timed out, or
     # sent nothing usable. The message says why, for the user.

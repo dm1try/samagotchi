@@ -135,12 +135,17 @@ module Samagotchi
       end
 
       def call(event)
+        call!(event)
+      rescue StandardError
+        nil # never break the running turn
+      end
+
+      # For a caller that must log a failed save, rather than keep only a live card.
+      def call!(event)
         @mutex.synchronize do
           fold(event)
           save if SAVED_ON.include?(event[:type])
         end
-      rescue StandardError
-        nil # never break the running turn
       end
 
       # @param messages [Array<Hash>, nil] the messages the page draws. Without
@@ -217,8 +222,6 @@ module Samagotchi
         saved = @file_extra.merge("version" => FORMAT_VERSION, "turn_log" => pruned_log(entries), "entries" => entries)
         saved["failed_turn"] = @failed_turn if @failed_turn
         AtomicFile.write(@path, JSON.generate(saved))
-      rescue StandardError
-        nil # a card that can't be saved still shows live
       end
 
       # The log from the opening the earliest anchor counts from. Found by

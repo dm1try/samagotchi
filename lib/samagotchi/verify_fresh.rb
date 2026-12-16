@@ -6,6 +6,7 @@ require "time"
 require_relative "atomic_file"
 require_relative "log"
 require_relative "session"
+require_relative "session_model_name"
 require_relative "session_inbox"
 require_relative "session_metrics"
 require_relative "session_row"
@@ -89,7 +90,7 @@ module Samagotchi
         # The parent's own parent_answers, as the delegate tool's child
         # takes it: the child's answers are held at least as tight.
         child = spawn.call(prompt: prompt_for(anchor.quote), working_directory: parent.working_directory,
-                           model_name: parent.model_name,
+                           model_name: SessionModelName.carry(parent),
                            setup: SessionSetup.new(preloaded_memory_names: [Session::DELEGATE_MEMORY],
                                                    parent_answers: parent.parent_answers),
                            parent_id: parent.id, delegate: true, verify_fresh: origin, state_dir: state_dir,

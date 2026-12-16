@@ -10,11 +10,16 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue;
+  the notice names both levels and, on `/model`, any process default overriding the alias.
 - execute's guidance names task tools only when the session's toolkit declares them.
 - /reload trial questions name differing manifest.yml keys, except when taking a plugin out, which reads no folder.
 
 ### Fixed
 
+- Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.
+- Continues, delegates, Verify fresh and plugin forks retain a session's model alias; a continue follows a
+  retargeted alias and records the change when possible, or uses the saved model if the alias was removed.
 - The forget_outputs warning now measures its limit against what this turn sent at its first forget.
 - chi-send-edits now asks when an `/edits` restore, drop or apply reaches `chi send` on stdin (a pipe, here-string
   or heredoc), or a session through `-p` with `--attach`/`--resume`.

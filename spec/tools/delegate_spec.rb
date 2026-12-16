@@ -178,6 +178,20 @@ RSpec.describe "delegate tools" do
       expect([child.model_name, child.model_typed]).to eq(%w[box:gemma-small tiny])
     end
 
+    it "inherits the parent's alias unless a model is given" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "big-model", "slow" => "big-model")
+      parent.model_typed = "fast"
+      parent.save(state_dir: tmpdir)
+
+      described_class.call("look", wait: false, peers: peers)
+      first = Samagotchi::Session.load((session_files - [parent.id]).first, state_dir: tmpdir)
+      expect([first.model_name, first.model_typed]).to eq(%w[big-model fast])
+
+      described_class.call("look again", model: "slow", wait: false, peers: peers)
+      second = Samagotchi::Session.load((session_files - [parent.id, first.id]).first, state_dir: tmpdir)
+      expect([second.model_name, second.model_typed]).to eq(%w[big-model slow])
+    end
+
     # P3: a snapshot of the parent's own parent_answers (tighten-only).
     it "starts the child with its parent's own parent_answers, none when the parent has none" do
       described_class.call("look", wait: "false", peers: peers)

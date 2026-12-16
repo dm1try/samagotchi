@@ -28,7 +28,7 @@ module Samagotchi
     module SessionSummary
       # The page's keys, in the order it has always had them (a hub event
       # compares with ==, a 0.156 page reads them by name).
-      WEB_KEYS = %i[id status mode model_name working_directory created_at updated_at last_prompt short_id test_run
+      WEB_KEYS = %i[id status mode model_name model_alias working_directory created_at updated_at last_prompt short_id test_run
                     used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate
                     continues first_preview title owner recap auto_title ctx_pct tokens memory_index side
                     archived project_root bridge_up worker_version worker_features worker_compat pending_question pending_card
@@ -93,6 +93,7 @@ module Samagotchi
           status: status,
           mode: session.mode,
           model_name: session.model_name,
+          model_alias: session.model_alias,
           working_directory: row.cwd,
           created_at: session.created_at,
           updated_at: row.updated_at,

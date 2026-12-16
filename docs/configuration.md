@@ -683,8 +683,11 @@ models:
   `SAMAGOTCHI_THINKING_LEVEL`), then the `models:` entry (found the way `profile:` is), then the `hosts:` entry, then
   `thinking.level` in the file, then `default`. Anything else than a level warns once and counts as unset.
 - **A session's own level** (`off`, `low`, `medium`, `high`) is saved in the session (its file's `"thinking"`), so a
-  `--resume`, a respawned worker, a continue (the next link of a chain) and `/model` keep it; a plugin's fork copies
-  it, a delegate child starts without it (it runs at its model's level). Set it with:
+  `--resume`, a respawned worker, an inherited continue and `/model` normally keep it; a plugin's fork copies it, a
+  delegate child starts without it (it runs at its model's level). Explicitly choosing an alias with its own
+  `models: <alias>: thinking:` in `/model` or for a continue clears the session's level; a plain model or alias without
+  `thinking:` keeps it. The process default (`chi web --thinking` or `SAMAGOTCHI_THINKING_LEVEL`) can still win over
+  the alias. Set a session's level with:
   - `/thinking LEVEL` in the session (`/thinking default` unsets it, `/thinking` alone shows the level and where it
     came from);
   - `chi --thinking LEVEL` on a run that starts or resumes a session (plain `chi`, `-p`, `--resume`, an attached one);

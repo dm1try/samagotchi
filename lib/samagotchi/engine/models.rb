@@ -13,6 +13,7 @@ require_relative "../model_profile"
 require_relative "../model_switch_mark"
 require_relative "../prompt_note"
 require_relative "../served_lookup"
+require_relative "../session_model_name"
 require_relative "../system_prompt"
 
 module Samagotchi
@@ -34,6 +35,10 @@ module Samagotchi
 
       # The model as typed at start or at the last /model.
       def typed_model_name = @model_binding.choice.typed
+
+      def model_alias
+        SessionModelName.alias_for(typed_model_name, effective_model_ref, env: @host_registry.env, hosts: @host_registry.entries)
+      end
 
       # The resolved ref a session stores for the effective model (ModelRef#ref:
       # the alias applied, "host:id" when it names a host).

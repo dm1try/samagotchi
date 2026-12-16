@@ -35,6 +35,16 @@ RSpec.describe Samagotchi::Plugin::Sessions do
   end
 
   describe "#fork" do
+    it "inherits the parent's alias" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "gemma4")
+      parent.model_typed = "fast"
+      parent.save(state_dir: tmpdir)
+      host.fork_model = -> { Samagotchi::SessionModelName.carry(parent) }
+
+      child = Samagotchi::Session.load(sessions.fork(messages: []), state_dir: tmpdir)
+      expect([child.model_name, child.model_typed]).to eq(%w[gemma4 fast])
+    end
+
     it "starts an idle child of this session from the messages (frozen ones too)" do
       parent.preloaded_memory_names = ["a"]
       parent.muted_memory_names = ["b"]

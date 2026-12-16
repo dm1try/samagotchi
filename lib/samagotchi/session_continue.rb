@@ -5,6 +5,7 @@ require "json"
 require "securerandom"
 require_relative "atomic_file"
 require_relative "session"
+require_relative "session_model_name"
 require_relative "session_setup"
 require_relative "session_inbox"
 require_relative "session_chain"
@@ -23,6 +24,7 @@ require_relative "session_transition"
 require_relative "continued_from"
 require_relative "recap_store"
 require_relative "bridge_client"
+require_relative "degrade"
 require_relative "worker_link"
 require_relative "model_profile"
 require_relative "log"
@@ -176,7 +178,9 @@ module Samagotchi
 
     # The model a new link runs on (#model_for): the name to spawn it with,
     # and why it isn't the previous link's (nil when it is, or was given).
-    ModelChoice = Data.define(:model, :warning)
+    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking) do
+      def initialize(model:, warning:, notice: nil, clear_thinking: false) = super
+    end
     # What #check! decided before anything changes: the delegates to move
     # (ChildMove::Plan), the new link's model (ModelChoice) and the snapshot
     # it planned from (SessionManager::Snapshot: this stretch's).
@@ -686,12 +690,22 @@ module Samagotchi
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
       before_spawn = lambda do |link|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
+        if choice.notice
+          Degrade.call(:worker, "continue_model_notice_failed", sid: link.id) do
+            require_relative "bridge/card_store"
+            path = File.join(Session.session_dir(link.id, state_dir: state_dir), Bridge::CardStore::FILE)
+            store = Bridge::CardStore.new(path: path)
+            store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: choice.notice, level: :info, between_turns: true)
+          end
+        end
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
         CARRY.each { |step| carried[step.name] = send(step.carry, ctx) }
       end
+      setup = SessionSetup.of(previous)
+      setup = setup.with(thinking: nil) if choice.clear_thinking
       link = SessionManager.spawn_session(
         prompt: start, preview: preview, title: previous.title, working_directory: previous.working_directory,
-        model_name: choice.model, setup: SessionSetup.of(previous), review: previous.review,
+        model_name: choice.model, setup: setup, review: previous.review,
         continues: previous.id, note: SessionChain.note_text(previous, recap: recap, state_dir: state_dir),
         note_source: SessionChain::NOTE_SOURCE, state_dir: state_dir, before_spawn: before_spawn, client_id: client_id,
         # The chain's driver, nil too: an agent continuing a session it
@@ -722,13 +736,18 @@ module Samagotchi
     #   a fallback with no default configured (or the default's host can't run it)
     def self.model_for(previous, given)
       unless given.to_s.strip.empty?
+        level = SessionModelName.alias_thinking(given)
         return ModelChoice.new(model: ModelProfile.check_host!(ModelProfile.required_model_name(given.strip)),
-                               warning: nil)
+                               warning: (SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking),
+                               clear_thinking: !level.nil?)
       end
 
-      inherited = ModelProfile.required_model_name(previous.model_typed || previous.model_name)
+      inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
       begin
-        ModelChoice.new(model: ModelProfile.check_host!(inherited), warning: nil)
+        checked = ModelProfile.check_host!(inherited)
+        ref = HostConfig.model_ref(checked).ref
+        notice = "#{inherited} now means #{ref}, was #{previous.model_name}" if inherited == previous.model_typed && ref != previous.model_name
+        ModelChoice.new(model: checked, warning: nil, notice: notice)
       rescue ModelProfile::UnknownHost => e
         default = ModelProfile.check_host!(ModelProfile.required_model_name(nil))
         ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}")

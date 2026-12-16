@@ -349,9 +349,13 @@ module Samagotchi
       # +persisted+ (analytics.json). Sets a worker's model on +session+:
       # a /model in the worker changes it before the file catches up.
       def shown_session_json(session, snapshot, owner, persisted)
+        saved_model = session.model_name
+        saved_alias = session.model_alias
         session.model_name = snapshot["model_name"] if snapshot && !snapshot["model_name"].to_s.empty?
         session_json = session_to_json(session, status: displayed_status(session, snapshot, owner: owner), owner: owner)
         if snapshot
+          model_alias = snapshot.key?("model_alias") ? snapshot["model_alias"] : (saved_alias if session.model_name == saved_model)
+          session_json = session_json.merge(model_alias: model_alias)
           session_json = session_json.merge(served_model: snapshot["served_model"], served_model_for: snapshot["served_model_for"],
                                             served_expected_by: snapshot["served_expected_by"])
           # A served model's id now; an older worker's snapshot has none.

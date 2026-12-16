@@ -19,6 +19,7 @@ require_relative "../plugin/start_lines"
 require_relative "../plugin/reload_words"
 require_relative "../session_chips"
 require_relative "../session_inbox"
+require_relative "../session_model_name"
 require_relative "../session_setup"
 require_relative "plugin_conversation"
 
@@ -406,6 +407,9 @@ module Samagotchi
                                     model: model, source: source)
           },
           model_name: -> { effective_model_ref },
+          fork_model: lambda {
+            @session && @session.model_name == effective_model_ref ? SessionModelName.carry(@session) : effective_model_ref
+          },
           model_key: -> { @model_binding.model_key },
           # The names a models: map looks the model up under; [] when it doesn't resolve.
           model_names: lambda do

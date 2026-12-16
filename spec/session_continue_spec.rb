@@ -112,9 +112,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     previous.working_set_pins = [{ "kind" => "file", "key" => "/r/lib/a.rb" }]
     previous.save(state_dir: tmpdir)
     save_recap(previous.id, "The user reviewed three PRs and merged two.")
-    allow(Samagotchi::HostConfig).to receive(:model_ref).and_call_original
-    allow(Samagotchi::HostConfig).to receive(:model_ref).with("small")
-                                                         .and_return(Samagotchi::HostConfig.model_ref("main:gemma-small"))
+    stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+    allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+    allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new(thinking: :high))
 
     link = continue(previous.id)
 
@@ -1770,6 +1770,75 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
   end
 
   describe "the new link's model" do
+    it "clears its own thinking when explicitly given an alias with thinking, without guessing the worker's default" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new(thinking: :high))
+      previous = make
+      previous.thinking = :low
+      previous.save(state_dir: tmpdir)
+
+      link = with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") { continue(previous.id, model: "small") }
+      expect(load(link.id)).to have_attributes(model_typed: "small", thinking: nil)
+      expect(link.model_warning).to eq("session thinking low cleared: small sets high")
+    end
+
+    it "keeps its own thinking for an explicitly given alias without thinking" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new)
+      previous = make
+      previous.thinking = :low
+      previous.save(state_dir: tmpdir)
+
+      expect(load(continue(previous.id, model: "small").id).thinking).to eq(:low)
+    end
+
+    it "uses the saved ref when its alias was removed" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_typed = "small"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return({})
+
+      saved = load(continue(previous.id).id)
+      expect(saved).to have_attributes(model_name: "main:gemma-small", model_typed: nil)
+    end
+
+    it "follows a retargeted alias and keeps a model notice on the new link" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_typed = "small"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:new-model")
+
+      link = continue(previous.id)
+      expect(load(link.id)).to have_attributes(model_name: "main:new-model", model_typed: "small")
+      notices = Samagotchi::Bridge::CardStore.saved(dir_of(link.id))
+      expect(notices).to include(include(type: :hook_notice, hook: "model", level: "info",
+                                         text: "small now means main:new-model, was main:gemma-small", in_turn: false))
+    end
+
+    it "starts the link and logs a failed retarget notice write" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.model_typed = "small"
+      previous.save(state_dir: tmpdir)
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:new-model")
+      allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |original, path, *args, **opts|
+        raise IOError, "cards unavailable" if File.basename(path) == Samagotchi::Bridge::CardStore::FILE
+
+        original.call(path, *args, **opts)
+      end
+      allow(Samagotchi::Degrade).to receive(:note).and_call_original
+
+      link = continue(previous.id)
+      expect(load(link.id)).to have_attributes(continues: previous.id, model_name: "main:new-model", model_typed: "small")
+      expect(Process).to have_received(:spawn)
+      expect(Samagotchi::Degrade).to have_received(:note)
+        .with(:worker, "continue_model_notice_failed", an_instance_of(IOError), sid: link.id)
+    end
+
     it "runs on a model given for it, with the previous link's setup and the same note" do
       previous = make
       previous.thinking = :low
@@ -1821,6 +1890,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(described_class.model_for(previous, "main:x")).to have_attributes(model: "main:x", warning: nil)
       expect(described_class.model_for(previous, " ")).to have_attributes(model: "main:gemma-small", warning: nil)
       previous.model_typed = "small"
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
       expect(described_class.model_for(previous, nil).model).to eq("small")
       previous.model_typed = nil
       previous.model_name = "gone:org/m"

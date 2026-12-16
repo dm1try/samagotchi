@@ -26,7 +26,7 @@ module Samagotchi
     #   profile_resolution, toolkit_summary, toolkit_explained
     def initialize(session:, metrics:, observer:, question_desk:, used_memories:, muted:, prompt_builder:,
                    participants:, participants_watch:, recap:, last_context_status:, model_settings:,
-                   effective_model:, effective_model_name:, effective_model_ref:, bare_model_name:, served_model:,
+                   effective_model:, effective_model_name:, effective_model_ref:, model_alias:, bare_model_name:, served_model:,
                    prompt_notes:, preloaded:, saved_context_status:, context_window:, profile_resolution:,
                    toolkit_summary:, toolkit_explained:)
       @session = session
@@ -44,6 +44,7 @@ module Samagotchi
       @effective_model = effective_model
       @effective_model_name = effective_model_name
       @effective_model_ref = effective_model_ref
+      @model_alias = model_alias
       @bare_model_name = bare_model_name
       @served_model = served_model
       @prompt_notes = prompt_notes
@@ -164,6 +165,7 @@ module Samagotchi
         parent_id: session&.parent_id,
         title: session&.title,
         model_name: effective_model_ref,
+        model_alias: @model_alias.call,
         served_model: served_pair[0],
         served_model_for: served_pair[1],
         served_expected_by: model&.served_expected_by(served_pair[0]),

@@ -111,6 +111,7 @@
     "parent_id",
     "title",
     "model_name",
+    "model_alias",
     "served_model",
     "served_model_for",
     "served_expected_by",

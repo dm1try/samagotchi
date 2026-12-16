@@ -33,6 +33,18 @@ RSpec.describe Samagotchi::SessionRow do
   end
 
   describe ".build" do
+    it "carries the saved model ref and its still-current alias through the wire" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "gemma4")
+      session = make
+      session.model_typed = "fast"
+      original = row(session)
+
+      expect(original.to_summary_h).to include(model_name: "gemma4", model_alias: "fast")
+      expect(described_class.from_summary_h(original.to_summary_h)).to have_attributes(model_name: "gemma4", model_alias: "fast")
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return({})
+      expect(row(session).model_alias).to be_nil
+    end
+
     it "reads a dead worker's saved running as idle, not live, not busy; saved_status keeps the file's" do
       expect(row(make(status: Samagotchi::Session::STATUS_RUNNING)))
         .to have_attributes(status: "idle", saved_status: "running", live: false, busy: false, owner: nil)
@@ -152,7 +164,7 @@ RSpec.describe Samagotchi::SessionRow do
       expect(row(make).to_summary_h.keys).to eq(
         %i[id short_id desc preview title cwd project updated_at status saved_status live busy owner recap auto_title
            ctx_pct parent_id parent_short_id continues continues_short_id delegate archived scratch test_run stopped_by
-           waiting waiting_id relayed_to damaged]
+           waiting waiting_id relayed_to damaged model_name model_alias]
       )
     end
 
@@ -170,7 +182,7 @@ RSpec.describe Samagotchi::SessionRow do
     it "keeps the web summary's 40 keys in their order (Web::SessionSummary::WEB_KEYS)" do
       require "samagotchi/web/session_summary"
       expect(Samagotchi::Web::SessionSummary::WEB_KEYS).to eq(
-        %i[id status mode model_name working_directory created_at updated_at last_prompt short_id test_run
+        %i[id status mode model_name model_alias working_directory created_at updated_at last_prompt short_id test_run
            used_memory_names preloaded_memory_names muted_memory_names prompt_notes parent_id delegate continues
            first_preview title owner recap auto_title ctx_pct tokens memory_index side archived project_root bridge_up
            worker_version worker_features worker_compat pending_question pending_card last_turn verdicts verify_fresh last_verdict
@@ -181,7 +193,7 @@ RSpec.describe Samagotchi::SessionRow do
     it "gives chi sessions list --format json 23 of them, no status (JSON_KEYS)" do
       expect(described_class::JSON_KEYS).to eq(
         %i[id short_id desc title auto_title cwd project updated_at live busy owner recap parent_id continues delegate
-           archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged]
+           archived scratch ctx_pct waiting waiting_id relayed_to stopped_by damaged model_name model_alias]
       )
       expect(described_class::JSON_KEYS - described_class::SUMMARY_KEYS).to be_empty
     end

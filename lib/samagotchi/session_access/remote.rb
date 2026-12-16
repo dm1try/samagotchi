@@ -916,7 +916,7 @@ module Samagotchi
                         display_title: json["display_title"] || json["title"] || json["first_preview"].to_s,
                         project_root: json["project_root"], project_id: json["project_id"],
                         working_directory: json["working_directory"],
-                        model_name: json["model_name"], model_typed: json["model_typed"],
+                        model_name: json["model_name"], model_typed: json["model_typed"], model_alias: json["model_alias"],
                         parent_answers: json["parent_answers"], owner: owner,
                         pending_question: PendingQuestion.from_file(pending))
       end

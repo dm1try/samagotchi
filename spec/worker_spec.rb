@@ -3064,6 +3064,15 @@ RSpec.describe Samagotchi::Worker do
       end
 
       # chi send --new -m "/model x", the web start page's first message.
+      it "reports a model alias beside the resolved model ref" do
+        allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("quick" => "Qwen3-14B")
+        start_worker(poll_interval: 5)
+
+        done = ran(JSON.parse(post_command("/model quick").body)["command_id"])
+
+        expect(done).to include(model_name: "Qwen3-14B", model_alias: "quick")
+      end
+
       it "runs a session command given as the first prompt as the command; the session is idle after it" do
         session.messages = []
         session.last_prompt = "/model Qwen3-14B"

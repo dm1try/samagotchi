@@ -103,6 +103,16 @@ RSpec.describe Samagotchi::SessionManager do
       expect(empty?(default_model: "qwen36")).to be false
     end
 
+    it "keeps a session on a different alias of the default model" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "gemma4", "slow" => "gemma4")
+      session.model_typed = "fast"
+      session.save(state_dir: tmpdir)
+
+      expect(empty?(default_model: "gemma4")).to be false
+      expect(empty?(default_model: "slow")).to be false
+      expect(empty?(default_model: "fast")).to be true
+    end
+
     it "is false with no default model to compare with" do
       expect(empty?(default_model: nil)).to be false
     end

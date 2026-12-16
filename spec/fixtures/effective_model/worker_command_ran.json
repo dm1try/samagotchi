@@ -5,6 +5,7 @@
         "model"
       ],
       "model_name": "box:qwen-small",
+      "model_alias": null,
       "llm_context": {
         "strategy": "stale",
         "strategy_source": "model_setting",
@@ -29,6 +30,7 @@
         "thinking"
       ],
       "model_name": "box:qwen-small",
+      "model_alias": null,
       "thinking": {
         "level": "low",
         "source": "models: qwen-small",
@@ -40,6 +42,7 @@
         "reasoning_history"
       ],
       "model_name": "box:qwen-small",
+      "model_alias": null,
       "reasoning_history": null
     },
     "llm_context": {
@@ -47,6 +50,7 @@
         "llm_context"
       ],
       "model_name": "box:qwen-small",
+      "model_alias": null,
       "llm_context": {
         "strategy": "stale",
         "strategy_source": "model_setting",
@@ -65,6 +69,7 @@
         "toolkit"
       ],
       "model_name": "box:qwen-small",
+      "model_alias": null,
       "toolkit": null
     },
     "thinking+toolkit": {
@@ -73,6 +78,7 @@
         "toolkit"
       ],
       "model_name": "box:qwen-small",
+      "model_alias": null,
       "thinking": {
         "level": "low",
         "source": "models: qwen-small",
@@ -82,7 +88,8 @@
     },
     "": {
       "changed": [],
-      "model_name": "box:qwen-small"
+      "model_name": "box:qwen-small",
+      "model_alias": null
     }
   },
   "openai": {
@@ -91,6 +98,7 @@
         "model"
       ],
       "model_name": "oai:gpt-x",
+      "model_alias": null,
       "llm_context": {
         "strategy": "none",
         "strategy_source": "config",
@@ -119,6 +127,7 @@
         "thinking"
       ],
       "model_name": "oai:gpt-x",
+      "model_alias": null,
       "thinking": {
         "level": "off",
         "source": "models: gpt-x",
@@ -130,6 +139,7 @@
         "reasoning_history"
       ],
       "model_name": "oai:gpt-x",
+      "model_alias": null,
       "reasoning_history": {
         "level": "all",
         "source": "hosts.oai",
@@ -141,6 +151,7 @@
         "llm_context"
       ],
       "model_name": "oai:gpt-x",
+      "model_alias": null,
       "llm_context": {
         "strategy": "none",
         "strategy_source": "config",
@@ -159,6 +170,7 @@
         "toolkit"
       ],
       "model_name": "oai:gpt-x",
+      "model_alias": null,
       "toolkit": null
     },
     "thinking+toolkit": {
@@ -167,6 +179,7 @@
         "toolkit"
       ],
       "model_name": "oai:gpt-x",
+      "model_alias": null,
       "thinking": {
         "level": "off",
         "source": "models: gpt-x",
@@ -176,7 +189,8 @@
     },
     "": {
       "changed": [],
-      "model_name": "oai:gpt-x"
+      "model_name": "oai:gpt-x",
+      "model_alias": null
     }
   },
   "anthropic": {
@@ -185,6 +199,7 @@
         "model"
       ],
       "model_name": "ant:claude-x",
+      "model_alias": null,
       "llm_context": {
         "strategy": "none",
         "strategy_source": "config",
@@ -213,6 +228,7 @@
         "thinking"
       ],
       "model_name": "ant:claude-x",
+      "model_alias": null,
       "thinking": {
         "level": "medium",
         "source": "hosts.ant",
@@ -224,6 +240,7 @@
         "reasoning_history"
       ],
       "model_name": "ant:claude-x",
+      "model_alias": null,
       "reasoning_history": {
         "level": "all",
         "source": null,
@@ -235,6 +252,7 @@
         "llm_context"
       ],
       "model_name": "ant:claude-x",
+      "model_alias": null,
       "llm_context": {
         "strategy": "none",
         "strategy_source": "config",
@@ -253,6 +271,7 @@
         "toolkit"
       ],
       "model_name": "ant:claude-x",
+      "model_alias": null,
       "toolkit": null
     },
     "thinking+toolkit": {
@@ -261,6 +280,7 @@
         "toolkit"
       ],
       "model_name": "ant:claude-x",
+      "model_alias": null,
       "thinking": {
         "level": "medium",
         "source": "hosts.ant",
@@ -270,7 +290,8 @@
     },
     "": {
       "changed": [],
-      "model_name": "ant:claude-x"
+      "model_name": "ant:claude-x",
+      "model_alias": null
     }
   },
   "down": {
@@ -279,6 +300,7 @@
         "model"
       ],
       "model_name": "down:declared-m",
+      "model_alias": null,
       "llm_context": {
         "strategy": "none",
         "strategy_source": "config",
@@ -303,6 +325,7 @@
         "thinking"
       ],
       "model_name": "down:declared-m",
+      "model_alias": null,
       "thinking": {
         "level": "default",
         "source": null,
@@ -314,6 +337,7 @@
         "reasoning_history"
       ],
       "model_name": "down:declared-m",
+      "model_alias": null,
       "reasoning_history": null
     },
     "llm_context": {
@@ -321,6 +345,7 @@
         "llm_context"
       ],
       "model_name": "down:declared-m",
+      "model_alias": null,
       "llm_context": {
         "strategy": "none",
         "strategy_source": "config",
@@ -339,6 +364,7 @@
         "toolkit"
       ],
       "model_name": "down:declared-m",
+      "model_alias": null,
       "toolkit": null
     },
     "thinking+toolkit": {
@@ -347,6 +373,7 @@
         "toolkit"
       ],
       "model_name": "down:declared-m",
+      "model_alias": null,
       "thinking": {
         "level": "default",
         "source": null,
@@ -356,7 +383,8 @@
     },
     "": {
       "changed": [],
-      "model_name": "down:declared-m"
+      "model_name": "down:declared-m",
+      "model_alias": null
     }
   },
   "alias": {
@@ -364,7 +392,8 @@
       "changed": [
         "model"
       ],
-      "model_name": "splash",
+      "model_name": "main:gemma-x",
+      "model_alias": "splash",
       "llm_context": {
         "strategy": "stale,forget",
         "strategy_source": "model_setting",
@@ -388,7 +417,8 @@
       "changed": [
         "thinking"
       ],
-      "model_name": "splash",
+      "model_name": "main:gemma-x",
+      "model_alias": "splash",
       "thinking": {
         "level": "off",
         "source": "models: splash",
@@ -399,14 +429,16 @@
       "changed": [
         "reasoning_history"
       ],
-      "model_name": "splash",
+      "model_name": "main:gemma-x",
+      "model_alias": "splash",
       "reasoning_history": null
     },
     "llm_context": {
       "changed": [
         "llm_context"
       ],
-      "model_name": "splash",
+      "model_name": "main:gemma-x",
+      "model_alias": "splash",
       "llm_context": {
         "strategy": "stale,forget",
         "strategy_source": "model_setting",
@@ -424,7 +456,8 @@
       "changed": [
         "toolkit"
       ],
-      "model_name": "splash",
+      "model_name": "main:gemma-x",
+      "model_alias": "splash",
       "toolkit": null
     },
     "thinking+toolkit": {
@@ -432,7 +465,8 @@
         "thinking",
         "toolkit"
       ],
-      "model_name": "splash",
+      "model_name": "main:gemma-x",
+      "model_alias": "splash",
       "thinking": {
         "level": "off",
         "source": "models: splash",
@@ -442,7 +476,8 @@
     },
     "": {
       "changed": [],
-      "model_name": "splash"
+      "model_name": "main:gemma-x",
+      "model_alias": "splash"
     }
   }
 }

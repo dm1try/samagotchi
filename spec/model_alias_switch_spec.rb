@@ -1,0 +1,154 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "samagotchi/session_commands"
+require "samagotchi/engine"
+require "samagotchi/turn_flow"
+
+RSpec.describe "Switching model aliases" do
+  let(:registry) do
+    Samagotchi::HostRegistry.new(hosts_config: {
+      "remote" => { host: "remote.test", port: 443, api: :openai, remote: true }
+    })
+  end
+  let(:session) do
+    Samagotchi::Session.new_session(mode: "assist", model_name: "remote:example", working_directory: Dir.pwd).tap do |s|
+      s.model_typed = "fast"
+      s.messages = [{ role: "user", content: "hi" }, { role: "model", content: "hello", thinking: "reasoning" }]
+    end
+  end
+  let(:engine) { Samagotchi::Engine.new(host_registry: registry, model_name: "remote:example", model_typed: "fast") }
+  let(:commands) do
+    Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine),
+                                    default_model: nil, save: ->(_session) {})
+  end
+  let(:events) { [] }
+
+  before do
+    allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "remote:example", "slow" => "remote:example")
+    allow_any_instance_of(Samagotchi::Client).to receive(:server_props).and_return(nil)
+    engine.session = session
+    engine.subscribe(observer: ->(event) { events << event })
+  end
+
+  def models(fast, slow)
+    allow(Samagotchi::ModelSettings).to receive(:all).and_return(
+      "fast" => Samagotchi::ModelSettings.new(**fast), "slow" => Samagotchi::ModelSettings.new(**slow)
+    )
+  end
+
+  it "asks before an effective effort change and marks the confirmed alias switch" do
+    models({ thinking: :low }, { thinking: :high })
+
+    asked = commands.run("/model slow")
+    expect(asked.confirm.line).to eq("/model slow --yes")
+    expect(engine.typed_model_name).to eq("fast")
+    expect(commands.run("/model slow --yes").changed).to eq([:model])
+    expect(events.select { |event| event[:type] == :hook_notice }.last[:text]).to include("fast → slow")
+  end
+
+  it "recognizes a host-qualified alias using the worker's host registry" do
+    models({ thinking: :low }, { thinking: :high })
+
+    expect(commands.run("/model remote:slow").confirm).not_to be_nil
+    commands.run("/model remote:slow --yes")
+    expect(engine.session_state_snapshot).to include(model_name: "remote:example", model_alias: "remote:slow")
+  end
+
+  it "does not ask when sampling makes the effective effort the same" do
+    models({ thinking: :low, sampling: { reasoning_effort: "low" } },
+           { thinking: :high, sampling: { reasoning_effort: "low" } })
+
+    expect(commands.run("/model slow").confirm).to be_nil
+    expect(engine.typed_model_name).to eq("slow")
+  end
+
+  it "asks when a history change rewrites an earlier thought, but not when the levels match" do
+    models({ reasoning_history: :all }, { reasoning_history: :turn })
+    expect(commands.run("/model slow").confirm).not_to be_nil
+
+    models({ reasoning_history: :all }, { reasoning_history: :all })
+    expect(commands.run("/model slow").confirm).to be_nil
+  end
+
+  it "does not ask for a history change when no earlier thought would change" do
+    session.messages.last.delete(:thinking)
+    models({ reasoning_history: :all }, { reasoning_history: :turn })
+
+    expect(commands.run("/model slow").confirm).to be_nil
+  end
+
+  it "marks a change of alias even when the effective settings are identical" do
+    models({ thinking: :low, reasoning_history: :all }, { thinking: :low, reasoning_history: :all })
+
+    expect(commands.run("/model slow").confirm).to be_nil
+    expect(events.select { |event| event[:type] == :hook_notice }.last[:text]).to include("fast → slow")
+  end
+
+  it "does not ask before the first model reply" do
+    session.messages.pop
+    models({ thinking: :low }, { thinking: :high })
+
+    expect(commands.run("/model slow").confirm).to be_nil
+  end
+
+  it "clears the session's thinking only after confirming an explicitly picked alias with thinking" do
+    session.thinking = :low
+    models({ thinking: :low }, { thinking: :high })
+
+    expect(commands.run("/model slow").confirm).not_to be_nil
+    expect(session.thinking).to eq(:low)
+    result = commands.run("/model slow --yes")
+    expect(session.thinking).to be_nil
+    expect(result.output).to include("session thinking low cleared: slow sets high")
+    expect(result.output).not_to include("can still override", "SAMAGOTCHI_THINKING_LEVEL", "--thinking")
+    expect(engine.turn_thinking).to eq(:high)
+  end
+
+  it "keeps the session's thinking for a plain model or alias without its own thinking" do
+    session.thinking = :low
+    models({ thinking: :high }, {})
+
+    commands.run("/model slow --yes")
+    expect(session.thinking).to eq(:low)
+    commands.run("/model remote:example --yes")
+    expect(session.thinking).to eq(:low)
+  end
+
+  it "asks before clearing thinking when the user explicitly picks the current alias" do
+    session.thinking = :low
+    models({ thinking: :high }, {})
+
+    expect(commands.run("/model fast").confirm).not_to be_nil
+    expect(session.thinking).to eq(:low)
+    commands.run("/model fast --yes")
+    expect(session.thinking).to be_nil
+  end
+
+  it "still follows the process thinking override after clearing the session" do
+    session.thinking = :low
+    models({ thinking: :low }, { thinking: :high })
+
+    with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") do
+      result = commands.run("/model slow --yes")
+      expect(engine.turn_thinking).to eq(:medium)
+      expect(session.thinking).to be_nil
+      expect(result.output).to include("session thinking low cleared: slow sets high",
+                                       "medium (SAMAGOTCHI_THINKING_LEVEL) overrides the alias")
+    end
+  end
+
+  it "still follows chi web's thinking override after clearing the session" do
+    session.thinking = :low
+    models({ thinking: :low }, { thinking: :high })
+    Samagotchi::Config.reload!(cli_overrides: { "thinking.level" => "off" })
+
+    result = commands.run("/model slow --yes")
+    expect(engine.turn_thinking).to eq(:off)
+    expect(session.thinking).to be_nil
+    expect(result.output).to include("session thinking low cleared: slow sets high",
+                                     "off (--thinking) overrides the alias")
+  ensure
+    Samagotchi::Config.reload!(cli_overrides: {})
+  end
+end
