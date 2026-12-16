@@ -11,7 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - The picker groups aliases, shows their targets and settings, and searches by either alias or target model.
-- Owner-facing bars, session cards, `/model` replies and the TUI status row show the active alias first and keep its ref visible.
+- Owner-facing bars, `/model` replies and the TUI status row show the active alias first and keep its ref visible.
 
 ### Changed
 

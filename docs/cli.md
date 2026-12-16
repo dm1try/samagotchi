@@ -2271,8 +2271,8 @@ In interactive assist mode, you can switch the request model without restarting:
 - In the web, the info bar's model name is a button (its small chevron) while the session may switch: a click opens
   the start page's searchable model list above the composer, the session's model chosen; a pick sends `/model
   <name>` as typed (its question is the warning block; **Switch model** applies it, and then only the line above
-  shows, no command lines). The bar shows the alias first and keeps the resolved ref in its tooltip; session cards
-  show the alias with the ref on hover. On a phone, ⋯'s **Model** row opens it. While a turn runs, in a session a terminal owns,
+  shows, no command lines). The bar shows the alias first and keeps the resolved ref in its tooltip. On a phone, ⋯'s
+  **Model** row opens it. While a turn runs, in a session a terminal owns,
   on an archived or continued link, and for a participant, the name is plain text (`/model` typed mid-turn still
   waits for the turn's end).
 - `/guardrails`: the guardrail rules (by source), what failed to load, your stored approvals, and System 1's

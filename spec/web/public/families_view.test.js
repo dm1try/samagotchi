@@ -61,10 +61,10 @@ test("familyRowsTemplate: one row per member, indented by depth, escaped, with i
   assert.doesNotMatch(html, /card-arch/);
 });
 
-test("familyRowsTemplate shows the alias before its resolved ref", () => {
+test("familyRowsTemplate does not show the session's model", () => {
   const fam = family(del("c1", "p", { model_name: "box:gemma-small", model_alias: "small" }));
   const html = familyRowsHtml(fam, { now: NOW });
-  assert.match(html, /<span class="fr-model" title="small → box:gemma-small">small<\/span>/);
+  assert.doesNotMatch(html, /fr-model|box:gemma-small/);
 });
 
 test("familyRowsTemplate: a waiting row drops its live badge; an errored one wears an error badge", () => {
