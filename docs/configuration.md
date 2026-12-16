@@ -694,6 +694,9 @@ models:
   - `chi send --new --thinking LEVEL`;
   - the web's ⚙ panel in the session bar (its Thinking row), and the start page's ⚙ panel (`POST /api/sessions` takes `"thinking": "low"`;
     anything that isn't a level answers `400 invalid_thinking`).
+- `/thinking` says what level the model will actually receive when chi maps your choice to a supported effort. When
+  the model's list is known, it also shows the model's levels and advertised default; an unknown, missing or failed
+  list leaves that second line out.
 - `chi web --thinking LEVEL` is the default for the sessions its workers run, below a session's own. A session started
   with only the env (`SAMAGOTCHI_THINKING_LEVEL=low chi send --new …`) loses the level when a worker without that env
   (`chi web`'s, say) wakes it later: use `chi send --new --thinking low`.
