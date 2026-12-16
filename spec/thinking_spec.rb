@@ -211,6 +211,21 @@ RSpec.describe Samagotchi::Thinking do
         .to eq([{ reasoning_effort: "minimal" }, { reasoning_effort: "xhigh" }, { reasoning_effort: "max" }])
       expect(described_class.chat_fields(:default)).to eq({})
     end
+
+    describe ".sent_level" do
+      it "chooses the nearest offered effort, breaking ties upward" do
+        expect(described_class.sent_level(:medium, %i[max high low])).to eq(:high)
+        expect(described_class.sent_level(:high, %i[xhigh medium low])).to eq(:xhigh)
+        expect(described_class.sent_level(:xhigh, %i[max high low])).to eq(:max)
+        expect(described_class.sent_level(:minimal, %i[low medium high xhigh max])).to eq(:low)
+        expect(described_class.sent_level(:medium, %i[high minimal])).to eq(:high)
+      end
+
+      it "uses the conservative scale when unknown and passes off and default" do
+        expect(%i[minimal low medium high xhigh max off default].map { |level| described_class.sent_level(level, nil) })
+          .to eq(%i[low low medium high high high off default])
+      end
+    end
   end
 
   describe ".native" do

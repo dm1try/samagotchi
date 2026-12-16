@@ -59,6 +59,8 @@ module Samagotchi
     # and #image_input read. The adapter defines #list_models (its wire's
     # GET) and calls #init_model_listing from its initializer.
     module ModelListing
+      EffortAnswer = Data.define(:efforts, :why)
+
       # The window (tokens) the host lists for +model+, or nil. The list is
       # read once per models_ttl; a failed listing answers nil.
       def context_window(model:)
@@ -81,6 +83,30 @@ module Samagotchi
         return nil unless models
 
         (models.find { |m| m.id == model.to_s } || models.find { |m| m.id.casecmp?(model.to_s) })&.efforts
+      end
+
+      def settled_efforts(model)
+        @models_mutex.synchronize { @settled_efforts[model.to_s] }
+      end
+
+      def settle_efforts(model, server:)
+        existing = settled_efforts(model)
+        return existing if existing
+
+        fresh = models_if_fresh
+        answer = if server
+                   EffortAnswer.new(efforts: nil, why: :unknown)
+                 elsif fresh
+                   listed = efforts(model: model)
+                   EffortAnswer.new(efforts: listed, why: listed ? :not_offered : :unknown)
+                 else
+                   return EffortAnswer.new(efforts: nil, why: :failed)
+                 end
+        @models_mutex.synchronize { @settled_efforts[model.to_s] ||= answer }
+      end
+
+      def retry_failed_listing!
+        @models_mutex.synchronize { @models_failure_at = nil }
       end
 
       # The cached list while it is fresh (models_ttl), else nil: never a
@@ -108,6 +134,7 @@ module Samagotchi
         @models_ttl = models_ttl
         @models_failure_ttl = [models_ttl, 60].min
         @models_mutex = Mutex.new
+        @settled_efforts = {}
         @models_failure_at = nil
         @models_failure_logged_at = nil
       end

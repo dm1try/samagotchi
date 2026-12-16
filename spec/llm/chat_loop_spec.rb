@@ -92,6 +92,14 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
   end
 
   describe "thinking level" do
+    it "maps the turn's level to the settled model efforts before asking the adapter" do
+      use_settings(thinking: :medium)
+      answer = Samagotchi::LLM::ModelListing::EffortAnswer.new(efforts: %i[low high max], why: :not_offered)
+      adapter.define_singleton_method(:settle_efforts) { |_model, server:| answer }
+      run
+      expect(adapter.requests.last[:options]).to eq(reasoning_effort: "high")
+    end
+
     it "takes the level's fields from the adapter (its wire's shape)" do
       use_settings(thinking: :high)
       allow(adapter).to receive(:thinking_fields).with(:high).and_return({ wire_thinking: "deep" })

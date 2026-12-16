@@ -10,6 +10,7 @@ require_relative "openai_chat"
 require_relative "anthropic_wire"
 require_relative "native_tool_normalizer"
 require_relative "refusal_memo"
+require_relative "chat_thinking"
 require_relative "stream_drops"
 require_relative "stray_tool_call"
 require_relative "../kernel_loop"
@@ -64,6 +65,7 @@ module Samagotchi
     # thread; the text streamed so far is kept, marked [interrupted].
     class ChatLoop < ModelBackend
       include LLM::StreamDrops
+      include ChatThinking
 
       # The line after an answer an OpenAI-compatible host's content filter
       # cut (finish_reason content_filter with text): kept, not asked again.
@@ -399,7 +401,7 @@ module Samagotchi
       def thinking_fields(model = nil)
         return {} if model && @refusals.refused?(:thinking, model)
 
-        adapter.thinking_fields(thinking)
+        adapter.thinking_fields(sent_thinking)
       end
 
       # The host refused +model+'s thinking fields: leave them out from now on.
@@ -884,7 +886,9 @@ module Samagotchi
           # The strategy's edits the apply rule lets through first (stale):
           # this request sends them.
           @loop.apply_llm_context!(@conversation, context: @context, emit: method(:emit))
+          @loop.prepare_efforts if iteration == 1
           window = @window = @loop.context_window(@model_name)
+          @loop.settle_efforts(@model_name, window) if iteration == 1
           observe_context(iteration, window)
           # Before the generation starts: a hook that waits (a question)
           # isn't the generation's time, and a Stop there leaves none started.

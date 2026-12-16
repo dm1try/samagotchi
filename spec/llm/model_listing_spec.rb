@@ -43,6 +43,21 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       expect(adapter.efforts(model: "M")).to eq(%i[low high])
       expect(adapter.efforts(model: "m:nitro")).to be_nil
     end
+
+    it "keeps a successful fresh answer per model, including an unknown one" do
+      adapter_class = Class.new do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize = init_model_listing(300)
+      end
+      adapter = adapter_class.new
+      adapter.store_models!([model_info("reasoning" => { "efforts" => %w[low max] })])
+      expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
+      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
+      adapter.store_models!([model_info("reasoning" => { "efforts" => ["high"] })])
+      expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
+      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
+    end
   end
 
   it "backs off after a failed list without caching it, then retries after the backoff" do

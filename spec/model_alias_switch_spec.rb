@@ -63,6 +63,14 @@ RSpec.describe "Switching model aliases" do
     expect(engine.typed_model_name).to eq("slow")
   end
 
+  it "does not ask when two levels map to the same effort on the cached list" do
+    models({ thinking: :xhigh }, { thinking: :max })
+    adapter = registry.adapter_for(registry.resolve("remote:example").entry)
+    adapter.store_models!([])
+
+    expect(commands.run("/model slow").confirm).to be_nil
+  end
+
   it "asks when a history change rewrites an earlier thought, but not when the levels match" do
     models({ reasoning_history: :all }, { reasoning_history: :turn })
     expect(commands.run("/model slow").confirm).not_to be_nil

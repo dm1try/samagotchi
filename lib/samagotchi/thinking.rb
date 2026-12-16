@@ -49,6 +49,16 @@ module Samagotchi
 
     module_function
 
+    def sent_level(level, efforts)
+      return level unless EFFORTS.include?(level)
+
+      available = efforts || %i[low medium high]
+      return level if available.include?(level)
+
+      index = EFFORTS.index(level)
+      available.min_by { |candidate| [(EFFORTS.index(candidate) - index).abs, -EFFORTS.index(candidate)] }
+    end
+
     # A session's own level from its file or a command word; nil for
     # anything else, default included (unset:
     # the session follows the process default and the model). Never warns:
