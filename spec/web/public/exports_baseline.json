@@ -1670,9 +1670,8 @@
     "commandLine"
   ],
   "thinking_levels.js": [
-    "setThinkingModels",
     "thinkingModelFor",
-    "watchThinkingModels"
+    "thinkingNote"
   ],
   "thinking_ticker.js": [
     "createTicker",

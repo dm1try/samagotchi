@@ -49,6 +49,18 @@ test("a session's line: id, status, model, folder, no chain, parent or delegates
   assert.deepEqual([buttons.continue.shown, buttons.delete.shown, buttons.archive.shown, buttons.stop.shown], [true, true, true, false]);
 });
 
+test("the session bar carries the thinking levels for its host and id, or its alias", () => {
+  const rows = [
+    { name: "q", host: "main", id: "q", thinking: { level: "high", levels: ["off", "high"] } },
+    { name: "fast", isAlias: true, thinking: { level: "max", levels: ["off", "max"] } },
+  ];
+  const model = { ...emptySessionState(), status: "idle", model: "main:q", dir: "/p" };
+  assert.deepEqual(sessionBar(args({ state: model, thinkingModels: rows })).bar.settings.modelThinking,
+    { level: "high", levels: ["off", "high"] });
+  assert.deepEqual(sessionBar(args({ state: { ...model, model: "main:q", modelAlias: "fast" }, thinkingModels: rows }))
+    .bar.settings.modelThinking, { level: "max", levels: ["off", "max"] });
+});
+
 test("a chain link: ← its previous, → its next (no continue then); the links' titles are the lists'", () => {
   const sessions = [
     { id: "prev0000", created_at: "2026-10-01T10:00:00Z", archived: true },

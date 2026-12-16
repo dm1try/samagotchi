@@ -28,8 +28,12 @@ const CTX_OWN = {
   budget_tokens: 64000, budget_source: "session", budget_where: "session",
   own: { strategy: ["stale"], budget_tokens: 64000 },
 };
-const labels = (markup, group) => [...markup.matchAll(new RegExp(`data-act="${group}:[^"]*" aria-pressed="(true|false)"[^>]*>([^<]*)<`, "g"))]
-  .map(([, pressed, label]) => `${label}${pressed === "true" ? "*" : ""}`);
+const labels = (markup, group) => {
+  const root = document.createElement("div");
+  root.innerHTML = markup;
+  return [...root.querySelectorAll(`[data-act^="${group}:"]`)]
+    .map((button) => `${button.textContent}${button.getAttribute("aria-pressed") === "true" ? "*" : ""}`);
+};
 
 test("the chip: ⚙ alone while the session follows the model, its tooltip each value and where it comes from", () => {
   const chip = chipModel({ thinking: THINK_MODEL, reasoningHistory: RH_MODEL, llmContext: CTX_MODEL });
@@ -81,6 +85,38 @@ test("the panel: Thinking, Reasoning history (a chat host's) and Context; the de
   assert.match(ownApply, /<option value="default">default<\/option>/);
   assert.match(ownApply, /<option value="turn_end" selected="">turn_end<\/option>/);
   assert.deepEqual(labels(ownApply, "ctx"), ["default (none)*", "none", "stale", "stale + forget"]);
+});
+
+test("the session panel refreshes when model rows load; its own levels win and a mapped choice is explained", (t) => {
+  const state = {
+    summaries: {
+      thinking: { level: "max", source: "models: q", own: null },
+      reasoningHistory: null, llmContext: null, modelThinking: null,
+    },
+  };
+  const c = control(state);
+  t.after(c.done);
+  c.chip().click();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default (max)*", "off", "low", "medium", "high"]);
+
+  state.summaries.modelThinking = {
+    level: "max", levels: ["off", "high"], runs_at: { max: "xhigh" }, why: "not_offered",
+  };
+  c.ctl.refresh();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default (max → xhigh)*", "off", "high"]);
+  assert.match(c.pop.textContent, /This model has no max: it runs at xhigh, the nearest\./);
+  assert.match(c.pop.querySelector('[role="group"]').getAttribute("aria-describedby"), /session-thinking-level-note/);
+
+  state.summaries.thinking = {
+    level: "max", source: "session", own: "max", levels: ["low", "medium"],
+    runs_at: { max: "xhigh" }, why: "not_offered",
+  };
+  c.ctl.refresh();
+  c.drawChip();
+  assert.deepEqual(labels(c.pop.innerHTML, "think"), ["default", "low", "medium", "max → xhigh*"]);
+  assert.match(c.pop.textContent, /Back on a model with max, it is max again\./);
+  assert.match(c.chip().title, /Thinking: max, runs at xhigh \(this session\)/);
+  c.done();
 });
 
 test("the note: from the next turn's start, after the running turn while one runs, each drawn row's cost", () => {

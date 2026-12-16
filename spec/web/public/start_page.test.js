@@ -31,7 +31,7 @@ const freshLinkState = (model = "fake") => ({ continues: "prev", model, timing: 
 
 // +t+: the test, whose end takes the page away (the chips' popovers are on
 // the shared document's body: the files after this one look theirs up by id).
-function page(t, { listModels = async () => PAYLOAD, stored = null, run = async () => true } = {}) {
+function page(t, { listModels = async () => PAYLOAD, stored = null, run = async () => true, onModels = () => {} } = {}) {
   t.after(() => {
     document.body.innerHTML = "";
     document.body.className = "";
@@ -63,6 +63,7 @@ function page(t, { listModels = async () => PAYLOAD, stored = null, run = async 
     focusPrompt: () => { focused += 1; },
     toast: (text) => toasts.push(text),
     listModels,
+    onModels,
     win,
   });
   // A click on the list's row named +name+ (the panel opened first).
@@ -118,13 +119,55 @@ test("the ⚙ panel shows an alias's LLM-context summary", async (t) => {
     aliases: [{ name: "fast", ref: "openrouter:vendor/model", host: "openrouter", llm_context: LLM_CONTEXT }],
   };
   const p = page(t, { listModels: async () => payload, stored: "fast" });
-
   await p.startPage.loadModels();
 
   assert.equal(p.name(), "fast");
   assert.equal(p.gear.hidden, false);
   p.gear.click();
   assert.deepEqual([...p.panel().querySelectorAll("[aria-pressed=true]")].map((button) => button.textContent), ["default (stale)"]);
+});
+
+test("the Thinking row keeps its requested choice across model picks and shows each model's mapping", async (t) => {
+  const payload = {
+    default: "q",
+    default_host: "main",
+    models: [
+      { name: "q", host: "main", id: "q", thinking: { level: "high", levels_at: 0 } },
+      { name: "main:p", host: "main", id: "p", thinking: { level: "low", levels_at: 1 } },
+    ],
+    aliases: [{ name: "maxer", host: "main", ref: "main:q", thinking: { level: "max", levels_at: 2 }, effort: "max" }],
+    thinking_levels: [
+      { levels: ["off", "high", "max"] },
+      { levels: ["off", "low", "medium"], runs_at: { max: "low" }, why: "not_offered" },
+      { levels: ["off", "high"], runs_at: { max: "xhigh" }, why: "not_offered" },
+    ],
+  };
+  let loadedRows = [];
+  const p = page(t, { listModels: async () => payload, stored: "q", onModels: (rows) => { loadedRows = rows; } });
+  await p.startPage.loadModels();
+  assert.deepEqual(loadedRows.find((row) => row.name === "maxer").thinking, {
+    level: "max", levels_at: 2, levels: ["off", "high"], runs_at: { max: "xhigh" }, why: "not_offered",
+  });
+  p.gear.click();
+  const group = () => p.panel().querySelector('[aria-labelledby="sset-think-label"]');
+  assert.deepEqual([...group().querySelectorAll("button")].map((button) => button.textContent),
+    ["default (high)", "off", "high", "max"]);
+  p.act("think:max");
+  assert.deepEqual(p.startPage.newChoices(), { llm_context: undefined, thinking: "max", toolkit: undefined });
+  p.pick("maxer");
+  p.gear.click();
+  assert.deepEqual([...group().querySelectorAll("button")].map((button) => button.textContent),
+    ["default (max → xhigh)", "off", "high", "max → xhigh"]);
+  assert.match(p.panel().textContent, /This model has no max: it runs at xhigh, the nearest\./);
+  assert.match(p.thinkChip.title, /Thinking: max, runs at xhigh/);
+  assert.match(p.panel().textContent, /Back on a model with max, it is max again\./);
+
+  p.pick("p");
+  assert.equal(p.startPage.newChoices().thinking, "max");
+  p.gear.click();
+  assert.deepEqual([...group().querySelectorAll("button")].map((button) => button.textContent),
+    ["default (low)", "off", "low", "medium", "max → low"]);
+  assert.match(p.thinkChip.title, /Thinking: max, runs at low/);
 });
 
 test("loadModels: a host's warning goes into the tooltip; an empty list leaves the button hidden", async (t) => {

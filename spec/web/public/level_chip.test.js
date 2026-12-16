@@ -27,6 +27,29 @@ test("a session's own level: the default segment reads default alone, the own le
   assert.deepEqual(labels(segments(cfg, { level: "red", source: "models: m", own: null }, null)), ["default (red)*", "red", "blue"]);
 });
 
+test("thinking uses the model's levels, its advertised default, and maps the follow segment when needed", () => {
+  const summary = {
+    level: "default", model_default: "max", levels: ["off", "high"], runs_at: { max: "xhigh" }, own: null,
+  };
+  assert.deepEqual(segments(cfg, summary, null), [
+    { value: "default", label: "default (max → xhigh)", title: "Follow the model (max → xhigh)",
+      className: "sset-near", pressed: true },
+    { value: "off", label: "off", pressed: false },
+    { value: "high", label: "high", pressed: false },
+  ]);
+});
+
+test("an own level outside the model's list is appended, mapped when known, and stays its asked value", () => {
+  const summary = { level: "max", own: "max", levels: ["off", "high"], runs_at: { max: "xhigh" } };
+  assert.deepEqual(segments(cfg, summary, "max"), [
+    { value: "default", label: "default", title: "Follow the model", pressed: false },
+    { value: "off", label: "off", pressed: false },
+    { value: "high", label: "high", pressed: false },
+    { value: "max", label: "max → xhigh", className: "sset-near", pressed: true },
+  ]);
+  assert.equal(segments(cfg, { ...summary, runs_at: {} }, "max").at(-1).label, "max");
+});
+
 // --yes: a pick is the choice, and the panel names the cost (no second ask).
 test("a pick's line is the config's command with --yes; the level the session has is nothing", () => {
   assert.equal(commandLine(cfg, "red", "default"), "/colour red --yes");

@@ -2146,56 +2146,74 @@ test("a costly /reasoning-history asks first; the reply's Apply sends it, and th
   await expect(rh.locator("[aria-pressed=true]")).toHaveText(/^default \(/);
 });
 
-test("the info bar's ⚙ panel sets the session's own settings through its worker, a tap its field alone, and a reload keeps them", async ({ page, script }) => {
-  script("plain");
-  await send(page, "Say pong");
-  await turnEnded(page, 1);
-  const chip = page.locator("#infoBar .settings-chip");
-  await expect(chip).toHaveText("⚙");
-  await expect(chip).not.toHaveClass(/\bown\b/);
-  // On the default kit (full here), 🧰 alone; its tooltip names the kit.
-  await expect(page.locator("#infoBar .tools-chip")).toHaveText("🧰");
-  await expect(page.locator("#infoBar .tools-chip")).toHaveAttribute("title", /^Toolkit: full \(the default\)/);
+test("the info bar's ⚙ panel sets the session's own settings through its worker, a tap its field alone, and a reload keeps them", async ({ page, script, chi }) => {
+  const listed = path.join(chi.dirs.fake, "models.json");
+  fs.writeFileSync(listed, JSON.stringify({
+    data: [{ id: "fake-script", reasoning: { supported_efforts: ["max", "high", "low"] } }],
+  }));
+  try {
+    script("plain");
+    await page.reload();
+    await send(page, "Say pong");
+    await turnEnded(page, 1);
+    const chip = page.locator("#infoBar .settings-chip");
+    await expect(chip).toHaveText("⚙");
+    await expect(chip).not.toHaveClass(/\bown\b/);
+    // On the default kit (full here), 🧰 alone; its tooltip names the kit.
+    await expect(page.locator("#infoBar .tools-chip")).toHaveText("🧰");
+    await expect(page.locator("#infoBar .tools-chip")).toHaveAttribute("title", /^Toolkit: full \(the default\)/);
 
-  await chip.click();
-  const pop = page.locator("#settingsPopover");
-  await expect(pop).toBeVisible();
-  const ctx = pop.getByRole("group", { name: "Context" });
-  await expect(ctx.locator("[aria-pressed=true]")).toHaveText("default (none)");
-  // A tap runs its command at once (its reply in the conversation); the panel stays open, and the
-  // pressed segment and the chip follow the reply.
-  await pop.getByRole("group", { name: "Thinking" }).getByRole("button", { name: "low", exact: true }).click();
-  await expect(page.locator("#history .bubble.command").last()).toContainText("thinking: low (session)");
-  await expect(chip).toHaveText("⚙ think low");
-  await expect(chip).toHaveClass(/\bown\b/);
-  await expect(pop).toBeVisible();
-  await expect(pop.getByRole("group", { name: "Thinking" }).locator("[aria-pressed=true]")).toHaveText("low");
-  await ctx.getByRole("button", { name: "stale + forget", exact: true }).click();
-  await expect(page.locator("#history .bubble.command").last()).toContainText("forget_outputs joins the tool list");
-  await expect(chip).toHaveText("⚙ think low · ctx stale,forget");
-  await expect(ctx.locator("[aria-pressed=true]")).toHaveText("stale + forget");
-  await expect(ctx.getByRole("button", { name: "default", exact: true })).toBeVisible();
+    await chip.click();
+    const pop = page.locator("#settingsPopover");
+    await expect(pop).toBeVisible();
+    const ctx = pop.getByRole("group", { name: "Context" });
+    await expect(ctx.locator("[aria-pressed=true]")).toHaveText("default (none)");
+    // A tap runs its command at once (its reply in the conversation); the panel stays open, and the
+    // pressed segment and the chip follow the reply.
+    await pop.getByRole("group", { name: "Thinking" }).getByRole("button", { name: "low", exact: true }).click();
+    await expect(page.locator("#history .bubble.command").last()).toContainText("thinking: low (session)");
+    await expect(chip).toHaveText("⚙ think low");
+    await expect(chip).toHaveClass(/\bown\b/);
+    await expect(pop).toBeVisible();
+    await expect(pop.getByRole("group", { name: "Thinking" }).locator("[aria-pressed=true]")).toHaveText("low");
+    await ctx.getByRole("button", { name: "stale + forget", exact: true }).click();
+    await expect(page.locator("#history .bubble.command").last()).toContainText("forget_outputs joins the tool list");
+    await expect(chip).toHaveText("⚙ think low · ctx stale,forget");
+    await expect(ctx.locator("[aria-pressed=true]")).toHaveText("stale + forget");
+    await expect(ctx.getByRole("button", { name: "default", exact: true })).toBeVisible();
 
-  // The disclosure's Set sends the apply rule alone: the session's own strategy stays (D2).
-  await pop.getByRole("button", { name: /Apply and budget/ }).click();
-  await pop.locator('select[name="apply"]').selectOption("turn_end");
-  await pop.locator(".llmctx-set").click();
-  await expect(page.locator("#history .bubble.command").last()).toContainText("/llm-context apply turn_end");
-  await expect(page.locator("#history .bubble.command").last()).toContainText("this session's own: strategy stale, forget; apply turn_end");
-  await expect(chip).toHaveText("⚙ think low · ctx stale,forget · apply turn_end");
-  await page.keyboard.press("Escape");
-  await expect(pop).toBeHidden();
-  await page.reload();
-  await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low · ctx stale,forget · apply turn_end");
+    // The disclosure's Set sends the apply rule alone: the session's own strategy stays (D2).
+    await pop.getByRole("button", { name: /Apply and budget/ }).click();
+    await pop.locator('select[name="apply"]').selectOption("turn_end");
+    await pop.locator(".llmctx-set").click();
+    await expect(page.locator("#history .bubble.command").last()).toContainText("/llm-context apply turn_end");
+    await expect(page.locator("#history .bubble.command").last()).toContainText("this session's own: strategy stale, forget; apply turn_end");
+    await expect(chip).toHaveText("⚙ think low · ctx stale,forget · apply turn_end");
+    await page.keyboard.press("Escape");
+    await expect(pop).toBeHidden();
+    await page.reload();
+    await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low · ctx stale,forget · apply turn_end");
 
-  // A strategy tap keeps the own apply rule; the Context row's default resets all three.
-  await page.locator("#infoBar .settings-chip").click();
-  await ctx.getByRole("button", { name: "stale", exact: true }).click();
-  await expect(page.locator("#history .bubble.command").last()).toContainText("this session's own: strategy stale; apply turn_end");
-  await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low · ctx stale · apply turn_end");
-  await ctx.getByRole("button", { name: "default", exact: true }).click();
-  await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low");
-  await expect(ctx.locator("[aria-pressed=true]")).toHaveText("default (none)");
+    // A strategy tap keeps the own apply rule; the Context row's default resets all three.
+    await page.locator("#infoBar .settings-chip").click();
+    await ctx.getByRole("button", { name: "stale", exact: true }).click();
+    await expect(page.locator("#history .bubble.command").last()).toContainText("this session's own: strategy stale; apply turn_end");
+    await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low · ctx stale · apply turn_end");
+    await ctx.getByRole("button", { name: "default", exact: true }).click();
+    await expect(page.locator("#infoBar .settings-chip")).toHaveText("⚙ think low");
+    await expect(ctx.locator("[aria-pressed=true]")).toHaveText("default (none)");
+
+    await page.locator("#prompt").fill("/thinking medium");
+    await page.locator("#actionBtn").click();
+    await expect(page.locator("#history .bubble.command").last()).toContainText("thinking: medium");
+    await chip.click();
+    const think = pop.getByRole("group", { name: "Thinking" });
+    await expect(think.getByRole("button", { name: "medium → high", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(pop).toContainText("This model has no medium: it runs at high, the nearest.");
+    await expect(think).toHaveAttribute("aria-describedby", "session-thinking-level-note");
+  } finally {
+    fs.rmSync(listed, { force: true });
+  }
 });
 
 // Notifications: the tab says whether it is in front through a stubbed
