@@ -416,13 +416,50 @@ test("prompt_restored: a full composer keeps its text", async () => {
   assert.ok(!page.names().includes("restoreVerify"));
 });
 
-test("command_ran: a /model run sets the open session's model and draws its bubble", async () => {
+test("command_ran: a /model run sets the ref and alias and draws its bubble", async () => {
   const { page, handlers } = fakePage();
   page.open("s2", { model: "old" });
-  await handlers.command_ran({ line: "/model new", output: "ok", model_name: "new", client_id: ME });
-  assert.equal(page.current.model, "new");
+  await handlers.command_ran({ line: "/model small", output: "ok", model_name: "box:gemma-small", model_alias: "small", client_id: ME });
+  assert.equal(page.current.model, "box:gemma-small");
+  assert.equal(page.current.modelAlias, "small");
   assert.equal(page.current.served, null);
   assert.deepEqual(page.names(), ["updateInfoBar", "addCommandBubble"]);
+});
+
+test("command_ran: switching aliases on one ref updates the bar and picker; /thinking keeps the alias", async () => {
+  const { page, deps } = fakePage();
+  page.open("s2", { model: "box:gemma", modelAlias: "quick" });
+  const syncedAliases = [];
+  const handlers = createStreamHandlers({
+    ...deps,
+    syncModelPick: () => syncedAliases.push(page.current.modelAlias),
+  });
+
+  await handlers.command_ran({
+    line: "/model fast", output: "ok", model_name: "box:gemma",
+    model_alias: "fast", client_id: ME,
+  });
+
+  assert.deepEqual([page.current.model, page.current.modelAlias], ["box:gemma", "fast"]);
+  assert.deepEqual(syncedAliases, ["fast"]);
+  assert.equal(page.names().filter((name) => name === "updateInfoBar").length, 1);
+
+  await handlers.command_ran({
+    line: "/thinking low", output: "ok", model_name: "box:gemma",
+    model_alias: "fast", thinking: "low", client_id: ME,
+  });
+
+  assert.deepEqual([page.current.model, page.current.modelAlias, page.current.thinking], ["box:gemma", "fast", "low"]);
+  assert.deepEqual(syncedAliases, ["fast", "fast"]);
+  assert.equal(page.names().filter((name) => name === "updateInfoBar").length, 2);
+});
+
+test("command_ran from an older worker leaves the ref display without an alias", async () => {
+  const { page, handlers } = fakePage();
+  page.open("s2", { model: "old", modelAlias: "stale" });
+  await handlers.command_ran({ line: "/model new", output: "ok", model_name: "new", client_id: ME });
+  assert.equal(page.current.model, "new");
+  assert.equal(page.current.modelAlias, null);
 });
 
 test("command_ran: a /reload's command list replaces the session's, from any tab; others leave it", async () => {

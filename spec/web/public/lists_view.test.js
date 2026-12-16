@@ -181,6 +181,12 @@ test("cardTemplate: the ctx tooltip carries the side requests line", () => {
   assert.ok(out.includes("side requests: 1 (btw) · 300 in / 3 out · $0.0012"));
 });
 
+test("cardTemplate does not show the session's model", () => {
+  const out = markupOf(cardTemplate(sess("model1", { model_name: "box:gemma-small", model_alias: "small" }), {}, { title: "T" }));
+  const plain = markupOf(cardTemplate(sess("model2", { model_name: "box:gemma-small" }), {}, { title: "T" }));
+  assert.doesNotMatch(out + plain, /session-model|box:gemma-small/);
+});
+
 test("cardTemplate: no recap line when the title is the recap's first sentence; shown under an auto title (D5)", () => {
   const recapLine = (s) => markupOf(cardTemplate(s, {}, { title: previewForCard(s) })).includes(`class="recap" title="${s.recap}"`);
   assert.equal(recapLine(sess("a1", { recap: "Fixed the parser.", first_preview: "fix it" })), false);

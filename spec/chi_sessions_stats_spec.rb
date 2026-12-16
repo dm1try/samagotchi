@@ -105,6 +105,18 @@ RSpec.describe "chi sessions stats" do
   end
 
   describe "a stopped session (no live worker)" do
+    it "prints the active alias before its resolved ref in the text header" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "gemma4")
+      session = make
+      session.model_typed = "fast"
+      session.save(state_dir: state_dir)
+
+      out, _err, code = run_stats(session.id)
+
+      expect(code).to eq(0)
+      expect(out.lines.first.chomp).to eq("#{session.id[0, 8]}  idle    fast (gemma4)")
+    end
+
     it "prints the header and the /stats text from analytics.json, exit 0" do
       session = make
       save_analytics(session)

@@ -259,6 +259,10 @@ reads fresh too.
 field only when the payload carries it: `session_payload.js` reads its sources from here), its hub card source
 (`fieldsFromCard`: owner, workerVersion, workerFeatures, bridgeUp; never status), its redraws (store `ORDER` names)
 and its writers. A new field starts in `emptySessionState` and gets an entry (its spec checks both).
+The model ref is `model`; its owner-facing alias is `modelAlias`. A full show reads both from the session, and
+`command_ran` patches both from `model_name` and `model_alias` (an older event without `model_alias` clears the alias
+so the ref is shown). The info bar puts the alias first and keeps the ref in its title. Participant views never
+receive this owner-only model label.
 
 A source's `undefined` means "this payload doesn't say", never "none": `promptParts` (the show's `prompt_parts`)
 is the case to copy. A turn end's `?tail=1` re-read from an older live worker leaves the key out, so the page keeps

@@ -852,6 +852,12 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(result.changed).to eq([])
     end
 
+    it "shows an active alias before its resolved ref" do
+      allow(engine).to receive(:model_alias).and_return("small")
+
+      expect(commands.run("/model").output).to include("runtime model: small (splash:test-id)")
+    end
+
     it "refuses /model clear with an error when there is no default" do
       result = commands.run("/model clear")
 

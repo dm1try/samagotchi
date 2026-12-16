@@ -899,7 +899,8 @@ them, when background tasks still run (OK stops them).
 
 `chi sessions stats ID [--format text|json]` prints a session's cost, tokens
 and progress without running a model turn — the same text `/stats` prints in
-a terminal, headed by `<id8>  <status>  <model>`: a live worker answers its
+a terminal, headed by `<id8>  <status>  <model>` (the active alias first,
+with its resolved ref in parentheses): a live worker answers its
 Bridge's `GET stats`, else the snapshot is rebuilt from the session's saved
 `analytics.json` (never starting a worker; a worker that does not answer in
 time falls back to the disk and the line says so). `--format json` prints one
@@ -2253,8 +2254,8 @@ In interactive assist mode, you can switch the request model without restarting:
 - `/model host:model` or `/model host:alias`: qualified host routing (only `:` names a host; `openai/gpt-4o` is a model id). `host:alias` applies the alias; an alias whose target names another host is refused (`alias 'tiny' names host 'box', not 'openrouter'`). Aliases apply once: an alias pointing to another alias sends that name as written.
 - `/model --default <name>`: set session model and persist as new default (`default.model`) in `config.yml` for future sessions (supports `host:model` full ref). It writes only the file: an exported `SAMAGOTCHI_DEFAULT_MODEL` (or `--model`) still wins over it.
 - `/model <name> --alias <alias>`: create alias for current effective model (alias value may be bare or `host:model`).
-- `/model`: show the effective model (and default when diverged: `runtime model: <effective> (default: <default>, profile=<name>, <source>)`, e.g. `profile=qwen36, server (chat_template)`). When the session's prompt carries model notes the line ends with `; notes: model_notes_deepseek (system, 612 chars)`; a switch's `runtime model set to …` names the new model's ([Memory](memory.md#model-notes)).
-- `/model main:served`: follow whatever host `main` serves now (configuration.md, "The model a host serves now"); a bare `/model` then shows `runtime model: main:served → <id>`, the id it runs on now.
+- `/model`: show the effective model (and default when diverged: `runtime model: <effective> (default: <default>, profile=<name>, <source>)`, e.g. `profile=qwen36, server (chat_template)`). When the session uses an alias, it is shown first with the resolved ref in parentheses; a served model still shows `→ <id>`. When the session's prompt carries model notes the line ends with `; notes: model_notes_deepseek (system, 612 chars)`; a switch's `runtime model set to …` names the new model's ([Memory](memory.md#model-notes)).
+- `/model main:served`: follow whatever host `main` serves now (configuration.md, "The model a host serves now"); a bare `/model` then shows `runtime model: main:served → <id>`, the id it runs on now. If the session uses an alias for that ref, the alias leads and the ref remains in parentheses.
 - `/model clear` (or `default`/`none`/`off`): clear the session override, reverting to the configured default.
 - Once the session has a model reply, a switch to another model asks first from a web tab or a TUI (the new model
   has no cache of the conversation): the reply names the line with `--yes` that applies it, flags and all
@@ -2271,7 +2272,8 @@ In interactive assist mode, you can switch the request model without restarting:
 - In the web, the info bar's model name is a button (its small chevron) while the session may switch: a click opens
   the start page's searchable model list above the composer, the session's model chosen; a pick sends `/model
   <name>` as typed (its question is the warning block; **Switch model** applies it, and then only the line above
-  shows, no command lines). On a phone, ⋯'s **Model** row opens it. While a turn runs, in a session a terminal owns,
+  shows, no command lines). The bar shows the alias first and keeps the resolved ref in its tooltip. On a phone, ⋯'s
+  **Model** row opens it. While a turn runs, in a session a terminal owns,
   on an archived or continued link, and for a participant, the name is plain text (`/model` typed mid-turn still
   waits for the turn's end).
 - `/guardrails`: the guardrail rules (by source), what failed to load, your stored approvals, and System 1's

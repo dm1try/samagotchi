@@ -23,6 +23,12 @@ RSpec.describe Samagotchi::TerminalUI::StatusRow do
     expect(surface.slots[:status]).to eq(["status> model=m2 (default: m1) | ↳ 3f2a1c9e | ctx=12.3% (under20) | mem: notes, cli | muted: gh"])
   end
 
+  it "does not call an active default alias a non-default model" do
+    row.update(model: "box:gemma-small", model_alias: "small", default_model: "small")
+
+    expect(surface.slots[:status]).to eq(["status> model=small (box:gemma-small)"])
+  end
+
   it "cuts a row too long for the width at a word, with an ellipsis" do
     narrow = described_class.new(RecordingSurface.new(columns: 41))
     narrow.update(model: "m1", context: { est_pct: 12.34, bucket: "under20" }, used_memories: %w[notes])
@@ -32,9 +38,9 @@ RSpec.describe Samagotchi::TerminalUI::StatusRow do
   end
 
   it "names the served model first when the server served another" do
-    row.update(model: "m1", default_model: "m1", served: %w[ornith m1])
+    row.update(model: "m1", model_alias: "small", default_model: "m1", served: %w[ornith m1])
 
-    expect(surface.slots[:status]).to eq(["status> model=ornith (served; asked m1)"])
+    expect(surface.slots[:status]).to eq(["status> model=ornith (served; asked small (m1))"])
   end
 
   describe "a served model (main:served)" do
@@ -47,11 +53,11 @@ RSpec.describe Samagotchi::TerminalUI::StatusRow do
     end
 
     it "follows each generation's id for an alias of main:served (the name its command_ran gave)" do
-      row.update(model: "splash", model_served: "q4")
-      expect(surface.slots[:status]).to eq(["status> model=splash·q4"])
+      row.update(model: "main:served", model_alias: "splash", model_served: "q4")
+      expect(surface.slots[:status]).to eq(["status> model=splash (main:served)·q4"])
 
       row.take_event({ type: :generation_completed, requested_model: "q8", served_model: "q8" })
-      expect(surface.slots[:status]).to eq(["status> model=splash·q8"])
+      expect(surface.slots[:status]).to eq(["status> model=splash (main:served)·q8"])
     end
 
     it "shows the plain ref for a state without the id (an older worker), and takes no id for another model" do
@@ -154,6 +160,12 @@ RSpec.describe Samagotchi::TerminalUI::StatusRow do
 
       expect(surface.slots[:status])
         .to eq(["status> model=ornith (served; asked m2) | ↳ 3f2a1c9e | ctx=12.3% (under20) | mem: notes, cli | muted: gh"])
+    end
+
+    it "shows the model alias before its ref from session state" do
+      row.take_state(state.merge(model_name: "box:gemma-small", model_alias: "small", served_model: nil))
+
+      expect(surface.slots[:status].first).to start_with("status> model=small (box:gemma-small)")
     end
 
     it "shows the state's title and follows its clearing" do

@@ -63,6 +63,50 @@ test("modelRows gives name, host, id and whether the row is the default host's",
   assert.deepEqual(modelRows({ models: [{ name: "" }, { name: "a", host: "h", id: "a" }] }).map((r) => r.name), ["a"]);
 });
 
+test("modelRows maps aliases to rows with their target and own settings", () => {
+  const [alias] = modelRows({ aliases: [{
+    name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
+    thinking: { level: "max", source: "models: deepseek-max" }, effort: "max", unavailable: true,
+  }] });
+
+  assert.deepEqual(alias, {
+    name: "deepseek-max", host: "cloud", id: "deepseek-max", ref: "cloud:deepseek-v4.1-flash",
+    targetId: "deepseek-v4.1-flash", isAlias: true, isDefaultHost: false, unavailable: true,
+    thinking: { level: "max", source: "models: deepseek-max" }, effort: "max",
+  });
+  assert.deepEqual(groupRows([alias]), []);
+  assert.equal(rowNote(alias, "other"), "thinking max · host down");
+  assert.equal(rowTitle(alias), "deepseek-max → cloud · deepseek-v4.1-flash; thinking: max; host cloud didn't list its models (down?); a chat on it may fail");
+  assert.deepEqual(recentRows([alias], ["deepseek-max"]).map((row) => row.name), ["deepseek-max"]);
+});
+
+test("alias notes use the server's effective effort while keeping sampling text in the tooltip", () => {
+  const [alias] = modelRows({ aliases: [{
+    name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
+    effort: "max", sampling: "reasoning={effort=high} (models: deepseek-max)",
+  }] });
+
+  assert.equal(rowNote(alias, "other"), "thinking max");
+  assert.match(rowTitle(alias), /sampling: reasoning=\{effort=high\} \(models: deepseek-max\)/);
+  const noEffort = modelRows({ aliases: [{
+    name: "unset", ref: "cloud:model", host: "cloud", sampling: "reasoning={effort=high}",
+  }] })[0];
+  assert.equal(rowNote(noEffort, "other"), "");
+});
+
+test("alias search matches the alias name and its target model", () => {
+  const alias = modelRows({ aliases: [{
+    name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
+  }] });
+  const byAlias = matchModels(alias, "deepseek-max")[0];
+  assert.equal(byAlias.row.isAlias, true);
+  assert.deepEqual(cut(byAlias.row.name, byAlias.nameMarks), ["deepseek-max"]);
+  const byTarget = matchModels(alias, "deepseek-v4.1")[0];
+  assert.equal(byTarget.row.name, "deepseek-max");
+  assert.deepEqual(cut(byTarget.row.targetId, byTarget.targetMarks), ["deepseek-v4.1"]);
+  assert.deepEqual(matchModels(alias, "deepseek no-such-model"), []);
+});
+
 test("shortName drops an org prefix, keeps the tag and names non-default hosts", () => {
   const rows = [
     { name: "openrouter:vendor/model:Q4_K_M", host: "openrouter", id: "vendor/model:Q4_K_M", isDefaultHost: false },
@@ -116,6 +160,19 @@ test("modelRows puts the server's unshifted default (host nil) in the default gr
   assert.equal(groups.length, 1);
   assert.equal(groups[0].host, "llama");
   assert.deepEqual(groups[0].rows.map((x) => x.id), ["llama-a", "openrouter:x"]);
+});
+
+test("modelRows drops only an unshifted default that is also an alias", () => {
+  const rows = modelRows({
+    default: "dhigh",
+    models: [{ name: "dhigh", host: null, id: "dhigh" }, { name: "main:other", host: "main", id: "other" }],
+    aliases: [{ name: "dhigh", ref: "main:model", host: "main", effort: "high" }],
+  });
+
+  assert.deepEqual(rows.map((row) => row.name), ["main:other", "dhigh"]);
+  const alias = rows.find((row) => row.isAlias);
+  assert.equal(rowNote(alias, "dhigh"), "thinking high · default");
+  assert.equal(pickModel(rows, "dhigh", null), "dhigh");
 });
 
 test("groupRows keeps the hosts' order, the default host first, ids A-Z inside a host", () => {

@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Pick a model by alias, see its target and thinking level, and keep the chosen name visible
+  in the conversation and terminal.
+
 ### Changed
 
 - Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue;

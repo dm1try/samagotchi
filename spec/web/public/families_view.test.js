@@ -61,6 +61,12 @@ test("familyRowsTemplate: one row per member, indented by depth, escaped, with i
   assert.doesNotMatch(html, /card-arch/);
 });
 
+test("familyRowsTemplate does not show the session's model", () => {
+  const fam = family(del("c1", "p", { model_name: "box:gemma-small", model_alias: "small" }));
+  const html = familyRowsHtml(fam, { now: NOW });
+  assert.doesNotMatch(html, /fr-model|box:gemma-small/);
+});
+
 test("familyRowsTemplate: a waiting row drops its live badge; an errored one wears an error badge", () => {
   const fam = family(
     del("c1", "p", { owner: "worker", pending_question: { id: "q", kind: "question" } }),

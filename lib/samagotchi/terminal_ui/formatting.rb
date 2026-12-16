@@ -629,13 +629,16 @@ module Samagotchi
       # name asked (see Engine#served_model); shown first when it's another
       # model, unless +expected+ (the host's served: names it).
       # +model_served+: a served model's id now (main:served·<id>).
-      def status_model_text(model, default_model, served: nil, served_for: nil, expected: false, model_served: nil)
+      # +model_alias+: the name the session uses for its resolved ref.
+      def status_model_text(model, default_model, served: nil, served_for: nil, expected: false, model_served: nil, model_alias: nil)
+        name = model_alias && model_alias != model ? "#{model_alias} (#{model})" : model
         if !expected && ServedModel.differs?(served_for, served)
-          asked = model.to_s.length > STATUS_ASKED_MAX ? "#{model.to_s[0, STATUS_ASKED_MAX - 1]}…" : model
+          asked = name.to_s.length > STATUS_ASKED_MAX ? "#{name.to_s[0, STATUS_ASKED_MAX - 1]}…" : name
           return "model=#{served} (served; asked #{asked})"
         end
-        shown = model_served ? "#{model}·#{model_served}" : model
-        return "model=#{shown}" if default_model.nil? || model == default_model
+        shown = model_served ? "#{name}·#{model_served}" : name
+        default_alias = model_alias && default_model && model_alias.casecmp?(default_model)
+        return "model=#{shown}" if default_model.nil? || model == default_model || default_alias
 
         "model=#{shown} (default: #{default_model})"
       end

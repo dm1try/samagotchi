@@ -144,6 +144,70 @@ RSpec.describe Samagotchi::ModelCatalog do
     end
   end
 
+  describe ".aliases" do
+    it "lists aliases with their resolved ref and host availability" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases)
+        .and_return("fast" => "gemma-4", "small" => "box:gemma-small", "lost" => "qwen3:model")
+      results = {
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [info("gemma-4")]),
+        "box" => Samagotchi::HostRegistry::HostListing.new(models: [], error: "connection refused")
+      }
+
+      expect(described_class.aliases(registry, results: results)).to eq([
+        { name: "fast", ref: "gemma-4", host: "default" },
+        { name: "small", ref: "box:gemma-small", host: "box", unavailable: true },
+        { name: "lost", ref: "qwen3:model", host: "qwen3", unknown: true }
+      ])
+    end
+
+    it "marks aliases to unknown hosts without mistaking a listed colon model for a host" do
+      registry = Samagotchi::HostRegistry.new(hosts_config: {
+        "default" => { host: "localhost", port: 8080 },
+        "box" => { host: "box.test", port: 8083 }
+      }, env: {})
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases)
+        .and_return("dbad" => "nohost:org/x", "simple" => "nohost:x", "tag" => "qwen3:8b")
+      results = {
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [info("qwen3:8b")]),
+        "box" => Samagotchi::HostRegistry::HostListing.new(models: [info("big")])
+      }
+
+      expect(described_class.aliases(registry, results: results)).to eq([
+        { name: "tag", ref: "qwen3:8b", host: "default" },
+        { name: "dbad", ref: "nohost:org/x", host: "nohost", unknown: true },
+        { name: "simple", ref: "nohost:x", host: "nohost", unknown: true }
+      ])
+      expect(described_class.payload(results, registry: registry, default_name: nil)[:aliases]).to eq([
+        { name: "tag", ref: "qwen3:8b", host: "default" },
+        { name: "dbad", ref: "nohost:org/x", host: "nohost" },
+        { name: "simple", ref: "nohost:x", host: "nohost" }
+      ])
+    end
+
+    it "keeps an unconfigured colon-tag alias on the default host until a successful list rules it out" do
+      registry = Samagotchi::HostRegistry.new(hosts_config: {
+        "default" => { host: "localhost", port: 8080 },
+        "box" => { host: "box.test", port: 8083 }
+      }, env: {})
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("tag" => "qwen3:8b")
+      empty_default = Samagotchi::HostRegistry::HostListing.new(models: [info("gemma-4")])
+      default_down = Samagotchi::HostRegistry::HostListing.new(models: [], error: "connection refused")
+      box_listing = Samagotchi::HostRegistry::HostListing.new(models: [info("box-model")])
+
+      expect(described_class.aliases(registry, results: {
+        "default" => empty_default, "box" => box_listing
+      })).to eq([{ name: "tag", ref: "qwen3:8b", host: "qwen3", unknown: true }])
+
+      expect(described_class.aliases(registry, results: {
+        "default" => default_down, "box" => box_listing
+      })).to eq([{ name: "tag", ref: "qwen3:8b", host: "default", unavailable: true }])
+
+      expect(described_class.aliases(registry)).to eq([{ name: "tag", ref: "qwen3:8b", host: "default" }])
+      expect(described_class.aliases(registry, results: {}))
+        .to eq([{ name: "tag", ref: "qwen3:8b", host: "default" }])
+    end
+  end
+
   # A host whose own listing names exactly one id gets a "host:served" row
   # (the model value `served`: whatever it serves now).
   describe "the served row" do

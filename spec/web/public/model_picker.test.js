@@ -210,6 +210,48 @@ test("a pick by default stores the choice and puts it first in Recent", () => {
   assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), ["box:alpha", "other"]);
 });
 
+test("Aliases follows Recent, searches target models, and picks and remembers the alias name", () => {
+  const payload = {
+    ...PAYLOAD,
+    aliases: [{ name: "fast", ref: "box:alpha", host: "box", thinking: { level: "high" }, effort: "high" }],
+  };
+  const p = picker({ payload, stored: "fast", recent: ["fast"] });
+  p.button.click();
+
+  assert.deepEqual([...p.list.querySelectorAll(".model-group")].map((el) => el.textContent),
+    ["Recent", "Aliases", "default default host", "box", "down host down"]);
+  const aliasRows = [...p.list.querySelectorAll(".model-option.alias")];
+  assert.deepEqual(aliasRows.map((row) => row.classList.contains("chosen")), [true, false]);
+  assert.match(aliasRows[0].textContent, /fast→ box · alpha/);
+  assert.match(aliasRows[0].textContent, /thinking high/);
+
+  p.type("alpha");
+  assert.equal(p.list.querySelector(".model-option.alias .model-to mark")?.textContent, "alpha");
+  p.type("fast");
+  assert.equal(p.list.querySelector(".model-option.alias .model-alias mark")?.textContent, "fast");
+  p.key("Enter");
+  assert.deepEqual(p.picks, ["fast"]);
+  assert.equal(localStorage.getItem(MODEL_KEY), "fast");
+  assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), ["fast"]);
+});
+
+test("an alias default has one chosen row under Aliases and keeps its default note", () => {
+  const payload = {
+    default: "dhigh",
+    models: [{ name: "dhigh", host: null, id: "dhigh" }],
+    aliases: [{ name: "dhigh", ref: "main:model", host: "main", effort: "high" }],
+  };
+  const p = picker({ payload, stored: "dhigh", recent: ["dhigh"] });
+  p.button.click();
+
+  const options = [...p.list.querySelectorAll(".model-option")];
+  assert.equal(options.length, 2, "one Recent copy and one Aliases copy");
+  assert.equal(options.filter((row) => row.classList.contains("chosen")).length, 1);
+  assert.equal(options[0].classList.contains("alias"), true);
+  assert.match(options[0].textContent, /thinking high · default/);
+  assert.equal(p.ctl.chosenRow().isAlias, true);
+});
+
 test("restore goes back to the stored name while offered, else the default; nothing before the list", () => {
   const p = picker({ stored: "other" });
   p.ctl.show("box:alpha");

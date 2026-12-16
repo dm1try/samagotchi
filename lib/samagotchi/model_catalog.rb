@@ -85,7 +85,8 @@ module Samagotchi
       end
       default, typed = default_for(default_name, listing.rows, registry)
       { default: default, default_typed: typed, default_host: registry.default_entry&.name, models: models,
-        aliases: aliases(registry), warnings: listing.warnings }
+        aliases: aliases(registry, results: results).map { |row| row.slice(:name, :ref, :host) },
+        warnings: listing.warnings }
     end
 
     # The alias (or the ref) that takes +row+'s name elsewhere, or nil
@@ -152,17 +153,64 @@ module Samagotchi
 
     # config.yml's aliases, each under the host its target goes to: the
     # default host's first, then by host and name.
-    def aliases(registry)
+    def aliases(registry, results: nil)
       default_host = registry.default_entry&.name
       names = begin
         ConfigFile.model_aliases
       rescue StandardError
         {}
       end
-      rows = names.keys.map do |name|
-        { name: name, ref: registry.model_ref(name).ref, host: registry.resolve(name).entry.name }
+      rows = names.keys.filter_map do |name|
+        alias_row(name, registry, results)
       end
       rows.sort_by { |row| [row[:host] == default_host ? 0 : 1, row[:host], row[:name]] }
+    end
+
+    def alias_row(name, registry, results)
+      ref = registry.model_ref(name).ref
+      target = registry.resolve(name)
+      unknown_host = unknown_alias_host(ref, registry, results)
+      host = unknown_host || target.entry.name
+      row = { name: name, ref: ref, host: host }
+      if results
+        listing = results[host]
+        if unknown_host
+          row[:unknown] = true
+        elsif listing&.error
+          row[:unavailable] = true
+        elsif !listing && host != registry.default_entry&.name
+          row[:unknown] = true
+        end
+      elsif unknown_host
+        row[:unknown] = true
+      end
+      row
+    rescue StandardError => e
+      Log.warn(:model, "alias_listing_failed", alias: name.to_s, error: e.class.name, msg: e.message.to_s[0, 500])
+      ref = ConfigFile.model_aliases.fetch(name, "").to_s
+      prefix = ref.split(":", 2).first
+      { name: name.to_s, ref: ref, host: prefix.to_s, unknown: true }
+    end
+
+    # An unconfigured prefix may also be part of a model id (qwen3:8b).
+    # Keep a listed default-host id on that host; otherwise retain the
+    # prefix the alias names instead of presenting it as the default host.
+    def unknown_alias_host(ref, registry, results)
+      prefix, rest = ref.to_s.split(":", 2)
+      known_host = registry.entries.keys.any? { |name| name.to_s.casecmp?(prefix.to_s) }
+      return nil if rest.to_s.empty? || known_host
+
+      explicit = ConfigFile.unknown_host_prefix(ref, hosts: registry.entries)
+      return explicit if explicit
+      return nil unless prefix.match?(ConfigFile::HOST_NAME_RE)
+
+      default = registry.default_entry
+      listing = default && results&.[](default.name)
+      return nil unless listing && listing.error.nil?
+
+      listed = listing&.models&.any? { |model| model.id.casecmp?(ref) }
+      declared = default&.models&.key?(ref.downcase)
+      prefix unless listed || declared
     end
   end
 end

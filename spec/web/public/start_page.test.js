@@ -112,6 +112,21 @@ test("loadModels: the button shows with the stored choice; ⚙'s rows follow the
   assert.equal(p.focused(), 1);
 });
 
+test("the ⚙ panel shows an alias's LLM-context summary", async (t) => {
+  const payload = {
+    ...PAYLOAD,
+    aliases: [{ name: "fast", ref: "openrouter:vendor/model", host: "openrouter", llm_context: LLM_CONTEXT }],
+  };
+  const p = page(t, { listModels: async () => payload, stored: "fast" });
+
+  await p.startPage.loadModels();
+
+  assert.equal(p.name(), "fast");
+  assert.equal(p.gear.hidden, false);
+  p.gear.click();
+  assert.deepEqual([...p.panel().querySelectorAll("[aria-pressed=true]")].map((button) => button.textContent), ["default (stale)"]);
+});
+
 test("loadModels: a host's warning goes into the tooltip; an empty list leaves the button hidden", async (t) => {
   const p = page(t, { listModels: async () => ({ ...PAYLOAD, warning: "box: down" }) });
   await p.startPage.loadModels();

@@ -102,6 +102,13 @@ test("modelLabel names a served ref by the id it runs on now; without one (an ol
   assert.equal(modelLabel("served", null, null, null, "unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL").text, "served · Inkling-2-Mini-GGUF:UD-Q8_K_XL");
 });
 
+test("modelLabel shows an alias first, keeps its ref in the title, and leaves served ids intact", () => {
+  assert.deepEqual(modelLabel("box:gemma-small", null, null, null, null, "small"),
+    { text: "small", title: "small → box:gemma-small", mismatch: false });
+  assert.deepEqual(modelLabel("box:served", null, null, null, "q4", "small"),
+    { text: "served · q4", title: "small → box:served → q4 (what the host served at the last turn or listing)", mismatch: false });
+});
+
 test("isServedRef: served or host:served, any case; not an id that only ends so", () => {
   for (const name of ["served", "main:served", "Main:SERVED", " lab:served "]) assert.equal(isServedRef(name), true, name);
   for (const name of ["", null, "main:q8", "served-x", "a:b:served", "main/served"]) assert.equal(isServedRef(name), false, String(name));
