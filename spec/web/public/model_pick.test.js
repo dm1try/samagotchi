@@ -162,6 +162,19 @@ test("modelRows puts the server's unshifted default (host nil) in the default gr
   assert.deepEqual(groups[0].rows.map((x) => x.id), ["llama-a", "openrouter:x"]);
 });
 
+test("modelRows drops only an unshifted default that is also an alias", () => {
+  const rows = modelRows({
+    default: "dhigh",
+    models: [{ name: "dhigh", host: null, id: "dhigh" }, { name: "main:other", host: "main", id: "other" }],
+    aliases: [{ name: "dhigh", ref: "main:model", host: "main", effort: "high" }],
+  });
+
+  assert.deepEqual(rows.map((row) => row.name), ["main:other", "dhigh"]);
+  const alias = rows.find((row) => row.isAlias);
+  assert.equal(rowNote(alias, "dhigh"), "thinking high · default");
+  assert.equal(pickModel(rows, "dhigh", null), "dhigh");
+});
+
 test("groupRows keeps the hosts' order, the default host first, ids A-Z inside a host", () => {
   const groups = groupRows(rows);
   assert.deepEqual(groups.map((g) => [g.host, g.isDefault]), [["llama", true], ["openrouter", false]]);
