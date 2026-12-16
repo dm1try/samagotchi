@@ -144,9 +144,33 @@ module Samagotchi
     # The thinking level with where it came from (SettingExplained), nil
     # when it can't be resolved.
     def thinking_explained(own:)
-      Thinking.explain(lookup, session: own)
+      explained = Thinking.explain(lookup, session: own)
+      model_levels = Thinking.model_levels(self, thinking_effort_answer, level: explained.level)
+      explained.with(model_levels: model_levels)
     rescue StandardError => e
       unresolved(:thinking_unresolved, e, nil)
+    end
+
+    # The worker's answer without asking the host: a settled turn, a fresh
+    # adapter list, a recent failure, or nothing known.
+    def thinking_effort_answer
+      return unless %i[openai anthropic].include?(entry&.api&.to_sym)
+
+      adapter = registry.adapter_for(entry)
+      return unless %i[settled_efforts models_if_fresh list_failed?].all? { |method| adapter.respond_to?(method) }
+
+      settled = adapter.settled_efforts(bare)
+      return settled if settled
+
+      models = adapter.models_if_fresh
+      if models
+        info = models.find { |candidate| candidate.id.casecmp?(bare.to_s) }
+        return Thinking::EffortAnswer.new(efforts: info&.efforts, why: info&.efforts ? :not_offered : :unlisted,
+                                          default_effort: info&.default_effort)
+      end
+      Thinking::EffortAnswer.new(efforts: nil, why: :failed, default_effort: nil) if adapter.list_failed?
+    rescue StandardError => e
+      unresolved(:thinking_effort_unresolved, e, nil)
     end
 
     # What a thinking level change costs the prompt cache

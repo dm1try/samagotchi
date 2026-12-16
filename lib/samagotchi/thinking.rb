@@ -43,7 +43,9 @@ module Samagotchi
     # prompt, the text after the assistant cue, and whether the level means
     # anything there (efforts have no native knob).
     Native = Data.define(:system_token, :prefill, :honoured)
-    EffortAnswer = Data.define(:efforts, :why, :default_effort)
+    EffortAnswer = Data.define(:efforts, :why, :default_effort) do
+      def initialize(efforts:, why:, default_effort: nil) = super
+    end
 
     # The source a session's own level reads as.
     SESSION_SOURCE = "session"
@@ -69,13 +71,13 @@ module Samagotchi
 
       case api&.to_sym
       when :openai
-        sampling.key?(:reasoning_effort)
+        sampling.key?(:reasoning_effort) || sampling.key?("reasoning_effort")
       when :anthropic
-        output = sampling[:output_config]
-        return true if output.is_a?(Hash) && output.key?(:effort)
+        output = sampling[:output_config] || sampling["output_config"]
+        return true if output.is_a?(Hash) && (output.key?(:effort) || output.key?("effort"))
 
-        thinking = sampling[:thinking]
-        thinking.is_a?(Hash) && thinking[:type].to_s != "adaptive"
+        thinking = sampling[:thinking] || sampling["thinking"]
+        thinking.is_a?(Hash) && (thinking[:type] || thinking["type"]).to_s != "adaptive"
       else
         false
       end

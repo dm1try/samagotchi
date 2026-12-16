@@ -61,10 +61,10 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       adapter = adapter_class.new
       adapter.store_models!([model_info("reasoning" => { "efforts" => %w[low max] })])
       expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
-      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
+      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unlisted)
       adapter.store_models!([model_info("reasoning" => { "efforts" => ["high"] })])
       expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
-      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
+      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unlisted)
     end
 
     it "does not keep a failed read, but pins unknown for a server window" do
@@ -76,7 +76,7 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       adapter = adapter_class.new
       expect(adapter.settle_efforts("m", server: false).why).to eq(:failed)
       expect(adapter.settled_efforts("m")).to be_nil
-      expect(adapter.settle_efforts("local", server: true).why).to eq(:unknown)
+      expect(adapter.settle_efforts("local", server: true).why).to eq(:unlisted)
       adapter.store_models!([model_info("reasoning" => { "efforts" => ["max"] })])
       expect(adapter.settle_efforts("m", server: false).efforts).to eq([:max])
       expect(adapter.settle_efforts("local", server: false).efforts).to be_nil
@@ -106,7 +106,9 @@ RSpec.describe Samagotchi::LLM::ModelListing do
     now = 10.0
     allow(adapter).to receive(:monotonic) { now }
 
+    expect(adapter.list_failed?).to be(false)
     expect(adapter.context_window(model: "m")).to be_nil
+    expect(adapter.list_failed?).to be(true)
     now += 59
     expect(adapter.image_input(model: "m")).to be_nil
     expect(fetches).to eq(1)
@@ -115,6 +117,7 @@ RSpec.describe Samagotchi::LLM::ModelListing do
 
     now += 2
     expect(adapter.context_window(model: "m")).to eq(4096)
+    expect(adapter.list_failed?).to be(false)
     expect(fetches).to eq(2)
   end
 end

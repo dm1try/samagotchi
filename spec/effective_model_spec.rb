@@ -55,6 +55,7 @@ RSpec.describe Samagotchi::EffectiveModel do
       engine.session = Samagotchi::Session.new_session(mode: "assist", model_name: model, working_directory: project)
       engine.session.messages = thought_conversation
       effective = described_class.of(registry, choice(engine.effective_model_name, engine.typed_model_name))
+      effective.context_window
 
       expect(model_view(effective, engine)).to eq(engine_view(engine))
       expect([effective.ref, effective.bare, effective.host_name])
@@ -70,6 +71,50 @@ RSpec.describe Samagotchi::EffectiveModel do
     expect(effective.names).to eq(%w[splash main:gemma-x gemma-x])
     expect(effective.thinking_explained(own: nil).summary).to eq(level: "off", source: "models: splash", own: nil)
     expect(effective.thinking(own: :high)).to eq(:high)
+  end
+
+  it "reads fresh and settled effort answers without listing, and keeps unknown before any answer" do
+    entry = registry.find_entry("oai")
+    adapter = registry.adapter_for(entry)
+    info = Samagotchi::LLM::ModelInfo.new(
+      id: "GPT-X", context_window: nil, supports_tools: nil,
+      raw: { "reasoning" => { "supported_efforts" => %w[max low], "default_effort" => "high" } }
+    )
+    allow(adapter).to receive(:list_models).and_raise("unexpected model-list GET")
+    effective = described_class.of(registry, choice("oai:gpt-x"))
+
+    expect(effective.thinking_explained(own: nil).summary).to eq(level: "off", source: "models: gpt-x", own: nil)
+    expect(adapter.context_window(model: "gpt-x")).to be_nil
+    expect(effective.thinking_explained(own: nil).summary).to include(
+      levels: %w[off low medium high],
+      runs_at: { "minimal" => "low", "xhigh" => "high", "max" => "high" },
+      why: "failed"
+    )
+
+    adapter.store_models!([info])
+    summary = effective.thinking_explained(own: nil).summary
+    expect(summary).to include(levels: %w[off low max], model_default: "high",
+                               runs_at: { "minimal" => "low", "medium" => "low", "high" => "max", "xhigh" => "max" },
+                               why: "not_offered")
+    adapter.settle_efforts("gpt-x", server: false)
+    expect(effective.thinking_explained(own: nil).summary).to eq(summary)
+    expect(adapter).to have_received(:list_models).once
+  end
+
+  it "lets a server window settle unknown over the adapter's fresh list" do
+    entry = registry.find_entry("oai")
+    adapter = registry.adapter_for(entry)
+    adapter.store_models!([
+      Samagotchi::LLM::ModelInfo.new(id: "gpt-x", context_window: nil, supports_tools: nil,
+                                     raw: { "reasoning" => { "supported_efforts" => ["max"] } })
+    ])
+    effective = described_class.of(registry, choice("oai:gpt-x"))
+
+    expect(effective.thinking_explained(own: nil).summary[:levels]).to eq(%w[off max])
+    adapter.settle_efforts("gpt-x", server: true)
+    summary = effective.thinking_explained(own: nil).summary
+    expect(summary).to include(levels: %w[off low medium high], why: "unlisted")
+    expect(summary).not_to have_key(:model_default)
   end
 
   it "builds a saved session's from its model and the name it was typed as, the default for a blank one" do

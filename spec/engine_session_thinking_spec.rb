@@ -3,6 +3,7 @@
 require "spec_helper"
 require "samagotchi/engine"
 require "samagotchi/session"
+require "samagotchi/thinking_command"
 
 # The session's own thinking level (Session#thinking) in the Engine: first
 # in the level a turn runs at, named in /model's summary, kept by /model,
@@ -56,6 +57,17 @@ RSpec.describe Samagotchi::Engine, "session thinking level" do
 
     expect(engine.stats_snapshot[:thinking]).to eq(level: "low", source: "session", own: "low")
     expect(engine.session_state_snapshot[:thinking]).to eq(level: "low", source: "session", own: "low")
+  end
+
+  it "does not list models while a worker snapshot or /thinking reads the level" do
+    engine.switch_model!("oai:gpt-x")
+    adapter = registry.adapter_for(registry.find_entry("oai"))
+    allow(adapter).to receive(:list_models).and_raise("unexpected model-list GET")
+    command = Samagotchi::ThinkingCommand.new(engine: engine, save: ->(_) {})
+
+    expect(engine.session_state_snapshot[:thinking]).to eq(level: "default", source: nil, own: nil)
+    expect(command.run("")).to match([start_with("thinking: default"), false, nil])
+    expect(adapter).not_to have_received(:list_models)
   end
 
   it "names what a level change costs the prompt cache: the tail on Qwen, the whole prompt on a local Gemma, the provider's on a remote host" do

@@ -3439,6 +3439,55 @@ RSpec.describe Samagotchi::Web::App do
                            "Gemma-4B-it" => { "level" => "default", "source" => nil, "own" => nil })
     end
 
+    it "lists unique thinking-level entries and reuses the worker's entry for the same model" do
+      info = Samagotchi::LLM::ModelInfo.new(
+        id: "GPT-X", context_window: nil, supports_tools: nil,
+        raw: { "reasoning" => { "supported_efforts" => %w[max low], "default_effort" => "high" } }
+      )
+      entry = Samagotchi::HostRegistry::HostEntry.new(name: "default", host: "h", port: 1, api: :openai)
+      registry = FakeModelRegistry.new(
+        { "default" => Samagotchi::HostRegistry::HostListing.new(models: [info]) },
+        entries: { "default" => entry }
+      )
+      registry.define_singleton_method(:resolve) do |name|
+        bare = name == "default:served" ? "GPT-X" : name
+        Samagotchi::HostRegistry::ModelTarget.new(model: name, entry: entry, bare_model: bare, client: nil)
+      end
+      registry.define_singleton_method(:lookup_names) { |typed, target:, **| [typed, target.bare_model].uniq }
+      adapter_class = Class.new do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize = init_model_listing(300)
+        def list_models = raise("unexpected model-list GET")
+      end
+      adapter = adapter_class.new
+      adapter.store_models!([info])
+      allow(adapter).to receive(:list_models).and_raise("unexpected model-list GET")
+      registry.define_singleton_method(:adapter_for) { |_| adapter }
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return({})
+
+      worker_levels = Samagotchi::EffectiveModel.of(registry, Samagotchi::ModelChoice.new(name: "GPT-X", typed: "GPT-X"))
+        .tap { |effective| adapter.settle_efforts(effective.bare, server: false) }
+        .thinking_explained(own: nil).model_levels
+      payload = models_payload(registry)
+      row = payload["models"].find { |model| model["id"] == "GPT-X" }
+
+      expect(row.dig("thinking", "levels_at")).to eq(0)
+      expect(payload["thinking_levels"]).to eq([worker_levels.transform_keys(&:to_s)])
+      expect(adapter).not_to have_received(:list_models)
+    end
+
+    it "does not attach effort levels when the host listing failed or is unavailable" do
+      info = Samagotchi::LLM::ModelInfo.new(id: "m", context_window: nil, supports_tools: nil, raw: {})
+      failed = FakeModelRegistry.new({
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [info], error: "down")
+      })
+      unavailable = FakeModelRegistry.new(nil)
+
+      expect(models_payload(failed)["thinking_levels"]).to eq([])
+      expect(models_payload(unavailable)["thinking_levels"]).to eq([])
+    end
+
     it "lists aliases with their ref, host status and configured thinking or sampling" do
       alias_map = { "fast" => "work:qwen", "maxed" => "work:qwen", "nested" => "work:qwen",
                     "messages-fast" => "messages:qwen", "plain" => "work:qwen" }
@@ -3559,7 +3608,7 @@ RSpec.describe Samagotchi::Web::App do
       payload = models_payload(FakeModelRegistry.new(RuntimeError.new("no config")))
 
       expect(payload.except("toolkits")).to eq("default" => "Gemma-4B-it", "warning" => "no config", "default_host" => "default",
-                                               "aliases" => [],
+                                               "aliases" => [], "thinking_levels" => [],
                                                "models" => [{ "name" => "Gemma-4B-it", "host" => nil, "id" => "Gemma-4B-it" }])
     end
 

@@ -76,7 +76,7 @@ module Samagotchi
     # GET) and calls #init_model_listing from its initializer.
     module ModelListing
       # The offered efforts (nil if unknown) and why a mapped level is sent.
-      EffortAnswer = Data.define(:efforts, :why)
+      EffortAnswer = Thinking::EffortAnswer
 
       # The window (tokens) the host lists for +model+, or nil. The list is
       # read once per models_ttl; a failed listing answers nil.
@@ -116,12 +116,13 @@ module Samagotchi
 
         fresh = models_if_fresh
         answer = if server
-                   EffortAnswer.new(efforts: nil, why: :unknown)
+                   EffortAnswer.new(efforts: nil, why: :unlisted, default_effort: nil)
                  elsif fresh
-                   listed = efforts(model: model)
-                   EffortAnswer.new(efforts: listed, why: listed ? :not_offered : :unknown)
+                   info = find_model(fresh, model)
+                   EffortAnswer.new(efforts: info&.efforts, why: info&.efforts ? :not_offered : :unlisted,
+                                    default_effort: info&.default_effort)
                  else
-                   return EffortAnswer.new(efforts: nil, why: :failed)
+                   return EffortAnswer.new(efforts: nil, why: :failed, default_effort: nil)
                  end
         @models_mutex.synchronize { @settled_efforts[model.to_s] ||= answer }
       end
@@ -132,6 +133,11 @@ module Samagotchi
       def models_if_fresh
         now = monotonic
         @models_mutex.synchronize { @models if @models_at && (now - @models_at) < @models_ttl }
+      end
+
+      # Whether the last read failed and no list has since been stored.
+      def list_failed?
+        @models_mutex.synchronize { !@models_failure_at.nil? }
       end
 
       # Takes +models+ as the cached list, listed just now elsewhere (the
@@ -159,6 +165,10 @@ module Samagotchi
       # +model+'s entry in the cached list: its exact id, else any case.
       def listed_model(model)
         cached_models.find { |m| m.id == model.to_s } || cached_models.find { |m| m.id.casecmp?(model.to_s) }
+      end
+
+      def find_model(models, model)
+        models.find { |info| info.id.casecmp?(model.to_s) }
       end
 
       def model_entries(body)
