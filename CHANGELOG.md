@@ -10,7 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
-- Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue.
+- Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue;
+  the notice names both levels and, on `/model`, any process default overriding the alias.
 - execute's guidance names task tools only when the session's toolkit declares them.
 - /reload trial questions name differing manifest.yml keys, except when taking a plugin out, which reads no folder.
 

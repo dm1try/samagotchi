@@ -736,9 +736,10 @@ module Samagotchi
     #   a fallback with no default configured (or the default's host can't run it)
     def self.model_for(previous, given)
       unless given.to_s.strip.empty?
-        clear = SessionModelName.alias_sets_thinking?(given)
+        level = SessionModelName.alias_thinking(given)
         return ModelChoice.new(model: ModelProfile.check_host!(ModelProfile.required_model_name(given.strip)),
-                               warning: (SessionModelName.thinking_cleared_note if clear && previous.thinking), clear_thinking: clear)
+                               warning: (SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking),
+                               clear_thinking: !level.nil?)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))

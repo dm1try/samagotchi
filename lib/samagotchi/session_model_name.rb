@@ -31,19 +31,27 @@ module Samagotchi
     end
 
     def self.alias_sets_thinking?(name, env: ENV, hosts: nil)
-      return false if name.to_s.strip.empty?
+      !alias_thinking(name, env: env, hosts: hosts).nil?
+    end
+
+    def self.alias_thinking(name, env: ENV, hosts: nil)
+      return nil if name.to_s.strip.empty?
 
       require_relative "host_config"
       parsed = HostConfig.model_ref(name, env: env, hosts: hosts)
-      return false unless parsed.alias_name
+      return nil unless parsed.alias_name
 
       require_relative "model_settings"
       models = env.equal?(ENV) ? ModelSettings.all : ModelSettings.all(env: env)
-      [name.to_s.strip.downcase, parsed.alias_name.downcase].any? { |key| !models[key]&.thinking.nil? }
+      ModelSettings.find([name, parsed.alias_name], :thinking, models: models)&.value
     end
 
-    def self.thinking_cleared_note
-      "session thinking cleared; chi web --thinking or SAMAGOTCHI_THINKING_LEVEL can still override the alias"
+    def self.thinking_cleared_note(old:, name:, level:, explained: nil)
+      note = "session thinking #{old} cleared: #{name} sets #{level}"
+      if explained && ["--thinking", "SAMAGOTCHI_THINKING_LEVEL"].include?(explained.source)
+        note += "; #{explained.label} overrides the alias"
+      end
+      note
     end
 
     module InstanceMethods

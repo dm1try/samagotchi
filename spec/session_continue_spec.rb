@@ -1770,7 +1770,7 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
   end
 
   describe "the new link's model" do
-    it "clears its own thinking when explicitly given an alias with thinking, and says what can override it" do
+    it "clears its own thinking when explicitly given an alias with thinking, without guessing the worker's default" do
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
       allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
       allow(Samagotchi::ModelSettings).to receive(:all).and_return("small" => Samagotchi::ModelSettings.new(thinking: :high))
@@ -1778,9 +1778,9 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       previous.thinking = :low
       previous.save(state_dir: tmpdir)
 
-      link = continue(previous.id, model: "small")
+      link = with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") { continue(previous.id, model: "small") }
       expect(load(link.id)).to have_attributes(model_typed: "small", thinking: nil)
-      expect(link.model_warning).to include("cleared", "chi web --thinking", "SAMAGOTCHI_THINKING_LEVEL")
+      expect(link.model_warning).to eq("session thinking low cleared: small sets high")
     end
 
     it "keeps its own thinking for an explicitly given alias without thinking" do

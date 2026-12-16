@@ -779,18 +779,17 @@ module Samagotchi
       was_name = @engine.effective_model_name
       was_typed = @engine.typed_model_name
       @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
-      cleared = explicit && @engine.thinking_override &&
-                SessionModelName.alias_sets_thinking?(name, env: @engine.host_registry.env, hosts: @engine.host_registry.entries)
-      @engine.thinking_override = nil if cleared
+      old_thinking = @engine.thinking_override
+      alias_thinking = SessionModelName.alias_thinking(name, env: @engine.host_registry.env, hosts: @engine.host_registry.entries) if explicit && old_thinking
+      @engine.thinking_override = nil if alias_thinking
       ModelAliasSwitch.announce(@engine, from_ref: was_ref, from_name: was_name, from_typed: was_typed) if @engine.history?
       @default_model = @engine.default_model_name if persist_default
       persist_session_model
-      # The ctx % on the new model's window, before its first turn; saved
-      # too, so the session's card (the hub's summary reads analytics.json)
-      # stops showing the old model's % before a turn ends.
       @engine.announce_switched_context!
       @engine.metrics.persist(state_dir: @engine.session_state_dir)
-      "; #{SessionModelName.thinking_cleared_note}" if cleared
+      return unless alias_thinking
+
+      "; #{SessionModelName.thinking_cleared_note(old: old_thinking, name: name, level: alias_thinking, explained: @engine.thinking_explained)}"
     end
 
     def persist_session_model
