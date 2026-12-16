@@ -10,8 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- The picker groups aliases, shows their targets and settings, and searches by either alias or target model.
-- Owner-facing bars, `/model` replies and the TUI status row show the active alias first and keep its ref visible.
+- Pick a model by alias, see its target and thinking level, and keep the chosen name visible
+  in the conversation and terminal.
 
 ### Changed
 

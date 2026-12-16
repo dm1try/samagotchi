@@ -254,7 +254,10 @@ module Samagotchi
         @stdout.puts JSON.generate({ session_id: session.id, status: session.status, live: live, metrics: metrics,
                                      settings: settings })
       else
-        @stdout.puts "#{session.id[0, 8]}  #{session.status.ljust(7)} #{session.model_name}"
+        model = session.model_name
+        model_alias = session.model_alias
+        model = "#{model_alias} (#{model})" if model_alias && model_alias != model
+        @stdout.puts "#{session.id[0, 8]}  #{session.status.ljust(7)} #{model}"
         metrics = metrics.merge(settings: settings) if metrics && !settings.empty?
         @stdout.puts TerminalUI::Formatting.format_session_metrics(metrics)
         @stdout.puts note if note

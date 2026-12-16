@@ -23,6 +23,12 @@ RSpec.describe Samagotchi::TerminalUI::StatusRow do
     expect(surface.slots[:status]).to eq(["status> model=m2 (default: m1) | ↳ 3f2a1c9e | ctx=12.3% (under20) | mem: notes, cli | muted: gh"])
   end
 
+  it "does not call an active default alias a non-default model" do
+    row.update(model: "box:gemma-small", model_alias: "small", default_model: "small")
+
+    expect(surface.slots[:status]).to eq(["status> model=small (box:gemma-small)"])
+  end
+
   it "cuts a row too long for the width at a word, with an ellipsis" do
     narrow = described_class.new(RecordingSurface.new(columns: 41))
     narrow.update(model: "m1", context: { est_pct: 12.34, bucket: "under20" }, used_memories: %w[notes])

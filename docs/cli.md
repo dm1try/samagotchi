@@ -899,7 +899,8 @@ them, when background tasks still run (OK stops them).
 
 `chi sessions stats ID [--format text|json]` prints a session's cost, tokens
 and progress without running a model turn — the same text `/stats` prints in
-a terminal, headed by `<id8>  <status>  <model>`: a live worker answers its
+a terminal, headed by `<id8>  <status>  <model>` (the active alias first,
+with its resolved ref in parentheses): a live worker answers its
 Bridge's `GET stats`, else the snapshot is rebuilt from the session's saved
 `analytics.json` (never starting a worker; a worker that does not answer in
 time falls back to the disk and the line says so). `--format json` prints one

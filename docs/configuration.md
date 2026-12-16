@@ -1185,10 +1185,10 @@ new-session model, `chi send --new --model`, a delegate's or fork's model, the
 - A session stores the resolved ref (`box:your-small-model-id`) plus the name it
   was typed as, so a resumed session keeps its model when an alias is
   retargeted, and `models: {small: …}` still applies to it.
-- Owner-facing model displays use the active alias first and keep the resolved
-  ref in a tooltip or alongside it. Without an alias they show the ref; a
-  served-model display keeps its `served · id` label. Participant views do not
-  expose the owner's alias.
+- The session bar, `/model` reply, terminal status row and `chi sessions stats`
+  show the active alias first and keep its resolved ref alongside it. Without
+  an alias they show the ref; a served-model display keeps its `served · id`
+  label. Participant views do not expose the owner's alias.
 
 ## Llama Network Retry Behavior
 

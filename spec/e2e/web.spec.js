@@ -1246,7 +1246,7 @@ models:
   await expect(alias).toHaveCount(1);
   await expect(alias.locator(".model-alias")).toHaveText("quick");
   await expect(alias.locator(".model-to")).toHaveText("→ main · fake-script");
-  await expect(alias.locator(".model-note")).toHaveText("sampling high");
+  await expect(alias.locator(".model-note")).toHaveText("thinking high");
   await alias.click();
   await expect(pick).toHaveText("quick");
 
@@ -1263,12 +1263,6 @@ models:
 
   await infoModel.click();
   await expect(page.locator("#modelPanel")).toBeVisible();
-  fs.mkdirSync("tmp", { recursive: true });
-  await page.screenshot({ path: "tmp/model-picker-desktop-dark.png" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ colorScheme: "light" });
-  await expect(page.locator("#modelPanel")).toBeVisible();
-  await page.screenshot({ path: "tmp/model-picker-phone-light.png" });
 
   await page.reload();
   await turnEnded(page, 1);

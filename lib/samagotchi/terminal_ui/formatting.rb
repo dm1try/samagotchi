@@ -637,7 +637,8 @@ module Samagotchi
           return "model=#{served} (served; asked #{asked})"
         end
         shown = model_served ? "#{name}·#{model_served}" : name
-        return "model=#{shown}" if default_model.nil? || model == default_model
+        default_alias = model_alias && default_model && model_alias.casecmp?(default_model)
+        return "model=#{shown}" if default_model.nil? || model == default_model || default_alias
 
         "model=#{shown} (default: #{default_model})"
       end
