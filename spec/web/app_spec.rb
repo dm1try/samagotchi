@@ -3444,9 +3444,12 @@ RSpec.describe Samagotchi::Web::App do
         id: "GPT-X", context_window: nil, supports_tools: nil,
         raw: { "reasoning" => { "supported_efforts" => %w[max low], "default_effort" => "high" } }
       )
+      other = Samagotchi::LLM::ModelInfo.new(
+        id: "gpt-x", context_window: nil, supports_tools: nil, raw: { "reasoning" => { "efforts" => ["medium"] } }
+      )
       entry = Samagotchi::HostRegistry::HostEntry.new(name: "default", host: "h", port: 1, api: :openai)
       registry = FakeModelRegistry.new(
-        { "default" => Samagotchi::HostRegistry::HostListing.new(models: [info]) },
+        { "default" => Samagotchi::HostRegistry::HostListing.new(models: [info, other]) },
         entries: { "default" => entry }
       )
       registry.define_singleton_method(:resolve) do |name|
@@ -3461,7 +3464,7 @@ RSpec.describe Samagotchi::Web::App do
         def list_models = raise("unexpected model-list GET")
       end
       adapter = adapter_class.new
-      adapter.store_models!([info])
+      adapter.store_models!([info, other])
       allow(adapter).to receive(:list_models).and_raise("unexpected model-list GET")
       registry.define_singleton_method(:adapter_for) { |_| adapter }
       allow(Samagotchi::ModelSettings).to receive(:all).and_return({})

@@ -164,10 +164,9 @@ module Samagotchi
 
       models = adapter.models_if_fresh
       if models
-        info = models.find { |candidate| candidate.id.casecmp?(bare.to_s) }
-        return Thinking::EffortAnswer.new(efforts: info&.efforts, why: info&.efforts ? :not_offered : :unlisted,
-                                          default_effort: info&.default_effort)
+        return Thinking::EffortAnswer.from_model(LLM::ModelInfo.find(models, bare))
       end
+
       Thinking::EffortAnswer.new(efforts: nil, why: :failed, default_effort: nil) if adapter.list_failed?
     rescue StandardError => e
       unresolved(:thinking_effort_unresolved, e, nil)

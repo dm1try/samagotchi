@@ -45,6 +45,11 @@ module Samagotchi
     Native = Data.define(:system_token, :prefill, :honoured)
     EffortAnswer = Data.define(:efforts, :why, :default_effort) do
       def initialize(efforts:, why:, default_effort: nil) = super
+
+      def self.from_model(info)
+        efforts = info&.efforts
+        new(efforts: efforts, why: efforts ? :not_offered : :unlisted, default_effort: info&.default_effort)
+      end
     end
 
     # The source a session's own level reads as.

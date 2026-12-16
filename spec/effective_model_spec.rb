@@ -117,6 +117,19 @@ RSpec.describe Samagotchi::EffectiveModel do
     expect(summary).not_to have_key(:model_default)
   end
 
+  it "prefers an exact id when reading an unsettled model's fresh effort answer" do
+    adapter = registry.adapter_for(registry.find_entry("oai"))
+    adapter.store_models!([
+      Samagotchi::LLM::ModelInfo.new(id: "GPT-X", context_window: nil, supports_tools: nil,
+                                     raw: { "reasoning" => { "efforts" => ["low"] } }),
+      Samagotchi::LLM::ModelInfo.new(id: "gpt-x", context_window: nil, supports_tools: nil,
+                                     raw: { "reasoning" => { "efforts" => ["max"], "default" => "max" } })
+    ])
+    effective = described_class.of(registry, choice("oai:gpt-x"))
+
+    expect(effective.thinking_effort_answer).to have_attributes(efforts: [:max], default_effort: :max)
+  end
+
   it "builds a saved session's from its model and the name it was typed as, the default for a blank one" do
     session = Samagotchi::Session.new_session(mode: "assist", model_name: "main:gemma-x", working_directory: project)
     session.model_typed = "splash"

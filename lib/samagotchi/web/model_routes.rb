@@ -120,7 +120,7 @@ module Samagotchi
         results.each_with_object({}) do |(host, listing), index|
           next if listing.error
 
-          index[host] = Array(listing.models).to_h { |info| [info.id.to_s.downcase, info] }
+          index[host] = Array(listing.models).group_by { |info| info.id.to_s.downcase }
         end
       end
 
@@ -145,10 +145,9 @@ module Samagotchi
         host = effective.entry&.name
         return if host.nil? || !infos.key?(host)
 
-        info = infos[host][effective.bare.to_s.downcase]
-        answer = Thinking::EffortAnswer.new(efforts: info&.efforts,
-                                            why: info&.efforts ? :not_offered : :unlisted,
-                                            default_effort: info&.default_effort)
+        candidates = infos[host][effective.bare.to_s.downcase] || []
+        info = LLM::ModelInfo.find(candidates, effective.bare)
+        answer = Thinking::EffortAnswer.from_model(info)
         entry = Thinking.model_levels(effective, answer)
         return unless entry
 

@@ -7,6 +7,11 @@ module Samagotchi
   module LLM
     # A model a host lists. Unknown fields are nil.
     ModelInfo = Data.define(:id, :context_window, :supports_tools, :raw) do
+      def self.find(models, id)
+        name = id.to_s
+        models.find { |info| info.id == name } || models.find { |info| info.id.casecmp?(name) }
+      end
+
       # true when the list says the model takes images, false when it says
       # it doesn't, else nil: OpenRouter's architecture.input_modalities,
       # Anthropic's capabilities.image_input.supported, Splash's top-level
@@ -99,7 +104,7 @@ module Samagotchi
         models = models_if_fresh
         return nil unless models
 
-        (models.find { |m| m.id == model.to_s } || models.find { |m| m.id.casecmp?(model.to_s) })&.efforts
+        ModelInfo.find(models, model)&.efforts
       end
 
       # The answer pinned for this model for the worker's life, so a list
@@ -116,11 +121,9 @@ module Samagotchi
 
         fresh = models_if_fresh
         answer = if server
-                   EffortAnswer.new(efforts: nil, why: :unlisted, default_effort: nil)
+                   EffortAnswer.from_model(nil)
                  elsif fresh
-                   info = find_model(fresh, model)
-                   EffortAnswer.new(efforts: info&.efforts, why: info&.efforts ? :not_offered : :unlisted,
-                                    default_effort: info&.default_effort)
+                   EffortAnswer.from_model(ModelInfo.find(fresh, model))
                  else
                    return EffortAnswer.new(efforts: nil, why: :failed, default_effort: nil)
                  end
@@ -164,11 +167,7 @@ module Samagotchi
 
       # +model+'s entry in the cached list: its exact id, else any case.
       def listed_model(model)
-        cached_models.find { |m| m.id == model.to_s } || cached_models.find { |m| m.id.casecmp?(model.to_s) }
-      end
-
-      def find_model(models, model)
-        models.find { |info| info.id.casecmp?(model.to_s) }
+        ModelInfo.find(cached_models, model)
       end
 
       def model_entries(body)

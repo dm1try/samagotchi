@@ -52,6 +52,24 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       expect(adapter.efforts(model: "m:nitro")).to be_nil
     end
 
+    it "prefers exact model ids over earlier case-insensitive matches for every list reader" do
+      adapter_class = Class.new do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize = init_model_listing(300)
+      end
+      adapter = adapter_class.new
+      upper = Samagotchi::LLM::ModelInfo.new(id: "M", context_window: 100, supports_tools: nil,
+                                             raw: { "reasoning" => { "efforts" => ["low"] } })
+      lower = Samagotchi::LLM::ModelInfo.new(id: "m", context_window: 200, supports_tools: nil,
+                                             raw: { "reasoning" => { "efforts" => ["max"], "default" => "max" } })
+      adapter.store_models!([upper, lower])
+
+      expect(adapter.efforts(model: "m")).to eq([:max])
+      expect(adapter.context_window(model: "m")).to eq(200)
+      expect(adapter.settle_efforts("m", server: false)).to have_attributes(efforts: [:max], default_effort: :max)
+    end
+
     it "keeps a successful fresh answer per model, including an unknown one" do
       adapter_class = Class.new do
         include Samagotchi::LLM::ModelListing
