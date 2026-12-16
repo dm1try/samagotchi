@@ -2,6 +2,7 @@
 
 require_relative "../degrade"
 require_relative "../effective_model"
+require_relative "../model_alias_switch"
 require_relative "../session_setting"
 
 module Samagotchi
@@ -120,6 +121,10 @@ module Samagotchi
       # @return [Symbol]
       def thinking_cache_cost
         effective_model.thinking_cache_cost { profile }
+      end
+
+      def model_alias_switch_cost(name, ref)
+        ModelAliasSwitch.cost(self, name, ref) { |choice| choice ? effective_model(choice) : effective_model }
       end
 
       # The model the server serves for the current model, and the name asked

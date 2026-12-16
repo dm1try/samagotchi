@@ -7,6 +7,7 @@ require_relative "served_model"
 require_relative "prompt_note"
 require_relative "turn_flow"
 require_relative "cache_confirm"
+require_relative "model_alias_switch"
 require_relative "user_typed"
 require_relative "tools/execute"
 require_relative "tools/builtins"
@@ -758,12 +759,13 @@ module Samagotchi
 
     # The reply that asks before switching to +name+ (CacheConfirm), nil
     # when it needn't: the name is checked first (a typo errors at once,
-    # MissingModel), and its resolved ref against the current one (the same
-    # model costs nothing; any other restarts the whole cache).
+    # MissingModel). Another ref restarts the cache; an alias of the same ref
+    # asks only for a cache-restarting change in effective settings.
     # @param line [String] the /model line as typed (its flags too), --yes taken out
     def model_ask(name, line)
       ref = @engine.marking_model_failure(name) { @engine.model_switch_ref(name) }
-      step = CacheConfirm.ask(line: line, cost: :full, changed: ref != model_name, engine: @engine,
+      cost = ref == model_name ? @engine.model_alias_switch_cost(name, ref) : :full
+      step = CacheConfirm.ask(line: line, cost: cost, changed: !cost.nil?, engine: @engine,
                               kind: :model, subject: name)
       return nil unless step
 
@@ -771,16 +773,14 @@ module Samagotchi
     end
 
     # Engine owns the switch (alias resolution, profile, kernel, client and
-    # the optional default persist); the session keeps the new model. A
-    # switch to another ref in a session with a model reply leaves its mark
-    # (ModelSwitchMark: the condition model_ask asks on).
+    # the optional default persist); the session keeps the new model. A switch
+    # in a session with a model reply leaves its mark (ModelSwitchMark).
     def switch_model(name, persist_default: false)
       was_ref = model_name
       was_name = @engine.effective_model_name
+      was_typed = @engine.typed_model_name
       @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
-      if model_name != was_ref && @engine.history?
-        @engine.announce_model_switch(from: was_name, to: @engine.effective_model_name)
-      end
+      ModelAliasSwitch.announce(@engine, from_ref: was_ref, from_name: was_name, from_typed: was_typed) if @engine.history?
       @default_model = @engine.default_model_name if persist_default
       persist_session_model
       # The ctx % on the new model's window, before its first turn; saved
