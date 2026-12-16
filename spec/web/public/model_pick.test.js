@@ -63,6 +63,36 @@ test("modelRows gives name, host, id and whether the row is the default host's",
   assert.deepEqual(modelRows({ models: [{ name: "" }, { name: "a", host: "h", id: "a" }] }).map((r) => r.name), ["a"]);
 });
 
+test("modelRows maps aliases to rows with their target and own settings", () => {
+  const [alias] = modelRows({ aliases: [{
+    name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
+    thinking: { level: "max", source: "models: deepseek-max" }, unavailable: true,
+  }] });
+
+  assert.deepEqual(alias, {
+    name: "deepseek-max", host: "cloud", id: "deepseek-max", ref: "cloud:deepseek-v4.1-flash",
+    targetId: "deepseek-v4.1-flash", isAlias: true, isDefaultHost: false, unavailable: true,
+    thinking: { level: "max", source: "models: deepseek-max" },
+  });
+  assert.deepEqual(groupRows([alias]), []);
+  assert.equal(rowNote(alias, "other"), "thinking max · host down");
+  assert.equal(rowTitle(alias), "deepseek-max → cloud · deepseek-v4.1-flash; thinking: max; host cloud didn't list its models (down?); a chat on it may fail");
+  assert.deepEqual(recentRows([alias], ["deepseek-max"]).map((row) => row.name), ["deepseek-max"]);
+});
+
+test("alias search matches the alias name and its target model", () => {
+  const alias = modelRows({ aliases: [{
+    name: "deepseek-max", ref: "cloud:deepseek-v4.1-flash", host: "cloud",
+  }] });
+  const byAlias = matchModels(alias, "deepseek-max")[0];
+  assert.equal(byAlias.row.isAlias, true);
+  assert.deepEqual(cut(byAlias.row.name, byAlias.nameMarks), ["deepseek-max"]);
+  const byTarget = matchModels(alias, "deepseek-v4.1")[0];
+  assert.equal(byTarget.row.name, "deepseek-max");
+  assert.deepEqual(cut(byTarget.row.targetId, byTarget.targetMarks), ["deepseek-v4.1"]);
+  assert.deepEqual(matchModels(alias, "deepseek no-such-model"), []);
+});
+
 test("shortName drops an org prefix, keeps the tag and names non-default hosts", () => {
   const rows = [
     { name: "openrouter:vendor/model:Q4_K_M", host: "openrouter", id: "vendor/model:Q4_K_M", isDefaultHost: false },

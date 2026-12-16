@@ -976,7 +976,10 @@ body.has-session.fresh-link #composer .actions-col .model-pick:not([hidden]){dis
 #modelList .model-option.active{background:color-mix(in srgb,var(--accent-bg) 85%,transparent)}
 #modelList .model-option.chosen::before{content:"";position:absolute;left:10px;top:50%;width:4px;height:8px;border-right:1.5px solid var(--accent);border-bottom:1.5px solid var(--accent);transform:translateY(-65%) rotate(45deg)}
 #modelList .model-id{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.4;color:var(--text-2);overflow-wrap:anywhere}
+#modelList .model-option.alias .model-id{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+#modelList .model-to{min-width:0;font:11.5px/1.4 ui-sans-serif,system-ui,sans-serif;color:var(--text-faint);overflow-wrap:anywhere}
 #modelList .model-option.chosen .model-id{color:var(--accent)}
+#modelList .model-option.chosen .model-to{color:var(--text-faint)}
 #modelList .model-host,#modelList .model-dot{color:var(--text-faint)}
 #modelList mark{background:none;color:var(--accent);font-weight:600}
 #modelList .model-option.chosen mark{color:var(--text-bright)}
@@ -986,7 +989,7 @@ body.has-session.fresh-link #composer .actions-col .model-pick:not([hidden]){dis
 #modelList .model-option.unavailable:not(.chosen) .model-id,#modelList .model-option.unavailable .model-host{color:var(--text-faint)}
 #modelList .model-option.unavailable .model-note{color:var(--warn-text)}
 #modelList .model-empty{padding:10px;font-size:13px;color:var(--text-faint)}
-@media(max-width:600px){#modelPanel{left:6px;width:calc(100% - 12px)}#modelList .model-option{padding-top:8px;padding-bottom:8px}}
+@media(max-width:600px){#modelPanel{left:6px;width:calc(100% - 12px)}#modelList .model-option{padding-top:8px;padding-bottom:8px}#modelList .model-option.alias{min-height:44px;align-items:center}#modelList .model-option.alias .model-id{display:block}#modelList .model-to{display:block}}
 /* The / autocomplete: a list over the composer card's top edge. It wears the glass edge and shadow, but opaque:
    inside the dock's own backdrop-filter a second blur sees nothing, and the history would show through its text. */
 #commandList{position:absolute;left:10px;width:min(640px,calc(100% - 20px));bottom:calc(100% + 8px);max-height:min(260px,40vh);overflow-y:auto;border-radius:12px;padding:4px;z-index:20;display:flex;flex-direction:column;gap:1px;background:var(--bg-panel);border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-highlight),var(--glass-shadow)}
@@ -2444,7 +2447,7 @@ body.participant-view .bubble.user:not(.by-participant)>.origin-label{color:var(
       <div id="composer" style="position:relative">
         <div id="commandList" role="listbox" aria-label="Commands" hidden></div>
         <div id="modelPanel" hidden>
-          <label class="model-search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14" stroke-linecap="round"/></svg><input id="modelSearch" name="chi-model-search" type="text" placeholder="Search models" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search models" aria-autocomplete="list" aria-controls="modelList" aria-expanded="false"></label>
+          <label class="model-search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14" stroke-linecap="round"/></svg><input id="modelSearch" name="chi-model-search" type="text" placeholder="Search models and aliases" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search models and aliases" aria-autocomplete="list" aria-controls="modelList" aria-expanded="false"></label>
           <div id="modelList" role="listbox" aria-label="Models"></div>
         </div>
         <div id="deliveryLine" class="composer-line" aria-live="off" hidden></div>

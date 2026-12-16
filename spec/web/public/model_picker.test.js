@@ -210,6 +210,30 @@ test("a pick by default stores the choice and puts it first in Recent", () => {
   assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), ["box:alpha", "other"]);
 });
 
+test("Aliases follows Recent, searches target models, and picks and remembers the alias name", () => {
+  const payload = {
+    ...PAYLOAD,
+    aliases: [{ name: "fast", ref: "box:alpha", host: "box", thinking: { level: "high" } }],
+  };
+  const p = picker({ payload, stored: "fast", recent: ["fast"] });
+  p.button.click();
+
+  assert.deepEqual([...p.list.querySelectorAll(".model-group")].map((el) => el.textContent),
+    ["Recent", "Aliases", "default default host", "box", "down host down"]);
+  const aliasRows = [...p.list.querySelectorAll(".model-option.alias")];
+  assert.deepEqual(aliasRows.map((row) => row.classList.contains("chosen")), [true, false]);
+  assert.match(aliasRows[0].textContent, /fast→ box · alpha/);
+  assert.match(aliasRows[0].textContent, /thinking high/);
+
+  p.type("alpha");
+  assert.ok(p.list.querySelector(".model-option.alias") !== null);
+  p.type("fast");
+  p.key("Enter");
+  assert.deepEqual(p.picks, ["fast"]);
+  assert.equal(localStorage.getItem(MODEL_KEY), "fast");
+  assert.deepEqual(JSON.parse(localStorage.getItem(RECENT_KEY)), ["fast"]);
+});
+
 test("restore goes back to the stored name while offered, else the default; nothing before the list", () => {
   const p = picker({ stored: "other" });
   p.ctl.show("box:alpha");

@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The picker groups aliases, shows their targets and settings, and searches by either alias or target model.
+
 ### Changed
 
 - Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue;
