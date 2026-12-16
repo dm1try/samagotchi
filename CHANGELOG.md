@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- The forget_outputs warning now measures its limit against what this turn sent at its first forget.
+
 ## [0.213.0] - 2026-12-15
 
 ### Added
