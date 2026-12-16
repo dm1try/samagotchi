@@ -80,9 +80,15 @@ test("the payload sources agree with sessionStateFrom on a full payload", () => 
   for (const key of sourced) assert.deepEqual(read[key], all[key], key);
 });
 
-test("the payload sources are session_payload.js's 12", () => {
+test("a partial read applies thinking only when its session carries the field", () => {
+  const thinking = { level: "max" };
+  assert.deepEqual(sessionFieldsFrom({ session: { thinking } }, ["thinking"]), { thinking });
+  assert.deepEqual(sessionFieldsFrom({ session: {} }, ["thinking"]), {});
+});
+
+test("the payload sources are session_payload.js's 13", () => {
   assert.deepEqual(Object.keys(FIELDS).filter((key) => FIELDS[key].source).sort(), [
-    "commands", "dir", "model", "modelAlias", "mutedMemories", "preloadedMemories", "promptNotes", "promptParts", "status", "timing", "usedMemories",
+    "commands", "dir", "model", "modelAlias", "mutedMemories", "preloadedMemories", "promptNotes", "promptParts", "status", "thinking", "timing", "usedMemories",
     "verdicts", "verifyFresh",
   ]);
 });

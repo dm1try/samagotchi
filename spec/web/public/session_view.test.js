@@ -200,13 +200,16 @@ test("endTurnView of an empty answer puts its notice in the history when the tur
 });
 
 test("readTurnEnd reads the turn's end into the page; on another session by then it is a no-op", async () => {
-  const { page, store, view } = fakePage({ read: async () => ({ session, timing: {}, messages: [] }) });
+  const thinking = { level: "high" };
+  const { page, store, view } = fakePage({ read: async () => ({ session: { ...session, thinking }, timing: {}, messages: [] }) });
   await view.readTurnEnd();
   assert.equal(count(page, "getSession"), 0, "no session open: no read");
 
   store.update({ selected: "s1" });
   await view.readTurnEnd();
   assert.deepEqual(page.calls.find((c) => c[0] === "getSession"), ["getSession", "s1", { tail: true, recent: true, turnId: "t1" }]);
+  assert.deepEqual(page.calls.find((c) => c[0] === "applySessionPayload")[2],
+    { fields: ["usedMemories", "promptNotes", "promptParts", "thinking"] });
   assert.equal(count(page, "timing.finishLine"), 1);
   assert.equal(count(page, "applyFinalMarkdown"), 1);
 
