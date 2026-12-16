@@ -20,6 +20,14 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       expect(model_info({}).efforts).to be_nil
     end
 
+    it "reads supported OpenRouter and Splash defaults, unless the default is disabled" do
+      expect(model_info("reasoning" => { "default_effort" => "high" }).default_effort).to eq(:high)
+      expect(model_info("reasoning" => { "default" => "minimal" }).default_effort).to eq(:minimal)
+      expect(model_info("reasoning" => { "default_effort" => "none" }).default_effort).to be_nil
+      expect(model_info("reasoning" => { "default_effort" => "high", "default_enabled" => false }).default_effort).to be_nil
+      expect(model_info({}).default_effort).to be_nil
+    end
+
     it "reads adaptive Messages capabilities and recognizes budget-only thinking" do
       capabilities = { "thinking" => { "types" => { "adaptive" => { "supported" => true } } },
                        "effort" => { "supported" => true, "low" => { "supported" => true },

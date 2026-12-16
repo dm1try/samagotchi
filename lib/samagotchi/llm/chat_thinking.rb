@@ -43,18 +43,16 @@ module Samagotchi
         sent = sent_thinking
         return if sent == thinking
 
-        if client.respond_to?(:cached_server_props) && Thinking.effort_ignored?(thinking, client.cached_server_props(model: model))
-          return
-        end
+        api = replays_content? ? :anthropic : :openai
+        props = client.cached_server_props(model: model) if client.respond_to?(:cached_server_props)
+        return if Thinking.level_silent?(api: api, sampling: sampling, level: thinking, props: props)
 
         options = request_options(retry_generation: retry_generation, model: model)
         messages = replays_content?
         if messages
-          return if sampling[:output_config].is_a?(Hash) && sampling[:output_config].key?(:effort)
           return unless options[:output_config].is_a?(Hash) && options[:output_config][:effort] == sent.to_s
           return unless options[:thinking].is_a?(Hash) && options[:thinking][:type] == "adaptive"
         else
-          return if sampling.key?(:reasoning_effort)
           return unless options[:reasoning_effort] == sent.to_s
         end
         host = adapter.respond_to?(:host_name) ? adapter.host_name : nil

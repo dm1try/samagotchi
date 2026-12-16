@@ -56,6 +56,19 @@ module Samagotchi
         found = Thinking::EFFORTS.select { |level| list.include?(level) || list.include?(level.to_s) }
         found.empty? ? nil : found
       end
+
+      # OpenRouter's reasoning.default_effort or Splash's reasoning.default,
+      # unless the model's default is disabled or the value isn't an effort.
+      def default_effort
+        return nil unless raw.is_a?(Hash)
+
+        reasoning = raw["reasoning"]
+        return nil unless reasoning.is_a?(Hash) && reasoning["default_enabled"] != false
+
+        [reasoning["default_effort"], reasoning["default"]]
+          .find { |effort| Thinking::EFFORTS.include?(effort.to_s.to_sym) }
+          &.then { |effort| effort.to_s.to_sym }
+      end
     end
 
     # A chat adapter's model list, kept per models_ttl: what #context_window
