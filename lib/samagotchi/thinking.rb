@@ -102,8 +102,11 @@ module Samagotchi
       available = efforts || %i[low medium high]
       levels = [:off, *available]
       entry = { levels: levels.map(&:to_s) }
-      return entry if level_silent?(api: effective.entry.api, sampling: effective.sampling,
-                                    props: cached_props(effective))
+      silent = level_silent?(api: effective.entry.api, sampling: effective.sampling, props: cached_props(effective))
+      if silent
+        entry[:why] = answer.why.to_s if %i[unlisted failed].include?(answer.why)
+        return entry
+      end
 
       runs_at = EFFORTS.filter_map do |asked|
         next if available.include?(asked)

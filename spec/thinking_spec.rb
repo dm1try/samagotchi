@@ -295,6 +295,17 @@ RSpec.describe Samagotchi::Thinking do
       expect(described_class.model_levels(effective, nil)).to be_nil
     end
 
+    it "retains an unlisted or failed answer when sampling overrides thinking" do
+      effective = effective_class.new(sampling: { reasoning_effort: "max" })
+
+      %i[unlisted failed].each do |why|
+        answer = described_class::EffortAnswer.new(efforts: nil, why: why, default_effort: nil)
+
+        expect(described_class.model_levels(effective, answer))
+          .to eq(levels: %w[off low medium high], why: why.to_s)
+      end
+    end
+
     it "does not promise mappings for a template that ignores efforts at default or off" do
       props = Samagotchi::Client::ServerProps.new(body: { "chat_template_caps" => { "supports_reasoning_effort" => false } },
                                                   status: :ok)
