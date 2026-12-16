@@ -26,6 +26,7 @@ and commands may change between minor versions. How releases are made:
 
 - `/thinking` still lists a model's levels when sampling overrides the chosen thinking level.
 - Thinking summaries no longer promise effort mappings when the model's template ignores efforts.
+- The default model's start-page row now includes its listed thinking levels when its host is available.
 - Failed model-list reads now back off between turns instead of repeatedly querying an unavailable host.
 - Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.
 - Continues, delegates, Verify fresh and plugin forks retain a session's model alias; a continue follows a

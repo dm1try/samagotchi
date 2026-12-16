@@ -3472,8 +3472,7 @@ RSpec.describe Samagotchi::Web::App do
       payload = models_payload(registry)
       row = payload["models"].find { |model| model["id"] == "GPT-X" }
 
-      expect(row.dig("thinking", "levels_at")).to eq(0)
-      expect(payload["thinking_levels"]).to eq([worker_levels.transform_keys(&:to_s)])
+      expect(payload["thinking_levels"][row.dig("thinking", "levels_at")]).to eq(worker_levels.transform_keys(&:to_s))
       expect(adapter).not_to have_received(:list_models)
     end
 
@@ -3486,6 +3485,27 @@ RSpec.describe Samagotchi::Web::App do
 
       expect(models_payload(failed)["thinking_levels"]).to eq([])
       expect(models_payload(unavailable)["thinking_levels"]).to eq([])
+    end
+
+    it "attaches the resolved host's levels to the explicit default row without a host" do
+      info = Samagotchi::LLM::ModelInfo.new(id: "ds", context_window: nil, supports_tools: nil,
+                                            raw: { "reasoning" => { "efforts" => %w[low max] } })
+      entry = Samagotchi::HostRegistry::HostEntry.new(name: "one", host: "h", port: 1, api: :openai)
+      registry = FakeModelRegistry.new({ "one" => Samagotchi::HostRegistry::HostListing.new(models: [info]) },
+                                       default_host: "one", entries: { "one" => entry })
+      registry.define_singleton_method(:resolve) do |name|
+        bare = name.delete_prefix("one:")
+        Samagotchi::HostRegistry::ModelTarget.new(model: name, entry: entry, bare_model: bare, client: nil)
+      end
+      registry.define_singleton_method(:lookup_names) { |typed, target:, **| [typed, target.bare_model].uniq }
+      allow(Samagotchi::ModelProfile).to receive(:required_model_name).and_return("one:ds")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return({})
+
+      payload = models_payload(registry)
+      row = payload["models"].find { |model| model["name"] == "one:ds" }
+
+      expect(row["host"]).to be_nil
+      expect(payload["thinking_levels"][row.dig("thinking", "levels_at")]["levels"]).to eq(%w[off low max])
     end
 
     it "lists aliases with their ref, host status and configured thinking or sampling" do

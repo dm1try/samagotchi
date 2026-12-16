@@ -143,7 +143,7 @@ module Samagotchi
 
         model[:thinking] = explained.summary
         host = effective.entry&.name
-        return if model[:host].nil? || host.nil? || !infos.key?(host)
+        return if host.nil? || !infos.key?(host)
 
         info = infos[host][effective.bare.to_s.downcase]
         answer = Thinking::EffortAnswer.new(efforts: info&.efforts,
