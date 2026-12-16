@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- execute's guidance names task tools only when the session's toolkit declares them.
+
 ### Fixed
 
 - The forget_outputs warning now measures its limit against what this turn sent at its first forget.

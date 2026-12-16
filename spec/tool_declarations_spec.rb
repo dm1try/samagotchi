@@ -2,15 +2,67 @@
 
 require "samagotchi/tool_declarations"
 require "samagotchi/kernel_loop"
+require "samagotchi/toolkit"
 
 # The rendered texts are pinned byte-for-byte by prompt_snapshot_spec; this
 # checks the schema table itself: the built-ins' (plugin tools' schemas are
 # flattened for the native prompts, below).
 RSpec.describe Samagotchi::ToolDeclarations do
+  def closed_surface(tools, **registry_options)
+    registry = Samagotchi::Tools::Builtins.registry(**registry_options)
+    kits = Samagotchi::Toolkit.kits(config: { "spec" => { "tools" => tools } })
+    toolkit = Samagotchi::Toolkit.new(name: "spec").resolve(kits)
+    Samagotchi::Tools::ToolSurface.for(registry, toolkit: toolkit)
+  end
+
   it "is the built-in registry's schemas, in order, and declares every built-in tool class" do
     expect(Samagotchi::Tools::ToolSurface.for(Samagotchi::Tools::Builtins.default).schemas).to eq(described_class::TOOL_SCHEMAS)
     expect(described_class::TOOL_SCHEMAS.map { |s| s[:name] })
       .to match_array(Samagotchi::KernelLoop::TOOLS.map { |t| t::NAME })
+  end
+
+  it "keeps execute's description byte-identical when both task tools are declared" do
+    expected = "Run any shell command in a working directory (defaults to the project root) and see stdout, stderr, and " \
+               "exit code. Large output may be truncated to a head+tail preview with metadata. A command still running " \
+               "at the time limit, or after a few seconds when a message from the user is waiting, keeps running as a " \
+               "background task (by default): the result gives its task_id, and task_wait waits for it. Don't " \
+               "background with &; use task_create."
+    expect(described_class::TOOL_SCHEMAS.first[:description]).to eq(expected)
+
+    [{}, { task_finish_notes: true }, { command_description: false },
+     { task_finish_notes: true, command_description: false }].each do |options|
+      surface = closed_surface(%w[execute task_create task_wait], **options)
+      schemas = surface.schemas
+      expected_description = expected
+      if options[:task_finish_notes]
+        expected_description = expected_description.sub(
+          "and task_wait waits for it.", "and task_wait waits for it; #{described_class::TASK_FINISH_LINE}"
+        )
+      end
+      expect(schemas.find { |schema| schema[:name] == "execute" }[:description]).to eq(expected_description)
+      expect(described_class.gemma_declarations(schemas))
+        .to eq(described_class.gemma_declarations(surface.declared.map(&:schema)))
+      expect(described_class.qwen_declarations(schemas))
+        .to eq(described_class.qwen_declarations(surface.declared.map(&:schema)))
+      expect(described_class.chat_schemas(schemas)).to eq(described_class.chat_schemas(surface.declared.map(&:schema)))
+    end
+  end
+
+  it "mentions only task tools the closed toolkit declares in execute's description" do
+    without_tasks = closed_surface(%w[execute]).schemas.find { |schema| schema[:name] == "execute" }[:description]
+    with_wait = closed_surface(%w[execute task_wait]).schemas.find { |schema| schema[:name] == "execute" }[:description]
+    with_create = closed_surface(%w[execute task_create]).schemas.find { |schema| schema[:name] == "execute" }[:description]
+    with_finish_without_wait = closed_surface(%w[execute], task_finish_notes: true)
+      .schemas.find { |schema| schema[:name] == "execute" }[:description]
+
+    expect(without_tasks).to include("the result gives its task_id", "Don't background with &.")
+    expect(without_tasks).not_to include("task_wait", "task_create")
+    expect(with_wait).to include("the result gives its task_id", "task_wait waits for it")
+    expect(with_wait).not_to include("task_create")
+    expect(with_create).to include("the result gives its task_id", "use task_create")
+    expect(with_create).not_to include("task_wait")
+    expect(with_finish_without_wait).to include("If you end your turn before it finishes")
+    expect(with_finish_without_wait).not_to include("task_wait", "task_create")
   end
 
   # The row title (ToolView, ToolActivity.tool_title); only execute has it:
