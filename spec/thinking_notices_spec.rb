@@ -55,9 +55,13 @@ RSpec.describe Samagotchi::ThinkingNotices do
   it "says mapped levels once per host, model and requested level" do
     subject = notices(->(text, level, source) { said << [text, level, source] })
     event = { host: "box", model: "model-a", level: :max, sent: :xhigh, why: :not_offered }
+    allow(Samagotchi::Log).to receive(:info)
     2.times { subject.thinking_mapped(event) }
     subject.thinking_mapped(event.merge(model: "model-b"))
     subject.thinking_mapped(event.merge(level: :xhigh, sent: :high))
+    expect(Samagotchi::Log).to have_received(:info).once.with(:model, "thinking_mapped",
+                                                              level: :max, sent: :xhigh, host: "box", model: "model-a", why: :not_offered)
+    expect(Samagotchi::Log).not_to have_received(:warn).with(:model, "thinking_mapped", anything)
     expect(said.map(&:first)).to eq(["max isn't offered by model-a on box; running at xhigh",
                                      "max isn't offered by model-b on box; running at xhigh",
                                      "xhigh isn't offered by model-a on box; running at high"])

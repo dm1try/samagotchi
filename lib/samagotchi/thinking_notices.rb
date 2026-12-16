@@ -9,7 +9,8 @@ module Samagotchi
   # level its host can't do (an effort on a native host, or on a llama.cpp
   # chat template that takes none), off that the model didn't honour, and a
   # host refusing the thinking fields or the reasoning sent back. Each
-  # notice once per session and host; the log lines each time.
+  # notice once per session and host; refusals and unhonoured levels log
+  # each time, mapped levels once with their notice.
   #
   # Turn thread only (the turn's settings and its stream handler): no lock.
   # What it needs from the Engine comes through lookups, called at use.
@@ -81,9 +82,9 @@ module Samagotchi
       sent = event[:sent]
       host = event[:host]
       model = event[:model]
-      Log.warn(:model, "thinking_mapped", level: level, sent: sent, host: host, model: model, why: event[:why])
       return unless @said.add?([session_id, host, model, :mapped, level])
 
+      Log.info(:model, "thinking_mapped", level: level, sent: sent, host: host, model: model, why: event[:why])
       text = case event[:why]
              when :not_offered then "#{level} isn't offered by #{model} on #{host}; running at #{sent}"
              when :failed then "couldn't read #{host}'s model list; #{level} runs at #{sent}"
