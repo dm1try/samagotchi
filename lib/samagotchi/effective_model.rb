@@ -145,7 +145,7 @@ module Samagotchi
     # when it can't be resolved.
     def thinking_explained(own:)
       explained = Thinking.explain(lookup, session: own)
-      model_levels = Thinking.model_levels(self, thinking_effort_answer, level: explained.level)
+      model_levels = Thinking.model_levels(self, thinking_effort_answer)
       explained.with(model_levels: model_levels)
     rescue StandardError => e
       unresolved(:thinking_unresolved, e, nil)

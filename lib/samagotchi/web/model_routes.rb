@@ -149,7 +149,7 @@ module Samagotchi
         answer = Thinking::EffortAnswer.new(efforts: info&.efforts,
                                             why: info&.efforts ? :not_offered : :unlisted,
                                             default_effort: info&.default_effort)
-        entry = Thinking.model_levels(effective, answer, level: explained.level)
+        entry = Thinking.model_levels(effective, answer)
         return unless entry
 
         levels_at = thinking_levels.index(entry)

@@ -230,20 +230,19 @@ RSpec.describe Samagotchi::Thinking do
 
   describe ".level_silent?" do
     it "treats effort sampling keys as silent even when null, with API-specific Messages fields" do
-      expect(described_class.level_silent?(api: :openai, sampling: { reasoning_effort: nil }, level: :high)).to be(true)
-      expect(described_class.level_silent?(api: :openai, sampling: {}, level: :high)).to be(false)
-      expect(described_class.level_silent?(api: :anthropic, sampling: { reasoning_effort: "high" }, level: :high)).to be(false)
-      expect(described_class.level_silent?(api: :anthropic, sampling: { output_config: { effort: nil } }, level: :high)).to be(true)
-      expect(described_class.level_silent?(api: :anthropic, sampling: { thinking: { type: "disabled" } }, level: :high)).to be(true)
-      expect(described_class.level_silent?(api: :anthropic, sampling: { thinking: { type: "adaptive" } }, level: :high)).to be(false)
+      expect(described_class.level_silent?(api: :openai, sampling: { reasoning_effort: nil })).to be(true)
+      expect(described_class.level_silent?(api: :openai, sampling: {})).to be(false)
+      expect(described_class.level_silent?(api: :anthropic, sampling: { reasoning_effort: "high" })).to be(false)
+      expect(described_class.level_silent?(api: :anthropic, sampling: { output_config: { effort: nil } })).to be(true)
+      expect(described_class.level_silent?(api: :anthropic, sampling: { thinking: { type: "disabled" } })).to be(true)
+      expect(described_class.level_silent?(api: :anthropic, sampling: { thinking: { type: "adaptive" } })).to be(false)
     end
 
     it "uses only the cached props answer to silence efforts a template ignores" do
       props = Samagotchi::Client::ServerProps.new(body: { "chat_template_caps" => { "supports_reasoning_effort" => false } },
                                                   status: :ok)
-      expect(described_class.level_silent?(api: :openai, sampling: {}, level: :high, props: props)).to be(true)
-      expect(described_class.level_silent?(api: :openai, sampling: {}, level: :off, props: props)).to be(false)
-      expect(described_class.level_silent?(api: :openai, sampling: {}, level: :high)).to be(false)
+      expect(described_class.level_silent?(api: :openai, sampling: {}, props: props)).to be(true)
+      expect(described_class.level_silent?(api: :openai, sampling: {})).to be(false)
     end
   end
 
@@ -266,7 +265,7 @@ RSpec.describe Samagotchi::Thinking do
       effective = effective_class.new
       answer = described_class::EffortAnswer.new(efforts: %i[max low], why: :not_offered, default_effort: :high)
 
-      expect(described_class.model_levels(effective, answer, level: :max)).to eq(
+      expect(described_class.model_levels(effective, answer)).to eq(
         levels: %w[off low max],
         runs_at: { "minimal" => "low", "medium" => "low", "high" => "max", "xhigh" => "max" },
         why: "not_offered",
@@ -277,23 +276,34 @@ RSpec.describe Samagotchi::Thinking do
     it "uses the conservative fallback for unlisted or failed lists and leaves native models out" do
       effective = effective_class.new
       unlisted = described_class::EffortAnswer.new(efforts: nil, why: :unlisted, default_effort: nil)
-      expect(described_class.model_levels(effective, unlisted, level: :max)).to eq(
+      expect(described_class.model_levels(effective, unlisted)).to eq(
         levels: %w[off low medium high],
         runs_at: { "minimal" => "low", "xhigh" => "high", "max" => "high" },
         why: "unlisted"
       )
       failed = described_class::EffortAnswer.new(efforts: nil, why: :failed, default_effort: nil)
-      expect(described_class.model_levels(effective, failed, level: :max)).to include(why: "failed")
+      expect(described_class.model_levels(effective, failed)).to include(why: "failed")
       native = effective_class.new(api: :native)
-      expect(described_class.model_levels(native, unlisted, level: :max)).to be_nil
+      expect(described_class.model_levels(native, unlisted)).to be_nil
     end
 
     it "keeps the offered levels but omits mappings and defaults when sampling overrides thinking" do
       effective = effective_class.new(sampling: { reasoning_effort: "max" })
       answer = described_class::EffortAnswer.new(efforts: %i[low high], why: :not_offered, default_effort: :high)
 
-      expect(described_class.model_levels(effective, answer, level: :max)).to eq(levels: %w[off low high])
-      expect(described_class.model_levels(effective, nil, level: :max)).to be_nil
+      expect(described_class.model_levels(effective, answer)).to eq(levels: %w[off low high])
+      expect(described_class.model_levels(effective, nil)).to be_nil
+    end
+
+    it "does not promise mappings for a template that ignores efforts at default or off" do
+      props = Samagotchi::Client::ServerProps.new(body: { "chat_template_caps" => { "supports_reasoning_effort" => false } },
+                                                  status: :ok)
+      effective = effective_class.new
+      client = double(cached_server_props: props)
+      allow(effective).to receive(:client).and_return(client)
+      answer = described_class::EffortAnswer.new(efforts: %i[low high], why: :not_offered, default_effort: :high)
+
+      expect(described_class.model_levels(effective, answer)).to eq(levels: %w[off low high])
     end
   end
 

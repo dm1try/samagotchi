@@ -45,7 +45,7 @@ module Samagotchi
 
         api = replays_content? ? :anthropic : :openai
         props = client.cached_server_props(model: model) if client.respond_to?(:cached_server_props)
-        return if Thinking.level_silent?(api: api, sampling: sampling, level: thinking, props: props)
+        return if Thinking.level_silent?(api: api, sampling: sampling, props: props)
 
         options = request_options(retry_generation: retry_generation, model: model)
         messages = replays_content?

@@ -66,8 +66,8 @@ module Samagotchi
 
     # Whether a configured request field, or a cached template capability,
     # means this model's level doesn't determine the effort sent.
-    def level_silent?(api:, sampling:, level:, props: nil)
-      return true if effort_ignored?(level, props)
+    def level_silent?(api:, sampling:, props: nil)
+      return true if template_ignores_efforts?(props)
 
       case api&.to_sym
       when :openai
@@ -85,14 +85,14 @@ module Samagotchi
 
     # The supported levels and the fallback map a model can show. No list
     # is requested here: the answer is supplied by the caller.
-    def model_levels(effective, answer, level:)
+    def model_levels(effective, answer)
       return unless answer && %i[openai anthropic].include?(effective.entry&.api&.to_sym)
 
       efforts = answer.efforts && EFFORTS.select { |effort| answer.efforts.include?(effort) }
       available = efforts || %i[low medium high]
       levels = [:off, *available]
       entry = { levels: levels.map(&:to_s) }
-      return entry if level_silent?(api: effective.entry.api, sampling: effective.sampling, level: level,
+      return entry if level_silent?(api: effective.entry.api, sampling: effective.sampling,
                                     props: cached_props(effective))
 
       runs_at = EFFORTS.filter_map do |asked|
@@ -224,7 +224,11 @@ module Samagotchi
     # chat_template_caps.supports_reasoning_effort: false), so +level+'s
     # reasoning_effort is ignored. false when it doesn't say.
     def effort_ignored?(level, props)
-      return false unless EFFORTS.include?(level) && props&.answered? && props.body.is_a?(Hash)
+      EFFORTS.include?(level) && template_ignores_efforts?(props)
+    end
+
+    def template_ignores_efforts?(props)
+      return false unless props&.answered? && props.body.is_a?(Hash)
 
       caps = props.body["chat_template_caps"]
       caps.is_a?(Hash) && caps["supports_reasoning_effort"] == false
