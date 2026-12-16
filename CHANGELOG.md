@@ -10,7 +10,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- Set thinking to minimal, xhigh or max as well as the existing levels.
+- Set thinking to minimal, xhigh or max; chi chooses the nearest supported effort and warns when it differs.
 - Pick a model by alias, see its target and thinking level, and keep the chosen name visible
   in the conversation and terminal.
 

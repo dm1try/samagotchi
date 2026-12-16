@@ -720,6 +720,14 @@ RSpec.describe Samagotchi::LLM::AnthropicMessages do
         .to eq([[30_000, 24_576], [10_000, 8976], [2048, 1024]])
     end
 
+    it "uses all six effort budgets after adaptive thinking is refused" do
+      refuse("adaptive thinking is not supported")
+      6.times { answer }
+      %i[minimal low medium high xhigh max].each { |level| ask(level) }
+      expect(thinking_sent.drop(1).map { |_, thinking, _| thinking["budget_tokens"] })
+        .to eq([1024, 2048, 8192, 24_576, 32_768, 48_000])
+    end
+
     it "drops only thinking.display for the host once it refuses it, before the adaptive check (adaptive kept)" do
       refuse("thinking.adaptive.display: Extra inputs are not permitted")
       2.times { answer }
@@ -831,7 +839,7 @@ RSpec.describe Samagotchi::LLM::AnthropicMessages do
     it "maps chi's levels: default nothing, off disabled, an effort adaptive + summarized at that effort" do
       expect(adapter.thinking_fields(:default)).to eq({})
       expect(adapter.thinking_fields(:off)).to eq(thinking: { type: "disabled" })
-      %i[low medium high].each do |level|
+      %i[minimal low medium high xhigh max].each do |level|
         expect(adapter.thinking_fields(level))
           .to eq(thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: level.to_s })
       end

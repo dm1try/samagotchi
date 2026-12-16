@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../thinking"
+
 module Samagotchi
   module LLM
     module ChatThinking
@@ -15,12 +17,15 @@ module Samagotchi
         @refusals.remember(:thinking, [adapter, model, sent_thinking])
       end
 
-      def prepare_efforts
-        adapter.retry_failed_listing! if adapter.respond_to?(:retry_failed_listing!)
+      def prepare_efforts(model)
+        return unless adapter.respond_to?(:retry_failed_listing!)
+        return if adapter.respond_to?(:settled_efforts) && adapter.settled_efforts(model)
+
+        adapter.retry_failed_listing!
       end
 
       def effort_window(model, iteration)
-        prepare_efforts if iteration == 1
+        prepare_efforts(model) if iteration == 1
         window = context_window(model)
         settle_efforts(model, window) if iteration == 1
         window
@@ -44,8 +49,8 @@ module Samagotchi
         messages = replays_content?
         if messages
           return if sampling[:output_config].is_a?(Hash) && sampling[:output_config].key?(:effort)
-          return unless options.dig(:output_config, :effort) == sent.to_s
-          return unless options.dig(:thinking, :type) == "adaptive"
+          return unless options[:output_config].is_a?(Hash) && options[:output_config][:effort] == sent.to_s
+          return unless options[:thinking].is_a?(Hash) && options[:thinking][:type] == "adaptive"
         else
           return if sampling.key?(:reasoning_effort)
           return unless options[:reasoning_effort] == sent.to_s

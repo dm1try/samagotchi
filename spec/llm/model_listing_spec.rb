@@ -58,6 +58,21 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
       expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
     end
+
+    it "does not keep a failed read, but pins unknown for a server window" do
+      adapter_class = Class.new do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize = init_model_listing(300)
+      end
+      adapter = adapter_class.new
+      expect(adapter.settle_efforts("m", server: false).why).to eq(:failed)
+      expect(adapter.settled_efforts("m")).to be_nil
+      expect(adapter.settle_efforts("local", server: true).why).to eq(:unknown)
+      adapter.store_models!([model_info("reasoning" => { "efforts" => ["max"] })])
+      expect(adapter.settle_efforts("m", server: false).efforts).to eq([:max])
+      expect(adapter.settle_efforts("local", server: false).efforts).to be_nil
+    end
   end
 
   it "backs off after a failed list without caching it, then retries after the backoff" do

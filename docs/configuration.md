@@ -28,7 +28,7 @@ server:                 # the model server when there is no hosts: map below
   host: 192.0.2.10
   port: 8081
 thinking:
-  level: default        # off | low | medium | high | default; see "Thinking"
+  level: default        # off | minimal | low | medium | high | xhigh | max | default; see "Thinking"
 
 # Multi-host (optional): aggregated /models and per-model routing.
 # A bare default.model uses the default host; host:model pins to a host.
@@ -473,7 +473,7 @@ id (a high-availability alias) takes it from the host's declared `models:`, as o
 its `loop` line. `dialect: standard` is the default written out. There is one other dialect today, `fireworks` (Fireworks' Anthropic-compatible API, directly or behind a gateway):
 
 - the key goes as `Authorization: Bearer` (an explicit `auth:` still wins);
-- thinking at `low`/`medium`/`high` is `{type: "adaptive"}` with `output_config.effort`, without `display` (Fireworks'
+- thinking at an effort from `minimal` through `max` is `{type: "adaptive"}` with `output_config.effort`, without `display` (Fireworks'
   schema has none and refuses unknown fields; it returns thinking by default); a model switched to the budget form gets
   none either;
 - no `cache_control` breakpoints (Fireworks caches prompt prefixes by itself);
@@ -491,7 +491,7 @@ hosts:
     dialect: fireworks                    # Bearer auth, no thinking display, no cache_control, x-session-affinity
     api_key_env: WORK_API_KEY
     # auth: x-api-key                     # only if the gateway itself wants that header
-    thinking: medium                      # low|medium|high → output_config.effort; off → thinking disabled
+    thinking: medium                      # minimal through max → output_config.effort; off → thinking disabled
     models:
       accounts/fireworks/models/kimi-k2p5:
         price: {input: 0.6, cache_read: 0.1, output: 2.5}    # example rates: put the gateway's (no cache writes on Fireworks)
@@ -659,7 +659,7 @@ hosts:
 
 ## Thinking
 
-How much a model thinks before it answers. One level, `off`, `low`, `medium`, `high` or `default`, set per model,
+How much a model thinks before it answers. One level, `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `default`, set per model,
 per host or for everything:
 
 ```yaml
@@ -682,7 +682,7 @@ models:
 - Order, first set wins: the session's own level, then the process default (`chi web --thinking LEVEL`, or
   `SAMAGOTCHI_THINKING_LEVEL`), then the `models:` entry (found the way `profile:` is), then the `hosts:` entry, then
   `thinking.level` in the file, then `default`. Anything else than a level warns once and counts as unset.
-- **A session's own level** (`off`, `low`, `medium`, `high`) is saved in the session (its file's `"thinking"`), so a
+- **A session's own level** (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) is saved in the session (its file's `"thinking"`), so a
   `--resume`, a respawned worker, an inherited continue and `/model` normally keep it; a plugin's fork copies it, a
   delegate child starts without it (it runs at its model's level). Explicitly choosing an alias with its own
   `models: <alias>: thinking:` in `/model` or for a continue clears the session's level; a plain model or alias without
@@ -722,9 +722,15 @@ models:
   `ctx.ask_model` on the same model, and the rest of a broadcast. A recap and `ctx.ask_model` send the session's id
   as the turns do (`Session-Id`, and `x-session-affinity` under `dialect: fireworks`); a triage sends none.
 
+On a chat host, chi uses a fresh model list's supported efforts, when available. An unavailable level runs at the
+nearest offered effort (ties go up, never to `off`), with a warning; the session keeps its requested level. If the
+list doesn't say, `minimal` runs at `low` and `xhigh` and `max` at `high`, with a warning. A failed list read is
+retried on a later turn; otherwise the answer is pinned per model for the worker's life. A local server answering
+`/props` stays unknown. A `sampling:` override can send an effort as written instead.
+
 What each backend gets:
 
-| Backend | `off` | `low` / `medium` / `high` |
+| Backend | `off` | `minimal` / `low` / `medium` / `high` / `xhigh` / `max` |
 |---|---|---|
 | native (`/completion`), `qwen36` | an empty thought after the assistant cue | no knob: an open thought after the cue where the template has one (below), the same at each effort, one notice |
 | native, `gemma4` | no `<\|think\|>` token at the start of the system prompt | no knob, one notice |
@@ -732,7 +738,7 @@ What each backend gets:
 | Messages host (`api: anthropic`) | `thinking: {type: "disabled"}` | `thinking: {type: "adaptive", display: "summarized"}` and `output_config: {effort: <level>}` |
 | Messages host, `dialect: fireworks` | `thinking: {type: "disabled"}` | `thinking: {type: "adaptive"}` and `output_config: {effort: <level>}` (no `display`) |
 
-Native `qwen36` at `default`, `low`, `medium` or `high` gets an open thought, `<think>` and a newline, after the
+Native `qwen36` at `default` or any effort gets an open thought, `<think>` and a newline, after the
 assistant cue when the llama.cpp server's chat template writes one there (Qwen3.5 and later: its generation prompt
 ends `'<think>\n'` unless `enable_thinking` is false), read from the model's `/props` (`?model=`, which a llama.cpp
 router answers from the model's own server): the model thinks, as the template would have it, and its reasoning shows
@@ -741,7 +747,7 @@ own default is no thinking (Qwen3.5's small models think only with `enable_think
 too: set `thinking: off` for such a model (`models:` or `hosts:`) to keep its answers immediate. A tool call written
 inside a closed thought is not run. With no template
 in `/props` (an older Qwen3 or other ChatML template, a router that can't load the model, a failed probe) the prompt
-ends at the cue as before. `low`, `medium` and `high` think the same: native Qwen has no effort knob, and chi says
+ends at the cue as before. All efforts think the same: native Qwen has no effort knob, and chi says
 so once (`low isn't supported by native qwen36 on HOST; it thinks, with no effort control`).
 
 On a Messages host `default` sends nothing: the provider's own default, which differs by model (some Claude models
@@ -750,7 +756,8 @@ think adaptively but show no thinking text, their blocks still going back; other
 lives, so a worker's turns keep it, and each side-answer client (recap, `ctx.ask_model`, a broadcast's triage) learns it
 once for itself. One that refuses `disabled` without naming it gets the request again without it, as on any chat host. A model that refuses adaptive thinking
 (older Claude: Haiku 4.5) is switched, once and for the worker's life, to the budget form: `thinking: {type:
-"enabled", budget_tokens: B}` with B 2048 / 8192 / 24576 for low / medium / high and no effort; `max_tokens` always
+"enabled", budget_tokens: B}` with B 1024 / 2048 / 8192 / 24576 / 32768 / 48000 for minimal / low / medium /
+high / xhigh / max and no effort; `max_tokens` always
 stays above the budget (the budget is lowered to leave 1024 for the answer, or `max_tokens` raised to 2048). A
 host that refuses the thinking `display` field gets thinking without it from then on (the level still applies); one
 that refuses `cache_control` gets no cache breakpoints from then on, and a `max_tokens` over the model's output
@@ -768,7 +775,7 @@ model's template, which decides: Qwen3.6's ignores it (`low`, `medium` and `high
 When the model thinks although the level is `off`, chi says so once per session and host
 (`thinking> warning: off wasn't honoured by … (N chars of thinking)`) and logs `thinking_not_honoured` each time.
 When a host answers the thinking fields with an HTTP 400 about reasoning (gpt-oss: "Reasoning is mandatory"), chi
-sends the request again without them, leaves them out for that model from then on, and says so once.
+sends the request again without them, leaves them out for that host, model and sent level from then on, and says so once.
 
 The fields go under the `sampling:` map ("Sampling"): a `sampling:` key wins over the level's, and
 `chat_template_kwargs` merges per sub-key. A `null` there drops a field the level would send, at any depth, for a
@@ -2570,7 +2577,7 @@ column says so, a `--kebab-name` flag. The maps (`hosts:`, `models:`,
 | `toolkit.suggest.defer_turns` | `3` | | Maximum owner-prompt number for another ask after `undecided` (the owner's own prompts: not steers, notes, reminders or `!` command output). config.yml only. |
 | `toolkit.suggest.defer_tokens` | `5000` | | Maximum estimated conversation size for another ask after `undecided` (characters / 4). config.yml only. |
 | `reasoning_history` | `turn` | | Which of its reasoning a chat host's model gets back: `drop`, `turn`, `all`; environment only (`SAMAGOTCHI_REASONING_HISTORY`), below a session's own level (`/reasoning-history`), above the `models:`/`hosts:` entries. See "Reasoning history". |
-| `thinking.level` | `default` | `--thinking` | `off`, `low`, `medium`, `high` or `default` for every model; the flag and env outrank the `models:`/`hosts:` entries, the file's value doesn't; a session's own level outranks them all, and `--thinking` sets it on a session run (on `chi web` it sets this). See "Thinking". |
+| `thinking.level` | `default` | `--thinking` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `default` for every model; the flag and env outrank the `models:`/`hosts:` entries, the file's value doesn't; a session's own level outranks them all, and `--thinking` sets it on a session run (on `chi web` it sets this). See "Thinking". |
 | `models.<key>.thinking`, `hosts.<name>.thinking` | none | | A model's or host's level. See "Thinking". |
 | `hosts.<name>.models` | none | | The model ids a host serves whatever its `/v1/models` lists: a map of ids, or a plain list. See "Models a host serves but doesn't list". |
 | `hosts.<name>.models.<id>.served` | none | | The models the host may answer that id with (exact ids, any case), or `any`: no served-model warning for those. See "Models a host serves but doesn't list". |
