@@ -159,6 +159,25 @@ RSpec.describe Samagotchi::ModelCatalog do
         { name: "lost", ref: "qwen3:model", host: "qwen3", unknown: true }
       ])
     end
+
+    it "marks aliases to unknown hosts without mistaking a listed colon model for a host" do
+      registry = Samagotchi::HostRegistry.new(hosts_config: {
+        "default" => { host: "localhost", port: 8080 },
+        "box" => { host: "box.test", port: 8083 }
+      }, env: {})
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases)
+        .and_return("dbad" => "nohost:org/x", "simple" => "nohost:x", "tag" => "qwen3:8b")
+      results = {
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [info("qwen3:8b")]),
+        "box" => Samagotchi::HostRegistry::HostListing.new(models: [info("big")])
+      }
+
+      expect(described_class.aliases(registry, results: results)).to eq([
+        { name: "tag", ref: "qwen3:8b", host: "default" },
+        { name: "dbad", ref: "nohost:org/x", host: "nohost", unknown: true },
+        { name: "simple", ref: "nohost:x", host: "nohost", unknown: true }
+      ])
+    end
   end
 
   # A host whose own listing names exactly one id gets a "host:served" row
