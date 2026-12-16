@@ -152,7 +152,7 @@ module Samagotchi
 
     # config.yml's aliases, each under the host its target goes to: the
     # default host's first, then by host and name.
-    def aliases(registry)
+    def aliases(registry, results: nil)
       default_host = registry.default_entry&.name
       names = begin
         ConfigFile.model_aliases
@@ -160,7 +160,17 @@ module Samagotchi
         {}
       end
       rows = names.keys.map do |name|
-        { name: name, ref: registry.model_ref(name).ref, host: registry.resolve(name).entry.name }
+        target = registry.resolve(name)
+        row = { name: name, ref: registry.model_ref(name).ref, host: target.entry.name }
+        if results
+          listing = results[target.entry.name]
+          if listing
+            row[:unavailable] = true if listing.error
+          else
+            row[:unknown] = true
+          end
+        end
+        row
       end
       rows.sort_by { |row| [row[:host] == default_host ? 0 : 1, row[:host], row[:name]] }
     end

@@ -144,6 +144,23 @@ RSpec.describe Samagotchi::ModelCatalog do
     end
   end
 
+  describe ".aliases" do
+    it "lists aliases with their resolved ref and host availability" do
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases)
+        .and_return("fast" => "gemma-4", "small" => "box:gemma-small", "lost" => "qwen3:model")
+      results = {
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [info("gemma-4")]),
+        "box" => Samagotchi::HostRegistry::HostListing.new(models: [], error: "connection refused")
+      }
+
+      expect(described_class.aliases(registry, results: results)).to eq([
+        { name: "fast", ref: "gemma-4", host: "default" },
+        { name: "small", ref: "box:gemma-small", host: "box", unavailable: true },
+        { name: "lost", ref: "qwen3:model", host: "qwen3", unknown: true }
+      ])
+    end
+  end
+
   # A host whose own listing names exactly one id gets a "host:served" row
   # (the model value `served`: whatever it serves now).
   describe "the served row" do

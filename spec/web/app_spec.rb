@@ -3439,6 +3439,39 @@ RSpec.describe Samagotchi::Web::App do
                            "Gemma-4B-it" => { "level" => "default", "source" => nil, "own" => nil })
     end
 
+    it "lists aliases with their ref, host status and configured thinking or sampling" do
+      alias_map = { "fast" => "work:qwen", "maxed" => "work:qwen" }
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return(alias_map)
+      entries = {
+        "default" => Samagotchi::HostRegistry::HostEntry.new(name: "default", host: "h", port: 1),
+        "work" => Samagotchi::HostRegistry::HostEntry.new(name: "work", host: "h", port: 2)
+      }
+      registry = FakeModelRegistry.new({
+        "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("Gemma-4B-it")]),
+        "work" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("qwen")])
+      }, entries: entries)
+      registry.define_singleton_method(:model_ref) do |name|
+        Samagotchi::ModelRef.parse(name, hosts: entries, aliases: alias_map)
+      end
+      registry.define_singleton_method(:resolve) do |name|
+        ref = model_ref(name)
+        entry = entries.fetch(ref.host_name || "default")
+        Samagotchi::HostRegistry::ModelTarget.new(model: name, entry: entry, bare_model: ref.id, client: nil)
+      end
+      registry.define_singleton_method(:lookup_names) { |typed, resolved:, target:| [typed, target.bare_model].uniq }
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return({
+        "fast" => Samagotchi::ModelSettings.new(thinking: :high),
+        "maxed" => Samagotchi::ModelSettings.new(sampling: { reasoning_effort: "max" })
+      })
+
+      aliases = models_payload(registry)["aliases"].to_h { |row| [row["name"], row] }
+
+      expect(aliases["fast"]).to include("ref" => "work:qwen", "host" => "work",
+                                         "thinking" => { "level" => "high", "source" => "models: fast", "own" => nil })
+      expect(aliases["maxed"]).to include("ref" => "work:qwen", "host" => "work")
+      expect(aliases["maxed"]["sampling"]).to include('reasoning_effort="max"')
+    end
+
     it "leaves a model whose LLM context can't be read without one, and the later models' sampling as it is" do
       registry = FakeModelRegistry.new({ "default" => Samagotchi::HostRegistry::HostListing.new(models: [model_info("Gemma-4B-it"), model_info("qwen")]) })
       entry = Samagotchi::HostRegistry::HostEntry.new(name: "default", host: "h", port: 1, sampling: { temperature: 0.6 })
@@ -3516,6 +3549,7 @@ RSpec.describe Samagotchi::Web::App do
       payload = models_payload(FakeModelRegistry.new(RuntimeError.new("no config")))
 
       expect(payload.except("toolkits")).to eq("default" => "Gemma-4B-it", "warning" => "no config", "default_host" => "default",
+                                               "aliases" => [],
                                                "models" => [{ "name" => "Gemma-4B-it", "host" => nil, "id" => "Gemma-4B-it" }])
     end
 
