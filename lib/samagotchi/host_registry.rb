@@ -162,7 +162,9 @@ module Samagotchi
     # server.stream_idle_timeout or the server.host/port fallback entry:
     # those are read at construction. It refuses a client override (Shared).
     # An Engine and the TerminalUI take it once, at their start: a running
-    # worker keeps the hosts it started with.
+    # worker keeps the hosts it started with, and takes in a host added to
+    # config.yml since when a /model names it (#adopt, Engine#adopt_new_host!);
+    # a changed host or a key only a new env variable has needs a restart.
     # For any env but the process ENV (chi self's spec envs): a fresh
     # registry on that env, never kept.
     # @return [HostRegistry]
@@ -196,14 +198,7 @@ module Samagotchi
       raw = hosts_config || HostConfig.all(env: env)
       @entries = {}
       raw.each do |key, cfg|
-        cfg = HostConfig.coerce(key, cfg)
-        # Every HostConfig field is a HostEntry member (a new one must be added there too).
-        fields = cfg.to_h.merge(name: key.to_s.downcase, port: cfg.port.to_i, api: cfg.api&.to_sym, models: cfg.models || {})
-        entry = HostEntry.new(**fields)
-        entry.client = Client.new(host: cfg.host, port: cfg.port, scheme: cfg.scheme,
-                                  first_token_timeout: entry.first_token_limit,
-                                  stream_idle_timeout: entry.stream_idle_limit, name: entry.name,
-                                  api_key_env: entry.api_key_env, auth: entry.auth_scheme, env: env)
+        entry = build_entry(key, cfg)
         @entries[entry.name] = entry
       end
       # Fallback single entry (should already be synthesized by hosts_config, but guard)
@@ -224,6 +219,8 @@ module Samagotchi
                                  env: env, clock: @clock)
     end
 
+    # The hosts by name. A NEW hash after #adopt: a caller that iterates one
+    # keeps the one it got, and takes #entries again for the next call.
     attr_reader :entries
 
     # The env its hosts, aliases and saved lists are read with (ENV, or chi
@@ -236,6 +233,28 @@ module Samagotchi
 
     def find_entry(name)
       @entries[name.to_s.strip.downcase]
+    end
+
+    # Takes in a host config.yml has now and this registry doesn't (one added
+    # while its worker runs): built the way #initialize builds one, put in a
+    # NEW hash (threads iterating #entries keep theirs), and the model index
+    # and the list cache dropped (they were made without it). A host the
+    # registry already has stays as it is, changed in config or not (a
+    # changed host needs a restart; so does a key only a new env variable has).
+    # @return [Boolean] whether a host was added
+    def adopt(name)
+      key = name.to_s.strip.downcase
+      pair = HostConfig.all(env: @env).find { |host, _| host.to_s.downcase == key }
+      return false unless pair
+
+      @mutex.synchronize do
+        return false if @entries.key?(key)
+
+        @entries = @entries.merge(key => build_entry(*pair))
+        @model_index = nil
+        @cache = @cache_at = nil
+      end
+      true
     end
 
     # Parse host-qualified model string using known host names.
@@ -576,6 +595,19 @@ module Samagotchi
     def pretty_print(printer) = printer.text(inspect)
 
     private
+
+    # One host's entry and its client, from its config.yml form.
+    def build_entry(key, cfg)
+      cfg = HostConfig.coerce(key, cfg)
+      # Every HostConfig field is a HostEntry member (a new one must be added there too).
+      fields = cfg.to_h.merge(name: key.to_s.downcase, port: cfg.port.to_i, api: cfg.api&.to_sym, models: cfg.models || {})
+      entry = HostEntry.new(**fields)
+      entry.client = Client.new(host: cfg.host, port: cfg.port, scheme: cfg.scheme,
+                                first_token_timeout: entry.first_token_limit,
+                                stream_idle_timeout: entry.stream_idle_limit, name: entry.name,
+                                api_key_env: entry.api_key_env, auth: entry.auth_scheme, env: @env)
+      entry
+    end
 
     # A listing error as text without the host's name (a provider error's
     # #detail: "connection refused", "request failed after …"): every line

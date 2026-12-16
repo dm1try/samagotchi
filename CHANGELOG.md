@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- `/model` in a running session takes in a host added to config.yml since the worker started, instead of an unknown
+  host error or sending `host:id` to the default host; a changed host still needs a restart.
+
 ## [0.213.0] - 2026-12-15
 
 ### Added
