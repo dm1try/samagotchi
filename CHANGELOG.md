@@ -15,6 +15,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Vibe pairing and sends show clearer delivery and installation status, warn about a missing chi launcher, and format
+  hook messages correctly.
 - Terminal QR codes no longer show light stripes between rows in macOS Terminal, making them more reliable to scan.
 - chi recognises Mistral's Vibe CLI (`VIBE_SESSION`): its `chi send` messages are Vibe's, not yours, and its answers
   follow the agent rules.
