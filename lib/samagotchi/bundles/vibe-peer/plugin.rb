@@ -60,7 +60,7 @@ class Plugin < Samagotchi::Plugin::Peer
     manifest = { "$schema" => "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
                  "name" => "chi-peer", "version" => "0.1.0",
                  "extensions" => { "ai.mistral.vibe" => { "schemaVersion" => 1 } } }
-    skill = File.read(source).gsub("__CHI_SHIM__", Samagotchi::ChiShim.path)
+    skill = File.read(source).gsub("__CHI_SHIM__", Shellwords.escape(Samagotchi::ChiShim.path))
     {
       File.join(plugin_root, "plugin.json") => "#{JSON.pretty_generate(manifest)}\n",
       File.join(plugin_root, "ai.mistral.vibe", "hooks.toml") => hooks_text(ctx),

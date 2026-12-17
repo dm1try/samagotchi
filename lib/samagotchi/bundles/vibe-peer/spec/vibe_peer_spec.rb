@@ -15,6 +15,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
   let(:bundle) { shipped_bundle("vibe-peer", host: { session_id: session.id, cwd: tmpdir, state_dir: state_dir }) }
   let(:address) { "019a1b2c-3d4e-7f80-9abc-def012345678" }
 
+  before { ENV["VIBE_HOME"] = File.join(tmpdir, "vibe-home") }
   after { FileUtils.rm_rf(tmpdir) }
 
   it "keeps sends inline in the outbox and says they wait" do
@@ -60,7 +61,12 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(entries.map { |entry| [entry["name"], entry["type"], entry["match"], entry["timeout"]] })
       .to eq([["mail", "pre_agent", "main", 10], ["llm", "pre_llm", "main", 10], ["end", "post_agent", "main", 10]])
     expect(entries).not_to include(include("strict"))
-    expect(File.read(File.join(root, "skills", "chi-peer", "SKILL.md"))).not_to include("__CHI_")
+    skill = File.read(File.join(root, "skills", "chi-peer", "SKILL.md"))
+    expect(skill).not_to include("__CHI_")
+    expect(skill).to include("chi-peer: this Vibe session's id is", "peer pair vibe --here",
+                             "--peer-session", "peer say vibe", "--wake", "--nowake", "--re", "-m",
+                             "quit Vibe and run `vibe --resume <id>`", "not the user's")
+    expect(skill).not_to include("< answer")
 
     log = File.join(tmpdir, "chi.log")
     fake = sandbox.fake_executable("chi", "cat > '#{log}'\nprintf '{\"ok\":true}'\n")

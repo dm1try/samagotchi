@@ -156,14 +156,15 @@ ENV.delete("KITTY_WINDOW_ID")
 SPEC_MISE_CLI = File.join(SPEC_XDG_STATE_HOME, "no-real-mise")
 ENV["SAMAGOTCHI_MISE_CLI"] = SPEC_MISE_CLI
 
-# And keep the peer bundles (claude-peer, codex-peer) off the developer's
-# Claude Code and Codex config folders: their status card and install-skill
+# And keep the peer bundles off the developer's
+# Claude Code, Codex and Vibe config folders: their status card and install-skill
 # read (and --yes writes) <dir>/skills/chi-peer/SKILL.md. Empty dirs, as the
 # CLIs' own CLAUDE_CONFIG_DIR / CODEX_HOME; a spec that needs the ~ default
 # unsets them and points HOME at a temp dir.
 SPEC_PEER_HOME = Dir.mktmpdir("samagotchi-spec-peer-home")
 ENV["CLAUDE_CONFIG_DIR"] = File.join(SPEC_PEER_HOME, "claude")
 ENV["CODEX_HOME"] = File.join(SPEC_PEER_HOME, "codex")
+ENV["VIBE_HOME"] = File.join(SPEC_PEER_HOME, "vibe")
 at_exit { FileUtils.rm_rf(SPEC_PEER_HOME) }
 
 # An exit between examples (a thread's `exit` raised again in the main thread
