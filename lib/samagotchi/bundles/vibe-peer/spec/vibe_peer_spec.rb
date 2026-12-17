@@ -28,6 +28,7 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(result).not_to include("sent")
     bundle.command("/vibe")
     expect(bundle.cards.last[:body]).to include(address, "waiting", "check")
+    expect(bundle.cards.last[:body]).not_to include("chars, inline")
   end
 
   it "says when Vibe receives each typed send, including the last answer" do

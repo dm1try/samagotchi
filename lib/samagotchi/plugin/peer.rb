@@ -627,8 +627,12 @@ module Samagotchi
 
       def last_send_line(ctx)
         sent = last_send(ctx)
+        "#{ago(sent["at"])} · #{sent["kind"]} · #{sent["title"]}#{last_send_detail(sent)}"
+      end
+
+      def last_send_detail(sent)
         where = sent["payload"] ? "in `#{sent["payload"]}`" : "inline"
-        "#{ago(sent["at"])} · #{sent["kind"]} · #{sent["title"]} (#{sent["chars"]} chars, #{where})"
+        " (#{sent["chars"]} chars, #{where})"
       end
 
       def message_line(message)
