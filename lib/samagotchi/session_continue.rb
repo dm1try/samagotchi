@@ -526,6 +526,11 @@ module Samagotchi
         yield if block_given?
       ensure
         archived.each { |sid| ArchiveStore.unarchive(sid, state_dir: state_dir) }
+        PeerMailbox.links(id, state_dir: state_dir).each do |link|
+          next unless File.directory?(PeerOutbox.peer_dir(id, link.peer, state_dir: state_dir))
+
+          PeerOutbox.sync_flags(id, link.peer, address: link.address, state_dir: state_dir)
+        end
         wake_for_rings(id, state_dir) unless moved.empty?
       end
     end

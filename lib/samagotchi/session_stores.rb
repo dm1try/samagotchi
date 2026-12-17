@@ -116,6 +116,10 @@ module Samagotchi
       # What the worker did with each peer message (PeerReceipts).
       Store.new(file: "peer_receipts.json", owner: "PeerReceipts", removal: :session_files, cross_version: true,
                 continue: MAILBOX_STAYS, corpus_dir: SIDE_CAR),
+      Store.new(file: "peer_outbox/<peer>/", owner: "PeerOutbox", removal: :session_files, cross_version: false,
+                continue: :peers, corpus_dir: nil),
+      Store.new(file: "<peer>/{waiting,offered}/<peer session>/<id>", owner: "PeerOutbox", removal: :peer_outbox,
+                cross_version: false, continue: :peers, corpus_dir: nil),
       Store.new(file: "owner.lock", owner: "OwnerLock", removal: :session_files, cross_version: false,
                 continue: "the owner lock is not session data", corpus_dir: SIDE_CAR),
       Store.new(file: "reminders.json", owner: "ReminderCarry", removal: :session_files, cross_version: true,

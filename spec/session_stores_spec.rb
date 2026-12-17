@@ -34,7 +34,13 @@ RSpec.describe Samagotchi::SessionStores do
     expect(Samagotchi::SessionManager::SESSION_STATE_STORES).to eq(described_class.removal_stores)
     expect(Samagotchi::SessionManager::SESSION_STATE_STORES)
       .to contain_exactly(:session_files, :plugin_session_state, :context_sources, :participants, :system_one_runs,
-                          :context_candidates_log, :peer_mailbox, :peer_presence)
+                          :context_candidates_log, :peer_mailbox, :peer_presence, :peer_outbox)
+  end
+
+  it "registers the temporary peer outbox and its separate flags without a compatibility corpus" do
+    stores = described_class::STORES.select { |store| store.owner == "PeerOutbox" }
+    expect(stores.map { |store| [store.removal, store.cross_version, store.continue, store.corpus_dir] })
+      .to eq([[:session_files, false, :peers, nil], [:peer_outbox, false, :peers, nil]])
   end
 
   it "registers the peer mailbox's files (the peer's folder) and the worker's receipts (the session's)" do

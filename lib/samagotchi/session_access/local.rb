@@ -17,6 +17,7 @@ require_relative "../context_change"
 require_relative "../context_sources"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
+require_relative "../peer_outbox"
 require_relative "../peer_pair_note"
 require_relative "../peer_presence"
 require_relative "../peer_receipts"
@@ -584,7 +585,10 @@ module Samagotchi
         path = Session.exist?(id, **dir) ? SessionChain::Links.new(state_dir: state_dir!).to_first_live(id) : [id]
         ended = path.map { |link| PeerMailbox.unpair(link, peer, state_dir: state_dir!) }
         waited = path.map { |link| PeerPresence.stop_waiting(peer, link, state_dir: state_dir!) }
-        path.each { |link| PeerPresence.unpaired!(peer, link, state_dir: state_dir!) }
+        path.each do |link|
+          PeerPresence.unpaired!(peer, link, state_dir: state_dir!)
+          PeerOutbox.clear(link, peer, state_dir: state_dir!) if File.directory?(PeerOutbox.peer_dir(link, peer, state_dir: state_dir!))
+        end
         # A pairing that ended leaves a note on the link chi sends from.
         PeerPairNote.write(path.last, PeerPairNote.ended(peer, why), state_dir: state_dir!) if ended.any?
         PeerUnpaired.new(unpaired: ended.any?, forwarded_to: (path.last unless path.last == id), waited: waited.any?)
@@ -681,8 +685,13 @@ module Samagotchi
           else next PeerPaired.new(status: :continued, next_id: moved.id, in_flight: moved.in_flight?)
           end
 
+          previous = PeerMailbox.link(id, peer, state_dir: state_dir!)
           link = PeerMailbox.pair(id, peer, address: address, from: from, peer_session: peer_session, state_dir: state_dir!)
           PeerPresence.paired!(peer, peer_session, id, state_dir: state_dir!) if peer_session
+          PeerPresence.paired!(peer, address, id, state_dir: state_dir!) if PeerPresence.peer_session?(address)
+          if previous&.address != address && File.directory?(PeerOutbox.peer_dir(id, peer, state_dir: state_dir!))
+            PeerOutbox.requeue(id, peer, turn_id: nil, address: address, state_dir: state_dir!)
+          end
           PeerPresence.stop_waiting(peer, id, state_dir: state_dir!)
           location = ContextSources.session_location(id, state_dir: state_dir!)
           # These are exactly the bundles' LEGACY_INBOX and LEGACY_OUTBOX names.

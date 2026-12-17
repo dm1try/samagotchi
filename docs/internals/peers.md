@@ -7,6 +7,9 @@ and `RE_RE` (a send ref).
 
 ## The two stores
 
+`PeerOutbox` is chi's temporary outgoing store for peers collected by hooks: session-owned message files, with
+waiting and offered flags outside the mailbox. Undelivered messages copy to a continue; unpair and deletion clear them.
+
 **The peer's side, `<state>/samagotchi/mailbox/<session id>/<peer>/`** (`PeerMailbox`): the only folder a
 sandboxed peer writes, beside the sessions folder and apart from it.
 

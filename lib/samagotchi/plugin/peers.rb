@@ -2,6 +2,7 @@
 
 require_relative "../memory_paths"
 require_relative "../peer_mailbox"
+require_relative "../peer_outbox"
 require_relative "../peer_presence"
 require_relative "../peer_receipts"
 require_relative "../session"
@@ -76,6 +77,16 @@ module Samagotchi
       # Ends the pairing and this session's wait (SessionAccess::Local#peer_unpair).
       # @return [PeerUnpaired]
       def unpair(name, why: "unpaired") = access.peer_unpair(session_id!, name.to_s, why: why)
+
+      # Durable outgoing messages for peers whose own hooks collect them.
+      def outbox_add(name, address:, ref:, kind:, title:, text:)
+        PeerOutbox.add(session_id!, name.to_s, address: address, ref: ref, kind: kind, title: title, text: text,
+                                               state_dir: state_dir)
+      end
+
+      def outbox(name) = PeerOutbox.list(session_id!, name.to_s, state_dir: state_dir)
+
+      def outbox_clear(name) = PeerOutbox.clear(session_id!, name.to_s, state_dir: state_dir)
 
       # The live +name+ sessions of this session's project (its cwd's
       # MemoryPaths.project_key), oldest first; none without a project.

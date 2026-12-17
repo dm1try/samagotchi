@@ -33,6 +33,9 @@ SessionManager boundaries are in [Architecture](../architecture.md) and [Engine 
 the lifecycle facts; deletion takes the session's `owner.lock` as `deleting`, rechecks `starting`, then removes the JSON
 and entire sidecar directory.
 
+`PeerOutbox` messages live in that sidecar; its separate waiting and offered flags are also removed on deletion.
+A continue copies undelivered messages to the new sidecar as waiting, leaving the previous records intact.
+
 ## Derived states
 
 `SessionLifecycle::STATES`, in precedence order (the first whose facts hold wins), as `Reading.derive` names them from a

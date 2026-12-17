@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Peer bundles can keep outgoing messages in a session-owned outbox until a peer's hook collects them.
+
 ### Fixed
 
 - Terminal QR codes no longer show light stripes between rows in macOS Terminal, making them more reliable to scan.

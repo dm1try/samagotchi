@@ -2,6 +2,7 @@
 
 require_relative "peer_mailbox"
 require_relative "peer_note"
+require_relative "peer_outbox"
 require_relative "peer_presence"
 require_relative "peer_receipts"
 require_relative "session_inbox"
@@ -41,6 +42,7 @@ module Samagotchi
     def carry(from:, to:, state_dir:)
       carry_links(from, to, state_dir)
       carry_waits(from, to, state_dir)
+      PeerOutbox.carry(from: from, to: to, state_dir: state_dir)
       rows = unread(from, state_dir: state_dir)
       return 0 if rows.empty?
 

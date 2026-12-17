@@ -86,6 +86,18 @@ RSpec.describe Samagotchi::SessionManager do
       expect(Dir.exist?(session_dir)).to be false
     end
 
+    it "removes an outbox and its waiting flag with the session" do
+      sessions = File.join(tmpdir, "sessions")
+      chi = new_session_in(sessions)
+      Samagotchi::PeerOutbox.add(chi.id, "vibe", address: "vibe-id", ref: "s-1", kind: "question",
+                                                 title: "title", text: "hello", state_dir: sessions)
+      flag = File.join(tmpdir, "peer_outbox", "vibe", "waiting", "vibe-id")
+      expect(File.exist?(flag)).to be(true)
+      described_class.delete_session(chi.id, state_dir: sessions)
+      expect(File.exist?(File.join(sessions, chi.id))).to be(false)
+      expect(File.exist?(flag)).to be(false)
+    end
+
     it "keeps a participant's view on disk through an archive (its grants end) and removes it with the session" do
       grants = Samagotchi::Grants.new(Samagotchi::Grants.path(state_dir: tmpdir))
       grant = Samagotchi::Participants.invite(grants, session_id: session.id, name: "Sam", state_dir: tmpdir).grant
