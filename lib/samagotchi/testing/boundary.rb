@@ -75,6 +75,9 @@ module Samagotchi
         # Both bundles' goldens live in claude-peer's spec/.
         "claude-peer" => PEER_SPEC,
         "codex-peer" => PEER_SPEC,
+        "vibe-peer" => PEER_SPEC.merge(
+          "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors"
+        ),
         "github-pr" => {
           "Samagotchi::Session.new_session" => "spec: #{SESSION} (ctx.delegate?, ctx.fork?, ctx.context read it)",
           "Samagotchi::ContextSources.session_location" => "spec: reads and removes the session's sources (added_by), " \

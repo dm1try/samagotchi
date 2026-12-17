@@ -223,7 +223,8 @@ module Samagotchi
                         ["payload: #{path} (#{text.lines.size} lines, #{text.length} chars)", path]
                       end
         begin
-          post(hint, "chi #{id[0, 8]} · #{kind} · #{title}\nref: #{send_id}\n#{body}")
+          deliver_post(ctx, hint, kind: kind, title: title, text: text, ref: send_id,
+                                  message: "chi #{id[0, 8]} · #{kind} · #{title}\nref: #{send_id}\n#{body}")
         rescue SendError => e
           exchange(ctx, t: "send_failed", id: send_id, kind: kind, title: title, error: e.message)
           raise
@@ -300,6 +301,10 @@ module Samagotchi
       # The transport: sends +text+ to the peer at +hint+ (the inbox's hint).
       # @raise [SendError]
       def post(_hint, _text) = raise(NotImplementedError, "#{self.class} must define #post")
+
+      def deliver_post(_ctx, hint, kind:, title:, text:, ref:, message:)
+        post(hint, message)
+      end
 
       # Raises SendError when +hint+ isn't an inbox hint this transport takes.
       def check_hint!(_hint) = raise(NotImplementedError, "#{self.class} must define #check_hint!")
