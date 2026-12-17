@@ -171,7 +171,7 @@ export async function startEnv({ lan = false, installed = null, proxy = false } 
     // nor the caller's Claude Code or Codex (their config folders, a Claude's
     // CLAUDE_CODE_* session): /claude's cards read and its start hook writes
     // the config folder, so it is the env's own (below).
-    const agentMarkers = ["CLAUDECODE", "AI_AGENT", "CODEX_THREAD_ID", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+    const agentMarkers = ["CLAUDECODE", "CODEX_THREAD_ID", "VIBE_SESSION", "AI_AGENT", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
     const childEnv = Object.fromEntries(Object.entries(process.env)
       .filter(([k]) => !k.startsWith("SAMAGOTCHI_") && !k.startsWith("CLAUDE_CODE_") && !agentMarkers.includes(k)));
     // A fake gh (support/fake_gh.sh) for the github-pr bundle's line links:

@@ -320,7 +320,7 @@ that breaks the rule). See [the CLI](cli.md#commands).
   never set from a Refresh, nor inherited).
 - **The environment is yours**, as a session's worker gets it: the XDG folders absolute, chi's own session markers and
   guardrails settings left out, and `PWD` the pages folder; chi web's Refresh runs chi web's own chi. `CHI_REMOTE`, a worker's `SAMAGOTCHI_WORKER_*` keys and
-  the agent markers (`CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`) are left out too: a run is always on this machine,
+  the agent markers (`CLAUDECODE`, `CODEX_THREAD_ID`, `VIBE_SESSION`, `AI_AGENT`) are left out too: a run is always on this machine,
   and a `chi send` from a script is yours, even when chi was started from an agent's pane. Name `chi` plainly; name other programs by absolute path:
   a Refresh in chi web runs with chi web's `PATH`, which may not be your shell's.
 - What the script prints to stdout is its own: the result goes through the stored file. Its stderr shows under a

@@ -71,7 +71,7 @@ script 152 against 73 preloaded libraries and a stale `PWD`). It costs about 70 
    `ChildEnv.unbundled` (an installed gem's Bundler changes undone),
    `ChildEnv.unset` (the spawner's guardrails settings and session markers), `Launch.cleared_keys` unset
    (`CHI_REMOTE`, every `SAMAGOTCHI_WORKER_*` key and the vendor agent markers `AgentCaller::VENDOR_MARKERS`:
-   `CLAUDECODE`, `CODEX_THREAD_ID`, `AI_AGENT`, read from those constants, and `CHI_PAGE_LAUNCH_DIR`), then
+   `CLAUDECODE`, `CODEX_THREAD_ID`, `VIBE_SESSION`, `AI_AGENT`, read from those constants, and `CHI_PAGE_LAUNCH_DIR`), then
    `CHI_PAGE_LAUNCH_DIR` set to the caller's `launch_dir:` (`chi page run`'s `Dir.pwd`; a Refresh passes none, so it
    stays unset), `Paths.absolute_xdg`, and `PWD` set to the pages folder (spawn's `chdir:` doesn't change it). So a run never goes remote, never looks like a worker's child,
    and a script's `chi send` is the owner's even from a chi web started in an agent's pane. "This chi's lib" is

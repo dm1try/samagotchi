@@ -340,7 +340,7 @@ RSpec.describe Samagotchi::Pages::Launch do
 
   it "clears the remote, worker and agent markers from the script's environment" do
     out = File.join(tmp, "markers.json")
-    keys = %w[CHI_REMOTE SAMAGOTCHI_WORKER_SESSION CLAUDECODE CODEX_THREAD_ID AI_AGENT]
+    keys = %w[CHI_REMOTE SAMAGOTCHI_WORKER_SESSION CLAUDECODE CODEX_THREAD_ID VIBE_SESSION AI_AGENT]
     script("markers", <<~RUBY)
       File.write(#{out.inspect}, JSON.generate(ENV.keys.select { |k| #{keys.inspect}.include?(k) || k.start_with?("SAMAGOTCHI_WORKER_") }))
       page("Markers") { }

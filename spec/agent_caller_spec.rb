@@ -22,11 +22,14 @@ RSpec.describe Samagotchi::AgentCaller do
       expect(described_class.name(env: { "SAMAGOTCHI_PARENT_SESSION" => "chi" })).to eq("chi")
     end
 
-    it "then --as, then CLAUDECODE, CODEX_THREAD_ID and AI_AGENT, in that order" do
-      env = { "CLAUDECODE" => "1", "CODEX_THREAD_ID" => "t-1", "AI_AGENT" => "cursor" }
+    it "then --as, then CLAUDECODE, CODEX_THREAD_ID, VIBE_SESSION and AI_AGENT, in that order" do
+      env = { "CLAUDECODE" => "1", "CODEX_THREAD_ID" => "t-1", "VIBE_SESSION" => "1", "AI_AGENT" => "cursor" }
       expect(described_class.name(env: env, as: "builder")).to eq("builder")
       expect(described_class.name(env: env)).to eq("claude")
       expect(described_class.name(env: env.except("CLAUDECODE"))).to eq("codex")
+      expect(described_class.name(env: env.except("CLAUDECODE", "CODEX_THREAD_ID"))).to eq("vibe")
+      expect(described_class.name(env: { "VIBE_SESSION" => "1" })).to eq("vibe")
+      expect(described_class.name(env: { "VIBE_SESSION" => " " })).to be_nil
       expect(described_class.name(env: { "AI_AGENT" => "Cursor" })).to eq("cursor")
       # A value that is no name is dropped: the fallback name.
       expect(described_class.name(env: { "AI_AGENT" => "a b]\n[c" })).to eq("agent")
