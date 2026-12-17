@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "samagotchi/plugin/peer"
+require "json"
+require "shellwords"
 
 class Plugin < Samagotchi::Plugin::Peer
   PEER = "vibe"
@@ -48,6 +50,83 @@ class Plugin < Samagotchi::Plugin::Peer
   def peer_dir = ENV.fetch("VIBE_HOME", "").strip.empty? ? File.join(Dir.home, ".vibe") : File.expand_path(ENV["VIBE_HOME"])
   def setup_paragraph(_ctx) = "Quit Vibe and run `vibe --resume <id>` after installing."
   def start_here(_ctx) = USAGE
+
+  def plugin_root = File.join(peer_dir, "plugins", "chi-peer")
+
+  def install_files(ctx)
+    source = self.class::SCRIPTS_DIRS.map { |dir| File.join(dir, SKILL_FILE) }.find { |path| File.file?(path) }
+    return nil unless source
+
+    manifest = { "$schema" => "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                 "name" => "chi-peer", "version" => "0.1.0",
+                 "extensions" => { "ai.mistral.vibe" => { "schemaVersion" => 1 } } }
+    skill = File.read(source).gsub("__CHI_SHIM__", Samagotchi::ChiShim.path)
+    {
+      File.join(plugin_root, "plugin.json") => "#{JSON.pretty_generate(manifest)}\n",
+      File.join(plugin_root, "ai.mistral.vibe", "hooks.toml") => hooks_text(ctx),
+      File.join(plugin_root, "skills", "chi-peer", "SKILL.md") => skill
+    }
+  end
+
+  def hooks_text(ctx)
+    flags = Shellwords.escape(File.join(File.dirname(ctx.session_state_dir), "peer_outbox", PEER))
+    chi = hook_chi
+    uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    prefix = "in=$(cat); sid=$(printf '%s' \"$in\" | sed -n 's/.*\"session_id\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); " \
+             "printf '%s\\n' \"$sid\" | grep -Eq '^#{uuid}$' || exit 0; "
+    waiting = "[ -d #{flags}/waiting/\"$sid\" ]"
+    offered = "[ -d #{flags}/offered/\"$sid\" ]"
+    pair = "printf '%s' \"$in\" | grep -iEq '\"prompt\"[[:space:]]*:[[:space:]]*\"[^\"]*pair with chi'"
+    tail = "; [ -x #{chi} ] || exit 0; printf '%s' \"$in\" | #{chi} peer mail vibe 2>/dev/null || true"
+    [["mail", "pre_agent", "#{waiting} || #{offered} || #{pair}"],
+     ["llm", "pre_llm", offered],
+     ["end", "post_agent", "#{waiting} || #{offered}"]].map do |name, type, test|
+      command = "#{prefix}#{test} || exit 0#{tail}"
+      "[[hooks]]\nname = #{JSON.generate(name)}\ntype = #{JSON.generate(type)}\nmatch = \"main\"\n" \
+        "timeout = 10\ncommand = #{JSON.generate(command)}\n"
+    end.join("\n")
+  end
+
+  def skill_differs?(ctx)
+    files = install_files(ctx)
+    files && files.keys.any? { |path| File.exist?(path) } &&
+      files.any? { |path, text| !File.file?(path) || File.read(path) != text }
+  end
+
+  def install_skill(ctx, yes:)
+    files = install_files(ctx)
+    return "/vibe install-skill: skill missing; reinstall vibe-peer" unless files
+
+    if yes
+      return "/vibe install-skill: it writes Vibe's plugin, so it runs only when you tap Install or type it" unless ctx.user_typed?
+
+      files.each do |path, text|
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, text)
+      end
+      ctx.card(id: SKILL_CARD, title: "Vibe's chi-peer skill",
+               body: "Installed `#{plugin_root}`. #{setup_paragraph(ctx)}")
+      return nil
+    end
+
+    changed = files.any? { |path, text| !File.file?(path) || File.read(path) != text }
+    body = files.map do |path, text|
+      state = if !File.file?(path)
+                "Not installed yet:\n\n```\n#{text}\n```"
+              elsif File.read(path) == text
+                "Installed and up to date."
+              else
+                "Different:\n\n```diff\n#{diff(path, text)}\n```"
+              end
+      "`#{path}`\n\n#{state}"
+    end
+    actions = changed ? [{ label: "Install or replace", command: "/vibe install-skill --yes" }] : []
+    ctx.card(id: SKILL_CARD, title: "Vibe's chi-peer skill", body: (body + [setup_paragraph(ctx)]).join("\n\n"),
+             actions: actions)
+    nil
+  rescue SystemCallError => e
+    "/vibe install-skill: #{e.message}"
+  end
 
   def status_extra_lines(ctx)
     ctx.peers.outbox(PEER).map do |row|

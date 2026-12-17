@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "open3"
+require "json"
 require "samagotchi/testing/rspec"
 
 RSpec.describe "The vibe-peer plugin", :bundle do
@@ -32,5 +34,77 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(bundle.tool("vibe_send", kind: "question", title: "q", text: "why?")).to include("isn't a Vibe session id")
     bundle.command("/vibe")
     expect(bundle.cards.last[:actions].map { |action| action[:command] }).not_to include("/vibe start")
+  end
+
+  it "previews and installs only on a user's command, with working hook gates" do
+    home = File.join(tmpdir, "vibe home")
+    ENV["VIBE_HOME"] = home
+    root = File.join(home, "plugins", "chi-peer")
+    bundle.command("/vibe install-skill", user_typed: true)
+    expect(bundle.cards.last[:body]).to include("plugin.json", "hooks.toml", "SKILL.md")
+    expect(File.exist?(root)).to be(false)
+    expect(bundle.command("/vibe install-skill --yes")).to include("only when you")
+    expect(File.exist?(root)).to be(false)
+
+    expect(bundle.command("/vibe install-skill --yes", user_typed: true)).to be_nil
+    manifest = JSON.parse(File.read(File.join(root, "plugin.json")))
+    expect(manifest.dig("extensions", "ai.mistral.vibe", "schemaVersion")).to eq(1)
+    hooks = File.join(root, "ai.mistral.vibe", "hooks.toml")
+    python = %w[python3.14 python3.13 python3.12 python3.11].find do |name|
+      ENV.fetch("PATH").split(File::PATH_SEPARATOR).any? { |dir| File.executable?(File.join(dir, name)) }
+    end
+    skip "Python 3.11+ is needed to parse TOML" unless python
+    parsed, err, status = Open3.capture3(python, "-c", "import json,sys,tomllib; print(json.dumps(tomllib.load(open(sys.argv[1],'rb'))))", hooks)
+    expect(status.success?).to be(true), err
+    entries = JSON.parse(parsed).fetch("hooks")
+    expect(entries.map { |entry| [entry["name"], entry["type"], entry["match"], entry["timeout"]] })
+      .to eq([["mail", "pre_agent", "main", 10], ["llm", "pre_llm", "main", 10], ["end", "post_agent", "main", 10]])
+    expect(entries).not_to include(include("strict"))
+    expect(File.read(File.join(root, "skills", "chi-peer", "SKILL.md"))).not_to include("__CHI_")
+
+    log = File.join(tmpdir, "chi.log")
+    fake = sandbox.fake_executable("chi", "cat > '#{log}'\nprintf '{\"ok\":true}'\n")
+    allow(Samagotchi::ChiShim).to receive(:path).and_return(fake)
+    bundle.command("/vibe install-skill --yes", user_typed: true)
+    parsed, = Open3.capture2(python, "-c", "import json,sys,tomllib; print(json.dumps(tomllib.load(open(sys.argv[1],'rb'))))", hooks)
+    entries = JSON.parse(parsed).fetch("hooks")
+    payload = { session_id: address, prompt: "pair with chi" }.to_json
+    output, _, run = Open3.capture3("/bin/sh", "-c", entries.first.fetch("command"), stdin_data: payload)
+    expect(run.success?).to be(true)
+    expect(output).to eq('{"ok":true}')
+    expect(File.read(log)).to eq(payload)
+    FileUtils.rm_f(log)
+    entries.drop(1).each do |entry|
+      output, _, run = Open3.capture3("/bin/sh", "-c", entry.fetch("command"), stdin_data: payload)
+      expect(run.success?).to be(true)
+      expect(output).to eq("")
+      expect(File.exist?(log)).to be(false)
+    end
+    flags = File.join(File.dirname(state_dir), "peer_outbox", "vibe")
+    %w[waiting offered].each do |state|
+      dir = File.join(flags, state, address)
+      FileUtils.mkdir_p(dir)
+      entries.each do |entry|
+        output, _, run = Open3.capture3("/bin/sh", "-c", entry.fetch("command"),
+                                        stdin_data: { session_id: address, prompt: "hello" }.to_json)
+        expected = state == "waiting" && entry["name"] == "llm" ? "" : '{"ok":true}'
+        expect(run.success?).to be(true)
+        expect(output).to eq(expected)
+      end
+      FileUtils.rmdir(dir)
+    end
+    entries.each do |entry|
+      output, _, run = Open3.capture3("/bin/sh", "-c", entry.fetch("command"),
+                                      stdin_data: { session_id: "../bad", prompt: "pair with chi" }.to_json)
+      expect(run.success?).to be(true)
+      expect(output).to eq("")
+    end
+    File.write(hooks, "edited")
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:body]).to include("skill: **differs")
+    bundle.command("/vibe install-skill")
+    expect(bundle.cards.last[:body]).to include("```diff", "-edited")
+  ensure
+    ENV.delete("VIBE_HOME")
   end
 end

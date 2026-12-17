@@ -76,7 +76,9 @@ module Samagotchi
         "claude-peer" => PEER_SPEC,
         "codex-peer" => PEER_SPEC,
         "vibe-peer" => PEER_SPEC.merge(
-          "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors"
+          "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors",
+          "Samagotchi::ChiShim.path" => "the installed Vibe plugin must use the chi home's shim",
+          "Samagotchi::ChiShim" => "spec: substitutes a fake chi shim for the generated hooks"
         ),
         "github-pr" => {
           "Samagotchi::Session.new_session" => "spec: #{SESSION} (ctx.delegate?, ctx.fork?, ctx.context read it)",
