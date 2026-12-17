@@ -8,35 +8,41 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.214.0] - 2026-12-17
+
 ### Added
 
-- Set thinking to minimal, xhigh or max; chi chooses the nearest supported effort and warns when it differs. The web's
-  ⚙ Thinking row shows the model's levels and explains when a requested level runs at its nearest supported effort.
-- Pick a model by alias, see its target and thinking level, and keep the chosen name visible
-  in the conversation and terminal.
+- Model aliases (`model_aliases:` in config.yml) are in the web's model picker, right after Recent: each shows the
+  model it stands for and its thinking level, search finds it by either name, and one whose host is down or missing is
+  greyed out. The alias you picked is the name shown in the session bar, `/model`, the terminal's status row and
+  `chi sessions stats`, with the real model beside it.
+- Three more thinking levels, minimal, xhigh and max, everywhere a level is set. A level the model doesn't have runs at
+  its nearest one (the higher of two equally near), always with a warning.
+- `/thinking` and the web's ⚙ Thinking row show the levels this model has, and where a missing one runs
+  (`thinking: max (session), runs at xhigh on this model`).
 
 ### Changed
 
-- `/thinking` names the levels this model has and its default, and says at which level a missing one runs
-  (`thinking: max (session), runs at xhigh on this model`).
-- Explicitly choosing a model alias with its own thinking level clears the session's level on `/model` and continue;
-  the notice names both levels and, on `/model`, any process default overriding the alias.
-- execute's guidance names task tools only when the session's toolkit declares them.
-- /reload trial questions name differing manifest.yml keys, except when taking a plugin out, which reads no folder.
+- A session keeps its model alias in its continues, delegates, Verify fresh and plugin forks. If you point the alias at
+  another model, the next continue follows it and says so; if you remove it, the continue uses the saved model.
+- Picking an alias that has its own thinking level (`models: <alias>: thinking:`), with `/model` or for a continue,
+  clears the session's level; the notice names both.
+- Switching between two aliases of one model leaves a line in the conversation, and asks first when the new settings
+  would restart the prompt cache.
+- The `execute` tool's text names the task tools only when the session has them.
+- `/reload`'s trial question names the manifest.yml keys that differ.
 
 ### Fixed
 
-- Failed model-list reads now back off between turns instead of repeatedly querying an unavailable host.
-- Switching between aliases of one model now leaves a model mark and asks before a cache-restarting settings change.
-- Continues, delegates, Verify fresh and plugin forks retain a session's model alias; a continue follows a
-  retargeted alias and records the change when possible, or uses the saved model if the alias was removed.
-- The forget_outputs warning now measures its limit against what this turn sent at its first forget.
-- chi-send-edits now asks when an `/edits` restore, drop or apply reaches `chi send` on stdin (a pipe, here-string
-  or heredoc), or a session through `-p` with `--attach`/`--resume`.
-- `/model` in a running session takes in a host added to config.yml since the worker started, instead of an unknown
-  host error or sending `host:id` to the default host; a changed host still needs a restart.
-- A `/model` that failed (unknown host, missing model) now leaves a warning line in the conversation, `still glm;
-  deepseek-max: <the error>`, kept after a reload; before, only the command's own output said it.
+- `/model` in a running session accepts a host you added to config.yml after the session started, instead of failing or
+  sending the request to the default host. A host you changed still needs a restart.
+- A `/model` that failed (unknown host, missing model) leaves a warning line in the conversation, kept after a reload:
+  `still glm; deepseek-max: <the error>`.
+- The forget_outputs warning measures its limit against what the turn sent at its first forget.
+- guardrails: chi also asks when an `/edits` restore, drop or apply reaches a session through `chi send` on stdin, or
+  through `-p` with `--attach` or `--resume`.
+
+Update with `chi update` (guardrails 0.10.2).
 
 ## [0.213.0] - 2026-12-15
 
@@ -7903,7 +7909,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.213.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.214.0...HEAD
+[0.214.0]: https://github.com/dm1try/samagotchi/compare/v0.213.0...v0.214.0
 [0.213.0]: https://github.com/dm1try/samagotchi/compare/v0.212.0...v0.213.0
 [0.212.0]: https://github.com/dm1try/samagotchi/compare/v0.211.0...v0.212.0
 [0.211.0]: https://github.com/dm1try/samagotchi/compare/v0.210.0...v0.211.0
