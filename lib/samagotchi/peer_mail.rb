@@ -111,7 +111,7 @@ module Samagotchi
 
       offer(selected, address, turn, "start")
       result = { "hook_specific_output" => { "additional_context" => text } }
-      result["system_message"] = line(selected) unless selected.empty?
+      result["system_message"] = selected.empty? ? "chi: this session's id, for pairing" : line(selected)
       result
     end
 

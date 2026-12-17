@@ -100,7 +100,8 @@ RSpec.describe "chi peer mail" do
 
   it "adds the pairing line even without mail and remains silent on bad input or a mismatched pairing" do
     expect(hook("pre_agent", prompt: "Please PAIR WITH CHI"))
-      .to eq("hook_specific_output" => { "additional_context" => "chi-peer: this Vibe session's id is vibe-id" })
+      .to eq("hook_specific_output" => { "additional_context" => "chi-peer: this Vibe session's id is vibe-id" },
+             "system_message" => "chi: this session's id, for pairing")
     add
     expect(hook("pre_agent", peer_session: "another")).to be_nil
     expect(run_mail("")).to be_nil
