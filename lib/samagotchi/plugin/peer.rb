@@ -73,6 +73,8 @@ module Samagotchi
     # "paired the old way" line only; remove after the next release), and the transport, as the hooks
     # below that raise NotImplementedError. Its constants are read as
     # self.class::X: a bare name here would find only this class's.
+    # A subclass may also override INLINE_CHARS, send_label, sent_words,
+    # status_extra_lines and follow_up to describe its delivery.
     class Peer
       include PeerPairing
       include PeerStart
@@ -150,7 +152,7 @@ module Samagotchi
           id = Peer.send_id(args["kind"].to_s, args["title"].to_s, args["text"].to_s, tool_id)
           [{ kind: "peer", target: { id: id }, label: "#{peer::NAME} · #{args["kind"].to_s[0, 40]}" }]
         end
-        chi.tool peer::TOOL, peer::TOOL_DESCRIPTION, params: peer::TOOL_PARAMS, label: "sent to #{peer::NAME}",
+        chi.tool peer::TOOL, peer::TOOL_DESCRIPTION, params: peer::TOOL_PARAMS, label: send_label,
                                                      preview: ->(args) { "#{args["kind"]}: #{args["title"]}" },
                                                      refs: refs do |args, ctx|
           sent = deliver(ctx, kind: args["kind"].to_s, title: args["title"].to_s, text: args["text"].to_s,
@@ -214,7 +216,7 @@ module Samagotchi
         hint = peer_hint!(ctx)
         quiet_check!(ctx) if by == "model"
         title = one_line(title.strip.empty? ? text.strip.lines.first : title)
-        body, where = if text.length <= INLINE_CHARS
+        body, where = if text.length <= self.class::INLINE_CHARS
                         [text, "inline"]
                       else
                         path = write_payload(ctx, title, text)
@@ -228,7 +230,7 @@ module Samagotchi
         end
         exchange(ctx, t: "sent", id: send_id, kind: kind, title: title, chars: text.length, by: by)
         record(ctx, id: send_id, kind: kind, title: title, chars: text.length, payload: where == "inline" ? nil : where)
-        "sent to #{self.class::NAME}: #{kind} · #{title}#{" (the text in #{where})" unless where == "inline"}"
+        sent_words(kind, title, where)
       end
 
       # The <peer>_read tool's description: how a long message is read.
@@ -307,6 +309,14 @@ module Samagotchi
 
       # The status card's last line: how sends go and what they were checked on.
       def transport_line = raise(NotImplementedError, "#{self.class} must define #transport_line")
+
+      def send_label = "sent to #{self.class::NAME}"
+
+      def sent_words(kind, title, where)
+        "sent to #{self.class::NAME}: #{kind} · #{title}#{" (the text in #{where})" unless where == "inline"}"
+      end
+
+      def status_extra_lines(_ctx) = []
 
       # The peer's config folder, where its skills go.
       def peer_dir = raise(NotImplementedError, "#{self.class} must define #peer_dir")
@@ -578,6 +588,7 @@ module Samagotchi
         end
         lines << "skill: **differs from this bundle's**: #{peer::COMMAND} install-skill (Replace), then pair again" if skill_differs?(ctx)
         lines << hook_note if hook_note
+        lines.concat(status_extra_lines(ctx))
         lines << transport_line
         actions = Array(row_actions) + [{ label: "Refresh", command: peer::COMMAND }]
         actions << start_action if !link && id && start_prompt
