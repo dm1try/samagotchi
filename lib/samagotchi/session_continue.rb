@@ -159,8 +159,10 @@ module Samagotchi
       # peer (PeerPresence) moves to the link, keeping when it started, so
       # it shows, pairs, cancels and times out there; a failed continue's
       # delete removes it with the link.
+      # The outbox's waiting messages copy to the link as waiting; their flags move too.
       CarryStep.new(name: :peers, store: :peer_mailbox, carry: :carry_peers, undo: {},
-                    files: ["link.json", "waiting/<id>.json"]),
+                    files: ["link.json", "waiting/<id>.json", "peer_outbox/<peer>/",
+                            "<peer>/{waiting,offered}/<peer session>/<id>"]),
       # Its waiting notes last: the carry above read a pending /objectives
       # edit from them first. They keep their names, so they still sort
       # ahead of the link's own notes. A note sent to the previous link
