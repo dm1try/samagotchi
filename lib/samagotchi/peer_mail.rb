@@ -127,7 +127,7 @@ module Samagotchi
       return nil unless response.is_a?(String)
 
       prefix = "Your last answer, which the user saw:\n#{response}\n\n" \
-               "Your answer above stands; this is a new message from chi.\n"
+               "Your answer above stands; this is a new message from chi."
       eligible = all.select { |_, row| row.state == "waiting" && %w[validate question].include?(row.kind) }
       selected, text = select_messages(eligible, prefix: prefix)
       return nil if selected.empty?

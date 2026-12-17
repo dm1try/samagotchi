@@ -89,6 +89,8 @@ RSpec.describe "chi peer mail" do
     expect(result.keys).to contain_exactly("decision", "reason", "system_message")
     expect(result["decision"]).to eq("deny")
     expect(result["reason"]).to start_with("Your last answer, which the user saw:\nThe answer the user saw")
+    expect(result["reason"]).to include("The answer the user saw\n\nYour answer above stands; " \
+                                        "this is a new message from chi.\n\nchi ")
     expect(result["reason"]).to include("ref: s-2")
     expect(result["reason"]).not_to include("ref: s-1")
     add("validate", ref: "s-3")
