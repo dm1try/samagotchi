@@ -3,6 +3,7 @@
 require "json"
 require "tmpdir"
 require "spec_helper"
+require "samagotchi/bridge/card_store"
 require "samagotchi/worker_link"
 require "samagotchi/session_continue"
 require "samagotchi/session_chain"
