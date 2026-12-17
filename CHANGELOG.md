@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Fixed
+
+- Terminal QR codes no longer show light stripes between rows in macOS Terminal, making them more reliable to scan.
+
 ## [0.214.0] - 2026-12-17
 
 ### Added

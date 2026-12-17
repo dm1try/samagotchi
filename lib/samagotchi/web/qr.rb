@@ -4,14 +4,13 @@ require "rqrcode_core"
 
 module Samagotchi
   module Web
-    # A QR code for the terminal: two module rows per line in half blocks
-    # (▀ ▄ █), black on white whatever the terminal's theme, so a phone's
-    # camera reads it on a dark terminal too.
+    # A QR code for the terminal: two module rows per line, black on white
+    # whatever the terminal's theme. The background carries the top module
+    # because some terminals leave a gap above font-drawn block glyphs.
     module QR
       # Modules of white around the code. The standard asks for 4; the
       # white background makes 2 enough for a phone at a screen.
       QUIET = 2
-      COLORS = "\e[30;107m"
       RESET = "\e[0m"
 
       module_function
@@ -21,16 +20,33 @@ module Samagotchi
         rows = matrix(text, quiet: quiet)
         rows << Array.new(rows.first.size, false) if rows.size.odd?
         rows.each_slice(2).map do |top, bottom|
-          line = top.zip(bottom).map do |t, b|
+          next colored_line(top, bottom) if color
+
+          top.zip(bottom).map do |t, b|
             if t
               b ? "█" : "▀"
             else
               (b ? "▄" : " ")
             end
           end.join
-          color ? "#{COLORS}#{line}#{RESET}" : line
         end
       end
+
+      def colored_line(top, bottom)
+        fg = bg = nil
+        line = top.zip(bottom).map do |t, b|
+          codes = []
+          new_bg = t ? 40 : 107
+          codes << (bg = new_bg) if bg != new_bg
+          if t != b
+            new_fg = b ? 30 : 97
+            codes << (fg = new_fg) if fg != new_fg
+          end
+          "#{"\e[#{codes.join(";")}m" unless codes.empty?}#{t == b ? " " : "▄"}"
+        end.join
+        "#{line}#{RESET}"
+      end
+      private_class_method :colored_line
 
       # The code as an SVG (the web's Invite dialog): one path of dark
       # modules on white, whatever the page's theme, so a camera reads it.

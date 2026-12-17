@@ -18,7 +18,6 @@ RSpec.describe Samagotchi::Web::QR do
   end
 
   it "draws two rows per line in half blocks, black on white" do
-    lines = described_class.lines(link)
     plain = described_class.lines(link, color: false)
     rows = described_class.matrix(link)
 
@@ -27,7 +26,50 @@ RSpec.describe Samagotchi::Web::QR do
     expect(plain.join).to match(/\A[ ▀▄█]+\z/)
     expect(plain.first).to eq(" " * rows.first.size)
     expect(plain[1][2]).to eq("█") # rows 2 and 3: the finder's top edge
-    expect(lines.first).to start_with("\e[30;107m").and end_with("\e[0m")
+  end
+
+  it "draws coloured cells whose background and lower half reproduce the modules" do
+    rows = described_class.matrix(link)
+    rows << Array.new(rows.first.size, false) if rows.size.odd?
+    lines = described_class.lines(link)
+    pairs = []
+    decoded = lines.flat_map do |line|
+      expect(line).to end_with("\e[0m")
+      expect(line).not_to match(/[█▀]/)
+      fg = bg = nil
+      top = []
+      bottom = []
+      line.scan(/\e\[([\d;]+)m|(.)/).each do |codes, char|
+        if codes
+          codes.split(";").map(&:to_i).each do |code|
+            case code
+            when 30, 97
+              expect(code).not_to eq(fg)
+              fg = code
+            when 40, 107
+              expect(code).not_to eq(bg)
+              bg = code
+            when 0 then fg = bg = nil
+            else raise "Unexpected colour code: #{code}"
+            end
+          end
+        else
+          expect(bg).to eq(40).or eq(107)
+          expect(char).to eq(" ").or eq("▄")
+          expect(fg).to eq(30).or eq(97) if char == "▄"
+          pair = [bg == 40, char == " " ? bg == 40 : fg == 30]
+          expect(char).to eq(pair.first == pair.last ? " " : "▄")
+          pairs << pair
+          top << pair.first
+          bottom << pair.last
+        end
+      end
+      expect(top.size).to eq(rows.first.size)
+      [top, bottom]
+    end
+
+    expect(decoded).to eq(rows)
+    expect(pairs.uniq).to contain_exactly([false, false], [false, true], [true, false], [true, true])
   end
 
   it "is a version-4 code (33 modules, 19 lines) for a LAN link" do
