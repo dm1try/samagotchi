@@ -588,7 +588,8 @@ module Samagotchi
                    "#{peer::NAME} \"pair with chi #{id[0, 8]}\")."]
                 else
                   id_words = id ? "; #{peer::NAME} needs the id, #{id[0, 8]}, only when several chi sessions run in its project" : ""
-                  ["**not paired.** In #{peer::APP}, install the chi-peer skill (Install skill below), then tell " \
+                  setup = skill_installed?(ctx) ? "" : "install the chi-peer skill (Install skill below), then "
+                  ["**not paired.** In #{peer::APP}, #{setup}tell " \
                    "#{peer::NAME} \"pair with chi\" (#{peer::COMMAND} pair waits for it#{id_words})."]
                 end
         paired = !link.nil?
@@ -607,7 +608,7 @@ module Samagotchi
         lines << transport_line
         actions = Array(row_actions) + [{ label: "Refresh", command: peer::COMMAND }]
         actions << start_action if !link && id && start_prompt
-        actions << { label: "Install skill", command: "#{peer::COMMAND} install-skill" }
+        actions << { label: "Install skill", command: "#{peer::COMMAND} install-skill" } unless skill_installed?(ctx)
         state = if link && link_gone?(link) then "ended"
                 elsif paired then "paired"
                 else "not paired"
@@ -675,6 +676,13 @@ module Samagotchi
       def skill_differs?(ctx)
         target, text = skill_target_and_text(ctx)
         text && File.file?(target) && File.read(target) != text
+      rescue SystemCallError
+        false
+      end
+
+      def skill_installed?(ctx)
+        target, text = skill_target_and_text(ctx)
+        text && File.file?(target) && File.read(target) == text
       rescue SystemCallError
         false
       end

@@ -54,6 +54,29 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(no_session.cards.last[:body]).to include("not paired")
   end
 
+  it "offers installation until all three plugin files are current" do
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:body]).to include("install the chi-peer skill")
+    expect(bundle.cards.last[:actions].map { |action| action[:command] }).to include("/vibe install-skill")
+
+    bundle.command("/vibe install-skill --yes", user_typed: true)
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:body]).not_to include("install the chi-peer skill")
+    expect(bundle.cards.last[:actions].map { |action| action[:command] }).not_to include("/vibe install-skill")
+    expect(bundle.cards.last[:body]).to include('tell Vibe "pair with chi"')
+
+    bundle.pair_peer("vibe", address: address)
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:actions].map { |action| action[:command] }).not_to include("/vibe install-skill")
+    hooks = File.join(ENV.fetch("VIBE_HOME"), "plugins", "chi-peer", "ai.mistral.vibe", "hooks.toml")
+    File.write(hooks, "edited")
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:actions].map { |action| action[:command] }).to include("/vibe install-skill")
+    FileUtils.rm_f(hooks)
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:actions].map { |action| action[:command] }).to include("/vibe install-skill")
+  end
+
   it "shows waiting, offered and handed over messages and clears them on unpair" do
     bundle.pair_peer("vibe", address: address)
     bundle.tool("vibe_send", kind: "question", title: "what?", text: "question")

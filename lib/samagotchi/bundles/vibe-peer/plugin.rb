@@ -104,6 +104,13 @@ class Plugin < Samagotchi::Plugin::Peer
       files.any? { |path, text| !File.file?(path) || File.read(path) != text }
   end
 
+  def skill_installed?(ctx)
+    files = install_files(ctx)
+    files && files.all? { |path, text| File.file?(path) && File.read(path) == text }
+  rescue SystemCallError
+    false
+  end
+
   def install_skill(ctx, yes:)
     files = install_files(ctx)
     return "/vibe install-skill: skill missing; reinstall vibe-peer" unless files
