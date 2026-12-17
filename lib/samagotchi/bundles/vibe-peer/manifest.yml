@@ -1,0 +1,17 @@
+---
+name: vibe-peer
+version: 0.1.0
+scope: system
+description: "Pair with Mistral's Vibe CLI; messages wait for Vibe's hooks"
+trust_level: reviewed
+files:
+  skill_vibe_peer.md:
+    sha256: sha256:9abae10e4f2283700967d6f1934b1f56092b0b0d5f8e5afe6534aa215cef98b3
+    description: "Send a part of the work to the paired Vibe session"
+plugin:
+  file: plugin.rb
+  sha256: sha256:2719dda8a4a110bc5335062fe5723b14f889cc63908565101c2a304e3bb8e7c2
+scripts:
+  chi-peer-SKILL.md: sha256:3f9575ae2b85f8b5353fb673425531b89cfe798f259b6d3e4cb4285922b88bc1
+requires_chi: ">= 0.214.0"
+requires_chi_next: true

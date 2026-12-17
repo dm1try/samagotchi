@@ -8,6 +8,11 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- Pair chi with Mistral's Vibe CLI (`chi bundle install vibe-peer`): messages wait until your next message in Vibe,
+  or the end of its turn.
+
 ### Fixed
 
 - Terminal QR codes no longer show light stripes between rows in macOS Terminal, making them more reliable to scan.

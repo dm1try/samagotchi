@@ -161,9 +161,7 @@ module Samagotchi
         rescue SendError => e
           "Error: #{e.message}"
         end
-        chi.command peer::COMMAND, "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
-                                   "wait for one; start: open one in kitty; validate|context <text>, last: send to it; install-skill: install " \
-                                   "#{peer::NAME}'s chi-peer skill", anytime: true do |args, ctx|
+        chi.command peer::COMMAND, command_description, anytime: true do |args, ctx|
           run_command(args.to_s.strip, ctx)
         end
         chi.tool peer::READ_TOOL, read_description, params: READ_PARAMS, label: "read #{peer::NAME}'s message",
@@ -223,7 +221,8 @@ module Samagotchi
                         ["payload: #{path} (#{text.lines.size} lines, #{text.length} chars)", path]
                       end
         begin
-          post(hint, "chi #{id[0, 8]} · #{kind} · #{title}\nref: #{send_id}\n#{body}")
+          deliver_post(ctx, hint, kind: kind, title: title, text: text, ref: send_id,
+                                  message: "chi #{id[0, 8]} · #{kind} · #{title}\nref: #{send_id}\n#{body}")
         rescue SendError => e
           exchange(ctx, t: "send_failed", id: send_id, kind: kind, title: title, error: e.message)
           raise
@@ -301,6 +300,10 @@ module Samagotchi
       # @raise [SendError]
       def post(_hint, _text) = raise(NotImplementedError, "#{self.class} must define #post")
 
+      def deliver_post(_ctx, hint, kind:, title:, text:, ref:, message:)
+        post(hint, message)
+      end
+
       # Raises SendError when +hint+ isn't an inbox hint this transport takes.
       def check_hint!(_hint) = raise(NotImplementedError, "#{self.class} must define #check_hint!")
 
@@ -309,6 +312,13 @@ module Samagotchi
 
       # The status card's last line: how sends go and what they were checked on.
       def transport_line = raise(NotImplementedError, "#{self.class} must define #transport_line")
+
+      def command_description
+        peer = self.class
+        "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
+          "wait for one; start: open one in kitty; validate|context <text>, last: send to it; install-skill: install " \
+          "#{peer::NAME}'s chi-peer skill"
+      end
 
       def send_label = "sent to #{self.class::NAME}"
 
@@ -354,8 +364,8 @@ module Samagotchi
       def extra_command(_verb, _rest, _ctx) = nil
 
       def send_text(ctx, kind, text)
-        "#{deliver(ctx, kind: kind, title: text_title(text), text: text, by: "user", salt: command_salt)}; #{self.class::NAME}'s answer comes as a " \
-          "message with its text"
+        sent = deliver(ctx, kind: kind, title: text_title(text), text: text, by: "user", salt: command_salt)
+        command_send_result(sent, kind, last: false)
       rescue SendError => e
         "#{self.class::COMMAND}: #{e.message}"
       end
@@ -377,10 +387,15 @@ module Samagotchi
         command = self.class::COMMAND
         return "#{command} last: no completed answer to send yet (the last turn has none); #{command} context <text> sends a text" unless answer
 
-        deliver(ctx, kind: "context", title: "chi's last answer: #{answer.strip.lines.first}", text: answer, by: "user",
-                     salt: command_salt)
+        sent = deliver(ctx, kind: "context", title: "chi's last answer: #{answer.strip.lines.first}", text: answer, by: "user",
+                            salt: command_salt)
+        command_send_result(sent, "context", last: true)
       rescue SendError => e
         "#{command}: #{e.message}"
+      end
+
+      def command_send_result(sent, _kind, last:)
+        last ? sent : "#{sent}; #{self.class::NAME}'s answer comes as a message with its text"
       end
 
       # The answer a completed turn left: the history's last message when it
@@ -573,7 +588,8 @@ module Samagotchi
                    "#{peer::NAME} \"pair with chi #{id[0, 8]}\")."]
                 else
                   id_words = id ? "; #{peer::NAME} needs the id, #{id[0, 8]}, only when several chi sessions run in its project" : ""
-                  ["**not paired.** In #{peer::APP}, install the chi-peer skill (Install skill below), then tell " \
+                  setup = skill_installed?(ctx) ? "" : "install the chi-peer skill (Install skill below), then "
+                  ["**not paired.** In #{peer::APP}, #{setup}tell " \
                    "#{peer::NAME} \"pair with chi\" (#{peer::COMMAND} pair waits for it#{id_words})."]
                 end
         paired = !link.nil?
@@ -592,7 +608,7 @@ module Samagotchi
         lines << transport_line
         actions = Array(row_actions) + [{ label: "Refresh", command: peer::COMMAND }]
         actions << start_action if !link && id && start_prompt
-        actions << { label: "Install skill", command: "#{peer::COMMAND} install-skill" }
+        actions << { label: "Install skill", command: "#{peer::COMMAND} install-skill" } unless skill_installed?(ctx)
         state = if link && link_gone?(link) then "ended"
                 elsif paired then "paired"
                 else "not paired"
@@ -611,8 +627,12 @@ module Samagotchi
 
       def last_send_line(ctx)
         sent = last_send(ctx)
+        "#{ago(sent["at"])} · #{sent["kind"]} · #{sent["title"]}#{last_send_detail(sent)}"
+      end
+
+      def last_send_detail(sent)
         where = sent["payload"] ? "in `#{sent["payload"]}`" : "inline"
-        "#{ago(sent["at"])} · #{sent["kind"]} · #{sent["title"]} (#{sent["chars"]} chars, #{where})"
+        " (#{sent["chars"]} chars, #{where})"
       end
 
       def message_line(message)
@@ -660,6 +680,13 @@ module Samagotchi
       def skill_differs?(ctx)
         target, text = skill_target_and_text(ctx)
         text && File.file?(target) && File.read(target) != text
+      rescue SystemCallError
+        false
+      end
+
+      def skill_installed?(ctx)
+        target, text = skill_target_and_text(ctx)
+        text && File.file?(target) && File.read(target) == text
       rescue SystemCallError
         false
       end

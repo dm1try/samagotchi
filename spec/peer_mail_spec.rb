@@ -89,6 +89,8 @@ RSpec.describe "chi peer mail" do
     expect(result.keys).to contain_exactly("decision", "reason", "system_message")
     expect(result["decision"]).to eq("deny")
     expect(result["reason"]).to start_with("Your last answer, which the user saw:\nThe answer the user saw")
+    expect(result["reason"]).to include("The answer the user saw\n\nYour answer above stands; " \
+                                        "this is a new message from chi.\n\nchi ")
     expect(result["reason"]).to include("ref: s-2")
     expect(result["reason"]).not_to include("ref: s-1")
     add("validate", ref: "s-3")
@@ -100,7 +102,8 @@ RSpec.describe "chi peer mail" do
 
   it "adds the pairing line even without mail and remains silent on bad input or a mismatched pairing" do
     expect(hook("pre_agent", prompt: "Please PAIR WITH CHI"))
-      .to eq("hook_specific_output" => { "additional_context" => "chi-peer: this Vibe session's id is vibe-id" })
+      .to eq("hook_specific_output" => { "additional_context" => "chi-peer: this Vibe session's id is vibe-id" },
+             "system_message" => "chi: this session's id, for pairing")
     add
     expect(hook("pre_agent", peer_session: "another")).to be_nil
     expect(run_mail("")).to be_nil

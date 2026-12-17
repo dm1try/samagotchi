@@ -14,7 +14,7 @@ module Samagotchi
   module PeerPairNote
     # The peer bundles' product names, word'd in the note ("Claude Code");
     # another peer's label ("Echo") is what the note calls it.
-    APP = { "claude" => "Claude Code", "codex" => "Codex" }.freeze
+    APP = { "claude" => "Claude Code", "codex" => "Codex", "vibe" => "Vibe" }.freeze
 
     module_function
 

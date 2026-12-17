@@ -1622,6 +1622,21 @@ skill install card, the web's linked send and answer: "Codex answered") works th
   session, Codex is told nothing, and its say to the old id goes to the new
   one.
 
+## The vibe-peer bundle
+
+```sh
+chi bundle install vibe-peer    # install by name; not in a profile
+```
+
+Pair with a Mistral Vibe CLI session: `/vibe install-skill` previews and installs its plugin, then the card shows
+the allowlist lines to add to Vibe's config. Quit Vibe and `vibe --resume <id>` after installing, then say "pair
+with chi" in Vibe. `/clear` gives Vibe a new id: pair again.
+
+`vibe_send`, `/vibe validate` and `/vibe context` queue a part of the work. Vibe receives it with your next message
+there; a validate or question can also arrive when its running turn ends. An idle Vibe isn't woken. `/vibe` shows
+waiting, offered and handed-over messages, and `/vibe unpair` clears them. Vibe answers as a peer message in chi.
+See [peers.md](peers.md#vibe).
+
 ## The ruby bundle
 
 `chi bundle install ruby` (or the `dev` profile) installs the bundle shipped
