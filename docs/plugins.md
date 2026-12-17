@@ -2078,6 +2078,9 @@ ctx.peers.last_message("claude") # the newest message still in the mailbox, or n
 ctx.peers.here("claude")         # the live Claude Code sessions of this project that announced themselves (PeerHere)
 ctx.peers.pair("claude", address: "/tmp/…sock", from: "…", peer_session: "…") # => PeerPaired (status :paired, or a refusal)
 ctx.peers.unpair("claude")       # => PeerUnpaired (unpaired:, waited:): ends the pairing and the wait
+ctx.peers.outbox_add("vibe", address: "peer-id", ref: "s-ab12cd", kind: "question", title: "title", text: "text")
+ctx.peers.outbox("vibe")         # outgoing messages with state, turn and timestamps
+ctx.peers.outbox_clear("vibe")   # clear this session's outgoing messages and flags
 ctx.peers.wait("claude", app: "Claude Code") # this session waits 10 min for one (app: the waiting chip's name); .waiting(name): the wait (stale? until_at)
 ctx.peers.claim("claude")        # takes the wait before pairing against it (nil: none to take); .release(claim)
 ctx.peers.claimed?("claude")     # another pairing holds the wait right now (a pair then writes nothing)
@@ -2090,6 +2093,9 @@ ctx.panes.paste(ref, text, enter: true) # one bracketed paste, then Enter: only 
 ctx.peers.stop_waiting("claude", mark) # ends the wait #wait returned, only while it is that one
 ctx.user_typed?                  # this command was typed or tapped by a person at a UI (never chi send or a tool)
 ```
+
+For a peer collected by hooks, `outbox_add` refuses when 20 messages wait or the whole hand-over exceeds
+`Plugin::Peer::MAX_CHARS`. Unpair clears the outbox; a continue copies unconfirmed messages as waiting.
 
 What a peer bundle reads of its peer's side of the session (the mailbox,
 [peers.md](peers.md)): the pairing (`address` nil: the peer answers only) and

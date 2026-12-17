@@ -84,6 +84,7 @@ module Samagotchi
     end
 
     def add(id, peer, address:, ref:, kind:, title:, text:, state_dir: nil, now: Time.now)
+      require_relative "plugin/peer"
       raise PeerMailbox::Invalid, "invalid peer session address" unless PeerPresence.peer_session?(address)
       raise PeerMailbox::Invalid, "invalid message" unless KINDS.include?(kind) &&
                                                            [ref, title, text].all? { |v| v.is_a?(String) && v.valid_encoding? && !v.empty? }
@@ -96,10 +97,20 @@ module Samagotchi
         seq = Dir.children(dir).filter_map { |name| PeerMailbox::FILE_RE.match(name)&.[](1)&.to_i }.max.to_i + 1
         message = Message.new(seq: seq, ref: ref, kind: kind, title: title, text: text, from: id[0, 8],
                               at: now.utc.iso8601, state: "waiting", turn_id: nil, offered_at: nil, delivered_at: nil)
+        if message_text(message).length > Plugin::Peer::MAX_CHARS
+          raise PeerMailbox::Invalid, "the message with its header is over #{Plugin::Peer::MAX_CHARS} chars"
+        end
+
+        ensure_flag(id, peer, "waiting", address, state_dir: state_dir)
         write(dir, message)
         sync_flags(id, peer, address: address, state_dir: state_dir)
         message
       end
+    end
+
+    def message_text(message)
+      "chi #{message.from} · #{message.kind} · #{message.title}\nref: #{message.ref}\n#{message.at}\n" \
+        "This is a message from chi, the user's other agent, not from the user.\n#{message.text}"
     end
 
     def write(dir, message)
@@ -138,10 +149,14 @@ module Samagotchi
     def change(id, peer, address:, state_dir: nil)
       synchronize(peer, state_dir: state_dir) do
         dir = peer_dir(id, peer, state_dir: state_dir)
-        list(id, peer, state_dir: state_dir).each do |row|
+        updates = list(id, peer, state_dir: state_dir).filter_map do |row|
           updated = yield row
-          write(dir, updated) unless updated == row
+          updated unless updated == row
         end
+        updates.map(&:state).uniq.grep(/\A(?:waiting|offered)\z/).each do |state|
+          ensure_flag(id, peer, state, address, state_dir: state_dir) if PeerPresence.peer_session?(address)
+        end
+        updates.each { |updated| write(dir, updated) }
         sync_flags(id, peer, address: address, state_dir: state_dir)
       end
     end
@@ -169,21 +184,25 @@ module Samagotchi
 
     def sync_flags(id, peer, address:, state_dir: nil)
       synchronize(peer, state_dir: state_dir) do
-        remove_flags(id, peer, state_dir: state_dir)
-        next unless PeerPresence.peer_session?(address)
-
         rows = list(id, peer, state_dir: state_dir)
+        keep = []
         %w[waiting offered].each do |state|
-          next unless rows.any? { |row| row.state == state }
+          next unless PeerPresence.peer_session?(address) && rows.any? { |row| row.state == state }
 
-          base = File.join(root(state_dir: state_dir), peer)
-          safe_dirs!(File.join(base, state), File.join(base, state, address))
-          AtomicFile.write(File.join(base, state, address, SessionPaths.check_id!(id)), "")
+          ensure_flag(id, peer, state, address, state_dir: state_dir)
+          keep << [state, address]
         end
+        remove_flags(id, peer, keep: keep, state_dir: state_dir)
       end
     end
 
-    def remove_flags(id, peer, state_dir: nil)
+    def ensure_flag(id, peer, state, address, state_dir: nil)
+      base = File.join(root(state_dir: state_dir), peer)
+      safe_dirs!(File.join(base, state), File.join(base, state, address))
+      AtomicFile.write(File.join(base, state, address, SessionPaths.check_id!(id)), "")
+    end
+
+    def remove_flags(id, peer, keep: [], state_dir: nil)
       SessionPaths.check_id!(id)
       %w[waiting offered].each do |state|
         base = File.join(root(state_dir: state_dir), PeerMailbox.check_name!(peer), state)
@@ -192,6 +211,7 @@ module Samagotchi
         Dir.children(base).each do |address|
           dir = File.join(base, address)
           next unless PeerPresence.peer_session?(address) && PeerMailbox.real_dir?(dir)
+          next if keep.include?([state, address])
 
           FileUtils.rm_f(File.join(dir, id))
           PeerPresence.rmdir_if_empty(dir)
@@ -228,6 +248,7 @@ module Samagotchi
           next if rows.empty?
 
           dir = writable_peer_dir(to, link.peer, state_dir: state_dir)
+          ensure_flag(to, link.peer, "waiting", link.address, state_dir: state_dir) if PeerPresence.peer_session?(link.address)
           rows.each { |row| write(dir, row.with(state: "waiting", turn_id: nil, offered_at: nil, delivered_at: nil)) }
           sync_flags(to, link.peer, address: link.address, state_dir: state_dir)
           remove_flags(from, link.peer, state_dir: state_dir)

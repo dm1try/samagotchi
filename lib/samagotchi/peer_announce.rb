@@ -12,7 +12,7 @@ module Samagotchi
   # start hook, `/<peer> install-skill`'s "Add the start hook"). Its stdout
   # enters the peer's start context, so what it prints costs no turn.
   # Who the peer is comes from one of two readers (an Announcer):
-  # - Claude Code's (`announce claude`, any name but codex): nothing unless
+  # - Claude Code's (`announce claude`): nothing unless
   #   CLAUDE_CODE_SESSION_ATTENDED is 1 (a headless run, a nested
   #   `claude -p`; subagents fire no SessionStart); its socket is the
   #   address; it lists itself here and refreshes its pairings;
@@ -109,7 +109,12 @@ module Samagotchi
 
     # This peer as an Announcer; nil when it isn't one to announce (a
     # headless run) or something it needs is missing.
-    def this_peer = @peer == CODEX ? codex_peer : claude_peer
+    def this_peer
+      case @peer
+      when CODEX then codex_peer
+      when "claude" then claude_peer
+      end
+    end
 
     # Claude Code, from the hook's stdin and env.
     def claude_peer

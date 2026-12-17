@@ -1760,6 +1760,21 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(load(continue(previous.id).id).continues).to eq(previous.id)
     end
 
+    it "restores the previous outbox flag when the new worker cannot start" do
+      sessions = File.join(tmpdir, "sessions")
+      previous = Samagotchi::Session.new_session(mode: "assist", model_name: "main:gemma-small", working_directory: folder)
+      previous.save(state_dir: sessions)
+      Samagotchi::PeerMailbox.pair(previous.id, "vibe", address: "vibe-id", from: "spec", state_dir: sessions)
+      Samagotchi::PeerOutbox.add(previous.id, "vibe", address: "vibe-id", ref: "s-1", kind: "question",
+                                                      title: "title", text: "hello", state_dir: sessions)
+      allow(Process).to receive(:spawn).and_raise(Errno::EAGAIN)
+
+      expect { described_class.run(previous.id, state_dir: sessions, recap_wait: 0) }.to raise_error(Errno::EAGAIN)
+      flag = File.join(tmpdir, "peer_outbox", "vibe", "waiting", "vibe-id")
+      expect(Dir.children(flag)).to eq([previous.id])
+      expect(Samagotchi::PeerOutbox.list(previous.id, "vibe", state_dir: sessions).map(&:state)).to eq(["waiting"])
+    end
+
     it "puts what it archived back when the new link fails to start" do
       previous = make
       allow(manager).to receive(:spawn_session).and_raise(Samagotchi::ModelProfile::MissingModel, "no model")

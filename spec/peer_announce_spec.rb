@@ -69,6 +69,15 @@ RSpec.describe "chi peer announce and pair --here" do
   def link(id) = Samagotchi::PeerMailbox.link(id, "claude", state_dir: state_dir)
 
   describe "announce" do
+    it "does not treat an unknown peer as Claude" do
+      command = Samagotchi::PeerCommand.new(%w[announce vibe], stdin: StringIO.new("{}"), stdout: stdout,
+                                                                stderr: stderr, state_dir: state_dir,
+                                                                access: access, env: hook_env)
+      expect(command.run).to eq(0)
+      expect(stdout.string).to eq("")
+      expect(presence.here("vibe", state_dir: state_dir)).to be_empty
+    end
+
     it "lists the Claude here, pairs the one mark of its project and says so in one line (its start context)" do
       chi = saved_session(title: "Daily review\twith a\ttab")
       wait!(chi)

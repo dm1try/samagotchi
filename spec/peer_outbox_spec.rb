@@ -57,6 +57,20 @@ RSpec.describe Samagotchi::PeerOutbox do
     expect(File.exist?(flag("waiting", "new-session"))).to be(false)
   end
 
+  it "keeps the old flag if writing an offer fails" do
+    message = add
+    allow(Samagotchi::AtomicFile).to receive(:write).and_wrap_original do |write, path, *args, **kwargs|
+      raise IOError, "interrupted" if path.end_with?("/1.json")
+
+      write.call(path, *args, **kwargs)
+    end
+    expect do
+      described_class.offer(id, "vibe", [message], turn_id: "turn-1", address: address, state_dir: state_dir)
+    end.to raise_error(IOError, "interrupted")
+    expect(described_class.list(id, "vibe", state_dir: state_dir).first.state).to eq("waiting")
+    expect(File.exist?(flag("waiting"))).to be(true)
+  end
+
   it "copies waiting and offered messages on continue without changing the old records" do
     Samagotchi::PeerMailbox.pair(id, "vibe", address: address, from: "spec", state_dir: state_dir)
     first = add
