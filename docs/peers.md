@@ -1,13 +1,23 @@
 # Peers: another agent beside chi
 
-For peers using `chi peer mail`, outgoing messages wait for the peer's hook; an interrupted hand-over can be repeated
-(its `ref:` identifies it). A peer's own turn-end deny hooks can delay chi's question until the next turn.: another agent beside chi
-
 A **peer** is another agent's session the user works with beside chi: a Claude Code session (the claude-peer
-bundle) or a Codex CLI session (codex-peer). chi sends it a part of its work (`claude_send`, `/claude validate`),
+bundle), a Codex CLI session (codex-peer), or Mistral's Vibe CLI (vibe-peer). chi sends it a part of its work (`claude_send`, `/claude validate`),
 and the peer answers into chi. Each answer is a **message** in the session's **mailbox**: its own note in the
 conversation, in order, with its text. chi says what it did with each one, on the peer's terminal and in the
 peer chip. How it is built: [internals/peers.md](internals/peers.md).
+
+## Vibe
+
+Install `chi bundle install vibe-peer`, then open `/vibe install-skill` in chi and review and install the Vibe plugin.
+The card shows the two `[tools.bash]` allowlist entries to add to Vibe's `config.toml`; chi never edits it. Quit Vibe
+and run `vibe --resume <id>` after installing: an open Vibe does not load the new hooks, even with `/reload-plugins`.
+Say "pair with chi" in Vibe; `/vibe pair` can first make chi wait. Vibe's `/clear` changes its session id, so pair again.
+
+`vibe_send` and `/vibe validate` or `/vibe context` put messages in chi's outbox. They **wait**: Vibe's hook hands
+them over with your next message there, or, for a validate or question, when its running turn ends. Context waits for
+your next message. Nothing wakes an idle Vibe. `/vibe` shows the Vibe session and whether each message is waiting,
+offered or handed over; `/vibe unpair` clears the outbox. A user's own `post_agent` deny hook can delay chi's question
+until the next turn. An interrupted hand-over can be repeated: its `ref:` identifies it.
 
 ## Pairing
 

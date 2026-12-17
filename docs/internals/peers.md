@@ -15,6 +15,14 @@ unconfirmed message, so a dropped hook response may be delivered twice, never si
 `post_agent` offers only questions and validations, at most once per turn, and includes the answer the user saw.
 An offer records `via: start` or `via: end`, so a start hand-over does not prevent one at turn end.
 
+The install-only **vibe-peer** bundle writes the outbox through `ctx.peers.outbox_add`, with the paired Vibe session
+id as its address, and renders waiting, offered and delivered states on `/vibe`. Its skill card previews the three
+files it installs under `$VIBE_HOME/plugins/chi-peer/` only on a user's tap or typed `--yes`. The `pre_agent`,
+`pre_llm` and `post_agent` hooks test per-session flags before starting ChiShim's absolute path; they pass their
+stdin to `chi peer mail vibe`, fail open and never edit Vibe's config. The skill pairs only after a hook supplied the
+session id, and answers with `chi peer say -m`. Restart Vibe after installation; `/clear` needs a new pairing.
+This hook transport is temporary (mistralai/mistral-vibe#1238).
+
 **The peer's side, `<state>/samagotchi/mailbox/<session id>/<peer>/`** (`PeerMailbox`): the only folder a
 sandboxed peer writes, beside the sessions folder and apart from it.
 
