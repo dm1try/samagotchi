@@ -55,10 +55,11 @@ class Plugin < Samagotchi::Plugin::Peer
   def setup_paragraph(_ctx)
     say = JSON.generate("#{Samagotchi::ChiShim.path} peer say")
     pair = JSON.generate("#{Samagotchi::ChiShim.path} peer pair")
-    "After installing, quit Vibe and run `vibe --resume <id>`: an open Vibe does not load new hooks, even with " \
+    setup = "After installing, quit Vibe and run `vibe --resume <id>`: an open Vibe does not load new hooks, even with " \
       "`/reload-plugins`. Add these lines to `#{File.join(peer_dir, "config.toml")}` (into its existing " \
       "`[tools.bash]` section if present):\n\n```toml\n[tools.bash]\nallowlist_extra = [#{say}, #{pair}]\n```\n\n" \
       "chi never edits config.toml."
+    [setup, launcher_warning].compact.join("\n\n")
   end
 
   def start_here(_ctx) = USAGE
@@ -148,11 +149,20 @@ class Plugin < Samagotchi::Plugin::Peer
   end
 
   def status_extra_lines(ctx)
-    return [] unless ctx.session_id
+    lines = [launcher_warning].compact
+    return lines unless ctx.session_id
 
-    ctx.peers.outbox(PEER).map do |row|
+    lines + ctx.peers.outbox(PEER).map do |row|
       state = row.state == "delivered" ? "handed over #{Time.iso8601(row.delivered_at).localtime.strftime("%H:%M")}" : row.state
       "#{state} · #{row.kind} · #{row.title} · #{row.ref}"
     end
+  end
+
+  def launcher_warning
+    path = Samagotchi::ChiShim.path
+    return nil if File.file?(path) && File.executable?(path)
+
+    "chi's launcher `#{path}` is missing or not executable: start a chi session worker or restart one " \
+      "with `chi sessions restart <id>`."
   end
 end

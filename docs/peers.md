@@ -11,6 +11,8 @@ peer chip. How it is built: [internals/peers.md](internals/peers.md).
 Install `chi bundle install vibe-peer`, then open `/vibe install-skill` in chi and review and install the Vibe plugin.
 The card shows the two `[tools.bash]` allowlist entries to add to Vibe's `config.toml`; chi never edits it. Quit Vibe
 and run `vibe --resume <id>` after installing: an open Vibe does not load the new hooks, even with `/reload-plugins`.
+The status and install cards warn if chi's launcher is missing or not executable; start a chi session worker or
+run `chi sessions restart <id>` to recreate it.
 Say "pair with chi" in Vibe; `/vibe pair` can first make chi wait. Vibe's `/clear` changes its session id, so pair again.
 
 `vibe_send` and `/vibe validate` or `/vibe context` put messages in chi's outbox. They **wait**: Vibe's hook hands

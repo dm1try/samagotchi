@@ -78,6 +78,29 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(bundle.cards.last[:actions].map { |action| action[:command] }).to include("/vibe install-skill")
   end
 
+  it "warns on status and install cards until the chi launcher is executable" do
+    launcher = File.join(tmpdir, "chi")
+    allow(Samagotchi::ChiShim).to receive(:path).and_return(launcher)
+    warning = "chi's launcher `#{launcher}` is missing or not executable"
+    ["/vibe", "/vibe install-skill", "/vibe install-skill --yes"].each do |command|
+      bundle.command(command, user_typed: true)
+      expect(bundle.cards.last[:body]).to include(warning, "chi sessions restart")
+    end
+
+    File.write(launcher, "#!/bin/sh\n")
+    File.chmod(0o644, launcher)
+    bundle.pair_peer("vibe", address: address)
+    ["/vibe", "/vibe install-skill"].each do |command|
+      bundle.command(command, user_typed: true)
+      expect(bundle.cards.last[:body]).to include(warning)
+    end
+    File.chmod(0o755, launcher)
+    ["/vibe", "/vibe install-skill", "/vibe install-skill --yes"].each do |command|
+      bundle.command(command, user_typed: true)
+      expect(bundle.cards.last[:body]).not_to include(warning)
+    end
+  end
+
   it "shows waiting, offered and handed over messages and clears them on unpair" do
     bundle.pair_peer("vibe", address: address)
     bundle.tool("vibe_send", kind: "question", title: "what?", text: "question")
