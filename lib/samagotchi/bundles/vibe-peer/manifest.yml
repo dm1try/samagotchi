@@ -1,6 +1,6 @@
 ---
 name: vibe-peer
-version: 0.1.4
+version: 0.1.0
 scope: system
 description: "Pair with Mistral's Vibe CLI; messages wait for Vibe's hooks"
 trust_level: reviewed
