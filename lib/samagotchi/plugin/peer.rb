@@ -364,8 +364,8 @@ module Samagotchi
       def extra_command(_verb, _rest, _ctx) = nil
 
       def send_text(ctx, kind, text)
-        "#{deliver(ctx, kind: kind, title: text_title(text), text: text, by: "user", salt: command_salt)}; #{self.class::NAME}'s answer comes as a " \
-          "message with its text"
+        sent = deliver(ctx, kind: kind, title: text_title(text), text: text, by: "user", salt: command_salt)
+        command_send_result(sent, kind, last: false)
       rescue SendError => e
         "#{self.class::COMMAND}: #{e.message}"
       end
@@ -387,10 +387,15 @@ module Samagotchi
         command = self.class::COMMAND
         return "#{command} last: no completed answer to send yet (the last turn has none); #{command} context <text> sends a text" unless answer
 
-        deliver(ctx, kind: "context", title: "chi's last answer: #{answer.strip.lines.first}", text: answer, by: "user",
-                     salt: command_salt)
+        sent = deliver(ctx, kind: "context", title: "chi's last answer: #{answer.strip.lines.first}", text: answer, by: "user",
+                            salt: command_salt)
+        command_send_result(sent, "context", last: true)
       rescue SendError => e
         "#{command}: #{e.message}"
+      end
+
+      def command_send_result(sent, _kind, last:)
+        last ? sent : "#{sent}; #{self.class::NAME}'s answer comes as a message with its text"
       end
 
       # The answer a completed turn left: the history's last message when it

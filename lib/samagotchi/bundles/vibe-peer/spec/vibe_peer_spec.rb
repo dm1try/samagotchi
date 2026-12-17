@@ -30,6 +30,17 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(bundle.cards.last[:body]).to include(address, "waiting", "check")
   end
 
+  it "says when Vibe receives each typed send, including the last answer" do
+    bundle.pair_peer("vibe", address: address)
+    %w[validate context].each do |kind|
+      expect(bundle.command("/vibe #{kind} hello"))
+        .to include("waiting for Vibe: #{kind} · hello", "with your next message there, or when its running turn ends (a validate or a question)")
+    end
+    bundle.fire(:after_turn, status: "completed", messages: [{ role: "model", content: "The answer" }])
+    expect(bundle.command("/vibe last"))
+      .to include("waiting for Vibe: context", "with your next message there, or when its running turn ends (a validate or a question)")
+  end
+
   it "refuses an invalid Vibe session id and does not offer a start action" do
     bundle.pair_peer("vibe", address: "/tmp/example")
     expect(bundle.tool("vibe_send", kind: "question", title: "q", text: "why?")).to include("isn't a Vibe session id")

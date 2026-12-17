@@ -48,6 +48,7 @@ class Plugin < Samagotchi::Plugin::Peer
   def send_label = "for Vibe"
   def sent_words(kind, title, _where) = "waiting for Vibe: #{kind} · #{title}"
   def follow_up(_kind) = "it gets this with your next message there, or when its running turn ends (a validate or a question)."
+  def command_send_result(sent, kind, last:) = "#{sent}; #{follow_up(kind)}"
   def peer_dir = ENV.fetch("VIBE_HOME", "").strip.empty? ? File.join(Dir.home, ".vibe") : File.expand_path(ENV["VIBE_HOME"])
 
   def setup_paragraph(_ctx)
