@@ -10,7 +10,7 @@ files:
     description: "Send a part of the work to the paired Vibe session"
 plugin:
   file: plugin.rb
-  sha256: sha256:67334838c75af52c1187d6c2ec962066272e66ac5b93604f269fe9c9131aff89
+  sha256: sha256:f1c9e3e414dc37336445e38b7ebe4703926d90d01a69072908845663b2766541
 scripts:
   chi-peer-SKILL.md: sha256:3f9575ae2b85f8b5353fb673425531b89cfe798f259b6d3e4cb4285922b88bc1
 requires_chi: ">= 0.214.0"

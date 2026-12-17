@@ -78,7 +78,10 @@ module Samagotchi
         "vibe-peer" => PEER_SPEC.merge(
           "Samagotchi::PeerMailbox::Invalid" => "outbox failures are reported as send errors",
           "Samagotchi::ChiShim.path" => "the installed Vibe plugin must use the chi home's shim",
-          "Samagotchi::ChiShim" => "spec: substitutes a fake chi shim for the generated hooks"
+          "Samagotchi::ChiShim" => "spec: substitutes a fake chi shim for the generated hooks",
+          "Samagotchi::PeerOutbox.list" => "spec: reads the hook hand-over's messages",
+          "Samagotchi::PeerOutbox.offer" => "spec: drives a hook offer",
+          "Samagotchi::PeerOutbox.confirm" => "spec: confirms a hook offer"
         ),
         "github-pr" => {
           "Samagotchi::Session.new_session" => "spec: #{SESSION} (ctx.delegate?, ctx.fork?, ctx.context read it)",

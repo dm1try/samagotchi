@@ -161,9 +161,7 @@ module Samagotchi
         rescue SendError => e
           "Error: #{e.message}"
         end
-        chi.command peer::COMMAND, "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
-                                   "wait for one; start: open one in kitty; validate|context <text>, last: send to it; install-skill: install " \
-                                   "#{peer::NAME}'s chi-peer skill", anytime: true do |args, ctx|
+        chi.command peer::COMMAND, command_description, anytime: true do |args, ctx|
           run_command(args.to_s.strip, ctx)
         end
         chi.tool peer::READ_TOOL, read_description, params: READ_PARAMS, label: "read #{peer::NAME}'s message",
@@ -314,6 +312,13 @@ module Samagotchi
 
       # The status card's last line: how sends go and what they were checked on.
       def transport_line = raise(NotImplementedError, "#{self.class} must define #transport_line")
+
+      def command_description
+        peer = self.class
+        "the paired #{peer::APP} session: status; pair, unpair: pair with one here or " \
+          "wait for one; start: open one in kitty; validate|context <text>, last: send to it; install-skill: install " \
+          "#{peer::NAME}'s chi-peer skill"
+      end
 
       def send_label = "sent to #{self.class::NAME}"
 

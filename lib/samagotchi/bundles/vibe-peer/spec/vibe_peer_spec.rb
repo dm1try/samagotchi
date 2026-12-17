@@ -37,12 +37,36 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(bundle.cards.last[:actions].map { |action| action[:command] }).not_to include("/vibe start")
   end
 
+  it "shows waiting, offered and handed over messages and clears them on unpair" do
+    bundle.pair_peer("vibe", address: address)
+    bundle.tool("vibe_send", kind: "question", title: "what?", text: "question")
+    rows = Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir)
+    Samagotchi::PeerOutbox.offer(session.id, "vibe", rows, turn_id: "turn", via: "start",
+                                                           address: address, state_dir: state_dir)
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:body]).to include("offered · question · what?")
+    Samagotchi::PeerOutbox.confirm(session.id, "vibe", turn_id: "turn", address: address, state_dir: state_dir)
+    bundle.command("/vibe")
+    expect(bundle.cards.last[:body]).to match(/handed over \d\d:\d\d · question · what\?/)
+    bundle.command("/vibe unpair")
+    expect(Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir)).to be_empty
+  end
+
+  it "reports a full outbox instead of claiming the send succeeded" do
+    bundle.pair_peer("vibe", address: address)
+    20.times { |i| bundle.tool("vibe_send", kind: "context", title: "item #{i}", text: "x") }
+    expect(bundle.tool("vibe_send", kind: "context", title: "overflow", text: "x"))
+      .to eq("Error: wait for Vibe or /vibe unpair")
+  end
+
   it "previews and installs only on a user's command, with working hook gates" do
     home = File.join(tmpdir, "vibe home")
     ENV["VIBE_HOME"] = home
     root = File.join(home, "plugins", "chi-peer")
     bundle.command("/vibe install-skill", user_typed: true)
     expect(bundle.cards.last[:body]).to include("plugin.json", "hooks.toml", "SKILL.md")
+    expect(bundle.cards.last[:body]).to include("vibe --resume <id>", "[tools.bash]", "allowlist_extra",
+                                                "peer say", "peer pair", "never edits")
     expect(File.exist?(root)).to be(false)
     expect(bundle.command("/vibe install-skill --yes")).to include("only when you")
     expect(File.exist?(root)).to be(false)

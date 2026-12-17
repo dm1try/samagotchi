@@ -44,11 +44,21 @@ class Plugin < Samagotchi::Plugin::Peer
 
   def paired_lines(hint) = ["**paired** with a Vibe session", "Vibe session: `#{hint}`"]
   def transport_line = "Handed over by Vibe's hooks (chi peer mail): checked on Vibe 3.2.4."
+  def command_description = "Vibe pairing: status, pair, unpair, validate, context, last or install-skill"
   def send_label = "for Vibe"
   def sent_words(kind, title, _where) = "waiting for Vibe: #{kind} · #{title}"
   def follow_up(_kind) = "it gets this with your next message there, or when its running turn ends (a validate or a question)."
   def peer_dir = ENV.fetch("VIBE_HOME", "").strip.empty? ? File.join(Dir.home, ".vibe") : File.expand_path(ENV["VIBE_HOME"])
-  def setup_paragraph(_ctx) = "Quit Vibe and run `vibe --resume <id>` after installing."
+
+  def setup_paragraph(_ctx)
+    say = JSON.generate("#{Samagotchi::ChiShim.path} peer say")
+    pair = JSON.generate("#{Samagotchi::ChiShim.path} peer pair")
+    "After installing, quit Vibe and run `vibe --resume <id>`: an open Vibe does not load new hooks, even with " \
+      "`/reload-plugins`. Add these lines to `#{File.join(peer_dir, "config.toml")}` (into its existing " \
+      "`[tools.bash]` section if present):\n\n```toml\n[tools.bash]\nallowlist_extra = [#{say}, #{pair}]\n```\n\n" \
+      "chi never edits config.toml."
+  end
+
   def start_here(_ctx) = USAGE
 
   def plugin_root = File.join(peer_dir, "plugins", "chi-peer")
