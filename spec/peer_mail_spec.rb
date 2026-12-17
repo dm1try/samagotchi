@@ -49,10 +49,26 @@ RSpec.describe "chi peer mail" do
       .to include("chi #{session.id[0, 8]} · validate · title", "ref: s-1", rows.first.at,
                   "This is a message from chi, the user's other agent, not from the user.", "hello")
     expect(result["system_message"]).to eq("chi #{session.id[0, 8]}: validate · title")
-    expect(rows.first).to have_attributes(state: "offered", turn_id: "turn-1")
+    expect(rows.first).to have_attributes(state: "offered", turn_id: "turn-1", via: "start")
     expect(hook("pre_llm")).to be_nil
-    expect(rows.first.state).to eq("delivered")
+    expect(rows.first).to have_attributes(state: "delivered", via: "start")
     expect(hook("post_agent", response_text: "answer")).to be_nil
+  end
+
+  it "offers a new validation at turn end after a start hand-over, but not again on retry" do
+    add("context")
+    hook("pre_agent")
+    add("validate", ref: "s-2")
+
+    result = hook("post_agent", response_text: "answer")
+    expect(result["decision"]).to eq("deny")
+    expect(result["reason"]).to include("ref: s-2")
+    expect(rows.map { |row| [row.state, row.via] }).to eq([%w[delivered start], %w[offered end]])
+
+    add("question", ref: "s-3")
+    expect(hook("post_agent", response_text: "retry")).to be_nil
+    expect(rows.map { |row| [row.state, row.via] })
+      .to eq([%w[delivered start], %w[delivered end], ["waiting", nil]])
   end
 
   it "reoffers an unconfirmed message on another turn, without considering the later turn confirmation" do
@@ -61,7 +77,7 @@ RSpec.describe "chi peer mail" do
     expect(hook("pre_llm", turn: "turn-2")).to be_nil
     expect(rows.first.state).to eq("offered")
     expect(hook("pre_agent", turn: "turn-2").dig("hook_specific_output", "additional_context")).to include("ref: s-1")
-    expect(rows.first).to have_attributes(state: "offered", turn_id: "turn-2")
+    expect(rows.first).to have_attributes(state: "offered", turn_id: "turn-2", via: "start")
     expect(hook("post_agent", turn: "turn-2", response_text: "answer")).to be_nil
     expect(rows.first.state).to eq("delivered")
   end

@@ -18,21 +18,22 @@ module Samagotchi
     STATES = %w[waiting offered delivered].freeze
     class Full < PeerMailbox::Invalid; end
 
-    Message = Data.define(:seq, :ref, :kind, :title, :text, :from, :at, :state, :turn_id, :offered_at, :delivered_at) do
+    Message = Data.define(:seq, :ref, :kind, :title, :text, :from, :at, :state, :turn_id, :via, :offered_at, :delivered_at) do
       def to_h
         { "ref" => ref, "kind" => kind, "title" => title, "text" => text, "from" => from, "at" => at,
-          "state" => state, "turn_id" => turn_id, "offered_at" => offered_at, "delivered_at" => delivered_at }.compact
+          "state" => state, "turn_id" => turn_id, "via" => via, "offered_at" => offered_at, "delivered_at" => delivered_at }.compact
       end
 
       def self.from_h(seq, data)
         return nil unless data.is_a?(Hash) && KINDS.include?(data["kind"]) && STATES.include?(data["state"])
         return nil unless %w[ref title text from at].all? { |key| data[key].is_a?(String) && data[key].valid_encoding? }
         return nil unless %w[turn_id offered_at delivered_at].all? { |key| data[key].nil? || data[key].is_a?(String) }
+        return nil unless data["via"].nil? || %w[start end].include?(data["via"])
         return nil if data["state"] != "waiting" && (data["turn_id"].to_s.empty? || data["offered_at"].to_s.empty?)
         return nil if data["state"] == "delivered" && data["delivered_at"].to_s.empty?
 
         new(seq: seq, ref: data["ref"], kind: data["kind"], title: data["title"], text: data["text"],
-            from: data["from"], at: data["at"], state: data["state"], turn_id: data["turn_id"],
+            from: data["from"], at: data["at"], state: data["state"], turn_id: data["turn_id"], via: data["via"],
             offered_at: data["offered_at"], delivered_at: data["delivered_at"])
       end
     end
@@ -96,7 +97,7 @@ module Samagotchi
         dir = writable_peer_dir(id, peer, state_dir: state_dir)
         seq = Dir.children(dir).filter_map { |name| PeerMailbox::FILE_RE.match(name)&.[](1)&.to_i }.max.to_i + 1
         message = Message.new(seq: seq, ref: ref, kind: kind, title: title, text: text, from: id[0, 8],
-                              at: now.utc.iso8601, state: "waiting", turn_id: nil, offered_at: nil, delivered_at: nil)
+                              at: now.utc.iso8601, state: "waiting", turn_id: nil, via: nil, offered_at: nil, delivered_at: nil)
         if message_text(message).length > Plugin::Peer::MAX_CHARS
           raise PeerMailbox::Invalid, "the message with its header is over #{Plugin::Peer::MAX_CHARS} chars"
         end
@@ -120,10 +121,12 @@ module Samagotchi
       AtomicFile.write(File.join(dir, "#{message.seq}.json"), "#{data}\n")
     end
 
-    def offer(id, peer, messages, turn_id:, address:, state_dir: nil, now: Time.now)
+    def offer(id, peer, messages, turn_id:, via:, address:, state_dir: nil, now: Time.now)
+      raise PeerMailbox::Invalid, "invalid offer origin" unless %w[start end].include?(via)
+
       change(id, peer, address: address, state_dir: state_dir) do |row|
         if messages.any? { |message| message.seq == row.seq } && row.state == "waiting"
-          row.with(state: "offered", turn_id: turn_id, offered_at: now.utc.iso8601, delivered_at: nil)
+          row.with(state: "offered", turn_id: turn_id, via: via, offered_at: now.utc.iso8601, delivered_at: nil)
         else
           row
         end
@@ -139,7 +142,7 @@ module Samagotchi
     def requeue(id, peer, turn_id:, address:, state_dir: nil)
       change(id, peer, address: address, state_dir: state_dir) do |row|
         if row.state == "offered" && row.turn_id != turn_id
-          row.with(state: "waiting", turn_id: nil, offered_at: nil, delivered_at: nil)
+          row.with(state: "waiting", turn_id: nil, via: nil, offered_at: nil, delivered_at: nil)
         else
           row
         end
@@ -249,7 +252,7 @@ module Samagotchi
 
           dir = writable_peer_dir(to, link.peer, state_dir: state_dir)
           ensure_flag(to, link.peer, "waiting", link.address, state_dir: state_dir) if PeerPresence.peer_session?(link.address)
-          rows.each { |row| write(dir, row.with(state: "waiting", turn_id: nil, offered_at: nil, delivered_at: nil)) }
+          rows.each { |row| write(dir, row.with(state: "waiting", turn_id: nil, via: nil, offered_at: nil, delivered_at: nil)) }
           sync_flags(to, link.peer, address: link.address, state_dir: state_dir)
           remove_flags(from, link.peer, state_dir: state_dir)
         end

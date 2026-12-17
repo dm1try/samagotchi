@@ -27,11 +27,12 @@ RSpec.describe Samagotchi::PeerOutbox do
     expect(described_class.list(id, "vibe", state_dir: state_dir)).to eq([message])
     expect(message).to have_attributes(ref: "s-1", from: id[0, 8], state: "waiting")
     expect(File.exist?(flag("waiting"))).to be(true)
-    described_class.offer(id, "vibe", [message], turn_id: "turn-1", address: address, state_dir: state_dir)
+    described_class.offer(id, "vibe", [message], turn_id: "turn-1", via: "start", address: address, state_dir: state_dir)
     expect(File.exist?(flag("waiting"))).to be(false)
     expect(File.exist?(flag("offered"))).to be(true)
     described_class.confirm(id, "vibe", turn_id: "turn-1", address: address, state_dir: state_dir)
-    expect(described_class.list(id, "vibe", state_dir: state_dir).first).to have_attributes(state: "delivered", turn_id: "turn-1")
+    expect(described_class.list(id, "vibe", state_dir: state_dir).first)
+      .to have_attributes(state: "delivered", turn_id: "turn-1", via: "start")
     expect(File.exist?(flag("offered"))).to be(false)
   end
 
@@ -47,8 +48,9 @@ RSpec.describe Samagotchi::PeerOutbox do
 
   it "reoffers unconfirmed messages, moves flags on re-pair and clears on unpair" do
     message = add
-    described_class.offer(id, "vibe", [message], turn_id: "old", address: address, state_dir: state_dir)
+    described_class.offer(id, "vibe", [message], turn_id: "old", via: "end", address: address, state_dir: state_dir)
     described_class.requeue(id, "vibe", turn_id: "new", address: address, state_dir: state_dir)
+    expect(described_class.list(id, "vibe", state_dir: state_dir).first).to have_attributes(state: "waiting", via: nil)
     described_class.sync_flags(id, "vibe", address: "new-session", state_dir: state_dir)
     expect(File.exist?(flag("waiting"))).to be(false)
     expect(File.exist?(flag("waiting", "new-session"))).to be(true)
@@ -65,7 +67,7 @@ RSpec.describe Samagotchi::PeerOutbox do
       write.call(path, *args, **kwargs)
     end
     expect do
-      described_class.offer(id, "vibe", [message], turn_id: "turn-1", address: address, state_dir: state_dir)
+      described_class.offer(id, "vibe", [message], turn_id: "turn-1", via: "start", address: address, state_dir: state_dir)
     end.to raise_error(IOError, "interrupted")
     expect(described_class.list(id, "vibe", state_dir: state_dir).first.state).to eq("waiting")
     expect(File.exist?(flag("waiting"))).to be(true)
@@ -75,10 +77,11 @@ RSpec.describe Samagotchi::PeerOutbox do
     Samagotchi::PeerMailbox.pair(id, "vibe", address: address, from: "spec", state_dir: state_dir)
     first = add
     add("s-2", kind: "context")
-    described_class.offer(id, "vibe", [first], turn_id: "turn-1", address: address, state_dir: state_dir)
+    described_class.offer(id, "vibe", [first], turn_id: "turn-1", via: "end", address: address, state_dir: state_dir)
     Samagotchi::PeerContinue.carry(from: id, to: "new-link", state_dir: state_dir)
     expect(described_class.list(id, "vibe", state_dir: state_dir).map(&:state)).to eq(%w[offered waiting])
     expect(described_class.list("new-link", "vibe", state_dir: state_dir).map(&:state)).to eq(%w[waiting waiting])
+    expect(described_class.list("new-link", "vibe", state_dir: state_dir).map(&:via)).to eq([nil, nil])
     expect(Dir.children(flag("waiting"))).to eq(["new-link"])
     expect(File.exist?(flag("offered"))).to be(false)
   end

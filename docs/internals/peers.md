@@ -13,6 +13,7 @@ waiting and offered flags outside the mailbox. Undelivered messages copy to a co
 offers waiting messages; `pre_llm` or `post_agent` confirms only the same turn's offers. Another turn reoffers an
 unconfirmed message, so a dropped hook response may be delivered twice, never silently marked delivered.
 `post_agent` offers only questions and validations, at most once per turn, and includes the answer the user saw.
+An offer records `via: start` or `via: end`, so a start hand-over does not prevent one at turn end.
 
 **The peer's side, `<state>/samagotchi/mailbox/<session id>/<peer>/`** (`PeerMailbox`): the only folder a
 sandboxed peer writes, beside the sessions folder and apart from it.

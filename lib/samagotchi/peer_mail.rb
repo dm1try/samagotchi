@@ -109,7 +109,7 @@ module Samagotchi
       selected, text = select_messages(rows(ids).select { |_, row| row.state == "waiting" }, suffix: pair)
       return nil if text.empty?
 
-      offer(selected, address, turn)
+      offer(selected, address, turn, "start")
       result = { "hook_specific_output" => { "additional_context" => text } }
       result["system_message"] = line(selected) unless selected.empty?
       result
@@ -123,7 +123,7 @@ module Samagotchi
     def post_agent(ids, address, turn, response)
       confirm(ids, address, turn)
       all = rows(ids)
-      return nil if all.any? { |_, row| row.turn_id == turn && %w[offered delivered].include?(row.state) }
+      return nil if all.any? { |_, row| row.turn_id == turn && row.via == "end" && %w[offered delivered].include?(row.state) }
       return nil unless response.is_a?(String)
 
       prefix = "Your last answer, which the user saw:\n#{response}\n\n" \
@@ -132,7 +132,7 @@ module Samagotchi
       selected, text = select_messages(eligible, prefix: prefix)
       return nil if selected.empty?
 
-      offer(selected, address, turn)
+      offer(selected, address, turn, "end")
       { "decision" => "deny", "reason" => text, "system_message" => line(selected) }
     end
 
@@ -150,9 +150,9 @@ module Samagotchi
       [selected, [prefix, *parts, suffix].compact.join("\n\n")]
     end
 
-    def offer(selected, address, turn)
+    def offer(selected, address, turn, via)
       selected.group_by(&:first).each do |id, items|
-        PeerOutbox.offer(id, @peer, items.map(&:last), turn_id: turn, address: address, state_dir: @state_dir)
+        PeerOutbox.offer(id, @peer, items.map(&:last), turn_id: turn, via: via, address: address, state_dir: @state_dir)
       end
     end
 
