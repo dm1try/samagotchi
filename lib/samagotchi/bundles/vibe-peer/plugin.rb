@@ -86,7 +86,7 @@ class Plugin < Samagotchi::Plugin::Peer
              "printf '%s\\n' \"$sid\" | grep -Eq '^#{uuid}$' || exit 0; "
     waiting = "[ -d #{flags}/waiting/\"$sid\" ]"
     offered = "[ -d #{flags}/offered/\"$sid\" ]"
-    pair = "printf '%s' \"$in\" | grep -iEq '\"prompt\"[[:space:]]*:[[:space:]]*\"[^\"]*pair with chi'"
+    pair = "printf '%s' \"$in\" | grep -iEq '\"prompt\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]|\\\\.)*pair with chi'"
     tail = "; [ -x #{chi} ] || exit 0; printf '%s' \"$in\" | #{chi} peer mail vibe 2>/dev/null || true"
     [["mail", "pre_agent", "#{waiting} || #{offered} || #{pair}"],
      ["llm", "pre_llm", offered],
@@ -139,6 +139,8 @@ class Plugin < Samagotchi::Plugin::Peer
   end
 
   def status_extra_lines(ctx)
+    return [] unless ctx.session_id
+
     ctx.peers.outbox(PEER).map do |row|
       state = row.state == "delivered" ? "handed over #{Time.iso8601(row.delivered_at).localtime.strftime("%H:%M")}" : row.state
       "#{state} · #{row.kind} · #{row.title} · #{row.ref}"

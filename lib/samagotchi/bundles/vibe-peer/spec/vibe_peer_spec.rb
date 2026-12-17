@@ -37,6 +37,12 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(bundle.cards.last[:actions].map { |action| action[:command] }).not_to include("/vibe start")
   end
 
+  it "shows status before a session has been saved" do
+    no_session = shipped_bundle("vibe-peer", host: { session_id: nil, cwd: tmpdir, state_dir: state_dir })
+    expect(no_session.command("/vibe")).to be_nil
+    expect(no_session.cards.last[:body]).to include("not paired")
+  end
+
   it "shows waiting, offered and handed over messages and clears them on unpair" do
     bundle.pair_peer("vibe", address: address)
     bundle.tool("vibe_send", kind: "question", title: "what?", text: "question")
@@ -103,6 +109,10 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(run.success?).to be(true)
     expect(output).to eq('{"ok":true}')
     expect(File.read(log)).to eq(payload)
+    quoted = { session_id: address, prompt: 'say "hi", then pair with chi' }.to_json
+    output, _, run = Open3.capture3("/bin/sh", "-c", entries.first.fetch("command"), stdin_data: quoted)
+    expect(run.success?).to be(true)
+    expect(output).to eq('{"ok":true}')
     FileUtils.rm_f(log)
     entries.drop(1).each do |entry|
       output, _, run = Open3.capture3("/bin/sh", "-c", entry.fetch("command"), stdin_data: payload)
