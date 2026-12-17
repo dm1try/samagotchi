@@ -25,11 +25,11 @@ module Samagotchi
       # chi started there answers as a parent (#parent_process?).
       PARENT_SESSION_ENV = "SAMAGOTCHI_PARENT_SESSION"
       # Environment variables that say an agent runs this process: Claude
-      # Code's, the AI_AGENT convention, Codex CLI's (CODEX_THREAD_ID, which
-      # Codex sets on every command its shell tool runs), and chi's own.
+      # Code's, Codex CLI's, Mistral Vibe's, the AI_AGENT convention, and
+      # chi's own.
       # They survive a PTY wrapper (script, expect). The docs list them too
       # (guardrails.md, sub-agent.md).
-      AGENT_MARKERS = ["CLAUDECODE", "AI_AGENT", "CODEX_THREAD_ID", PARENT_SESSION_ENV].freeze
+      AGENT_MARKERS = ["CLAUDECODE", "CODEX_THREAD_ID", "VIBE_SESSION", "AI_AGENT", PARENT_SESSION_ENV].freeze
       # Rules only the user may allow (Verdict::PROTECTED_RULES).
       PROTECTED_RULES = Verdict::PROTECTED_RULES
       # A shell command naming chi's config, hooks, guardrails, attached

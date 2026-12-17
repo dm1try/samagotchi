@@ -813,7 +813,7 @@ ID again on chi X." (or "Starting session ID again; its worker is still
 starting."); one being stopped starts once its worker has left, or, if it is
 still leaving after 10 s, "is still stopping; restart it again in a moment".
 Its delegates the stop stopped stay stopped. Run by an agent (the markers `chi
-send` reads: CLAUDECODE, CODEX_THREAD_ID, AI_AGENT, a chi session's shell) the
+send` reads: CLAUDECODE, CODEX_THREAD_ID, VIBE_SESSION, AI_AGENT, a chi session's shell) the
 restart of a stopped session is refused at once: "can't restart: the session is
 stopped; only its owner's message starts it again (on the newest chi); ask your
 user to start it: `chi --resume ID`, or a message from a terminal or the web"

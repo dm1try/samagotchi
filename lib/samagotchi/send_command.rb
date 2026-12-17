@@ -129,8 +129,9 @@ module Samagotchi
         --as NAME   send as the agent NAME (agent:NAME; lowercase letters,
                     digits, - and _, up to 32), not as you. Without it, an
                     agent's marker names the sender (CLAUDECODE: claude,
-                    CODEX_THREAD_ID: codex, AI_AGENT: its value; inside a
-                    chi session its own, chi-ID8, and --as is ignored).
+                    CODEX_THREAD_ID: codex, VIBE_SESSION: vibe, AI_AGENT:
+                    its value; inside a chi session its own, chi-ID8, and
+                    --as is ignored).
                     An agent's message restarts no stopped session, brings
                     back no archived one and runs no ! line
         --wait      wait for the answer and print it (one session); the

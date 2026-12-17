@@ -24,7 +24,7 @@ module Samagotchi
     PARENT_SESSION = "SAMAGOTCHI_PARENT_SESSION"
     # The vendors' markers, in order, and the name each gives (nil: its
     # value, cleaned).
-    VENDOR_MARKERS = [%w[CLAUDECODE claude], %w[CODEX_THREAD_ID codex], ["AI_AGENT", nil]].freeze
+    VENDOR_MARKERS = [%w[CLAUDECODE claude], %w[CODEX_THREAD_ID codex], %w[VIBE_SESSION vibe], ["AI_AGENT", nil]].freeze
 
     module_function
 

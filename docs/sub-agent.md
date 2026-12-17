@@ -52,7 +52,7 @@ An agent's `chi send` goes in as the agent, not as you: `agent:claude`, labelled
 (`SAMAGOTCHI_PARENT_SESSION`, which chi's `execute` and tasks set: `agent:chi-<id8>`,
 even over `--as`, said on stderr), then `chi send --as NAME` (lowercase letters,
 digits, `-` and `_`, up to 32), then `CLAUDECODE` (`claude`), `CODEX_THREAD_ID`
-(`codex`), `AI_AGENT` (its value). With none of these it is yours, `cli:send`, as
+(`codex`), `VIBE_SESSION` (`vibe`), `AI_AGENT` (its value). With none of these it is yours, `cli:send`, as
 before: a pipe alone is not a marker, so your own script or cron line stays yours.
 The id is self-declared, as `cli:send` is: a convention for an honest agent, not a
 security boundary. Every Claude Code session is `claude` unless it passes `--as`.
@@ -229,8 +229,8 @@ writes and mutating git outside its own repo ask (`write-outside-repo`,
 `git-outside-repo`), which a parent can at most allow once per call.
 
 An answer typed into the attached TUI (`chi`, `chi --attach`) counts as a parent's too when
-stdin isn't a terminal or an agent marker (`CLAUDECODE`, `AI_AGENT`,
-`CODEX_THREAD_ID`, `SAMAGOTCHI_PARENT_SESSION`) is set.
+stdin isn't a terminal or an agent marker (`CLAUDECODE`, `CODEX_THREAD_ID`,
+`VIBE_SESSION`, `AI_AGENT`, `SAMAGOTCHI_PARENT_SESSION`) is set.
 
 The same holds for another machine's session in this terminal (`chi --remote
 NAME --attach ID`, `--resume ID`, `--dir DIR -p TEXT` from a pipe): the answers

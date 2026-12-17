@@ -11,6 +11,8 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - Terminal QR codes no longer show light stripes between rows in macOS Terminal, making them more reliable to scan.
+- chi recognises Mistral's Vibe CLI (`VIBE_SESSION`): its `chi send` messages are Vibe's, not yours, and its answers
+  follow the agent rules.
 
 ## [0.214.0] - 2026-12-17
 

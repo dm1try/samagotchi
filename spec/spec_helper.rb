@@ -52,9 +52,9 @@ require_relative "support/integration_server"
 # with them set, an in-process WorkerBoot.run_session_loop would trap signals and fork.
 SPEC_ENV_SWITCHES = %w[SAMAGOTCHI_INTEGRATION SAMAGOTCHI_MACOS_BUILD].freeze
 # Nor an agent's markers (Guardrails::ParentApprovals::AGENT_MARKERS beside
-# chi's own): a suite run from Claude Code or Codex would read as a parent
+# chi's own): a suite run from Claude Code, Codex or Vibe would read as a parent
 # agent's process and send as that agent, which CI never does.
-SPEC_AGENT_MARKERS = %w[CLAUDECODE AI_AGENT CODEX_THREAD_ID].freeze
+SPEC_AGENT_MARKERS = %w[CLAUDECODE CODEX_THREAD_ID VIBE_SESSION AI_AGENT].freeze
 SPEC_ENV_CLEAR = lambda {
   ENV.keys.each do |key|
     ENV.delete(key) if (key.start_with?("SAMAGOTCHI_") && !SPEC_ENV_SWITCHES.include?(key)) || SPEC_AGENT_MARKERS.include?(key)
