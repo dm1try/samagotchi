@@ -3,6 +3,7 @@
 require "json"
 require_relative "peer_announce"
 require_relative "peer_mailbox"
+require_relative "peer_mail"
 require_relative "peer_pair_here"
 require_relative "peer_say"
 require_relative "peer_roster"
@@ -24,7 +25,7 @@ module Samagotchi
     include CLI::Command
 
     USAGE = <<~TEXT
-      Usage: chi peer <pair|unpair|say|ls|announce> [options]
+      Usage: chi peer <pair|unpair|say|ls|announce|mail> [options]
         pair NAME ID [--address ADDR] [--from TEXT] [--peer-session ID]   pair peer NAME with session ID
               --address: where chi's sends go (none: it only answers); --from: who paired;
               --peer-session: the peer's own session id (a resume finds its pairings by it)
@@ -33,6 +34,7 @@ module Samagotchi
               with this peer already (said paired), else its one live session
         announce NAME                                 a peer's start hook (stdin: the hook's JSON): claude lists this Claude
                                                       here; codex pairs a new interactive Codex with a waiting session
+        mail NAME                                     a peer's mail hook (stdin: the hook's JSON; local only)
         unpair NAME ID                                end the pairing (its messages stay)
         say NAME ID (--wake|--nowake) [--summary TEXT] [--re REF] [-m TEXT] [--wait SECONDS]
               a message from NAME (stdin without -m); prints what chi did with it.
@@ -43,7 +45,7 @@ module Samagotchi
       ID: a session id or unique prefix. Find ids with: chi sessions list [--live]
     TEXT
 
-    SUBCOMMANDS = %w[pair unpair say ls announce].freeze
+    SUBCOMMANDS = %w[pair unpair say ls announce mail].freeze
 
     FLAGS = {
       "pair" => CLI::Flags.new(help: HELP_WORDS) do |f|
@@ -54,6 +56,7 @@ module Samagotchi
       end,
       # The hook passes no flags; anything else is ignored (it prints nothing).
       "announce" => CLI::Flags.new(help: HELP_WORDS),
+      "mail" => CLI::Flags.new(help: HELP_WORDS),
       "unpair" => CLI::Flags.new(help: HELP_WORDS),
       "say" => CLI::Flags.new(help: HELP_WORDS) do |f|
         f.switch "--wake"
@@ -92,6 +95,7 @@ module Samagotchi
       return usage_error("unknown subcommand #{@sub}") unless SUBCOMMANDS.include?(@sub)
       # The start hook's: never a word on stderr, always exit 0.
       return run_announce(@argv[1]) if @sub == "announce"
+      return run_mail(@argv[1]) if @sub == "mail"
 
       parsed = parse_flags(FLAGS.fetch(@sub), @argv[1..])
       return parsed if parsed.is_a?(Integer)
@@ -198,6 +202,16 @@ module Samagotchi
       lines.each { |line| @stdout.puts(line) }
       0
     rescue StandardError # degrade-ok: the start hook prints nothing on any failure (PeerAnnounce)
+      0
+    end
+
+    def run_mail(name)
+      return 0 unless @argv.size == 2
+
+      result = PeerMail.new(name.to_s, stdin: @stdin, access: @access, state_dir: @state_dir).run
+      @stdout.puts(JSON.generate(result)) if result
+      0
+    rescue StandardError, ScriptError # degrade-ok: the hook must never interrupt the peer
       0
     end
 

@@ -1,5 +1,8 @@
 # Peers: another agent beside chi
 
+For peers using `chi peer mail`, outgoing messages wait for the peer's hook; an interrupted hand-over can be repeated
+(its `ref:` identifies it). A peer's own turn-end deny hooks can delay chi's question until the next turn.: another agent beside chi
+
 A **peer** is another agent's session the user works with beside chi: a Claude Code session (the claude-peer
 bundle) or a Codex CLI session (codex-peer). chi sends it a part of its work (`claude_send`, `/claude validate`),
 and the peer answers into chi. Each answer is a **message** in the session's **mailbox**: its own note in the

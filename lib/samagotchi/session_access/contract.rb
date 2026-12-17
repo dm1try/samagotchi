@@ -169,6 +169,7 @@ module Samagotchi
         "peer pair --here" => LOCAL_ONLY,
         # The peers' start hooks (Claude Code's, Codex's) pair on this machine (PeerPresence).
         "peer announce" => LOCAL_ONLY,
+        "peer mail" => LOCAL_ONLY,
         "peer unpair" => SUPPORTED,
         "peer say" => SUPPORTED,
         "peer say --wake" => SUPPORTED,
