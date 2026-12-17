@@ -763,8 +763,8 @@ Removed: hooks/guardrails.rb\n\z})
       expect(out).to start_with("No installed bundles.\n\nAvailable (shipped with chi, install with: chi bundle install <name>):\n")
       expect(out.lines.drop(3)).to all(match(/\A  [a-z-]+ +v\S+ {2,}\S/))
       # every shipped bundle but web-search (it needs a SearXNG), schedules and reflect (pages to opt into) and
-      # participants (sharing, the owner's choice) is in a profile: the profiles list them
-      expect(out.lines.drop(3).map { |l| l.split.first }).to eq(%w[core dev participants reflect schedules web-search])
+      # participants and vibe-peer (the owner's choices) is in a profile: the profiles list them
+      expect(out.lines.drop(3).map { |l| l.split.first }).to eq(%w[core dev participants reflect schedules vibe-peer web-search])
       expect(out).to match(/^  core +v\S+  .*\(loop-guard, check-in, guardrails, slow-commands, agents-md, cost-cap, work-cap\)$/)
       expect(out).to match(/^  dev +v\S+  .*\(known-names, mcp, btw, skills, source-links, github-pr, coordinator, claude-peer, codex-peer, ruby, model-notes, decision-card, inline-widgets, knowledge\)$/)
 

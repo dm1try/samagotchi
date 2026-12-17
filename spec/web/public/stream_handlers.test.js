@@ -799,5 +799,7 @@ test("a peer bundle's card or line reads the peers again (/claude pair's list, a
   handlers.hook_notice({ hook: "plugin.rb (bundle check-in)", text: "x" });
   handlers.card({ id: "c1", source: "claude-peer", title: "Claude Code sessions here", rows: [{ title: "a" }], actions: [] });
   handlers.card({ id: "c2", source: "btw", title: "x", actions: [] });
-  assert.equal(reads, 2);
+  handlers.card({ id: "c3", source: "vibe-peer", title: "Vibe", actions: [] });
+  handlers.hook_notice({ hook: "plugin.rb (bundle vibe-peer)", text: "waiting" });
+  assert.equal(reads, 4);
 });
