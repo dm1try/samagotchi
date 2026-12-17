@@ -20,6 +20,14 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       expect(model_info({}).efforts).to be_nil
     end
 
+    it "reads supported OpenRouter and Splash defaults, unless the default is disabled" do
+      expect(model_info("reasoning" => { "default_effort" => "high" }).default_effort).to eq(:high)
+      expect(model_info("reasoning" => { "default" => "minimal" }).default_effort).to eq(:minimal)
+      expect(model_info("reasoning" => { "default_effort" => "none" }).default_effort).to be_nil
+      expect(model_info("reasoning" => { "default_effort" => "high", "default_enabled" => false }).default_effort).to be_nil
+      expect(model_info({}).default_effort).to be_nil
+    end
+
     it "reads adaptive Messages capabilities and recognizes budget-only thinking" do
       capabilities = { "thinking" => { "types" => { "adaptive" => { "supported" => true } } },
                        "effort" => { "supported" => true, "low" => { "supported" => true },
@@ -44,6 +52,24 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       expect(adapter.efforts(model: "m:nitro")).to be_nil
     end
 
+    it "prefers exact model ids over earlier case-insensitive matches for every list reader" do
+      adapter_class = Class.new do
+        include Samagotchi::LLM::ModelListing
+
+        def initialize = init_model_listing(300)
+      end
+      adapter = adapter_class.new
+      upper = Samagotchi::LLM::ModelInfo.new(id: "M", context_window: 100, supports_tools: nil,
+                                             raw: { "reasoning" => { "efforts" => ["low"] } })
+      lower = Samagotchi::LLM::ModelInfo.new(id: "m", context_window: 200, supports_tools: nil,
+                                             raw: { "reasoning" => { "efforts" => ["max"], "default" => "max" } })
+      adapter.store_models!([upper, lower])
+
+      expect(adapter.efforts(model: "m")).to eq([:max])
+      expect(adapter.context_window(model: "m")).to eq(200)
+      expect(adapter.settle_efforts("m", server: false)).to have_attributes(efforts: [:max], default_effort: :max)
+    end
+
     it "keeps a successful fresh answer per model, including an unknown one" do
       adapter_class = Class.new do
         include Samagotchi::LLM::ModelListing
@@ -53,10 +79,10 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       adapter = adapter_class.new
       adapter.store_models!([model_info("reasoning" => { "efforts" => %w[low max] })])
       expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
-      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
+      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unlisted)
       adapter.store_models!([model_info("reasoning" => { "efforts" => ["high"] })])
       expect(adapter.settle_efforts("m", server: false).efforts).to eq(%i[low max])
-      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unknown)
+      expect(adapter.settle_efforts("missing", server: false).why).to eq(:unlisted)
     end
 
     it "does not keep a failed read, but pins unknown for a server window" do
@@ -68,7 +94,7 @@ RSpec.describe Samagotchi::LLM::ModelListing do
       adapter = adapter_class.new
       expect(adapter.settle_efforts("m", server: false).why).to eq(:failed)
       expect(adapter.settled_efforts("m")).to be_nil
-      expect(adapter.settle_efforts("local", server: true).why).to eq(:unknown)
+      expect(adapter.settle_efforts("local", server: true).why).to eq(:unlisted)
       adapter.store_models!([model_info("reasoning" => { "efforts" => ["max"] })])
       expect(adapter.settle_efforts("m", server: false).efforts).to eq([:max])
       expect(adapter.settle_efforts("local", server: false).efforts).to be_nil
@@ -98,7 +124,9 @@ RSpec.describe Samagotchi::LLM::ModelListing do
     now = 10.0
     allow(adapter).to receive(:monotonic) { now }
 
+    expect(adapter.list_failed?).to be(false)
     expect(adapter.context_window(model: "m")).to be_nil
+    expect(adapter.list_failed?).to be(true)
     now += 59
     expect(adapter.image_input(model: "m")).to be_nil
     expect(fetches).to eq(1)
@@ -107,6 +135,7 @@ RSpec.describe Samagotchi::LLM::ModelListing do
 
     now += 2
     expect(adapter.context_window(model: "m")).to eq(4096)
+    expect(adapter.list_failed?).to be(false)
     expect(fetches).to eq(2)
   end
 end

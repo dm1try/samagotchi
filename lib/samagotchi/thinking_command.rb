@@ -38,7 +38,21 @@ module Samagotchi
         engine.respond_to?(:thinking_change_cost) ? engine.thinking_change_cost(from, to) : engine.thinking_cache_cost
       },
       follows: "chi web --thinking / SAMAGOTCHI_THINKING_LEVEL, the model, its host, then thinking.level",
-      extra_line: nil
+      first_line: lambda { |explained|
+        sent = explained.model_levels&.dig(:runs_at, explained.level.to_s)
+        "thinking: #{explained.label}#{", runs at #{sent} on this model" if sent}"
+      },
+      extra_line: lambda { |_engine, explained|
+        levels = explained.model_levels
+        next unless levels && !%w[unlisted failed].include?(levels[:why])
+
+        supported = levels[:levels]
+        next unless supported
+
+        default = levels[:model_default]
+        suffix = default ? " (its default: #{default})" : ""
+        "  this model's levels: #{supported.join(", ")}#{suffix}"
+      }
     )
   end
 end

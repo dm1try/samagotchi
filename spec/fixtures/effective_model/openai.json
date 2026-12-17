@@ -13,17 +13,53 @@
   "thinking_explained": {
     "level": "off",
     "source": "models: gpt-x",
-    "own": null
+    "own": null,
+    "levels": [
+      "off",
+      "low",
+      "medium",
+      "high"
+    ],
+    "runs_at": {
+      "minimal": "low",
+      "xhigh": "high",
+      "max": "high"
+    },
+    "why": "unlisted"
   },
   "thinking_explained_own_nil": {
     "level": "off",
     "source": "models: gpt-x",
-    "own": null
+    "own": null,
+    "levels": [
+      "off",
+      "low",
+      "medium",
+      "high"
+    ],
+    "runs_at": {
+      "minimal": "low",
+      "xhigh": "high",
+      "max": "high"
+    },
+    "why": "unlisted"
   },
   "thinking_explained_own_low": {
     "level": "low",
     "source": "session",
-    "own": "low"
+    "own": "low",
+    "levels": [
+      "off",
+      "low",
+      "medium",
+      "high"
+    ],
+    "runs_at": {
+      "minimal": "low",
+      "xhigh": "high",
+      "max": "high"
+    },
+    "why": "unlisted"
   },
   "thinking_cache_cost": "provider",
   "steer_cut_after_explained": [
@@ -147,7 +183,19 @@
     "thinking": {
       "level": "off",
       "source": "models: gpt-x",
-      "own": null
+      "own": null,
+      "levels": [
+        "off",
+        "low",
+        "medium",
+        "high"
+      ],
+      "runs_at": {
+        "minimal": "low",
+        "xhigh": "high",
+        "max": "high"
+      },
+      "why": "unlisted"
     },
     "reasoning_history": {
       "level": "all",

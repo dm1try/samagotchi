@@ -7,6 +7,11 @@ module Samagotchi
   module LLM
     # A model a host lists. Unknown fields are nil.
     ModelInfo = Data.define(:id, :context_window, :supports_tools, :raw) do
+      def self.find(models, id)
+        name = id.to_s
+        models.find { |info| info.id == name } || models.find { |info| info.id.casecmp?(name) }
+      end
+
       # true when the list says the model takes images, false when it says
       # it doesn't, else nil: OpenRouter's architecture.input_modalities,
       # Anthropic's capabilities.image_input.supported, Splash's top-level
@@ -56,6 +61,19 @@ module Samagotchi
         found = Thinking::EFFORTS.select { |level| list.include?(level) || list.include?(level.to_s) }
         found.empty? ? nil : found
       end
+
+      # OpenRouter's reasoning.default_effort or Splash's reasoning.default,
+      # unless the model's default is disabled or the value isn't an effort.
+      def default_effort
+        return nil unless raw.is_a?(Hash)
+
+        reasoning = raw["reasoning"]
+        return nil unless reasoning.is_a?(Hash) && reasoning["default_enabled"] != false
+
+        [reasoning["default_effort"], reasoning["default"]]
+          .find { |effort| Thinking::EFFORTS.include?(effort.to_s.to_sym) }
+          &.then { |effort| effort.to_s.to_sym }
+      end
     end
 
     # A chat adapter's model list, kept per models_ttl: what #context_window
@@ -63,7 +81,7 @@ module Samagotchi
     # GET) and calls #init_model_listing from its initializer.
     module ModelListing
       # The offered efforts (nil if unknown) and why a mapped level is sent.
-      EffortAnswer = Data.define(:efforts, :why)
+      EffortAnswer = Thinking::EffortAnswer
 
       # The window (tokens) the host lists for +model+, or nil. The list is
       # read once per models_ttl; a failed listing answers nil.
@@ -86,7 +104,7 @@ module Samagotchi
         models = models_if_fresh
         return nil unless models
 
-        (models.find { |m| m.id == model.to_s } || models.find { |m| m.id.casecmp?(model.to_s) })&.efforts
+        ModelInfo.find(models, model)&.efforts
       end
 
       # The answer pinned for this model for the worker's life, so a list
@@ -103,12 +121,11 @@ module Samagotchi
 
         fresh = models_if_fresh
         answer = if server
-                   EffortAnswer.new(efforts: nil, why: :unknown)
+                   EffortAnswer.from_model(nil)
                  elsif fresh
-                   listed = efforts(model: model)
-                   EffortAnswer.new(efforts: listed, why: listed ? :not_offered : :unknown)
+                   EffortAnswer.from_model(ModelInfo.find(fresh, model))
                  else
-                   return EffortAnswer.new(efforts: nil, why: :failed)
+                   return EffortAnswer.new(efforts: nil, why: :failed, default_effort: nil)
                  end
         @models_mutex.synchronize { @settled_efforts[model.to_s] ||= answer }
       end
@@ -119,6 +136,11 @@ module Samagotchi
       def models_if_fresh
         now = monotonic
         @models_mutex.synchronize { @models if @models_at && (now - @models_at) < @models_ttl }
+      end
+
+      # Whether the last read failed and no list has since been stored.
+      def list_failed?
+        @models_mutex.synchronize { !@models_failure_at.nil? }
       end
 
       # Takes +models+ as the cached list, listed just now elsewhere (the
@@ -145,7 +167,7 @@ module Samagotchi
 
       # +model+'s entry in the cached list: its exact id, else any case.
       def listed_model(model)
-        cached_models.find { |m| m.id == model.to_s } || cached_models.find { |m| m.id.casecmp?(model.to_s) }
+        ModelInfo.find(cached_models, model)
       end
 
       def model_entries(body)

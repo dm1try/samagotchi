@@ -23,9 +23,10 @@ module Samagotchi
     # cache_cost: (engine, from_level, to_level) → a cost_notes key, nil for none;
     # cost_notes: {cost => the reply's line};
     # follows: what the session follows with no own level;
-    # extra_line: engine → one more listing line, nil for none.
+    # first_line: explained → a replacement first line, nil for the default;
+    # extra_line: (engine, explained) → one more listing line, nil for none.
     Spec = Data.define(:name, :label, :usage, :parse, :own, :explained, :set, :cache_cost, :cost_notes, :follows,
-                       :extra_line)
+                       :first_line, :extra_line)
 
     # @param engine [Engine] the session's (#session, #history? and the spec's readers)
     # @param save [#call] saves the session after a change
@@ -63,9 +64,9 @@ module Samagotchi
     def listing(explained)
       return "#{spec.label}: can't be resolved for this model" unless explained
 
-      lines = ["#{spec.label}: #{explained.label}"]
+      lines = [spec.first_line&.call(explained) || "#{spec.label}: #{explained.label}"]
       lines << "  this session's own: none (follows #{spec.follows})" unless explained.own
-      extra = spec.extra_line&.call(@engine)
+      extra = spec.extra_line&.call(@engine, explained)
       lines << extra if extra
       lines.join("\n")
     end

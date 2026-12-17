@@ -121,6 +121,7 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
     expect(body.keys - owner.keys).to match_array(extra_top)
     expect(owner.keys - body.keys - %w[objectives turn_drawings]).to eq([])
     expect(body["session"].keys - owner["session"].keys).to match_array(extra_session)
+    expect(body["session"]).not_to have_key("thinking")
     %w[history queued_commands init_tasks cards commands].each { |key| expect(body[key]).to eq([]), key }
     %w[failed_turn recap saved_recap continue_offer guardrail_warning plugin_warning pending_question editor_url].each do |key|
       expect(body[key]).to be_nil, key

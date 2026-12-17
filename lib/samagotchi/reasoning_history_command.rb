@@ -33,7 +33,8 @@ module Samagotchi
       set: ->(engine, own) { engine.reasoning_history_override = own },
       cache_cost: ->(engine, from, to) { engine.reasoning_history_cache_cost(from, to) },
       follows: "#{ReasoningHistory::ENV_NAME}, the model, its host, then turn",
-      extra_line: lambda { |engine|
+      first_line: nil,
+      extra_line: lambda { |engine, _explained|
         chat = begin
           engine.chat_model?
         rescue StandardError

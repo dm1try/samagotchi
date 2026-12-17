@@ -44,6 +44,19 @@ module Samagotchi
     # anything there (efforts have no native knob).
     Native = Data.define(:system_token, :prefill, :honoured)
 
+    # efforts: the listed efforts, or nil when unknown; default_effort: the
+    # model's default, or nil. why explains a mapping: :not_offered when
+    # listed efforts exclude the choice, :unlisted when the list doesn't say,
+    # :failed when the last list read failed.
+    EffortAnswer = Data.define(:efforts, :why, :default_effort) do
+      def initialize(efforts:, why:, default_effort: nil) = super
+
+      def self.from_model(info)
+        efforts = info&.efforts
+        new(efforts: efforts, why: efforts ? :not_offered : :unlisted, default_effort: info&.default_effort)
+      end
+    end
+
     # The source a session's own level reads as.
     SESSION_SOURCE = "session"
 
@@ -59,6 +72,53 @@ module Samagotchi
 
       index = EFFORTS.index(level)
       available.min_by { |candidate| [(EFFORTS.index(candidate) - index).abs, -EFFORTS.index(candidate)] }
+    end
+
+    # Whether a configured request field, or a cached template capability,
+    # means this model's level doesn't determine the effort sent.
+    def level_silent?(api:, sampling:, props: nil)
+      return true if template_ignores_efforts?(props)
+
+      case api&.to_sym
+      when :openai
+        sampling.key?(:reasoning_effort) || sampling.key?("reasoning_effort")
+      when :anthropic
+        output = sampling[:output_config] || sampling["output_config"]
+        return true if output.is_a?(Hash) && (output.key?(:effort) || output.key?("effort"))
+
+        thinking = sampling[:thinking] || sampling["thinking"]
+        thinking.is_a?(Hash) && (thinking[:type] || thinking["type"]).to_s != "adaptive"
+      else
+        false
+      end
+    end
+
+    # The supported levels and the fallback map a model can show. No list
+    # is requested here: the answer is supplied by the caller.
+    def model_levels(effective, answer)
+      return unless answer && %i[openai anthropic].include?(effective.entry&.api&.to_sym)
+
+      efforts = answer.efforts && EFFORTS.select { |effort| answer.efforts.include?(effort) }
+      available = efforts || %i[low medium high]
+      levels = [:off, *available]
+      entry = { levels: levels.map(&:to_s) }
+      silent = level_silent?(api: effective.entry.api, sampling: effective.sampling, props: cached_props(effective))
+      if silent
+        entry[:why] = answer.why.to_s if %i[unlisted failed].include?(answer.why)
+        return entry
+      end
+
+      runs_at = EFFORTS.filter_map do |asked|
+        next if available.include?(asked)
+
+        [asked.to_s, sent_level(asked, available).to_s]
+      end.to_h
+      unless runs_at.empty?
+        entry[:runs_at] = runs_at
+        entry[:why] = answer.why.to_s
+      end
+      entry[:model_default] = answer.default_effort.to_s if answer.default_effort
+      entry
     end
 
     # A session's own level from its file or a command word; nil for
@@ -177,10 +237,21 @@ module Samagotchi
     # chat_template_caps.supports_reasoning_effort: false), so +level+'s
     # reasoning_effort is ignored. false when it doesn't say.
     def effort_ignored?(level, props)
-      return false unless EFFORTS.include?(level) && props&.answered? && props.body.is_a?(Hash)
+      EFFORTS.include?(level) && template_ignores_efforts?(props)
+    end
+
+    def template_ignores_efforts?(props)
+      return false unless props&.answered? && props.body.is_a?(Hash)
 
       caps = props.body["chat_template_caps"]
       caps.is_a?(Hash) && caps["supports_reasoning_effort"] == false
+    end
+
+    def cached_props(effective)
+      client = effective.client
+      client.cached_server_props(model: effective.bare) if client.respond_to?(:cached_server_props)
+    rescue StandardError
+      nil
     end
 
     # Whether a llama.cpp /props answer (+props+, Client::ServerProps)

@@ -61,4 +61,13 @@ RSpec.describe Samagotchi::SessionSetting do
     allow(registry).to receive(:resolve).and_raise(RuntimeError, "broken")
     expect(described_class::THINKING.saved_summary(session, registry: registry)).to be_nil
   end
+
+  it "does not list a host's models while reading a saved session's thinking chip" do
+    adapter = registry.adapter_for(registry.find_entry("oai"))
+    allow(adapter).to receive(:list_models).and_raise("unexpected model-list GET")
+
+    expect(described_class::THINKING.saved_summary(session, registry: registry))
+      .to eq(level: "default", source: nil, own: nil)
+    expect(adapter).not_to have_received(:list_models)
+  end
 end

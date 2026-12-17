@@ -12,7 +12,7 @@ RSpec.describe Samagotchi::ThinkingCommand do
   # The Engine's side of it: the session's own level over a model's.
   let(:engine_class) do
     Class.new do
-      attr_accessor :session, :model_level, :cache_cost, :replied
+      attr_accessor :session, :model_level, :model_levels, :cache_cost, :replied
 
       def thinking_override = session&.thinking
 
@@ -21,7 +21,8 @@ RSpec.describe Samagotchi::ThinkingCommand do
       end
 
       def thinking_explained(own: thinking_override)
-        Samagotchi::SettingExplained.new(level: own || model_level, source: own ? "session" : "models: qwen", own: own)
+        Samagotchi::SettingExplained.new(level: own || model_level, source: own ? "session" : "models: qwen", own: own,
+                                         model_levels: model_levels)
       end
 
       def thinking_cache_cost = cache_cost
@@ -45,6 +46,39 @@ RSpec.describe Samagotchi::ThinkingCommand do
     session.thinking = :low
     expect(command.run(" ")).to eq(["thinking: low (session)", false, nil])
     expect(saved).to be_empty
+  end
+
+  it "shows the mapped level and the listed levels with their advertised default" do
+    session.thinking = :max
+    engine.model_levels = {
+      levels: %w[off low high], runs_at: { "max" => "high" }, why: "not_offered", model_default: "high"
+    }
+
+    expect(command.run("").first)
+      .to eq("thinking: max (session), runs at high on this model\n  this model's levels: off, low, high (its default: high)")
+  end
+
+  it "omits the levels line when the list is unlisted, failed or unknown" do
+    session.thinking = :max
+    %w[unlisted failed].each do |why|
+      engine.model_levels = { levels: %w[off low medium high], runs_at: { "max" => "high" }, why: why }
+      output = command.run("").first
+
+      expect(output).to eq("thinking: max (session), runs at high on this model")
+      expect(output).not_to include("this model's levels")
+    end
+
+    engine.model_levels = nil
+    expect(command.run("").first).to eq("thinking: max (session)")
+  end
+
+  it "shows listed levels without a default when none is advertised" do
+    engine.model_levels = { levels: %w[off low medium high] }
+
+    expect(command.run("").first)
+      .to eq("thinking: medium (models: qwen)\n  this session's own: none (follows chi web --thinking / " \
+             "SAMAGOTCHI_THINKING_LEVEL, the model, its host, then thinking.level)\n  " \
+             "this model's levels: off, low, medium, high")
   end
 
   it "sets the session's own level, saves it, and says when it applies and what it costs" do

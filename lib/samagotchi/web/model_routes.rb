@@ -25,6 +25,7 @@ module Samagotchi
         default = Degrade.call(:web, "default_model_unresolved") { ModelProfile.required_model_name }
         warnings = []
         aliases = []
+        results = nil
         begin
           registry = host_registry
           results = await_model_lists(registry)
@@ -38,8 +39,11 @@ module Samagotchi
           warnings << e.message
         end
         models ||= default ? [{ name: default, host: nil, id: default }] : []
-        add_sampling(models + aliases.reject { |model| model[:unknown] }, registry)
-        payload = { default: default, models: models, aliases: aliases, default_host: registry&.default_entry&.name }
+        thinking_levels = []
+        infos = model_infos(results)
+        add_sampling(models + aliases.reject { |model| model[:unknown] }, registry, infos, thinking_levels)
+        payload = { default: default, models: models, aliases: aliases, thinking_levels: thinking_levels,
+                    default_host: registry&.default_entry&.name }
         payload[:warning] = warnings.join("; ") unless warnings.empty?
         toolkits = toolkits_listing(registry)
         payload[:toolkits] = toolkits if toolkits
@@ -92,7 +96,7 @@ module Samagotchi
       # (hosts.work)"), on the models that have some: the picker's tooltip;
       # and each model's LLM context (LLMContextStrategy::Explained#summary).
       # A config that can't be read leaves the list as it is.
-      def add_sampling(models, registry)
+      def add_sampling(models, registry, infos = {}, thinking_levels = [])
         Degrade.call(:web, "model_sampling_unreadable") do
           return if registry.nil? || models.empty?
 
@@ -102,9 +106,21 @@ module Samagotchi
             summary = SamplingSettings.summary(effective.lookup)
             model[:sampling] = summary if summary
             add_llm_context(model, effective)
-            add_thinking(model, effective)
+            add_thinking(model, effective, infos, thinking_levels)
             add_effort(model, effective) if model.key?(:ref)
           end
+        end
+      end
+
+      # A successful /api/models answer, indexed by host and bare id. This
+      # stays separate from the worker adapter's cache and settled answer.
+      def model_infos(results)
+        return {} unless results
+
+        results.each_with_object({}) do |(host, listing), index|
+          next if listing.error
+
+          index[host] = Array(listing.models).group_by { |info| info.id.to_s.downcase }
         end
       end
 
@@ -119,9 +135,28 @@ module Samagotchi
       # The thinking level +model+ starts at, with where it came from (the
       # start page's ⚙ panel; SettingExplained#summary, no session); one
       # that can't be read leaves this model without (the key absent).
-      def add_thinking(model, effective)
-        explained = effective.thinking_explained(own: nil)
-        model[:thinking] = explained.summary if explained
+      def add_thinking(model, effective, infos, thinking_levels)
+        explained = Degrade.call(:model, "thinking_unresolved", model: effective.name) do
+          Thinking.explain(effective.lookup, session: nil)
+        end
+        return unless explained
+
+        model[:thinking] = explained.summary
+        host = effective.entry&.name
+        return if host.nil? || !infos.key?(host)
+
+        candidates = infos[host][effective.bare.to_s.downcase] || []
+        info = LLM::ModelInfo.find(candidates, effective.bare)
+        answer = Thinking::EffortAnswer.from_model(info)
+        entry = Thinking.model_levels(effective, answer)
+        return unless entry
+
+        levels_at = thinking_levels.index(entry)
+        unless levels_at
+          levels_at = thinking_levels.length
+          thinking_levels << entry
+        end
+        model[:thinking] = explained.summary.merge(levels_at: levels_at)
       end
 
       # The level the alias starts at, taking a sampling effort before the
