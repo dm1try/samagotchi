@@ -697,6 +697,10 @@ models:
 - `/thinking` says what level the model will actually receive when chi maps your choice to a supported effort. When
   the model's list is known, it also shows the model's levels and advertised default; an unknown, missing or failed
   list leaves that second line out.
+- The web's ⚙ Thinking row uses the picked model's levels when its list provides them, in both the start page and
+  session panels. If a requested level is not offered, the row shows the requested and nearest levels and explains
+  the mapping; it still sends the requested level. If a session summary has no level list yet, its panel uses the
+  model row's list, then falls back to the usual four levels.
 - `chi web --thinking LEVEL` is the default for the sessions its workers run, below a session's own. A session started
   with only the env (`SAMAGOTCHI_THINKING_LEVEL=low chi send --new …`) loses the level when a worker without that env
   (`chi web`'s, say) wakes it later: use `chi send --new --thinking low`.

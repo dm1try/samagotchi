@@ -10,7 +10,8 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- Set thinking to minimal, xhigh or max; chi chooses the nearest supported effort and warns when it differs.
+- Set thinking to minimal, xhigh or max; chi chooses the nearest supported effort and warns when it differs. The web's
+  ⚙ Thinking row shows the model's levels and explains when a requested level runs at its nearest supported effort.
 - Pick a model by alias, see its target and thinking level, and keep the chosen name visible
   in the conversation and terminal.
 

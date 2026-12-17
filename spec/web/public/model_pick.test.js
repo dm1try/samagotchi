@@ -150,6 +150,27 @@ test("modelRows keeps a model's thinking summary, and none that isn't one", () =
   assert.equal("thinking" in r[1], false);
 });
 
+test("modelRows resolves each thinking levels_at index from the shared levels list", () => {
+  const entry = { levels: ["off", "high"], runs_at: { medium: "high" }, model_default: "high" };
+  const rows = modelRows({
+    thinking_levels: [entry],
+    models: [{ name: "q", id: "q", thinking: { level: "medium", levels_at: 0 } }],
+    aliases: [{ name: "fast", ref: "main:q", host: "main", thinking: { level: "high", levels_at: 0 } }],
+  });
+
+  assert.deepEqual(rows[0].thinking, { level: "medium", levels_at: 0, ...entry });
+  assert.deepEqual(rows[1].thinking, { level: "high", levels_at: 0, ...entry });
+});
+
+test("modelRows leaves thinking summaries unchanged without a levels list or a valid index", () => {
+  const summary = { level: "high", levels_at: 1 };
+  assert.deepEqual(modelRows({ models: [{ name: "old", id: "old", thinking: summary }] })[0].thinking, summary);
+  assert.deepEqual(modelRows({
+    thinking_levels: [{ levels: ["low"] }],
+    models: [{ name: "new", id: "new", thinking: summary }],
+  })[0].thinking, summary);
+});
+
 test("modelRows puts the server's unshifted default (host nil) in the default group, shown by its name", () => {
   const r = modelRows({ default: "openrouter:x", models: [
     { name: "openrouter:x", host: null, id: "openrouter:x" },

@@ -434,12 +434,14 @@ RSpec.describe Samagotchi::Web::App, "a participant's show" do
   end
 
   it "re-reads lightly in the owner's shape: tail, timing, cards; brief as SessionAccess::Remote#show reads it" do
+    snapshot["session_state_snapshot"]["thinking"] = { "level" => "max", "runs_at" => { "max" => "high" }, "why" => "failed" }
     allow(app).to receive(:bridge_get_json).with(session.id, "state").and_return(snapshot.slice("session_state_snapshot"))
     status, tail = read(issued.token, "?tail=1")
     expect(status).to eq(200)
     expect(tail.keys).to match_array(%w[tail session messages markdown_warning markdown_tip capabilities editor_url timing])
     expect(tail["messages"].map { |m| m["content"] }).to eq(["ok"])
     expect(tail["session"]["prompt_parts"]).to eq([])
+    expect(tail["session"]).not_to have_key("thinking")
     expect(tail.dig("timing", "turn_records", 0).keys).to eq(%w[id started_at duration_ms decode_tps tps_source])
     expect(read(issued.token, "?timing=1").last["timing"]["turn_records"].first).not_to have_key("cost")
     expect(read(issued.token, "?cards=1").last).to eq("cards" => [])

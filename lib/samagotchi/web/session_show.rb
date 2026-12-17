@@ -404,8 +404,8 @@ module Samagotchi
       # history again (nor a render of every earlier answer). Live: the
       # worker's GET tail alone (no session file read); else the file. The
       # session part is what the page reads of it (id, status, used memory
-      # names, the model notes its prompt carried: the first turn's build or
-      # a /model records them). ?turn_id=: that turn's answer (a queued
+      # names, prompt notes and parts, and the live worker's thinking
+      # summary when known). ?turn_id=: that turn's answer (a queued
       # turn's page re-reads after the next one started). The timing's records
       # are the newest turn's (#recent_timing), which the page merges by id
       # (the page still sends ?recent=1, which is accepted and not needed).
@@ -437,6 +437,7 @@ module Samagotchi
         # A live worker's state without the key (an older worker) leaves it out:
         # unknown, not none, so the page keeps the parts it has. No file read.
         session_json[:prompt_parts] = parts if parts.is_a?(Array)
+        session_json[:thinking] = state["thinking"] if state && state["thinking"].is_a?(Hash)
         live_metrics = state && state["metrics"]
         timing = recent_timing(id, live_metrics)
         json_response(200, {

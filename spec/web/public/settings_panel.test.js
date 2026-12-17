@@ -31,6 +31,22 @@ test("a row of segments: its label names the group, each segment its act and pre
   assert.match(markup, /data-act="reasoning:drop" aria-pressed="false"\s+title="Drop it">drop/);
 });
 
+test("a row's explanatory line is associated with its group and a mapped segment keeps its class", () => {
+  const markup = markupOf(settingsPanelTemplate({
+    heading: "Session settings",
+    rows: [{
+      name: "think", label: "Thinking",
+      segments: [{ value: "max", label: "max → xhigh", className: "sset-near", pressed: true }],
+      act: "think",
+      line: { id: "session-thinking-level-note", text: "This model has no max: it runs at xhigh, the nearest." },
+    }],
+    note: "For this session.",
+  }));
+  assert.match(markup, /role="group" aria-labelledby="sset-think-label" aria-describedby="session-thinking-level-note"/);
+  assert.match(markup, /data-act="think:max" aria-pressed="true"\s+class="sset-near">max → xhigh/);
+  assert.match(markup, /<div class="sset-warn" id="session-thinking-level-note">This model has no max: it runs at xhigh, the nearest\.<\/div>/);
+});
+
 test("the disclosure's fields: the model's apply and budget as the defaults, the choice's own values, the error", () => {
   const markup = markupOf(contextMoreTemplate(LLM_CONTEXT, { apply: "turn_end" }, "Budget: a number"));
   assert.match(markup, /<option value="default">default \(payoff\)<\/option>/);

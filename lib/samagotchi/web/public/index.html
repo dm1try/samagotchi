@@ -1671,6 +1671,8 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
 .sset-seg button{height:26px;min-height:26px;padding:0 9px;border:1px solid var(--border-strong);border-radius:7px;background:transparent;color:var(--text-2);font-size:12px;line-height:24px;white-space:nowrap}
 .sset-seg button:hover{filter:none}
 .sset-seg button[aria-pressed="true"]{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-border)}
+.sset-seg button.sset-near{background:var(--warn-bg);color:var(--warn-text);border-color:var(--warn-border)}
+.sset-warn{margin:-4px 0 0 74px;color:var(--warn-text);font-size:12px;line-height:1.45}
 .sset-seg button:focus-visible,.sset-link:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sset-ctx-more{margin:-4px 0 0 74px}
 .sset-link{padding:2px 4px;border:0;border-radius:5px;background:transparent;color:var(--accent);font-size:12px}
@@ -1682,7 +1684,7 @@ button.peer-pop-x{cursor:pointer}@media(hover:hover){button.peer-pop-x:hover .pp
 /* Tints only where a pointer hovers: on a touch screen a tapped control would keep it. Every popover's (chip_popover.js)
    controls and its opener's :hover tint sit in @media(hover:hover); an open opener shows it by aria-expanded instead. */
 @media(hover:hover){.sset-seg button:hover{color:var(--text);border-color:var(--accent-border)}.sset-link:hover{background:var(--accent-bg)}.st-row:hover{color:var(--text);background:var(--bg-hover)}}
-@media(max-width:400px){.sset-row{flex-direction:column;gap:4px}.sset-label{flex:none;line-height:1.4}.sset-ctx-more,.sset-ctx-form{margin-left:0}}
+@media(max-width:400px){.sset-row{flex-direction:column;gap:4px}.sset-label{flex:none;line-height:1.4}.sset-ctx-more,.sset-ctx-form,.sset-warn{margin-left:0}}
 @media(pointer:coarse){.sset-seg button{height:36px;min-height:36px;line-height:34px;padding:0 12px;font-size:13px}.sset-link{min-height:36px}.sset-label{line-height:36px}}
 /* The start page's 🧰 list (start_toolkit.js): a row per kit (a check, its name, a muted detail), the checked one accent; a bottom sheet on a phone. */
 .start-toolkit{gap:8px}

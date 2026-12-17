@@ -1669,6 +1669,10 @@
     "LEVELS",
     "commandLine"
   ],
+  "thinking_levels.js": [
+    "thinkingModelFor",
+    "thinkingNote"
+  ],
   "thinking_ticker.js": [
     "createTicker",
     "currentSentence"
