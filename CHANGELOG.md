@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- vibe-peer 0.1.1: the install card says that without the two allowlist lines Vibe asks before each chi command.
+
 ## [0.215.0] - 2026-12-18
 
 ### Added

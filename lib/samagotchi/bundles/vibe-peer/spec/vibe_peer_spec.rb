@@ -130,7 +130,8 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     bundle.command("/vibe install-skill", user_typed: true)
     expect(bundle.cards.last[:body]).to include("plugin.json", "hooks.toml", "SKILL.md")
     expect(bundle.cards.last[:body]).to include("vibe --resume <id>", "[tools.bash]", "allowlist_extra",
-                                                "peer say", "peer pair", "never edits")
+                                                "peer say", "peer pair", "asks for your OK each time it runs chi",
+                                                "never edits")
     expect(File.exist?(root)).to be(false)
     expect(bundle.command("/vibe install-skill --yes")).to include("only when you")
     expect(File.exist?(root)).to be(false)

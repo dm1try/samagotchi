@@ -58,6 +58,7 @@ class Plugin < Samagotchi::Plugin::Peer
     setup = "After installing, quit Vibe and run `vibe --resume <id>`: an open Vibe does not load new hooks, even with " \
       "`/reload-plugins`. Add these lines to `#{File.join(peer_dir, "config.toml")}` (into its existing " \
       "`[tools.bash]` section if present):\n\n```toml\n[tools.bash]\nallowlist_extra = [#{say}, #{pair}]\n```\n\n" \
+      "Without these lines, Vibe asks for your OK each time it runs chi (to pair and to send each answer).\n\n" \
       "chi never edits config.toml."
     [setup, launcher_warning].compact.join("\n\n")
   end
