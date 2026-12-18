@@ -8,6 +8,8 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.215.0] - 2026-12-18
+
 ### Added
 
 - Pair chi with Mistral's Vibe CLI (`chi bundle install vibe-peer`): messages wait until your next message in Vibe,
@@ -18,6 +20,8 @@ and commands may change between minor versions. How releases are made:
 - Terminal QR codes no longer show light stripes between rows in macOS Terminal, making them more reliable to scan.
 - chi recognises Mistral's Vibe CLI (`VIBE_SESSION`): its `chi send` messages are Vibe's, not yours, and its answers
   follow the agent rules.
+
+Update with `chi update` (the new vibe-peer bundle 0.1.0: `chi bundle install vibe-peer`).
 
 ## [0.214.0] - 2026-12-17
 
@@ -7920,7 +7924,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.214.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.215.0...HEAD
+[0.215.0]: https://github.com/dm1try/samagotchi/compare/v0.214.0...v0.215.0
 [0.214.0]: https://github.com/dm1try/samagotchi/compare/v0.213.0...v0.214.0
 [0.213.0]: https://github.com/dm1try/samagotchi/compare/v0.212.0...v0.213.0
 [0.212.0]: https://github.com/dm1try/samagotchi/compare/v0.211.0...v0.212.0
