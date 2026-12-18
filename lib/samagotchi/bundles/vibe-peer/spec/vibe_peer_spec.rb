@@ -180,13 +180,17 @@ RSpec.describe "The vibe-peer plugin", :bundle do
       expect(File.exist?(log)).to be(false)
     end
     flags = File.join(File.dirname(state_dir), "peer_outbox", "vibe")
-    %w[waiting offered].each do |state|
+    %w[waiting offered ended].each do |state|
       dir = File.join(flags, state, address)
       FileUtils.mkdir_p(dir)
       entries.each do |entry|
         output, _, run = Open3.capture3("/bin/sh", "-c", entry.fetch("command"),
                                         stdin_data: { session_id: address, prompt: "hello" }.to_json)
-        expected = state == "waiting" && entry["name"] == "llm" ? "" : '{"ok":true}'
+        expected = if (state == "waiting" && entry["name"] == "llm") || (state == "ended" && entry["name"] != "end")
+                     ""
+                   else
+                     '{"ok":true}'
+                   end
         expect(run.success?).to be(true)
         expect(output).to eq(expected)
       end

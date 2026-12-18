@@ -32,7 +32,7 @@ module Samagotchi
 
       PeerOutbox.synchronize(@peer, state_dir: @state_dir) do
         ids = heads(address)
-        clean_flags(address, ids)
+        clean_flags(address, ids, turn)
         case event
         when "pre_agent" then pre_agent(ids, address, turn, input["prompt"])
         when "pre_llm" then confirm(ids, address, turn)
@@ -83,7 +83,7 @@ module Samagotchi
       end.uniq.sort
     end
 
-    def clean_flags(address, ids)
+    def clean_flags(address, ids, turn)
       %w[waiting offered].each do |state|
         dir = File.join(PeerOutbox.root(state_dir: @state_dir), @peer, state, address)
         next unless PeerMailbox.real_dir?(File.dirname(dir)) && PeerMailbox.real_dir?(dir)
@@ -96,6 +96,17 @@ module Samagotchi
         end
         PeerPresence.rmdir_if_empty(dir)
       end
+
+      dir = File.join(PeerOutbox.root(state_dir: @state_dir), @peer, "ended", address)
+      return unless PeerMailbox.real_dir?(File.dirname(dir)) && PeerMailbox.real_dir?(dir)
+
+      Dir.children(dir).each do |id|
+        next unless SessionPaths.valid_id?(id)
+        next if ids.include?(id) && PeerOutbox.ended_turn(id, @peer, address: address, state_dir: @state_dir) == turn
+
+        PeerOutbox.remove_ended_flag(id, @peer, address: address, state_dir: @state_dir)
+      end
+      PeerPresence.rmdir_if_empty(dir)
     end
 
     def rows(ids)
@@ -123,6 +134,14 @@ module Samagotchi
     def post_agent(ids, address, turn, response)
       confirm(ids, address, turn)
       all = rows(ids)
+      ended_ids = ids.select { |id| PeerOutbox.ended_turn(id, @peer, address: address, state_dir: @state_dir) == turn }
+      unless ended_ids.empty?
+        ended_ids.each { |id| PeerOutbox.remove_ended_flag(id, @peer, address: address, state_dir: @state_dir) }
+        sent = all.select do |_, row|
+          row.turn_id == turn && row.via == "end" && %w[offered delivered].include?(row.state)
+        end
+        return { "system_message" => line(sent, prefix: "sent to Vibe at its turn end · ") } unless sent.empty?
+      end
       return nil if all.any? { |_, row| row.turn_id == turn && row.via == "end" && %w[offered delivered].include?(row.state) }
       return nil unless response.is_a?(String)
 
@@ -153,13 +172,14 @@ module Samagotchi
     def offer(selected, address, turn, via)
       selected.group_by(&:first).each do |id, items|
         PeerOutbox.offer(id, @peer, items.map(&:last), turn_id: turn, via: via, address: address, state_dir: @state_dir)
+        PeerOutbox.write_ended_flag(id, @peer, address: address, turn_id: turn, state_dir: @state_dir) if via == "end"
       end
     end
 
-    def line(selected)
+    def line(selected, prefix: "")
       message = selected.first.last
       more = selected.length - 1
-      "chi #{message.from}: #{message.kind} · #{message.title}#{" and #{more} more" if more.positive?}"
+      "chi #{message.from}: #{prefix}#{message.kind} · #{message.title}#{" and #{more} more" if more.positive?}"
     end
   end
 end

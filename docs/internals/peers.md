@@ -8,7 +8,9 @@ and `RE_RE` (a send ref).
 ## The two stores
 
 `PeerOutbox` is chi's temporary outgoing store for peers collected by hooks: session-owned message files, with
-waiting and offered flags outside the mailbox. Undelivered messages copy to a continue; unpair and deletion clear them.
+waiting and offered flags outside the mailbox. An `ended/<peer session>/<chi id>` flag holds the turn id for a Vibe
+turn-end offer; its next `post_agent` reads and removes it, while a later run removes it if stale. Undelivered messages
+copy to a continue; unpair and deletion clear them.
 `chi peer mail NAME` resolves presence pointers to live chain heads and checks each link's address. A `pre_agent`
 offers waiting messages; `pre_llm` or `post_agent` confirms only the same turn's offers. Another turn reoffers an
 unconfirmed message, so a dropped hook response may be delivered twice, never silently marked delivered.

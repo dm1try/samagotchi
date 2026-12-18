@@ -26,6 +26,10 @@ RSpec.describe "chi peer mail" do
 
   def rows = Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir)
 
+  def ended_flag
+    File.join(File.dirname(state_dir), "peer_outbox", "vibe", "ended", "vibe-id", session.id)
+  end
+
   def hook(event, turn: "turn-1", peer_session: "vibe-id", **fields)
     input = { hook_event_name: event, session_id: peer_session, turn_id: turn }.merge(fields)
     run_mail(JSON.generate(input))
@@ -66,9 +70,31 @@ RSpec.describe "chi peer mail" do
     expect(rows.map { |row| [row.state, row.via] }).to eq([%w[delivered start], %w[offered end]])
 
     add("question", ref: "s-3")
-    expect(hook("post_agent", response_text: "retry")).to be_nil
+    expect(hook("post_agent", response_text: "retry"))
+      .to eq("system_message" => "chi #{session.id[0, 8]}: sent to Vibe at its turn end · validate · title")
     expect(rows.map { |row| [row.state, row.via] })
       .to eq([%w[delivered start], %w[delivered end], ["waiting", nil]])
+  end
+
+  it "shows the turn-end hand-over once on the same turn's second post_agent" do
+    add
+    expect(hook("post_agent", response_text: "answer")).to include("decision" => "deny")
+    expect(File.read(ended_flag)).to eq("turn-1")
+
+    expect(hook("pre_llm")).to be_nil
+    expect(rows.first.state).to eq("delivered")
+    expect(hook("post_agent", response_text: "retry"))
+      .to eq("system_message" => "chi #{session.id[0, 8]}: sent to Vibe at its turn end · validate · title")
+    expect(File.exist?(ended_flag)).to be(false)
+    expect(hook("post_agent", response_text: "another retry")).to be_nil
+  end
+
+  it "removes an ended flag from another turn without showing a line" do
+    Samagotchi::PeerOutbox.write_ended_flag(session.id, "vibe", address: "vibe-id", turn_id: "old-turn",
+                                                                       state_dir: state_dir)
+
+    expect(hook("pre_agent", turn: "turn-1")).to be_nil
+    expect(File.exist?(ended_flag)).to be(false)
   end
 
   it "reoffers an unconfirmed message on another turn, without considering the later turn confirmation" do
@@ -94,7 +120,8 @@ RSpec.describe "chi peer mail" do
     expect(result["reason"]).to include("ref: s-2")
     expect(result["reason"]).not_to include("ref: s-1")
     add("validate", ref: "s-3")
-    expect(hook("post_agent", response_text: "retry")).to be_nil
+    expect(hook("post_agent", response_text: "retry"))
+      .to eq("system_message" => "chi #{session.id[0, 8]}: sent to Vibe at its turn end · question · title")
     expect(rows.map(&:state)).to eq(%w[waiting delivered waiting])
     next_result = hook("pre_agent", turn: "turn-2")
     expect(next_result["system_message"]).to end_with("and 1 more")
@@ -142,10 +169,13 @@ RSpec.describe "chi peer mail" do
 
   it "clears outgoing messages and flags when the pairing is ended" do
     add
+    hook("post_agent", response_text: "answer")
+    expect(File.exist?(ended_flag)).to be(true)
     flag = File.join(File.dirname(state_dir), "peer_outbox", "vibe", "waiting", "vibe-id")
     expect(access.peer_unpair(session.id, "vibe").unpaired).to be(true)
     expect(rows).to be_empty
     expect(File.exist?(flag)).to be(false)
+    expect(File.exist?(ended_flag)).to be(false)
     expect(hook("pre_agent")).to be_nil
   end
 

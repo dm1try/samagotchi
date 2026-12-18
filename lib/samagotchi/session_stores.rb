@@ -118,7 +118,7 @@ module Samagotchi
                 continue: MAILBOX_STAYS, corpus_dir: SIDE_CAR),
       Store.new(file: "peer_outbox/<peer>/", owner: "PeerOutbox", removal: :session_files, cross_version: false,
                 continue: :peers, corpus_dir: nil),
-      Store.new(file: "<peer>/{waiting,offered}/<peer session>/<id>", owner: "PeerOutbox", removal: :peer_outbox,
+      Store.new(file: "<peer>/{waiting,offered,ended}/<peer session>/<id>", owner: "PeerOutbox", removal: :peer_outbox,
                 cross_version: false, continue: :peers, corpus_dir: nil),
       Store.new(file: "owner.lock", owner: "OwnerLock", removal: :session_files, cross_version: false,
                 continue: "the owner lock is not session data", corpus_dir: SIDE_CAR),

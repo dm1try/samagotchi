@@ -22,6 +22,10 @@ RSpec.describe Samagotchi::PeerOutbox do
     File.join(File.dirname(state_dir), "peer_outbox", "vibe", state, peer_session)
   end
 
+  def ended_flag(session_id = id)
+    File.join(flag("ended"), session_id)
+  end
+
   it "stores messages in the session and tracks offers and delivery with flags" do
     message = add
     expect(described_class.list(id, "vibe", state_dir: state_dir)).to eq([message])
@@ -54,9 +58,22 @@ RSpec.describe Samagotchi::PeerOutbox do
     described_class.sync_flags(id, "vibe", address: "new-session", state_dir: state_dir)
     expect(File.exist?(flag("waiting"))).to be(false)
     expect(File.exist?(flag("waiting", "new-session"))).to be(true)
+    described_class.write_ended_flag(id, "vibe", address: "new-session", turn_id: "new", state_dir: state_dir)
     described_class.clear(id, "vibe", state_dir: state_dir)
     expect(described_class.list(id, "vibe", state_dir: state_dir)).to be_empty
     expect(File.exist?(flag("waiting", "new-session"))).to be(false)
+    expect(File.exist?(ended_flag("new-session"))).to be(false)
+  end
+
+  it "leaves ended flags alone while syncing row states and confirming an offer" do
+    message = add
+    described_class.offer(id, "vibe", [message], turn_id: "turn-1", via: "end", address: address, state_dir: state_dir)
+    described_class.write_ended_flag(id, "vibe", address: address, turn_id: "turn-1", state_dir: state_dir)
+
+    described_class.confirm(id, "vibe", turn_id: "turn-1", address: address, state_dir: state_dir)
+    described_class.sync_flags(id, "vibe", address: address, state_dir: state_dir)
+
+    expect(File.read(ended_flag)).to eq("turn-1")
   end
 
   it "keeps the old flag if writing an offer fails" do
@@ -78,11 +95,23 @@ RSpec.describe Samagotchi::PeerOutbox do
     first = add
     add("s-2", kind: "context")
     described_class.offer(id, "vibe", [first], turn_id: "turn-1", via: "end", address: address, state_dir: state_dir)
+    described_class.write_ended_flag(id, "vibe", address: address, turn_id: "turn-1", state_dir: state_dir)
     Samagotchi::PeerContinue.carry(from: id, to: "new-link", state_dir: state_dir)
     expect(described_class.list(id, "vibe", state_dir: state_dir).map(&:state)).to eq(%w[offered waiting])
     expect(described_class.list("new-link", "vibe", state_dir: state_dir).map(&:state)).to eq(%w[waiting waiting])
     expect(described_class.list("new-link", "vibe", state_dir: state_dir).map(&:via)).to eq([nil, nil])
     expect(Dir.children(flag("waiting"))).to eq(["new-link"])
     expect(File.exist?(flag("offered"))).to be(false)
+    expect(File.exist?(ended_flag)).to be(false)
+    expect(File.exist?(ended_flag("new-link"))).to be(false)
+  end
+
+  it "does not create an outbox folder for a linked peer without an old outbox" do
+    Samagotchi::PeerMailbox.pair(id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: state_dir)
+
+    Samagotchi::PeerContinue.carry(from: id, to: "new-link", state_dir: state_dir)
+
+    peer_dir = File.join(File.dirname(state_dir), "peer_outbox", "claude")
+    expect(File.exist?(peer_dir)).to be(false)
   end
 end

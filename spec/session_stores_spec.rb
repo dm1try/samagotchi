@@ -39,6 +39,7 @@ RSpec.describe Samagotchi::SessionStores do
 
   it "registers the temporary peer outbox and its separate flags without a compatibility corpus" do
     stores = described_class::STORES.select { |store| store.owner == "PeerOutbox" }
+    expect(stores.map(&:file)).to eq(["peer_outbox/<peer>/", "<peer>/{waiting,offered,ended}/<peer session>/<id>"])
     expect(stores.map { |store| [store.removal, store.cross_version, store.continue, store.corpus_dir] })
       .to eq([[:session_files, false, :peers, nil], [:peer_outbox, false, :peers, nil]])
   end
