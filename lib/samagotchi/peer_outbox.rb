@@ -14,6 +14,7 @@ module Samagotchi
   module PeerOutbox
     WAITING_MAX = 20
     FILE_MAX_BYTES = 1_208_192
+    ENDED_TURN_MAX_BYTES = 1024
     KINDS = %w[validate context question].freeze
     STATES = %w[waiting offered delivered].freeze
     class Full < PeerMailbox::Invalid; end
@@ -205,6 +206,60 @@ module Samagotchi
       AtomicFile.write(File.join(base, state, address, SessionPaths.check_id!(id)), "")
     end
 
+    def write_ended_flag(id, peer, address:, turn_id:, state_dir: nil)
+      raise PeerMailbox::Invalid, "invalid peer session address" unless PeerPresence.peer_session?(address)
+      raise PeerMailbox::Invalid, "invalid turn id" unless turn_id.is_a?(String) && !turn_id.empty? &&
+                                                           turn_id.bytesize <= ENDED_TURN_MAX_BYTES
+
+      synchronize(peer, state_dir: state_dir) do
+        base = File.join(root(state_dir: state_dir), PeerMailbox.check_name!(peer))
+        safe_dirs!(File.join(base, "ended"), File.join(base, "ended", address))
+        AtomicFile.write(File.join(base, "ended", address, SessionPaths.check_id!(id)), turn_id)
+      end
+    end
+
+    def ended_turn(id, peer, address:, state_dir: nil)
+      base = File.join(root(state_dir: state_dir), PeerMailbox.check_name!(peer))
+      dir = File.join(base, "ended", address)
+      return nil unless PeerPresence.peer_session?(address) &&
+                        [File.dirname(dir), dir].all? { |path| PeerMailbox.real_dir?(path) }
+
+      path = File.join(dir, SessionPaths.check_id!(id))
+      stat = File.lstat(path)
+      return nil unless stat.file? && stat.size.positive? && stat.size <= ENDED_TURN_MAX_BYTES
+
+      File.open(path, File::RDONLY | File::NOFOLLOW) do |io|
+        turn_id = io.read(ENDED_TURN_MAX_BYTES + 1)
+        turn_id if turn_id.bytesize <= ENDED_TURN_MAX_BYTES && turn_id.valid_encoding?
+      end
+    rescue SystemCallError, IOError, EncodingError
+      nil
+    end
+
+    def remove_ended_flag(id, peer, address:, state_dir: nil)
+      return unless PeerPresence.peer_session?(address)
+
+      dir = File.join(root(state_dir: state_dir), PeerMailbox.check_name!(peer), "ended", address)
+      return unless PeerMailbox.real_dir?(File.dirname(dir)) && PeerMailbox.real_dir?(dir)
+
+      FileUtils.rm_f(File.join(dir, SessionPaths.check_id!(id)))
+      PeerPresence.rmdir_if_empty(dir)
+    end
+
+    def remove_ended_flags(id, peer, state_dir: nil)
+      SessionPaths.check_id!(id)
+      base = File.join(root(state_dir: state_dir), PeerMailbox.check_name!(peer), "ended")
+      return unless PeerMailbox.real_dir?(base)
+
+      Dir.children(base).each do |address|
+        dir = File.join(base, address)
+        next unless PeerPresence.peer_session?(address) && PeerMailbox.real_dir?(dir)
+
+        FileUtils.rm_f(File.join(dir, id))
+        PeerPresence.rmdir_if_empty(dir)
+      end
+    end
+
     def remove_flags(id, peer, keep: [], state_dir: nil)
       SessionPaths.check_id!(id)
       %w[waiting offered].each do |state|
@@ -229,6 +284,7 @@ module Samagotchi
           Dir.children(dir).grep(PeerMailbox::FILE_RE).each { |name| FileUtils.rm_f(File.join(dir, name)) }
         end
         remove_flags(id, peer, state_dir: state_dir)
+        remove_ended_flags(id, peer, state_dir: state_dir)
       end
     end
 
@@ -237,7 +293,10 @@ module Samagotchi
       return [] unless PeerMailbox.real_dir?(base)
 
       Dir.children(base).select { |peer| PeerMailbox.valid_name?(peer) && PeerMailbox.real_dir?(File.join(base, peer)) }.each do |peer|
-        synchronize(peer, state_dir: state_dir) { remove_flags(id, peer, state_dir: state_dir) }
+        synchronize(peer, state_dir: state_dir) do
+          remove_flags(id, peer, state_dir: state_dir)
+          remove_ended_flags(id, peer, state_dir: state_dir)
+        end
       end
       []
     end
@@ -247,6 +306,8 @@ module Samagotchi
         next unless PeerMailbox.real_dir?(peer_dir(from, link.peer, state_dir: state_dir))
 
         synchronize(link.peer, state_dir: state_dir) do
+          remove_ended_flags(from, link.peer, state_dir: state_dir)
+
           rows = list(from, link.peer, state_dir: state_dir).reject { |row| row.state == "delivered" }
           next if rows.empty?
 

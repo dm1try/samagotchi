@@ -90,11 +90,12 @@ class Plugin < Samagotchi::Plugin::Peer
              "printf '%s\\n' \"$sid\" | grep -Eq '^#{uuid}$' || exit 0; "
     waiting = "[ -d #{flags}/waiting/\"$sid\" ]"
     offered = "[ -d #{flags}/offered/\"$sid\" ]"
+    ended = "[ -d #{flags}/ended/\"$sid\" ]"
     pair = "printf '%s' \"$in\" | grep -iEq '\"prompt\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]|\\\\.)*pair with chi'"
     tail = "; [ -x #{chi} ] || exit 0; printf '%s' \"$in\" | #{chi} peer mail vibe 2>/dev/null || true"
     [["mail", "pre_agent", "#{waiting} || #{offered} || #{pair}"],
      ["llm", "pre_llm", offered],
-     ["end", "post_agent", "#{waiting} || #{offered}"]].map do |name, type, test|
+     ["end", "post_agent", "#{waiting} || #{offered} || #{ended}"]].map do |name, type, test|
       command = "#{prefix}#{test} || exit 0#{tail}"
       "[[hooks]]\nname = #{JSON.generate(name)}\ntype = #{JSON.generate(type)}\nmatch = \"main\"\n" \
         "timeout = 10\ncommand = #{JSON.generate(command)}\n"

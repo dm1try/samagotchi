@@ -20,7 +20,8 @@ Say "pair with chi" in Vibe; `/vibe pair` can first make chi wait. Vibe's `/clea
 them over with your next message there, or, for a validate or question, when its running turn ends. Context waits for
 your next message. Nothing wakes an idle Vibe. `/vibe` shows the Vibe session and whether each message is waiting,
 offered or handed over; `/vibe unpair` clears the outbox. A user's own `post_agent` deny hook can delay chi's question
-until the next turn. An interrupted hand-over can be repeated: its `ref:` identifies it.
+until the next turn. After a turn-end hand-over, a ✓ line under Vibe's answer names what chi sent (the ⚠ line can be
+folded into Vibe's command group). An interrupted hand-over can be repeated: its `ref:` identifies it.
 
 ## Pairing
 

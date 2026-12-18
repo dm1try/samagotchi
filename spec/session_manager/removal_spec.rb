@@ -92,10 +92,15 @@ RSpec.describe Samagotchi::SessionManager do
       Samagotchi::PeerOutbox.add(chi.id, "vibe", address: "vibe-id", ref: "s-1", kind: "question",
                                                  title: "title", text: "hello", state_dir: sessions)
       flag = File.join(tmpdir, "peer_outbox", "vibe", "waiting", "vibe-id")
+      ended = File.join(tmpdir, "peer_outbox", "vibe", "ended", "vibe-id", chi.id)
+      Samagotchi::PeerOutbox.write_ended_flag(chi.id, "vibe", address: "vibe-id", turn_id: "turn",
+                                                                    state_dir: sessions)
       expect(File.exist?(flag)).to be(true)
+      expect(File.exist?(ended)).to be(true)
       described_class.delete_session(chi.id, state_dir: sessions)
       expect(File.exist?(File.join(sessions, chi.id))).to be(false)
       expect(File.exist?(flag)).to be(false)
+      expect(File.exist?(ended)).to be(false)
     end
 
     it "keeps a participant's view on disk through an archive (its grants end) and removes it with the session" do
