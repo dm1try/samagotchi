@@ -105,6 +105,9 @@ module Samagotchi
 
       def declared?(name) = @mutex.synchronize { @declarations.key?(name.to_s) }
 
+      # The judgment names declared by one bundle, under the mutex.
+      def names(bundle) = @mutex.synchronize { @declarations.keys.select { |name| name.start_with?("#{bundle}.") }.sort }
+
       def swap_bundle(bundle, declarations)
         @mutex.synchronize do
           removed = @declarations.select { |name, _| name.start_with?("#{bundle}.") }.values

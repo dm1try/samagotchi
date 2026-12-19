@@ -31,10 +31,10 @@ module Samagotchi
 
       # What a bundle registered (#registered): commands, tools (names),
       # hooks per event, inits (labels), toolkits, tool sources, peers
-      # (names, chi.peer), prompt sections and audiences (names,
-      # chi.audience).
+      # (names, chi.peer), prompt sections, audiences (names,
+      # chi.audience), services and judgments.
       Registered = Data.define(:commands, :tools, :hooks, :inits, :toolkits, :tool_sources, :peers, :prompt_sections,
-                               :audiences)
+                               :audiences, :services, :judgments)
       # A command: its mid_turn policy, its selection-bar labels
       # (chi.annotation), whether it is private, and the fields it can't be
       # asked without (required, no default: a view: command has none).
@@ -111,7 +111,9 @@ module Samagotchi
           tool_sources: registries.tool_index.sources.map(&:label),
           peers: registries.peer_registry&.names || [],
           prompt_sections: registries.prompt_sections.names(name),
-          audiences: registries.audiences&.names || []
+          audiences: registries.audiences&.names || [],
+          services: registries.services.to_a.select { |service| service.bundle == name }.map(&:name),
+          judgments: registries.judgments.names(name)
         )
       end
 

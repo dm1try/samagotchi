@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "open3"
 require "tmpdir"
 require "yaml"
 require "samagotchi/engine"
@@ -155,9 +156,49 @@ RSpec.describe "Engine turn goldens" do
     got = File.expand_path("../tmp/turn_goldens/#{name}.actual", __dir__)
     FileUtils.mkdir_p(File.dirname(got))
     File.write(got, actual)
+    diff = golden_diff(path, got)
     raise RSpec::Expectations::ExpectationNotMetError,
           "turn golden #{name} changed. See it: diff #{path} #{got}\n" \
-          "Intended (not in an arch P3 phase): UPDATE_PROMPTS=1 bundle exec rspec #{__FILE__}"
+          "Intended (not in an arch P3 phase): UPDATE_PROMPTS=1 bundle exec rspec #{__FILE__}\n" \
+          "#{diff}"
+  end
+
+  def golden_diff(expected_path, got_path)
+    diff = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).filter_map do |dir|
+      candidate = File.join(dir, "diff")
+      candidate if File.file?(candidate) && File.executable?(candidate)
+    end.first
+    if diff
+      output, = Open3.capture3(diff, "-u", "--", expected_path, got_path)
+      lines = output.lines
+      if lines.length > 40
+        "#{lines.first(40).join}… #{lines.length - 40} more lines"
+      else
+        output
+      end
+    else
+      expected = File.readlines(expected_path, chomp: true)
+      got = File.readlines(got_path, chomp: true)
+      index = [expected.length, got.length].max.times.find { |i| expected[i] != got[i] } || 0
+      "Diff: line #{index + 1}\n-#{expected[index] || "<end of file>"}\n+#{got[index] || "<end of file>"}"
+    end
+  end
+
+  it "says what changed when a turn golden differs" do
+    Dir.mktmpdir("turn-golden-diff") do |dir|
+      allow(self).to receive(:fixture_dir).and_return(dir)
+      File.write(File.join(dir, "changed.txt"), "same\nold line\n")
+
+      message = begin
+        expect_golden("changed.txt", "same\nnew line\n")
+        ""
+      rescue RSpec::Expectations::ExpectationNotMetError => e
+        e.message
+      end
+
+      expect(message).to include("-old line")
+      expect(message).to include("+new line")
+    end
   end
 
   # -- the engine and its session ---------------------------------------
