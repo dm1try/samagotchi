@@ -2601,6 +2601,10 @@ fixed two-second bound. Returning allows the reload to continue; raising
 errors are reported as bugs, and a late check is left to finish rather than
 killed.
 
+A reload must not leave old work running beside the new version: a long-lived
+thing is a `chi.service` (stopped on reload); a job started per event either
+finishes before a reload (refuse in `chi.on_reload` while it runs) or is cancelled there.
+
 A plugin from the session's start or an install that was uninstalled since can
 still be taken out with `--out` despite `no_reload`: it is the only way out.
 
