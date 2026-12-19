@@ -82,6 +82,8 @@ module Samagotchi
         derived: "nothing to drop: an older session's output that chi can't name",
         already_dropped: "already dropped",
         not_sent: "nothing to drop: none of it is sent now (forgotten or stubbed)",
+        # LLMContextBatch refused every output (LLMContextBatch::Refused :uncut).
+        uncut: "nothing to drop: chi can't cut it out of its batch's outputs, so it would still be sent",
         not_dropped: "not dropped",
         no_file: "no such file",
         directory: "a directory: add its files",
@@ -206,6 +208,8 @@ module Samagotchi
       ),
                                     actor: BY, now: now,
                                     weigh: ->(pairs) { LLMContextApply.weigh(conversation, layers: layers(strategy), edits: pairs) })
+      raise Refused, :uncut if result.stored.empty?
+
       done = Done.new(target: target, op: DROP, ids: result.stored, freed_chars: result.freed_chars, tail_chars: result.tail_chars,
                       free: false, shared_with: shared_with(sent))
       Log.info(:model, "llm_context_edit", kind: "drop", ids: done.ids.join(","), by: BY, batch: result.batch_id)

@@ -203,7 +203,8 @@ no line for (an older worker's, one from before drawings, a dropped one) gets on
 
 The cards a plugin or the Engine shows (`Engine#show_card`), hook notices, load warnings (`:guardrail_warning`),
 the "asking again" and steer-cut rows, ✂ rows and questions (with how they were answered), for a UI that joins later:
-`snapshot[:cards]` and `GET /tail`'s `cards`.
+`snapshot[:cards]` and `GET /tail`'s `cards`. A ✂ row announced between turns (a plugin's change of the stored
+messages, `Engine#announce_stored_edit`) is kept as a between-turns entry, as a hook's notice then.
 
 - **Anchored to its turn.** The store keeps a **turn log**, every id it saw at `:turn_started`, oldest first. An entry
   holds `turn_id`: the running turn's, else the log's last (nil before any); a load warning, which the Engine announces

@@ -326,7 +326,11 @@ module Samagotchi
         # that turn: it anchors before the turn.
         when :guardrail_warning then push({ type: :guardrail_warning, message: event[:message], label: event[:label] }
                                             .compact.merge(in_turn: false, turn_id: @running_turn ? @turn_log[-2] : @turn_log.last))
-        when :empty_answer_retry, :steer_cut, :llm_context_edited then add_turn_row(notice_row(event)) if @running_turn
+        when :empty_answer_retry, :steer_cut then add_turn_row(notice_row(event)) if @running_turn
+        # A ✂ row: a turn's, or one announced between turns (a plugin's
+        # change of the stored messages, Engine#announce_stored_edit), kept
+        # as a hook's between-turn notice is.
+        when :llm_context_edited then add_notice(event)
         when :question_requested then add_turn_row(notice_row(event).merge(type: :question)) if @running_turn
         when :question_answered then resolve_question(event[:id], answer: event[:answer])
         when :question_cancelled then resolve_question(event[:id], cancelled: true, reason: event[:reason])

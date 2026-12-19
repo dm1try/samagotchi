@@ -33,7 +33,8 @@ module Samagotchi
     # (SIDE_DROPPED). A dropped step's copies (its model entry too: no call,
     # no arguments) are empty and also marked +left_out+: text readers skip
     # them. A step the view sends in its safe form (one part of it holds no
-    # sent edit) keeps its call, as the request does. Every other entry is
+    # sent edit, or loaded tools) keeps its call, as the request does, with
+    # the request's stub for its text. Every other entry is
     # the stored one; with no always-on edit, the same Array.
     #
     # Call it on the whole conversation before any slice (refs count by
@@ -115,6 +116,9 @@ module Samagotchi
       kept = LLMContextEdit.on(entry).reject { |_id, edit| view.sends?(edit) }.keys
       saved = entry[:edits].is_a?(Hash) ? entry[:edits].select { |id, _| kept.include?(id.to_s) } : {}
       side = entry.except(*SIDE_DROPPED, :edits).merge(content: copy[:content], HIDDEN => true)
+      # A safe-form step's model entry: its text stubbed, its calls kept (as
+      # the request has them).
+      side[:tool_calls] = copy[:tool_calls] if step?(copy)
       saved.empty? ? side : side.merge(edits: saved)
     end
     private_class_method :side_copy

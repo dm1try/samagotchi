@@ -71,8 +71,17 @@ on frontier models" (both layers with a budget). The pieces:
   SELF edit on an entry without calls is one stub line in its role, and a model entry so stubbed loses
   `anthropic_content`, `thinking` and images (P1's H2). A step is left out only when its model entry's SELF edit
   and an edit on every run of its results are sent and none of its results loaded tools; else the call goes with
-  its results as their edits say (the safe form; one result taken off while the call stays is never sent). A
-  left-out step's copies stay in the list, marked `LLMContextView::LEFT_OUT` (stubbed, no images, 0 in `chars`);
+  its results as their edits say (the safe form; one result taken off while the call stays is never sent): a chat
+  step's model entry then keeps its `tool_calls` but sends the stub for its text, without `anthropic_content` and
+  `thinking` (R2-F2, owner option A). Not a native step (its calls are in its text) and not the last model entry sent
+  (a run stopped between steps that a step-limit Continue goes on from: Messages wants that entry's thinking back,
+  `last_calls`); those go as they are. A tool
+  result's run the view can't cut out of its entry (a joined batch whose runs don't match its ids, an output holding
+  `SEPARATOR` + "[x] ", or images with no `image_counts`) would be sent whole, so `LLMContextBatch` refuses an edit of
+  it ("chi can't cut this output out of its batch, so it would still be sent; name its whole step instead",
+  `Refused` `:uncut`; a forget's first step or a safe-form step whose results can't be cut, `:uncut_step`); the view
+  and the batch share the check (`LLMContextView.stubbable?`). `/working-set drop` of such an output only is refused
+  too (`WorkingSetSteer::Refused` `:uncut`). A left-out step's copies stay in the list, marked `LLMContextView::LEFT_OUT` (stubbed, no images, 0 in `chars`);
   `Prompt.sent` drops them before neighbours' roles are read (and `prefill_for` reads the same list),
   `ChatLoop#wire_messages` skips them after the pairs, the reasoning boundary and the image plan are worked out,
   `last_calls` over the sent entries (P1's H1). A dropped step's note is one more line on the nearest sent tool
@@ -82,7 +91,9 @@ on frontier models" (both layers with a budget). The pieces:
   entry the batch changes: a note's result) and `LLMContextForget#staged` read whole-entry edits; the ✂ row
   (`LLMContextNotice`) groups drops and replaces per batch, lists steps, answers and messages by ref, names a
   non-model maker ("loop-guard dropped 2 steps") and carries `batches`; `LLMContextBatch.call(emit:)` gives an
-  always-on batch made in a turn its row. Specs: `llm_context_formats_spec.rb` (P1's checks on the three formats),
+  always-on batch made in a turn its row (a plugin's restore of a drop or a replace too, a `restore` group), and a
+  plugin's batch on the stored messages gets the same row between turns (`Engine#announce_stored_edit`,
+  [llm-context-edits.md](llm-context-edits.md)). Specs: `llm_context_formats_spec.rb` (P1's checks on the three formats),
   `llm_context_inturn_drop_spec.rb`, `llm_context_entries_spec.rb`, `llm_context_refs_spec.rb`.
 - **Hidden or masked text and the side requests** (messages-edit P2b, design 13): what you or a plugin hid or masked
   (a `drop` or a `replace` in force) is in no later request to a model. `LLMContextView.side(conversation)`
@@ -90,7 +101,7 @@ on frontier models" (both layers with a budget). The pieces:
   for an always-on edit is a copy whose content is what the model reads, marked `hidden`, with those edits taken off
   and nothing else of the original (`SIDE_DROPPED`: images, `anthropic_content`, `thinking`, `tool_calls`, `display`,
   `display_refs`); a dropped step's copies (its model entry too) are empty and also marked `left_out`
-  (`side_text` leaves them out for a text reader). A step in the safe form keeps its call, as the request does.
+  (`side_text` leaves them out for a text reader). A step in the safe form keeps its call, as the request does (its text the stub the request sends).
   Forgets and stale stubs are not applied: what the agent forgot to save space can still be read. With no always-on
   edit it returns the same Array. The marks live on the copies only. The readers, each before any slice or copy:
   `Engine#plugin_messages` (`ctx.messages`: `/btw`, a fork, a peer's last answer, the late context judge),

@@ -403,6 +403,19 @@ RSpec.describe Samagotchi::Engine, "working set event" do
       expect(updates.last[:items]).to match([include(key: path), include(key: extra, state: "live")])
     end
 
+    it "refuses with a retry line when the conversation changed under the op, and loses nothing (R2-F4)" do
+      late = { role: "user", kind: "note", content: "a late note" }
+      allow(engine).to receive(:clone_messages).and_wrap_original do |original, messages|
+        original.call(messages).tap { session.messages = session.messages + [late] }
+      end
+
+      result = commands.run("/working-set drop notes.txt")
+
+      expect(result).to have_attributes(status: :error, changed: [], output: Samagotchi::MessagesChanged::WORDS)
+      expect(session.messages.last).to include(content: "a late note")
+      expect(session.messages.none? { |entry| entry[:edits] }).to be(true)
+    end
+
     it "refuses a key not in the set in the exception's words, changing nothing" do
       result = commands.run("/working-set drop other.txt")
 

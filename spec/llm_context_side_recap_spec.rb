@@ -82,7 +82,7 @@ RSpec.describe "The recap after a mask" do
   end
 
   it "discards a recap that covers a masked entry and asks for a new one, which reads no mark and no old recap" do
-    engine.replace_messages(masked(session.messages))
+    engine.replace_messages(masked(session.messages), expected: engine.messages_read)
 
     expect(recap.state).to be_nil
     prompt = pop!(prompts, "a recap request")
@@ -108,7 +108,7 @@ RSpec.describe "The recap after a mask" do
     stale = attempt_thread
     expect(pop!(prompts, "a recap request")).to include(mark)
 
-    engine.replace_messages(masked(session.messages))
+    engine.replace_messages(masked(session.messages), expected: engine.messages_read)
     expect(pop!(prompts, "a recap request")).not_to include(mark)
     gate << :go
     join!(stale, "the stale recap attempt")
@@ -200,7 +200,7 @@ RSpec.describe "The recap after a mask" do
   it "keeps a recap that covers no masked entry" do
     recap.instance_variable_get(:@state)[:covered] = 1
 
-    engine.replace_messages(masked(session.messages))
+    engine.replace_messages(masked(session.messages), expected: engine.messages_read)
 
     expect(recap.state[:text]).to eq("They pasted #{mark}.")
     expect(prompts).to be_empty

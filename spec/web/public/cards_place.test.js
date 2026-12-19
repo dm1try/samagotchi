@@ -357,6 +357,14 @@ test("a between-turn line goes right after its turn: above the next turn's divid
   assert.deepEqual(order(h), ["one", "a1", "t1", "h: after", "gap", "note", "two", "a2"]);
 });
 
+test("a ✂ row announced between turns (a plugin's stored edit) goes after its turn as a line, with its class", () => {
+  const h = history(GAP_NOTE_TURNS);
+  harness(h).cards.placeSnapshotCards([{ type: "llm_context_edited", in_turn: false, text: "✂ tidy dropped 1 step", groups: [],
+                                         batches: [{ id: "b1a2c" }], turns_since: 1 }]);
+  assert.deepEqual(order(h), ["one", "a1", "t1", "✂ tidy dropped 1 step", "gap", "note", "two", "a2"]);
+  assert.ok(h.querySelector(".llm-context"));
+});
+
 test("two between-turn lines keep their order after the turn", () => {
   const h = history(GAP_NOTE_TURNS);
   harness(h).cards.placeSnapshotCards([

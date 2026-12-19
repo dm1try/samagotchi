@@ -99,6 +99,20 @@ RSpec.describe Samagotchi::EditsCommand do
     expect(commands.run("/edits").output).to start_with("no edits in force")
   end
 
+  it "refuses with a retry line when the conversation changed under the change, and loses nothing (R2-F4)" do
+    late = { role: "user", kind: "note", content: "a late note" }
+    allow(engine).to receive(:clone_messages).and_wrap_original do |original, messages|
+      original.call(messages).tap { session.messages = session.messages + [late] }
+    end
+
+    result = commands.run("/edits drop step:t1", yours: true)
+
+    expect(result).to have_attributes(status: :error, changed: [], output: Samagotchi::MessagesChanged::WORDS)
+    expect(session.messages.last).to include(content: "a late note")
+    expect(session.messages.none? { |entry| entry[:edits] }).to be(true)
+    expect(saved).to be_empty
+  end
+
   it "restores the whole edit from any ref it covers" do
     ref = answer_ref
     commands.run(%(/edits drop step:t1 #{ref}), yours: true)

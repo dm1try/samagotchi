@@ -23,6 +23,12 @@ and commands may change between minor versions. How releases are made:
 - `/vibe` keeps the latest 10 outbox rows and prunes delivered history beyond 20 rows per peer session.
 - Long Vibe answers no longer crowd out a chi message offered at the end of the turn.
 - A failed Vibe outbox carry no longer prevents a Continue from preserving unread peer notes.
+- `/edits drop`, `/working-set drop` and a plugin's edit no longer say an output was dropped when chi can't cut it
+  out of its batch (it was still sent); they refuse it and say why.
+- Dropping a step whose result loaded tools no longer keeps sending the model's text and thinking of that step; only
+  its call stays.
+- A plugin's edit or restore of what the model is sent, made between turns or after a turn, now shows its ✂ line
+  with the cost, in the page and the terminal, as the agent's edits do.
 
 ## [0.215.0] - 2026-12-18
 

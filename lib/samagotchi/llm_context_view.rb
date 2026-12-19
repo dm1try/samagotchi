@@ -31,8 +31,9 @@ module Samagotchi
   # output's "[name]" lead (Gemma's prompt writes response:NAME from it),
   # and the run's images go with its text (images and image_counts kept
   # consistent). An entry the view can't split for sure (its runs don't
-  # match its ids, or its images can't be told apart by run) is sent whole.
-  # The view only counts the runs: whatever saves an edit on a run checks
+  # match its ids, or its images can't be told apart by run) is sent whole;
+  # LLMContextBatch refuses an edit of such a run first (.stubbable?, the
+  # check both share). The view only counts the runs: whatever saves an edit on a run checks
   # the entry's runs against its batch's call names first
   # (ToolResponse.runs_named), and the entry's content never changes.
   #
@@ -110,6 +111,51 @@ module Samagotchi
       end
     end
 
+    # Whether the view can send the runs of the tool result at +index+
+    # whose ids are +ids+ as their stubs: the one check the view (#edited)
+    # and whatever saves an edit on a run (LLMContextBatch) share. An entry
+    # whose runs don't match its ids (a joined output holding SEPARATOR +
+    # "[x] "), or whose images can't be told apart by run (no
+    # image_counts), is sent whole: an edit of one of its runs would be
+    # saved and never applied.
+    def self.stubbable?(conversation, index, ids)
+      entry = LLM::Utf8Scrub.messages([conversation[index]]).first
+      refs = ToolIds.refs_at(conversation, index)
+      stubbed = refs.each_index.select { |run| ids.include?(refs[run].id) }
+      !split(entry, refs.size, stubbed).nil?
+    end
+
+    # +entry+'s content as +count+ runs and what its images become with the
+    # runs at +stubbed+ stubbed (:kept when none is), nil when the view
+    # can't tell them apart (#stubbable?).
+    # @return [Array(Array<ToolResponse::RunText>, Object), nil]
+    def self.split(entry, count, stubbed)
+      texts = ToolResponse.runs(entry[:content], count)
+      return nil unless texts.size == count
+
+      images = stubbed.empty? ? :kept : kept_images(entry, count, stubbed)
+      images.nil? ? nil : [texts, images]
+    end
+
+    # The entry's [images, image_counts] without the stubbed runs' ones;
+    # nil when they can't be told apart by run.
+    def self.kept_images(entry, run_count, stubbed)
+      images = Array(entry[:images])
+      return [[], nil] if images.empty?
+      return [[], nil] if run_count == 1
+
+      counts = entry[:image_counts]
+      return nil unless counts.is_a?(Array) && counts.size == run_count && counts.sum == images.size
+
+      offset = 0
+      kept = counts.each_with_index.flat_map do |count, run|
+        slice = images[offset, count]
+        offset += count
+        stubbed.include?(run) ? [] : slice
+      end
+      [kept, counts.each_with_index.map { |count, run| stubbed.include?(run) ? 0 : count }]
+    end
+
     # The view under +llm_context+'s strategy (LLMContextStrategy::Resolved,
     # a turn's TurnSettings#llm_context), none without one: what both loops
     # format the conversation through, so the warm-up warms the prompt the
@@ -143,6 +189,9 @@ module Samagotchi
       steps = left_out_steps(conversation)
       group.more = more_steps(steps)
       group.hidden = steps.flat_map(&:indexes).to_set
+      group.last_model = (conversation.size - 1).downto(0).find do |at|
+        conversation[at][:role].to_s == "model" && !group.hidden.include?(at)
+      end
       sent = conversation.each_with_index.map { |entry, index| edited(conversation, entry, index, group) }
       steps.empty? ? sent : leave_out(conversation, sent, steps, group)
     end
@@ -159,8 +208,9 @@ module Samagotchi
     # +paired+: the ids of the runs that pair with their calls; +more+: per
     # forget key, how many of its steps are left out (said once, on its
     # first sent stub; a key is taken out once said); +hidden+: the indexes
-    # of left-out entries; +current+: the index of the entry being edited.
-    Group = Struct.new(:first, :key, :paired, :more, :hidden, :current)
+    # of left-out entries; +current+: the index of the entry being edited;
+    # +last_model+: the index of the last model entry sent.
+    Group = Struct.new(:first, :key, :paired, :more, :hidden, :current, :last_model)
     private_constant :Group
 
     # One left-out step: its model entry's and results' indexes, and the
@@ -179,7 +229,7 @@ module Samagotchi
     private
 
     def edited(conversation, entry, index, group)
-      return whole_entry(entry) unless entry[:role].to_s == "tool_response"
+      return whole_entry(entry, index, group) unless entry[:role].to_s == "tool_response"
 
       group.current = index
 
@@ -191,11 +241,8 @@ module Samagotchi
       shown = forget? ? refs.each_index.select { |run| group.paired.include?(refs[run].id) && !refs[run].derived? } : []
       return whole(entry, group) if stubbed.empty? && shown.empty?
 
-      texts = ToolResponse.runs(entry[:content], refs.size)
-      return whole(entry, group) unless texts.size == refs.size
-
-      images = stubbed.empty? ? :kept : kept_images(entry, refs.size, stubbed)
-      return whole(entry, group) if images.nil?
+      texts, images = self.class.split(entry, refs.size, stubbed)
+      return whole(entry, group) unless texts
 
       texts = texts.each_with_index.map do |text, run|
         edit = edits[refs[run].id] if stubbed.include?(run)
@@ -208,16 +255,30 @@ module Samagotchi
 
     # A whole entry's sent edit (LLMContextEdit::SELF): one stub line in its
     # own role, without its saved blocks, thinking and images. A step's
-    # model entry is never stubbed here: it is left out with its results
-    # (#leave_out) or sent as it is (the safe form).
-    def whole_entry(entry)
+    # model entry is left out with its results (#leave_out), or, in the safe
+    # form (one of its results loaded tools, or holds no edit of the
+    # step's call), keeps its calls with the stub for its text (R2-F2):
+    # only a chat entry (its calls in tool_calls; a native entry's are in
+    # its text, so it goes as it is), and never the last model entry sent
+    # (a run stopped between steps: a step-limit Continue goes on from it,
+    # and Messages wants its thinking back, ChatLoop#wire_messages'
+    # last_calls).
+    def whole_entry(entry, index, group)
       edit = LLMContextEdit.on(entry)[LLMContextEdit::SELF]
-      return entry unless edit && sends?(edit) && !self.class.step?(entry)
+      return entry unless edit && sends?(edit)
+      return entry if self.class.step?(entry) && !safe_form_stub?(entry, index, group)
 
       # A note's text is never a literal-preserved line's (a recovery
       # message's): it takes the escape.
       entry.merge(content: edit.stub(whole: true), EDITED => true)
            .except(:anthropic_content, :thinking, :images, :image_counts, :preserve_literals)
+    end
+
+    # Whether a step's model entry with a sent SELF edit is sent with its
+    # calls and the stub for its text (#whole_entry).
+    def safe_form_stub?(entry, index, group)
+      calls = entry[:tool_calls]
+      calls.is_a?(Array) && !calls.empty? && !group.hidden.include?(index) && index != group.last_model
     end
 
     # The steps whose every part holds a sent edit: the model entry's SELF
@@ -368,25 +429,6 @@ module Samagotchi
 
         "lines #{from + offset}-#{to + offset} kept:\n#{lines[(from - 1)..(to - 1)].join.chomp}"
       end
-    end
-
-    # The entry's [images, image_counts] without the stubbed runs' ones;
-    # nil when they can't be told apart by run.
-    def kept_images(entry, run_count, stubbed)
-      images = Array(entry[:images])
-      return [[], nil] if images.empty?
-      return [[], nil] if run_count == 1
-
-      counts = entry[:image_counts]
-      return nil unless counts.is_a?(Array) && counts.size == run_count && counts.sum == images.size
-
-      offset = 0
-      kept = counts.each_with_index.flat_map do |count, run|
-        slice = images[offset, count]
-        offset += count
-        stubbed.include?(run) ? [] : slice
-      end
-      [kept, counts.each_with_index.map { |count, run| stubbed.include?(run) ? 0 : count }]
     end
 
     def with_images(entry, (images, counts))

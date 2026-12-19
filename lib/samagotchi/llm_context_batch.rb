@@ -5,11 +5,13 @@ require "time"
 require_relative "llm_context_edit"
 require_relative "llm_context_refs"
 require_relative "llm_context_apply"
+require_relative "llm_context_notice"
 require_relative "log"
 require_relative "cache_confirm"
 require_relative "llm_context_view"
 require_relative "shown_text"
 require_relative "token_usage"
+require_relative "tool_response"
 require_relative "working_set_steer"
 require_relative "guardrails/context"
 require_relative "guardrails/targets"
@@ -101,6 +103,12 @@ module Samagotchi
         # commands act for the user only; the agent's way in is its tool).
         agent_line: "/edits changes are the user's own (a web tab, a chi TUI, the user's script): " \
                     "an agent's line is not run; forget your own outputs, steps and old answers with forget_outputs",
+        # A drop, a replace or a forget of a run the view can't cut out of
+        # its batch's text (LLMContextView.stubbable?): refused, as it
+        # would be saved and still sent (R2-F1).
+        uncut: "chi can't cut this output out of its batch, so it would still be sent; " \
+               "name its whole step instead",
+        uncut_step: "chi can't cut this step's outputs out of their batch, so they would still be sent",
         # A restore of chi's stub of an outdated output (design 7).
         stale: "chi's stub of an outdated output: a newer copy is sent; nothing to restore",
         # The edits route's body (or /edits apply's JSON) that isn't one.
@@ -197,17 +205,42 @@ module Samagotchi
         case target
         when LLMContextRefs::Refusal then refuse(work, target.ref, target.why)
         when LLMContextRefs::Batch then refuse(work, target.ref, LLMContextRefs::WORDS[:no_output])
-        when LLMContextRefs::Output then add(work, target.ref, [[target.index, build(work, op, target.id, target.index)]])
+        when LLMContextRefs::Output
+          next refuse(work, target.ref, Refused.text(:uncut)) unless uncut(work.conversation, [target.index], [target.id]).empty?
+
+          add(work, target.ref, [[target.index, build(work, op, target.id, target.index)]])
         when LLMContextRefs::Entry
           add(work, target.ref, [[target.index, build(work, op, LLMContextEdit::SELF, target.index)]])
         when LLMContextRefs::Step
           next refuse(work, target.ref, LLMContextRefs::WORDS[:whole_step]) if op.kind == :replace
+          next refuse(work, target.ref, Refused.text(:uncut_step)) if uncut_step?(work, target, first_step)
 
           pairs = target.results.map { |index, id| [index, build(work, op, id, index)] }
           pairs << [target.model, build(work, op, LLMContextEdit::SELF, target.model)] unless target.equal?(first_step)
           add(work, target.ref, pairs)
         end
       end
+    end
+
+    # The indexes among +indexes+ of the tool results whose runs named by
+    # +ids+ the view can't send as stubs (LLMContextView.stubbable?): an
+    # edit there would be saved, listed and answered, and the whole output
+    # still sent.
+    def uncut(conversation, indexes, ids)
+      indexes.uniq.reject { |index| LLMContextView.stubbable?(conversation, index, ids) }
+    end
+
+    # Whether +step+'s results would go through the view's per-run stubs,
+    # not left out whole with their model entry (a forget's first step: it
+    # keeps its call; a step whose result loaded tools: the safe form,
+    # LLMContextView#results_sent?), and one of them can't be cut.
+    def uncut_step?(work, step, first_step)
+      conversation = work.conversation
+      stubbed = step.equal?(first_step) || step.results.any? do |index, _id|
+        loaded = conversation[index][ToolResponse::LOADED]
+        loaded.is_a?(Array) && !loaded.empty?
+      end
+      stubbed && !uncut(conversation, step.results.map(&:first), step.results.map(&:last)).empty?
     end
 
     def add(work, ref, pairs)
@@ -285,14 +318,43 @@ module Samagotchi
     # The ✂ row for the always-on edits a call saved (LLMContextNotice); a
     # row that can't be built never breaks the turn.
     def emit_always_on(emit, conversation, result)
-      places = result.places.select { |_index, edit| LLMContextEdit::ALWAYS_ON.include?(edit.kind) }
-      return if places.empty?
+      event = notice_event(conversation, result, moment: :request)
+      emit.call(event) if event
+    rescue StandardError => e
+      Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
+    end
+
+    # The ✂ row (LLMContextNotice) of +result+'s always-on edits: the drops
+    # and replaces it saved, and those a restore took off (as a "restore"
+    # group: the forget_outputs row says the agent's own restores, which
+    # take back forgets only). nil when it holds none.
+    # @return [Hash, nil]
+    def notice_event(conversation, result, moment:)
+      always_on = ->(edit) { edit && LLMContextEdit::ALWAYS_ON.include?(edit.kind) }
+      places = result.places.select { |_index, edit| always_on.call(edit) }
+      places += result.taken.select { |_index, edit| always_on.call(edit) }
+                      .map { |index, edit| [index, edit.with(kind: LLMContextNotice::RESTORE.to_sym)] }
+      return nil if places.empty?
 
       outcome = LLMContextApply::Outcome.new(applied: places.map(&:last), staged: 0, freed_chars: result.freed_chars,
                                              tail_chars: result.tail_chars, why: nil, places: places)
-      emit.call(LLMContextNotice.event(conversation, outcome, moment: :request))
-    rescue StandardError => e
-      Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
+      LLMContextNotice.event(conversation, outcome, moment: moment)
+    end
+
+    # The ✂ row of a batch saved on the stored messages, outside a turn's
+    # stream (a plugin's command or after_turn edit or restore: Engine#announce_stored_edit):
+    # #notice_event's, its line followed by the cost words with "the next
+    # turn" (LLMContextBatch::Guard.cost_sentence, as ReviseDrop's row at a
+    # turn's end); nil when it holds no always-on edit. +conversation+: the
+    # list after the save.
+    # @return [Hash, nil]
+    def stored_notice(conversation, result, price: nil)
+      event = notice_event(conversation, result, moment: :turn_end)
+      return nil unless event
+
+      # The line says what it frees: the sentence only the tail.
+      cost = Guard.cost_sentence(nil, result.tail_chars, price: price, between_turns: true)
+      event.merge(text: "#{event[:text]}. #{cost}")
     end
 
     # A forget and a replace carry the call's note; a drop's note comes
@@ -303,7 +365,7 @@ module Samagotchi
       end
     end
 
-    private_class_method :save, :edit_op, :add, :refuse, :build, :restore_op, :step_self, :emit_always_on
+    private_class_method :save, :edit_op, :uncut, :uncut_step?, :add, :refuse, :build, :restore_op, :step_self, :emit_always_on
 
     # Who may edit what (messages-edit design 4 and 6): one place asked on
     # every way in. P3 has the agent's way (forget_outputs): its refusals

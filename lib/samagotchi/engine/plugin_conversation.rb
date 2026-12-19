@@ -23,6 +23,8 @@ module Samagotchi
     #   is told to its caller (Plugin::ConversationChange.changed!: the worker
     #   saves, the rollback window closes); after_turn's is saved with the
     #   turn.
+    #   Either way its ✂ row is announced between turns
+    #   (#announce_stored_edit).
     # - Refused (fail closed): a thread beside the running turn (an anytime
     #   command, a service: the turn's end would overwrite the stored
     #   messages), a hook before the loop's turn started (before_turn: the
@@ -68,30 +70,42 @@ module Samagotchi
         turn.tally if turn && turn_context && turn.turn_id == turn_context.id
       end
 
-      # The stored messages, under the next turn's strategy. The commit is a
-      # compare-and-swap under the event lock: the list the call read must
+      # The stored messages, under the next turn's strategy. The commit is
+      # #replace_messages' compare-and-swap: the list the call read must
       # still be the session's, and between turns no turn may have started
       # (an anytime or panel command runs on its own thread, and a card it
       # waits on can outlast a whole turn), else nothing is saved
       # (ConversationError :changed) rather than a stale copy put back.
       def stored_place(session, context, tally = nil)
-        read = session.messages
-        captured = Array(read)
+        read = messages_read(session)
+        captured = Array(read.list)
         commit = lambda do |messages|
           synchronize_events do
-            stale = !@session.equal?(session) || !session.messages.equal?(read) ||
-                    Array(session.messages).size != captured.size || (context.nil? && @turn_state.running?)
-            raise Plugin::ConversationError, Plugin::Conversation::WORDS.fetch(:changed) if stale
-
-            replace_messages(messages)
+            replace_messages(messages, expected: read)
             announce_working_set(session)
+          rescue MessagesChanged
+            raise Plugin::ConversationError, Plugin::Conversation::WORDS.fetch(:changed)
           end
           Plugin::ConversationChange.changed!
         end
         LLMContextPlugin::Place.new(where: :stored, conversation: captured,
                                     layers: LLMContextView.new(strategy: working_set_strategy).layers, guard: edit_guard,
                                     turn_context: context, commit: commit, turn_id: context&.id, model: effective_model_ref,
-                                    **{ tally: tally }.compact)
+                                    notice: method(:announce_stored_edit), **{ tally: tally }.compact)
+      end
+
+      # The ✂ row of a change on the stored messages, outside a turn's
+      # stream (a plugin's command or after_turn edit or restore): the same
+      # LLMContextNotice event a turn's batch emits
+      # (LLMContextBatch.stored_notice: its line and the cost with the next
+      # turn), announced between turns, so the Bridge keeps it for a reload
+      # and the page and the TUI draw it as the turn's row. A row that can't
+      # be built never breaks the change.
+      def announce_stored_edit(conversation, result)
+        event = LLMContextBatch.stored_notice(conversation, result, price: cache_restart_price)
+        announce(event.merge(between_turns: true)) if event
+      rescue StandardError => e
+        Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
       end
     end
   end

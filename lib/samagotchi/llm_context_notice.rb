@@ -35,11 +35,18 @@ module Samagotchi
   # model's ("loop-guard dropped 1 step"). +batches+ lists the batches the
   # row applied, [{id:, kind:, by:}] (id nil for an edit saved before
   # batches). An always-on batch made in a turn (a drop, a replace: never
-  # staged) gets its row too (LLMContextBatch.call's +emit+).
+  # staged) gets its row too (LLMContextBatch.call's +emit+), and so does a
+  # plugin's restore of one ({kind: "restore"}: "✂ loop-guard restored 1
+  # step"); a plugin's batch on the stored messages (a command, after_turn)
+  # gets the same row between turns (LLMContextBatch.stored_notice, through
+  # Engine#announce_stored_edit).
   module LLMContextNotice
     TYPE = :llm_context_edited
     # A forget's note on the row, at most (the stub keeps all of it).
     NOTE_MAX = 300
+    # A restore's group (LLMContextBatch.notice_event: a drop or a replace
+    # taken off, outside the agent's forget_outputs, whose own row says it).
+    RESTORE = "restore"
     WHY = { payoff: "paid off", top_bucket: "the context is nearly full", turn_end: "at turn end" }.freeze
 
     module_function
@@ -140,9 +147,11 @@ module Samagotchi
       LLMContextView.step_results(conversation, model).flat_map { |at| ToolIds.refs_at(conversation, at).map(&:id) }
     end
 
-    # [{id:, kind:, by:}] per call, in order (stale stubs have none).
+    # [{id:, kind:, by:}] per call, in order (stale stubs have none, nor
+    # a restore: the batch it took back is gone, so the row's tap opens
+    # the list at no edit).
     def batches(places)
-      places.reject { |_, edit| edit.kind == :stale }.map(&:last).uniq { |edit| key(edit) }
+      places.reject { |_, edit| %i[stale restore].include?(edit.kind) }.map(&:last).uniq { |edit| key(edit) }
             .map { |edit| { id: edit.batch, kind: edit.kind.to_s, by: edit.by } }
     end
 
@@ -164,13 +173,17 @@ module Samagotchi
       done = []
       forgot = counted(groups.select { |group| group[:kind] == "forget" })
       done << "forgot #{forgot}" unless forgot.empty?
-      { "drop" => "dropped", "replace" => "edited" }.each do |kind, verb|
+      { "drop" => "dropped", "replace" => "edited", "restore" => "restored" }.each do |kind, verb|
         groups.select { |group| group[:kind] == kind }.group_by { |group| group[:by] }.each do |by, made|
           done << "#{LLMContextEdit.who(by)} #{verb} #{counted(made)}"
         end
       end
       stale = groups.select { |group| group[:kind] == "stale" }.sum { |group| group[:items].size }
       done << "stubbed #{count(stale, "stale read")}" if stale.positive?
+      # A restore frees nothing: its row says what it took back (and its
+      # caller the cost, LLMContextBatch.stored_notice).
+      return "✂ #{done.join(", ")}" if groups.all? { |group| group[:kind] == RESTORE }
+
       frees = freed.positive? ? "frees ~#{k(freed)}" : "frees nothing"
       frees += " (#{WHY[why]})" if WHY.key?(why)
       line = "✂ #{done.join(", ")} · #{frees}"

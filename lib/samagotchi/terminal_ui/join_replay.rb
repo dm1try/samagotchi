@@ -74,6 +74,12 @@ module Samagotchi
             next if entry[:in_turn]
 
             @screen.commit(EventRenderer.hook_notice_line(entry)) if joining && entry[:turns_since].to_i.zero?
+          # A ✂ row announced between turns (a plugin's change of the stored
+          # messages): as a between-turns notice; a turn's own is its row.
+          when "llm_context_edited"
+            next if entry[:in_turn]
+
+            @renderer.call(entry.merge(type: :llm_context_edited)) if joining && entry[:turns_since].to_i.zero?
           when "card"
             next unless joining ? entry[:turns_since].to_i.zero? : !entry[:earlier] && !@renderer.card_shown?(entry[:id])
 

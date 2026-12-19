@@ -40,6 +40,18 @@ RSpec.describe Samagotchi::Bridge::CardStore do
     expect(entry.keys - store_keys).to match_array(fields.fetch(:question_requested))
   end
 
+  it "keeps a ✂ row announced between turns (a plugin's stored edit) as a between-turn entry; a retry row none" do
+    store = described_class.new
+    store.call({ type: :turn_started, turn_id: "t1" })
+    store.call({ type: :turn_completed, turn_id: "t1" })
+    store.call(event_for(:llm_context_edited, fields.fetch(:llm_context_edited)).merge(between_turns: true))
+    store.call(event_for(:empty_answer_retry, fields.fetch(:empty_answer_retry)))
+
+    expect(store.list.size).to eq(1)
+    entry = store.list.last
+    expect(entry).to include(type: :llm_context_edited, in_turn: false, text: "llm_context_edited-text")
+  end
+
   it "saves after each TurnNotice event" do
     expect(described_class::SAVED_ON).to include(*fields.keys)
   end
