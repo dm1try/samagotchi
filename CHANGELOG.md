@@ -13,6 +13,11 @@ and commands may change between minor versions. How releases are made:
 - vibe-peer 0.1.1: the install card says that without the two allowlist lines Vibe asks before each chi command;
   after a turn-end hand-over, a line under Vibe's answer names what chi sent (reinstall with /vibe install-skill).
 
+### Fixed
+
+- A `/reload` that fails after its switch, or whose old services fail to stop, still stops the old version's setup
+  tasks, starts the new ones and updates the web's participant view.
+
 ## [0.215.0] - 2026-12-18
 
 ### Added

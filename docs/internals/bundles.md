@@ -285,8 +285,11 @@ replaces its Bridge registrations and detaches viewers without joining them; an 
 trouble, without undoing the Engine switch. With no worker the seam returns zero.
 `PromptSections#evaluate` writes a last good text only for a section still registered (the same object), so a build
 that ran across a swap writes nothing for the new version; every build runs on the worker loop today. A raise after
-the swap stood (the record, a namespace, the forgotten lines) still publishes it and rebuilds the prompt
-(`Reload#after_swap_publishes`), then raises on. Before step 3, the running
+the swap stood (the record, a namespace, the forgotten lines) still runs the same after-steps as a switch that
+stands (`Reload#after_swap_of`), then raises on. `Reload#after_swap` is the one list of after-steps for a switch, an
+out and such a raise: the removed services stopped, `PluginTasks#replace` for the old init tasks, `#publish` (with the
+new init tasks and `judgments_changed:`), the audiences swapped; each step rescued on its own (log
+`plugin_reload_after_swap_failed`, its `Class: message` into `Outcome#trouble`), so the later ones still run. Before step 3, the running
 load's `chi.on_reload` check receives a `ReloadChange` on a
 `BackgroundThread` and has a fixed two-second join bound. `chi.no_reload` is
 checked before the new version's question; a test load is still allowed to

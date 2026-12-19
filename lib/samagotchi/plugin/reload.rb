@@ -50,10 +50,13 @@ module Samagotchi
     #    from just before it until its record is written: it runs.
     # 5. After it: the load record updated, the old namespace removed, the
     #    bundle's load and hook failure lines and its start line
-    #    (Runtime#drop_start_line) forgotten, then the tools
-    #    published (+after_switch+, told when a prompt text changed). A
-    #    raise in that last part keeps the switch: the outcome is still
-    #    :reloaded, its +trouble+ says what failed.
+    #    (Runtime#drop_start_line) forgotten, then #after_swap (the old
+    #    services stopped, the old init tasks replaced, the tools published
+    #    with +after_switch+, told when a prompt text changed, the audiences
+    #    swapped), each step on its own. A raise in that last part keeps the
+    #    switch: the outcome is still :reloaded, its +trouble+ says what
+    #    failed. A raise before it, after the swap stood, still runs
+    #    #after_swap, then raises on.
     class Reload
       # What a reload came to (ReloadCommand words it). +kind+:
       #   :no_plugins (this Engine loads none), :reserved (one of chi's own
@@ -111,6 +114,11 @@ module Samagotchi
       # names were read before the switch.
       PeerChange = Data.define(:added, :dropped)
       KitChange = Toolkit::KitChange
+
+      # What #after_swap did: the old init tasks it marked replaced, the
+      # audiences' change (Outcome::AudienceChange, nil), and +trouble+
+      # ("Class: message" of each after-step that raised, "; "-joined; nil).
+      AfterSwap = Data.define(:replaced_tasks, :audiences, :trouble)
 
       # A declared tools change: names added, dropped, and changed in place.
       ToolChange = Data.define(:added, :removed, :changed)
@@ -571,7 +579,8 @@ module Samagotchi
       # the record, the old namespace, the forgotten failure lines, the
       # bundle's start line) runs
       # inside the runtime's #switching, so Runtime#state sees all of it or
-      # none; publishing the tools (+after_switch+) runs after, outside it.
+      # none; #after_swap (publishing the tools among its steps) runs
+      # after, outside it.
       # +prompt+ the prompt texts' change (nil: none), +seeds+ the new
       # sections' texts as read.
       def switch(bundle, source, running, start_failures, built, origin, prompt:, peers:, kit:, seeds:)
@@ -580,8 +589,10 @@ module Samagotchi
         counts = api.counts.freeze
         names = api.names
         listing = @registries.commands.listing
+        judgment_declarations = api.judgment_declarations
         swapped = nil
-        result, lines_gone = after_swap_publishes(bundle, -> { swapped }, prompt) do
+        lines_gone, after = after_swap_of(bundle, -> { swapped }, prompt: prompt, judgments: judgment_declarations,
+                                                                  audiences: api.audience_declarations) do
           switching do
             # The new load runs from its first swapped entry on, though its
             # record comes after the switch (a failed one changes nothing).
@@ -609,26 +620,20 @@ module Samagotchi
             hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
             # Its start line goes with the switch (a state read sees both or neither).
             start_line = @runtime&.drop_start_line(bundle)
-            [swapped, !start_failures.empty? || hooks_forgotten || !start_line.nil?]
+            !start_failures.empty? || hooks_forgotten || !start_line.nil?
           end
         end
-        stop_services(bundle, result.services_removed)
-        replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
-        init_tasks = result.init_tasks unless result.init_tasks.empty?
-        judgment_declarations = api.judgment_declarations
-        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?,
-                          init_tasks: init_tasks, judgments_changed: !result.judgments_removed.empty? || !judgment_declarations.empty?)
-        audiences, trouble = swap_audiences(bundle, result.audiences_removed, api.audience_declarations, trouble)
+        result = swapped
         result.skipped.each { |why| Log.warn(:plugins, "plugin_tool_skipped", bundle: bundle, msg: why) }
         Log.info(:plugins, "plugin_reloaded", bundle: bundle, from: running&.code_hash, code_hash: source.code_hash,
                                               tools_changed: result.tools_changed, prompt_changed: !prompt.nil?, **counts)
         Outcome.new(kind: :reloaded, bundle: bundle, running: running&.code_hash, code_hash: source.code_hash,
                     counts: counts, tools_changed: result.tools_changed, prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing,
-                    warnings_changed: lines_gone, trouble: trouble, peers: peers, kit: kit,
+                    warnings_changed: lines_gone, trouble: after.trouble, peers: peers, kit: kit,
                     services: service_change(api.services, result.services_removed),
-                    inits: init_change(result.init_tasks, replaced_tasks),
-                    judgments: judgment_change(result.judgments_removed, judgment_declarations), audiences: audiences)
+                    inits: init_change(result.init_tasks, after.replaced_tasks),
+                    judgments: judgment_change(result.judgments_removed, judgment_declarations), audiences: after.audiences)
       end
 
       # A test bundle taken out (step 1 let only one this worker loaded from
@@ -658,7 +663,7 @@ module Samagotchi
 
         listing = @registries.commands.listing
         swapped = nil
-        result, lines_gone = after_swap_publishes(bundle, -> { swapped }, prompt) do
+        lines_gone, after = after_swap_of(bundle, -> { swapped }, prompt: prompt) do
           switching do
             begin
               swapped = Swap.out(@registries, bundle: bundle)
@@ -672,49 +677,85 @@ module Samagotchi
             Loader.remove_namespace(running.namespace)
             hooks_forgotten = @hook_routes.forget_bundle_failures(bundle)
             start_line = @runtime&.drop_start_line(bundle)
-            [swapped, hooks_forgotten || !start_line.nil?]
+            hooks_forgotten || !start_line.nil?
           end
         end
-        stop_services(bundle, result.services_removed)
-        replaced_tasks = @registries.plugin_tasks&.replace(result.init_removed) || []
-        trouble = publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?, judgments_changed: !result.judgments_removed.empty?)
-        audiences, trouble = swap_audiences(bundle, result.audiences_removed, [], trouble)
+        result = swapped
         Log.info(:plugins, "plugin_unloaded", bundle: bundle, code_hash: hash, tools_changed: result.tools_changed,
                                               prompt_changed: !prompt.nil?)
         Outcome.new(kind: :out, bundle: bundle, running: hash, counts: running.counts, tools_changed: result.tools_changed,
                     prompt: prompt, prompt_changed: !prompt.nil?,
                     commands_changed: listing != @registries.commands.listing, warnings_changed: lines_gone,
-                    trouble: trouble, origin: running.origin, peers: peers, kit: kit,
+                    trouble: after.trouble, origin: running.origin, peers: peers, kit: kit,
                     services: service_change([], result.services_removed),
-                    inits: init_change([], replaced_tasks), audiences: audiences)
+                    inits: init_change([], after.replaced_tasks), audiences: after.audiences)
       end
 
-      def swap_audiences(bundle, old, current, trouble)
-        return [nil, trouble] if old.empty? && current.empty?
+      # The audiences' after-step: [Outcome::AudienceChange or nil, nil], or
+      # [nil, "Class: message"] when the worker's seam raised.
+      def swap_audiences(bundle, old, current)
+        return [nil, nil] if old.empty? && current.empty?
 
         require_relative "../web/principal"
         detached = @audience_swap.call(bundle)
         participant = Web::AudienceRef::BY_ROLE.fetch("participant")
         dropped = old.any? { |declaration| declaration.name == participant } &&
                   current.none? { |declaration| declaration.name == participant }
-        [Outcome::AudienceChange.new(detached: detached, dropped: dropped), trouble]
+        [Outcome::AudienceChange.new(detached: detached, dropped: dropped), nil]
       rescue StandardError => e
         Log.warn(:plugins, "plugin_reload_audience_swap_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
-        [nil, [trouble, "#{e.class}: #{e.message.to_s[0, 300]}"].compact.join("; ")]
+        [nil, "#{e.class}: #{e.message.to_s[0, 300]}"]
       end
 
-      # The switch's block (+swapped+ → the Swap::Result once the swap
-      # stood): a raise after the swap (the record, a namespace, the
-      # forgotten lines) still publishes the tools and, when +prompt+
-      # changed, rebuilds the prompt, so the new sections never sit with the
-      # old prompt; then it raises on.
-      def after_swap_publishes(bundle, swapped, prompt)
+      # The switch's or the out's block (+swapped+ → the Swap::Result once
+      # the swap stood), then #after_swap: [the block's value, AfterSwap].
+      # A raise after the swap stood (the record, a namespace, the
+      # forgotten lines) still runs #after_swap, so the new sections never
+      # sit with the old prompt nor the old init tasks with the new
+      # version; then it raises on. A swap that failed (+swapped+ nil)
+      # runs none.
+      def after_swap_of(bundle, swapped, prompt:, judgments: [], audiences: [])
+        begin
+          value = yield
+        rescue Exception # rubocop:disable Lint/RescueException -- whatever raised, a swap that stood gets its after-steps
+          result = swapped.call
+          after_swap(bundle, result, prompt: prompt, judgments: judgments, audiences: audiences) if result
+          raise
+        end
+        [value, after_swap(bundle, swapped.call, prompt: prompt, judgments: judgments, audiences: audiences)]
+      end
+
+      # What follows a swap that stood (+result+ the Swap::Result), one
+      # list for a switch, an out and a raise after either: the removed
+      # services stopped, the old version's init tasks replaced, the tools
+      # published (+after_switch+: +prompt+ the prompt texts' change, the
+      # new init tasks, whether a judgment changed; +judgments+ and
+      # +audiences+ the new version's declarations, [] for an out), the
+      # audiences swapped. Each step on its own: a raise is logged and goes
+      # into +trouble+, and the next steps still run.
+      # @return [AfterSwap]
+      def after_swap(bundle, result, prompt:, judgments: [], audiences: [])
+        troubles = []
+        after_step(bundle, :services, troubles) { stop_services(bundle, result.services_removed) }
+        replaced = after_step(bundle, :init_tasks, troubles) { @registries.plugin_tasks&.replace(result.init_removed) } || []
+        init_tasks = result.init_tasks unless result.init_tasks.empty?
+        troubles << publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?, init_tasks: init_tasks,
+                                                          judgments_changed: !result.judgments_removed.empty? || !judgments.empty?)
+        change, trouble = swap_audiences(bundle, result.audiences_removed, audiences)
+        troubles << trouble
+        trouble = troubles.compact.join("; ")
+        AfterSwap.new(replaced_tasks: replaced, audiences: change, trouble: trouble.empty? ? nil : trouble)
+      end
+
+      # One after-step: its value, or nil when it raised (logged, its
+      # "Class: message" into +troubles+).
+      def after_step(bundle, step, troubles)
         yield
-      rescue Exception # rubocop:disable Lint/RescueException -- whatever raised, a swap that stood is published
-        result = swapped.call
-        stop_services(bundle, result.services_removed) if result
-        publish(bundle, result.tools_changed, prompt_changed: !prompt.nil?) if result
-        raise
+      rescue StandardError => e
+        Log.warn(:plugins, "plugin_reload_after_swap_failed", bundle: bundle, step: step, error: e.class.name,
+                                                              msg: e.message.to_s[0, 300])
+        troubles << "#{e.class}: #{e.message.lines.first.to_s.strip}"
+        nil
       end
 
       # The block under the runtime's mutex (Runtime#switching), or as is
