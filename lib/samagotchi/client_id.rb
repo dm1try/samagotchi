@@ -126,6 +126,11 @@ module Samagotchi
     # context changes and any id chi doesn't know (UNKNOWN) are no human's.
     # Whether chi web draws a sender's opening closed: its row's closed
     # (ClientId.closed?, which Speaker.closed_sender? reads).
+    # Worker::CommandQueue uses distinct sender rules for session commands:
+    #   rule       road                            why
+    #   confirm?   /thinking, /reasoning-history   only an interactive screen can answer; cards cannot
+    #   user_ui?   /reload                         only an interactive screen can answer
+    #   yours?     /edits                          owner only; chi send is an owner road
     ROWS = [
       Sender.new(match: WEB_PREFIX, **person, label: "web"),
       Sender.new(match: WEB_RESTART, **person, label: "web"),
