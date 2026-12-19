@@ -62,7 +62,7 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
 
   def fire_before_turn(engine)
     event = {}
-    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    engine.hooks.fire(:before_turn, event)
     event[:marks]
   end
 
@@ -134,7 +134,7 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
 
   describe "forgetting a bundle's lines" do
     it "drops one bundle's hook failure lines, so its next failure tells again" do
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
       routes.plugin_hook_failed("plugin.rb (bundle spikey) before_turn hook", "RuntimeError: v5")
       routes.plugin_hook_failed("plugin.rb (bundle other) before_turn hook", "RuntimeError: x")
@@ -148,7 +148,7 @@ RSpec.describe "Plugin reload groundwork in an Engine" do
     end
 
     it "drops a prompt section's line too, whose label ends with the bundle, and not a longer name's (plan K1b)" do
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
       routes.plugin_hook_failed("prompt section teach (bundle spikey)", "RuntimeError: x", effect: :section)
       routes.plugin_hook_failed("prompt section teach (bundle spikey2)", "RuntimeError: y", effect: :section)

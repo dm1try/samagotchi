@@ -27,7 +27,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       s.messages = [{ role: "user", content: "hi" }, { role: "model", content: "hello" }]
     end
   end
-  let(:tools) { engine.instance_variable_get(:@tools) }
+  let(:tools) { engine.tools }
   let(:kernel) { engine.instance_variable_get(:@kernel) }
 
   around { |example| with_config_home(File.join(tmpdir, "config")) { example.run } }
@@ -497,7 +497,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       engine.session = session
       data_dir = File.join(state_home, "samagotchi", "plugins", "sample-plugin")
       expect(Dir.exist?(data_dir)).to be false
-      engine.instance_variable_get(:@hooks).fire(:after_turn, { type: :after_turn })
+      engine.hooks.fire(:after_turn, { type: :after_turn })
       expect(File.read(File.join(data_dir, "turns.log"))).to eq("#{session.id}\n")
     end
   end
@@ -515,7 +515,7 @@ RSpec.describe "The sample-plugin bundle (Plugin::Api and Plugin::Context)" do
       eng = nil
       expect { eng = Samagotchi::Engine.new(client: client) }
         .to output(%r{command /model is already registered \(core\)}).to_stderr
-      expect(eng.instance_variable_get(:@tools).key?("fine_tool")).to be false
+      expect(eng.tools.key?("fine_tool")).to be false
       expect(eng.plugin_failures.list.map(&:what)).to eq(["plugin plugin.rb (bundle clash)"])
 
       install_source("clash", "class Plugin; def register(chi) = chi.tool(\"read\", \"mine\") { \"\" }; end\n")

@@ -112,7 +112,7 @@ RSpec.describe Samagotchi::Worker, "plugin switches" do
       runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) },
       approve: ->(verdict, _turn) { verdict.settle!(:allow, decided_by: "user") },
       words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
-      failures: engine.instance_variable_get(:@plugin_failures), guard_failures: engine.instance_variable_get(:@guardrail_failures),
+      failures: engine.plugin_failures, guard_failures: engine.instance_variable_get(:@guardrail_failures),
       session: -> { session }, interface: -> { :worker }
     )
   end

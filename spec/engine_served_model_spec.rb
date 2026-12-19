@@ -110,7 +110,7 @@ RSpec.describe "Engine on a served model (main:served)" do
     loaded = Samagotchi::Session.new_session(mode: "assist", model_name: "main:inkling-q8", working_directory: project)
     on_explicit.store_model!(loaded)
     on_explicit.session = loaded
-    allow(on_explicit.instance_variable_get(:@hooks)).to receive(:fire).and_wrap_original do |original, event, payload|
+    allow(on_explicit.hooks).to receive(:fire).and_wrap_original do |original, event, payload|
       on_explicit.switch_model!("main:served") if event == :before_turn
       original.call(event, payload)
     end
@@ -128,7 +128,7 @@ RSpec.describe "Engine on a served model (main:served)" do
     loaded = Samagotchi::Session.new_session(mode: "assist", model_name: "main:inkling-q8", working_directory: project)
     on_explicit.store_model!(loaded)
     on_explicit.session = loaded
-    allow(on_explicit.instance_variable_get(:@hooks)).to receive(:fire).and_wrap_original do |original, event, payload|
+    allow(on_explicit.hooks).to receive(:fire).and_wrap_original do |original, event, payload|
       on_explicit.switch_model!("main:served") if event == :before_turn
       original.call(event, payload)
     end

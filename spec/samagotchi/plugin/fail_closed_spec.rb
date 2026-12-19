@@ -120,7 +120,7 @@ RSpec.describe "A fail-closed plugin hook" do
       install("guard", guard)
       eng = Samagotchi::Engine.new(client: client)
       expect([eng.guardrail_failures.list, eng.plugin_failures.list]).to eq([[], []])
-      expect(eng.instance_variable_get(:@hooks).bundle_hook_names(:before_tool_call)).to eq([["guard", "plugin.rb", 10]])
+      expect(eng.hooks.bundle_hook_names(:before_tool_call)).to eq([["guard", "plugin.rb", 10]])
     end
 
     it "denies every tool call when a required plugin's file no longer has its sha" do

@@ -29,7 +29,7 @@ RSpec.describe "The slow-commands bundle" do
     let(:system_dir) { Samagotchi::MemoryPaths.system_dir }
     let(:client) { instance_double(Samagotchi::Client, complete: nil) }
     let(:engine) { Samagotchi::Engine.new(client: client) }
-    let(:hooks) { engine.instance_variable_get(:@hooks) }
+    let(:hooks) { engine.hooks }
     let(:output) { ["[execute]\n#{timed_out}"] }
     let(:runner) do
       out = output

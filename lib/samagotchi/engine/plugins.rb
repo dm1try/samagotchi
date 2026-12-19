@@ -52,6 +52,13 @@ module Samagotchi
       # registries and the plugin host's contexts), nil when none loaded.
       attr_reader :plugin_registries
 
+      # The Engine's hook registry and its routes to the worker and UI.
+      # @return [Hooks::Registry]
+      attr_reader :hooks
+
+      # @return [HookRoutes]
+      attr_reader :hook_routes
+
       # /reload's work (Plugin::Reload; ReloadCommand words it), on the
       # worker loop with no turn running: +bundle+'s plugin as it is on disk
       # now, or as in the bundle folder +from+ (a trial), or a version this

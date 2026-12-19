@@ -58,7 +58,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
     return if @recorded
 
     @recorded = true
-    hooks = engine.instance_variable_get(:@hooks)
+    hooks = engine.hooks
     %i[session_start before_turn session_end].each do |name|
       hooks.register_persistent(name) { |_event| timeline << "hook:#{name}" }
     end
@@ -104,8 +104,8 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
     expect(engine.turn_running?).to be(false)
     expect(engine.active_cancel_controller).to be_nil
     expect(engine.turn_state.in_turn_sink).to eq([false, nil])
-    expect(engine.instance_variable_get(:@hooks).any?(:session_end)).to be(true) # the persistent one
-    expect(engine.instance_variable_get(:@hooks).instance_variable_get(:@hooks)).to be_empty
+    expect(engine.hooks.any?(:session_end)).to be(true) # the persistent one
+    expect(engine.hooks.instance_variable_get(:@hooks)).to be_empty
     expect(@probe_after).to equal(probe_before)
   end
 
@@ -272,7 +272,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
 
   it "7. Interrupt before the turn's messages (in a before_turn hook): no replace" do
     record_hooks
-    engine.instance_variable_get(:@hooks).register_persistent(:before_turn) { |_event| raise Interrupt }
+    engine.hooks.register_persistent(:before_turn) { |_event| raise Interrupt }
     session.messages = [{ role: "user", content: "old" }]
     timeline.clear
 
@@ -366,7 +366,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   it "11. an after_turn hook presenting the answer: display_pending, then answer_display with the text" do
     record_hooks
     native { |messages, **| kernel_result(messages + [reply("done")]) }
-    engine.instance_variable_get(:@hooks).register_persistent(:after_turn) do |event|
+    engine.hooks.register_persistent(:after_turn) do |event|
       event[:present].call { |text| text.upcase }
     end
     displays = []
@@ -389,7 +389,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   it "11b. an after_turn hook attaching refs only: a replace, then answer_display with the count and no display" do
     record_hooks
     native { |messages, **| kernel_result(messages + [reply("done")]) }
-    engine.instance_variable_get(:@hooks).register_persistent(:after_turn) do |event|
+    engine.hooks.register_persistent(:after_turn) do |event|
       event[:refs].call(match: "done", kind: "issue", target: { id: "D-1" })
     end
     displays = []
@@ -411,7 +411,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn endings" do
   it "12. Interrupt after turn_completed (an after_turn hook): re-raised, no second ending, the answer kept" do
     record_hooks
     native { |messages, **| kernel_result(messages + [reply("done")]) }
-    engine.instance_variable_get(:@hooks).register_persistent(:after_turn) { |_event| raise Interrupt }
+    engine.hooks.register_persistent(:after_turn) { |_event| raise Interrupt }
 
     error = run
 

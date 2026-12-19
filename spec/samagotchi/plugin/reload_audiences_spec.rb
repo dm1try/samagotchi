@@ -122,7 +122,7 @@ RSpec.describe "Plugin audiences reload" do
     old = declaration
     expect(old).not_to equal(initial)
     edit(dir, "#{source}\n# new\n")
-    allow(@engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hook broke")
+    allow(@engine.hooks).to receive(:swap_bundle).and_raise("hook broke")
     expect(reload("thing")).to have_attributes(kind: :failed, detail: include("hook broke"))
     expect(declaration).to equal(old)
   end

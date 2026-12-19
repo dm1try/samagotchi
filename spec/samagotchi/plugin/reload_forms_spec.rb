@@ -75,7 +75,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
 
   def fire(engine)
     event = {}
-    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    engine.hooks.fire(:before_turn, event)
     event[:marks]
   end
 
@@ -102,7 +102,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
 
       folder(work, "spikey", version("B", raises: true))
       expect(reload(engine, "spikey --from #{work}")[:output]).to start_with("spikey@#{short(version("B", raises: true))}, a trial")
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       fire(engine)
       line = routes.hook_failures_message
       expect(line).to include("before_turn hook failed (RuntimeError: boom B)")
@@ -153,7 +153,7 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       install("spikey", version("v0", raises: true))
       engine = build_engine
       fire(engine)
-      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message)
+      expect(engine.hook_routes.hook_failures_message)
         .to eq("plugin.rb (bundle spikey) before_turn hook failed (RuntimeError: boom v0): it's skipped, and only the log has its next failures")
     end
 
@@ -163,8 +163,8 @@ RSpec.describe "Plugin reload forms (/reload NAME --from/--back/--to/--save/--li
       two = version("T", raises: true, extra: "chi.on(:after_turn) { |_e| raise 'after boom' }")
       reload(engine, "spikey --from #{folder(work, "spikey", two)}")
       fire(engine)
-      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
-      message = engine.instance_variable_get(:@hook_routes).hook_failures_message
+      engine.hooks.fire(:after_turn, {})
+      message = engine.hook_routes.hook_failures_message
       expect(message.scan("hook failed").size).to eq(2)
       expect(message.scan("is marked failed").size).to eq(1)
     end

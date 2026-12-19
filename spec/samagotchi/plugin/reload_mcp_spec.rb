@@ -62,7 +62,7 @@ RSpec.describe "MCP bundle reload" do
   end
 
   def invoke(name, args)
-    tools = engine.instance_variable_get(:@tools)
+    tools = engine.tools
     surface = Samagotchi::Tools::ToolSurface.for(tools)
     turn = Samagotchi::TurnContext.none(surface: surface)
     tools[name].handler.call({ name: name, args: args },

@@ -86,7 +86,7 @@ RSpec.describe "Presenting the answer from after_turn" do
   let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel) }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
   let(:stored) { [{ role: "user", content: "hi" }, { role: "model", content: "see JIRA-1" }] }
-  let(:registry) { engine.instance_variable_get(:@hooks) }
+  let(:registry) { engine.hooks }
 
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
@@ -229,7 +229,7 @@ RSpec.describe "Refs on the answer from after_turn" do
   let(:folder) { "/proj/app" }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: folder) }
   let(:stored) { [{ role: "user", content: "hi" }, { role: "model", content: "see JIRA-1" }] }
-  let(:registry) { engine.instance_variable_get(:@hooks) }
+  let(:registry) { engine.hooks }
   let(:jira) do
     { match: "JIRA-1", kind: "issue", target: { id: "JIRA-1" },
       actions: [{ id: "open", label: "Open in Jira", url: "https://jira.test/browse/JIRA-1" }] }

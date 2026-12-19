@@ -61,7 +61,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with an empty-answer retry" do
 
   it "presents the retried answer to after_turn hooks, not the empty one" do
     seen = nil
-    engine.instance_variable_get(:@hooks).register(:after_turn) do |event|
+    engine.hooks.register(:after_turn) do |event|
       seen = event[:messages]&.last
       nil
     end

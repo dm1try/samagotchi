@@ -83,7 +83,7 @@ RSpec.describe "Plugin tool source reload" do
   end
 
   def call_tool(engine, group)
-    tools = engine.instance_variable_get(:@tools)
+    tools = engine.tools
     surface = Samagotchi::Tools::ToolSurface.for(tools)
     turn = Samagotchi::TurnContext.none(surface: surface)
     tools["call_tool"].handler.call(
@@ -93,7 +93,7 @@ RSpec.describe "Plugin tool source reload" do
   end
 
   def find_tools(engine, query)
-    tools = engine.instance_variable_get(:@tools)
+    tools = engine.tools
     surface = Samagotchi::Tools::ToolSurface.for(tools)
     turn = Samagotchi::TurnContext.none(surface: surface)
     tools["find_tools"].handler.call(
@@ -121,7 +121,7 @@ RSpec.describe "Plugin tool source reload" do
   it "find_tools' description and the declared group names are the same before and after a reload, and the prompt is not rebuilt" do
     dir = install("probe", plugin_source("probe", "v1"))
     engine = build_engine
-    before_description = engine.instance_variable_get(:@tools)["find_tools"].schema[:description]
+    before_description = engine.tools["find_tools"].schema[:description]
     source = source_for(engine, "alpha")
     before_groups = source.declared_groups
     engine.system_prompt
@@ -131,7 +131,7 @@ RSpec.describe "Plugin tool source reload" do
 
     expect(reload(engine, "probe")[1]).to eq(:ok)
 
-    expect(engine.instance_variable_get(:@tools)["find_tools"].schema[:description]).to eq(before_description)
+    expect(engine.tools["find_tools"].schema[:description]).to eq(before_description)
     expect(source_for(engine, "alpha").declared_groups).to eq(before_groups)
     expect(builder).not_to have_received(:build_prompt)
   end
@@ -144,7 +144,7 @@ RSpec.describe "Plugin tool source reload" do
     expect(reload(engine, "probe")[1]).to eq(:ok)
 
     expect(find_tools(engine, "beta")).to include("beta/echo")
-    expect(engine.instance_variable_get(:@tools)["find_tools"].schema[:description]).not_to include("- beta:")
+    expect(engine.tools["find_tools"].schema[:description]).not_to include("- beta:")
   end
 
   it "a cache question not applied keeps the old source serving call_tool" do
@@ -164,7 +164,7 @@ RSpec.describe "Plugin tool source reload" do
     engine = build_engine
     old_source = source_for(engine, "alpha")
     File.write(File.join(dir, "plugin.rb"), plugin_source("probe", "v2"))
-    allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hook swap broke")
+    allow(engine.hooks).to receive(:swap_bundle).and_raise("hook swap broke")
 
     answer = reload(engine, "probe")
 

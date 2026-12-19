@@ -80,7 +80,7 @@ RSpec.shared_context "the mcp bundle in an Engine" do
     end
   end
 
-  def tools = engine.instance_variable_get(:@tools)
+  def tools = engine.tools
 
   # The Registry's surface now: what a turn starting now would see (call_tool's
   # preview and targets read one).

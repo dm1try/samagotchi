@@ -73,11 +73,11 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
 
   def fire(engine)
     event = {}
-    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    engine.hooks.fire(:before_turn, event)
     event[:marks]
   end
 
-  def tools(engine) = engine.instance_variable_get(:@tools)
+  def tools(engine) = engine.tools
 
   def command(engine, name = "/late") = engine.command_registry.lookup(name)&.handler&.call("")
 
@@ -89,7 +89,7 @@ RSpec.describe "A bundle installed or uninstalled since the start (/reload NAME,
 
   # What the registries, the list and the state hold: a refusal leaves it as it was.
   def snapshot(engine)
-    hooks = engine.instance_variable_get(:@hooks).instance_variable_get(:@bundle_hooks)
+    hooks = engine.hooks.instance_variable_get(:@bundle_hooks)
     [engine.command_registry.entries.map { |entry| [entry.name, entry.source] },
      tools(engine).registered.map { |entry| [entry.name, entry.source] },
      hooks.transform_values { |list| list.map { |hook| hook[:bundle] } },
