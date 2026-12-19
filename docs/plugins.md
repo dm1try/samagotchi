@@ -2665,7 +2665,9 @@ What it means for your code:
 - Every file's top-level code, `initialize` and `register` run before chi knows
   whether the new version is taken: a `ctx.notify` or a card made there shows
   even for a version that is then refused or only asked about. Keep them free
-  of effects.
+  of effects. `register` may run and be thrown away (a refused reload, or one
+  that asks first, builds before it knows; an applied question builds again):
+  start background work in `chi.service` or `chi.init`, not in `register`.
 - The new version doesn't get `session_start` (a worker's first turn only);
   its `before_turn` runs at the next turn. The state it keeps in
   `ctx.session_dir` or `ctx.data_dir` is the old version's: read it as is.
@@ -2681,6 +2683,9 @@ What it means for your code:
   `session_start`) are not the new version's declared ones: every reload asks
   first (the tools change), and after its `--to HASH --yes` they are gone
   until a restart, since `session_start` doesn't run again.
+- An init task's `chi.replace_tools` after a reload changes the declared tools
+  with no cache question: the reload asks only about the tools `register`
+  declared.
 
 While you work on a plugin, try it from your folder without installing it:
 `/reload NAME --from PATH` loads the plugin files PATH's `manifest.yml` names
