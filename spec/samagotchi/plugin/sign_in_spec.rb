@@ -34,10 +34,19 @@ RSpec.describe Samagotchi::Plugin::SignIn do
   def get(port, target) = request(port, "GET #{target} HTTP/1.1\r\nHost: 127.0.0.1:#{port}\r\n\r\n")
 
   def refused?(port)
-    TCPSocket.new("127.0.0.1", port).close
-    false
-  rescue Errno::ECONNREFUSED
-    true
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 2
+    loop do
+      begin
+        TCPSocket.new("127.0.0.1", port).close
+      rescue Errno::ECONNREFUSED
+        return true
+      end
+
+      return false if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      # sleep-ok: the listener's close can lag after its flow has settled
+      sleep 0.02
+    end
   end
 
   describe "a flow and its listener" do
