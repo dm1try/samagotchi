@@ -276,7 +276,11 @@ RSpec.describe "the participant audience" do
       expect(join.id).to match(/\A\d+-\h+\z/)
       feed(from: at)
       last = events.last
-      wait_for("the last turn settled") { get("turn", grant.id, turn_id: last["turn_id"]).first == 200 }
+      wait_for("the recorded turns settled") do
+        settled = get("turn", grant.id, turn_id: last["turn_id"])
+        key_chunks = get("turn", grant.id, turn_id: "turn-key-chunks")
+        settled.first == 200 && key_chunks.last["items"].to_a.last&.dig("content").to_s.include?("after")
+      end
       frames_until(live, last["type"])
       expect(leaks(live.raw)).to eq([])
       snapshot = get("snapshot", grant.id).last
@@ -479,7 +483,10 @@ RSpec.describe "the participant audience" do
           log.notify({ type: :context_status, usage: { estimated_pct: 1 } })
           wait_for("a new epoch") { get("snapshot", grant.id).last["event_id"].split("-").last != old.split("-").last }
         end
-        wait_for("t-auto in the view") { get("turn", grant.id, turn_id: "t-auto").first == 200 }
+        wait_for("t-auto's answer in the view") do
+          turn = get("turn", grant.id, turn_id: "t-auto")
+          turn.first == 200 && all_text(get("snapshot", grant.id).last, turn.last).include?("Reminded.")
+        end
         view = all_text(get("snapshot", grant.id).last, get("turn", grant.id, turn_id: "t-auto").last)
         expect(view).not_to include("AUTOMATIC-PROMPT")
         expect(view).to include("Reminded.")
