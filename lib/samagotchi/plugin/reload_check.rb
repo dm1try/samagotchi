@@ -10,8 +10,10 @@ module Samagotchi
     # only that step 1 lets it start: a file with an error is still refused
     # at step 2.
     module ReloadCheck
-      # Api#counts keys a reloadable plugin has none of (it may have hooks,
-      # commands, tools, annotations, prompt sections and peers: plan K2a).
+      # Api#counts keys a reloadable plugin has none of: the kinds that
+      # cannot reload. Empty: every kind swaps (Plugin::Swap). Kept (owner,
+      # audit r27) as the ratchet's list (reload_kinds_ratchet_spec): a new
+      # kind that cannot swap yet goes here, so a plugin with it is refused.
       OUT_OF_SCOPE = [].freeze
 
       # The answer: +kind+ :ok, or the Reload::Outcome kind step 1 refuses
