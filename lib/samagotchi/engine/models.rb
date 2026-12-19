@@ -288,9 +288,12 @@ module Samagotchi
       #   +model_name+ is a stored ref (a resumed session's model_typed)
       # @return [String] the resolved ref the session stores (ModelRef#ref)
       def switch_model!(model_name, persist_default: false, typed: nil)
-        # The alias is applied where the model is resolved (HostRegistry#resolve),
-        # once; checked here: an unknown host, an alias naming another host.
-        resolved = checked_switch_name(model_name)
+        # Pin the ref now; keep the typed alias for display and the resume path.
+        checked = checked_switch_name(model_name)
+        resolved = model_ref_for(checked)
+        parsed = @host_registry.model_ref(checked)
+        # A warned alias chain sends its target as written; don't apply that alias again.
+        resolved = checked if parsed.alias_name && @host_registry.model_ref(parsed.ref).alias_name
         choice = ModelChoice.new(name: resolved, typed: typed.to_s.strip.empty? ? model_name : typed.to_s.strip)
         @model_binding.switch!(choice)
         # A served ref keys with the id known now; the next turn start compares with it.

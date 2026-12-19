@@ -19,6 +19,7 @@ and commands may change between minor versions. How releases are made:
   tasks, starts the new ones and updates the web's participant view.
 - A `/reload` whose switch fails half way puts back every other part of the old version even when one part fails to
   go back.
+- A running session keeps its model when the alias it switched to is retargeted.
 
 ## [0.215.0] - 2026-12-18
 
