@@ -1009,6 +1009,20 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(notes_of(link.id).map { |note| note[:source] }).not_to include(Samagotchi::PeerContinue::NOTE_SOURCE)
     end
 
+    it "keeps the unread peer note when carrying the Vibe outbox fails" do
+      mailbox.pair(previous.id, "claude", address: "/tmp/c.sock", from: "spec", state_dir: tmpdir)
+      say("still unread")
+      allow(Samagotchi::PeerOutbox).to receive(:carry).and_raise(IOError, "outbox unavailable")
+      expect(Samagotchi::Log).to receive(:warn).with(
+        :peer, "peer_continue_outbox_failed", sid: anything, from: previous.id, error: "IOError", msg: "outbox unavailable"
+      )
+
+      link = continue(previous.id)
+
+      note = notes_of(link.id).find { |item| item[:source] == Samagotchi::PeerContinue::NOTE_SOURCE }
+      expect(note[:text]).to include("still unread")
+    end
+
     it "skips refused serials and peers with no pairing and no receipts" do
       say("refused one", peer: "claude")
       Samagotchi::PeerReceipts.write(previous.id, Samagotchi::PeerReceipts::Book.new(peers: {
