@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../message_time"
+
 module Samagotchi
   class Engine
     # One turn's lifecycle state, for #run_turn and its endings. Per turn

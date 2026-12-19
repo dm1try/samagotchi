@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "openssl"
+require_relative "../bridge_secret"
 require_relative "../log"
 require_relative "../proxy_trace"
 
@@ -29,7 +30,7 @@ module Samagotchi
       # in constant time. Every route asks for it, the stream and the read-only
       # ones too: what they show is the session itself.
       def secret_ok?(headers)
-        given = headers[SECRET_HEADER]
+        given = headers[BridgeSecret::HEADER.downcase]
         given.is_a?(String) && OpenSSL.secure_compare(given, @secret)
       end
 
