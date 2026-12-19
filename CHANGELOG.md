@@ -29,6 +29,7 @@ and commands may change between minor versions. How releases are made:
   its call stays.
 - A plugin's edit or restore of what the model is sent, made between turns or after a turn, now shows its ✂ line
   with the cost, in the page and the terminal, as the agent's edits do.
+- Reloading knowledge is refused while a catalog's embedding pass is running, avoiding overlap between versions.
 
 ## [0.215.0] - 2026-12-18
 

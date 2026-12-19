@@ -1,12 +1,12 @@
 ---
 name: knowledge
-version: 0.3.4
+version: 0.3.5
 scope: system
 description: "knowledge_search: search a project's docs, memories and the folders, GitHub repos, past sessions and attached context added to its catalog (or a named catalog) in one local SQLite index, each answer saying how old each source is; knowledge_add/list/remove for a kit that adds them (the coordinator kit); /knowledge lists the catalog. And a Knowledge page in chi web (#/p/knowledge, chi page run knowledge): how searches went on this machine (rankings, what the agent did next, speed by week, the last searches) and each catalog's health; read-only, no model"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:097b1c3399bea6736c259ecf8fbcbd2f5903fc0fa1567e5c3cfd223f561bd8c2
+  sha256: sha256:5dc8d06d6ab003dceb9097ca060418f3110f3e5751129d0cbe62c15077e70943
   # Loaded in this order, before plugin.rb.
   parts:
     store.rb: sha256:2b06f74bfb16e823885a2c8b194726c6cbef51d22e2ccfea7cc2a86625996d2c
