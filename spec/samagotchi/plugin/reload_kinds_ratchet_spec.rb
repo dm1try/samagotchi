@@ -123,11 +123,19 @@ RSpec.describe "Plugin kinds ratchet" do
       expect(build(version("v2", 12)).names.keys).to match_array(counts.keys - [:annotations])
     end
 
-    it "every kind is in Testing::Install::Registered, but these three" do
+    it "every kind is in Testing::Install.registered, but these three" do
       # annotations: each Command's labels; services and judgments: not
       # reported to a bundle's specs yet.
       skipped = %i[annotations services judgments]
-      expect(Samagotchi::Testing::Install::Registered.members).to include(*(counts.keys - skipped))
+      load(version("v1", 11))
+      registered = Samagotchi::Testing::Install.registered(registries, bundle, [{ label: "setup v1" }])
+      expect(registered.to_h.keys).to include(*(counts.keys - skipped))
+      reported = (counts.keys - skipped).reject do |kind|
+        value = registered.public_send(kind)
+        value.is_a?(Hash) ? value.values.all?(&:empty?) : value.empty?
+      end
+      expect(reported).to match_array(counts.keys - skipped)
+      expect(registered.commands.first.labels).to eq(["Ask v1"])
     end
 
     it "every kind has a reader here (a new one: add it, and to Plugin::Swap)" do

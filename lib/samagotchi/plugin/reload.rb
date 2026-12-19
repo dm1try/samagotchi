@@ -74,8 +74,8 @@ module Samagotchi
       #   for a section that does not read; +location+ file:line),
       #   :confirm (+confirm+, +tools+ the tools' change, +prompt+ the prompt
       #   texts', nil for none), :reloaded (+prompt+ and +prompt_changed+ when
-      #   a prompt text changed; +trouble+ "Class: message" when publishing
-      #   its tools raised after the switch);
+      #   a prompt text changed; +trouble+ "Class: message" of each
+      #   after-step that raised after the switch, #after_swap);
       #   a trial's :folder (+detail+ the TrialFolder::Refusal); a kept
       #   version's :no_back (no good earlier version) and :no_match
       #   (+detail+ :none, :several, :dropped or :refused); an out's :out

@@ -174,7 +174,8 @@ changing `find_tools`' description or its declared group names. The peer names f
 `PeerRegistry#swap_bundle`, with `restore_bundle` as the undo; kept names remain declared throughout that step.
 A raise at any step undoes the steps before it
 (`restore_source`, the tools' undo, the old index, `restore_bundle`): every registry holds what it held, commands
-in their old order. Hooks, commands, tools, annotations, prompt sections, toolkits, peers, services, init tasks and
+in their old order. A put-back that raises is logged (`plugin_swap_undo_failed`), the rest still run, and the
+step's own error is raised (`Swap.undo_all`). Hooks, commands, tools, annotations, prompt sections, toolkits, peers, services, init tasks and
 tool sources, judgments and audiences swap. What follows a switch is the caller's (`Plugin::Reload`, below): remove the old namespace
 (`Loader.remove_namespace(record.namespace)`), publish the tools, and drop the bundle's failure lines
 (`HookRoutes#forget_bundle_failures`, `LoadFailures#forget(Loader.failure_label(…))`). The `chi.replace_tools` of

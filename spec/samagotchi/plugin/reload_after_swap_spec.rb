@@ -134,6 +134,21 @@ RSpec.describe "Plugin reload after-swap steps" do
     expect(@engine.audience_declarations.names).to include("participant")
   end
 
+  it "a raise after the swap raises its own error when an after-step raises too, and the others still run" do
+    dir = install("thing", version("v1"))
+    build_engine
+    old_task = run_old_task
+    spy_after_steps
+    allow(@engine).to receive(:stop_plugin_services).and_raise("stop broke")
+    edit(dir, version("v2"))
+    allow(@engine.plugin_registries).to receive(:loaded).and_return(->(*) { raise "record broke" })
+
+    expect { @engine.reload_plugin("thing", ask: ->(_) {}) }.to raise_error(RuntimeError, "record broke")
+    expect(old_task.state).to eq(:replaced)
+    expect(@engine).to have_received(:publish_tools!)
+    expect(@audience_calls).to eq(["thing"])
+  end
+
   it "a take out runs the same after-steps with nothing new" do
     build_engine
     released = File.join(tmpdir, "released")
