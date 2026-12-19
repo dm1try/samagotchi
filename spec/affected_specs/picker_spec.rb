@@ -93,6 +93,21 @@ RSpec.describe AffectedSpecs::Picker do
       .map(&:reason)).to all(start_with("rule: "))
   end
 
+  it "always picks the continue-carry store ratchet with the session-store ratchet" do
+    files["lib/samagotchi/peer_outbox.rb"] = ""
+    expected = %w[spec/session_stores_spec.rb spec/session_continue_carry_spec.rb]
+    expected.each { |path| files[path] = "" }
+
+    picked = pick("lib/samagotchi/peer_outbox.rb").ruby.select { |entry| expected.include?(entry.path) }
+
+    expect(paths(picked)).to eq(expected)
+    expect(picked.map(&:required)).to all(be(true))
+    expect(picked.map(&:reason)).to all(
+      eq("rule: reads every lib file as text (stores and continue carry, compat shims, transition locks, " \
+         "lifecycle writers, Log tags, events) (lib/samagotchi/peer_outbox.rb)")
+    )
+  end
+
   it "always picks the load budget specs for an unrelated lib file" do
     budget_specs = %w[spec/samagotchi/testing/sandbox_spec.rb spec/core_without_web_spec.rb]
     files["lib/samagotchi/foo.rb"] = ""

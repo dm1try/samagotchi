@@ -37,11 +37,12 @@ module AffectedSpecs
       why: "load budgets: the lib files `require \"samagotchi/testing\"` loads (sandbox_spec), the core files load " \
            "no chi web (core_without_web_spec; a child Ruby, so no map ties it to a lib file)" },
     { match: %w[lib/**/*.rb bin/* script/**/*],
-      specs: %w[spec/session_stores_spec.rb spec/compat_spec.rb spec/session_transition_lock_spec.rb
+      specs: %w[spec/session_stores_spec.rb spec/session_continue_carry_spec.rb spec/compat_spec.rb spec/session_transition_lock_spec.rb
                 spec/session_lifecycle_writers_spec.rb spec/log_spec.rb spec/events_drift_spec.rb
                 spec/participants_core_files_spec.rb spec/web/participant_view_spec.rb
                 spec/bridge/turn_state_calls_spec.rb], always: true,
-      why: "reads every lib file as text (stores, compat shims, transition locks, lifecycle writers, Log tags, events)" },
+      why: "reads every lib file as text (stores and continue carry, compat shims, transition locks, " \
+           "lifecycle writers, Log tags, events)" },
     { match: %w[lib/samagotchi/**/*.rb],
       specs: %w[spec/require_cycle_spec.rb], always: true,
       why: "reads every lib file for `autoload :SessionManager` and loads each one found in a child Ruby (about 10 s)" },
