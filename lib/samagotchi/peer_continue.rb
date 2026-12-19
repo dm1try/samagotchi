@@ -42,7 +42,7 @@ module Samagotchi
     def carry(from:, to:, state_dir:)
       carry_links(from, to, state_dir)
       carry_waits(from, to, state_dir)
-      PeerOutbox.carry(from: from, to: to, state_dir: state_dir)
+      carry_outbox(from, to, state_dir)
       rows = unread(from, state_dir: state_dir)
       return 0 if rows.empty?
 
@@ -65,6 +65,13 @@ module Samagotchi
       PeerPresence.carry(from: from, to: to, state_dir: state_dir)
     rescue StandardError => e
       Log.warn(:peer, "peer_continue_wait_failed", sid: to, from: from, error: e.class.name, msg: e.message.to_s[0, 200])
+      []
+    end
+
+    def carry_outbox(from, to, state_dir)
+      PeerOutbox.carry(from: from, to: to, state_dir: state_dir)
+    rescue StandardError => e
+      Log.warn(:peer, "peer_continue_outbox_failed", sid: to, from: from, error: e.class.name, msg: e.message.to_s[0, 200])
       []
     end
 

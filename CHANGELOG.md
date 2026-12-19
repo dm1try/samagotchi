@@ -20,6 +20,9 @@ and commands may change between minor versions. How releases are made:
 - A `/reload` whose switch fails half way puts back every other part of the old version even when one part fails to
   go back.
 - A running session keeps its model when the alias it switched to is retargeted.
+- `/vibe` keeps the latest 10 outbox rows and prunes delivered history beyond 20 rows per peer session.
+- Long Vibe answers no longer crowd out a chi message offered at the end of the turn.
+- A failed Vibe outbox carry no longer prevents a Continue from preserving unread peer notes.
 
 ## [0.215.0] - 2026-12-18
 

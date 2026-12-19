@@ -40,6 +40,24 @@ RSpec.describe Samagotchi::PeerOutbox do
     expect(File.exist?(flag("offered"))).to be(false)
   end
 
+  it "prunes delivered rows to the newest twenty without removing waiting or offered rows" do
+    25.times do |index|
+      message = add("s-#{index + 1}")
+      described_class.offer(id, "vibe", [message], turn_id: "turn-#{index}", via: "start",
+                                                     address: address, state_dir: state_dir)
+      described_class.confirm(id, "vibe", turn_id: "turn-#{index}", address: address, state_dir: state_dir)
+    end
+    waiting = add("s-26")
+    offered = add("s-27")
+    described_class.offer(id, "vibe", [offered], turn_id: "turn-26", via: "start",
+                                                     address: address, state_dir: state_dir)
+
+    rows = described_class.list(id, "vibe", state_dir: state_dir)
+    expect(rows.select { |row| row.state == "delivered" }.map(&:ref)).to eq((6..25).map { |n| "s-#{n}" })
+    expect(rows.last(2).map(&:state)).to eq(%w[waiting offered])
+    expect(rows.find { |row| row.ref == waiting.ref }).not_to be_nil
+  end
+
   it "limits waiting messages and ignores unreadable, malformed and linked files" do
     20.times { |n| add("s-#{n}") }
     expect { add("s-full") }.to raise_error(Samagotchi::PeerOutbox::Full, %r{wait for Vibe.*/vibe unpair}i)
