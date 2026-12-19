@@ -13,9 +13,12 @@ turn-end offer; its next `post_agent` reads and removes it, while a later run re
 copy to a continue; unpair and deletion clear them.
 `chi peer mail NAME` resolves presence pointers to live chain heads and checks each link's address. A `pre_agent`
 offers waiting messages; `pre_llm` or `post_agent` confirms only the same turn's offers. Another turn reoffers an
-unconfirmed message, so a dropped hook response may be delivered twice, never silently marked delivered.
+unconfirmed message. A start offer is confirmed by its same-turn `pre_llm`, even if Vibe's hook dies before Vibe reads
+it, so that message can be lost and is not retried. A turn-end offer is retried.
 `post_agent` offers only questions and validations, at most once per turn, and includes the answer the user saw.
 An offer records `via: start` or `via: end`, so a start hand-over does not prevent one at turn end.
+Continue copies offered outbox rows back as waiting while leaving the previous link intact; if Vibe is mid-turn, the
+original and continued link can both hand over the same message. Its `ref` identifies the duplicate.
 
 The install-only **vibe-peer** bundle writes the outbox through `ctx.peers.outbox_add`, with the paired Vibe session
 id as its address, and renders waiting, offered and delivered states on `/vibe`. Its skill card previews the three
