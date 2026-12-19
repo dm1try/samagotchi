@@ -13,6 +13,11 @@ and commands may change between minor versions. How releases are made:
 - vibe-peer 0.1.1: the install card says that without the two allowlist lines Vibe asks before each chi command;
   after a turn-end hand-over, a line under Vibe's answer names what chi sent (reinstall with /vibe install-skill).
 
+### Fixed
+
+- `/edits drop`, `/working-set drop` and a plugin's edit no longer say an output was dropped when chi can't cut it
+  out of its batch (it was still sent); they refuse it and say why.
+
 ## [0.215.0] - 2026-12-18
 
 ### Added

@@ -153,6 +153,73 @@ RSpec.describe Samagotchi::LLMContextBatch do
     end
   end
 
+  # A native loop's batch: two calls, their outputs joined in one entry
+  # (ToolResponse.joined), one id per call.
+  describe ".call on a joined entry the view can't split" do
+    let(:secret) { "SECRET-A" }
+    let(:joined) do
+      [{ role: "system", content: "base" },
+       { role: "user", content: "go" },
+       { role: "model", content: "", tool_calls: [{ id: "c3", name: "read", arguments: { "path" => "a.md" } },
+                                                  { id: "c4", name: "execute", arguments: { "command" => "ls" } }] },
+       { role: "tool_response", content: "[read]\n#{secret}\n\n---\n\n[x] item\n\n---\n\n[execute]\nfiles",
+         tool_ids: %w[t3 t4] },
+       { role: "model", content: "done" }]
+    end
+
+    def drop(refs, conversation = joined)
+      request = described_class::Request.new(ops: [described_class::Op.new(kind: :drop, refs: refs)], note: "")
+      described_class.call(conversation, request, actor: "user", now: now)
+    end
+
+    def sent(conversation = joined)
+      Samagotchi::LLMContextView.new.messages(conversation).reject { |entry| Samagotchi::LLMContextView.left_out?(entry) }
+    end
+
+    it "refuses an output it couldn't cut out, so nothing is stored and nothing answered as dropped" do
+      result = drop(%w[t4])
+
+      expect(result.stored).to be_empty
+      expect(result.refused).to eq([described_class::Refused.new(id: "t4", why: described_class::Refused.text(:uncut))])
+      expect(joined[3]).not_to have_key(:edits)
+    end
+
+    it "refuses an output whose batch's images can't be told apart by run (no image_counts)" do
+      joined[3] = { role: "tool_response", content: "[read]\nA\n\n---\n\n[execute]\nB", tool_ids: %w[t3 t4],
+                    images: ["data:image/png;base64,AAAA"] }
+
+      result = drop(%w[t4])
+
+      expect(result.stored).to be_empty
+      expect(result.refused.map(&:why)).to eq([described_class::Refused.text(:uncut)])
+    end
+
+    it "drops the whole step: it is left out whole, so nothing of it is sent" do
+      result = drop(%w[step:t3])
+
+      expect(result.stored).to eq(%w[step:t3])
+      expect(sent.map { |entry| entry[:content].to_s }.join).not_to include(secret)
+    end
+
+    it "drops an output of a batch the view can split, and the view sends its stub" do
+      joined[3] = { role: "tool_response", content: "[read]\n#{secret}\n\n---\n\n[execute]\nfiles", tool_ids: %w[t3 t4] }
+
+      result = drop(%w[t3])
+
+      expect(result.stored).to eq(%w[t3])
+      expect(sent.map { |entry| entry[:content].to_s }.join).not_to include(secret)
+    end
+
+    it "refuses a forget's first step when its results can't be cut (it keeps its call)" do
+      request = described_class::Request.new(ops: [described_class::Op.new(kind: :forget, refs: %w[step:t3])], note: "n")
+
+      result = described_class.call(joined, request, actor: "model", now: now)
+
+      expect(result.stored).to be_empty
+      expect(result.refused.map(&:why)).to eq([described_class::Refused.text(:uncut_step)])
+    end
+  end
+
   describe ".call with no ops" do
     it "raises" do
       expect { described_class.call(conversation, described_class::Request.new(ops: [], note: "n"), actor: "model", now: now) }

@@ -52,7 +52,8 @@ price, at a 0 price, or in chi web's own read with no worker). Tokens are chars 
 - `/edits drop REF… [NOTE]`: the refs first, then the note (optional; the stubs carry it: a dropped output keeps
   `LLMContextEdit::DROP_STUB`, which names no note, as a `/working-set` drop does). A step drops whole
   (`step:t41`). Refused, with the ref: what holds a drop already ("already dropped", `WorkingSetSteer::Refused`), a
-  ref that no longer fits, the system prompt (`LLMContextRefs::WORDS`).
+  ref that no longer fits, the system prompt (`LLMContextRefs::WORDS`), an output chi can't cut out of its batch
+  (`LLMContextBatch::Refused` `:uncut`: it would still be sent; its whole step can go).
 - `/edits apply JSON`: a request of the route (`{"ops": [{"op": "drop"|"replace"|"restore", "refs": […],
   "text":}], "note":}`, `EditsCommand.request`; a replace needs its text and a note). The route queues it so.
   However it comes (the route's change, a typed line), its JSON stays hidden: the catalog entry's

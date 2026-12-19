@@ -31,8 +31,9 @@ module Samagotchi
   # output's "[name]" lead (Gemma's prompt writes response:NAME from it),
   # and the run's images go with its text (images and image_counts kept
   # consistent). An entry the view can't split for sure (its runs don't
-  # match its ids, or its images can't be told apart by run) is sent whole.
-  # The view only counts the runs: whatever saves an edit on a run checks
+  # match its ids, or its images can't be told apart by run) is sent whole;
+  # LLMContextBatch refuses an edit of such a run first (.stubbable?, the
+  # check both share). The view only counts the runs: whatever saves an edit on a run checks
   # the entry's runs against its batch's call names first
   # (ToolResponse.runs_named), and the entry's content never changes.
   #
@@ -108,6 +109,51 @@ module Samagotchi
           call.is_a?(Hash) ? call[:name].to_s.length + call[:arguments].to_json.length : 0
         end
       end
+    end
+
+    # Whether the view can send the runs of the tool result at +index+
+    # whose ids are +ids+ as their stubs: the one check the view (#edited)
+    # and whatever saves an edit on a run (LLMContextBatch) share. An entry
+    # whose runs don't match its ids (a joined output holding SEPARATOR +
+    # "[x] "), or whose images can't be told apart by run (no
+    # image_counts), is sent whole: an edit of one of its runs would be
+    # saved and never applied.
+    def self.stubbable?(conversation, index, ids)
+      entry = LLM::Utf8Scrub.messages([conversation[index]]).first
+      refs = ToolIds.refs_at(conversation, index)
+      stubbed = refs.each_index.select { |run| ids.include?(refs[run].id) }
+      !split(entry, refs.size, stubbed).nil?
+    end
+
+    # +entry+'s content as +count+ runs and what its images become with the
+    # runs at +stubbed+ stubbed (:kept when none is), nil when the view
+    # can't tell them apart (#stubbable?).
+    # @return [Array(Array<ToolResponse::RunText>, Object), nil]
+    def self.split(entry, count, stubbed)
+      texts = ToolResponse.runs(entry[:content], count)
+      return nil unless texts.size == count
+
+      images = stubbed.empty? ? :kept : kept_images(entry, count, stubbed)
+      images.nil? ? nil : [texts, images]
+    end
+
+    # The entry's [images, image_counts] without the stubbed runs' ones;
+    # nil when they can't be told apart by run.
+    def self.kept_images(entry, run_count, stubbed)
+      images = Array(entry[:images])
+      return [[], nil] if images.empty?
+      return [[], nil] if run_count == 1
+
+      counts = entry[:image_counts]
+      return nil unless counts.is_a?(Array) && counts.size == run_count && counts.sum == images.size
+
+      offset = 0
+      kept = counts.each_with_index.flat_map do |count, run|
+        slice = images[offset, count]
+        offset += count
+        stubbed.include?(run) ? [] : slice
+      end
+      [kept, counts.each_with_index.map { |count, run| stubbed.include?(run) ? 0 : count }]
     end
 
     # The view under +llm_context+'s strategy (LLMContextStrategy::Resolved,
@@ -191,11 +237,8 @@ module Samagotchi
       shown = forget? ? refs.each_index.select { |run| group.paired.include?(refs[run].id) && !refs[run].derived? } : []
       return whole(entry, group) if stubbed.empty? && shown.empty?
 
-      texts = ToolResponse.runs(entry[:content], refs.size)
-      return whole(entry, group) unless texts.size == refs.size
-
-      images = stubbed.empty? ? :kept : kept_images(entry, refs.size, stubbed)
-      return whole(entry, group) if images.nil?
+      texts, images = self.class.split(entry, refs.size, stubbed)
+      return whole(entry, group) unless texts
 
       texts = texts.each_with_index.map do |text, run|
         edit = edits[refs[run].id] if stubbed.include?(run)
@@ -368,25 +411,6 @@ module Samagotchi
 
         "lines #{from + offset}-#{to + offset} kept:\n#{lines[(from - 1)..(to - 1)].join.chomp}"
       end
-    end
-
-    # The entry's [images, image_counts] without the stubbed runs' ones;
-    # nil when they can't be told apart by run.
-    def kept_images(entry, run_count, stubbed)
-      images = Array(entry[:images])
-      return [[], nil] if images.empty?
-      return [[], nil] if run_count == 1
-
-      counts = entry[:image_counts]
-      return nil unless counts.is_a?(Array) && counts.size == run_count && counts.sum == images.size
-
-      offset = 0
-      kept = counts.each_with_index.flat_map do |count, run|
-        slice = images[offset, count]
-        offset += count
-        stubbed.include?(run) ? [] : slice
-      end
-      [kept, counts.each_with_index.map { |count, run| stubbed.include?(run) ? 0 : count }]
     end
 
     def with_images(entry, (images, counts))

@@ -115,6 +115,17 @@ RSpec.describe Samagotchi::WorkingSetSteer do
       end
     end
 
+    it "is refused (:uncut) when chi can't cut the read out of its batch: the images can't be told apart by run" do
+      model = { role: "model", content: "", tool_calls: [{ id: "c1", name: "read", arguments: { "path" => "lib/cart.rb" } },
+                                                         { id: "c2", name: "execute", arguments: { "command" => "ls" } }] }
+      joined = { role: "tool_response", content: "[read]\n#{body}\n\n---\n\n[execute]\nfiles", tool_ids: %w[t1 t2],
+                 images: ["data:image/png;base64,AAAA"] }
+      conversation = [head, model, joined]
+
+      expect { drop(conversation, "lib/cart.rb") }.to raise_error(described_class::Refused) { |e| expect(e.reason).to eq(:uncut) }
+      expect(conversation[2]).not_to have_key(:edits)
+    end
+
     it "drops only the newer read when the stale layer stubs the older: the item is forgotten, holding a drop (has_drop)" do
       stale = { "kind" => "stale", "note" => "lib/cart.rb: superseded by a later read", "by" => "chi", "staged_at" => now, "applied_at" => now }
       conversation = [head, *read_turn("lib/cart.rb", "c1", "t1", edits: { "t1" => stale }), *read_turn(cart, "c2", "t2")]

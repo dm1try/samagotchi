@@ -71,8 +71,13 @@ on frontier models" (both layers with a budget). The pieces:
   SELF edit on an entry without calls is one stub line in its role, and a model entry so stubbed loses
   `anthropic_content`, `thinking` and images (P1's H2). A step is left out only when its model entry's SELF edit
   and an edit on every run of its results are sent and none of its results loaded tools; else the call goes with
-  its results as their edits say (the safe form; one result taken off while the call stays is never sent). A
-  left-out step's copies stay in the list, marked `LLMContextView::LEFT_OUT` (stubbed, no images, 0 in `chars`);
+  its results as their edits say (the safe form; one result taken off while the call stays is never sent). A tool
+  result's run the view can't cut out of its entry (a joined batch whose runs don't match its ids, an output holding
+  `SEPARATOR` + "[x] ", or images with no `image_counts`) would be sent whole, so `LLMContextBatch` refuses an edit of
+  it ("chi can't cut this output out of its batch, so it would still be sent; name its whole step instead",
+  `Refused` `:uncut`; a forget's first step or a safe-form step whose results can't be cut, `:uncut_step`); the view
+  and the batch share the check (`LLMContextView.stubbable?`). `/working-set drop` of such an output only is refused
+  too (`WorkingSetSteer::Refused` `:uncut`). A left-out step's copies stay in the list, marked `LLMContextView::LEFT_OUT` (stubbed, no images, 0 in `chars`);
   `Prompt.sent` drops them before neighbours' roles are read (and `prefill_for` reads the same list),
   `ChatLoop#wire_messages` skips them after the pairs, the reasoning boundary and the image plan are worked out,
   `last_calls` over the sent entries (P1's H1). A dropped step's note is one more line on the nearest sent tool
