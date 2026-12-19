@@ -47,9 +47,12 @@ module Samagotchi
     # turn's (nil between turns); +emit+ the turn's stream (the ✂ row);
     # +tally+ the turn's LLMContextForget::Tally (the wipe count, shared
     # with the agent's forgets; a fresh one between turns); +turn_id+ and
-    # +model+ for the log.
-    Place = Data.define(:where, :conversation, :layers, :guard, :turn_context, :emit, :tally, :commit, :turn_id, :model) do
-      def initialize(guard: nil, turn_context: nil, emit: nil, commit: nil, turn_id: nil, model: nil,
+    # +model+ for the log; +notice+ (:stored) is called with the list after
+    # the commit and the LLMContextBatch::Result once a change is in place:
+    # its ✂ row between turns (Engine#announce_stored_edit; nil: none).
+    Place = Data.define(:where, :conversation, :layers, :guard, :turn_context, :emit, :tally, :commit, :turn_id, :model,
+                        :notice) do
+      def initialize(guard: nil, turn_context: nil, emit: nil, commit: nil, turn_id: nil, model: nil, notice: nil,
                      tally: LLMContextForget::Tally.new(started_chars: nil, batches: []), **fields) = super
 
       def turn? = where == :turn
@@ -162,8 +165,9 @@ module Samagotchi
       answer = asked(place, request, trial, asks, actor, now)
       return done(nil, refused + trial.stored.map { |ref| { ref: ref, why: answer } }, false, place) if answer
 
-      result, = save(place, request, actor, now, weigh, trial.places.map(&:first))
+      result, after = save(place, request, actor, now, weigh, trial.places.map(&:first))
       place.tally.batches << result.batch_id
+      noticed(place, after, result)
       log("llm_context_edit", place, actor, result, refs: result.stored, freed: result.freed_chars, tail: result.tail_chars)
       done(result, refused + result.refused.map { |item| { ref: item.id, why: item.why } }, false, place)
     end
@@ -190,6 +194,7 @@ module Samagotchi
       first = result.taken.map(&:first).min
       tail = first ? LLMContextView.chars(LLMContextView.new(strategy: place.layers).messages(after)[first..]) : 0
       log("llm_context_restore", place, actor, result, refs: result.restored, tail: tail)
+      noticed(place, after, result.with(tail_chars: tail))
       done(result.with(tail_chars: tail), refused + result.refused.map { |item| { ref: item.id, why: item.why } }, false, place)
     end
 
@@ -265,6 +270,14 @@ module Samagotchi
       [result, copy]
     end
 
+    # A change on the stored messages, now in place: its ✂ row (the
+    # Place's +notice+; in a turn the batch's +emit+ drew it).
+    def noticed(place, after, result)
+      return if place.turn? || !place.notice || !(result.stored? || result.restored?)
+
+      place.notice.call(after, result)
+    end
+
     # "1 step and 2 outputs": what the trial's edits cover, in the list's nouns.
     def what(conversation, result)
       calls = LLMContextStale.paired_runs(conversation).to_h { |run| [run.ref.id, run.call] }
@@ -295,6 +308,6 @@ module Samagotchi
 
     def sizes_of(entry) = LLMContextView.chars([entry])
 
-    private_class_method :request, :asked, :nobody, :logged_no, :save, :what, :log, :done, :sizes_of
+    private_class_method :request, :asked, :nobody, :logged_no, :save, :noticed, :what, :log, :done, :sizes_of
   end
 end

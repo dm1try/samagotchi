@@ -11,7 +11,7 @@ const ME = "tab-me";
 // A page with recording hooks: every hook and view method pushes its name
 // and arguments onto +calls+; the open session and its fields can change
 // between events (page.open), as a session switch does.
-function fakePage({ selected = "s1", running = false, read = null } = {}) {
+function fakePage({ selected = "s1", running = false, read = null, notice = true } = {}) {
   const calls = [];
   const rec = (name, ret) => (...args) => {
     calls.push([name, ...args]);
@@ -57,7 +57,7 @@ function fakePage({ selected = "s1", running = false, read = null } = {}) {
     capabilities: () => page.capabilities,
     historyEl,
     liveTurn,
-    turnDom: new Proxy({}, { get: (_, name) => rec(`turnDom.${String(name)}`, name === "notice" ? true : undefined) }),
+    turnDom: new Proxy({}, { get: (_, name) => rec(`turnDom.${String(name)}`, name === "notice" ? notice : undefined) }),
     shownTexts: { turnStarted: rec("shownTexts.turnStarted") },
     questionCards: new Proxy({}, { get: (_, name) => rec(`questionCards.${String(name)}`) }),
     contextChips: { refresh: rec("contextChips.refresh") },
@@ -583,6 +583,25 @@ test("hook_notice: one the page shows elsewhere (by its capabilities then) isn't
   assert.deepEqual(page.names(), ["turnDom.notice"]);
   page.capabilities = { source_links: true };
   handlers.hook_notice({ line: "links", fallback_for: "source_links" });
+  assert.deepEqual(page.names(), ["turnDom.notice"]);
+});
+
+// A ✂ row announced between turns (a plugin's change of the stored
+// messages, R2-F3): no turn to hold it, so the page shows it as a
+// between-turn line, with the row's class and hover.
+test("llm_context_edited with no running turn shows the ✂ line as a between-turn notice", () => {
+  const { page, handlers } = fakePage({ notice: false });
+  handlers.llm_context_edited({ text: "✂ tidy dropped 1 step · frees ~40 tokens", groups: [], batches: [{ id: "b1a2c" }] });
+  const shown = page.calls.find((c) => c[0] === "showHookNotice");
+  assert.ok(shown, page.names().join(","));
+  assert.equal(shown[1].line, "✂ tidy dropped 1 step · frees ~40 tokens");
+  assert.equal(shown[1].cls, "llm-context");
+  assert.equal(shown[1].batch, "b1a2c");
+});
+
+test("llm_context_edited in a running turn stays the step's row", () => {
+  const { page, handlers } = fakePage();
+  handlers.llm_context_edited({ text: "✂ forgot 1 output · frees ~4 tokens", groups: [] });
   assert.deepEqual(page.names(), ["turnDom.notice"]);
 });
 

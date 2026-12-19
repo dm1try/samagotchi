@@ -91,7 +91,9 @@ on frontier models" (both layers with a budget). The pieces:
   entry the batch changes: a note's result) and `LLMContextForget#staged` read whole-entry edits; the ✂ row
   (`LLMContextNotice`) groups drops and replaces per batch, lists steps, answers and messages by ref, names a
   non-model maker ("loop-guard dropped 2 steps") and carries `batches`; `LLMContextBatch.call(emit:)` gives an
-  always-on batch made in a turn its row. Specs: `llm_context_formats_spec.rb` (P1's checks on the three formats),
+  always-on batch made in a turn its row (a plugin's restore of a drop or a replace too, a `restore` group), and a
+  plugin's batch on the stored messages gets the same row between turns (`Engine#announce_stored_edit`,
+  [llm-context-edits.md](llm-context-edits.md)). Specs: `llm_context_formats_spec.rb` (P1's checks on the three formats),
   `llm_context_inturn_drop_spec.rb`, `llm_context_entries_spec.rb`, `llm_context_refs_spec.rb`.
 - **Hidden or masked text and the side requests** (messages-edit P2b, design 13): what you or a plugin hid or masked
   (a `drop` or a `replace` in force) is in no later request to a model. `LLMContextView.side(conversation)`

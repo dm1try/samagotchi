@@ -100,7 +100,13 @@ Trust model: senders name themselves, as for `/reload`; this guards a trusted ag
   `before_turn` still sees the last turn's copy and is refused), with the turn's emit (the ✂ row) and wipe tally.
   After `end_turn` (`:post`: `after_turn`, `session_end`; `TurnState#ended!`) and between turns (`:between`, a
   command) it edits the stored messages: on a shallow copy with only the touched entries dup'd, put in place by
-  `replace_messages` and announced. That commit is `replace_messages`' compare-and-swap (above): the list the call
+  `replace_messages` and announced, with the same ✂ row a turn's batch gets (R2-F3): once the change is in place,
+  `Engine#announce_stored_edit` (the Place's `notice`) announces `LLMContextBatch.stored_notice`'s
+  `:llm_context_edited` (`moment: "turn_end"`, `between_turns: true`; its line then the cost with "the next turn", as
+  `ReviseDrop`'s), an edit's ("✂ tidy dropped 1 step · frees ~1.2k tokens. The next turn reads …") and a restore's
+  ("✂ tidy restored 1 step. The next turn reads …", a `restore` group). `CardStore` keeps it as a between-turns
+  entry, the page draws it as a line after the turn (live and on a reload) and the TUI prints it (on a join too). A
+  plugin's restore in a turn gets its row from the turn's emit (`LLMContextBatch.notice_event`). That commit is `replace_messages`' compare-and-swap (above): the list the call
   read must still be the session's, and between turns no turn may run, else `ConversationError` `:changed`
   (`MessagesChanged`'s words) and nothing is saved (a panel command waiting on a card can outlast a queued turn). After the turn's end the edits
   share the ended turn's wipe tally. `store_answer_display` takes a plugin's copy of the answer (the same entry

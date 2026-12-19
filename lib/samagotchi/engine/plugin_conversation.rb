@@ -23,6 +23,8 @@ module Samagotchi
     #   is told to its caller (Plugin::ConversationChange.changed!: the worker
     #   saves, the rollback window closes); after_turn's is saved with the
     #   turn.
+    #   Either way its ✂ row is announced between turns
+    #   (#announce_stored_edit).
     # - Refused (fail closed): a thread beside the running turn (an anytime
     #   command, a service: the turn's end would overwrite the stored
     #   messages), a hook before the loop's turn started (before_turn: the
@@ -89,7 +91,21 @@ module Samagotchi
         LLMContextPlugin::Place.new(where: :stored, conversation: captured,
                                     layers: LLMContextView.new(strategy: working_set_strategy).layers, guard: edit_guard,
                                     turn_context: context, commit: commit, turn_id: context&.id, model: effective_model_ref,
-                                    **{ tally: tally }.compact)
+                                    notice: method(:announce_stored_edit), **{ tally: tally }.compact)
+      end
+
+      # The ✂ row of a change on the stored messages, outside a turn's
+      # stream (a plugin's command or after_turn edit or restore): the same
+      # LLMContextNotice event a turn's batch emits
+      # (LLMContextBatch.stored_notice: its line and the cost with the next
+      # turn), announced between turns, so the Bridge keeps it for a reload
+      # and the page and the TUI draw it as the turn's row. A row that can't
+      # be built never breaks the change.
+      def announce_stored_edit(conversation, result)
+        event = LLMContextBatch.stored_notice(conversation, result, price: cache_restart_price)
+        announce(event.merge(between_turns: true)) if event
+      rescue StandardError => e
+        Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
       end
     end
   end

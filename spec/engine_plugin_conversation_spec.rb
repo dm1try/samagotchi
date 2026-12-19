@@ -197,6 +197,42 @@ RSpec.describe "A plugin's ctx.conversation in an Engine" do
     expect(Samagotchi::LLMContextEdit.saved_in?(session.messages)).to be(true)
   end
 
+  # R2-F3: a plugin's batch on the stored messages gets the same ✂ row as
+  # one in a turn (LLMContextNotice), between turns, with the cost words.
+  it "announces a ✂ row between turns for a command's edit and its restore, and for an after_turn edit" do
+    session
+    two_reads
+    rows = []
+    engine.subscribe(observer: ->(event) { rows << event if event[:type] == :llm_context_edited })
+    on(:after_turn) { |_event| ctx.conversation.edit([{ op: :drop, refs: ["step:t1"] }], note: "repeated call") }
+    engine.run_turn(session, "go", on_event: ->(_event) {})
+    expect(rows.size).to eq(1)
+    expect(rows.last).to include(between_turns: true, moment: "turn_end", batches: [include(kind: "drop", by: "plugin:tidy")])
+    expect(rows.last[:text]).to start_with("✂ tidy dropped 1 step · frees ~")
+    expect(rows.last[:text]).to include(". The next turn reads what comes after the first change again (about ")
+
+    batch = nil
+    engine.command_registry.register("/tidy", "tidy", source: "tidy") do |args|
+      ctx.as_command do
+        if args.to_s.strip == "back"
+          ctx.conversation.restore(batch).restored.join(",")
+        else
+          batch = ctx.conversation.edit([{ op: :drop, refs: ["step:t2"] }], note: "tidy").batch
+        end
+      end
+    end
+    commands = Samagotchi::SessionCommands.new(engine: engine, turn_flow: Samagotchi::TurnFlow.new(engine: engine),
+                                               default_model: nil, registry: engine.command_registry)
+    commands.run("/tidy")
+    expect(rows.size).to eq(2)
+    expect(rows.last[:text]).to start_with("✂ tidy dropped 1 step · frees ~")
+
+    commands.run("/tidy back")
+    expect(rows.size).to eq(3)
+    expect(rows.last).to include(between_turns: true, groups: [include(kind: "restore", by: "plugin:tidy")])
+    expect(rows.last[:text]).to start_with("✂ tidy restored 1 step. The next turn reads what comes after the first change again")
+  end
+
   # A command between turns reads the stored list, then commits a copy: a
   # turn that ran meanwhile (a card the command waits on can outlast one;
   # anytime and panel commands run on their own threads) must not be put

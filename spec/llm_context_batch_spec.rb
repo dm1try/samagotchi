@@ -127,6 +127,24 @@ RSpec.describe Samagotchi::LLMContextBatch do
       expect(conversation[2]).not_to have_key(:edits)
     end
 
+    it "gives a restore of a drop its ✂ row (a restore group), and the agent's restore of a forget none" do
+      drop = described_class::Request.new(ops: [described_class::Op.new(kind: :drop, refs: %w[step:t1])], note: "dup")
+      described_class.call(conversation, drop, actor: "plugin:loop-guard", now: now)
+      conversation[4][:edits] = { "t2" => { "kind" => "forget", "note" => "n", "by" => "model", "staged_at" => now,
+                                            "applied_at" => now, "batch" => "bf00d" } }
+      rows = []
+      restore = ->(ref) { described_class::Request.new(ops: [described_class::Op.new(kind: :restore, refs: [ref])], note: "") }
+
+      described_class.call(conversation, restore.call("t2"), actor: "model", now: now, emit: ->(event) { rows << event })
+      expect(rows).to be_empty
+      described_class.call(conversation, restore.call("step:t1"), actor: "plugin:loop-guard", now: now, emit: ->(event) { rows << event })
+
+      expect(rows.size).to eq(1)
+      expect(rows.last[:groups]).to match([include(kind: "restore", by: "plugin:loop-guard", items: [include(kind: "step")])])
+      expect(rows.last[:text]).to eq("✂ loop-guard restored 1 step")
+      expect(rows.last).not_to have_key(:batches)
+    end
+
     it "refuses a ref that holds no edit" do
       request = described_class::Request.new(
         ops: [described_class::Op.new(kind: :restore, refs: %w[t2])], note: ""

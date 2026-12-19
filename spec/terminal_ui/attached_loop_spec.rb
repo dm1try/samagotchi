@@ -416,6 +416,18 @@ RSpec.describe Samagotchi::TerminalUI::AttachedLoop do
       expect(lines.index("┌ Mid · sample-plugin")).to be > lines.index { |line| line.include?("go") }
     end
 
+    it "shows a ✂ row a plugin's change made between turns when joining, and no turn's own ✂ row" do
+      joined = snapshot
+      joined[:snapshot][:cards] = [
+        { type: "llm_context_edited", text: "✂ tidy dropped 1 step · frees ~40 tokens", in_turn: false, turns_since: 0 },
+        { type: "llm_context_edited", text: "✂ forgot 2 outputs · frees ~9 tokens", in_turn: true, turns_since: 0 },
+        { type: "llm_context_edited", text: "✂ tidy dropped 2 steps · frees ~1 tokens", in_turn: false, turns_since: 1 }
+      ]
+      feed(joined)
+
+      expect(lines.grep(/✂/)).to eq(["✂ tidy dropped 1 step · frees ~40 tokens"])
+    end
+
     it "shows another client's anytime command line at its command_queued, before its cards, once" do
       feed(snapshot,
            { type: :command_queued, command_id: "a1", client_id: "web:1", line: "/btw why?", anytime: true },

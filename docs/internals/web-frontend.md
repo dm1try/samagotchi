@@ -1375,7 +1375,10 @@ without `viewer.can("session_controls")`).
 
 - **Everything** (a session opens with it) is the conversation as it happened, with no mark on a row: the old ✂
   mark of a reloaded row (`turn_html.js llmEditLine`) is drawn no more. The turn's own ✂ line stays; a tap opens
-  the list at its first edit (`data-batch`, from the event's `batches`).
+  the list at its first edit (`data-batch`, from the event's `batches`). A ✂ line that comes with no running turn (a
+  plugin's change of the stored messages, announced between turns) is a line after the turn, as a hook's notice
+  then: live (`stream_handlers.js`: `turnDom.notice` false, `showHookNotice`) and from a snapshot's between-turns
+  entry (`cards_place.js placeSnapshotCards`).
 - **The Model's view**: each edited item holds both forms (`llm_forms.js`: `.llm-form` beside the original, the
   item classed `llm-edited`, `llm-stub` for a one-line stub; an answer's rendered html stays the bubble's own
   children, as Everything's markdown rules want them); `llm_view.css` picks one by `body.llm-model`. A row the model

@@ -19,6 +19,8 @@ and commands may change between minor versions. How releases are made:
   out of its batch (it was still sent); they refuse it and say why.
 - Dropping a step whose result loaded tools no longer keeps sending the model's text and thinking of that step; only
   its call stays.
+- A plugin's edit or restore of what the model is sent, made between turns or after a turn, now shows its ✂ line
+  with the cost, in the page and the terminal, as the agent's edits do.
 
 ## [0.215.0] - 2026-12-18
 

@@ -5,6 +5,7 @@ require "time"
 require_relative "llm_context_edit"
 require_relative "llm_context_refs"
 require_relative "llm_context_apply"
+require_relative "llm_context_notice"
 require_relative "log"
 require_relative "cache_confirm"
 require_relative "llm_context_view"
@@ -317,14 +318,43 @@ module Samagotchi
     # The ✂ row for the always-on edits a call saved (LLMContextNotice); a
     # row that can't be built never breaks the turn.
     def emit_always_on(emit, conversation, result)
-      places = result.places.select { |_index, edit| LLMContextEdit::ALWAYS_ON.include?(edit.kind) }
-      return if places.empty?
+      event = notice_event(conversation, result, moment: :request)
+      emit.call(event) if event
+    rescue StandardError => e
+      Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
+    end
+
+    # The ✂ row (LLMContextNotice) of +result+'s always-on edits: the drops
+    # and replaces it saved, and those a restore took off (as a "restore"
+    # group: the forget_outputs row says the agent's own restores, which
+    # take back forgets only). nil when it holds none.
+    # @return [Hash, nil]
+    def notice_event(conversation, result, moment:)
+      always_on = ->(edit) { edit && LLMContextEdit::ALWAYS_ON.include?(edit.kind) }
+      places = result.places.select { |_index, edit| always_on.call(edit) }
+      places += result.taken.select { |_index, edit| always_on.call(edit) }
+                      .map { |index, edit| [index, edit.with(kind: LLMContextNotice::RESTORE.to_sym)] }
+      return nil if places.empty?
 
       outcome = LLMContextApply::Outcome.new(applied: places.map(&:last), staged: 0, freed_chars: result.freed_chars,
                                              tail_chars: result.tail_chars, why: nil, places: places)
-      emit.call(LLMContextNotice.event(conversation, outcome, moment: :request))
-    rescue StandardError => e
-      Log.warn(:model, "llm_context_notice_failed", error: e.class.name, message: e.message)
+      LLMContextNotice.event(conversation, outcome, moment: moment)
+    end
+
+    # The ✂ row of a batch saved on the stored messages, outside a turn's
+    # stream (a plugin's command or after_turn edit or restore: Engine#announce_stored_edit):
+    # #notice_event's, its line followed by the cost words with "the next
+    # turn" (LLMContextBatch::Guard.cost_sentence, as ReviseDrop's row at a
+    # turn's end); nil when it holds no always-on edit. +conversation+: the
+    # list after the save.
+    # @return [Hash, nil]
+    def stored_notice(conversation, result, price: nil)
+      event = notice_event(conversation, result, moment: :turn_end)
+      return nil unless event
+
+      # The line says what it frees: the sentence only the tail.
+      cost = Guard.cost_sentence(nil, result.tail_chars, price: price, between_turns: true)
+      event.merge(text: "#{event[:text]}. #{cost}")
     end
 
     # A forget and a replace carry the call's note; a drop's note comes
