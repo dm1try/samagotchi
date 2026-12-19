@@ -159,4 +159,27 @@ RSpec.describe "Switching model aliases" do
   ensure
     Samagotchi::Config.reload!(cli_overrides: {})
   end
+
+  it "pins a switched alias while Continue can still follow its retarget" do
+    dir = Dir.mktmpdir("model-alias-pin")
+    with_config_home(dir) do
+      path = File.join(dir, "samagotchi", "config.yml")
+      File.write(path, "model_aliases:\n  fast: remote:example\n")
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_call_original
+
+      commands.run("/model fast --yes")
+
+      expect([session.model_name, session.model_typed, session.model_alias])
+        .to eq(["remote:example", "fast", "fast"])
+      expect(engine.session_state_snapshot).to include(model_name: "remote:example", model_alias: "fast")
+      model_key = engine.model_key
+
+      File.write(path, "model_aliases:\n  fast: remote:other\n")
+
+      expect(engine.effective_model_ref).to eq("remote:example")
+      expect(engine.model_key).to eq(model_key)
+    end
+  ensure
+    FileUtils.remove_entry(dir) if dir && File.exist?(dir)
+  end
 end

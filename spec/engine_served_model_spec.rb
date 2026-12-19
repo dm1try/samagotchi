@@ -189,15 +189,16 @@ RSpec.describe "Engine on a served model (main:served)" do
         .to eq("model:            main:served (now inkling-q8)\n")
     end
 
-    it "names the id for an alias of main:served, whose name stays the alias typed" do
+    it "names the id for an alias of main:served and keeps the alias typed" do
       with_aliases("splash" => "main:served") do
         turn
         engine.switch_model!("splash")
 
-        expect([engine.effective_model_name, engine.effective_model_ref]).to eq(%w[splash main:served])
+        expect([engine.effective_model_name, engine.typed_model_name, engine.effective_model_ref])
+          .to eq(%w[main:served splash main:served])
         expect(engine.session_state_snapshot).to include(model_name: "main:served", model_alias: "splash")
         expect(engine.served_model_id).to eq("inkling-q4")
-        expect(Samagotchi::ServedRef.stored?(engine.effective_model_name)).to be(false)
+        expect(Samagotchi::ServedRef.stored?(engine.typed_model_name)).to be(false)
       end
     end
 
