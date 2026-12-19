@@ -42,12 +42,12 @@ module Samagotchi
     end
 
     # @param wakes [WorkerWakes] the wake budget (shared with every kind)
+    # @param note [#call] add a context note to the worker's session
     # @param awaiting_continue [#call] whether a continue offer waits
     # @param idle [#call] nothing queued and no exit asked for
     # @param save [#call] saves the session
-    def initialize(engine:, session:, event_log:, wakes:, awaiting_continue:, idle:, save:)
-      @engine = engine
-      @session = session
+    def initialize(note:, event_log:, wakes:, awaiting_continue:, idle:, save:)
+      @note = note
       @event_log = event_log
       @wakes = wakes
       @awaiting_continue = awaiting_continue
@@ -79,7 +79,7 @@ module Samagotchi
       taken = @pending
       turn_id = SecureRandom.uuid
       plain = note(taken)
-      @engine.add_context_note(@session, wake_note(plain, turn_id))
+      @note.call(wake_note(plain, turn_id))
       @pending = []
       @save.call
       SwitchWake.new(bundles: taken.map(&:bundle).uniq, turn_id: turn_id, plain_note: plain)
@@ -90,7 +90,7 @@ module Samagotchi
       return if @pending.empty?
 
       taken = @pending
-      @engine.add_context_note(@session, note(taken))
+      @note.call(note(taken))
       @pending = []
       @save.call
     rescue StandardError => e
