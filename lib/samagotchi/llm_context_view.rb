@@ -189,6 +189,9 @@ module Samagotchi
       steps = left_out_steps(conversation)
       group.more = more_steps(steps)
       group.hidden = steps.flat_map(&:indexes).to_set
+      group.last_model = (conversation.size - 1).downto(0).find do |at|
+        conversation[at][:role].to_s == "model" && !group.hidden.include?(at)
+      end
       sent = conversation.each_with_index.map { |entry, index| edited(conversation, entry, index, group) }
       steps.empty? ? sent : leave_out(conversation, sent, steps, group)
     end
@@ -205,8 +208,9 @@ module Samagotchi
     # +paired+: the ids of the runs that pair with their calls; +more+: per
     # forget key, how many of its steps are left out (said once, on its
     # first sent stub; a key is taken out once said); +hidden+: the indexes
-    # of left-out entries; +current+: the index of the entry being edited.
-    Group = Struct.new(:first, :key, :paired, :more, :hidden, :current)
+    # of left-out entries; +current+: the index of the entry being edited;
+    # +last_model+: the index of the last model entry sent.
+    Group = Struct.new(:first, :key, :paired, :more, :hidden, :current, :last_model)
     private_constant :Group
 
     # One left-out step: its model entry's and results' indexes, and the
@@ -225,7 +229,7 @@ module Samagotchi
     private
 
     def edited(conversation, entry, index, group)
-      return whole_entry(entry) unless entry[:role].to_s == "tool_response"
+      return whole_entry(entry, index, group) unless entry[:role].to_s == "tool_response"
 
       group.current = index
 
@@ -251,16 +255,30 @@ module Samagotchi
 
     # A whole entry's sent edit (LLMContextEdit::SELF): one stub line in its
     # own role, without its saved blocks, thinking and images. A step's
-    # model entry is never stubbed here: it is left out with its results
-    # (#leave_out) or sent as it is (the safe form).
-    def whole_entry(entry)
+    # model entry is left out with its results (#leave_out), or, in the safe
+    # form (one of its results loaded tools, or holds no edit of the
+    # step's call), keeps its calls with the stub for its text (R2-F2):
+    # only a chat entry (its calls in tool_calls; a native entry's are in
+    # its text, so it goes as it is), and never the last model entry sent
+    # (a run stopped between steps: a step-limit Continue goes on from it,
+    # and Messages wants its thinking back, ChatLoop#wire_messages'
+    # last_calls).
+    def whole_entry(entry, index, group)
       edit = LLMContextEdit.on(entry)[LLMContextEdit::SELF]
-      return entry unless edit && sends?(edit) && !self.class.step?(entry)
+      return entry unless edit && sends?(edit)
+      return entry if self.class.step?(entry) && !safe_form_stub?(entry, index, group)
 
       # A note's text is never a literal-preserved line's (a recovery
       # message's): it takes the escape.
       entry.merge(content: edit.stub(whole: true), EDITED => true)
            .except(:anthropic_content, :thinking, :images, :image_counts, :preserve_literals)
+    end
+
+    # Whether a step's model entry with a sent SELF edit is sent with its
+    # calls and the stub for its text (#whole_entry).
+    def safe_form_stub?(entry, index, group)
+      calls = entry[:tool_calls]
+      calls.is_a?(Array) && !calls.empty? && !group.hidden.include?(index) && index != group.last_model
     end
 
     # The steps whose every part holds a sent edit: the model entry's SELF

@@ -17,6 +17,8 @@ and commands may change between minor versions. How releases are made:
 
 - `/edits drop`, `/working-set drop` and a plugin's edit no longer say an output was dropped when chi can't cut it
   out of its batch (it was still sent); they refuse it and say why.
+- Dropping a step whose result loaded tools no longer keeps sending the model's text and thinking of that step; only
+  its call stays.
 
 ## [0.215.0] - 2026-12-18
 

@@ -231,6 +231,73 @@ RSpec.describe "LLM context edits on the request formats" do
     end
   end
 
+  # R2-F2 (owner: option A): a dropped step whose result loaded tools keeps
+  # its call (the safe form), but not its text, thinking or saved blocks.
+  describe "a dropped step whose result loaded tools (the safe form)" do
+    let(:adapter) { Samagotchi::LLM::AnthropicMessages.new(base_url: "http://127.0.0.1:9", host_name: "msg", env: {}, retries: false) }
+    let(:loop_) { Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter) }
+    let(:secret) { "SECRET-NARRATION" }
+
+    def find_step(id)
+      blocks = [{ "type" => "thinking", "thinking" => "#{secret} thought", "signature" => "sig-#{id}" },
+                { "type" => "text", "text" => "#{secret} let me look" },
+                { "type" => "tool_use", "id" => id, "name" => "find_tools", "input" => { "query" => "x" } }]
+      [{ role: "model", content: "#{secret} let me look", thinking: "#{secret} thought", anthropic_content: blocks,
+         tool_calls: [{ id: id, name: "find_tools", arguments: { "query" => "x" } }] },
+       { role: "tool_response", tool_call_id: id, tool_ids: [id], loaded: ["foo_tool"], content: "[find_tools] foo_tool: does x" }]
+    end
+
+    def body_of(wire) = adapter.send(:request_body, wire, [], "claude-sonnet-5-5", { max_tokens: 1000 })
+
+    it "sends the step's call with a stub for its text, without its thinking or saved blocks" do
+      entries = [{ role: "system", content: "s" }, { role: "user", content: "u" }, *find_step("t1"),
+                 { role: "model", content: "ok" }, { role: "user", content: "next" }]
+      EditCases.edit!(entries, [], drops: [{ steps: ["t1"], note: "dup" }])
+      allow(adapter).to receive(:loads_tools?).and_return(true)
+
+      wire = loop_.wire_messages(entries, reasoning: :all)
+      step = wire.find { |m| m[:role] == "assistant" && m[:tool_calls] }
+
+      expect(step[:tool_calls].map { |call| call[:id] }).to eq(["t1"])
+      expect(step).not_to have_key(:anthropic_content)
+      expect(step).not_to have_key(:reasoning_content)
+      expect(wire.to_s).not_to include(secret)
+      expect(step[:content].to_s).to include("(dropped by loop-guard: dup)")
+      body = body_of(wire)
+      expect(anthropic_problems(body)).to eq([])
+      expect(body.to_s).not_to include(secret)
+      side = Samagotchi::LLMContextView.side(entries)
+      expect(side.map { |e| e[:content].to_s }.join).not_to include(secret)
+      expect(side[2][:tool_calls].map { |call| call[:id] }).to eq(["t1"])
+    end
+
+    it "stubs a dropped step inside a resumed run, the run's last step keeping its thinking: a well-formed body" do
+      later = { role: "model", content: "next", thinking: "t2 thought",
+                anthropic_content: [{ "type" => "thinking", "thinking" => "t2 thought", "signature" => "sig-t2" },
+                                    { "type" => "tool_use", "id" => "t2", "name" => "read", "input" => { "path" => "a" } }],
+                tool_calls: [{ id: "t2", name: "read", arguments: { "path" => "a" } }] }
+      entries = [{ role: "system", content: "s" }, { role: "user", content: "u" }, *find_step("t1"), later,
+                 { role: "tool_response", tool_call_id: "t2", tool_ids: ["t2"], content: "[read] a" }]
+      EditCases.edit!(entries, [], drops: [{ steps: ["t1"], note: "dup" }])
+
+      body = body_of(loop_.wire_messages(entries, since: 2, reasoning: :turn))
+
+      expect(signatures(body)).to eq(["sig-t2"])
+      expect(anthropic_problems(body)).to eq([])
+      expect(body.to_s).not_to include(secret)
+    end
+
+    it "keeps the conversation's last step as it is: a run stopped between steps needs its thinking back" do
+      entries = [{ role: "system", content: "s" }, { role: "user", content: "u" }, *find_step("t1")]
+      EditCases.edit!(entries, [], drops: [{ steps: ["t1"], note: "dup" }])
+
+      body = body_of(loop_.wire_messages(entries, since: entries.size, reasoning: :turn))
+
+      expect(signatures(body)).to eq(["sig-t1"])
+      expect(anthropic_problems(body)).to eq([])
+    end
+  end
+
   describe "under the forget layer, on the chat wires (C6, C13)" do
     def forget_wire(adapter, stored)
       loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: adapter)
