@@ -3,6 +3,7 @@
 require "json"
 require "time"
 require_relative "llm_context_batch"
+require_relative "messages_read"
 require_relative "llm_context_edit"
 require_relative "llm_context_refs"
 require_relative "llm_context_apply"
@@ -79,7 +80,7 @@ module Samagotchi
     Done = Data.define(:result, :refused, :restore_tail, :labels)
 
     # @param engine [Engine] #session, #working_set_strategy, #working_set_view, #clone_messages,
-    #   #replace_messages, #cache_restart_price
+    #   #messages_read, #replace_messages, #cache_restart_price
     # @param save [#call] saves the session after a change
     def initialize(engine:, save:)
       @engine = engine
@@ -366,7 +367,8 @@ module Samagotchi
     # and saves when something changed; the answer names each thing done
     # and refused, then the cost.
     def change(session, request)
-      messages = @engine.clone_messages(session.messages)
+      read = @engine.messages_read(session)
+      messages = @engine.clone_messages(read.list)
       done = self.class.apply(messages, request, strategy: @engine.working_set_strategy)
       result = done.result
       lines = done.refused.map { |ref, why| "#{verb_of(request)} #{WorkingSetSteer.quote(ref)}: #{why}" }
@@ -374,7 +376,11 @@ module Samagotchi
       changed = result && (result.stored? || result.restored?)
       return [lines.join("\n"), [], :error] unless changed
 
-      @engine.replace_messages(messages)
+      begin
+        @engine.replace_messages(messages, expected: read)
+      rescue MessagesChanged => e
+        return [e.message, [], :error]
+      end
       @save.call(session)
       log(result, done)
       lines.unshift(*done_lines(request, result, done))

@@ -64,7 +64,11 @@ price, at a 0 price, or in chi web's own read with no worker). Tokens are chars 
   the queued command's line), on a copy of the session's messages (`Engine#clone_messages`), through
   `EditsCommand.apply` (the user's rules above, then `LLMContextBatch.call` as `"user"`, weighed by
   `LLMContextApply.weigh`), put in place by `Engine#replace_messages` (a hidden entry the saved recap covers
-  discards it) and saved. The rollback window closes (`TurnFlow#note_conversation_changed`) and the working set is
+  discards it) and saved. `replace_messages(messages, expected:)` is always a compare-and-swap under the event lock
+  (`Engine#messages_read`, taken before the copy: `MessagesRead`, the session, its list and the list's size): when the
+  session no longer holds that list at that size, or a turn runs (but the caller's own after its end), it raises
+  `MessagesChanged` and nothing changes; the command answers its words ("the conversation changed while this ran:
+  nothing was saved; run it again"), as `/working-set`'s ops do. The rollback window closes (`TurnFlow#note_conversation_changed`) and the working set is
   announced, as after a `/working-set` drop. `changed: [:messages]` makes the pages read the session again.
 - It asks nothing first. Its answer names what it did, then the cost, in
   `LLMContextBatch::Guard.cost_sentence`'s words with "the next turn": "dropped 1 step and 1 answer (b3f9a)" /
@@ -96,9 +100,9 @@ Trust model: senders name themselves, as for `/reload`; this guards a trusted ag
   `before_turn` still sees the last turn's copy and is refused), with the turn's emit (the ✂ row) and wipe tally.
   After `end_turn` (`:post`: `after_turn`, `session_end`; `TurnState#ended!`) and between turns (`:between`, a
   command) it edits the stored messages: on a shallow copy with only the touched entries dup'd, put in place by
-  `replace_messages` and announced. That commit is a compare-and-swap under the event lock: the list the call
-  read must still be the session's, and between turns no turn may run, else `ConversationError` `:changed` and
-  nothing is saved (a panel command waiting on a card can outlast a queued turn). After the turn's end the edits
+  `replace_messages` and announced. That commit is `replace_messages`' compare-and-swap (above): the list the call
+  read must still be the session's, and between turns no turn may run, else `ConversationError` `:changed`
+  (`MessagesChanged`'s words) and nothing is saved (a panel command waiting on a card can outlast a queued turn). After the turn's end the edits
   share the ended turn's wipe tally. `store_answer_display` takes a plugin's copy of the answer (the same entry
   but its edits) as the answer. In the native loop (`KernelLoop#generate`) the prompt is formatted again when a
   `before_generation` hook added a batch, so the edit goes with that request, as in the ChatLoop. A command beside a running turn

@@ -221,7 +221,9 @@ only within one running turn (`at` can go down at a turn's end, which keeps less
 the same lines on `POST /api/sessions/:id/command`) act on the session's messages between turns: the line is
 `mid_turn: :queue`, so one sent while a turn runs waits for its end (bare `/working-set`, the listing, is
 `:anytime`). `WorkingSetSteer` does the work on a copy (`Engine#clone_messages`, then `LLMContextEdit.store`'s new
-edits Hashes), which `Engine#replace_messages` puts in place; the session is saved, the rollback window closes
+edits Hashes), which `Engine#replace_messages` puts in place (a compare-and-swap against what `Engine#messages_read`
+read before the copy: a list changed meanwhile is `MessagesChanged`, answered with its words, and neither the
+messages nor the pins change); the session is saved, the rollback window closes
 (`TurnFlow#note_conversation_changed`, as `!cmd`), the result says `changed: [:messages]` (the web reads the
 conversation again) and `Engine#announce_working_set` re-emits the set, held behind the command's `command_ran`.
 

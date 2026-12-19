@@ -39,6 +39,7 @@ module Samagotchi
                      "after_tool_call or a later hook",
         participant: "a participant's turn: a plugin changes nothing the model is sent in it",
         no_session: "no session yet",
+        # MessagesChanged::WORDS too (a stale copy of the stored list).
         changed: "the conversation changed while this ran: nothing was saved; run it again",
         unsupported: "this chi can't edit the conversation from a plugin"
       }.freeze

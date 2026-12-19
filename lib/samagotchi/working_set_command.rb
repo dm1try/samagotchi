@@ -34,7 +34,7 @@ module Samagotchi
     PIN_OPS = [WorkingSetSteer::PIN, WorkingSetSteer::UNPIN].freeze
 
     # @param engine [Engine] #session, #working_set_strategy, #working_set_view, #prompt_memories,
-    #   #clone_messages, #replace_messages
+    #   #messages_read, #clone_messages, #replace_messages
     # @param save [#call] saves the session after a change
     def initialize(engine:, save:)
       @engine = engine
@@ -54,7 +54,8 @@ module Samagotchi
       session = @engine.session or raise ArgumentError, Session::NONE_YET
       cwd = session.working_directory
       strategy = @engine.working_set_strategy
-      messages = @engine.clone_messages(session.messages)
+      read = @engine.messages_read(session)
+      messages = @engine.clone_messages(read.list)
       pins = session.working_set_pins
       lines = []
       done = 0
@@ -73,7 +74,9 @@ module Samagotchi
       rescue WorkingSetSteer::Refused => e
         lines << "#{verb} #{WorkingSetSteer.quote(word)}: #{e.message}"
       end
-      changed = done.positive? ? save(session, noted && messages, pins) : []
+      changed = done.positive? ? save(session, noted && messages, pins, read) : []
+      return [changed.message, [], :error] if changed.is_a?(StandardError)
+
       [lines.join("\n"), changed, done.positive? ? :ok : :error]
     end
 
@@ -148,12 +151,16 @@ module Samagotchi
     def forget?(strategy) = Array(strategy).include?(:forget)
 
     # Puts the ops' messages (nil: unchanged) and pins in place and saves
-    # the session.
-    # @return [Array<Symbol>] what changed
-    def save(session, messages, pins)
+    # the session; the messages first, so a stale copy (MessagesChanged,
+    # +read+ no longer the session's) changes neither.
+    # @return [Array<Symbol>, MessagesChanged] what changed, or the refusal
+    def save(session, messages, pins, read)
+      # Lazily: the plugin test kit loads this file (the catalog's), and
+      # only a change reads it (sandbox_spec's file budget).
+      require_relative "messages_read"
       changed = []
       if messages
-        @engine.replace_messages(messages)
+        @engine.replace_messages(messages, expected: read)
         changed << :messages
       end
       unless pins == session.working_set_pins
@@ -162,6 +169,8 @@ module Samagotchi
       end
       @save.call(session) unless changed.empty?
       changed
+    rescue MessagesChanged => e
+      e
     end
 
     def name(item, cwd)

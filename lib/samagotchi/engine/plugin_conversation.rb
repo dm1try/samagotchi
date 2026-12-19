@@ -68,23 +68,21 @@ module Samagotchi
         turn.tally if turn && turn_context && turn.turn_id == turn_context.id
       end
 
-      # The stored messages, under the next turn's strategy. The commit is a
-      # compare-and-swap under the event lock: the list the call read must
+      # The stored messages, under the next turn's strategy. The commit is
+      # #replace_messages' compare-and-swap: the list the call read must
       # still be the session's, and between turns no turn may have started
       # (an anytime or panel command runs on its own thread, and a card it
       # waits on can outlast a whole turn), else nothing is saved
       # (ConversationError :changed) rather than a stale copy put back.
       def stored_place(session, context, tally = nil)
-        read = session.messages
-        captured = Array(read)
+        read = messages_read(session)
+        captured = Array(read.list)
         commit = lambda do |messages|
           synchronize_events do
-            stale = !@session.equal?(session) || !session.messages.equal?(read) ||
-                    Array(session.messages).size != captured.size || (context.nil? && @turn_state.running?)
-            raise Plugin::ConversationError, Plugin::Conversation::WORDS.fetch(:changed) if stale
-
-            replace_messages(messages)
+            replace_messages(messages, expected: read)
             announce_working_set(session)
+          rescue MessagesChanged
+            raise Plugin::ConversationError, Plugin::Conversation::WORDS.fetch(:changed)
           end
           Plugin::ConversationChange.changed!
         end

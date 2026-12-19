@@ -3,6 +3,7 @@
 require_relative "../answer_tail"
 require_relative "../context_note"
 require_relative "../llm_context_view"
+require_relative "../messages_read"
 require_relative "../objectives"
 
 module Samagotchi
@@ -21,14 +22,34 @@ module Samagotchi
         working_set_llm_context&.strategy || LLMContextView::NONE
       end
 
+      # What a between-turn change reads before it copies the session's
+      # messages (#replace_messages' +expected+).
+      # @return [MessagesRead]
+      def messages_read(session = @session) = MessagesRead.of(session)
+
       # Replace the current session's conversation, between turns (a
-      # /working-set op's copy: #clone_messages, then its edits).
+      # /working-set op's or /edits' copy: #clone_messages, then its edits;
+      # a plugin's stored edit). Always a compare-and-swap under the event
+      # lock: the session must still hold the list +expected+ read, at its
+      # size, and no turn may run but the caller's own after its end (an
+      # after_turn hook, TurnState#phase :post), else MessagesChanged and
+      # nothing changes (R2-F4).
       # @param messages [Array<Hash>]
+      # @param expected [MessagesRead] #messages_read, taken before the copy
       # @return [Array<Hash>] the session's messages
-      def replace_messages(messages)
+      # @raise [MessagesChanged]
+      def replace_messages(messages, expected:)
         raise ArgumentError, "no current session" unless @session
 
-        replace_session_messages(@session, messages).tap { recap_after_hide }
+        replaced = synchronize_events do
+          stale = !expected.current?(@session) || (@turn_state.running? && @turn_state.phase != :post)
+          raise MessagesChanged if stale
+
+          replace_session_messages(@session, messages)
+        end
+        # A recap a hidden entry made due is asked for outside the lock (a
+        # caller that holds it, the plugin's commit, leaves it due).
+        replaced.tap { recap_after_hide }
       end
 
       # Add a context note to the session's conversation, between turns: a
@@ -171,7 +192,10 @@ module Samagotchi
       # array is replaced, never mutated in place). No lock: a reader gets
       # the old array or the new one, and both are whole. A drop or replace
       # that lands on what the recap covers discards it
-      # (RecapPart#discard_recap_of_hidden).
+      # (RecapPart#discard_recap_of_hidden). Its callers read the list they
+      # replace in the same step, most under the event lock (a turn's end,
+      # the answer's display, a note, a block fix); a change made on a copy
+      # between turns goes through #replace_messages' compare instead.
       def replace_session_messages(session, messages)
         discard_recap_of_hidden(session.messages, messages) if session.equal?(@session)
         session.messages = messages
