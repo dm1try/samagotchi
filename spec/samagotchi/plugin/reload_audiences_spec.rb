@@ -20,7 +20,6 @@ RSpec.describe "Plugin audiences reload" do
   end
 
   before do
-    stub_const("Samagotchi::Plugin::ReloadCheck::OUT_OF_SCOPE", Samagotchi::Plugin::ReloadCheck::OUT_OF_SCOPE - [:audiences])
     FileUtils.mkdir_p(Samagotchi::MemoryPaths.system_dir)
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
   end
