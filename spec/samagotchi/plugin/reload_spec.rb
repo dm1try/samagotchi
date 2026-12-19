@@ -305,7 +305,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
       expect(answer[:status]).to eq(:ok)
       expect(answer[:output]).to start_with("spikey reloaded: #{code_hash(version("v1"))[0, 8]} → #{code_hash(version("v2"))[0, 8]}")
-      expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
+      expect(answer[:output]).to include("But a step after the switch failed (RuntimeError: publish broke)")
       expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2")))
       expect([marks(engine), command(engine, "/spikey"), loads("spikey").size]).to eq([["v2"], "spikey v2", 1])
 
@@ -327,7 +327,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       allow(engine.hooks).to receive(:swap_bundle).and_call_original
       allow(engine).to receive(:publish_tools!).and_raise("publish broke")
       answer = reload(engine, "spikey")
-      expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
+      expect(answer[:output]).to include("But a step after the switch failed (RuntimeError: publish broke)")
       expect(engine).to have_received(:prompt_changed!).once
     end
 

@@ -15,6 +15,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- A `/reload` after-swap failure now names a failed step, not just tool publishing, which may have succeeded.
 - A `/reload` that fails after its switch, or whose old services fail to stop, still stops the old version's setup
   tasks, starts the new ones and updates the web's participant view.
 - A `/reload` whose switch fails half way puts back every other part of the old version even when one part fails to
