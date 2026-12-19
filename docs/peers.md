@@ -21,7 +21,9 @@ them over with your next message there, or, for a validate or question, when its
 your next message. Nothing wakes an idle Vibe. `/vibe` shows the Vibe session and whether each message is waiting,
 offered or handed over; `/vibe unpair` clears the outbox. A user's own `post_agent` deny hook can delay chi's question
 until the next turn. After a turn-end hand-over, a ✓ line under Vibe's answer names what chi sent (the ⚠ line can be
-folded into Vibe's command group). An interrupted hand-over can be repeated: its `ref:` identifies it.
+folded into Vibe's command group). In chi web, the peer popover counts messages not handed over yet separately from
+the last-sent time, which only names a message the hook handed over. An interrupted hand-over can be repeated: its
+`ref:` identifies it.
 
 ## Pairing
 

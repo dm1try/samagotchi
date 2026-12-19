@@ -336,7 +336,8 @@ starts empty).
   row per mailbox folder (`PeerRoster`), and one per peer this session waits for, with `waiting: {until}` and, when its mark
   names one, `app` (a fresh wait only: `#waiting_rows`; the page's waiting chip, `peer_wait.js`), its newest 20 messages with their receipts and `words`
   (`PeerRoster.state_words`), and `exchanges` (`PeerExchanges.joined` over chi's sends and the messages as answer
-  lines). No text.
+  lines). A Vibe send still in `PeerOutbox` adds `held: true` to its exchange and the peer row's `held_count` totals
+  pending sends; other peers' rows are unchanged. No text.
 - `GET …/peers/NAME/messages/SERIAL` (the text and its receipt); `DELETE …/peers/NAME` (Unpair, and the waiting
   chip's Cancel: `Local#peer_unpair` ends the wait too; `waited: true` says one ended); `POST
   …/peers/NAME/pair` and `…/say` (the remote's; the say waits here).

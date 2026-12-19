@@ -11,6 +11,7 @@ require "samagotchi/session_manager"
 require "samagotchi/worker_link"
 require "samagotchi/archive_store"
 require "samagotchi/peer_mailbox"
+require "samagotchi/peer_outbox"
 require "samagotchi/peer_presence"
 require_relative "../support/transition_holder"
 
@@ -139,6 +140,32 @@ RSpec.describe Samagotchi::Web::App, "peers" do
       expect(status).to eq(200)
       expect(body["peers"]).to include(include("name" => "claude", "paired_at" => nil,
                                                "exchanges" => include(include("id" => "s-old", "state" => "answered"))))
+    end
+
+    it "marks Vibe sends held in its outbox, clears the mark on delivery, and leaves Claude exchanges unchanged" do
+      address = "vibe-session"
+      vibe_send = Samagotchi::PeerOutbox.add(session.id, "vibe", address: address, ref: "s-vibe",
+                                                                          kind: "validate", title: "plan", text: "hello",
+                                                                          state_dir: state_dir)
+      Samagotchi::PeerExchanges.append(session.id, { t: "sent", peer: "vibe", id: "s-vibe", kind: "validate",
+                                                     title: "plan", by: "model" }, state_dir: state_dir)
+      Samagotchi::PeerExchanges.append(session.id, { t: "sent", peer: "claude", id: "s-claude", kind: "validate",
+                                                     title: "plan", by: "model" }, state_dir: state_dir)
+
+      peers = call(base).last["peers"].to_h { |row| [row["name"], row] }
+      expect(peers.fetch("vibe")).to include("held_count" => 1)
+      expect(peers.fetch("vibe")["exchanges"].find { |exchange| exchange["id"] == "s-vibe" }).to include("held" => true)
+      expect(peers.fetch("claude")).not_to have_key("held_count")
+      expect(peers.fetch("claude")["exchanges"].find { |exchange| exchange["id"] == "s-claude" }).not_to have_key("held")
+
+      Samagotchi::PeerOutbox.offer(session.id, "vibe", [vibe_send], turn_id: "turn-1", via: "start",
+                                                                  address: address, state_dir: state_dir)
+      Samagotchi::PeerOutbox.confirm(session.id, "vibe", turn_id: "turn-1", address: address, state_dir: state_dir)
+
+      delivered_peer = call(base).last["peers"].find { |row| row["name"] == "vibe" }
+      delivered = delivered_peer["exchanges"].find { |exchange| exchange["id"] == "s-vibe" }
+      expect(delivered_peer).not_to have_key("held_count")
+      expect(delivered).not_to have_key("held")
     end
 
     it "lists no row for a context source named like an older bundle's outbox: peers are the mailbox's" do

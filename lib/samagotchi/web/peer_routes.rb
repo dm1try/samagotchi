@@ -3,6 +3,7 @@
 require "json"
 require_relative "../peer_exchanges"
 require_relative "../peer_mailbox"
+require_relative "../peer_outbox"
 require_relative "../peer_presence"
 require_relative "../peer_roster"
 require_relative "../peer_say"
@@ -30,8 +31,9 @@ module Samagotchi
       # mailbox folder or a wait (the peer chip's only feed; waiting: {until}
       # while this session waits for one, #waiting_rows). +exchanges+ joins chi's
       # sends (peer_exchanges.jsonl) with the answers: the log's (an older
-      # pairing's) and the mailbox's messages (PeerExchanges.joined,
-      # unchanged). +messages+: the newest (PeerRoster), with their receipts
+      # pairing's) and the mailbox's messages (PeerExchanges.joined); a send
+      # still in the peer's outbox also has held: true and its peer row has
+      # held_count. +messages+: the newest (PeerRoster), with their receipts
       # and the receipt in chi's words (+words+: PeerRoster.state_words,
       # "held · peer turns"); no text anywhere.
       def handle_peers(_req, id)
@@ -48,7 +50,17 @@ module Samagotchi
                      messages: peer.messages.map { |message| message.to_h.merge("words" => PeerRoster.state_words(message.receipt)) })
           (entries[peer.name] ||= []).concat(answer_entries(peer))
         end
-        rows.each_value { |row| row[:exchanges] = PeerExchanges.joined(entries.fetch(row[:name], [])) }
+        rows.each_value do |row|
+          exchanges = PeerExchanges.joined(entries.fetch(row[:name], []))
+          held = PeerOutbox.list(id, row[:name], state_dir: default_state_dir)
+            .filter_map { |message| message.ref if %w[waiting offered].include?(message.state) }
+          if held.empty?
+            row[:exchanges] = exchanges
+          else
+            row[:held_count] = held.size
+            row[:exchanges] = exchanges.map { |exchange| held.include?(exchange[:id]) ? exchange.merge(held: true) : exchange }
+          end
+        end
         waiting_rows(id, rows)
         json_response(200, { peers: rows.values })
       end

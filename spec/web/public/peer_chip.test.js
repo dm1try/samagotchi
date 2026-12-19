@@ -94,6 +94,8 @@ test("exchangeState: the list's words and tints, then what chi did with the answ
   assert.deepEqual(words(send("a", "question", "t", 8, "answered", { at: ago(4) }), "read"), ["answered · 4m · read", "answered"]);
   assert.deepEqual(words(send("a", "context", "t", 8, "none_expected")), ["no answer expected", "none"]);
   assert.deepEqual(words(send("a", "validate", "t", 8, "failed")), ["not sent", "failed"]);
+  assert.deepEqual(words({ ...send("a", "validate", "t", 8, "waiting"), held: true }), ["not handed over", "waiting"]);
+  assert.deepEqual(words({ ...send("a", "context", "t", 8, "none_expected"), held: true }), ["not handed over", "waiting"]);
 });
 
 test("peerPopoverTemplate: the head, the two ways, the exchanges newest first with the receipts' words, the actions", () => {
@@ -143,6 +145,26 @@ test("peerPopoverTemplate: answers only, a failed last send, no status command, 
   assert.equal(t.querySelector(".ctx-pop-text").hidden, false);
   assert.equal(t.querySelector(".ctx-pop-text").textContent, "VERDICT OK");
   assert.ok(t.querySelector('[data-act="view"]') === null);
+});
+
+test("peerPopoverTemplate: counts outbox sends separately from handed-over sends", () => {
+  const exchanges = [
+    { ...send("s-3", "question", "third", 1, "waiting"), held: true },
+    { ...send("s-2", "validate", "second", 2, "waiting"), held: true },
+    send("s-1", "validate", "first", 8, "answered", { at: ago(5), verdict: "OK" }),
+  ];
+  const popover = drawn(peerPopoverTemplate(group({ held_count: 3 }), exchanges, { now: NOW }));
+  const sends = popover.querySelector(".peer-pop-legs > div > span:last-child");
+
+  assert.equal(sends.textContent, `to /tmp/c.sock · last sent ${wallClock(ago(8), NOW)} · 3 not handed over yet`);
+  assert.deepEqual([...popover.querySelectorAll(".pp-x-state")].map((state) => [state.textContent, state.classList.contains("waiting")]), [
+    ["not handed over", true],
+    ["not handed over", true],
+    ["ok · 3m", false],
+  ]);
+
+  const onlyHeld = drawn(peerPopoverTemplate(group(), [exchanges[0]], { now: NOW }));
+  assert.equal(onlyHeld.querySelector(".peer-pop-legs > div > span:last-child").textContent, "to /tmp/c.sock · 1 not handed over yet");
 });
 
 test("peerStatusCommand: the peer's command when the session lists it", () => {
