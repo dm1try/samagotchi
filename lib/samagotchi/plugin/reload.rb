@@ -601,10 +601,14 @@ module Samagotchi
               swapped = Swap.call(@registries, bundle: bundle, api: api, seeds: seeds)
             rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails changes nothing
               @registries.pending&.call(bundle, nil)
-              raise if e.is_a?(SignalException)
-
-              api.abort!
-              Loader.remove_namespace(built[:namespace])
+              # The build's eager services stop and its namespace goes before
+              # a signal raises on, too.
+              begin
+                api.abort!
+                Loader.remove_namespace(built[:namespace])
+              ensure
+                raise e if e.is_a?(SignalException)
+              end
               return Outcome.new(kind: :failed, bundle: bundle, running: running&.code_hash, detail: "#{e.class}: #{e.message}")
             end
             built[:live].call

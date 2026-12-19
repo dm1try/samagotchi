@@ -151,6 +151,21 @@ RSpec.describe "Plugin reload after-swap steps" do
     FileUtils.touch(released) if released
   end
 
+  it "a signal during the swap stops the build's eager services and drops its namespace before it raises on" do
+    stopped = File.join(tmpdir, "stopped")
+    dir = install("thing", version("v1"))
+    build_engine
+    edit(dir, version("v2").sub("chi.service(:v2) { :up }",
+                                "chi.service(:eager, eager: true) { |svc| svc.on_stop { File.write(#{stopped.inspect}, 'x') } }"))
+    allow(Samagotchi::Plugin::Swap).to receive(:call).and_raise(SignalException.new("TERM"))
+    allow(Samagotchi::Plugin::Loader).to receive(:remove_namespace).and_call_original
+
+    expect { @engine.reload_plugin("thing", ask: ->(_) {}) }.to raise_error(SignalException)
+    expect(File.exist?(stopped)).to be(true)
+    expect(Samagotchi::Plugin::Loader).to have_received(:remove_namespace).once
+    expect(@engine.plugin_runtime.record("thing").names[:services]).to eq(["thing:v1"])
+  end
+
   it "runs the later after-steps when an earlier one raises, and says what failed" do
     dir = install("thing", version("v1"))
     build_engine
