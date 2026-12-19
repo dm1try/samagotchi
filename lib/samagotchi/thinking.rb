@@ -45,15 +45,17 @@ module Samagotchi
     Native = Data.define(:system_token, :prefill, :honoured)
 
     # efforts: the listed efforts, or nil when unknown; default_effort: the
-    # model's default, or nil. why explains a mapping: :not_offered when
-    # listed efforts exclude the choice, :unlisted when the list doesn't say,
-    # :failed when the last list read failed.
-    EffortAnswer = Data.define(:efforts, :why, :default_effort) do
-      def initialize(efforts:, why:, default_effort: nil) = super
+    # model's default, or nil. mandatory says its list requires thinking.
+    # why explains a mapping: :not_offered when listed efforts exclude the
+    # choice, :unlisted when the list doesn't say, :failed when the last
+    # list read failed.
+    EffortAnswer = Data.define(:efforts, :why, :default_effort, :mandatory) do
+      def initialize(efforts:, why:, default_effort: nil, mandatory: false) = super
 
       def self.from_model(info)
         efforts = info&.efforts
-        new(efforts: efforts, why: efforts ? :not_offered : :unlisted, default_effort: info&.default_effort)
+        new(efforts: efforts, why: efforts ? :not_offered : :unlisted,
+            default_effort: info&.default_effort, mandatory: info&.thinking_mandatory || false)
       end
     end
 
@@ -93,15 +95,17 @@ module Samagotchi
       end
     end
 
-    # The supported levels and the fallback map a model can show. No list
-    # is requested here: the answer is supplied by the caller.
+    # The supported levels and the fallback map a model can show; mandatory
+    # models leave off out. No list is requested here: the answer is supplied
+    # by the caller.
     def model_levels(effective, answer)
       return unless answer && %i[openai anthropic].include?(effective.entry&.api&.to_sym)
 
       efforts = answer.efforts && EFFORTS.select { |effort| answer.efforts.include?(effort) }
       available = efforts || %i[low medium high]
-      levels = [:off, *available]
+      levels = answer.mandatory ? available : [:off, *available]
       entry = { levels: levels.map(&:to_s) }
+      entry[:always_thinks] = true if answer.mandatory
       silent = level_silent?(api: effective.entry.api, sampling: effective.sampling, props: cached_props(effective))
       if silent
         entry[:why] = answer.why.to_s if %i[unlisted failed].include?(answer.why)

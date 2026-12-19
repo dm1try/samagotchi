@@ -53,6 +53,15 @@ test("an own level outside the model's list is appended, mapped when known, and 
   assert.equal(segments(cfg, { ...summary, runs_at: {} }, "max").at(-1).label, "max");
 });
 
+test("a session at off on a model without off still sees its off pressed", () => {
+  assert.deepEqual(
+    segments(cfg, { level: "off", own: "off", levels: ["low", "high"] }, "off").map(
+      (segment) => `${segment.label}${segment.pressed ? "*" : ""}`,
+    ).slice(-1),
+    ["off*"],
+  );
+});
+
 // --yes: a pick is the choice, and the panel names the cost (no second ask).
 test("a pick's line is the config's command with --yes; the level the session has is nothing", () => {
   assert.equal(commandLine(cfg, "red", "default"), "/colour red --yes");

@@ -261,6 +261,50 @@ RSpec.describe Samagotchi::Thinking do
       end
     end
 
+    it "drops off and marks always_thinks when the model always thinks" do
+      effective = effective_class.new
+      answer = described_class::EffortAnswer.new(
+        efforts: %i[low high], why: :not_offered, default_effort: :high, mandatory: true
+      )
+
+      expect(described_class.model_levels(effective, answer)).to eq(
+        levels: %w[low high],
+        runs_at: { "minimal" => "low", "medium" => "high", "xhigh" => "high", "max" => "high" },
+        why: "not_offered",
+        model_default: "high",
+        always_thinks: true
+      )
+    end
+
+    it "drops off for a model that always thinks and lists no efforts" do
+      effective = effective_class.new
+      answer = described_class::EffortAnswer.new(efforts: nil, why: :unlisted, mandatory: true)
+
+      expect(described_class.model_levels(effective, answer)).to eq(
+        levels: %w[low medium high],
+        runs_at: { "minimal" => "low", "xhigh" => "high", "max" => "high" },
+        why: "unlisted",
+        always_thinks: true
+      )
+    end
+
+    it "drops off on the silent path too when the model always thinks" do
+      effective = effective_class.new(sampling: { reasoning_effort: "max" })
+      answer = described_class::EffortAnswer.new(efforts: %i[low high], why: :not_offered, mandatory: true)
+
+      expect(described_class.model_levels(effective, answer)).to eq(levels: %w[low high], always_thinks: true)
+    end
+
+    it "builds the answer's mandatory from the model info" do
+      info = Samagotchi::LLM::ModelInfo.new(
+        id: "m", context_window: nil, supports_tools: nil,
+        raw: { "reasoning" => { "mandatory" => true } }
+      )
+
+      expect(described_class::EffortAnswer.from_model(info).mandatory).to be(true)
+      expect(described_class::EffortAnswer.from_model(nil).mandatory).to be(false)
+    end
+
     it "lists offered efforts in scale order and maps unsupported levels to the nearest up" do
       effective = effective_class.new
       answer = described_class::EffortAnswer.new(efforts: %i[max low], why: :not_offered, default_effort: :high)
