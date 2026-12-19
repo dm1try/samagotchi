@@ -8,31 +8,41 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.216.0] - 2026-12-19
+
+Run `chi update` for the bundles below: vibe-peer 0.1.1 (outbox and hand-over fixes; reinstall its Vibe plugin
+with `/vibe install-skill`), knowledge 0.3.5, github-pr 0.6.7 and decision-card 0.2.3 (safe reloads), and the dev
+profile 0.7.19.
+
 ### Changed
 
 - vibe-peer 0.1.1: the install card says that without the two allowlist lines Vibe asks before each chi command;
   after a turn-end hand-over, a line under Vibe's answer names what chi sent (reinstall with /vibe install-skill).
+- The web's peer popover marks a message still waiting for a peer (Vibe) to pick it up as "not handed over", and its
+  sends line counts them ("1 not handed over yet") instead of calling them sent.
+- `/model ALIAS` keeps the model the alias named at that moment: changing the alias in config.yml no longer moves a
+  running session; Continue and new sessions follow the change, as a resumed session already did.
 
 ### Fixed
 
-- A `/reload` after-swap failure now names a failed step, not just tool publishing, which may have succeeded.
+- `/edits drop`, `/working-set drop` and a plugin's edit no longer say an output was dropped when chi can't cut it
+  out of its batch (it was still sent to the model); they refuse it and say why.
+- "Don't send" on a step whose result loaded tools no longer keeps sending the model's text and thinking of that
+  step; only its call stays.
+- A plugin's edit or restore of what the model is sent, made between turns, now shows its ✂ line with the cost, in
+  the page and the terminal, as the agent's edits do.
+- An edit that meets a conversation changed since it was read saves nothing and asks you to run it again, instead
+  of losing a message.
 - A `/reload` that fails after its switch, or whose old services fail to stop, still stops the old version's setup
-  tasks, starts the new ones and updates the web's participant view.
+  tasks, starts the new ones and updates the web's participant view; its reply names the failed step.
 - A `/reload` whose switch fails half way puts back every other part of the old version even when one part fails to
   go back.
-- A running session keeps its model when the alias it switched to is retargeted.
-- `/vibe` keeps the latest 10 outbox rows and prunes delivered history beyond 20 rows per peer session.
-- Long Vibe answers no longer crowd out a chi message offered at the end of the turn.
-- A failed Vibe outbox carry no longer prevents a Continue from preserving unread peer notes.
-- `/edits drop`, `/working-set drop` and a plugin's edit no longer say an output was dropped when chi can't cut it
-  out of its batch (it was still sent); they refuse it and say why.
-- Dropping a step whose result loaded tools no longer keeps sending the model's text and thinking of that step; only
-  its call stays.
-- A plugin's edit or restore of what the model is sent, made between turns or after a turn, now shows its ✂ line
-  with the cost, in the page and the terminal, as the agent's edits do.
-- Reloading knowledge is refused while a catalog's embedding pass is running, avoiding overlap between versions.
-- Reloading github-pr is refused while its branch lookup or PR refresh is running.
-- Reloading decision-card cancels and joins its in-flight side ask.
+- A reload no longer leaves a bundle's old job running beside the new version: knowledge waits for its embedding
+  pass, github-pr for its pull request lookup or refresh (both refuse the reload and say why), and decision-card
+  cancels its question in flight.
+- vibe-peer: the outbox keeps the last 20 handed-over messages (the `/vibe` card shows the last 10); a long Vibe
+  answer no longer holds back the turn-end hand-over; an outbox error on Continue no longer drops the other peers'
+  unread note.
 
 ## [0.215.0] - 2026-12-18
 
@@ -7950,7 +7960,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.215.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.216.0...HEAD
+[0.216.0]: https://github.com/dm1try/samagotchi/compare/v0.215.0...v0.216.0
 [0.215.0]: https://github.com/dm1try/samagotchi/compare/v0.214.0...v0.215.0
 [0.214.0]: https://github.com/dm1try/samagotchi/compare/v0.213.0...v0.214.0
 [0.213.0]: https://github.com/dm1try/samagotchi/compare/v0.212.0...v0.213.0
