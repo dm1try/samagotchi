@@ -58,6 +58,32 @@ RSpec.describe Samagotchi::ThinkingCommand do
       .to eq("thinking: max (session), runs at high on this model\n  this model's levels: off, low, high (its default: high)")
   end
 
+  it "says the model always thinks after its levels" do
+    session.thinking = :high
+    engine.model_levels = {
+      levels: %w[low high], runs_at: { "minimal" => "low", "xhigh" => "high" },
+      why: "not_offered", model_default: "high", always_thinks: true
+    }
+
+    expect(command.run("").first)
+      .to eq("thinking: high (session)\n  this model's levels: low, high " \
+             "(its default: high; it always thinks)")
+
+    engine.model_levels = { levels: %w[low high], why: "not_offered", always_thinks: true }
+    expect(command.run("").first)
+      .to eq("thinking: high (session)\n  this model's levels: low, high (it always thinks)")
+  end
+
+  it "says the model always thinks when its levels are unlisted" do
+    session.thinking = :max
+    engine.model_levels = {
+      levels: %w[low medium high], runs_at: { "max" => "high" }, why: "unlisted", always_thinks: true
+    }
+
+    expect(command.run("").first)
+      .to eq("thinking: max (session), runs at high on this model\n  this model always thinks")
+  end
+
   it "omits the levels line when the list is unlisted, failed or unknown" do
     session.thinking = :max
     %w[unlisted failed].each do |why|

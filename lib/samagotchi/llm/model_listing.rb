@@ -62,6 +62,14 @@ module Samagotchi
         found.empty? ? nil : found
       end
 
+      # OpenRouter's reasoning.mandatory: true means the model always thinks.
+      def thinking_mandatory
+        return false unless raw.is_a?(Hash)
+
+        reasoning = raw["reasoning"]
+        reasoning.is_a?(Hash) && reasoning["mandatory"] == true
+      end
+
       # OpenRouter's reasoning.default_effort or Splash's reasoning.default,
       # unless the model's default is disabled or the value isn't an effort.
       def default_effort

@@ -697,6 +697,8 @@ models:
 - `/thinking` says what level the model will actually receive when chi maps your choice to a supported effort. When
   the model's list is known, it also shows the model's levels and advertised default; an unknown, missing or failed
   list leaves that second line out.
+- A model whose list says it always thinks (OpenRouter's `reasoning.mandatory`) shows no `off`; a session already at off
+  keeps it and gets today's notice.
 - The web's ⚙ Thinking row uses the picked model's levels when its list provides them, in both the start page and
   session panels. If a requested level is not offered, the row shows the requested and nearest levels and explains
   the mapping; it still sends the requested level. If a session summary has no level list yet, its panel uses the

@@ -9,6 +9,15 @@ RSpec.describe Samagotchi::LLM::ModelListing do
   end
 
   describe "model efforts" do
+    it "reads OpenRouter's reasoning.mandatory as always thinking, only when it is true" do
+      expect(model_info("reasoning" => { "mandatory" => true }).thinking_mandatory).to be(true)
+      expect(model_info("reasoning" => { "mandatory" => false }).thinking_mandatory).to be(false)
+      expect(model_info("reasoning" => { "mandatory" => "true" }).thinking_mandatory).to be(false)
+      expect(model_info("reasoning" => {}).thinking_mandatory).to be(false)
+      expect(model_info("architecture" => {}).thinking_mandatory).to be(false)
+      expect(model_info({}).thinking_mandatory).to be(false)
+    end
+
     it "reads OpenRouter and Splash lists, filtering and ordering known efforts" do
       router = { "reasoning" => { "mandatory" => false, "default_enabled" => true,
                                   "supported_efforts" => %w[max high low none mystery], "default_effort" => "high" } }

@@ -44,13 +44,19 @@ module Samagotchi
       },
       extra_line: lambda { |_engine, explained|
         levels = explained.model_levels
+        if levels&.dig(:always_thinks) && %w[unlisted failed].include?(levels[:why].to_s)
+          next "  this model always thinks"
+        end
         next unless levels && !%w[unlisted failed].include?(levels[:why])
 
         supported = levels[:levels]
         next unless supported
 
         default = levels[:model_default]
-        suffix = default ? " (its default: #{default})" : ""
+        parts = []
+        parts << "its default: #{default}" if default
+        parts << "it always thinks" if levels[:always_thinks]
+        suffix = parts.empty? ? "" : " (#{parts.join("; ")})"
         "  this model's levels: #{supported.join(", ")}#{suffix}"
       }
     )
