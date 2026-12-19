@@ -116,6 +116,24 @@ RSpec.describe "The vibe-peer plugin", :bundle do
     expect(Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir)).to be_empty
   end
 
+  it "limits status history to the latest ten rows" do
+    bundle.pair_peer("vibe", address: address)
+    12.times do |index|
+      bundle.tool("vibe_send", kind: "question", title: "item #{index + 1}", text: "question")
+      message = Samagotchi::PeerOutbox.list(session.id, "vibe", state_dir: state_dir).last
+      Samagotchi::PeerOutbox.offer(session.id, "vibe", [message], turn_id: "turn-#{index}", via: "start",
+                                                                     address: address, state_dir: state_dir)
+      Samagotchi::PeerOutbox.confirm(session.id, "vibe", turn_id: "turn-#{index}", address: address,
+                                                                   state_dir: state_dir)
+    end
+
+    bundle.command("/vibe")
+    body = bundle.cards.last[:body]
+    expect(body).to include("… 2 older")
+    expect(body).not_to match(/question · item [12] ·/)
+    expect(body).to include("question · item 3 ·", "question · item 12 ·")
+  end
+
   it "reports a full outbox instead of claiming the send succeeded" do
     bundle.pair_peer("vibe", address: address)
     20.times { |i| bundle.tool("vibe_send", kind: "context", title: "item #{i}", text: "x") }

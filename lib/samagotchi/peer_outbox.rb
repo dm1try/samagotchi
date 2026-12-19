@@ -13,6 +13,7 @@ module Samagotchi
   # Vibe can receive messages itself (mistral-vibe#1238).
   module PeerOutbox
     WAITING_MAX = 20
+    DELIVERED_MAX = 20
     FILE_MAX_BYTES = 1_208_192
     ENDED_TURN_MAX_BYTES = 1024
     KINDS = %w[validate context question].freeze
@@ -135,9 +136,20 @@ module Samagotchi
     end
 
     def confirm(id, peer, turn_id:, address:, state_dir: nil, now: Time.now)
-      change(id, peer, address: address, state_dir: state_dir) do |row|
-        row.state == "offered" && row.turn_id == turn_id ? row.with(state: "delivered", delivered_at: now.utc.iso8601) : row
+      synchronize(peer, state_dir: state_dir) do
+        change(id, peer, address: address, state_dir: state_dir) do |row|
+          row.state == "offered" && row.turn_id == turn_id ? row.with(state: "delivered", delivered_at: now.utc.iso8601) : row
+        end
+        prune_delivered(id, peer, state_dir: state_dir)
       end
+    end
+
+    def prune_delivered(id, peer, state_dir: nil)
+      dir = peer_dir(id, peer, state_dir: state_dir)
+      delivered = list(id, peer, state_dir: state_dir).select { |row| row.state == "delivered" }
+                                                         .sort_by { |row| [row.delivered_at, row.seq] }
+      delivered.first([delivered.length - DELIVERED_MAX, 0].max)
+               .each { |row| FileUtils.rm_f(File.join(dir, "#{row.seq}.json")) }
     end
 
     def requeue(id, peer, turn_id:, address:, state_dir: nil)

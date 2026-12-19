@@ -13,6 +13,10 @@ and commands may change between minor versions. How releases are made:
 - vibe-peer 0.1.1: the install card says that without the two allowlist lines Vibe asks before each chi command;
   after a turn-end hand-over, a line under Vibe's answer names what chi sent (reinstall with /vibe install-skill).
 
+### Fixed
+
+- `/vibe` keeps the latest 10 outbox rows and prunes delivered history beyond 20 rows per peer session.
+
 ## [0.215.0] - 2026-12-18
 
 ### Added

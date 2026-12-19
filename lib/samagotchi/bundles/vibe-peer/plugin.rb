@@ -154,7 +154,11 @@ class Plugin < Samagotchi::Plugin::Peer
     lines = [launcher_warning].compact
     return lines unless ctx.session_id
 
-    lines + ctx.peers.outbox(PEER).map do |row|
+    rows = ctx.peers.outbox(PEER)
+    recent = rows.last(10)
+    older = rows.length - recent.length
+    lines << "… #{older} older" if older.positive?
+    lines + recent.map do |row|
       state = row.state == "delivered" ? "handed over #{Time.iso8601(row.delivered_at).localtime.strftime("%H:%M")}" : row.state
       "#{state} · #{row.kind} · #{row.title} · #{row.ref}"
     end
