@@ -332,7 +332,7 @@ RSpec.describe "Tool host characterization" do
   it "keeps a turn whose before_generation hook fails: silent on the chat loop, logged on the native one" do
     engine = engine_on(ToolHostWires::CHAT)
     session = session_on(ToolHostWires::CHAT)
-    hooks = engine.instance_variable_get(:@hooks)
+    hooks = engine.hooks
     allow(hooks).to receive(:fire).and_call_original
     allow(hooks).to receive(:fire).with(:before_generation, anything).and_raise(IOError, "hook gone")
     allow(Samagotchi::Log).to receive(:warn).and_call_original

@@ -311,7 +311,7 @@ module Samagotchi
         end
         lines << "Its setup was stopped: #{inits.replaced.join(", ")}." unless inits.replaced.empty?
       end
-      lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
+      lines << "But a step after the switch failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
         lines << "Its tools changed: the next turn declares them#{restart unless outcome.prompt_changed}."
@@ -366,7 +366,7 @@ module Samagotchi
               else "#{NAME} #{name} --to #{short(outcome.running)} loads it again"
               end
       lines = ["#{name} is out (was #{short(outcome.running)}): #{gone}. #{again}"]
-      lines << "But publishing its tools failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
+      lines << "But a step after the switch failed (#{outcome.trouble}): restart the session if a tool misbehaves." if outcome.trouble
       restart = ("; the prompt cache restarts once" if (outcome.tools_changed || outcome.prompt_changed || outcome.kit) && @engine.history?)
       if outcome.tools_changed
         lines << "Its tools are no longer declared from the next turn on#{restart unless outcome.prompt_changed}."

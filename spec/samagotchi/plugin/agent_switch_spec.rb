@@ -119,7 +119,7 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
     end
     args = { runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) }, approve: approve,
              words: ->(outcome, line) { Samagotchi::ReloadCommand.new(engine: engine).words(outcome, line) },
-             failures: engine.instance_variable_get(:@plugin_failures),
+             failures: engine.plugin_failures,
              guard_failures: engine.instance_variable_get(:@guardrail_failures),
              session: -> { session }, interface: -> { interface } }
     # The cache-reader kwarg only exists once the feature lands (an older
@@ -149,7 +149,7 @@ RSpec.describe Samagotchi::Plugin::AgentSwitch do
       line = Samagotchi::ReloadCommand::Line.parse("probe --from #{tmpdir}")
       inner = described_class.new(runtime: engine.plugin_runtime, reader: -> { engine.send(:plugin_reloader) },
                                   approve: ->(*) {}, words: ->(*) {},
-                                  failures: engine.instance_variable_get(:@plugin_failures),
+                                  failures: engine.plugin_failures,
                                   session: -> {}, interface: -> {})
       reason = inner.send(:reason, line, nil, nil,
                           hash: "a" * 64, files: files, origin: nil, ran: false, helpers: nil)

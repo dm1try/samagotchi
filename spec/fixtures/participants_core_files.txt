@@ -97,6 +97,7 @@ lib/samagotchi/reply_wait/target.rb
 lib/samagotchi/revise_anchor.rb
 lib/samagotchi/run_options.rb
 lib/samagotchi/send_command.rb
+lib/samagotchi/send_command/usage.rb
 lib/samagotchi/session.rb
 lib/samagotchi/session_access.rb
 lib/samagotchi/session_access/contract.rb

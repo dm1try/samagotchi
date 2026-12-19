@@ -24,7 +24,7 @@ RSpec.describe "TUI hooks forwarding regression" do
 
       engine = Samagotchi::Engine.new(client: client, kernel: external_kernel)
 
-      engine_hooks = engine.instance_variable_get(:@hooks)
+      engine_hooks = engine.hooks
       expect(engine_hooks).to be_a(Samagotchi::Hooks::Registry)
       expect(external_kernel.hooks).to be(engine_hooks)
       expect(external_kernel.hooks).not_to be_nil
@@ -36,7 +36,7 @@ RSpec.describe "TUI hooks forwarding regression" do
       engine = Samagotchi::Engine.new(client: client, kernel: external_kernel)
 
       expect(external_kernel.reminder_store).to be(engine.reminder_store)
-      expect(external_kernel.tools).to be(engine.instance_variable_get(:@tools))
+      expect(external_kernel.tools).to be(engine.tools)
     end
 
     it "hands an externally-supplied KernelLoop all its services at once, as it builds its own with" do
@@ -82,7 +82,7 @@ RSpec.describe "TUI hooks forwarding regression" do
       engine = tui.engine
       kernel = tui.engine.instance_variable_get(:@kernel)
 
-      engine_hooks = engine.instance_variable_get(:@hooks)
+      engine_hooks = engine.hooks
       expect(engine_hooks).to be_a(Samagotchi::Hooks::Registry)
       expect(kernel.hooks).to be(engine_hooks)
     end
@@ -107,7 +107,7 @@ RSpec.describe "TUI hooks forwarding regression" do
       expect(gen_fired).to include(:before_generation)
 
       # Also verify that mutating hooks via Engine is reflected live in Kernel
-      expect(kernel.hooks).to be(engine.instance_variable_get(:@hooks))
+      expect(kernel.hooks).to be(engine.hooks)
       expect(tool_fired).to be_empty # no tools in this stub, but at least no error
     end
   end

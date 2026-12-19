@@ -223,7 +223,7 @@ RSpec.describe "Plugin services reload" do
     dir = install("thing", plugin_source("thing", service_declaration(:worker, "v1", log)))
     engine = build_engine
     File.write(File.join(dir, "plugin.rb"), plugin_source("thing", service_declaration(:worker, "v2", log)))
-    allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hook swap broke")
+    allow(engine.hooks).to receive(:swap_bundle).and_raise("hook swap broke")
 
     output, status, = reload(engine, "thing")
     wait_for_stops(engine)

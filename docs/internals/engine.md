@@ -43,7 +43,7 @@ Engine#run_turn(session, prompt, on_event:, …, origin:, continue:, resumed:, r
 | `@turn_warmup.after` | `TurnStages::Warmup` | Local llama.cpp, native loop only: prefills the next turn's prompt (prompt-caching.md, "The turn-end warm-up"). Never fails the turn. |
 | `release_turn` | `engine/turn_end.rb` | `TurnState#finish!`, `SteerCut#finished!`, probe cancel swapped back, the context window cache dropped (the next turn asks the server again), steers left logged as dropped, activity recorded, turn-scoped hooks cleared. Then, after the flag is released, the judge's cards and `show_objective_proposals` (the objectives' `finally`: a completed turn's proposal cards shown, any other's dropped). |
 
-`Engine::Turn` (in `engine.rb`) carries the lifecycle fields; `turn.id`, `session`, `origin` and `controller` read
+`Engine::Turn` (`engine/turn.rb`) carries the lifecycle fields; `turn.id`, `session`, `origin` and `controller` read
 its context.
 
 **Turn ends.** `end_turn(turn, outcome)` does one step under the event lock: the session gets the kept messages,

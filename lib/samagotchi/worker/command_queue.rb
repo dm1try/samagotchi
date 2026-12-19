@@ -242,7 +242,7 @@ module Samagotchi
       # chi answer's (#as_parent?): only such a line changes /edits
       # (messages-edit design 6; an agent's way in is forget_outputs).
       # Fails closed: an id chi doesn't know is nobody's.
-      def yours?(command) = ClientId.owner?(command.client_id) && !as_parent?(command)
+      def yours?(command) = ClientId.owner?(command.client_id)
 
       # The block's Result for +command+; one that raised, or found no
       # command for the line, is an error Result saying so.

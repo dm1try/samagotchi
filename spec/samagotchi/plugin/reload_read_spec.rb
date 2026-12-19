@@ -66,8 +66,8 @@ RSpec.describe "Plugin::Reload#read_version (plan D0)" do
     Samagotchi::Plugin::Reload.new(
       registries: engine.plugin_registries,
       runtime: engine.plugin_runtime,
-      failures: engine.instance_variable_get(:@plugin_failures),
-      hook_routes: engine.instance_variable_get(:@hook_routes),
+      failures: engine.plugin_failures,
+      hook_routes: engine.hook_routes,
       settings: engine.instance_variable_get(:@extension_load)&.bundle_settings,
       guard_failures: engine.instance_variable_get(:@guardrail_failures),
       after_switch: ->(_name, _changed) {}

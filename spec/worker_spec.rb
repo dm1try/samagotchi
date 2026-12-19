@@ -1209,7 +1209,7 @@ RSpec.describe Samagotchi::Worker do
       end
 
       it "lets a turn that ended run its after_turn hooks past the grace (no cancel), its display kept" do
-        engine.instance_variable_get(:@hooks).register(:after_turn) do |event|
+        engine.hooks.register(:after_turn) do |event|
           in_turn << :hook
           sleep 0.3 # sleep-ok: a slow hook, past the 0.1 s grace
           event[:present].call { |text| "#{text} (shown)" }
@@ -4001,7 +4001,7 @@ RSpec.describe Samagotchi::Worker do
 
         it "opens after the turn's after_turn hooks ran (check-in closes its card there), so the two never stand together" do
           seen_by_hook = []
-          engine.instance_variable_get(:@hooks).register_persistent(:after_turn) do |_event|
+          engine.hooks.register_persistent(:after_turn) do |_event|
             seen_by_hook << engine.pending_question
           end
           # A second turn that runs out too: the first question went as it started.

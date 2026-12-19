@@ -82,7 +82,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
   def marks(engine)
     event = {}
-    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    engine.hooks.fire(:before_turn, event)
     event[:marks]
   end
 
@@ -287,7 +287,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       engine = build_engine
       commands = engine.command_registry.listing
       edit(src, version("v2", command: "/spikey-two"))
-      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hooks broke")
+      allow(engine.hooks).to receive(:swap_bundle).and_raise("hooks broke")
 
       expect(reload(engine, "spikey")[:output]).to start_with("spikey not reloaded: RuntimeError: hooks broke; still running")
       expect(engine.command_registry.listing).to eq(commands)
@@ -305,7 +305,7 @@ RSpec.describe "Plugin reload (/reload NAME)" do
 
       expect(answer[:status]).to eq(:ok)
       expect(answer[:output]).to start_with("spikey reloaded: #{code_hash(version("v1"))[0, 8]} → #{code_hash(version("v2"))[0, 8]}")
-      expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
+      expect(answer[:output]).to include("But a step after the switch failed (RuntimeError: publish broke)")
       expect(engine.plugin_runtime.record("spikey").code_hash).to eq(code_hash(version("v2")))
       expect([marks(engine), command(engine, "/spikey"), loads("spikey").size]).to eq([["v2"], "spikey v2", 1])
 
@@ -320,14 +320,14 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       engine = build_engine
       allow(engine).to receive(:prompt_changed!).and_call_original
       edit(src, version("v2", tool: "spikey_pong", command: "/spikey-two"))
-      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hooks broke")
+      allow(engine.hooks).to receive(:swap_bundle).and_raise("hooks broke")
       expect(reload(engine, "spikey")[:output]).to start_with("spikey not reloaded: RuntimeError: hooks broke")
       expect(engine).not_to have_received(:prompt_changed!)
 
-      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_call_original
+      allow(engine.hooks).to receive(:swap_bundle).and_call_original
       allow(engine).to receive(:publish_tools!).and_raise("publish broke")
       answer = reload(engine, "spikey")
-      expect(answer[:output]).to include("But publishing its tools failed (RuntimeError: publish broke)")
+      expect(answer[:output]).to include("But a step after the switch failed (RuntimeError: publish broke)")
       expect(engine).to have_received(:prompt_changed!).once
     end
 
@@ -593,14 +593,14 @@ RSpec.describe "Plugin reload (/reload NAME)" do
       raising = ->(word) { version(word, extra: "chi.on(:after_turn) { |_e| raise 'boom #{word}' }") }
       src = install("spikey", raising.call("v1"))
       engine = build_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
-      2.times { engine.instance_variable_get(:@hooks).fire(:after_turn, {}) }
+      2.times { engine.hooks.fire(:after_turn, {}) }
       expect(routes).to have_received(:guardrail_notify).once
 
       edit(src, raising.call("v2"))
       expect(reload(engine, "spikey")[:changed]).to eq([:plugin_warnings])
-      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      engine.hooks.fire(:after_turn, {})
       expect(routes).to have_received(:guardrail_notify).with(/boom v2/, label: "plugins")
     end
 
@@ -642,9 +642,9 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "marks its own version on a late hook failure, shows no line, and the running version's first failure still shows" do
       src = install("spikey", blocking("v1"))
       engine = build_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
-      hooks = engine.instance_variable_get(:@hooks)
+      hooks = engine.hooks
       late = Thread.new { hooks.fire(:after_turn, {}) } # thread-ok: a spec's own thread, joined below
       entered.pop
       edit(src, raising("v2"))
@@ -670,9 +670,9 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "counts the new load as running between its switch and its record: a hook failure there shows its line" do
       src = install("spikey", version("v1"))
       engine = build_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
-      hooks = engine.instance_variable_get(:@hooks)
+      hooks = engine.hooks
       allow(Samagotchi::Plugin::Swap).to receive(:call).and_wrap_original do |original, *args, **kwargs|
         result = original.call(*args, **kwargs)
         # Inside the window: swapped, the old record still current.
@@ -690,9 +690,9 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "finishes the switch when keeping the version raises: the record, one namespace, the lines gone" do
       src = install("spikey", raising("v1"))
       engine = build_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
-      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      engine.hooks.fire(:after_turn, {})
       allow(engine.plugin_runtime.versions).to receive(:ran).and_raise(RuntimeError, "keep broke")
       edit(src, version("v2"))
 
@@ -715,9 +715,9 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "marks the running version on its own hook failure, with today's line" do
       install("spikey", raising("v1"))
       engine = build_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
-      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      engine.hooks.fire(:after_turn, {})
       expect(routes).to have_received(:guardrail_notify).with(/boom v1/, label: "plugins")
       expect(engine.plugin_runtime.versions.running("spikey").failure.error).to eq("RuntimeError: boom v1")
     end
@@ -725,12 +725,12 @@ RSpec.describe "Plugin reload (/reload NAME)" do
     it "marks a reloaded version on its hook failure: the registries' copy kept running and versions" do
       src = install("spikey", version("v1"))
       engine = build_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       allow(routes).to receive(:guardrail_notify)
       edit(src, raising("v2"))
       expect(reload(engine, "spikey")[:status]).to eq(:ok)
 
-      engine.instance_variable_get(:@hooks).fire(:after_turn, {})
+      engine.hooks.fire(:after_turn, {})
       expect(engine.plugin_runtime.versions.running("spikey")).to have_attributes(
         code_hash: code_hash(raising("v2")), failure: have_attributes(error: "RuntimeError: boom v2")
       )

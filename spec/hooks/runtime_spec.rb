@@ -278,7 +278,7 @@ RSpec.describe "The hook runtime through the Engine" do
     end
 
     it "is attributed to a bundle hook's bundle" do
-      engine.instance_variable_get(:@hooks).register_bundle("check-in", :after_tool_call, hook_name: "plugin.rb") do |e|
+      engine.hooks.register_bundle("check-in", :after_tool_call, hook_name: "plugin.rb") do |e|
         e[:steer].call("nudge")
       end
 

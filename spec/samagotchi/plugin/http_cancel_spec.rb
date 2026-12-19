@@ -119,7 +119,7 @@ RSpec.describe "ctx.http's default cancel controller" do
       raise Samagotchi::Client::RequestCancelled, :manual
     end
     during_hook = []
-    engine.instance_variable_get(:@hooks).register_persistent(:after_turn, label: "demo") do |_event|
+    engine.hooks.register_persistent(:after_turn, label: "demo") do |_event|
       during_hook << lookup << host.cancelled.call
       during_hook << Thread.new { ctx.with_event({}) { lookup } }.value
     end
@@ -131,7 +131,7 @@ RSpec.describe "ctx.http's default cancel controller" do
 
   it "is nil in a session_end hook of a completed turn" do
     seen = :unset
-    engine.instance_variable_get(:@hooks).register_persistent(:session_end, label: "demo") { |_event| seen = lookup }
+    engine.hooks.register_persistent(:session_end, label: "demo") { |_event| seen = lookup }
     allow(client).to receive(:complete).and_return("done")
 
     engine.run_turn(session, "go", cancel_controller: turn_controller)

@@ -144,7 +144,7 @@ RSpec.describe "The :question_asked event in a turn" do
   let(:kernel) { test_kernel(client: client) }
   let(:engine) { Samagotchi::Engine.new(client: client, kernel: kernel, profile: "gemma4").tap { |e| e.interface = :worker } }
   let(:session) { Samagotchi::Session.new_session(mode: "assist", model_name: "Gemma-4B-it", working_directory: Dir.pwd) }
-  let(:hooks) { engine.instance_variable_get(:@hooks) }
+  let(:hooks) { engine.hooks }
   let(:fired) { [] }
   let(:asked) { [] }
   let(:ask_call) { %(<|tool_call>call:ask_user_question{question: "Proceed with DEMO-123?", options: ["Yes", "No"]}<tool_call|>) }
@@ -285,7 +285,7 @@ RSpec.describe "The :question_asked event in a turn" do
         engine.interface = :worker
         engine.set_question_sync_handler { |pending| { selected: [pending[:options].first] } }
         if index == 1
-          engine.instance_variable_get(:@hooks).register_bundle("b", :question_asked, hook_name: "q.rb") do |event|
+          engine.hooks.register_bundle("b", :question_asked, hook_name: "q.rb") do |event|
             event[:refs].call(**demo_ref)
           end
         end
@@ -371,7 +371,7 @@ RSpec.describe "The :question_asked event in a turn" do
       engine.interface = :worker
       engine.set_question_sync_handler { |pending| { selected: [pending[:options].first] } }
       if with_refs
-        engine.instance_variable_get(:@hooks).register_bundle("b", :question_asked, hook_name: "q.rb") do |event|
+        engine.hooks.register_bundle("b", :question_asked, hook_name: "q.rb") do |event|
           event[:refs].call(**demo_ref)
         end
       end

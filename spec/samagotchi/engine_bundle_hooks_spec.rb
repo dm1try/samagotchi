@@ -51,7 +51,7 @@ RSpec.describe Samagotchi::Engine, "class-file bundle hooks" do
     )
     engine = described_class.new(client: client)
 
-    hooks = engine.instance_variable_get(:@hooks)
+    hooks = engine.hooks
     expect(hooks.bundle_hook_names(:before_tool_call)).to eq([])
     verdict = Samagotchi::Guardrails::Verdict.new(call: { name: "execute" })
     engine.guardrail_failures.check(verdict)

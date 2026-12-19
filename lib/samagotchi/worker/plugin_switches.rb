@@ -23,7 +23,8 @@ module Samagotchi
       private
 
       def build_switch_wakes
-        @switch_wakes = WorkerSwitchWakes.new(engine: @engine, session: @session, event_log: @event_log, wakes: @wakes,
+        @switch_wakes = WorkerSwitchWakes.new(note: ->(note) { @engine.add_context_note(@session, note) },
+                                              event_log: @event_log, wakes: @wakes,
                                               awaiting_continue: -> { @turn_flow.awaiting_continue? },
                                               idle: -> { nothing_queued? && !@exit_claim.taken? },
                                               save: -> { save_or_log(:switch_notes) { save_session } })

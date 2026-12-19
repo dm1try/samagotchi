@@ -155,7 +155,7 @@ RSpec.describe Samagotchi::Worker, "participants joining and leaving" do
     File.write(File.join(session_dir, Samagotchi::Plugin::PanelWords::FILE), '{"participants":{"share":{"label":"9 participants"}}}')
     hooked = Queue.new
     seen_file = Queue.new
-    registry = engine.instance_variable_get(:@hooks)
+    registry = engine.hooks
     registry.register_bundle("b", :participants_changed, hook_name: "boom.rb", priority: 1) { raise "boom" }
     registry.register_bundle("b", :participants_changed, hook_name: "p.rb") do |event|
       seen_file << File.exist?(File.join(session_dir, Samagotchi::Plugin::PanelWords::FILE))

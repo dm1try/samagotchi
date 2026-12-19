@@ -191,6 +191,9 @@ RSpec.describe "Plugin reload after-swap steps" do
 
     outcome = @engine.reload_plugin("thing", ask: ->(_) {})
     expect(outcome).to have_attributes(kind: :reloaded, trouble: "RuntimeError: stop broke")
+    line = Samagotchi::ReloadCommand::Line.parse("thing")
+    words = Samagotchi::ReloadCommand.new(engine: @engine).words(outcome, line)
+    expect(words).to include("But a step after the switch failed (RuntimeError: stop broke)")
     expect(old_task.state).to eq(:replaced)
     expect(@engine).to have_received(:publish_tools!)
     expect(@audience_calls).to eq(["thing"])

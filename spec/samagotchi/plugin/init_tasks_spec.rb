@@ -36,7 +36,7 @@ RSpec.describe "Plugin init tasks" do
   before do
     allow(Samagotchi::Tools::MemoryRead).to receive(:call).and_return("")
     allow(kernel).to receive(:run) do
-      tools_at_request << engine.instance_variable_get(:@tools).names.grep(/\Aslow_/)
+      tools_at_request << engine.tools.names.grep(/\Aslow_/)
       Samagotchi::LLM::ModelResult.new(text: "ok", conversation: [{ role: "model", content: "ok" }], exhausted: false,
                                        pending_tool_calls: false, tool_activity: [])
     end
@@ -266,7 +266,7 @@ RSpec.describe "Plugin init tasks" do
   describe "Engine#announce_load_events!" do
     it "announces the load warnings and what plugins showed while loading, once, between turns" do
       engine.instance_variable_get(:@guardrail_failures).add("hook x.rb", "missing", required: true)
-      engine.instance_variable_get(:@plugin_failures).add("plugin plugin.rb (bundle b)", "boom", required: false)
+      engine.plugin_failures.add("plugin plugin.rb (bundle b)", "boom", required: false)
       engine.instance_variable_get(:@extension_load).held_events.concat([
         { type: :hook_notice, hook: "plugin.rb (bundle b)", text: "loaded", level: :info },
         { type: :card, id: "c", source: "b", title: "hi", body: "", level: :info, actions: [], in_turn: true }

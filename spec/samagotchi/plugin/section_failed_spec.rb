@@ -102,7 +102,7 @@ RSpec.describe "A prompt section that fails later (plan K1b)" do
 
   def failure_notes(engine) = notes(engine).map { |note| note[:text] }.grep(/\Aprompt section teach/)
 
-  def routes(engine) = engine.instance_variable_get(:@hook_routes)
+  def routes(engine) = engine.hook_routes
 
   def kept(engine, word) = engine.plugin_runtime.versions.matching("probe", short(word)).first
 

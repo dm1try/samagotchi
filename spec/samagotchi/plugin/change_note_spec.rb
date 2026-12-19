@@ -81,7 +81,7 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
     Samagotchi::ReloadCommand.new(engine: engine).run(line, confirm: true, user_ui: true).first
   end
 
-  def fire(engine) = engine.instance_variable_get(:@hooks).fire(:before_turn, {})
+  def fire(engine) = engine.hooks.fire(:before_turn, {})
 
   def notes(engine)
     dir = Samagotchi::Session.session_dir(engine.session.id, state_dir: state)
@@ -162,7 +162,7 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
     it "tells a new version's marking failure in the switch's window, where its label still holds the old line" do
       install(version("v0"))
       engine = worker_engine
-      routes = engine.instance_variable_get(:@hook_routes)
+      routes = engine.hook_routes
       reload(engine, "spikey --from #{trial("B", raises: true)}")
       fire(engine) # B's line holds the label now
       allow(routes).to receive(:guardrail_notify).and_call_original
@@ -188,7 +188,7 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       install(version("v0", raises: true))
       engine = worker_engine
       fire(engine)
-      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to include("boom v0")
+      expect(engine.hook_routes.hook_failures_message).to include("boom v0")
       expect(notes(engine)).to be_empty
     end
 
@@ -200,7 +200,7 @@ RSpec.describe "Plugin change notes (Engine#plugin_note)" do
       allow(Samagotchi::Log).to receive(:warn).and_call_original
 
       expect { fire(engine) }.not_to raise_error
-      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to include("boom A")
+      expect(engine.hook_routes.hook_failures_message).to include("boom A")
       expect(Samagotchi::Log).to have_received(:warn)
         .with(:plugins, "plugin_note_failed", hash_including(error: "Samagotchi::Session::NotFound"))
     end

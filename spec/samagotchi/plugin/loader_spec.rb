@@ -62,7 +62,7 @@ RSpec.describe Samagotchi::Plugin::Loader do
 
   def fire_before_turn(engine)
     event = {}
-    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    engine.hooks.fire(:before_turn, event)
     event
   end
 
@@ -136,7 +136,7 @@ RSpec.describe Samagotchi::Plugin::Loader do
       expect(eng.plugin_failures.list.map { |f| [f.what, f.reason] })
         .to eq([["plugin plugin.rb (bundle index)", "index is one of chi's own names"]])
       expect(fire_before_turn(eng)[:marks]).to be_nil
-      expect(eng.instance_variable_get(:@tools)["index_probe"]).to be_nil
+      expect(eng.tools["index_probe"]).to be_nil
       expect(eng.plugin_runtime.record("index")).to be_nil
     end
 
@@ -251,7 +251,7 @@ RSpec.describe Samagotchi::Plugin::Loader do
     failed = []
     allow(Samagotchi::Log).to receive(:warn).and_call_original
     allow(Samagotchi::Log).to receive(:warn).with(:plugins, "plugin_hook_failed", any_args) { |*_args, **fields| failed << fields[:event] }
-    hooks = engine.instance_variable_get(:@hooks)
+    hooks = engine.hooks
 
     3.times { hooks.fire(:generation_progress, { type: :generation_progress }) }
     2.times { hooks.fire(:before_turn, { type: :before_turn }) }
@@ -334,7 +334,7 @@ RSpec.describe Samagotchi::Plugin::Loader do
     eng.register_hook(:before_turn) { ran << :next }
     allow(Samagotchi::Log).to receive(:exception).and_call_original
 
-    2.times { eng.instance_variable_get(:@hooks).fire(:before_turn, { type: :before_turn }) }
+    2.times { eng.hooks.fire(:before_turn, { type: :before_turn }) }
 
     expect(seen.select { |event| event[:type] == :guardrail_warning }.map { |event| [event[:label], event[:message]] })
       .to eq([["plugins", "turn hook (before_turn) failed (RuntimeError: boom): it's skipped, and only the log has its next failures"]])
@@ -358,7 +358,7 @@ RSpec.describe Samagotchi::Plugin::Loader do
       install_plugin("brk", broken)
       engine
     end
-    let(:hooks) { eng.instance_variable_get(:@hooks) }
+    let(:hooks) { eng.hooks }
     let(:seen) { [] }
 
     def warnings = seen.select { |event| event[:type] == :guardrail_warning }
@@ -400,7 +400,7 @@ RSpec.describe Samagotchi::Plugin::Loader do
       hooks.fire(:session_end, event)
       expect(event[:ran_after]).to be true
 
-      allow(eng.instance_variable_get(:@hook_routes)).to receive(:guardrail_notify).and_raise("no UI")
+      allow(eng.hook_routes).to receive(:guardrail_notify).and_raise("no UI")
       expect { hooks.fire(:before_turn, { type: :before_turn }) }.not_to raise_error
     end
   end

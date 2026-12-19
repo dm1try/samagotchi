@@ -239,7 +239,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn price" do
   end
 
   it "follows a before_turn hook's model switch in the same turn" do
-    engine.instance_variable_get(:@hooks).register(:before_turn) { |_event| engine.switch_model!("work:rr/y") }
+    engine.hooks.register(:before_turn) { |_event| engine.switch_model!("work:rr/y") }
 
     engine.run_turn(session, "hi")
 

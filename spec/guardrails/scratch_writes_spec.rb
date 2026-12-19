@@ -65,10 +65,10 @@ RSpec.describe "Engine: a scratch session" do
   end
 
   it "offers no delegate tools (a child would outlive it) and no send_note (the note would); memory_write is still declared" do
-    names = Samagotchi::Engine.new(client: client, scratch: true).instance_variable_get(:@tools).names
+    names = Samagotchi::Engine.new(client: client, scratch: true).tools.names
     expect(names).not_to include("delegate", "delegate_result", "send_note", "ask_session")
     expect(names).to include("memory_write", "memory_read")
-    expect(Samagotchi::Engine.new(client: client).instance_variable_get(:@tools).names).to include("delegate", "send_note", "ask_session")
+    expect(Samagotchi::Engine.new(client: client).tools.names).to include("delegate", "send_note", "ask_session")
   end
 end
 

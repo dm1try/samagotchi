@@ -91,7 +91,7 @@ RSpec.describe "ReloadCommand's lists (the bytes /reload prints)" do
       expect(reload(engine, "delta").last).to eq(:ok)
       expect(reload(engine, "gamma --from #{folder(gamma_trial, "gamma", version("gamma", "B", raises: true))}").last).to eq(:ok)
     end
-    engine.instance_variable_get(:@hooks).fire(:before_turn, {})
+    engine.hooks.fire(:before_turn, {})
 
     expect(reload(engine, "")).to eq([<<~TEXT.chomp, :ok])
       the plugins in this worker (`/reload NAME --list` shows one's kept versions):

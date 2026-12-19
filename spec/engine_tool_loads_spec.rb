@@ -43,7 +43,7 @@ RSpec.describe "ctx.load_tools" do
     session.toolkit = Samagotchi::Toolkit.new(name: "lean")
     engine.store_model!(session)
     engine.session = session
-    engine.instance_variable_get(:@tools)["delegate"].handler = lambda { |call, _kctx|
+    engine.tools["delegate"].handler = lambda { |call, _kctx|
       ran << call[:content]
       "started child"
     }

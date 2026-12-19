@@ -246,7 +246,7 @@ RSpec.describe "Plugin init tasks reload" do
     dir = install("thing", old)
     engine = build_engine
     File.write(File.join(dir, "plugin.rb"), plugin_source(init_declaration("new", log, body: "nil")))
-    allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hook swap broke")
+    allow(engine.hooks).to receive(:swap_bundle).and_raise("hook swap broke")
 
     output, status, = reload(engine, "thing")
 

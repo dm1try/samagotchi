@@ -162,7 +162,7 @@ RSpec.describe "Plugin judgments reload" do
     build_engine
     old = declaration
     edit(dir, plugin_source(judgment("new")))
-    allow(@engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise("hook broke")
+    allow(@engine.hooks).to receive(:swap_bundle).and_raise("hook broke")
     outcome = @engine.reload_plugin("thing", ask: ->(_) {})
     expect(outcome).to have_attributes(kind: :failed, detail: include("hook broke"))
     expect(declaration).to equal(old)

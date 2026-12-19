@@ -85,11 +85,11 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
   def fire(engine)
     event = {}
-    engine.instance_variable_get(:@hooks).fire(:before_turn, event)
+    engine.hooks.fire(:before_turn, event)
     event[:marks]
   end
 
-  def tools(engine) = engine.instance_variable_get(:@tools)
+  def tools(engine) = engine.tools
 
   def command(engine, name = "/probe") = engine.command_registry.lookup(name)&.handler&.call("")
 
@@ -103,7 +103,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
   # What the registries, the list and the state hold: a refusal leaves it as it was.
   def snapshot(engine)
-    hooks = engine.instance_variable_get(:@hooks).instance_variable_get(:@bundle_hooks)
+    hooks = engine.hooks.instance_variable_get(:@bundle_hooks)
     [engine.command_registry.entries.map { |entry| [entry.name, entry.source] },
      tools(engine).registered.map { |entry| [entry.name, entry.source] },
      hooks.transform_values { |list| list.map { |hook| hook[:bundle] } },
@@ -218,7 +218,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
 
     it "forgets the start failure of a plugin by that name once a test bundle of it loads; an out restores none" do
       engine = build_engine
-      failures = engine.instance_variable_get(:@plugin_failures)
+      failures = engine.plugin_failures
       failures.add(Samagotchi::Plugin::Loader.failure_label("probe", "plugin.rb"), "SyntaxError: x", required: false)
       engine.instance_variable_set(:@guardrail_failures_announced, true)
       expect(engine.plugin_warning).to include("probe")
@@ -455,7 +455,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       engine = build_engine
       reload(engine, "probe --from #{folder(work, "probe", version("A"))}")
       before = snapshot(engine)
-      allow(engine.instance_variable_get(:@hooks)).to receive(:swap_bundle).and_raise(RuntimeError, "hooks broke")
+      allow(engine.hooks).to receive(:swap_bundle).and_raise(RuntimeError, "hooks broke")
 
       answer = reload(engine, "probe --out")
       expect(answer[:output]).to start_with("probe not taken out: RuntimeError: hooks broke; still running #{short(version("A"))}")
@@ -477,11 +477,11 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
     it "shows no line for a hook of the load that was taken out failing late" do
       engine = build_engine
       reload(engine, "probe --from #{folder(work, "probe", version("A", raises: true))}")
-      hook = engine.instance_variable_get(:@hooks).instance_variable_get(:@bundle_hooks)[:before_turn].find { |h| h[:bundle] == "probe" }
+      hook = engine.hooks.instance_variable_get(:@bundle_hooks)[:before_turn].find { |h| h[:bundle] == "probe" }
       reload(engine, "probe --out")
 
       hook[:proc].call({})
-      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message).to be_nil
+      expect(engine.hook_routes.hook_failures_message).to be_nil
       expect(engine.plugin_runtime.versions.list("probe").first.failure).not_to be_nil # the documented limit: its version is marked
     end
 
@@ -520,7 +520,7 @@ RSpec.describe "A test bundle joins a running session (/reload NAME --from PATH,
       folder(work, "probe", version("B", raises: true))
       reload(engine, "probe --from #{work}")
       fire(engine)
-      expect(engine.instance_variable_get(:@hook_routes).hook_failures_message)
+      expect(engine.hook_routes.hook_failures_message)
         .to end_with("probe@#{short(version("B", raises: true))} is marked failed: `/reload probe --back` loads " \
                      "#{short(version("A"))}; `/reload probe --out` takes it out")
     end

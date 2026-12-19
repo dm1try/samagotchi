@@ -41,7 +41,7 @@ RSpec.describe "ctx.http and the turn's Stop" do
       "cancelled"
     end
     Samagotchi::Plugin::ToolSpec.apply(engine.tools, "demo", [tool], ctx)
-    engine.instance_variable_get(:@hooks).register_persistent(:after_turn, label: "demo") do |_event|
+    engine.hooks.register_persistent(:after_turn, label: "demo") do |_event|
       ctx.with_event({}) { outcome << [:hook, ctx.http.get("#{server.root_url}/after").body] }
     rescue Samagotchi::Plugin::HttpError => e
       outcome << [:hook_failed, e.class]

@@ -108,8 +108,8 @@ RSpec.describe "The mcp bundle's sign-in, end to end" do
 
   describe "another session's sign-in" do
     def call_on(on, text)
-      turn = Samagotchi::TurnContext.none(surface: Samagotchi::Tools::ToolSurface.for(on.instance_variable_get(:@tools)))
-      on.instance_variable_get(:@tools)["call_tool"].handler.call(
+      turn = Samagotchi::TurnContext.none(surface: Samagotchi::Tools::ToolSurface.for(on.tools))
+      on.tools["call_tool"].handler.call(
         { name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => text } } },
         Samagotchi::KernelLoop::ToolContext.new(on.instance_variable_get(:@kernel), turn)
       )
@@ -231,8 +231,8 @@ RSpec.describe "The mcp bundle's sign-in, end to end" do
     it "takes another worker's newer token with no request of its own: one refresh for two workers" do
       other = Samagotchi::Engine.new(client: client)
       other_echo = lambda do
-        turn = Samagotchi::TurnContext.none(surface: Samagotchi::Tools::ToolSurface.for(other.instance_variable_get(:@tools)))
-        other.instance_variable_get(:@tools)["call_tool"].handler.call(
+        turn = Samagotchi::TurnContext.none(surface: Samagotchi::Tools::ToolSurface.for(other.tools))
+        other.tools["call_tool"].handler.call(
           { name: "call_tool", args: { "tool" => "fake/echo", "args" => { "text" => "b" } } },
           Samagotchi::KernelLoop::ToolContext.new(other.instance_variable_get(:@kernel), turn)
         )
