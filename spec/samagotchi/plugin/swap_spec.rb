@@ -7,6 +7,7 @@ require "samagotchi/commands/registry"
 require "samagotchi/tools/registry"
 require "samagotchi/hooks/registry"
 require "samagotchi/plugin/prompt_sections"
+require "samagotchi/peer_registry"
 
 # Plugin::Swap: one bundle's switch to a new build through the registries,
 # all or nothing, commands in their old place.
@@ -101,6 +102,22 @@ RSpec.describe Samagotchi::Plugin::Swap do
     allow_any_instance_of(Samagotchi::Hooks::Registry).to receive(:swap_bundle).and_raise(RuntimeError, "half way")
     expect { described_class.call(registries, bundle: "spikey", api: api) }.to raise_error(RuntimeError, "half way")
     expect(registries.services.to_a).to eq(before)
+  end
+
+  it "keeps undoing when one restore raises, logs it, and raises the step's own error" do
+    before = snapshot
+    api = build("spikey", version("v2", extra_command: "/spikey-new"))
+    allow(registries.hooks).to receive(:swap_bundle).and_raise(RuntimeError, "half way")
+    allow(registries.peer_registry).to receive(:restore_bundle).and_raise(RuntimeError, "undo broke")
+    allow(Samagotchi::Log).to receive(:warn)
+
+    expect { described_class.call(registries, bundle: "spikey", api: api) }.to raise_error(RuntimeError, "half way")
+    expect(snapshot).to eq(before)
+    expect(Samagotchi::Log).to have_received(:warn)
+      .with(:plugins, "plugin_swap_undo_failed", hash_including(bundle: "spikey", error: "RuntimeError", msg: "undo broke"))
+
+    expect { described_class.out(registries, bundle: "spikey") }.to raise_error(RuntimeError, "half way")
+    expect(snapshot).to eq(before)
   end
 
   it "swaps a bundle's peer names and restores them if the hooks step fails" do

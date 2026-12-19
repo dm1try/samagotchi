@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "tool_spec"
+require_relative "../log"
 
 module Samagotchi
   module Plugin
@@ -11,16 +12,18 @@ module Samagotchi
     # prompt sections (PromptSections#swap_bundle, the old last good texts
     # dropped), toolkits (Toolkit::PluginKits#swap_bundle), peers
     # (PeerRegistry#swap_bundle), services, init tasks, tool source,
-    # hooks (Hooks::Registry#swap_bundle). A raise at any step
-    # puts back what the steps before it did, in reverse, so every registry
-    # holds what it held before (commands in their old order), and raises.
+    # judgments, audiences, hooks (Hooks::Registry#swap_bundle). A raise at
+    # any step puts back what the steps before it did, in reverse, so every
+    # registry holds what it held before (commands in their old order), and
+    # raises. A put-back that raises is logged (plugin_swap_undo_failed) and
+    # the others still run; the step's own error is the one raised.
     #
-    # Only hooks, commands, tools, their annotations, prompt sections,
-    # toolkits and peers: a plugin with services, init tasks, a tool source,
-    # audiences or judgments is the caller's to refuse (Api#counts) before
-    # it gets here. What the Engine does after a switch (publish the tools,
-    # rebuild the prompts when a declared tool or a prompt text changed,
-    # drop the old namespace) is its own.
+    # Every Api#counts kind swaps here (ReloadCheck::OUT_OF_SCOPE lists the
+    # kinds that cannot, none today). What follows a switch (the removed
+    # services stopped, the old init tasks replaced, the tools published,
+    # the prompts rebuilt when a declared tool or a prompt text changed,
+    # the audiences swapped, the old namespace dropped) is the caller's:
+    # Reload#after_swap.
     module Swap
       # +commands_removed+ and +hooks_removed+: what the registries handed
       # back (the old version's entries); +tools_changed+: a declared tool
@@ -31,7 +34,9 @@ module Samagotchi
 
       module_function
 
-      # @param registries [Registries] the Engine's (commands, tools, hooks)
+      # @param registries [Registries] the Engine's (a nil toolkits,
+      #   peer_registry, plugin_tasks, tool_index, judgments or audiences
+      #   skips its step)
       # @param api [Api] the new version's, built with reload: true and not
       #   committed (Loader.build)
       # @param seeds [Hash{String => String, nil}] each new section's text as
@@ -79,9 +84,9 @@ module Samagotchi
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
                    skipped: tools[:skipped], services_removed: services, init_tasks: init_tasks, init_removed: init_removed,
                    judgments_removed: judgments, audiences_removed: audiences)
-      rescue Exception # rubocop:disable Lint/RescueException -- a switch that fails half way changes nothing
-        undo.reverse_each(&:call)
-        raise
+      rescue Exception => e # rubocop:disable Lint/RescueException -- a switch that fails half way changes nothing
+        undo_all(undo, bundle)
+        raise e
       end
 
       # Take +bundle+'s plugin out (a test bundle's /reload NAME --out):
@@ -126,9 +131,19 @@ module Samagotchi
         Result.new(commands_removed: commands.map(&:last), hooks_removed: hooks.map(&:last), tools_changed: tools[:changed],
                    skipped: [], services_removed: services, init_tasks: [], init_removed: init_removed, judgments_removed: judgments,
                    audiences_removed: audiences)
-      rescue Exception # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
-        undo.reverse_each(&:call)
-        raise
+      rescue Exception => e # rubocop:disable Lint/RescueException -- an out that fails half way changes nothing
+        undo_all(undo, bundle)
+        raise e
+      end
+
+      # The steps' put-backs, last first. One that raises is logged and
+      # the rest still run, so only its own registry stays new.
+      def undo_all(undo, bundle)
+        undo.reverse_each do |step|
+          step.call
+        rescue StandardError => e
+          Log.warn(:plugins, "plugin_swap_undo_failed", bundle: bundle, error: e.class.name, msg: e.message.to_s[0, 300])
+        end
       end
 
       # The prompt sections' step (none without a PromptSections:
