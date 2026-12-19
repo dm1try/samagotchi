@@ -52,6 +52,31 @@ RSpec.describe "The knowledge bundle's tools", :bundle do
     expect(descriptions.join).not_to match(/\d+ (?:sources|chunks)|project-docs as of/)
   end
 
+  it "refuses reload during an embedding pass, then allows it when idle" do
+    started = Queue.new
+    finish = Queue.new
+    embedder = double("embedder")
+    allow(embedder).to receive(:pass) do
+      started << true
+      finish.pop
+    end
+    bundle.plugin.instance_variable_set(:@embedder, embedder)
+    thread = nil
+    bundle.plugin.spawn = ->(&pass) { thread = Thread.new(&pass) }
+    catalog = bundle.plugin.catalog_for(bundle.ctx, nil)
+
+    expect { bundle.api.on_reload_check.call(nil) }.not_to raise_error
+    bundle.plugin.send(:start_pass, catalog, nil, bundle.ctx)
+    started.pop
+
+    expect { bundle.api.on_reload_check.call(nil) }
+      .to raise_error(Samagotchi::Plugin::ReloadRefused, /embedding pass is running on #{Regexp.escape(catalog.label)}/)
+
+    finish << true
+    join!(thread, "the embedding pass")
+    expect { bundle.api.on_reload_check.call(nil) }.not_to raise_error
+  end
+
   describe "the default catalog: the project's tracked docs and its memories" do
     it "finds a tracked doc and a memory with no knowledge_add, with pointers and the sources' ages" do
       sandbox.write_memory("handoff_sso", "# SSO handoff\nThe SSO retry was decided: keep the state cookie.\n",

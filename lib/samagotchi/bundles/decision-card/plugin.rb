@@ -95,6 +95,15 @@ class Plugin
   end
 
   def register(chi)
+    chi.on_reload do
+      ask, thread = @mutex.synchronize do
+        ask = @ask
+        @ask = nil
+        [ask, @thread]
+      end
+      ask&.cancel&.cancel!(:reload)
+      thread&.join(1)
+    end
     chi.on(:before_turn) { |event, ctx| turn_started(event, ctx) }
     chi.on(:after_turn) { |event, ctx| turn_ended(event, ctx) }
     chi.service(:short_requests, eager: true) do |svc|
@@ -174,8 +183,10 @@ class Plugin
 
     prompt = last_prompt(event[:messages])
     ask = Ask.new(session_id: ctx.session_id, cancel: Samagotchi::CancellationController.new)
-    @mutex.synchronize { @ask = ask }
-    @thread = Thread.new { ask_for_card(ctx, ask, answer, prompt) }
+    @mutex.synchronize do
+      @ask = ask
+      @thread = Thread.new { ask_for_card(ctx, ask, answer, prompt) }
+    end
   end
 
   # @return [String, nil] the owner's text the turn answers

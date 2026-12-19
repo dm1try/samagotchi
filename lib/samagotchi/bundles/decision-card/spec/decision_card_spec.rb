@@ -38,6 +38,34 @@ RSpec.describe "The decision-card plugin", :bundle do
     bundle.plugin.settle
   end
 
+  describe "reload checks" do
+    it "cancels and joins an in-flight side ask, and allows reload when idle" do
+      bundle = plugin
+      started = Queue.new
+      finish = Queue.new
+      allow(bundle.ctx).to receive(:ask_model) do |**options|
+        cancel = options.fetch(:cancel)
+        started << cancel
+        cancel.on_cancel { finish << true }
+        finish.pop
+        raise Samagotchi::Plugin::ModelCancelled, "cancelled for reload"
+      end
+      check = bundle.api.on_reload_check
+
+      expect { check.call(nil) }.not_to raise_error
+      messages = conversation
+      bundle.set(messages: messages)
+      bundle.fire(:after_turn, status: "completed", messages: messages, answer: answer_in(messages))
+      cancel = started.pop
+      thread = bundle.plugin.instance_variable_get(:@thread)
+
+      expect { check.call(nil) }.not_to raise_error
+      expect(cancel.cancelled?).to be(true)
+      expect(thread).not_to be_alive
+      expect { check.call(nil) }.not_to raise_error
+    end
+  end
+
   describe "the gate" do
     it "shows a card for a list session's long answer with a question at its tail" do
       bundle = plugin

@@ -1,12 +1,12 @@
 ---
 name: decision-card
-version: 0.2.2
+version: 0.2.3
 scope: system
 description: "In a session with objectives, a long answer ending in a question gets a card: a short summary and the question, answered in the composer"
 trust_level: reviewed
 plugin:
   file: plugin.rb
-  sha256: sha256:e84bb8525eed31b03081129e488549b82517ac8124c90468a3ee9a4caed8ca09
+  sha256: sha256:c34dce478b98b241920d8f9aee56a3ae878942480e8853e5f5243afb60a2d9b3
 # ctx.last_answer is new after 0.153.0 (ctx.objectives, ctx.turn_running? after 0.148.0)
 requires_chi: ">= 0.154.0"
 # config.yml bundles: decision-card: (another key warns; an older chi ignores this)

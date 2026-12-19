@@ -79,6 +79,56 @@ RSpec.describe "The github-pr bundle", :bundle do
 
     before { on_branch_with("number" => 42, "url" => pr_url, "state" => "OPEN", "title" => "Make  the\nthing") }
 
+    describe "reload checks" do
+      def reload_check = bundle.api.on_reload_check
+
+      it "refuses while a branch lookup runs, then allows reload when idle" do
+        started = Queue.new
+        finish = Queue.new
+        allow(plugin).to receive(:look) do
+          started << true
+          finish.pop
+        end
+        plugin.instance_variable_set(:@looked_at, plugin.send(:now) - namespace::Plugin::RELOOK_SECONDS - 1)
+
+        expect { reload_check.call(nil) }.not_to raise_error
+        thread = plugin.relook(ctx)
+        started.pop
+        expect { reload_check.call(nil) }
+          .to raise_error(Samagotchi::Plugin::ReloadRefused, /pull request lookup is running/)
+
+        finish << true
+        join!(thread, "the branch lookup")
+        expect { reload_check.call(nil) }.not_to raise_error
+      end
+
+      it "refuses while a PR refresh runs, including before its thread starts, then allows reload when idle" do
+        started = Queue.new
+        finish = Queue.new
+        allow(plugin).to receive(:fetch) do
+          started << true
+          finish.pop
+        end
+        thread = nil
+        allow(Thread).to receive(:new).and_wrap_original do |original, *args, &block|
+          original.call(*args, &block).tap { |created| thread = created }
+        end
+        pr = namespace::PrRef.new(owner: "acme", repo: "app", number: 42)
+
+        expect { reload_check.call(nil) }.not_to raise_error
+        plugin.send(:kick, ctx, [pr])
+        expect { reload_check.call(nil) }
+          .to raise_error(Samagotchi::Plugin::ReloadRefused, /pull request refresh is running/)
+        started.pop
+        expect { reload_check.call(nil) }
+          .to raise_error(Samagotchi::Plugin::ReloadRefused, /pull request refresh is running/)
+
+        finish << true
+        join!(thread, "the PR refresh")
+        expect { reload_check.call(nil) }.not_to raise_error
+      end
+    end
+
     it "proposes it as a candidate, titled and mentioned by #N, the branch and the URL; nothing is attached" do
       expect(plugin.attach_branch_pr(ctx)).to eq("proposed pr-42")
 

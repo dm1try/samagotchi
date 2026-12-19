@@ -147,6 +147,12 @@ class Plugin
   def store_for(catalog) = Store.new(catalog.dir, sqlite: @sqlite)
 
   def register(chi)
+    chi.on_reload do
+      label = @mutex.synchronize { @passes.values.first&.fetch(:label) }
+      if label
+        raise Samagotchi::Plugin::ReloadRefused, "an embedding pass is running on #{label}; reload after it ends"
+      end
+    end
     chi.command "/knowledge", "this project's knowledge catalog (or a named one): its sources, their age and size",
                 anytime: true do |args, ctx|
       @unavailable || list(ctx, catalog: args.to_s.strip)
@@ -403,17 +409,28 @@ class Plugin
     key = catalog.dir
     return if pass_running?(catalog)
 
-    @spawn.call do
-      next unless @mutex.synchronize { @passes.key?(key) ? false : (@passes[key] = true) }
+    pass = { label: catalog.label }
+    started = @mutex.synchronize do
+      next false if @passes.key?(key)
 
-      begin
-        @embedder.pass(catalog, store, ctx)
-      rescue StandardError => e
-        Samagotchi::Log.warn(:plugins, "knowledge_embed_failed", bundle: "knowledge", msg: e.message)
-      ensure
-        @mutex.synchronize { @passes.delete(key) }
-      end
+      @passes[key] = pass
+      true
     end
+    return unless started
+
+    worker = @spawn.call do
+      @embedder.pass(catalog, store, ctx)
+    rescue StandardError => e
+      Samagotchi::Log.warn(:plugins, "knowledge_embed_failed", bundle: "knowledge", msg: e.message)
+    ensure
+      @mutex.synchronize { @passes.delete(key) if @passes[key].equal?(pass) }
+    end
+    unless worker.is_a?(Thread)
+      @mutex.synchronize { @passes.delete(key) if @passes[key].equal?(pass) }
+    end
+  rescue StandardError
+    @mutex.synchronize { @passes.delete(key) if @passes[key].equal?(pass) }
+    raise
   end
 
   def pass_running?(catalog) = @mutex.synchronize { @passes.key?(catalog.dir) }
