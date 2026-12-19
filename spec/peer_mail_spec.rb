@@ -145,6 +145,19 @@ RSpec.describe "chi peer mail" do
     expect(hook("pre_agent")).not_to be_nil
   end
 
+  it "keeps the last 4 KB of a long Vibe answer so an end hand-over still fits" do
+    add
+    answer = "discard me\n" + ("雪" * 5000) + "\nlast line"
+    expected_tail = answer[-4096, 4096]
+
+    result = hook("post_agent", response_text: answer)
+
+    expect(result["reason"]).to start_with("Your last answer, which the user saw:\n#{expected_tail}")
+    expect(result["reason"]).not_to include("discard me")
+    expect(result["reason"].length).to be <= Samagotchi::Plugin::Peer::MAX_CHARS
+    expect(rows.first.state).to eq("offered")
+  end
+
   it "offers only whole messages that fit and leaves the rest waiting" do
     add(text: "x" * 120_000)
     add("question", ref: "s-2", text: "y" * 100_000)

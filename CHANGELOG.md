@@ -16,6 +16,7 @@ and commands may change between minor versions. How releases are made:
 ### Fixed
 
 - `/vibe` keeps the latest 10 outbox rows and prunes delivered history beyond 20 rows per peer session.
+- Long Vibe answers no longer crowd out a chi message offered at the end of the turn.
 
 ## [0.215.0] - 2026-12-18
 

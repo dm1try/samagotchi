@@ -12,6 +12,7 @@ module Samagotchi
   # (mistral-vibe#1238). The presence files are pointers, never authority.
   class PeerMail
     EVENTS = %w[pre_agent pre_llm post_agent].freeze
+    RESPONSE_TAIL_CHARS = 4 * 1024
 
     def initialize(peer, stdin:, access:, state_dir:)
       @peer = peer
@@ -145,6 +146,7 @@ module Samagotchi
       return nil if all.any? { |_, row| row.turn_id == turn && row.via == "end" && %w[offered delivered].include?(row.state) }
       return nil unless response.is_a?(String)
 
+      response = response[-RESPONSE_TAIL_CHARS, RESPONSE_TAIL_CHARS] || response
       prefix = "Your last answer, which the user saw:\n#{response}\n\n" \
                "Your answer above stands; this is a new message from chi."
       eligible = all.select { |_, row| row.state == "waiting" && %w[validate question].include?(row.kind) }
