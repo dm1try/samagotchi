@@ -13,6 +13,11 @@ the Engine's parts are not among them: `Bridge.new` takes them as `event_log:`, 
 enqueued-id ledger on the turn state; `pending`, `answer`, `cancel` and `annotate` on the desk; `input_epoch`,
 `cut_for_steer` and `generation_snapshot` on the cut. `ENGINE_CALLS` lists what is left.
 
+The connection and request handlers are private mixins: `bridge/accept_loop.rb`
+(`AcceptLoop`), `bridge/http_io.rb` (`HttpIO`), `bridge/request_gate.rb`
+(`RequestGate`), `bridge/question_routes.rb` (`QuestionRoutes`) and
+`bridge/recap_route.rb` (`RecapRoute`).
+
 ## What a Bridge keeps
 
 `Bridge#start` binds a port (OS-assigned, `127.0.0.1`), then subscribes five persistent observers to the event log
