@@ -68,6 +68,8 @@ Match on `result:`, not `output:`. An execute's result is its `stdout:` and `std
 ## Testing it
 
 The [testing and pitfalls reference](bundle-authoring-testing.md) has the test-kit example, capabilities and gotchas.
+`Samagotchi::Testing::Install.registered` reports commands, tools, hooks, inits, toolkits, tool sources, peers,
+prompt sections, audiences, services and judgments for the bundle.
 
 ## Pitfalls
 

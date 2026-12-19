@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Added
+
+- The bundle test kit's Install result reports the bundle's services and judgments.
+
 ### Changed
 
 - Thinking model levels hide `off` for models whose OpenRouter listing says they always think.

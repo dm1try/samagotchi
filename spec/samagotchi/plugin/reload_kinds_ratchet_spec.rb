@@ -123,10 +123,9 @@ RSpec.describe "Plugin kinds ratchet" do
       expect(build(version("v2", 12)).names.keys).to match_array(counts.keys - [:annotations])
     end
 
-    it "every kind is in Testing::Install.registered, but these three" do
-      # annotations: each Command's labels; services and judgments: not
-      # reported to a bundle's specs yet.
-      skipped = %i[annotations services judgments]
+    it "every kind is in Testing::Install.registered, but annotations" do
+      # annotations is skipped: each Command's labels.
+      skipped = %i[annotations]
       load(version("v1", 11))
       registered = Samagotchi::Testing::Install.registered(registries, bundle, [{ label: "setup v1" }])
       expect(registered.to_h.keys).to include(*(counts.keys - skipped))

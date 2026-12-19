@@ -2555,7 +2555,8 @@ docs/testing.md). **Minitest:** `require "samagotchi/testing/minitest"` and subc
   checked: a bundle whose `requires_chi` this chi doesn't meet raises `InstallError` unless `force: true`)
   and loads the installed copy with chi's own loaders. It returns `warnings` (the Installer's),
   `plugin_failures` / `hook_failures` (each with the `location` in your source, `plugin.rb:12`) and `registered`
-  (commands, tools, hooks per event, inits, toolkits, tool sources and peers). A name chi ships raises
+  (commands, tools, hooks per event, inits, toolkits, tool sources, peers, prompt sections, audiences, services and
+  judgments). A name chi ships raises
   `MemoryBundle::Installer::InstallError` unless `force: true`.
 - **From the command line:** `chi bundle test [PATH]` runs a bundle's `test/**/*_test.rb` (or `spec/`) on the
   Ruby and lib chi runs on, and `chi bundle check [PATH] [--fix]` runs `Install` (and the manifest, sha and

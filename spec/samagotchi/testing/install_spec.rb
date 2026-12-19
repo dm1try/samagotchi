@@ -48,6 +48,27 @@ RSpec.describe Samagotchi::Testing::Install do
     end
   end
 
+  it "reports the bundle's services and judgments" do
+    with_services = <<~RUBY
+      class Plugin
+        def register(chi)
+          chi.service(:probe) { :up }
+          chi.judgment("fit", questions: { "ok" => { type: "noul", instructions: "Is it fine?" } })
+        end
+      end
+    RUBY
+    bundle(with_services)
+
+    with_services_result = described_class.run(dir)
+    expect(with_services_result.registered.services).to eq(["greet:probe"])
+    expect(with_services_result.registered.judgments).to eq(["greet.fit"])
+
+    bundle(plugin)
+    without_services_result = described_class.run(dir)
+    expect(without_services_result.registered.services).to eq([])
+    expect(without_services_result.registered.judgments).to eq([])
+  end
+
   it "names the source file and line where a plugin raised at load, not the installed copy" do
     bundle("class Plugin\n  def register(chi)\n    raise \"boom\"\n  end\nend\n")
 
