@@ -69,6 +69,14 @@ class Plugin
   end
 
   def register(chi)
+    chi.on_reload do
+      reason = if @look_mutex.synchronize { @looking }
+                 "a pull request lookup is running; reload after it ends"
+               elsif @cache.refreshing?
+                 "a pull request refresh is running; reload after it ends"
+               end
+      raise Samagotchi::Plugin::ReloadRefused, reason if reason
+    end
     chi.init("Looking for this branch's pull request", quiet: true) do |ctx|
       summary = look(ctx)
       # Inline (an init task has its own thread), whatever the attach
@@ -209,9 +217,10 @@ class Plugin
 
   # Fetches the PRs in +prs+ whose cache entry is missing or old, on this
   # thread, unless a refresh runs already (the init task; #kick's thread).
-  def refresh(ctx, prs)
+  def refresh(ctx, prs, claimed: false)
     stale = @cache.stale(prs.uniq, now)
-    return if stale.empty? || !@cache.claim
+    return if stale.empty? && !claimed
+    return unless claimed || @cache.claim
 
     begin
       stale.each { |pr| fetch(ctx, pr) }
@@ -278,10 +287,15 @@ class Plugin
   # still running then finishes alone.
   def kick(ctx, prs)
     prs = prs.uniq
-    return if prs.empty? || @cache.refreshing? || @cache.stale(prs, now).empty?
+    return if prs.empty? || @cache.stale(prs, now).empty?
+    return unless @cache.claim
 
-    thread = Thread.new { refresh(ctx, prs) }
+    thread = Thread.new { refresh(ctx, prs, claimed: true) }
     thread.report_on_exception = false
+    thread
+  rescue StandardError
+    @cache.release
+    raise
   end
 
   # A PR attached while the turn runs (a parent attaching it right after
