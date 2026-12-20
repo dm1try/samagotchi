@@ -37,7 +37,7 @@ RSpec.describe Samagotchi::SendCommand, "--new" do
 
     expect(spawned).to eq([{ prompt: "> diff --git a b\n\nreview this", client_id: Samagotchi::ClientId::CLI_SEND,
                              working_directory: nil, model_name: nil, setup: Samagotchi::SessionSetup.new,
-                             state_dir: tmpdir }])
+                             state_dir: tmpdir, switch_effects: false }])
     expect(out.string).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}  started\n\z/)
     expect(err.string).to be_empty
   end
@@ -518,7 +518,7 @@ RSpec.describe Samagotchi::SendCommand, "--wait" do
       spawned = if backend == :local
                   { prompt: nil, preview: "what is it?", working_directory: nil, model_name: nil,
                     setup: Samagotchi::SessionSetup.new, state_dir: tmpdir,
-                    client_id: Samagotchi::ClientId::CLI_SEND }
+                    client_id: Samagotchi::ClientId::CLI_SEND, switch_effects: false }
                 else
                   hash_including(prompt: nil, preview: "what is it?", working_directory: Dir.pwd)
                 end
