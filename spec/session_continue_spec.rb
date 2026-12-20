@@ -1813,6 +1813,27 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       expect(link.model_warning).to eq("session thinking low cleared: small sets high")
     end
 
+    it "applies switch effects to the new setup and posts each line as a notice" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.thinking = :minimal
+      previous.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+      previous.save(state_dir: tmpdir)
+      changes = [
+        Samagotchi::ModelSwitchEffects::Change.new(line: "thinking changed", thinking: :low),
+        Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
+      ]
+      effects = Samagotchi::ModelSwitchEffects::EffectSet.new(changes.map(&:line), changes)
+      allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_return(effects)
+
+      link = continue(previous.id, model: "main:x")
+
+      expect(load(link.id)).to have_attributes(thinking: :low)
+      expect(load(link.id).llm_context.budget_tokens).to eq(128_000)
+      texts = Samagotchi::Bridge::CardStore.saved(dir_of(link.id)).map { |entry| entry[:text] || entry["text"] }
+      expect(texts).to include("thinking changed", "budget changed")
+    end
+
     it "keeps its own thinking for an explicitly given alias without thinking" do
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
       allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")

@@ -180,8 +180,10 @@ module Samagotchi
 
     # The model a new link runs on (#model_for): the name to spawn it with,
     # and why it isn't the previous link's (nil when it is, or was given).
-    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking) do
-      def initialize(model:, warning:, notice: nil, clear_thinking: false) = super
+    ModelChoice = Data.define(:model, :warning, :notice, :clear_thinking, :effects) do
+      def initialize(model:, warning:, notice: nil, clear_thinking: false, effects: nil)
+        super
+      end
     end
     # What #check! decided before anything changes: the delegates to move
     # (ChildMove::Plan), the new link's model (ModelChoice) and the snapshot
@@ -692,17 +694,22 @@ module Samagotchi
     #   window between the link's save and the record)
     private_class_method def self.spawn_continuation(previous, prompt:, preview:, choice:, state_dir:, move:, carried:,
                                                      session_id:, archived: [], client_id: nil)
+      require_relative "model_switch_effects"
+      effects = choice.effects || ModelSwitchEffects::EffectSet.new
       recap = RecapStore.read(Session.session_dir(previous.id, state_dir: state_dir))
       start = prompt.to_s.strip.empty? ? nil : prompt
       preview = previous.first_preview if preview.to_s.strip.empty? && start.nil?
       before_spawn = lambda do |link|
         ContinuedFrom.write(link.id, previous_id: previous.id, archived_ids: archived, moved_ids: move, state_dir: state_dir)
-        if choice.notice
+        notices = [choice.notice, *effects.lines].compact
+        if notices.any?
           Degrade.call(:worker, "continue_model_notice_failed", sid: link.id) do
             require_relative "bridge/card_store"
             path = File.join(Session.session_dir(link.id, state_dir: state_dir), Bridge::CardStore::FILE)
             store = Bridge::CardStore.new(path: path)
-            store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: choice.notice, level: :info, between_turns: true)
+            notices.each do |text|
+              store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: :info, between_turns: true)
+            end
           end
         end
         ctx = CarryContext.new(previous: previous, to: link.id, state_dir: state_dir, move: move)
@@ -710,6 +717,7 @@ module Samagotchi
       end
       setup = SessionSetup.of(previous)
       setup = setup.with(thinking: nil) if choice.clear_thinking
+      setup = ModelSwitchEffects.apply_to_setup(setup, effects)
       link = SessionManager.spawn_session(
         prompt: start, preview: preview, title: previous.title, working_directory: previous.working_directory,
         model_name: choice.model, setup: setup, review: previous.review,
@@ -742,11 +750,13 @@ module Samagotchi
     # @raise [ModelProfile::MissingModel] a +given+ model it can't run, or
     #   a fallback with no default configured (or the default's host can't run it)
     def self.model_for(previous, given)
+      require_relative "model_switch_effects"
       unless given.to_s.strip.empty?
         level = SessionModelName.alias_thinking(given)
+        effects = ModelSwitchEffects.for_session(previous, given.strip, explicit: true)
         return ModelChoice.new(model: ModelProfile.check_host!(ModelProfile.required_model_name(given.strip)),
                                warning: (SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking),
-                               clear_thinking: !level.nil?)
+                               clear_thinking: !level.nil?, effects: effects)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
@@ -754,10 +764,12 @@ module Samagotchi
         checked = ModelProfile.check_host!(inherited)
         ref = HostConfig.model_ref(checked).ref
         notice = "#{inherited} now means #{ref}, was #{previous.model_name}" if inherited == previous.model_typed && ref != previous.model_name
-        ModelChoice.new(model: checked, warning: nil, notice: notice)
+        effects = ModelSwitchEffects.for_session(previous, checked, explicit: false)
+        ModelChoice.new(model: checked, warning: nil, notice: notice, effects: effects)
       rescue ModelProfile::UnknownHost => e
         default = ModelProfile.check_host!(ModelProfile.required_model_name(nil))
-        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}")
+        effects = ModelSwitchEffects.for_session(previous, default, explicit: false)
+        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}", effects: effects)
       end
     end
 

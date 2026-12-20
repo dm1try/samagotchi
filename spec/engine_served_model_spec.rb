@@ -417,6 +417,31 @@ RSpec.describe "Engine on a served model (main:served)" do
     expect(given.profile.name).to eq("gemma4")
   end
 
+  it "applies and announces session effects when a served model changes" do
+    given = Samagotchi::Engine.new(host_registry: registry, model_name: "main:served")
+    given.send(:follow_served!)
+    loaded = Samagotchi::Session.new_session(mode: "assist", model_name: "main:served", working_directory: project)
+    given.session = loaded
+    loaded.thinking = :minimal
+    loaded.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+    serve_models("inkling-q8")
+    changes = [
+      Samagotchi::ModelSwitchEffects::Change.new(line: "thinking changed", thinking: :low),
+      Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
+    ]
+    effects = Samagotchi::ModelSwitchEffects::EffectSet.new(changes.map(&:line), changes)
+    allow(Samagotchi::ModelSwitchEffects).to receive(:for).and_return(effects)
+    allow(given).to receive(:announce_model_switch_effects)
+    allow(loaded).to receive(:save)
+
+    given.send(:follow_served!)
+
+    expect(loaded.thinking).to eq(:low)
+    expect(loaded.llm_context.budget_tokens).to eq(128_000)
+    expect(given).to have_received(:announce_model_switch_effects).with(changes.map(&:line))
+    expect(loaded).to have_received(:save)
+  end
+
   describe "on an api: anthropic host (Splash's /v1/messages: reasoning_history all)" do
     let(:extra_config) do
       { "hosts" => { "main" => { "url" => server.base_url, "api" => "openai" },

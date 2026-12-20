@@ -102,9 +102,16 @@ module Samagotchi
 
     # The host refused a sampling field (the empty-answer retry's
     # temperature on a model that takes none) and the chat loop asked again
-    # without them, as it will for the model from now on: a log line.
+    # without them, as it will for the model from now on: logged and noticed.
     def sampling_refused(event)
       Log.info(:model, "sampling_refused", model: event[:model], detail: event[:detail])
+      _level, target = @turn
+      host = target&.entry&.name
+      return unless @said.add?([session_id, host, event[:model], :sampling_refused])
+
+      where = host ? "#{host} " : ""
+      @notify.call("#{where}refused sampling for #{event[:model]} (#{event[:detail]}); sent without it from now on",
+                   :warn, "sampling")
     rescue StandardError => e
       failed(:sampling_refused, e)
     end

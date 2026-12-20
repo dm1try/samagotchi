@@ -2262,6 +2262,7 @@ In interactive assist mode, you can switch the request model without restarting:
   has no cache of the conversation): the reply names the line with `--yes` that applies it, flags and all
   (`/model qwen --alias q --yes`); `--yes` (or `-y`) applies at once. A typo (an unknown host, a bad alias) is an
   error before any question. See "Changes that restart the prompt cache" in [configuration.md](configuration.md).
+- A switch also asks before applying a session-owned thinking or context-budget change, even in a fresh session; Continue and non-interactive switches apply it and post one notice per change.
 - A switch that changed the model (by its resolved ref) in a session with a model reply leaves a line where it
   happened: `model: gemma-4 → qwen-3.5 · Dec 3, 09:31` (the names as the info bar shows them: an alias as typed,
   else `host:id`; the worker's clock). The web draws it as a quiet divider in the conversation, kept after a reload

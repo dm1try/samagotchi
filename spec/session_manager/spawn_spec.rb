@@ -347,6 +347,30 @@ RSpec.describe Samagotchi::SessionManager do
       expect { described_class.spawn_session(prompt: nil) }.to raise_error(ArgumentError, /client_id/)
     end
 
+    it "applies explicit flag effects to the new setup and writes their notices" do
+      allow(Process).to receive(:spawn).and_return(12_345)
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      setup = Samagotchi::SessionSetup.new(
+        thinking: :minimal, llm_context: Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+      )
+      changes = [
+        Samagotchi::ModelSwitchEffects::Change.new(line: "thinking changed", thinking: :low),
+        Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
+      ]
+      effects = Samagotchi::ModelSwitchEffects::EffectSet.new(changes.map(&:line), changes)
+      allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_return(effects)
+
+      session = spawn_session_for_spec(described_class, prompt: nil, model_name: "main:x", state_dir: tmpdir,
+                                                            setup: setup, switch_effects: true)
+
+      expect(session).to have_attributes(thinking: :low)
+      expect(session.llm_context.budget_tokens).to eq(128_000)
+      texts = Samagotchi::Bridge::CardStore.saved(Samagotchi::Session.session_dir(session.id, state_dir: tmpdir)).map do |entry|
+        entry[:text] || entry["text"]
+      end
+      expect(texts).to include("thinking changed", "budget changed")
+    end
+
     it "refuses a model qualified with a host config.yml doesn't have, before anything is saved or spawned" do
       allow(Process).to receive(:spawn).and_return(12_345)
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })

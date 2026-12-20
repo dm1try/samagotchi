@@ -11,6 +11,7 @@ require_relative "../log"
 require_relative "../model_notes"
 require_relative "../model_profile"
 require_relative "../model_switch_mark"
+require_relative "../model_switch_effects"
 require_relative "../prompt_note"
 require_relative "../served_lookup"
 require_relative "../session_model_name"
@@ -375,6 +376,12 @@ module Samagotchi
         @metrics.forget_model_reports!
         @last_context_status = nil
         announce_switched_context!
+        effects = ModelSwitchEffects.for(self, effective_model, explicit: false, label: now.id)
+        ModelSwitchEffects.apply(self, effects)
+        ModelSwitchEffects.announce(self, effects)
+        if effects.any? && @session
+          Degrade.call(:model, "model_switch_effects_save_failed") { @session.save(state_dir: session_state_dir) }
+        end
         Log.info(:model, "served_changed", host: @host_registry.served_entry(name).name, id: now.id, was: was)
         was && "host #{@host_registry.served_entry(name).name} now serves #{now.id} (was #{was})"
       end
@@ -414,6 +421,12 @@ module Samagotchi
       # @param to [String] its name now
       def announce_model_switch(from:, to:)
         hook_notify(ModelSwitchMark.text(from: from, to: to), :info, ModelSwitchMark::HOOK)
+      end
+
+      # Each session-setting change a non-asking model switch makes, as its
+      # own line in the conversation (ModelSwitchEffects).
+      def announce_model_switch_effects(lines)
+        lines.each { |line| hook_notify(line, :info, ModelSwitchMark::HOOK) }
       end
 
       # Runs a /model's check or switch to +wanted+; a failure (UnknownHost,

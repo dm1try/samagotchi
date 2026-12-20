@@ -87,4 +87,18 @@ RSpec.describe Samagotchi::ThinkingNotices do
     subject.thinking_refused(level: :off, model: "other", detail: "no")
     expect(said.length).to eq(3)
   end
+
+  it "notices a refused sampling field after logging it" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    subject.turn_started(:low, target)
+    said.clear
+    allow(Samagotchi::Log).to receive(:info)
+
+    subject.sampling_refused(model: "qwen-small", detail: "temperature unsupported")
+    subject.sampling_refused(model: "qwen-small", detail: "temperature unsupported")
+
+    expect(Samagotchi::Log).to have_received(:info).twice
+    expect(said).to eq([["box refused sampling for qwen-small (temperature unsupported); sent without it from now on",
+                         :warn, "sampling"]])
+  end
 end

@@ -697,8 +697,7 @@ models:
 - `/thinking` says what level the model will actually receive when chi maps your choice to a supported effort. When
   the model's list is known, it also shows the model's levels and advertised default; an unknown, missing or failed
   list leaves that second line out.
-- A model whose list says it always thinks (OpenRouter's `reasoning.mandatory`) shows no `off`; a session already at off
-  keeps it and gets today's notice.
+- A model whose list says it always thinks (OpenRouter's `reasoning.mandatory`) shows no `off`; switching a session's own off to it confirms or announces a change to its lowest offered effort, while an unlisted or refused value keeps the existing notice.
 - The web's ⚙ Thinking row uses the picked model's levels when its list provides them, in both the start page and
   session panels. If a requested level is not offered, the row shows the requested and nearest levels and explains
   the mapping; it still sends the requested level. If a session summary has no level list yet, its panel uses the
@@ -732,7 +731,7 @@ models:
   as the turns do (`Session-Id`, and `x-session-affinity` under `dialect: fireworks`); a triage sends none.
 
 On a chat host, chi uses a fresh model list's supported efforts, when available. An unavailable level runs at the
-nearest offered effort (ties go up, never to `off`), with a warning; the session keeps its requested level. If the
+nearest offered effort (ties go up, never to `off`), with a warning; a switch can instead rewrite the session's own level after confirmation or a notice, and an unlisted or refused value keeps it. If the
 list doesn't say, `minimal` runs at `low` and `xhigh` and `max` at `high`, with a warning. A failed list read is
 retried after about a minute, on a later turn; otherwise the answer is pinned per model for the worker's life. A local
 server answering `/props` stays unknown. A `sampling:` override can send an effort as written instead.
@@ -892,8 +891,9 @@ has no cache of the conversation), `forget` turned on or off and a layer with ap
 a session's own strategy"), Gemma's thinking switch, a remote chat host's thinking fields ("Thinking"), a change to or
 from `all` once an earlier reply has thinking ("Reasoning history"), and any change to the declared tools, which start
 every request ("Toolkits"). They ask only when what the next turn runs under really changes (`/model` naming the model
-it already runs, by its resolved ref, doesn't ask) and the session has a model reply. A `/model` name is checked
-first: an unknown host or a bad alias is an error at once, not a question.
+it already runs, by its resolved ref, doesn't ask). Cache-cost questions require a model reply; a model switch's
+session-setting effects can ask even in a fresh session. A `/model` name is checked first: an unknown host or a bad
+alias is an error at once, not a question.
 
 - The reply says when the cost lands and changes nothing yet: the change itself costs nothing, the next turn pays
   (`The next turn starts without a prompt cache: qwen-3.5 reads the whole conversation again (about 41k tokens).`;
