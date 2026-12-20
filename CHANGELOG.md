@@ -19,6 +19,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Fixed
 
+- Plain `chi` and local session creation now start on Ruby 3.3 without a conditional keyword splat.
 - A resumed session whose alias points to another alias now sends the same model after a setup save.
 
 ## [0.216.0] - 2026-12-19
