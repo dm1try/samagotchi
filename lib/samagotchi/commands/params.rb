@@ -271,7 +271,7 @@ module Samagotchi
         options = true
         until words.empty?
           word = words.shift
-          if word == "--"
+          if word == "--" && options
             options = false
             next
           end

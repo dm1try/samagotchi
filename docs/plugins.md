@@ -246,6 +246,7 @@ keep words together as a shell reads them. With the example below, `/invite Alex
 sends them by name instead (`values:`), never both. A blank field counts as not given; `default:` fills it, and a
 `required: true` field with no default refuses it. A wrong field never reaches the block: the user sees
 `/invite: cap: a number, like 2 or 2.50`.
+A bare `--` ends option parsing; any later `--` is a literal word.
 
 To refuse a field the block checks itself, raise `Samagotchi::Plugin::CommandError.new("too many invites", field:
 "cap")`: the user sees `/invite: too many invites` (no error class), and a form outlines the field. Any other error
