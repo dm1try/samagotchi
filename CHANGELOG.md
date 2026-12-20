@@ -8,6 +8,10 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+### Changed
+
+- Warn before switching to a model known not to see the conversation's images, and post a notice on automatic switches.
+
 ## [0.217.0] - 2026-12-20
 
 ### Added

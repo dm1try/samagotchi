@@ -30,9 +30,18 @@ module Samagotchi
         registry ||= HostRegistry.current
         name = ModelProfile.required_model_name(model_name)
         model = EffectiveModel.of(registry, ModelChoice.new(name: name, typed: typed.to_s.strip.empty? ? name : typed))
-        return model.vision_support(nil) if model.chat?
+        answer_for(model)
+      rescue StandardError
+        UNKNOWN
+      end
 
-        answer = model.vision_support(model.profile_resolution.profile)
+      # The resolved model, optionally without consulting the chat model list.
+      def self.answer_for(model, list: true)
+        configured = VisionSupport.configured(model.lookup)
+        return configured if configured&.no?
+        return model.vision_support(nil, list: list) if model.chat?
+
+        answer = model.vision_support(model.profile_resolution.profile, list: list)
         props = model.client.server_props(model: model.bare)
         return UNKNOWN if answer.no? && !props&.answered? && !configured_no?(answer)
 
@@ -56,18 +65,6 @@ module Samagotchi
         name = Samagotchi::Config.get("default.model").to_s.strip if name.empty?
         name = "the model" if name.empty?
         "#{name} can't take images (#{answer.reason}); send text only or switch the model (/model)"
-      end
-
-      # The model a --continues link of +previous+ runs, for the images
-      # check: +model+'s (blank: the previous link's, else the default it
-      # falls back to; SessionContinue.model_for).
-      # @return [Array(String, String)] [model_name, model_typed]
-      # @raise [ModelProfile::MissingModel] a model it can't start on
-      def self.continued_model(previous, model)
-        require_relative "../session_continue" # only a --continues link needs it
-        choice = SessionContinue.model_for(previous, model, effects: false)
-        inherited = model.to_s.strip.empty? && choice.warning.nil?
-        inherited ? [previous.model_name, previous.model_typed] : [choice.model, nil]
       end
 
       # A no from the config (models: / hosts: vision: false) holds without

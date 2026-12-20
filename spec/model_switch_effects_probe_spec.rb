@@ -42,6 +42,98 @@ RSpec.describe "Model switch effects target listing" do
     stub_request(:get, models_url).to_return(status: status, body: body)
   end
 
+  def add_images
+    session.thinking = nil
+    session.messages = [
+      { role: "user", content: "look", images: [{ name: "one.png" }] },
+      { role: "tool_response", content: "read", images: [{ name: "two.png" }] },
+      { role: "model", content: "ignored", images: [{ name: "ignored.png" }] }
+    ]
+  end
+
+  it "asks about historical images from a cold text-only list and posts the line on Apply" do
+    add_images
+    stub_models(body: JSON.dump("data" => [{ "id" => "text-only", "input_modalities" => ["text"] }]))
+    events = []
+    engine.subscribe(observer: ->(event) { events << event })
+    line = "openrouter:text-only can't see images (host openrouter lists text-only as text-only): " \
+           "the 2 images in this conversation will be sent as text lines saying 'not sent'."
+
+    asked = commands.run("/model openrouter:text-only")
+    expect(asked.confirm).not_to be_nil
+    expect(asked.output).to include(line)
+    expect(a_request(:get, models_url)).to have_been_made.once
+
+    commands.run("/model openrouter:text-only --yes")
+    expect(events.select { |event| event[:type] == :hook_notice }.map { |event| event[:text] }).to include(line)
+    expect([session.thinking, session.llm_context]).to eq([nil, nil])
+    expect(a_request(:get, models_url)).to have_been_made.once
+  end
+
+  it "does not retry a failed image listing on Apply" do
+    add_images
+    stub_models(status: 500, body: "down")
+
+    first = commands.run("/model openrouter:text-only")
+    second = commands.run("/model openrouter:text-only --yes")
+
+    expect(first.output).not_to include("can't see images")
+    expect(second.output).not_to include("can't see images")
+    expect(a_request(:get, models_url)).to have_been_made.once
+  end
+
+  it "does not ask an unprimed adapter for a model list" do
+    add_images
+    adapter = registry.adapter_for(registry.resolve("openrouter:current").entry)
+    allow(registry).to receive(:respond_to?).and_call_original
+    allow(registry).to receive(:respond_to?).with(:probe_models).and_return(false)
+    expect(adapter).not_to receive(:image_input)
+
+    expect(commands.run("/model openrouter:text-only").output).not_to include("can't see images")
+    expect(a_request(:get, models_url)).not_to have_been_made
+  end
+
+  it "treats a native host with unanswered props as unknown" do
+    add_images
+    native = Samagotchi::HostRegistry.new(hosts_config: {
+      "openrouter" => { host: "openrouter.test", port: 443, api: :openai, remote: true },
+      "native" => { host: "native.test", port: 8080 }
+    })
+    native_engine = Samagotchi::Engine.new(host_registry: native, model_name: "openrouter:current")
+    native_engine.session = session
+
+    effects = Samagotchi::ModelSwitchEffects.for(native_engine, "native:text-only")
+
+    expect(effects).to be_empty
+  end
+
+  it "uses a configured no without network and skips a no-to-no switch" do
+    add_images
+    allow(Samagotchi::ModelSettings).to receive(:all).and_return(
+      "text-only" => Samagotchi::ModelSettings.new(vision: false),
+      "current" => Samagotchi::ModelSettings.new(vision: true)
+    )
+
+    asked = commands.run("/model openrouter:text-only")
+    expect(asked.output).to include("models: text-only sets vision: false", "the 2 images")
+    expect(a_request(:get, models_url)).not_to have_been_made
+
+    allow(Samagotchi::ModelSettings).to receive(:all).and_return(
+      "text-only" => Samagotchi::ModelSettings.new(vision: false),
+      "current" => Samagotchi::ModelSettings.new(vision: false)
+    )
+    expect(commands.run("/model openrouter:text-only").output).not_to include("can't see images")
+    expect(a_request(:get, models_url)).not_to have_been_made
+  end
+
+  it "does not count the previous conversation for a continuation" do
+    add_images
+    allow(Samagotchi::ModelSettings).to receive(:all).and_return("text-only" => Samagotchi::ModelSettings.new(vision: false))
+
+    expect(Samagotchi::ModelSwitchEffects.for_session(session, "openrouter:text-only", registry: registry)).to be_empty
+    expect(a_request(:get, models_url)).not_to have_been_made
+  end
+
   it "gets a cold target list once for the confirm and reuses it on Apply" do
     stub_models
     session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)

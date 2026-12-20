@@ -417,7 +417,7 @@ module Samagotchi
 
       id, @continued_snapshot = SessionContinue.first_look(options[:continues], state_dir: @state_dir) # the create's (new_session_spec)
       previous = Session.load(id, state_dir: @state_dir)
-      Vision.continued_model(previous, options[:model])
+      SessionContinue.image_model(previous, options[:model])
     rescue ModelProfile::MissingModel => e
       error_line("chi send: could not start a session: #{e.message}")
       false

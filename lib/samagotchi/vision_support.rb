@@ -96,6 +96,6 @@ module Samagotchi
 
     def self.no(reason) = Answer.new(value: false, reason: reason)
 
-    private_class_method :configured, :native, :chat, :no
+    private_class_method :native, :chat, :no
   end
 end

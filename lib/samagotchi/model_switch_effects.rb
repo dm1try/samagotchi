@@ -5,7 +5,9 @@ require_relative "llm_context_override"
 require_relative "log"
 require_relative "model_switch_mark"
 require_relative "session_model_name"
+require_relative "send_command/vision"
 require_relative "thinking"
+require_relative "vision_context"
 
 module Samagotchi
   # What a model switch changes in the session's own settings. The lines are
@@ -59,16 +61,24 @@ module Samagotchi
     # +explicit+ is true for a person/flag choosing an alias; an inherited or
     # served ref does not clear a session choice merely because its alias has
     # a configured thinking level.
-    def for(engine, target, explicit: true, label: nil, probe: true)
+    def for(engine, target, explicit: true, label: nil, probe: true, current: nil)
       own_thinking = Thinking.session_level(engine.thinking_override)
       own_budget = engine.llm_context_override&.budget_tokens
-      return EffectSet.new if own_thinking.nil? && !positive_budget?(own_budget)
+      image_count = engine.is_a?(SessionContext) ? 0 : conversation_image_count(engine)
+      settings = !own_thinking.nil? || positive_budget?(own_budget)
+      return EffectSet.new unless settings || image_count.positive?
 
       model = resolve_target(engine, target)
-      listing = prime_target_list(engine, model) if probe
+      configured = VisionSupport.configured(model.lookup) if image_count.positive? && model.is_a?(EffectiveModel)
+      needs_list = settings || (image_count.positive? && model.is_a?(EffectiveModel) && model.chat? && configured.nil?)
+      listing = prime_target_list(engine, model) if probe && needs_list
       unavailable = listing == :unavailable
 
       changes = []
+      if image_count.positive? && model.is_a?(EffectiveModel)
+        image = image_change(engine, model, image_count, label, listing: listing, probe: probe, current: current)
+        changes << image if image
+      end
       if own_thinking
         alias_change = explicit ? alias_change(model, engine, own_thinking, label) : nil
         changes << alias_change if alias_change
@@ -138,12 +148,12 @@ module Samagotchi
     # command.
     def prime_target_list(engine, model)
       registry = registry_for(engine, model)
-      return :ready unless registry.respond_to?(:adapter_for) && registry.respond_to?(:probe_models)
-      return :ready unless model.respond_to?(:entry) && model.respond_to?(:bare)
+      return :unprimed unless registry.respond_to?(:adapter_for) && registry.respond_to?(:probe_models)
+      return :unprimed unless model.respond_to?(:entry) && model.respond_to?(:bare)
 
       adapter = registry.adapter_for(model.entry)
-      return :ready unless adapter.respond_to?(:models_if_fresh) && adapter.respond_to?(:model_list_probe_needed?) &&
-                           adapter.respond_to?(:store_models!) && adapter.respond_to?(:record_model_list_failure!)
+      return :unprimed unless adapter.respond_to?(:models_if_fresh) && adapter.respond_to?(:model_list_probe_needed?) &&
+                              adapter.respond_to?(:store_models!) && adapter.respond_to?(:record_model_list_failure!)
 
       fresh = adapter.models_if_fresh
       return :unavailable if fresh && fresh.empty?
@@ -163,6 +173,43 @@ module Samagotchi
       :unavailable
     end
     private_class_method :prime_target_list
+
+    def conversation_image_count(engine)
+      return 0 unless engine.respond_to?(:session) && engine.session
+
+      engine.session.messages.sum do |message|
+        ImagePlan::ROLES.include?(message[:role].to_s) ? Array(message[:images]).size : 0
+      end
+    end
+    private_class_method :conversation_image_count
+
+    def image_change(engine, model, count, label, listing:, probe:, current:)
+      list = listing == :ready || (!probe && fresh_list?(model))
+      answer = SendCommand::Vision.answer_for(model, list: list)
+      return unless answer.no?
+
+      current ||= engine.effective_model if engine.respond_to?(:effective_model)
+      if current.is_a?(EffectiveModel)
+        configured = VisionSupport.configured(current.lookup)
+        current_listing = prime_target_list(engine, current) if probe && current.chat? && configured.nil?
+        current_list = current_listing == :ready || (!probe && fresh_list?(current))
+        return if SendCommand::Vision.answer_for(current, list: current_list).no?
+      end
+
+      noun = count == 1 ? "image" : "images"
+      line = "#{label_for(model, nil, label)} can't see images (#{answer.reason}): the #{count} #{noun} in this " \
+             "conversation will be sent as text lines saying 'not sent'."
+      Change.new(line: line)
+    end
+    private_class_method :image_change
+
+    def fresh_list?(model)
+      return false unless model.chat?
+
+      adapter = model.vision_adapter
+      adapter.respond_to?(:models_if_fresh) && !adapter.models_if_fresh.nil?
+    end
+    private_class_method :fresh_list?
 
     def resolve_target(engine, target)
       return target if target.is_a?(EffectiveModel) || target.respond_to?(:thinking_effort_answer)

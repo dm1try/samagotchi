@@ -332,8 +332,8 @@ module Samagotchi
     end
 
     # Whether it sees images (VisionSupport.for) under +profile+.
-    def vision_support(profile)
-      VisionSupport.for(lookup, profile: profile, adapter: vision_adapter)
+    def vision_support(profile, list: true)
+      VisionSupport.for(lookup, profile: profile, adapter: list ? vision_adapter : nil)
     end
 
     # A chat host's adapter (what it says of images), nil on a native host.

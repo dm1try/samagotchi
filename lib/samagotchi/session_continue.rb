@@ -737,6 +737,13 @@ module Samagotchi
       link
     end
 
+    # The model and typed name a continued link uses for an image check.
+    def self.image_model(previous, model)
+      choice = model_for(previous, model, effects: false)
+      inherited = model.to_s.strip.empty? && choice.warning.nil?
+      inherited ? [previous.model_name, previous.model_typed] : [choice.model, nil]
+    end
+
     # The model a new link of +previous+'s chain runs on: +given+ when
     # there is one (its host checked: ModelProfile::UnknownHost as for a new
     # session), else the previous link's, as typed (so an alias holds). An

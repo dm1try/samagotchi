@@ -442,6 +442,23 @@ RSpec.describe "Engine on a served model (main:served)" do
     expect(loaded).to have_received(:save)
   end
 
+  it "announces when the newly served model is listed as text-only" do
+    given = Samagotchi::Engine.new(host_registry: registry, model_name: "main:served")
+    given.send(:follow_served!)
+    loaded = Samagotchi::Session.new_session(mode: "assist", model_name: "main:served", working_directory: project)
+    loaded.messages = [{ role: "user", content: "look", images: [{ name: "one.png" }] }]
+    given.session = loaded
+    allow(given).to receive(:announce_model_switch_effects)
+    allow(loaded).to receive(:save)
+    server.default("/v1/models", json: { "data" => [{ "id" => "inkling-q8", "input_modalities" => ["text"] }] })
+
+    given.send(:follow_served!)
+
+    expect(given).to have_received(:announce_model_switch_effects).with(
+      [a_string_including("inkling-q8 can't see images", "the 1 image in this conversation")]
+    )
+  end
+
   describe "on an api: anthropic host (Splash's /v1/messages: reasoning_history all)" do
     let(:extra_config) do
       { "hosts" => { "main" => { "url" => server.base_url, "api" => "openai" },
