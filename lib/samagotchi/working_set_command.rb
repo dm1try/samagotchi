@@ -58,6 +58,7 @@ module Samagotchi
       messages = @engine.clone_messages(read.list)
       pins = session.working_set_pins
       lines = []
+      edits = []
       done = 0
       noted = false
       words.each do |word|
@@ -68,6 +69,7 @@ module Samagotchi
           noted = true
         end
         pins = WorkingSetSteer.pinning(pins, result) if PIN_OPS.include?(result.op)
+        edits.concat([result.undone, result].compact.select(&:batch_id))
         lines << done_line(result.undone) if result.undone
         lines << done_line(result, strategy)
         done += 1
@@ -77,6 +79,7 @@ module Samagotchi
       changed = done.positive? ? save(session, noted && messages, pins, read) : []
       return [changed.message, [], :error] if changed.is_a?(StandardError)
 
+      edits.each { |edit| WorkingSetSteer.log_edit(edit) } if changed.include?(:messages)
       [lines.join("\n"), changed, done.positive? ? :ok : :error]
     end
 
@@ -109,7 +112,8 @@ module Samagotchi
 
     def op(verb, messages, pins, target, strategy, cwd)
       case verb
-      when WorkingSetSteer::DROP then WorkingSetSteer.drop(messages, target, strategy: strategy, cwd: cwd, pins: pins)
+      when WorkingSetSteer::DROP
+        WorkingSetSteer.drop(messages, target, strategy: strategy, cwd: cwd, pins: pins)
       when WorkingSetSteer::UNDROP
         sent = !WorkingSetSteer.pending?(messages, WorkingSetSteer::DROP, target)
         WorkingSetSteer.undrop(messages, target, strategy: strategy, cwd: cwd, sent: sent)
