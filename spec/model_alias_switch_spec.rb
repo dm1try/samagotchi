@@ -199,4 +199,35 @@ RSpec.describe "Switching model aliases" do
   ensure
     FileUtils.remove_entry(dir) if dir && File.exist?(dir)
   end
+
+  it "resumes a chain alias without applying its inner alias again after a setup save" do
+    dir = Dir.mktmpdir("model-alias-chain-resume")
+    with_config_home(dir) do
+      path = File.join(dir, "samagotchi", "config.yml")
+      File.write(path, "model_aliases:\n  a: b\n  b: main:x\n")
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_call_original
+
+      chain_registry = Samagotchi::HostRegistry.new(hosts_config: {
+        "main" => { host: "main.test", port: 443, api: :openai, remote: true }
+      })
+      chain_engine = Samagotchi::Engine.new(host_registry: chain_registry, model_name: "main:x", model_typed: "b")
+      chain_session = Samagotchi::Session.new_session(mode: "assist", model_name: "main:x", working_directory: Dir.pwd)
+      chain_session.model_typed = "b"
+      chain_session.messages = [{ role: "user", content: "hi" }, { role: "model", content: "hello" }]
+      chain_engine.session = chain_session
+      chain_commands = Samagotchi::SessionCommands.new(
+        engine: chain_engine, turn_flow: Samagotchi::TurnFlow.new(engine: chain_engine),
+        default_model: nil, save: ->(_session) {}
+      )
+
+      chain_commands.run("/model a --yes")
+      chain_commands.run("/thinking low --yes")
+      resumed_engine = Samagotchi::Engine.new(host_registry: chain_registry, model_name: chain_session.model_name,
+                                              model_typed: chain_session.model_typed)
+
+      expect(resumed_engine.effective_model_ref).to eq("b")
+    end
+  ensure
+    FileUtils.remove_entry(dir) if dir && File.exist?(dir)
+  end
 end

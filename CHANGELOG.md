@@ -16,6 +16,10 @@ and commands may change between minor versions. How releases are made:
 
 - Thinking model levels hide `off` for models whose OpenRouter listing says they always think.
 
+### Fixed
+
+- A resumed session whose alias points to another alias now sends the same model after a setup save.
+
 ## [0.216.0] - 2026-12-19
 
 Run `chi update` for the bundles below: vibe-peer 0.1.1 (outbox and hand-over fixes; reinstall its Vibe plugin
