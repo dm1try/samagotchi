@@ -9,7 +9,7 @@ module Samagotchi
     # @turn_efforts is set at the first request only: a list arriving later
     # must not change the level between requests in one turn.
     module ChatThinking
-      def sent_thinking = Thinking.sent_level(thinking, @turn_efforts&.efforts)
+      def sent_thinking = Thinking.sent_level(thinking, @turn_efforts&.efforts, mandatory: @turn_efforts&.mandatory)
 
       def thinking_fields(model = nil)
         return {} if model && @refusals.refused?(:thinking, [adapter, model, sent_thinking])

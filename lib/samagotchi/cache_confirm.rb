@@ -61,8 +61,11 @@ module Samagotchi
 
     # Whether a change must ask first: the effective level changes, the
     # cost is one of COSTLY, and the session has a model reply (a cache to
-    # restart at all).
-    def needed?(cost:, history:, changed:)
+    # restart at all). Extra model-switch notes ask even without a cache to
+    # restart or a cache-cost change.
+    def needed?(cost:, history:, changed:, notes: nil)
+      return true if notes && !notes.empty?
+
       changed && history && COSTLY.include?(cost)
     end
 
@@ -93,21 +96,34 @@ module Samagotchi
     # @param subject [String, nil] what the title names (the model, the level)
     # @param apply [String, nil] the line that applies it when not +line+
     #   with --yes (/reload's names the hash the question is about)
+    # @param notes [Array<String>, nil] model-switch setting changes, one per
+    #   line; they ask even when there is no history or cache cost
     # @return [Confirm, nil]
-    def ask(line:, cost:, changed:, engine:, kind: :plugin, subject: nil, apply: nil)
-      return nil unless needed?(cost: cost, history: engine.history?, changed: changed)
+    def ask(line:, cost:, changed:, engine:, kind: :plugin, subject: nil, apply: nil, notes: nil)
+      extra_notes = Array(notes).compact.map(&:to_s)
+      cache_ask = needed?(cost: cost, history: engine.history?, changed: changed)
+      return nil unless cache_ask || !extra_notes.empty?
 
       apply_line = apply || "#{line.to_s.strip} --yes"
       words = KINDS.fetch(kind, KINDS[:plugin])
-      reader = kind == :model && subject ? subject.to_s : "the model"
-      # The model that will read the conversation again pays for the size:
-      # for /model the new model (the reader names it), otherwise the
-      # effective model.
-      price = kind == :model && subject ? engine.model_price_for(subject.to_s) : engine.cache_restart_price
-      notes = cost_notes(cost, engine, reader: reader, price: price)
-      Confirm.new(line: apply_line, text: [*notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
-                  title: format(words[:title], subject: subject.to_s), body: [*notes, NOTHING_YET].join(" "),
-                  button: words[:button])
+      cache_notes = []
+      if cache_ask
+        reader = kind == :model && subject ? subject.to_s : "the model"
+        # The model that will read the conversation again pays for the size:
+        # for /model the new model (the reader names it), otherwise the
+        # effective model.
+        price = kind == :model && subject ? engine.model_price_for(subject.to_s) : engine.cache_restart_price
+        cache_notes = cost_notes(cost, engine, reader: reader, price: price)
+      end
+      if extra_notes.empty?
+        Confirm.new(line: apply_line, text: [*cache_notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
+                    title: format(words[:title], subject: subject.to_s), body: [*cache_notes, NOTHING_YET].join(" "),
+                    button: words[:button])
+      else
+        Confirm.new(line: apply_line, text: [*extra_notes, *cache_notes, "#{NOTHING_YET.delete_suffix(".")}: send `#{apply_line}` to apply."].join("\n"),
+                    title: format(words[:title], subject: subject.to_s), body: [*extra_notes, *cache_notes, NOTHING_YET].join("\n"),
+                    button: words[:button])
+      end
     end
 
     # When the cost lands (the next turn: the change itself costs nothing)

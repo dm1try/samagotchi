@@ -89,6 +89,17 @@ RSpec.describe Samagotchi::CacheConfirm do
     expect(confirm.text).not_to include("preserved thinking")
   end
 
+  it "asks for model-switch notes even without history and keeps one line per change" do
+    confirm = described_class.ask(line: "/model X", cost: nil, changed: true, engine: cache_engine(history: false),
+                                  kind: :model, subject: "X",
+                                  notes: ["your thinking minimal becomes low", "your budget 200K becomes 128K, X's window"])
+
+    expect(confirm).not_to be_nil
+    expect(confirm.text).to include("your thinking minimal becomes low\nyour budget 200K becomes 128K, X's window\n")
+    expect(confirm.body).to include("your thinking minimal becomes low\nyour budget 200K becomes 128K, X's window\n")
+    expect(confirm.body).to end_with("Nothing has changed yet.")
+  end
+
   def cache_engine(tokens: 104_000, api: :openai, history: true, cached: nil, price: nil, new_model_price: nil)
     engine = double(history?: history, cache_restart_tokens: tokens,
                     cache_restart_anthropic?: api.to_s == "anthropic",

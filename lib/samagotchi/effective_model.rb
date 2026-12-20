@@ -257,6 +257,23 @@ module Samagotchi
     # it (Engine#session=, before a worker's Bridge serves). nil when none.
     def configured_context_window = ContextWindow.setting(lookup)
 
+    # The window known without probing the running server: a fresh model-list
+    # answer first, then models:/hosts: window_tokens. A model switch uses this
+    # so inspecting a budget never makes a /props request.
+    def switch_context_window
+      if registry && entry && respond_to?(:bare)
+        adapter = registry.adapter_for(entry)
+        if adapter.respond_to?(:models_if_fresh)
+          models = adapter.models_if_fresh
+          info = models&.find { |candidate| candidate.id.to_s.casecmp?(bare.to_s) }
+          return info.context_window if info&.context_window
+        end
+      end
+      window_setting
+    rescue StandardError
+      window_setting
+    end
+
     # The window as its loop would see it (ChatLoop#context_window: a remote
     # chat host has no /props, only its model list); nil when it can't be
     # resolved.
