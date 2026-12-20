@@ -125,8 +125,8 @@ module Samagotchi
     # a pin took off (a Done), else nil. +shared_with+: the other memories a
     # memory_read of several names holds in an output the op acted on (the
     # op acts on that output whole, so on them too).
-    Done = Data.define(:target, :op, :ids, :freed_chars, :tail_chars, :free, :undone, :shared_with) do
-      def initialize(undone: nil, shared_with: [], **fields) = super
+    Done = Data.define(:target, :op, :ids, :freed_chars, :tail_chars, :free, :undone, :shared_with, :batch_id) do
+      def initialize(undone: nil, shared_with: [], batch_id: nil, **fields) = super
     end
 
     module_function
@@ -210,10 +210,8 @@ module Samagotchi
                                     weigh: ->(pairs) { LLMContextApply.weigh(conversation, layers: layers(strategy), edits: pairs) })
       raise Refused, :uncut if result.stored.empty?
 
-      done = Done.new(target: target, op: DROP, ids: result.stored, freed_chars: result.freed_chars, tail_chars: result.tail_chars,
-                      free: false, shared_with: shared_with(sent))
-      Log.info(:model, "llm_context_edit", kind: "drop", ids: done.ids.join(","), by: BY, batch: result.batch_id)
-      done
+      Done.new(target: target, op: DROP, ids: result.stored, freed_chars: result.freed_chars, tail_chars: result.tail_chars,
+               free: false, shared_with: shared_with(sent), batch_id: result.batch_id)
     end
 
     # Takes +target+'s drops off, putting back what each output held before
@@ -235,10 +233,12 @@ module Samagotchi
       first = dropped.map { |output, _| output.index }.min
       view = LLMContextView.new(strategy: strategy)
       tail = sent ? LLMContextView.chars(view.messages(conversation)[first..]) : 0
-      done = Done.new(target: target, op: UNDROP, ids: result.restored, freed_chars: 0, tail_chars: tail,
-                      free: !sent, shared_with: shared_with(dropped.map(&:first)))
-      Log.info(:model, "llm_context_edit", kind: "undrop", ids: done.ids.join(","), by: BY, batch: result.batch_id)
-      done
+      Done.new(target: target, op: UNDROP, ids: result.restored, freed_chars: 0, tail_chars: tail,
+               free: !sent, shared_with: shared_with(dropped.map(&:first)), batch_id: result.batch_id)
+    end
+
+    def log_edit(done)
+      Log.info(:model, "llm_context_edit", kind: done.op, ids: done.ids.join(","), by: BY, batch: done.batch_id)
     end
 
     # Pins +target+ (an item the set holds; an edit-only one too: its later

@@ -989,6 +989,66 @@ RSpec.describe Samagotchi::SessionCommands do
       expect(listing).to include("at the next turn's start: dropped README.md")
     end
 
+    it "logs a drop or undrop only after the message save succeeds" do
+      Dir.mktmpdir("working-set-log") do |dir|
+        log_path = File.join(dir, "samagotchi.log")
+        Samagotchi::Log.configure(path: log_path, level: :info, stderr: false)
+        edits = lambda do
+          next [] unless File.exist?(log_path)
+
+          File.open(log_path) do |io|
+            Samagotchi::LogLine.each_record(io).select { |record| record.event == "llm_context_edit" }
+          end
+        end
+
+        begin
+          allow(engine).to receive(:replace_messages) { raise Samagotchi::MessagesChanged }
+          expect(commands.run("/working-set drop README.md")).to have_attributes(status: :error, changed: [])
+          expect(edits.call).to be_empty
+
+          allow(engine).to receive(:replace_messages).and_call_original
+          expect(commands.run("/working-set drop README.md")).to have_attributes(status: :ok, changed: [:messages])
+          drop_record = edits.call.fetch(0)
+          expect(drop_record.fields).to include("kind" => "drop", "ids" => "t1", "by" => "user")
+          expect(drop_record.fields.keys).to contain_exactly("kind", "ids", "by", "batch")
+          expect(drop_record.tag).to eq("model")
+          expect(drop_record.fields["batch"]).to eq(Samagotchi::LLMContextEdit.on(session.messages[3])["t1"].batch)
+
+          allow(engine).to receive(:replace_messages) { raise Samagotchi::MessagesChanged }
+          expect(commands.run("/working-set undrop README.md")).to have_attributes(status: :error, changed: [])
+          expect(edits.call).to eq([drop_record])
+
+          allow(engine).to receive(:replace_messages).and_call_original
+          expect(commands.run("/working-set undrop README.md")).to have_attributes(status: :ok, changed: [:messages])
+          undrop_records = edits.call
+          expect(undrop_records.length).to eq(2)
+          undrop_record = undrop_records.fetch(1)
+          expect(undrop_record.fields).to include("kind" => "undrop", "ids" => "t1", "by" => "user")
+          expect(undrop_record.fields.keys).to contain_exactly("kind", "ids", "by", "batch")
+          expect(undrop_record.tag).to eq("model")
+          expect(undrop_record.fields["batch"]).to match(/\Ab[0-9a-f]{4}\z/)
+
+          expect(commands.run("/working-set drop README.md")).to have_attributes(status: :ok)
+          before_pin = edits.call
+          expect(before_pin.length).to eq(3)
+
+          allow(engine).to receive(:replace_messages) { raise Samagotchi::MessagesChanged }
+          expect(commands.run("/working-set pin README.md")).to have_attributes(status: :error, changed: [])
+          expect(edits.call).to eq(before_pin)
+
+          allow(engine).to receive(:replace_messages).and_call_original
+          expect(commands.run("/working-set pin README.md")).to have_attributes(status: :ok)
+          after_pin = edits.call
+          expect(after_pin.length).to eq(4)
+          expect(after_pin.last.tag).to eq("model")
+          expect(after_pin.last.fields).to match("kind" => "undrop", "ids" => "t1", "by" => "user",
+                                                 "batch" => a_string_matching(/\Ab[0-9a-f]{4}\z/))
+        ensure
+          Samagotchi::Log.reset!
+        end
+      end
+    end
+
     it "pins on the session (saved, re-announced) without a note under none; a pinned item can't be dropped" do
       announced = []
       allow(engine).to receive(:announce_working_set) { announced << :set }
