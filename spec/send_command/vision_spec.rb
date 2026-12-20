@@ -91,24 +91,24 @@ RSpec.describe Samagotchi::SendCommand::Vision do
     end
   end
 
-  describe ".continued_model" do
+  describe "a continuation's image model" do
     let(:previous) { Struct.new(:model_name, :model_typed).new("box:vis", "pic") }
 
     def choice(model, warning = nil) = Samagotchi::SessionContinue::ModelChoice.new(model: model, warning: warning)
 
     it "is the given model, untyped" do
       allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, "box:txt", effects: false).and_return(choice("box:txt"))
-      expect(described_class.continued_model(previous, "box:txt")).to eq(["box:txt", nil])
+      expect(Samagotchi::SessionContinue.image_model(previous, "box:txt")).to eq(["box:txt", nil])
     end
 
     it "is the previous link's, as typed, when none is given" do
       allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, nil, effects: false).and_return(choice("pic"))
-      expect(described_class.continued_model(previous, nil)).to eq(%w[box:vis pic])
+      expect(Samagotchi::SessionContinue.image_model(previous, nil)).to eq(%w[box:vis pic])
     end
 
     it "is the default it falls back to when the previous link's can't run" do
       allow(Samagotchi::SessionContinue).to receive(:model_for).and_return(choice("box:txt", "pic can't run"))
-      expect(described_class.continued_model(previous, " ")).to eq(["box:txt", nil])
+      expect(Samagotchi::SessionContinue.image_model(previous, " ")).to eq(["box:txt", nil])
     end
   end
 end

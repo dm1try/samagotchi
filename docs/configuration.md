@@ -895,6 +895,12 @@ it already runs, by its resolved ref, doesn't ask). Cache-cost questions require
 session-setting effects can ask even in a fresh session. A `/model` name is checked first: an unknown host or a bad
 alias is an error at once, not a question.
 
+When a conversation has images and the target model is known not to see them, `/model` also warns that its images
+will be sent as text lines saying "not sent", with the reason chi knows. It asks even without a cache cost, and posts
+the line as a notice after Apply or an unattended switch (including a served-model change). There is no image warning
+when the current model is already known not to see images, or the target's capability is unknown. A continuation
+doesn't copy the conversation's images, so it has no image warning.
+
 - The reply says when the cost lands and changes nothing yet: the change itself costs nothing, the next turn pays
   (`The next turn starts without a prompt cache: qwen-3.5 reads the whole conversation again (about 41k tokens).`;
   for reasoning history, `The next turn reads the conversation again from the first changed reply`). The parenthesis

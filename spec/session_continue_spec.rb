@@ -102,6 +102,20 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
     described_class.run(ref, state_dir: tmpdir, recap_wait: 0, **)
   end
 
+  it "does not copy conversation image refs or image files to the continuation" do
+    previous = make
+    ref = Samagotchi::ImageStore.ingest(dir_of(previous.id), path: File.expand_path("fixtures/images/tiny.png", __dir__),
+                                                             resizer: Samagotchi::ImageResizer.new(nil))
+    previous.messages.first[:images] = [ref]
+    previous.save(state_dir: tmpdir)
+
+    link = continue(previous.id)
+
+    expect(load(link.id).messages.flat_map { |message| Array(message[:images]) }).to be_empty
+    expect(File.exist?(File.join(dir_of(link.id), ref[:file]))).to be(false)
+    expect(load(previous.id).messages.first[:images]).to eq([ref])
+  end
+
   it "starts the next link in the previous one's folder, model (as typed), llm_context, thinking and reasoning_history levels, appended prompt files, toolkit, and archives the previous one" do
     previous = make(created: "2026-10-08T09:00:00+02:00")
     previous.model_typed = "small"

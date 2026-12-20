@@ -1607,6 +1607,33 @@ test("the bar's model name: pick → the warning block → Switch model → the 
   });
 });
 
+test("switching to a text-only model warns about historical images and keeps the notice after reload", async ({ page, script, configExtra }) => {
+  configExtra(`models:
+  fake-script: { vision: true }
+  fake-b: { vision: false }
+`);
+  script("plain");
+  await page.route("**/api/models", (route) => route.fulfill({ json: TWO_MODELS }));
+  await page.reload();
+  await page.locator("#attachInput").setInputFiles({
+    name: "dot.png", mimeType: "image/png", buffer: Buffer.from(PNG_1PX, "base64"),
+  });
+  await send(page, "Look at this");
+  await turnEnded(page, 1);
+  await page.locator("#infoText .meta button.model-name").click();
+  await page.locator("#modelSearch").fill("fake-b");
+  await page.locator("#modelSearch").press("Enter");
+
+  const line = "fake-b can't see images (models: fake-b sets vision: false): the 1 image in this conversation will be sent as text lines saying 'not sent'.";
+  const block = page.locator(`${H} .bubble.command.cache-confirm`);
+  await expect(block.locator(".cc-body")).toContainText(line);
+  await block.getByRole("button", { name: "Switch model" }).click();
+  const notice = page.locator("#history .hook-notice").filter({ hasText: line });
+  await expect(notice).toHaveCount(1);
+  await page.reload();
+  await expect(notice).toHaveCount(1);
+});
+
 test("continue → starts the next link with the opener in the composer, unsent, and the model picker until its first turn; the previous link is archived and reached from the chain's chip and the ← → links; its open delegate moves to the new link", async ({ page, script, chi }) => {
   script("plain");
   // start_page.js loadModels() runs at page load (and on + new session): route, then reload.

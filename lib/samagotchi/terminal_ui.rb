@@ -467,11 +467,14 @@ module Samagotchi
       return unless @flag_model_name
 
       require_relative "model_switch_effects"
-      effects = ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true)
+      current = -> { EffectiveModel.of_session(session, registry: @host_registry) } if @resume_session
+      effects = ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true, current: current)
       return if effects.empty?
 
       ModelSwitchEffects.apply(@engine, effects)
       ModelSwitchEffects.announce(@engine, effects)
+      sink = OneShotSink.new
+      effects.lines.each { |line| sink.call(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: line, level: :info) }
       session.save
     end
 

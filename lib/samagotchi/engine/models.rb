@@ -366,6 +366,7 @@ module Samagotchi
         was = @model_binding.served_id
         return nil if now.id.nil? || now.id == was
 
+        previous_model = effective_model
         @model_binding.follow!(now.id)
         sync_model_key!
         @prompt_builder.reset!
@@ -376,7 +377,7 @@ module Samagotchi
         @metrics.forget_model_reports!
         @last_context_status = nil
         announce_switched_context!
-        effects = ModelSwitchEffects.for(self, effective_model, explicit: false, label: now.id, probe: false)
+        effects = ModelSwitchEffects.for(self, effective_model, explicit: false, label: now.id, probe: false, current: previous_model)
         ModelSwitchEffects.apply(self, effects)
         ModelSwitchEffects.announce(self, effects)
         if effects.any? && @session
@@ -533,6 +534,7 @@ module Samagotchi
       # (SessionModelSettings#effective_model). Raises as HostRegistry#resolve does.
       # @return [EffectiveModel]
       def effective_model(choice = @model_binding.choice) = @model_settings.effective_model(choice)
+      public :effective_model
 
       # ── Prompt profile ─────────────────────────────────────────────────────────
 

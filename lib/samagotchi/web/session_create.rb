@@ -223,7 +223,7 @@ module Samagotchi
         return nil unless body["check_vision"] == true
 
         name, typed = if previous
-                        SendCommand::Vision.continued_model(previous, model)
+                        SessionContinue.image_model(previous, model)
                       else
                         [model.empty? ? nil : model, nil]
                       end
