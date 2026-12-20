@@ -92,7 +92,8 @@ module Samagotchi
       EffortAnswer = Thinking::EffortAnswer
 
       # The window (tokens) the host lists for +model+, or nil. The list is
-      # read once per models_ttl; a failed listing answers nil.
+      # read once per models_ttl; a failed listing answers from the last good
+      # list, else nil.
       def context_window(model:)
         listed_model(model)&.context_window
       rescue StandardError
@@ -218,7 +219,7 @@ module Samagotchi
           return @models if fresh
 
           failed_recently = @models_failure_at && (now - @models_failure_at) < @models_failure_ttl
-          return [] if failed_recently
+          return @models || [] if failed_recently
         end
         models = list_models
         @models_mutex.synchronize do
@@ -228,8 +229,15 @@ module Samagotchi
         end
         models
       rescue StandardError => e
-        @models_mutex.synchronize { @models_failure_at = monotonic }
+        held = @models_mutex.synchronize do
+          @models_failure_at = monotonic
+          @models
+        end
         log_model_listing_failure(e)
+        # A refresh that fails keeps the last good list (a window lookup
+        # keeps its answer); with none yet, the failure is the caller's.
+        return held if held
+
         raise
       end
 

@@ -208,12 +208,16 @@ module Samagotchi
       #   is; either way Net::HTTP's own silent retry is off (see #start)
       # @param check_status [Boolean] false: return an error response instead
       #   of raising its ProviderError
+      # @param retry_policy [RetryPolicy, nil] this request's policy instead
+      #   of the client's (a side lookup, such as the model list, that must
+      #   not hold a turn with the chat request's back-off)
       # @raise [RequestCancelled] when +cancel_controller+ cancels (with or
       #   without retries)
       def fetch(uri, request, retries: true, check_status: true, open_timeout: nil, read_timeout: nil,
-                write_timeout: nil, cancel_controller: nil, log_fields: {})
+                write_timeout: nil, cancel_controller: nil, log_fields: {}, retry_policy: nil)
         identify(request)
         current = new_attempt_state(uri, request, log_fields, stream: false)
+        current[:retry_policy] = retry_policy if retry_policy
         attempt = lambda do |state|
           start(uri, open_timeout: open_timeout, read_timeout: read_timeout, write_timeout: write_timeout, max_retries: 0) do |http|
             state[:http] = http
@@ -364,8 +368,8 @@ module Samagotchi
             e.attempts = attempts
             raise if !e.retryable? || current[:streamed]
 
-            delay = e.retry_after || @retry_policy.delay_for(attempts)
-            raise if delay.nil? || attempts > @retry_policy.max || delay > MAX_RETRY_AFTER
+            delay = e.retry_after || policy_for(current).delay_for(attempts)
+            raise if delay.nil? || attempts > policy_for(current).max || delay > MAX_RETRY_AFTER
 
             retry_after(e, attempts, delay, on_retry, cancel_controller, current)
           rescue StandardError => e
@@ -387,7 +391,7 @@ module Samagotchi
                                  reason: TLSError.reason_for(e.message), attempts: attempts)
             end
 
-            delay = current[:streamed] ? nil : @retry_policy.delay_for(attempts)
+            delay = current[:streamed] ? nil : policy_for(current).delay_for(attempts)
             raise RetryExhausted.new(attempts: attempts, last_error: e, label: @label) if delay.nil?
 
             retry_after(e, attempts, delay, on_retry, cancel_controller, current)
@@ -564,11 +568,14 @@ module Samagotchi
         current[:attempts].to_i > 1 ? current[:attempts] : nil
       end
 
+      # The request's own retry policy (#fetch's retry_policy:), else the client's.
+      def policy_for(current) = current[:retry_policy] || @retry_policy
+
       def retry_after(error, attempts, delay, on_retry, cancel_controller, current)
-        Log.warn(:http, "retry", **log_base(current), attempt: attempts, max_retries: @retry_policy.max, delay_s: delay,
+        Log.warn(:http, "retry", **log_base(current), attempt: attempts, max_retries: policy_for(current).max, delay_s: delay,
                                  status: error.is_a?(ProviderError) ? error.status : nil, error: error.class.name,
                                  msg: log_message(error.message))
-        on_retry&.call(attempt: attempts, max_retries: @retry_policy.max, next_delay: delay,
+        on_retry&.call(attempt: attempts, max_retries: policy_for(current).max, next_delay: delay,
                        error_class: error.class.name, error_message: error.message,
                        status: error.is_a?(ProviderError) ? error.status : nil)
         wait(delay, cancel_controller)

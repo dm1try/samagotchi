@@ -744,6 +744,19 @@ RSpec.describe Samagotchi::LLM::HTTP do
       end
     end
 
+    it "uses a request's own retry_policy over the client's, and the client's on the next request" do
+      models = URI("#{server.base_url}/models")
+      server.default("/v1/models", status: 500, json: { error: { message: "down" } })
+
+      expect { http.fetch(models, Net::HTTP::Get.new(models), retry_policy: described_class::RetryPolicy.none) }
+        .to raise_error(Samagotchi::LLM::ServerError) { |error| expect(error.attempts).to eq(1) }
+      expect(sleeps).to be_empty
+
+      expect { http.fetch(models, Net::HTTP::Get.new(models)) }
+        .to raise_error(Samagotchi::LLM::ServerError) { |error| expect(error.attempts).to eq(3) }
+      expect(sleeps).to eq([0.5, 1.0])
+    end
+
     it "makes one attempt with retries: false" do
       dead = URI("http://127.0.0.1:#{closed_port}/props")
 

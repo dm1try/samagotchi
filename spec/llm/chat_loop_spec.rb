@@ -1696,6 +1696,60 @@ RSpec.describe Samagotchi::LLM::ChatLoop do
     end
   end
 
+  # The window lookup lists the host's models before the first request; a
+  # list that fails must not hold the turn with the chat request's back-off.
+  describe "a host whose model list fails" do
+    it "sends the chat request without waiting, and doesn't list again within the failure ttl" do
+      FakeProviderServer.without_webmock do
+        server = FakeProviderServer.start
+        server.default("/v1/models", status: 500, json: { error: { message: "down" } })
+        server.default("/v1/chat/completions", sse: FakeProviderServer.fixture("text_stream.sse"))
+        waits = []
+        # The default retry policy (5 retries): the chat request keeps it.
+        backend.adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", env: {},
+                                                          sleeper: ->(seconds) { waits << seconds })
+        allow(Samagotchi::Log).to receive(:warn).and_call_original
+
+        2.times { run }
+
+        expect(waits).to be_empty
+        expect(server.requests.map(&:path).grep(%r{/models\z}).length).to eq(1)
+        expect(server.requests.map(&:path).grep(%r{/chat/completions\z}).length).to eq(2)
+        expect(Samagotchi::Log).to have_received(:warn).with(:model, "list_failed", hash_including(host: "box")).once
+      ensure
+        server&.stop
+      end
+    end
+
+    it "keeps the last good list's window when a refresh fails, without asking again within the failure ttl" do
+      FakeProviderServer.without_webmock do
+        server = FakeProviderServer.start
+        server.enqueue("/v1/models", json: { data: [{ id: "m", context_length: 12_345 }] })
+        server.default("/v1/models", status: 500, json: { error: { message: "down" } })
+        server.default("/v1/chat/completions", sse: FakeProviderServer.fixture("text_stream.sse"))
+        adapter = Samagotchi::LLM::OpenAIChat.new(base_url: server.base_url, host_name: "box", env: {}, models_ttl: 60,
+                                                  sleeper: ->(_seconds) {})
+        clock = 1000.0
+        allow(adapter).to receive(:monotonic) { clock }
+        backend.adapter = adapter
+        allow(Samagotchi::Log).to receive(:warn).and_call_original
+        windows = -> { events.select { |e| e[:type] == :generation_started }.map { |e| e[:context_window_tokens] } }
+
+        run
+        clock += 61 # the good list expires; the refresh answers 500
+        run
+        clock += 30 # within the failure ttl
+        run
+
+        expect(windows.call).to eq([12_345, 12_345, 12_345])
+        expect(server.requests.map(&:path).grep(%r{/models\z}).length).to eq(2)
+        expect(Samagotchi::Log).to have_received(:warn).with(:model, "list_failed", hash_including(host: "box")).once
+      ensure
+        server&.stop
+      end
+    end
+  end
+
   describe "a failed turn" do
     it "hands the conversation built so far back on the error" do
       backend.adapter = FakeChatAdapter.new(tools(["c1", "execute", { "command" => "true" }]),

@@ -48,6 +48,10 @@ module Samagotchi
 
       # Every page of the host's model list (MAX_MODEL_PAGES at most): the
       # block gives a page's URI for the last page's last_id (nil first).
+      # One attempt per page (RetryPolicy.none): the list is a side lookup
+      # a turn reads its window from, so a failing host must not hold the
+      # turn with the chat request's back-off (ModelListing remembers the
+      # failure and the turn goes on with the configured window).
       # @return [Array<ModelInfo>]
       # @param cancel_controller [CancellationController, nil] a Stop cuts the listing
       def list_model_pages(headers: {}, cancel_controller: nil)
@@ -57,8 +61,9 @@ module Samagotchi
           uri = yield(after)
           request = Net::HTTP::Get.new(uri)
           headers.each { |name, value| request[name] = value }
-          body = parse_json(@http.fetch(uri, request, cancel_controller: cancel_controller, log_fields: { purpose: "models" }).body,
-                            "model list")
+          response = @http.fetch(uri, request, cancel_controller: cancel_controller, log_fields: { purpose: "models" },
+                                               retry_policy: HTTP::RetryPolicy.none)
+          body = parse_json(response.body, "model list")
           models.concat(model_entries(body).map { |raw| model_info(raw) })
           break unless body.is_a?(Hash) && body["has_more"] && body["last_id"]
 
