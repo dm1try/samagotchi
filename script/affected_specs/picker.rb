@@ -72,7 +72,7 @@ module AffectedSpecs
       specs: %w[spec/docs_configuration_spec.rb], why: "reads docs/configuration.md against Config::ENTRIES" },
     { match: %w[docs/hooks.md lib/samagotchi/tools/builtin_calls.rb],
       specs: %w[spec/docs_hooks_call_fields_spec.rb], why: "reads docs/hooks.md against Tools::BuiltinCalls" },
-    { match: %w[script/release/compat_wire.rb lib/samagotchi/bridge.rb lib/samagotchi/event_fanout.rb
+    { match: %w[script/release/compat_wire.rb lib/samagotchi/bridge.rb lib/samagotchi/bridge/**/*.rb lib/samagotchi/event_fanout.rb
                 lib/samagotchi/web/public/stream_handlers.js],
       node_tests: %w[spec/web/public/compat_wire_parity.test.js],
       why: "compares recorded worker SSE events and snapshots through today's page handlers" },

@@ -184,6 +184,7 @@ RSpec.describe AffectedSpecs::Picker do
     changed = %w[
       script/release/compat_wire.rb
       lib/samagotchi/bridge.rb
+      lib/samagotchi/bridge/turn_routes.rb
       lib/samagotchi/event_fanout.rb
       lib/samagotchi/web/public/stream_handlers.js
     ]
