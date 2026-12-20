@@ -182,4 +182,21 @@ RSpec.describe "Switching model aliases" do
   ensure
     FileUtils.remove_entry(dir) if dir && File.exist?(dir)
   end
+
+  it "keeps a plain alias pinned when a setup save follows its retarget" do
+    dir = Dir.mktmpdir("model-alias-setup-save")
+    with_config_home(dir) do
+      path = File.join(dir, "samagotchi", "config.yml")
+      File.write(path, "model_aliases:\n  small: remote:example\n")
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_call_original
+
+      commands.run("/model small --yes")
+      File.write(path, "model_aliases:\n  small: remote:other\n")
+      commands.run("/thinking low --yes")
+
+      expect([session.model_name, session.model_typed]).to eq(["remote:example", "small"])
+    end
+  ensure
+    FileUtils.remove_entry(dir) if dir && File.exist?(dir)
+  end
 end
