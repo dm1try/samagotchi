@@ -8,19 +8,30 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.217.0] - 2026-12-20
+
 ### Added
 
 - The bundle test kit's Install result reports the bundle's services and judgments.
 
 ### Changed
 
-- Model switches now confirm or announce changes to session-owned thinking and context budgets, including fresh sessions and non-interactive switches.
-- Thinking model levels hide `off` for models whose OpenRouter listing says they always think.
+- A model switch now asks before it changes what a setting you set in the session does: a thinking level the new
+  model doesn't offer moves to the nearest one, `off` on a model that always thinks becomes its lowest effort, an
+  alias with its own thinking clears yours, and a context budget above the new model's window drops to the window.
+  The confirm box lists each change (also in a session with no reply yet), and Apply writes the new value into the
+  setting. A switch nobody answers (Continue, `chi send --new --model`, `--model`, a host serving a new model) applies
+  it and posts a line. Values that come from defaults never ask.
+- A model that always thinks gets its lowest effort when thinking is `off`, instead of a refused request and a resend
+  at the model's own default; its thinking levels no longer offer `off` (OpenRouter's `reasoning.mandatory`).
+- A host refusing a sampling field now says so in a notice, not only in the log.
 
 ### Fixed
 
-- Plain `chi` and local session creation now start on Ruby 3.3 without a conditional keyword splat.
-- A resumed session whose alias points to another alias now sends the same model after a setup save.
+- A host whose model list fails no longer holds a turn for seconds: the list is asked once, and the last good list
+  is kept.
+- A resumed session whose alias points to another alias sends the same model as before a setup change.
+- A plugin command's parameters keep a later bare `--` as a word; only the first one ends the options.
 
 ## [0.216.0] - 2026-12-19
 
@@ -7974,7 +7985,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.216.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.217.0...HEAD
+[0.217.0]: https://github.com/dm1try/samagotchi/compare/v0.216.0...v0.217.0
 [0.216.0]: https://github.com/dm1try/samagotchi/compare/v0.215.0...v0.216.0
 [0.215.0]: https://github.com/dm1try/samagotchi/compare/v0.214.0...v0.215.0
 [0.214.0]: https://github.com/dm1try/samagotchi/compare/v0.213.0...v0.214.0
