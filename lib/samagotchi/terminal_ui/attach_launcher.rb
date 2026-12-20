@@ -304,7 +304,8 @@ module Samagotchi
                                                    thinking: thinking, appended_prompt_files: appended_prompt_files,
                                                    toolkit: toolkit, settings: settings, parent_answers: parent_answers
                                                  ),
-                                                 scratch: scratch)
+                                                 scratch: scratch,
+                                                 **({ switch_effects: true } if model && (thinking || !llm_context.empty?)))
                   end
         link = WorkerLink.await(session.id, session_dir: Session.session_dir(session.id, state_dir: sd), timeout: wait)
         raise(Error, format(LaunchMode::BRIDGE_LATE, session.id)) unless link.live?

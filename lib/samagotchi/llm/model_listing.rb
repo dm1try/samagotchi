@@ -152,6 +152,26 @@ module Samagotchi
         @models_mutex.synchronize { !@models_failure_at.nil? }
       end
 
+      # Whether a bounded probe may read the host again. A fresh list wins;
+      # a recent failure backs off for the listing's existing failure TTL.
+      # Unlike #list_failed?, this expires and does not treat an old failure
+      # as permanent.
+      def model_list_probe_needed?
+        now = monotonic
+        @models_mutex.synchronize do
+          fresh = @models_at && (now - @models_at) < @models_ttl
+          failed_recently = @models_failure_at && (now - @models_failure_at) < @models_failure_ttl
+          !fresh && !failed_recently
+        end
+      end
+
+      # Record a failed bounded probe in the same failure cache used by
+      # #cached_models. The probe adapter has its own failure timestamp, so
+      # the target adapter must remember it explicitly.
+      def record_model_list_failure!
+        @models_mutex.synchronize { @models_failure_at = monotonic }
+      end
+
       # Takes +models+ as the cached list, listed just now elsewhere (the
       # served lookup's probe listing): the window and vision lookups read
       # it without a GET of their own.

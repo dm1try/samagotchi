@@ -14,6 +14,7 @@ and commands may change between minor versions. How releases are made:
 
 ### Changed
 
+- Model switches now confirm or announce changes to session-owned thinking and context budgets, including fresh sessions and non-interactive switches.
 - Thinking model levels hide `off` for models whose OpenRouter listing says they always think.
 
 ### Fixed

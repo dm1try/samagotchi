@@ -90,6 +90,7 @@ module Samagotchi
       @default_model_name = ModelProfile.default_model_name
       # As typed: the Engine applies an alias where it resolves the model.
       flag_model_name = model_name.to_s.strip.empty? ? nil : ModelProfile.required_model_name(model_name)
+      @flag_model_name = flag_model_name
       @effective_model_name = flag_model_name || @default_model_name
       # Taken once (as the Engine's); a client (specs) goes on a registry of
       # its own, never the shared one.
@@ -226,6 +227,7 @@ module Samagotchi
       session.save if @scratch
       # Attach before building the prompt so it can name the session id.
       @engine.session = session
+      apply_flag_model_switch_effects(session)
       banner_for(session)
 
       # A session command (/models, !ls) runs as the command, not as a turn.
@@ -456,6 +458,21 @@ module Samagotchi
     def banner(text)
       $stderr.puts(text)
       $stderr.flush
+    end
+
+    # A --model flag is a switch nobody answers. The engine may have switched
+    # before a new session existed, so compute after the session's own flag
+    # values are in place, then apply and announce the same effects.
+    def apply_flag_model_switch_effects(session)
+      return unless @flag_model_name
+
+      require_relative "model_switch_effects"
+      effects = ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true)
+      return if effects.empty?
+
+      ModelSwitchEffects.apply(@engine, effects)
+      ModelSwitchEffects.announce(@engine, effects)
+      session.save
     end
 
     # A fresh session reaches the disk before its first turn: a tool in that

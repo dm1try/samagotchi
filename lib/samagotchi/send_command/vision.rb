@@ -65,7 +65,7 @@ module Samagotchi
       # @raise [ModelProfile::MissingModel] a model it can't start on
       def self.continued_model(previous, model)
         require_relative "../session_continue" # only a --continues link needs it
-        choice = SessionContinue.model_for(previous, model)
+        choice = SessionContinue.model_for(previous, model, effects: false)
         inherited = model.to_s.strip.empty? && choice.warning.nil?
         inherited ? [previous.model_name, previous.model_typed] : [choice.model, nil]
       end

@@ -110,6 +110,31 @@ RSpec.describe Samagotchi::LLM::ModelListing do
     end
   end
 
+  it "expires bounded-probe backoff independently of the permanent failure flag" do
+    adapter_class = Class.new do
+      include Samagotchi::LLM::ModelListing
+
+      def initialize = init_model_listing(300)
+    end
+    adapter = adapter_class.new
+    now = 10.0
+    allow(adapter).to receive(:monotonic) { now }
+
+    expect(adapter.model_list_probe_needed?).to be(true)
+    adapter.record_model_list_failure!
+    expect(adapter.model_list_probe_needed?).to be(false)
+    expect(adapter.list_failed?).to be(true)
+
+    now += 59
+    expect(adapter.model_list_probe_needed?).to be(false)
+    now += 2
+    expect(adapter.model_list_probe_needed?).to be(true)
+    expect(adapter.list_failed?).to be(true)
+
+    adapter.store_models!([model_info({})])
+    expect(adapter.model_list_probe_needed?).to be(false)
+  end
+
   it "backs off after a failed list without caching it, then retries after the backoff" do
     fetches = 0
     adapter_class = Class.new do

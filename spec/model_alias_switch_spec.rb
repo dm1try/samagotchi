@@ -26,6 +26,7 @@ RSpec.describe "Switching model aliases" do
 
   before do
     allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("fast" => "remote:example", "slow" => "remote:example")
+    allow(registry).to receive(:probe_models).and_return([])
     allow_any_instance_of(Samagotchi::Client).to receive(:server_props).and_return(nil)
     engine.session = session
     engine.subscribe(observer: ->(event) { events << event })

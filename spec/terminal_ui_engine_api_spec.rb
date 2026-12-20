@@ -74,4 +74,27 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
       expect(engine_of(ui).default_model_name).to eq("alpha:gemma-small")
     end
   end
+
+  it "applies and announces a --model flag's effects after the session exists" do
+    ui = Samagotchi::TerminalUI.new(host_registry: registry, model_name: "beta:Qwen3-14B")
+    session = Samagotchi::Session.new_session(mode: "assist", model_name: "beta:Qwen3-14B", working_directory: Dir.pwd)
+    session.thinking = :minimal
+    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+    ui.engine.session = session
+    changes = [
+      Samagotchi::ModelSwitchEffects::Change.new(line: "thinking changed", thinking: :low),
+      Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
+    ]
+    effects = Samagotchi::ModelSwitchEffects::EffectSet.new(changes.map(&:line), changes)
+    allow(Samagotchi::ModelSwitchEffects).to receive(:for).and_return(effects)
+    allow(ui.engine).to receive(:announce_model_switch_effects)
+    allow(session).to receive(:save)
+
+    ui.send(:apply_flag_model_switch_effects, session)
+
+    expect(session.thinking).to eq(:low)
+    expect(session.llm_context.budget_tokens).to eq(128_000)
+    expect(ui.engine).to have_received(:announce_model_switch_effects).with(changes.map(&:line))
+    expect(session).to have_received(:save)
+  end
 end

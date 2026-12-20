@@ -65,11 +65,14 @@ module Samagotchi
     module_function
 
     # The nearest offered effort, ties upward; nil means the list doesn't
-    # say, so use the common low/medium/high range. Off and default stay as is.
-    def sent_level(level, efforts)
+    # say, so use the common low/medium/high range. Off and default stay as is,
+    # except that a mandatory-thinking model sends off at its lowest effort.
+    def sent_level(level, efforts, mandatory: false)
+      available = (efforts || %i[low medium high]).map(&:to_sym)
+      if level == :off && mandatory
+        return available.min_by { |candidate| EFFORTS.index(candidate) } || :low
+      end
       return level unless EFFORTS.include?(level)
-
-      available = efforts || %i[low medium high]
       return level if available.include?(level)
 
       index = EFFORTS.index(level)

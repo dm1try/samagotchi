@@ -2,6 +2,7 @@
 
 require_relative "../worker_link"
 require_relative "../starting_marker"
+require_relative "../degrade"
 
 module Samagotchi
   class SessionManager
@@ -67,7 +68,8 @@ module Samagotchi
       def spawn_session(prompt:, client_id:, mode: "assist", working_directory: nil, model_name: nil, state_dir: nil,
                         parent_id: nil, messages: [], images_from: nil, preview: nil, title: nil, delegate: false,
                         setup: SessionSetup.new, continues: nil, note: nil, note_source: "chi", before_spawn: nil,
-                        review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator)
+                        review: nil, verify_fresh: nil, scratch: false, session_id: nil, driver: :creator,
+                        switch_effects: false)
         sd = state_dir || Session.default_state_dir
         raise ArgumentError, "invalid session id #{session_id.inspect}" if session_id && !Session.valid_id?(session_id)
         raise IdTaken, "existing session id #{session_id.inspect}" if session_id && Session.exist?(session_id, state_dir: sd)
@@ -81,6 +83,12 @@ module Samagotchi
         typed = Samagotchi::ModelProfile.check_host!(Samagotchi::ModelProfile.required_model_name(model_name))
         model_warning = Samagotchi::ModelProfile.model_warning(typed)
         ref = HostConfig.model_ref(typed).ref
+        effects = nil
+        if switch_effects && !typed.to_s.empty?
+          require_relative "../model_switch_effects"
+          effects = ModelSwitchEffects.for_session(setup, typed, explicit: true)
+        end
+        setup = ModelSwitchEffects.apply_to_setup(setup, effects) if effects&.any?
         session = Session.new_session(
           mode: mode,
           model_name: ref,
@@ -135,6 +143,15 @@ module Samagotchi
             session.seed_images_dropped = dropped
           end
           setup_session_directory(session_dir, session, state_dir: sd)
+          if effects&.any?
+            Degrade.call(:worker, "model_switch_effects_notice_failed", sid: session.id) do
+              require_relative "../bridge/card_store"
+              store = Bridge::CardStore.new(path: File.join(session_dir, Bridge::CardStore::FILE))
+              effects.lines.each do |text|
+                store.call!(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: text, level: :info, between_turns: true)
+              end
+            end
+          end
           SessionInbox.write_note(session.id, text: note, source: note_source, state_dir: sd) if note
           before_spawn&.call(session)
           spawn_worker_for_session(session, state_dir: sd)

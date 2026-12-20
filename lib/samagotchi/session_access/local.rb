@@ -176,8 +176,10 @@ module Samagotchi
         end
 
         driver = spec.driver ? { driver: spec.driver } : {}
+        effects = !spec.model_name.to_s.strip.empty? && (spec.setup&.thinking || spec.setup&.llm_context)
         SessionManager.spawn_session(**start, working_directory: spec.working_directory, model_name: spec.model_name,
-                                              setup: spec.setup, client_id: spec.client_id, **driver, **dir)
+                                              setup: spec.setup, client_id: spec.client_id,
+                                              **({ switch_effects: true } if effects), **driver, **dir)
       end
 
       # Whether a just-created session's worker came up (its Bridge

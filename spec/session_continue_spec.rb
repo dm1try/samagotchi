@@ -6,6 +6,7 @@ require "spec_helper"
 require "samagotchi/bridge/card_store"
 require "samagotchi/worker_link"
 require "samagotchi/session_continue"
+require "samagotchi/model_switch_effects"
 require "samagotchi/session_chain"
 require "samagotchi/session_chain/delete"
 require "samagotchi/objectives"
@@ -1811,6 +1812,66 @@ RSpec.describe Samagotchi::SessionContinue, ".run" do
       link = with_env("SAMAGOTCHI_THINKING_LEVEL" => "medium") { continue(previous.id, model: "small") }
       expect(load(link.id)).to have_attributes(model_typed: "small", thinking: nil)
       expect(link.model_warning).to eq("session thinking low cleared: small sets high")
+    end
+
+    it "applies switch effects to the new setup and posts each line as a notice" do
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      previous = make
+      previous.thinking = :minimal
+      previous.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+      previous.save(state_dir: tmpdir)
+      changes = [
+        Samagotchi::ModelSwitchEffects::Change.new(line: "thinking changed", thinking: :low),
+        Samagotchi::ModelSwitchEffects::Change.new(line: "budget changed", budget_tokens: 128_000)
+      ]
+      effects = Samagotchi::ModelSwitchEffects::EffectSet.new(changes.map(&:line), changes)
+      allow(Samagotchi::ModelSwitchEffects).to receive(:for_session).and_return(effects)
+
+      link = continue(previous.id, model: "main:x")
+
+      expect(load(link.id)).to have_attributes(thinking: :low)
+      expect(load(link.id).llm_context.budget_tokens).to eq(128_000)
+      texts = Samagotchi::Bridge::CardStore.saved(dir_of(link.id)).map { |entry| entry[:text] || entry["text"] }
+      expect(texts).to include("thinking changed", "budget changed")
+    end
+
+    it "probes a cold target list once when Continue changes the model" do
+      stub_hosts_config("openrouter" => { "host" => "openrouter.test", "port" => 443, "api" => "openai", "remote" => true })
+      previous = make
+      previous.model_name = "openrouter:current"
+      previous.model_typed = "openrouter:current"
+      previous.thinking = :off
+      previous.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+      previous.save(state_dir: tmpdir)
+      url = "http://openrouter.test:443/v1/models"
+      stub_request(:get, url).to_return(
+        status: 200,
+        body: JSON.dump("object" => "list", "has_more" => false, "data" => [
+          { "id" => "mistral-5-flash", "context_length" => 128_000,
+            "reasoning" => { "mandatory" => true, "supported_efforts" => %w[low high] } }
+        ])
+      )
+
+      link = continue(previous.id, model: "openrouter:mistral-5-flash")
+
+      expect(load(link.id)).to have_attributes(thinking: :low)
+      expect(load(link.id).llm_context.budget_tokens).to eq(128_000)
+      expect(a_request(:get, url)).to have_been_made.once
+    end
+
+    it "makes no list request when Continue keeps the same model ref" do
+      stub_hosts_config("openrouter" => { "host" => "openrouter.test", "port" => 443, "api" => "openai", "remote" => true })
+      previous = make
+      previous.model_name = "openrouter:current"
+      previous.model_typed = "openrouter:current"
+      previous.thinking = :off
+      previous.save(state_dir: tmpdir)
+      url = "http://openrouter.test:443/v1/models"
+      stub_request(:get, url).to_return(status: 200, body: JSON.dump("object" => "list", "data" => []))
+
+      continue(previous.id)
+
+      expect(a_request(:get, url)).not_to have_been_made
     end
 
     it "keeps its own thinking for an explicitly given alias without thinking" do

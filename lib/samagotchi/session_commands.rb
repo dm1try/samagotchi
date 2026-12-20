@@ -741,8 +741,8 @@ module Samagotchi
           ask = confirm && model_ask(@default_model, input)
           return ask if ask
 
-          switch_model(@default_model)
-          return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", true]
+          cleared = switch_model(@default_model)
+          return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         end
 
         ask = confirm && model_ask(arg, input, explicit: true)
@@ -757,40 +757,40 @@ module Samagotchi
       end
     end
 
-    # The reply that asks before switching to +name+ (CacheConfirm), nil
-    # when it needn't: the name is checked first (a typo errors at once,
-    # MissingModel). Another ref restarts the cache; an alias of the same ref
-    # asks only for a cache-restarting change in effective settings.
+    # The reply that asks before switching to +name+ (CacheConfirm), including
+    # session-setting effects; nil when the switch can go ahead.
     # @param line [String] the /model line as typed (its flags too), --yes taken out
     def model_ask(name, line, explicit: false)
+      require_relative "model_switch_effects"
       ref = @engine.marking_model_failure(name) { @engine.model_switch_ref(name) }
       cost = ref == model_name ? @engine.model_alias_switch_cost(name, ref, explicit: explicit) : :full
-      step = CacheConfirm.ask(line: line, cost: cost, changed: !cost.nil?, engine: @engine,
-                              kind: :model, subject: name)
+      effects = ModelSwitchEffects.for(@engine, name, explicit: explicit)
+      step = CacheConfirm.ask(line: line, cost: cost, changed: !cost.nil? || effects.any?, engine: @engine,
+                              kind: :model, subject: name, notes: effects)
       return nil unless step
 
       ["runtime model: #{model_shown}\n#{step.title}\n#{step.text}", false, step]
     end
 
-    # Engine owns the switch; the session keeps the new model. A switch
-    # in a session with a model reply leaves its mark (ModelSwitchMark).
-    def switch_model(name, persist_default: false, explicit: false)
+    # Engine owns the switch; the session keeps the new model and its effects.
+    def switch_model(name, persist_default: false, explicit: false, notify: true)
+      require_relative "model_switch_effects"
       require_relative "model_alias_switch"
+      effects = ModelSwitchEffects.for(@engine, name, explicit: explicit)
       was_ref = model_name
       was_name = @engine.effective_model_name
       was_typed = @engine.typed_model_name
       @engine.marking_model_failure(name) { @engine.switch_model!(name, persist_default: persist_default) }
-      old_thinking = @engine.thinking_override
-      alias_thinking = SessionModelName.alias_thinking(name, env: @engine.host_registry.env, hosts: @engine.host_registry.entries) if explicit && old_thinking
-      @engine.thinking_override = nil if alias_thinking
+      ModelSwitchEffects.apply(@engine, effects)
       ModelAliasSwitch.announce(@engine, from_ref: was_ref, from_name: was_name, from_typed: was_typed) if @engine.history?
+      ModelSwitchEffects.announce(@engine, effects) if notify
       @default_model = @engine.default_model_name if persist_default
       persist_session_model
       @engine.announce_switched_context!
       @engine.metrics.persist(state_dir: @engine.session_state_dir)
-      return unless alias_thinking
+      return if effects.empty?
 
-      "; #{SessionModelName.thinking_cleared_note(old: old_thinking, name: name, level: alias_thinking, explained: @engine.thinking_explained)}"
+      "; #{effects.lines.join("; ")}"
     end
 
     def persist_session_model
