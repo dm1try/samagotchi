@@ -359,8 +359,13 @@ RSpec.describe "Bridge audiences" do
       get("snapshot")
       @engine.event_log.notify(type: :turn_started, turn_id: "t1", prompt: "p")
       @engine.event_log.notify(type: :turn_canceled, turn_id: "t1")
-      wait_for("t1 streamed") { get("turn", turn_id: "t1").first == 200 }
-      expect(get("turn", turn_id: "t1").last["items"].map { |item| item["type"] }).to eq(%w[turn_started turn_canceled])
+      status = nil
+      types = nil
+      wait_for("t1 canceled", seen: -> { [status, types] }) do
+        status, body = get("turn", turn_id: "t1")
+        types = body["items"]&.map { |item| item["type"] }
+        status == 200 && types == %w[turn_started turn_canceled]
+      end
     end
 
     it "never lets the owner's secret reach the snapshot or the turn sink, backfilled or settled" do
