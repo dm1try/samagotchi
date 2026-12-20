@@ -188,13 +188,7 @@ module Samagotchi
       answer = SendCommand::Vision.answer_for(model, list: list)
       return unless answer.no?
 
-      current ||= engine.effective_model if engine.respond_to?(:effective_model)
-      if current.is_a?(EffectiveModel)
-        configured = VisionSupport.configured(current.lookup)
-        current_listing = prime_target_list(engine, current) if probe && current.chat? && configured.nil?
-        current_list = current_listing == :ready || (!probe && fresh_list?(current))
-        return if SendCommand::Vision.answer_for(current, list: current_list).no?
-      end
+      return if current_known_no?(engine, current, probe)
 
       noun = count == 1 ? "image" : "images"
       line = "#{label_for(model, nil, label)} can't see images (#{answer.reason}): the #{count} #{noun} in this " \
@@ -202,6 +196,21 @@ module Samagotchi
       Change.new(line: line)
     end
     private_class_method :image_change
+
+    def current_known_no?(engine, current, probe)
+      current = current.call if current.respond_to?(:call)
+      current ||= engine.effective_model if engine.respond_to?(:effective_model)
+      return false unless current.is_a?(EffectiveModel)
+
+      configured = VisionSupport.configured(current.lookup)
+      current_listing = prime_target_list(engine, current) if probe && current.chat? && configured.nil?
+      current_list = current_listing == :ready || (!probe && fresh_list?(current))
+      SendCommand::Vision.answer_for(current, list: current_list).no?
+    rescue StandardError => e
+      Log.warn(:model, "model_switch_current_vision_unresolved", error: e.class.name, message: e.message)
+      false
+    end
+    private_class_method :current_known_no?
 
     def fresh_list?(model)
       return false unless model.chat?
