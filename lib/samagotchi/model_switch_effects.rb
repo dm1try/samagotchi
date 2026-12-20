@@ -50,8 +50,8 @@ module Samagotchi
     module_function
 
     # A session-based entry point for Continue and other spawn-time paths.
-    def for_session(session, target, registry: HostRegistry.current, explicit: true, label: nil)
-      self.for(SessionContext.new(session, registry), target, explicit: explicit, label: label)
+    def for_session(session, target, registry: HostRegistry.current, explicit: true, label: nil, probe: true)
+      self.for(SessionContext.new(session, registry), target, explicit: explicit, label: label, probe: probe)
     end
 
     # The lines and setting changes for switching to +target+. +target+ may
@@ -59,19 +59,22 @@ module Samagotchi
     # +explicit+ is true for a person/flag choosing an alias; an inherited or
     # served ref does not clear a session choice merely because its alias has
     # a configured thinking level.
-    def for(engine, target, explicit: true, label: nil)
+    def for(engine, target, explicit: true, label: nil, probe: true)
       own_thinking = Thinking.session_level(engine.thinking_override)
       own_budget = engine.llm_context_override&.budget_tokens
       return EffectSet.new if own_thinking.nil? && !positive_budget?(own_budget)
 
       model = resolve_target(engine, target)
+      listing = prime_target_list(engine, model) if probe
+      unavailable = listing == :unavailable
+
       changes = []
       if own_thinking
         alias_change = explicit ? alias_change(model, engine, own_thinking, label) : nil
         changes << alias_change if alias_change
-        changes << thinking_change(model, own_thinking, label) unless alias_change
+        changes << thinking_change(model, own_thinking, label) unless alias_change || unavailable
       end
-      budget_change = budget_change(model, own_budget, label)
+      budget_change = budget_change(model, own_budget, label) unless unavailable
       changes << budget_change if budget_change
       EffectSet.new(changes.map(&:line), changes)
     rescue StandardError => e
@@ -127,6 +130,39 @@ module Samagotchi
         effects.lines.each { |line| engine.send(:hook_notify, line, :info, ModelSwitchMark::HOOK) }
       end
     end
+
+    # Fill the target adapter's fresh-list cache with the registry's bounded
+    # probe. :ready allows list-derived effects; :unavailable suppresses them
+    # after a failed, empty, or recent-failure read. Alias clearing is known
+    # independently and remains available. The read never raises into the
+    # command.
+    def prime_target_list(engine, model)
+      registry = registry_for(engine, model)
+      return :ready unless registry.respond_to?(:adapter_for) && registry.respond_to?(:probe_models)
+      return :ready unless model.respond_to?(:entry) && model.respond_to?(:bare)
+
+      adapter = registry.adapter_for(model.entry)
+      return :ready unless adapter.respond_to?(:models_if_fresh) && adapter.respond_to?(:model_list_probe_needed?) &&
+                           adapter.respond_to?(:store_models!) && adapter.respond_to?(:record_model_list_failure!)
+
+      fresh = adapter.models_if_fresh
+      return :unavailable if fresh && fresh.empty?
+      return :ready if fresh
+      return :unavailable unless adapter.model_list_probe_needed?
+
+      models = registry.probe_models(model.entry)
+      if models.empty?
+        adapter.record_model_list_failure!
+        :unavailable
+      else
+        adapter.store_models!(models)
+        :ready
+      end
+    rescue StandardError # degrade-ok: a failed probe keeps the send-time safety net
+      adapter.record_model_list_failure! if adapter && adapter.respond_to?(:record_model_list_failure!)
+      :unavailable
+    end
+    private_class_method :prime_target_list
 
     def resolve_target(engine, target)
       return target if target.is_a?(EffectiveModel) || target.respond_to?(:thinking_effort_answer)

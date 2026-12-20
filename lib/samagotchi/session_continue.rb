@@ -749,14 +749,19 @@ module Samagotchi
     # @return [ModelChoice]
     # @raise [ModelProfile::MissingModel] a +given+ model it can't run, or
     #   a fallback with no default configured (or the default's host can't run it)
-    def self.model_for(previous, given)
-      require_relative "model_switch_effects"
+    def self.model_for(previous, given, effects: true)
+      require_relative "model_switch_effects" if effects
+      effect_set = nil
       unless given.to_s.strip.empty?
+        checked = ModelProfile.check_host!(ModelProfile.required_model_name(given.strip))
+        ref = HostConfig.model_ref(checked).ref
         level = SessionModelName.alias_thinking(given)
-        effects = ModelSwitchEffects.for_session(previous, given.strip, explicit: true)
-        return ModelChoice.new(model: ModelProfile.check_host!(ModelProfile.required_model_name(given.strip)),
+        if effects
+          effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: true, probe: ref != previous.model_name)
+        end
+        return ModelChoice.new(model: checked,
                                warning: (SessionModelName.thinking_cleared_note(old: previous.thinking, name: given.strip, level: level) if level && previous.thinking),
-                               clear_thinking: !level.nil?, effects: effects)
+                               clear_thinking: !level.nil?, effects: effect_set)
       end
 
       inherited = ModelProfile.required_model_name(SessionModelName.carry(previous, follow_retarget: true))
@@ -764,12 +769,17 @@ module Samagotchi
         checked = ModelProfile.check_host!(inherited)
         ref = HostConfig.model_ref(checked).ref
         notice = "#{inherited} now means #{ref}, was #{previous.model_name}" if inherited == previous.model_typed && ref != previous.model_name
-        effects = ModelSwitchEffects.for_session(previous, checked, explicit: false)
-        ModelChoice.new(model: checked, warning: nil, notice: notice, effects: effects)
+        if effects
+          effect_set = ModelSwitchEffects.for_session(previous, checked, explicit: false, probe: ref != previous.model_name)
+        end
+        ModelChoice.new(model: checked, warning: nil, notice: notice, effects: effect_set)
       rescue ModelProfile::UnknownHost => e
         default = ModelProfile.check_host!(ModelProfile.required_model_name(nil))
-        effects = ModelSwitchEffects.for_session(previous, default, explicit: false)
-        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}", effects: effects)
+        default_ref = HostConfig.model_ref(default).ref
+        if effects
+          effect_set = ModelSwitchEffects.for_session(previous, default, explicit: false, probe: default_ref != previous.model_name)
+        end
+        ModelChoice.new(model: default, warning: "#{inherited} can't run (#{e.message}); started on #{default}", effects: effect_set)
       end
     end
 

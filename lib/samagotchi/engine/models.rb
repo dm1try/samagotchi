@@ -376,7 +376,7 @@ module Samagotchi
         @metrics.forget_model_reports!
         @last_context_status = nil
         announce_switched_context!
-        effects = ModelSwitchEffects.for(self, effective_model, explicit: false, label: now.id)
+        effects = ModelSwitchEffects.for(self, effective_model, explicit: false, label: now.id, probe: false)
         ModelSwitchEffects.apply(self, effects)
         ModelSwitchEffects.announce(self, effects)
         if effects.any? && @session

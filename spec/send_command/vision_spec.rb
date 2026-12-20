@@ -97,12 +97,12 @@ RSpec.describe Samagotchi::SendCommand::Vision do
     def choice(model, warning = nil) = Samagotchi::SessionContinue::ModelChoice.new(model: model, warning: warning)
 
     it "is the given model, untyped" do
-      allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, "box:txt").and_return(choice("box:txt"))
+      allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, "box:txt", effects: false).and_return(choice("box:txt"))
       expect(described_class.continued_model(previous, "box:txt")).to eq(["box:txt", nil])
     end
 
     it "is the previous link's, as typed, when none is given" do
-      allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, nil).and_return(choice("pic"))
+      allow(Samagotchi::SessionContinue).to receive(:model_for).with(previous, nil, effects: false).and_return(choice("pic"))
       expect(described_class.continued_model(previous, nil)).to eq(%w[box:vis pic])
     end
 
