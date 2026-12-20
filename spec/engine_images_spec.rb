@@ -88,6 +88,7 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     failed = events.last
     expect(failed).to include(error_kind: :vision_unsupported, retryable: false)
     expect(failed[:summary]).to include("can't take images: the server has no vision model loaded", "send text only")
+    expect(failed[:summary]).not_to include("earlier images go as text lines")
     expect(session.messages).to eq(before)
     expect(Samagotchi::Session.load(session.id, state_dir: @state_dir).messages).to eq(before)
   end
@@ -103,6 +104,36 @@ RSpec.describe Samagotchi::Engine, "#run_turn with images" do
     text = File.join(@state_dir, "notes.png")
     File.write(text, "plain text")
     expect { turn(images: [{ path: text }]) }.to raise_error(Samagotchi::ImageStore::Error, /notes\.png is not an image/)
+  end
+
+  it "remembers a provider refusal after a tool step with kept steps" do
+    allow(Samagotchi::VisionSupport).to receive(:for).and_return(answer(nil))
+    ref = Samagotchi::ImageStore.ingest(File.join(@state_dir, session.id), path: shot,
+                                        resizer: Samagotchi::ImageResizer.new(nil))
+    partial = session.messages + [{ role: "tool_response", content: "[shots] ok", tool_call_id: "c1", images: [ref] }]
+    error = Samagotchi::LLM::VisionUnsupported.new("Ornith: HTTP 500: image input is not supported",
+                                                   host: "Ornith", status: 500, provider_refused: true)
+    allow(kernel).to receive(:run) do
+      Samagotchi::LLM::FailedTurn.attach(error, partial)
+      error.kept_steps = 1
+      raise error
+    end
+
+    expect { turn }.to raise_error(Samagotchi::LLM::VisionUnsupported) do |raised|
+      expect(raised).to be_a(Samagotchi::LLM::FailedTurn)
+    end
+    expect(error.kept_steps).to eq(1)
+    expect(engine.send(:turn_vision, session).capability)
+      .to have_attributes(value: false, reason: /provider refused images \(\d\d:\d\d\)/)
+  end
+
+  it "does not remember a non-vision provider failure" do
+    allow(Samagotchi::VisionSupport).to receive(:for).and_return(answer(nil))
+    error = Samagotchi::LLM::ServerError.new("Ornith: HTTP 500: boom", host: "Ornith", status: 500)
+    allow(kernel).to receive(:run) { raise error }
+
+    expect { turn }.to raise_error(Samagotchi::LLM::ServerError)
+    expect(engine.send(:turn_vision, session).capability.value).to be_nil
   end
 
   it "doesn't ask whether the model sees images on a turn without any" do

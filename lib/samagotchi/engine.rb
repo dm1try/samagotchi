@@ -102,6 +102,7 @@ require_relative "prompt_part"
 require_relative "served_model"
 require_relative "image_store"
 require_relative "vision_context"
+require_relative "vision_refusal_store"
 require_relative "vision_support"
 require_relative "sampling_settings"
 require_relative "thinking"
@@ -235,6 +236,9 @@ module Samagotchi
       @no_interrupt = no_interrupt
       @chat_backend = nil
       @chat_backend_mutex = Mutex.new
+      # A provider's image refusal is per Engine (a worker restart forgets it),
+      # and keyed by the model ref rather than the memory-overlay key.
+      @vision_refusals = VisionRefusalStore.new
       @side_judgments = SideJudgments.new
       init_block_fix
       @judgments = build_judgments
@@ -744,8 +748,8 @@ module Samagotchi
     # messages, never both or neither). Then the metrics are persisted.
     # The block runs in that step with the turn's seconds, once, and
     # returns [the messages to keep (nil: leave the session's), the end
-    # event]. +save:+ also saves the session (a failed turn: a worker exits
-    # after it). The disk writes come after the step: every emitter waits
+    # event]. +save:+ also saves the session (a failed turn is saved; the
+    # worker's loop goes on). The disk writes come after the step: every emitter waits
     # for the event lock. +exhausted:+ the turn ran out of iterations
     # (its limit goes in last_turn). The end event names its turn
     # (`turn_id:`, as :turn_started does) and, for a Verify turn,
@@ -886,7 +890,9 @@ module Samagotchi
     #   (already in the session's images/, e.g. a web upload). They are
     #   stored/validated before :turn_started (which carries their refs), and
     #   a model known not to see images fails the turn before anything of it
-    #   is kept (VisionUnsupported).
+    #   is kept (VisionUnsupported). After a provider refuses images, later
+    #   turns for that model send earlier images as text lines until the
+    #   Engine restart; a new image is still refused up front.
     # @param id [String, nil] the turn's id (a new uuid when nil): a caller
     #   that put the turn's first message in the session already (a context
     #   wake's note) names it with this id
@@ -941,6 +947,7 @@ module Samagotchi
         end
         raise
       rescue StandardError => e
+        remember_provider_vision_refusal(turn, e)
         # After the end event (post-turn work) likewise: logged and
         # re-raised, no turn_failed over the turn that ended.
         if turn.ended
@@ -952,8 +959,8 @@ module Samagotchi
         # says "details in samagotchi.log").
         Log.exception(:turn, "chi_error", e) if TurnEndings.chi_error?(e)
         # Keep what the turn got to (the prompt plus the loop's completed
-        # tool iterations) like a cancel does, and save it: a worker exits
-        # after a failed turn.
+        # tool iterations) like a cancel does, and save it; the worker's
+        # loop goes on after a failed turn.
         end_turn(turn, "failed", save: true) { |seconds| [failed_messages(turn, e), failed_event(e, seconds)] }
         raise
       ensure
@@ -1083,7 +1090,7 @@ module Samagotchi
       refresh_profile!
 
       # Before anything of the turn is kept or a reminder is used up.
-      turn.prepared_settings = turn_settings(session)
+      turn.prepared_settings = turn_settings(session, turn)
       refuse_images!(turn.prepared_settings.vision) unless image_refs.empty?
       # A Stop during the probes: the turn ends before the load-failure
       # warnings, which show once, so the next turn still shows them.
@@ -1190,6 +1197,15 @@ module Samagotchi
       # One resolve for the request: nothing runs between these reads that
       # could change what a resolve gives (the hooks ran before; a served model is pinned first).
       model = generate_model
+      # A before_turn hook may have switched the model. Keep the vision
+      # context and the refusal-note key on this same post-hook resolve.
+      previous_vision_key = turn.vision_key
+      turn.vision_key = generation_model_ref(model)
+      if previous_vision_key != turn.vision_key && turn.prepared_settings
+        turn.prepared_settings = turn.prepared_settings.with(
+          vision: turn_vision(turn.session, model, key: turn.vision_key)
+        )
+      end
       sync_kernel_client!(model)
       # The id the host is sent (HostRegistry#sent_model_id's, from this
       # resolve); host selection already done via active client.

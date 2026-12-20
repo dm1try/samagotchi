@@ -27,9 +27,11 @@ module Samagotchi
     # +opener_source+: the sender its prompt is saved with (the opener's
     # source, Steer::OPENER_HEADERS), nil for the owner's (no source).
     # +reply_for+: the surface its reply is for (ReplyFor), nil for full.
+    # +vision_key+: the model ref whose vision settings this turn uses; a
+    # served ref includes its served id, so a served-model change starts fresh.
     Turn = Struct.new(:context, :prompt, :continue, :on_event, :started_at, :messages, :ended, :prepared_settings,
                       :limit, :resumed, :resume_from, :wall, :verify, :revises, :outcome, :history_size,
-                      :opener_source, :reply_for) do
+                      :opener_source, :reply_for, :vision_key) do
       # The turn's id (:turn_started's turn_id, its metrics record's id and
       # its saved prompt's), session, origin and controller: its context's.
       def id = context.id
