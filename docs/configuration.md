@@ -1037,8 +1037,12 @@ first to last:
 4. `context.window_tokens`, else 256000.
 
 The settings only fill in when the server and its list report nothing: what the
-server runs with is the window that counts. Set one for a provider whose list has
-no window:
+server runs with is the window that counts. The model list is asked once, with no
+retries (a chat request's `retry.*` back-off doesn't apply), and a failed list is
+remembered for the list's keep time, at most 60 seconds, with one `list_failed`
+warning: a host whose `/models` fails doesn't hold a turn, which goes on with
+these settings. When an earlier list was read, a failed refresh keeps using it
+(its window) until a later refresh works. Set one for a provider whose list has no window:
 
 ```yaml
 hosts:
@@ -1236,6 +1240,7 @@ Transient network failures are retried automatically with exponential backoff.
   the error, as before. A stream that stalled past its `stream_idle_timeout` is asked again the same way. A refusal,
   a first-token timeout, a provider error and a cancel are never retried this way.
 - Cancellation (`Ctrl-C`) is never retried.
+- A host's model list (`GET …/models`) is not retried: it is a side lookup (see "The context window").
 
 Configuration:
 
