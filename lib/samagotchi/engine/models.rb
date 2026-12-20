@@ -228,12 +228,21 @@ module Samagotchi
       end
       private :adopt_new_host!
 
+      # A chain's inner alias is sent as written, not resolved again.
+      def alias_chain?(name)
+        parsed = @host_registry.model_ref(name)
+        parsed.alias_name && @host_registry.model_ref(parsed.ref).alias_name
+      end
+      private :alias_chain?
+
       # Writes the effective model to +session+: the resolved ref, and the
       # name as typed when that differs (model_typed: an alias, for the
-      # models: lookup after a resume).
+      # models: lookup after a resume). A warned alias chain keeps its name
+      # here, as in #switch_model!, so a setup save won't apply its inner alias.
       def store_model!(session)
+        name = effective_model_name
         ref = effective_model_ref
-        session.model_name = ref
+        session.model_name = alias_chain?(name) ? name : ref
         typed = typed_model_name
         session.model_typed = typed.to_s == ref ? nil : typed
         session
@@ -291,9 +300,8 @@ module Samagotchi
         # Pin the ref now; keep the typed alias for display and the resume path.
         checked = checked_switch_name(model_name)
         resolved = model_ref_for(checked)
-        parsed = @host_registry.model_ref(checked)
         # A warned alias chain sends its target as written; don't apply that alias again.
-        resolved = checked if parsed.alias_name && @host_registry.model_ref(parsed.ref).alias_name
+        resolved = checked if alias_chain?(checked)
         choice = ModelChoice.new(name: resolved, typed: typed.to_s.strip.empty? ? model_name : typed.to_s.strip)
         @model_binding.switch!(choice)
         # A served ref keys with the id known now; the next turn start compares with it.
