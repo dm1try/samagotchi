@@ -647,7 +647,7 @@ module Samagotchi
     # :full: the new model has no cache of the conversation), --yes applies.
     def model(text, confirm: true)
       suffix, yes = CacheConfirm.split(text.delete_prefix(MODEL_COMMAND), downcase: false)
-      output, switched, ask = model_command("#{MODEL_COMMAND} #{suffix}", confirm: confirm && !yes, confirmed: yes)
+      output, switched, ask = model_command("#{MODEL_COMMAND} #{suffix}", confirm: confirm && !yes)
       reply(output, changed: switched ? [:model] : [], confirm: ask)
     rescue ModelProfile::MissingModel => e
       # A model qualified with an unknown host: nothing switched.
@@ -659,7 +659,7 @@ module Samagotchi
     # @return [Array(String, Boolean, CacheConfirm::Confirm|nil)] the message,
     #   whether the model changed, and the confirm it asks for (nothing
     #   changed then)
-    def model_command(input, confirm: false, confirmed: false)
+    def model_command(input, confirm: false)
       suffix = input.delete_prefix(MODEL_COMMAND).strip
       if suffix.empty?
         return ["runtime model: #{model_shown}#{model_note}#{served_note}#{sampling_note}#{steer_cut_after_note}#{thinking_note}#{reasoning_history_note}#{notes_note}", false] if @default_model.nil? || model_name == @engine.model_ref_for(@default_model)
@@ -716,7 +716,7 @@ module Samagotchi
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
-        cleared = switch_model(arg, persist_default: persist_default, explicit: true, notify: !confirmed)
+        cleared = switch_model(arg, persist_default: persist_default, explicit: true)
 
         begin
           previous = ConfigFile.write_model_alias!(alias_name, model_name)
@@ -741,14 +741,14 @@ module Samagotchi
           ask = confirm && model_ask(@default_model, input)
           return ask if ask
 
-          cleared = switch_model(@default_model, notify: !confirmed)
+          cleared = switch_model(@default_model)
           return ["runtime model reset to #{model_shown}#{model_note}#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         end
 
         ask = confirm && model_ask(arg, input, explicit: true)
         return ask if ask
 
-        cleared = switch_model(arg, persist_default: persist_default, explicit: true, notify: !confirmed)
+        cleared = switch_model(arg, persist_default: persist_default, explicit: true)
         if persist_default
           ["runtime model set to #{model_shown}#{model_note} and default updated#{thinking_note}#{reasoning_history_note}#{notes_note}#{cleared}", true]
         else

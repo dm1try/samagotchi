@@ -55,6 +55,11 @@ RSpec.describe "Model switch effects in session commands" do
     expect(session.thinking).to eq(:low)
     expect(session.llm_context.budget_tokens).to eq(128_000)
     expect(saved).to eq([session])
+    notices = events.select { |event| event[:type] == :hook_notice }.map { |event| event[:text] }
+    expect(notices).to include(
+      "minimal isn't offered by remote:target; your thinking minimal becomes low",
+      "your budget 200K becomes 128K, remote:target's window"
+    )
   end
 
   it "writes the lowest effort when off is confirmed on a model that always thinks" do
