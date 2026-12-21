@@ -21,6 +21,7 @@ RSpec.describe Samagotchi::SessionModelSettings do
       .to eq([nil, "low (models: qwen-small)", :low, {}])
     expect { settings.thinking_override = :low }.to raise_error(ArgumentError, "no session yet")
     expect { settings.reasoning_history_override = :all }.to raise_error(ArgumentError, "no session yet")
+    expect { settings.llm_context_override = nil }.to raise_error(ArgumentError, "no session yet")
   end
 
   it "reads the session at use: its own level first, set on it" do
@@ -31,6 +32,34 @@ RSpec.describe Samagotchi::SessionModelSettings do
 
     holder[:session] = new_session
     expect(settings.thinking_summary).to eq("low (models: qwen-small)")
+  end
+
+  describe "values for this run only" do
+    let(:budget) { Samagotchi::LLMContextOverride.new(budget_tokens: 32_000) }
+
+    before do
+      holder[:session] = new_session
+      settings.thinking_override = :medium
+      settings.use_for_run(thinking: nil, llm_context: budget)
+    end
+
+    it "come before the session's own, nil included, and are not in the session" do
+      expect([settings.thinking_override, settings.turn_thinking]).to eq([nil, :low])
+      expect([settings.llm_context_override, settings.turn_llm_context.budget_tokens]).to eq([budget, 32_000])
+      expect([holder[:session].thinking, holder[:session].llm_context]).to eq([:medium, nil])
+    end
+
+    it "go for the setting that is set, and all on forget_run_values!" do
+      settings.thinking_override = :high
+      expect([settings.thinking_override, settings.llm_context_override]).to eq([:high, budget])
+
+      settings.llm_context_override = nil
+      expect(settings.llm_context_override).to be_nil
+
+      settings.use_for_run(thinking: :low)
+      settings.forget_run_values!
+      expect(settings.thinking_override).to eq(:high)
+    end
   end
 
   it "reads the choice at use" do

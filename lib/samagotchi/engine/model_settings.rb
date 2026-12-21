@@ -3,7 +3,6 @@
 require_relative "../degrade"
 require_relative "../effective_model"
 require_relative "../model_alias_switch"
-require_relative "../session_setting"
 
 module Samagotchi
   class Engine
@@ -61,11 +60,15 @@ module Samagotchi
       # TurnSettings are fixed). The caller saves the session.
       # @raise [ArgumentError] with no session yet
       def llm_context_override=(override)
-        raise ArgumentError, "no session yet" unless @session
+        @model_settings.llm_context_override = override
+        recount_context_status!
+      end
 
-        SessionSetting::LLM_CONTEXT.set(@session, override)
-        # The status a later client reads counts against the new budget.
-        @last_context_status = saved_context_status(@metrics.snapshot[:context]) || @last_context_status if @last_context_status
+      # Run on +values+ (thinking:, llm_context:) in place of the session's
+      # own, which its file keeps: a one-shot resume's --model.
+      def use_for_run(**values)
+        @model_settings.use_for_run(values)
+        recount_context_status!
       end
 
       # Whether the session has a model reply (a cache to restart at all).
@@ -155,6 +158,11 @@ module Samagotchi
       def turn_thinking = @model_settings.turn_thinking
 
       private
+
+      # The status a later client reads counts against the new budget.
+      def recount_context_status!
+        @last_context_status = saved_context_status(@metrics.snapshot[:context]) || @last_context_status if @last_context_status
+      end
 
       # The effective model's window_tokens and price, read per turn
       # (SessionModelSettings).

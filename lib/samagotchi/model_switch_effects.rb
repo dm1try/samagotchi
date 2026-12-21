@@ -131,37 +131,34 @@ module Samagotchi
 
     # Write the computed changes through the Engine's normal setting setters.
     def apply(engine, effects)
-      effects.changes.each do |change|
-        case change.thinking
-        when :clear then engine.thinking_override = nil
-        when nil then nil
-        else engine.thinking_override = change.thinking
-        end
-        next unless change.budget_tokens
+      values = changed_values(effects, engine.llm_context_override)
+      engine.thinking_override = values[:thinking] if values.key?(:thinking)
+      engine.llm_context_override = values[:llm_context] if values.key?(:llm_context)
+      effects
+    end
 
-        override = (engine.llm_context_override || LLMContextOverride.new).with(budget_tokens: change.budget_tokens)
-        engine.llm_context_override = override
-      end
+    # Use the computed changes for this run only (a one-shot resume's
+    # --model): the session keeps its own values.
+    def apply_for_run(engine, effects)
+      engine.use_for_run(**changed_values(effects, engine.llm_context_override))
       effects
     end
 
     # Apply the same changes to a SessionSetup before a continued/new link is
     # spawned. The setup is immutable, so return the updated value.
     def apply_to_setup(setup, effects)
-      thinking = setup.thinking
-      context = setup.llm_context
-      effects.changes.each do |change|
-        case change.thinking
-        when :clear then thinking = nil
-        when nil then nil
-        else thinking = change.thinking
-        end
-        next unless change.budget_tokens
-
-        context = (context || LLMContextOverride.new).with(budget_tokens: change.budget_tokens)
-      end
-      setup.with(thinking: thinking, llm_context: context)
+      setup.with(**changed_values(effects, setup.llm_context))
     end
+
+    # The settings +effects+ change with their new values (thinking: nil when
+    # it is cleared), the budget laid over +llm_context+; the others are left out.
+    def changed_values(effects, llm_context)
+      effects.changes.each_with_object({}) do |change, values|
+        values[:thinking] = change.thinking == :clear ? nil : change.thinking if change.thinking
+        values[:llm_context] = (llm_context || LLMContextOverride.new).with(budget_tokens: change.budget_tokens) if change.budget_tokens
+      end
+    end
+    private_class_method :changed_values
 
     # Post each line as a model hook notice. Engine exposes the small public
     # forwarding method; the fallback also makes the module usable with an

@@ -17,6 +17,8 @@ module Samagotchi
   # Every read resolves the model again (EffectiveModel.of, never kept); a
   # reader with a fallback gives it when the model doesn't resolve
   # (#model_setting). The Engine forwards its public readers here.
+  # Values set for this run only (#use_for_run: a one-shot resume's --model)
+  # come before the session's own and never reach its file.
   class SessionModelSettings
     # @param registry [HostRegistry] the Engine's (never replaced)
     # @param choice   [#call] → the ModelChoice turns run on now (/model moves it)
@@ -28,7 +30,19 @@ module Samagotchi
       @choice = choice
       @session = session
       @served_id = served_id
+      @run_values = {}
     end
+
+    # The session's own value of +setting+ (SessionSetting) as the turns read
+    # it: this run's when it has one (nil included: cleared), else the
+    # session's.
+    def own(setting) = @run_values.fetch(setting.key) { setting.own(@session.call) }
+
+    # Use +values+ (SessionSetting key => value) in place of the session's own
+    # until each is set, or another session is loaded (#forget_run_values!).
+    def use_for_run(values) = @run_values.merge!(values)
+
+    def forget_run_values! = @run_values.clear
 
     # The effective model now (EffectiveModel.of): resolved on each call,
     # never kept (config.yml, a model listing and another process's saved
@@ -83,7 +97,14 @@ module Samagotchi
 
     # The session's own llm_context values, nil when it has none.
     # @return [LLMContextOverride, nil]
-    def llm_context_override = SessionSetting::LLM_CONTEXT.own(@session.call)
+    def llm_context_override = own(SessionSetting::LLM_CONTEXT)
+
+    # Set the session's own llm_context values (an empty override unsets
+    # them); the next turn's start resolves them. The caller saves the session.
+    # @raise [ArgumentError] with no session yet
+    def llm_context_override=(override)
+      set(SessionSetting::LLM_CONTEXT, override)
+    end
 
     # The effective model is on a chat host (api: openai or anthropic), whose loop uses
     # no prompt profile.
@@ -161,31 +182,25 @@ module Samagotchi
 
     # The session's own reasoning_history level, nil when it has none.
     # @return [Symbol, nil]
-    def reasoning_history_override = SessionSetting::REASONING_HISTORY.own(@session.call)
+    def reasoning_history_override = own(SessionSetting::REASONING_HISTORY)
 
     # Set the session's own reasoning_history level (nil unsets it); the
     # next turn's start resolves it. The caller saves the session.
     # @raise [ArgumentError] with no session yet
     def reasoning_history_override=(level)
-      session = @session.call
-      raise ArgumentError, Session::NONE_YET unless session
-
-      SessionSetting::REASONING_HISTORY.set(session, level)
+      set(SessionSetting::REASONING_HISTORY, level)
     end
 
     # The session's own thinking level, nil when it has none.
     # @return [Symbol, nil]
-    def thinking_override = SessionSetting::THINKING.own(@session.call)
+    def thinking_override = own(SessionSetting::THINKING)
 
     # Set the session's own thinking level (nil unsets it); the next turn's
     # start resolves it, never a running one (its TurnSettings are fixed).
     # The caller saves the session.
     # @raise [ArgumentError] with no session yet
     def thinking_override=(level)
-      session = @session.call
-      raise ArgumentError, Session::NONE_YET unless session
-
-      SessionSetting::THINKING.set(session, level)
+      set(SessionSetting::THINKING, level)
     end
 
     # The host whose hosts.<name>.models.<id>.served names +served+ for the
@@ -230,6 +245,17 @@ module Samagotchi
 
     # The session's own llm_context values as LLMContextStrategy's
     # arguments ({} without a session or values).
-    def llm_context_session_args = @session.call&.llm_context&.resolve_args || {}
+    def llm_context_session_args = llm_context_override&.resolve_args || {}
+
+    private
+
+    # Sets the session's own value, over this run's.
+    def set(setting, value)
+      session = @session.call
+      raise ArgumentError, Session::NONE_YET unless session
+
+      @run_values.delete(setting.key)
+      setting.set(session, value)
+    end
   end
 end

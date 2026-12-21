@@ -135,6 +135,8 @@ module Samagotchi
       # do, before the first turn, so the messages API and recap see it)
       def session=(session)
         @session = session
+        # Values for this run only were the last session's (#use_for_run).
+        @model_settings.forget_run_values!
         # One session per worker or one-shot process: its records carry this sid.
         Log.session_id = session.id if session&.id
         # Its own recap values (chi --set recap.enabled=false) rebuild the job.

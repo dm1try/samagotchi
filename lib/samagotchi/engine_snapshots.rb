@@ -213,8 +213,9 @@ module Samagotchi
 
     # +settings+' chips (SessionSetting), the model's from +model+ (nil
     # when it doesn't resolve): /stats, the session state, a :command_ran.
+    # On the values the turns read, this run's own included.
     def setting_chips(settings, model)
-      settings.to_h { |setting| [setting.key, setting.model? ? setting.chip_for(model, session) : toolkit_summary] }
+      settings.to_h { |setting| [setting.key, setting.model? ? setting.chip_for(model, model_settings.own(setting)) : toolkit_summary] }
     end
 
     private

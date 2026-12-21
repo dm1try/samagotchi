@@ -28,9 +28,9 @@ module Samagotchi
     # Whether the chip comes from the model (not the toolkit).
     def model? = !chip.nil?
 
-    # The chip for +session+ on +model+ (EffectiveModel, nil when it
-    # doesn't resolve: nil then).
-    def chip_for(model, session) = model && chip.call(model, own(session))
+    # The chip for the session's +own_value+ on +model+ (EffectiveModel, nil
+    # when it doesn't resolve: nil then).
+    def chip_for(model, own_value) = model && chip.call(model, own_value)
 
     # The chip as +engine+ (a worker's) gives it now.
     def summary(engine) = live.call(engine)
@@ -41,7 +41,7 @@ module Samagotchi
     def saved_summary(session, registry:)
       return saved_toolkit(session.toolkit) unless model?
 
-      chip_for(EffectiveModel.of_session(session, registry: registry), session)
+      chip_for(EffectiveModel.of_session(session, registry: registry), own(session))
     rescue StandardError
       nil
     end

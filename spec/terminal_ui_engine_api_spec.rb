@@ -90,7 +90,7 @@ RSpec.describe "TerminalUI ↔ Engine public API" do
     allow(ui.engine).to receive(:announce_model_switch_effects)
     allow(session).to receive(:save)
 
-    ui.send(:apply_flag_model_switch_effects, session)
+    ui.send(:fit_new_session_to_flag_model, session)
 
     expect(session.thinking).to eq(:low)
     expect(session.llm_context.budget_tokens).to eq(128_000)

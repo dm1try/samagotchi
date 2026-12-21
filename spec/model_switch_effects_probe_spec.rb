@@ -188,7 +188,7 @@ RSpec.describe "Model switch effects target listing" do
       ui.engine.session = flag_session
       allow(flag_session).to receive(:save)
 
-      ui.send(:apply_flag_model_switch_effects, flag_session)
+      ui.send(:fit_new_session_to_flag_model, flag_session)
 
       expect(flag_session.thinking).to eq(:low)
       expect(a_request(:get, models_url)).to have_been_made.once

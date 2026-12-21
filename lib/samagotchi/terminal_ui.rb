@@ -227,12 +227,15 @@ module Samagotchi
       session.save if @scratch
       # Attach before building the prompt so it can name the session id.
       @engine.session = session
-      apply_flag_model_switch_effects(session)
+      fit_new_session_to_flag_model(session) unless @resume_session
       banner_for(session)
 
       # A session command (/models, !ls) runs as the command, not as a turn.
       return run_one_shot_command(session) if command_registry.command?(@prompt)
 
+      # After the command check: a /llm-context would build on, and save, the
+      # values meant for this run only.
+      fit_run_to_flag_model(session) if @resume_session
       run_one_shot_turn(session)
     ensure
       # However it ends (the early returns too; the Engine was built in
@@ -460,25 +463,45 @@ module Samagotchi
       $stderr.flush
     end
 
-    # A --model flag is a switch nobody answers. The engine may have switched
-    # before a new session existed, so compute after the session's own flag
-    # values are in place, then apply and announce the same effects.
-    def apply_flag_model_switch_effects(session)
+    # A new session on --model: its flags' values are fitted to the model and
+    # saved, as any create's are, each change a line in the conversation and
+    # here. The level given stays over an alias's own (alias_level: nil). A
+    # model its host doesn't list is only said here.
+    def fit_new_session_to_flag_model(session)
       return unless @flag_model_name
 
-      require_relative "model_switch_effects"
-      current = -> { EffectiveModel.of_session(session, registry: @host_registry) } if @resume_session
-      # A fresh one-shot creates the session with both values; a resume is a switch.
-      alias_level = @resume_session ? ModelSwitchEffects::ALIAS_LEVEL_UNSET : nil
-      effects = ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true, current: current,
-                                       alias_level: alias_level)
+      unlisted = ModelProfile.model_warning(@flag_model_name, hosts: @host_registry.entries)
+      warn "chi: warning: #{unlisted}" if unlisted
+      effects = flag_model_effects(alias_level: nil)
       return if effects.empty?
 
       ModelSwitchEffects.apply(@engine, effects)
       ModelSwitchEffects.announce(@engine, effects)
-      sink = OneShotSink.new
-      effects.lines.each { |line| sink.call(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: line, level: :info) }
+      say_model_lines(effects.lines)
       session.save
+    end
+
+    # A resumed session's turn on --model, which is for this run only: so are
+    # the settings fitted to it. The session keeps its own, and nothing is
+    # said in its conversation, where no setting changed. A --thinking typed
+    # with it wins over an alias's own level.
+    def fit_run_to_flag_model(session)
+      return unless @flag_model_name
+
+      options = @thinking_word ? { alias_level: nil } : {}
+      effects = flag_model_effects(current: -> { EffectiveModel.of_session(session, registry: @host_registry) }, **options)
+      ModelSwitchEffects.apply_for_run(@engine, effects)
+      say_model_lines(effects.lines.map { |line| "#{line} (this run only)" })
+    end
+
+    def flag_model_effects(**)
+      require_relative "model_switch_effects"
+      ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true, **)
+    end
+
+    def say_model_lines(lines)
+      sink = OneShotSink.new
+      lines.each { |line| sink.call(type: :hook_notice, hook: ModelSwitchMark::HOOK, text: line, level: :info) }
     end
 
     # A fresh session reaches the disk before its first turn: a tool in that
