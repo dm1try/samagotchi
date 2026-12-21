@@ -217,6 +217,7 @@ pages: `load` shares a read that is out, `reload` asks again, a failed read keep
 `pages_wiring.js` (the model, the pill, the list, the view and the links; when the list is read),
 `pages_list.js` (the Pages list, `#/pages`: its hash, its cards in `/api/pages`'s order), `page_view.js` (the header, the params' choices, the states, the calls; an answer for a page no longer open is
 dropped, `latest.js`), `page_model.js` (the words: meta, the failed and changed lines, Copy the error),
+`page_newer.js` (whether the list's row has a newer run than the page on screen, and the line's words; pure),
 `page_params.js` (the stored params, the values shown, the words naming what a run asked for), `page_blocks.js`
 (text, walk in a widget host with `drawWalk`, an unknown type as one muted line), `page_table.js` and
 `page_table_model.js` (cells, sort, the phone's rows), `page_links.js` (the
@@ -236,15 +237,25 @@ page; nothing stored, so a reload reads the line as stored. A good answer whose 
 (`ranInstead`: "Ran Period: 7 days: 90 days is no longer a choice"; `askedText` finds the differing ones). A page reopened while its run goes has `running` from
 the `runs` map and no `asked`: disabled, no pending mark.
 
-**The list is live, a page isn't.** chi web's session hub stats the scripts folder (`Pages.scripts_dir`) once a tick
-and sends a `pages` event (no data) on `GET /api/events` when its mtime moved: a script made, renamed in or removed
-(an editor's temp file or a data file beside the scripts counts too: one extra `GET /api/pages` per open tab). Never on
-the first look; a folder that appears or goes is a change. A run changes nothing there (its output is under the state
-dir), unless the script writes a file beside itself (it runs with the pages folder as its working folder): then each
-run refreshes every open tab's list. The page reads the list again on that event and on every snapshot (the first one
-shares the boot read while that is out; a later one is a reconnect: the hub has no replay); with no hub stream (no `EventSource`, the list's fetch fallback) the list is read only when a view opens. A
-page's own result has no stream event and no polling: a run from a terminal shows on the next open; two tabs are not
-kept in step.
+**The list is live, a page says when it is old.** Once a tick chi web's session hub (`SessionHub#check_pages`) stats
+the scripts folder (`Pages.scripts_dir`: a script made, renamed in or removed; an editor's temp file or a data file
+beside the scripts counts too) and each page's `output.json` under `Pages.state_dir` (inode, mtime, size: every end of
+a run, good or failed, is a new file renamed in by `Store.write`, whoever ran it). A change in either is one `pages`
+event (no data) on `GET /api/events`. Never on the first look; a folder that appears or goes is a change. The cost: a
+folder read and a stat per page each tick with no file opened, and one `GET /api/pages` per open tab after a run. A
+page folder's own mtime isn't used: the write's temporary file moves it before the result is there. The page reads
+the list again on that event and on every snapshot (the first one shares the boot read while that is out; a later one is a reconnect: the hub has no replay); with no hub stream (no `EventSource`, the list's fetch fallback) the list is read only when a view opens.
+
+Every list read also goes to the open page (`page_view.js` `listed(rows)`), which compares its row with the result on
+screen at each draw and stores nothing (`page_newer.js` `newerRun`: the later of `ran_at` and `failed_at` must be
+*later than* the page's own, so a list read before the page's own Refresh is no news). Newer, and no run of this view
+going: the `.pg-newer` line, the view's last child, a sticky box of no height whose button hangs over room the view
+always keeps at its end (`--pg-end`, pages.css), so nothing on the page moves when it comes or goes; a toast sits above
+it. A tap (`see()`) reads `GET /api/pages/NAME`, runs nothing and redraws as after a Refresh (sorts kept by column
+count, opened rows closed, a walk from its start). A good result keeps the scroll place; a failed one scrolls the view
+to its top at once, where the failure line is (a Refresh or a choice that fails keeps the place). Its answer is dropped when the page closed, a run of this view
+started, or it is older than the page on screen. A page deleted elsewhere has no row, so no line; one deleted between
+the line and the tap leaves as a Refresh does. Times are whole seconds: two runs ending in one second count as one.
 
 ## chi's side: the skill
 

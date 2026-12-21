@@ -8,6 +8,8 @@ require "json"
 require "samagotchi/web/session_hub"
 require "support/session_hubs"
 require "samagotchi/schedules"
+require "samagotchi/atomic_file"
+require "samagotchi/pages"
 require "samagotchi/session"
 require "samagotchi/session_continue"
 require "samagotchi/owner_lock"
@@ -411,6 +413,82 @@ RSpec.describe Samagotchi::Web::SessionHub do
       FileUtils.rm_rf(pages_dir)
       hub.scan(tick: false)
       expect(types).to eq(%w[pages pages pages])
+    end
+
+    describe "the runs' results (each page's output.json under the state dir)" do
+      let(:results_dir) { File.join(root, "results") }
+      let(:hub) do
+        described_class.new(state_dir: state_dir, installed_versions: installed, pages_dir: pages_dir, page_results_dir: results_dir)
+      end
+
+      # As Pages::Store.write: a new file renamed in, with the same text and
+      # length unless told otherwise.
+      def store_result(name, text = "{}")
+        dir = File.join(results_dir, name)
+        FileUtils.mkdir_p(dir)
+        Samagotchi::AtomicFile.write(File.join(dir, "output.json"), text)
+      end
+
+      it "says nothing on the first look, then once for each result written" do
+        store_result("usage")
+        hub.scan(tick: false)
+        expect(types).to eq([])
+
+        store_result("usage")
+        hub.scan(tick: false)
+        expect(types).to eq(%w[pages])
+        expect(events.last.data).to eq({})
+
+        hub.scan(tick: false)
+        expect(types).to eq(%w[pages]) # nothing written since
+
+        store_result("usage", '{"error": {"message": "boom"}}')
+        store_result("other")
+        hub.scan(tick: false)
+        expect(types).to eq(%w[pages pages]) # two results in one tick are one event
+      end
+
+      it "emits when the first page ever runs (no results folder before) and when a result goes" do
+        hub.scan(tick: false)
+        store_result("usage")
+        hub.scan(tick: false)
+        expect(types).to eq(%w[pages])
+
+        FileUtils.rm_rf(File.join(results_dir, "usage"))
+        hub.scan(tick: false)
+        expect(types).to eq(%w[pages pages])
+      end
+
+      it "emits once for a script and a result changed in the same tick" do
+        hub.scan(tick: false)
+        FileUtils.mkdir_p(pages_dir)
+        store_result("usage")
+        hub.scan(tick: false)
+        expect(types).to eq(%w[pages])
+      end
+
+      it "says nothing for a lock file, a page folder with no result, or a write still under its temporary name" do
+        hub.scan(tick: false)
+        FileUtils.mkdir_p(File.join(results_dir, "usage"))
+        FileUtils.touch(File.join(results_dir, "usage.lock"))
+        File.write(File.join(results_dir, "usage", "output.json.1.0a0b0c0d.tmp"), "{")
+        hub.scan(tick: false)
+        expect(types).to eq([])
+      end
+
+      it "sees what Pages::Store writes, a good run and a failure" do
+        stub_const("ENV", ENV.to_h.merge("XDG_STATE_HOME" => File.join(root, "xdg"), "XDG_CONFIG_HOME" => File.join(root, "cfg")))
+        real = described_class.new(state_dir: state_dir, installed_versions: installed, page_results_dir: Samagotchi::Pages.state_dir)
+        seen = []
+        real.subscribe(->(event) { seen << event.type })
+        real.scan(tick: false)
+        Samagotchi::Pages::Store.record_run("usage", title: "U", blocks: [], duration_ms: 1, script_sha: "x")
+        real.scan(tick: false)
+        expect(seen).to eq(%w[pages])
+        Samagotchi::Pages::Store.record_failure("usage", message: "boom", line: 1, script_sha: "x")
+        real.scan(tick: false)
+        expect(seen).to eq(%w[pages pages])
+      end
     end
 
     it "watches nothing without a folder to watch (the default)" do

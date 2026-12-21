@@ -11,6 +11,7 @@ and commands may change between minor versions. How releases are made:
 ### Added
 
 - A fourth `llm_context.apply` rule, `hard_edge`: staged trims wait until the prompt about to be sent is at/over 95% of what the context buckets count against (or a model forget takes the whole queue with it), never at turn end.
+- chi web: an open page says when its script ran somewhere else (a terminal, an agent, a schedule, another tab): "new result, tap to see", or "the last run failed, tap to see", at the bottom. The tap shows the stored result and runs nothing. The Pages list's times follow every run ([docs/pages.md](docs/pages.md#in-chi-web)).
 
 ### Changed
 
