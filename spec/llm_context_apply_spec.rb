@@ -24,11 +24,10 @@ RSpec.describe Samagotchi::LLMContextApply do
     [model(call(id, "edit", { "path" => path, "old_text" => "a", "new_text" => "b" })), result(id, "edit", "Edited #{path}")]
   end
 
-  def run(conversation, rule:, moment: :request, protect_steps: 0, top_bucket: false, hard_edge: false, changes: true,
-          overflow: false)
+  def run(conversation, rule:, moment: :request, protect_steps: 0, top_bucket: false, changes: true, overflow: false, **edge)
     described_class.run!(conversation, layers: [:stale], rule: rule, moment: moment, protect_steps: protect_steps,
-                                       top_bucket: top_bucket, hard_edge: hard_edge, root: root, now: now, changes: changes,
-                                       overflow: overflow)
+                                       top_bucket: top_bucket, root: root, now: now, changes: changes,
+                                       overflow: overflow, **edge)
   end
 
   def applied_ids(conversation)
@@ -164,12 +163,12 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
-    it "in the top bucket, applies a batch at hard edge (>= 95%)" do
-      # A tiny tail so the batch is at hard edge
-      tiny_tail = read(5, "lib/tiny.rb", small)
-      conversation = session(tail: tiny_tail)
+    it "in the top bucket, applies a tiny batch at the window's edge, and holds it at the budget's" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
 
-      outcome = run(conversation, rule: :payoff, top_bucket: true, hard_edge: true)
+      expect(run(conversation, rule: :payoff, top_bucket: true, edge: :budget)).to have_attributes(applied: [], why: :held)
+      outcome = run(conversation, rule: :payoff, top_bucket: true, edge: :window)
 
       expect(outcome.why).to eq(:top_bucket)
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
@@ -229,7 +228,7 @@ RSpec.describe Samagotchi::LLMContextApply do
   end
 
   describe "hard_edge" do
-    it "holds below the edge at a request and at turn end, and applies at 95%" do
+    it "holds below the edge at a request and at turn end, and applies at the window's edge" do
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
       conversation = session(tail: huge_tail)
 
@@ -238,7 +237,29 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(run(conversation, rule: :hard_edge, moment: :turn_end)).to have_attributes(applied: [], staged: 2, why: :held)
       expect(applied_ids(conversation)).to be_empty
 
-      expect(run(conversation, rule: :hard_edge, hard_edge: true).why).to eq(:hard_edge)
+      expect(run(conversation, rule: :hard_edge, edge: :window).why).to eq(:hard_edge)
+      expect(applied_ids(conversation)).to eq(%w[t1 t3])
+    end
+
+    it "at the budget's edge, holds a tiny stale batch and applies one that frees at least tail/10" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      expect(run(session(tail: huge_tail), rule: :hard_edge, edge: :budget)).to have_attributes(applied: [], staged: 2, why: :held)
+
+      outcome = run(session(tail: read(5, "lib/other.rb", big)), rule: :hard_edge, edge: :budget)
+      expect(outcome).to have_attributes(why: :hard_edge, staged: 0)
+    end
+
+    it "at the budget's edge, a user forget takes the whole batch with it, however small" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+      Samagotchi::LLMContextEdit.store(conversation[3], Samagotchi::LLMContextEdit.new(
+        id: "t1", kind: :forget, note: "user chose", by: "user", staged_at: now, applied_at: nil
+      ))
+
+      outcome = described_class.run!(conversation, layers: %i[stale forget], rule: :hard_edge, moment: :request, edge: :budget,
+                                                   protect_steps: 0, root: root, now: now, changes: true)
+
+      expect(outcome).to have_attributes(why: :hard_edge, staged: 0)
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
@@ -502,15 +523,76 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(outcome90).to have_attributes(applied: [], staged: 2, why: :held)
     end
 
-    it "hard_edge: counts against the budget when one is smaller than the window" do
+    it "hard_edge: at 95% of a budget under the window, holds a tiny batch and applies one worth its re-read" do
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
       window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
       budget = resolved(:hard_edge).with(budget_tokens: 500)
       # 1900 chars / 4 = 475 of 500 = 95% of the budget (47.5% of the window).
-      outcome = described_class.apply!(session(tail: huge_tail), budget, context: Samagotchi::ContextStatus.new(
-        llm_context: budget
-      ), prompt_chars: 1_900, window: window)
-      expect(outcome.why).to eq(:hard_edge)
+      at = lambda do |conversation, chars|
+        described_class.apply!(conversation, budget, context: Samagotchi::ContextStatus.new(llm_context: budget),
+                                                     prompt_chars: chars, window: window)
+      end
+      expect(at.call(session(tail: huge_tail), 1_900)).to have_attributes(applied: [], staged: 2, why: :held)
+      worth_it = read(5, "lib/other.rb", big)
+      expect(at.call(session(tail: worth_it), 1_900)).to have_attributes(why: :hard_edge, staged: 0)
+      # Under the budget's edge it holds, whatever it frees; at 95% of the window (3800 chars) a tiny one goes in.
+      expect(at.call(session(tail: worth_it), 1_800).why).to eq(:held)
+      expect(at.call(session(tail: huge_tail), 3_800)).to have_attributes(why: :hard_edge, staged: 0)
+    end
+
+    it "hard_edge with no prompt to estimate (a forget_outputs call): both edges come from the status line's values" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
+      budget = resolved(:hard_edge).with(budget_tokens: 500)
+      context = Samagotchi::ContextStatus.new(llm_context: budget)
+
+      context.observe(1_900, iteration_index: 0, window: window)
+      expect(described_class.apply!(session(tail: huge_tail), budget, context: context).why).to eq(:held)
+      context.observe(3_800, iteration_index: 1, window: window)
+      expect(described_class.apply!(session(tail: huge_tail), budget, context: context).why).to eq(:hard_edge)
+    end
+
+    # A budget is soft: a session can stay over it, and each small stub
+    # would cost a near-full re-read (audit r28, report 2 F1).
+    %i[hard_edge payoff].each do |rule|
+      it "#{rule}: over 95% of a 200K budget in a 1M window, small stale reads wait and go in as one batch" do
+        window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000_000, source: :config)
+        budget = resolved(rule).with(budget_tokens: 200_000)
+        context = Samagotchi::ContextStatus.new(llm_context: budget)
+        page = "x" * 1_000
+        conversation = [head, { role: "user", content: "go" }, *read(100, "lib/huge.rb", "y" * 100_000),
+                        *(1..8).flat_map { |n| read(n, "lib/s#{n}.rb", page) }, { role: "user", content: "z" * 700_000 }]
+        request = lambda do
+          chars = Samagotchi::LLMContextView.chars(conversation)
+          outcome = described_class.apply!(conversation, budget, context: context, prompt_chars: chars, window: window)
+          context.observe(chars, iteration_index: 1, window: window)
+          outcome
+        end
+        request.call
+        expect(context.display[:est_pct]).to be > 95
+
+        outcomes = (1..8).map do |n|
+          conversation.concat(read(10 + n, "lib/s#{n}.rb", page))
+          request.call
+        end
+        expect(outcomes.map { |outcome| [outcome.applied.size, outcome.staged, outcome.why] })
+          .to eq((1..8).map { |n| [0, n, :held] })
+
+        conversation.concat(read(200, "lib/huge.rb", "y" * 100_000))
+        expect(request.call).to have_attributes(staged: 0, why: rule == :payoff ? :top_bucket : :hard_edge)
+        expect(applied_ids(conversation).size).to eq(9)
+      end
+    end
+
+    it "payoff: the turn's end still applies a batch the budget's edge held" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      budget = resolved(:payoff).with(budget_tokens: 500)
+      context = Samagotchi::ContextStatus.new(llm_context: budget)
+      context.observe(1_900, iteration_index: 0, window: Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config))
+      conversation = session(tail: huge_tail)
+
+      expect(described_class.apply!(conversation, budget, context: context).why).to eq(:held)
+      expect(described_class.apply!(conversation, budget, moment: :turn_end)).to have_attributes(why: :turn_end, staged: 0)
     end
 
     it "hard_edge: the hold logs once, as payoff's does" do
