@@ -78,7 +78,7 @@ both loops):
 
 - `llm_context.budget_tokens` (or a model's or host's `llm_context_budget_tokens`): the buckets count against the
   budget instead of the window, the smaller of the two. The event's `window_tokens` and the status line's percentage
-  are of it too, and so is `payoff`'s top bucket. Without the forget layer the model's line names it, `[CONTEXT:
+  are of it too, and so is `payoff`'s top bucket and `hard_edge`'s 95% check. Without the forget layer the model's line names it, `[CONTEXT:
   about 62% of the context budget (64k tokens) is in use (…)]` (the window when that is the smaller), and its top
   bucket reads "context budget critical — avoid large outputs and re-reads, delegate broad work to subagents": no
   "summarize", as nothing in the model's hands shrinks the context.
@@ -88,6 +88,14 @@ both loops):
   is never held. At/over 95% of what the buckets count against (`HARD_EDGE_PCT`, from the display's estimate)
   everything applies anyway. The `llm_context_apply` log line carries `entry=`, the first changed request entry,
   so a drop can be matched to the trim that caused it.
+- With `llm_context.apply: hard_edge`, the apply runs before the request's `observe`, so it estimates the
+  prompt about to be sent itself (`ContextStatus#estimated_pct_for`, the same math, no line left and no display
+  updated): at/over `HARD_EDGE_PCT` everything applies at once, as does a model forget (taking the whole staged
+  queue with it), and nothing applies at turn end. Below the edge a hold logs once, as payoff's does
+  (`why: :held`; an apply logs `why: :hard_edge`). With `context.status` off there is no estimate, so `hard_edge`
+  acts as `payoff` and warns once. After a turn failed on a context overflow, the next request applies
+  everything staged, under every rule (the loops note the error's `context_overflow?` and spend the flag on the
+  next request's apply).
 - The forget layer replaces the guidance with tiered offers of `forget_outputs`, each line a readout,
   `[CONTEXT: ~52k/64k tokens in use (bucket=60plus). …]`: the readout alone in the guided buckets below the top two
   (CLM: how-to at low pressure makes a model wipe everything); "Finish the unit of work in flight, then tidy once
