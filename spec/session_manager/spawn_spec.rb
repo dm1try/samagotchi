@@ -394,6 +394,47 @@ RSpec.describe Samagotchi::SessionManager do
       expect(a_request(:get, url)).to have_been_made.once
     end
 
+    it "keeps the thinking given with a fresh alias create" do
+      allow(Process).to receive(:spawn).and_return(12_345)
+      stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "main:gemma-small")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return(
+        "small" => Samagotchi::ModelSettings.new(thinking: :high)
+      )
+      setup = Samagotchi::SessionSetup.new(thinking: :high)
+
+      session = spawn_session_for_spec(described_class, prompt: nil, model_name: "small", state_dir: tmpdir,
+                                                            setup: setup, switch_effects: true)
+
+      expect(session).to have_attributes(thinking: :high)
+      expect(session.notice_lines).to eq([])
+    end
+
+    it "fits an unoffered thinking level on a fresh alias create" do
+      allow(Process).to receive(:spawn).and_return(12_345)
+      stub_hosts_config("openrouter" => { "host" => "openrouter.test", "port" => 443, "api" => "openai", "remote" => true })
+      allow(Samagotchi::ConfigFile).to receive(:model_aliases).and_return("small" => "openrouter:mistral-5-flash")
+      allow(Samagotchi::ModelSettings).to receive(:all).and_return(
+        "small" => Samagotchi::ModelSettings.new(thinking: :high)
+      )
+      setup = Samagotchi::SessionSetup.new(thinking: :minimal)
+      url = "http://openrouter.test:443/v1/models"
+      stub_request(:get, url).to_return(
+        status: 200,
+        body: JSON.dump("object" => "list", "has_more" => false, "data" => [
+          { "id" => "mistral-5-flash", "context_length" => 128_000,
+            "reasoning" => { "supported_efforts" => %w[low high] } }
+        ])
+      )
+
+      session = spawn_session_for_spec(described_class, prompt: nil, model_name: "small", state_dir: tmpdir,
+                                                            setup: setup, switch_effects: true)
+
+      expect(session).to have_attributes(thinking: :low)
+      expect(session.notice_lines.length).to eq(1)
+      expect(session.notice_lines.first).to include("minimal isn't offered", "becomes low")
+    end
+
     it "refuses a model qualified with a host config.yml doesn't have, before anything is saved or spawned" do
       allow(Process).to receive(:spawn).and_return(12_345)
       stub_hosts_config("main" => { "host" => "localhost", "port" => 8080 })

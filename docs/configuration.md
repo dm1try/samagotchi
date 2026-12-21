@@ -1216,8 +1216,11 @@ new-session model, `chi send --new --model`, a delegate's or fork's model, the
 
 Fresh-create switch effects use one parsed alias/ref for the session, effects and
 notice. They run only when the request explicitly names a nonblank model and the
-new setup has its own thinking or LLM-context values. An omitted or blank model
-uses the default without probing or clearing a requested level; delegate, plugin
+new setup has its own thinking or LLM-context values. A create keeps the level you
+give rather than clearing it just because the alias has its own `thinking:`; the
+model-fit effects still apply (the nearest offered level, the lowest effort for an
+always-thinking model, and a budget capped to the window). An omitted or blank model
+uses the default without probing or changing a requested level; delegate, plugin
 fork, VerifyFresh, scratch, resume and one-shot paths do not opt into this create
 behavior.
 - The session bar, `/model` reply, terminal status row and `chi sessions stats`
