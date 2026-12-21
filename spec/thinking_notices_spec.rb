@@ -79,6 +79,14 @@ RSpec.describe Samagotchi::ThinkingNotices do
                                      "couldn't read box's model list; max runs at high"])
   end
 
+  it "says a model always thinks when off runs at an effort its list doesn't name" do
+    subject = notices(->(text, level, source) { said << [text, level, source] })
+    event = { host: "box", model: "m", level: :off, sent: :low, why: :unlisted, messages: false }
+    subject.thinking_mapped(event)
+    subject.thinking_mapped(event.merge(model: "listed", why: :not_offered))
+    expect(said.map(&:first)).to eq(["m always thinks on box; off runs at low", "off isn't offered by listed on box; running at low"])
+  end
+
   it "keeps refusal notices and off-honoured suppression specific to model and level" do
     subject = notices(->(text, level, source) { said << [text, level, source] })
     subject.turn_started(:off, target)

@@ -351,7 +351,8 @@ module Samagotchi
       # failed listing with an id known keeps it (the request then fails or
       # retries on today's path). A change pins the new id (ModelBinding#follow!:
       # a --profile stays) and resets what /model resets, without writing
-      # the session's model or config.yml.
+      # the session's model, its settings or config.yml: what doesn't fit
+      # the new model is only said (ModelSwitchEffects.served_lines).
       # @return [String, nil] the notice "host main now serves Y (was X)",
       #   nil without a change or when nothing was known before
       def follow_served!
@@ -377,12 +378,9 @@ module Samagotchi
         @metrics.forget_model_reports!
         @last_context_status = nil
         announce_switched_context!
-        effects = ModelSwitchEffects.for(self, effective_model, explicit: false, label: now.id, probe: false, current: previous_model)
-        ModelSwitchEffects.apply(self, effects)
-        ModelSwitchEffects.announce(self, effects)
-        if effects.any? && @session
-          Degrade.call(:model, "model_switch_effects_save_failed") { @session.save(state_dir: session_state_dir) }
-        end
+        # Only on a change from an id known before (as the notice below): the
+        # settings stay, so a worker's first listing would say it at each start.
+        announce_model_switch_effects(ModelSwitchEffects.served_lines(self, effective_model, label: now.id, current: previous_model)) if was
         Log.info(:model, "served_changed", host: @host_registry.served_entry(name).name, id: now.id, was: was)
         was && "host #{@host_registry.served_entry(name).name} now serves #{now.id} (was #{was})"
       end
@@ -424,7 +422,8 @@ module Samagotchi
         hook_notify(ModelSwitchMark.text(from: from, to: to), :info, ModelSwitchMark::HOOK)
       end
 
-      # Each session-setting change a non-asking model switch makes, as its
+      # Each session-setting change a non-asking model switch makes (or, for
+      # a served change, what the new model limits), as its
       # own line in the conversation (ModelSwitchEffects).
       def announce_model_switch_effects(lines)
         lines.each { |line| hook_notify(line, :info, ModelSwitchMark::HOOK) }

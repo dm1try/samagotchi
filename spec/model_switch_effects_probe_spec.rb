@@ -207,38 +207,75 @@ RSpec.describe "Model switch effects target listing" do
     expect(a_request(:get, models_url)).not_to have_been_made
   end
 
-  it "keeps the fallback and backs off after a failed list" do
-    stub_models(status: 500, body: "down")
-    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+  describe "a window only the config gives" do
+    let(:native) do
+      Samagotchi::HostRegistry.new(hosts_config: {
+        "openrouter" => { host: "openrouter.test", port: 443, api: :openai, remote: true, window_tokens: 128_000 },
+        "native" => { host: "native.test", port: 8080, window_tokens: 32_000 }
+      })
+    end
+    let(:engine) { Samagotchi::Engine.new(host_registry: native, model_name: "openrouter:current") }
 
-    first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
-    second = commands.run("/model openrouter:other", confirm: false)
+    before { session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000) }
 
-    expect([first.status, second.status]).to eq(%i[ok ok])
-    expect(first.output).not_to include("always thinks")
-    expect(first.output).not_to include("budget")
-    expect(second.output).not_to include("always thinks")
-    expect(second.output).not_to include("budget")
-    expect(session.thinking).to eq(:off)
-    expect(session.llm_context.budget_tokens).to eq(200_000)
-    expect(a_request(:get, models_url)).to have_been_made.once
+    it "fits the budget to a native host's window, with no request and the thinking level kept" do
+      expect(commands.run("/model native:small").output).to include("your budget 200K becomes 32K, native:small's window")
+      commands.run("/model native:small --yes")
+
+      expect([session.thinking, session.llm_context.budget_tokens]).to eq([:off, 32_000])
+      expect(a_request(:get, %r{native.test:8080/(v1/)?models})).not_to have_been_made
+    end
+
+    it "fits the budget when the host's list can't be read, and leaves the thinking level" do
+      stub_models(status: 500, body: "down")
+
+      expect(commands.run("/model openrouter:other").output).to include("your budget 200K becomes 128K, openrouter:other's window")
+      commands.run("/model openrouter:other --yes")
+
+      expect([session.thinking, session.llm_context.budget_tokens]).to eq([:off, 128_000])
+    end
   end
 
-  it "computes nothing for an empty list and backs off too" do
-    stub_models(body: JSON.dump("object" => "list", "has_more" => false, "data" => []))
-    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+  describe "a host with no window configured whose list gives nothing" do
+    let(:registry) do
+      Samagotchi::HostRegistry.new(hosts_config: {
+        "openrouter" => { host: "openrouter.test", port: 443, api: :openai, remote: true }
+      })
+    end
 
-    first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
-    second = commands.run("/model openrouter:other", confirm: false)
+    it "keeps the fallback and backs off after a failed list" do
+      stub_models(status: 500, body: "down")
+      session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
 
-    expect([first.status, second.status]).to eq(%i[ok ok])
-    expect(first.output).not_to include("always thinks")
-    expect(first.output).not_to include("budget")
-    expect(second.output).not_to include("always thinks")
-    expect(second.output).not_to include("budget")
-    expect(session.thinking).to eq(:off)
-    expect(session.llm_context.budget_tokens).to eq(200_000)
-    expect(a_request(:get, models_url)).to have_been_made.once
+      first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
+      second = commands.run("/model openrouter:other", confirm: false)
+
+      expect([first.status, second.status]).to eq(%i[ok ok])
+      expect(first.output).not_to include("always thinks")
+      expect(first.output).not_to include("budget")
+      expect(second.output).not_to include("always thinks")
+      expect(second.output).not_to include("budget")
+      expect(session.thinking).to eq(:off)
+      expect(session.llm_context.budget_tokens).to eq(200_000)
+      expect(a_request(:get, models_url)).to have_been_made.once
+    end
+
+    it "computes nothing for an empty list and backs off too" do
+      stub_models(body: JSON.dump("object" => "list", "has_more" => false, "data" => []))
+      session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+
+      first = commands.run("/model openrouter:mistral-5-flash", confirm: false)
+      second = commands.run("/model openrouter:other", confirm: false)
+
+      expect([first.status, second.status]).to eq(%i[ok ok])
+      expect(first.output).not_to include("always thinks")
+      expect(first.output).not_to include("budget")
+      expect(second.output).not_to include("always thinks")
+      expect(second.output).not_to include("budget")
+      expect(session.thinking).to eq(:off)
+      expect(session.llm_context.budget_tokens).to eq(200_000)
+      expect(a_request(:get, models_url)).to have_been_made.once
+    end
   end
 
   context "with a hanging target host" do

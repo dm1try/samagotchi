@@ -90,10 +90,7 @@ module Samagotchi
       text = case event[:why]
              when :not_offered then "#{level} isn't offered by #{model} on #{host}; running at #{sent}"
              when :failed then "couldn't read #{host}'s model list; #{level} runs at #{sent}"
-             else
-               message = "#{host} doesn't say which levels #{model} takes; #{level} runs at #{sent}"
-               message += " (sampling: {reasoning_effort: #{level}} sends it as it is)" unless event[:messages]
-               message
+             else unlisted_text(event)
              end
       @notify.call(text, :warn, "thinking")
     rescue StandardError => e
@@ -134,6 +131,17 @@ module Samagotchi
     end
 
     private
+
+    # The mapped level's line when the list names no efforts. Off is mapped
+    # only for a model its list says always thinks.
+    def unlisted_text(event)
+      host, model, level, sent = event.values_at(:host, :model, :level, :sent)
+      return "#{model} always thinks on #{host}; off runs at #{sent}" if level == :off
+
+      message = "#{host} doesn't say which levels #{model} takes; #{level} runs at #{sent}"
+      message += " (sampling: {reasoning_effort: #{level}} sends it as it is)" unless event[:messages]
+      message
+    end
 
     # An effort on a native host, which has no knob for it: said once per
     # session and host. A qwen36 whose server template opens a thought
