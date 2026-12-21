@@ -41,13 +41,23 @@ module Samagotchi
   #   always applies, and at/over 95% of what the buckets count against
   #   (hard edge) everything applies. Below the top bucket payoff is as
   #   above.
-  # At turn end every staged edit is applied, under each rule.
+  # - hard_edge: nothing at turn end; at a request, everything at once
+  #   only when the prompt about to be sent is at/over HARD_EDGE_PCT (95%)
+  #   of what the buckets count against (the prompt's own estimate,
+  #   ContextStatus#estimated_pct_for, before the request's observe, so a
+  #   turn's first request counts too), or when a model forget (by: model)
+  #   takes the whole staged queue with it; below the edge it holds. With
+  #   context.status off there is no estimate: it acts as payoff, and says
+  #   so once.
+  # After a turn failed on a context overflow, the next request applies
+  # everything staged, under every rule (#apply!'s +overflow+).
+  # At turn end every staged edit is applied, under each rule but hard_edge.
   #
   # Never applied, at any point: a stale stub of a read of a file the
   # last +protect_steps+ steps edited (LLMContextStale.protected_ids); a
   # forget was checked against them when the model made it.
   module LLMContextApply
-    RULES = %i[payoff next_request turn_end].freeze
+    RULES = %i[payoff next_request turn_end hard_edge].freeze
     MOMENTS = %i[request turn_end].freeze
 
     # In the top ContextStatus bucket, a stale-stub batch applies only when it
@@ -56,8 +66,10 @@ module Samagotchi
     # turn end applies everything as today). A forget the model asked for
     # (by: model) is never held: the model chose to pay now.
     TOP_BUCKET_MIN_FREED_RATIO = 0.1
-    # Above this estimated percentage of what the buckets count against, a batch
-    # applies anyway in the top bucket (hard edge: the context is nearly full).
+    # At/over this estimated percentage of what the buckets count against
+    # (min of budget and window, as ContextStatus counts it), a batch applies
+    # anyway in the top bucket under payoff, and is the only request-time
+    # trigger under the hard_edge rule (the context is nearly full).
     HARD_EDGE_PCT = 95.0
 
     # One staged edit: the entry it goes on, the edit (applied_at nil) and
@@ -70,8 +82,9 @@ module Samagotchi
     # many stay staged, and for the batch it weighed (the applied one, or
     # under payoff the one it held back) the chars it frees and the tail
     # it makes the server read again; +why+: :next_request, :turn_end,
-    # :payoff or :top_bucket when it applied, :held when payoff held a
-    # batch back, nil when there was nothing to weigh.
+    # :payoff, :top_bucket, :hard_edge or :overflow when it applied, :held
+    # when payoff or hard_edge held a batch back, nil when there was
+    # nothing to weigh.
     # +places+: the applied edits as [entry index, LLMContextEdit] pairs,
     # so the ✂ row can name a whole entry's edit (LLMContextNotice).
     # +at+: the first changed request entry index (measure computes it),
@@ -99,48 +112,89 @@ module Samagotchi
     # (+model+: the run's model name, in the line), and shown to the user as
     # a ✂ row (+emit+ takes the :llm_context_edited event, LLMContextNotice;
     # the warm-up's own copy, +warmup+, has neither). A batch the payoff
-    # rule holds back is logged once when the hold starts (why: :held, with
-    # freed and tail), not on every request; the flag lives on the
-    # ContextStatus (held_logged? / mark_held_logged!), cleared by an apply
-    # (edited!), so each session's context tracks its own hold. With no
-    # context, a held batch is not logged.
+    # or hard_edge rule holds back is logged once when the hold starts
+    # (why: :held, with freed and tail), not on every request; the flag
+    # lives on the ContextStatus (held_logged? / mark_held_logged!), cleared
+    # by an apply (edited!), so each session's context tracks its own hold.
+    # With no context, a held batch is not logged.
+    # +prompt_chars+ / +window+ / +image_tokens+: the prompt about to be
+    # sent, for the hard_edge rule's own estimate before the request's
+    # observe (ContextStatus#estimated_pct_for); without them it falls back
+    # to the status line's value. +overflow+: the previous turn failed on a
+    # context overflow, so this request applies everything staged, under
+    # every rule.
     # @return [Outcome]
-    def apply!(conversation, llm_context, moment: :request, context: nil, warmup: false, emit: nil, model: nil)
+    def apply!(conversation, llm_context, moment: :request, context: nil, warmup: false, emit: nil, model: nil,
+               prompt_chars: nil, window: nil, image_tokens: 0, overflow: false)
       view = LLMContextView.for(llm_context)
       return Outcome.none if view.none?
 
-      display = context&.display
-      hard_edge = display && display[:est_pct].to_f >= HARD_EDGE_PCT
-      outcome = run!(conversation, layers: view.layers, rule: llm_context.apply, moment: moment,
+      rule = effective_rule(llm_context.apply)
+      hard_edge = hard_edge?(rule, context, prompt_chars, window, image_tokens)
+      outcome = run!(conversation, layers: view.layers, rule: rule, moment: moment,
                                    protect_steps: llm_context.protect_steps, top_bucket: context&.top_bucket? || false,
-                                   hard_edge: hard_edge, changes: llm_context.stale_edits)
+                                   hard_edge: hard_edge, changes: llm_context.stale_edits, overflow: overflow)
       if outcome.applied?
         # The prompt just shrank: the context estimate counts from it.
         # ContextStatus#edited! also clears the held-log flag: an apply
         # ends any hold, so the next hold logs again.
         context&.edited!
         unless warmup
-          log_applied(outcome, llm_context, moment, model)
+          log_applied(outcome, rule, moment, model)
           emit_applied(emit, conversation, outcome, moment) if emit
         end
       elsif outcome.why == :held && !warmup && context && !context.held_logged?
         # The hold just started: log it once, on this context.
         context.mark_held_logged!
-        log_held(outcome, llm_context, moment, model)
+        log_held(outcome, rule, moment, model)
       end
       outcome
     end
 
-    def log_applied(outcome, llm_context, moment, model)
-      Log.info(:model, "llm_context_apply", rule: llm_context.apply, at: moment, why: outcome.why,
+    # hard_edge needs an estimate; with context.status off there is none,
+    # so it acts as payoff, and says so once (as unknown settings do).
+    # Decided on the class-level setting (ContextStatus.enabled?'s own read,
+    # not a ContextStatus instance): a turn end or the warm-up passes no
+    # context, and they act as payoff too.
+    def effective_rule(rule)
+      return rule unless rule == :hard_edge && Config.get("context.status") == false
+
+      warn_hard_edge_status_off
+      :payoff
+    end
+
+    def warn_hard_edge_status_off
+      return if @hard_edge_status_warned
+
+      @hard_edge_status_warned = true
+      Log.warn(:config, "config_warning",
+               echo: "Warning: llm_context apply hard_edge needs context.status on (its 95% check); using payoff")
+    end
+
+    # At/over HARD_EDGE_PCT: under hard_edge, the prompt about to be sent's
+    # own estimate when the loop gave it, else the status line's value;
+    # under the other rules, the status line's value (payoff's top-bucket
+    # check, as before).
+    def hard_edge?(rule, context, prompt_chars, window, image_tokens)
+      if rule == :hard_edge && prompt_chars && window && context
+        pct = context.estimated_pct_for(prompt_chars, window: window, image_tokens: image_tokens)
+        return pct && pct >= HARD_EDGE_PCT if pct
+      end
+
+      display = context&.display
+      !!(display && display[:est_pct].to_f >= HARD_EDGE_PCT)
+    end
+
+    def log_applied(outcome, rule, moment, model)
+      Log.info(:model, "llm_context_apply", rule: rule, at: moment, why: outcome.why,
                                             applied: outcome.applied.size, ids: outcome.applied.map(&:id).join(","),
                                             staged: outcome.staged, freed: (outcome.freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
                                             tail: (outcome.tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
                                             model: model, entry: outcome.at)
     end
 
-    def log_held(outcome, llm_context, moment, model)
-      Log.info(:model, "llm_context_apply", rule: llm_context.apply, at: moment, why: :held,
+    def log_held(outcome, rule, moment, model)
+      Log.info(:model, "llm_context_apply", rule: rule, at: moment, why: :held,
                                             applied: 0, ids: "", staged: outcome.staged,
                                             freed: (outcome.freed_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
                                             tail: (outcome.tail_chars / TokenUsage::CHARS_PER_TOKEN).ceil,
@@ -158,18 +212,20 @@ module Samagotchi
     # lets through at +moment+.
     # @param top_bucket [Boolean] the context is in the top ContextStatus bucket
     # @param hard_edge [Boolean] the context is at/over 95% of what the buckets count against
+    # @param overflow [Boolean] the previous turn failed on a context
+    #   overflow, so this request applies everything staged, under every rule
     # @param changes [Boolean] an edit or write makes a read stale too
     #   (llm_context.stale_edits; off: later reads only, P2's rule)
     # @return [Outcome]
     def run!(conversation, layers:, rule:, moment:, protect_steps:, top_bucket: false, hard_edge: false, root: Dir.pwd,
-             now: Time.now.utc.iso8601(3), changes: false)
+             now: Time.now.utc.iso8601(3), changes: false, overflow: false)
       layers = Array(layers)
       return Outcome.none if layers.empty?
 
       staged = stage(conversation, layers, protect_steps, root, now, changes)
       return Outcome.none if staged.empty?
 
-      batch, why, measured = choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge)
+      batch, why, measured = choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge, overflow: overflow)
       freed, tail, at = measured || measure(conversation, layers, batch, now)
       places = batch.map do |item|
         edit = item.edit.with(applied_at: now)
@@ -199,12 +255,29 @@ module Samagotchi
             .reject { |item| item.edit.kind == :stale && kept.include?(item.edit.id) }
     end
 
-    # [the batch to apply, why, its [freed, tail, at] when payoff measured it]
-    # at +moment+ under +rule+.
-    def choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge)
-      return [staged, :turn_end] if moment == :turn_end
+    # [the batch to apply, why, its [freed, tail, at] when payoff or
+    # hard_edge measured it] at +moment+ under +rule+.
+    def choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge, overflow: false)
+      # A context overflow failed the last turn: this request applies
+      # everything staged, under every rule, so nothing stays stuck.
+      return [staged, :overflow] if moment == :request && overflow
+
+      if moment == :turn_end
+        # hard_edge never applies at turn end: the batch waits for a
+        # request at/over the edge (or a model forget).
+        return [[], :held, measure(conversation, layers, staged)] if rule == :hard_edge
+
+        return [staged, :turn_end]
+      end
 
       case rule
+      when :hard_edge
+        # At the edge, everything at once; a model forget (LLMContextForget::BY)
+        # takes the whole staged queue with it; below the edge, hold.
+        return [staged, :hard_edge] if hard_edge
+        return [staged, :hard_edge] if staged.any? { |item| item.edit.kind == :forget && item.edit.by == "model" }
+
+        [[], :held, measure(conversation, layers, staged)]
       when :next_request
         batch = staged.reject(&:change?)
         [batch, batch.empty? ? nil : :next_request]
@@ -276,6 +349,8 @@ module Samagotchi
       end
     end
 
-    private_class_method :stage, :choose, :measure, :saved_staged, :log_applied, :log_held, :emit_applied
+    private_class_method :effective_rule, :warn_hard_edge_status_off, :hard_edge?, :stage, :choose, :measure,
+                         :saved_staged, :log_applied,
+                         :log_held, :emit_applied
   end
 end

@@ -79,6 +79,16 @@ RSpec.describe Samagotchi::ContextStatus do
     expect(tracker.display).to eq(est_pct: 20.0, bucket: "20plus")
   end
 
+  it "estimates a prompt from the server's count, as observe does, once the server has counted" do
+    tracker = described_class.new
+    tracker.capture({ "usage" => { "prompt_tokens" => 825, "completion_tokens" => 10 } })
+    tracker.generation_done({ total_tokens: 835 }, prompt_chars: 2_500, image_tokens: 0, window: window)
+
+    expect(tracker.estimated_pct_for(2_600, window: window)).to eq(85.0)
+    tracker.observe(2_600, iteration_index: 1, window: window)
+    expect(tracker.display).to eq(est_pct: 85.0, bucket: "80plus")
+  end
+
   it "learns a counted request's chars per token, which the next tracker's first estimate uses" do
     tracker = described_class.new
     expect(tracker.counted_chars_per_token).to be_nil
