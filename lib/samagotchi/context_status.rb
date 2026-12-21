@@ -115,20 +115,19 @@ module Samagotchi
     #   last status line's bucket is where rises count from)
     # @param llm_context [LLMContextStrategy::Resolved, nil] the turn's
     #   strategy (its budget)
-    # @param counted_chars_per_token [Float, nil] the last turn's
-    #   #counted_chars_per_token: the turn's estimate before its first count
-    #   uses it instead of the configured ratio, so the value doesn't dip at
-    #   a turn's start (the chat loop's chars leave out the tool schemas the
-    #   server counts)
-    def initialize(conversation: [], llm_context: nil, counted_chars_per_token: nil)
+    # @param last_count [Hash, nil] the last turn's #last_count: the turn's
+    #   estimate before its first count starts from it (#uncounted_tokens),
+    #   so the value doesn't dip at a turn's start (the chat loop's chars
+    #   leave out the tool schemas the server counts)
+    def initialize(conversation: [], llm_context: nil, last_count: nil)
       @budget = llm_context&.budget_tokens
       @forget = llm_context&.forget? || false
       @offered = self.class.last_line(conversation).to_s.include?(OFFER_TOOL)
       @enabled = self.class.enabled?
       chars_per_token = Config.get("context.chars_per_token").to_f
       @chars_per_token = chars_per_token.positive? ? chars_per_token : DEFAULT_CHARS_PER_TOKEN
-      @estimate_chars_per_token = counted_chars_per_token.to_f.positive? ? counted_chars_per_token.to_f : @chars_per_token
-      @counted_chars_per_token = nil
+      @carried_count = last_count
+      @last_count = nil
       parsed = Config.get("context.status_thresholds").to_s.split(",").map { |value| value.strip.to_i }
                      .select { |value| value.between?(1, 99) }.uniq.sort
       @thresholds = parsed.empty? ? DEFAULT_THRESHOLDS : parsed
@@ -149,10 +148,10 @@ module Samagotchi
     #   whatever the budget (the display's est_pct is of the smaller of the
     #   two); nil when #display is. The apply rule reads it (LLMContextApply).
     attr_reader :window_pct
-    # @return [Float, nil] the chars per token of the last request the
-    #   server counted (its prompt chars over its prompt tokens, images
+    # @return [Hash, nil] the last request the server counted ({chars:,
+    #   text_tokens:}: its prompt chars and its prompt tokens, images
     #   aside), for the next turn's tracker; nil before a count
-    attr_reader :counted_chars_per_token
+    attr_reader :last_count
 
     def enabled? = @enabled
 
@@ -264,7 +263,7 @@ module Samagotchi
       @counted = { chars: prompt_chars, image_tokens: image_tokens }
       @edited = false
       text_tokens = usage[:prompt_tokens].to_i - image_tokens.to_i
-      @counted_chars_per_token = prompt_chars.to_f / text_tokens if prompt_chars.positive? && text_tokens.positive?
+      @last_count = { chars: prompt_chars, text_tokens: text_tokens } if prompt_chars.positive? && text_tokens.positive?
       window_tokens = usage[:context_window_tokens] || window&.tokens
       value = display_for(used_tokens: usage[:total_tokens], window_tokens: window_tokens)
       return unless value
@@ -318,8 +317,22 @@ module Samagotchi
         used_tokens = [server_usage[:prompt_tokens] + appended_tokens(prompt_chars, image_tokens, counted), 0].max
         [used_tokens, server_usage[:context_window_tokens] || window.tokens, "server"]
       else
-        [(prompt_chars / @estimate_chars_per_token).ceil + image_tokens, window.tokens, "estimate"]
+        [uncounted_tokens(prompt_chars) + image_tokens, window.tokens, "estimate"]
       end
+    end
+
+    # The text tokens of a prompt before the turn's first server count: the
+    # last turn's count plus what the prompt has on top of it, by the rule
+    # used inside a turn (#appended_tokens: what the count holds beside the
+    # chars, the tool schemas, is there once however long the prompt is); a
+    # shorter prompt's share of that count; without one, the chars alone.
+    def uncounted_tokens(prompt_chars)
+      return (prompt_chars / @chars_per_token).ceil unless @carried_count
+
+      chars, tokens = @carried_count.values_at(:chars, :text_tokens)
+      return (tokens * prompt_chars / chars.to_f).ceil if prompt_chars < chars
+
+      tokens + ((prompt_chars - chars) / @chars_per_token).ceil
     end
 
     def window_share(prompt_chars, window:, image_tokens:)

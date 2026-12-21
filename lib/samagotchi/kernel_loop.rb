@@ -165,8 +165,8 @@ module Samagotchi
 
     # @return [LLMContextOverflow] the pending overflow flag, ChatLoop's too
     attr_reader :llm_context_overflow
-    # @return [Float, nil] ContextStatus#counted_chars_per_token, for the next turn's first estimate
-    attr_accessor :counted_chars_per_token
+    # @return [Hash, nil] ContextStatus#last_count, for the next turn's first estimate
+    attr_accessor :last_count
 
     # @return [ModelProfile] the active prompt profile
     attr_reader :profile
@@ -313,7 +313,7 @@ module Samagotchi
     def start_turn(messages, on_stream_event:, cancel_controller:, pending_input:, cap:, reasoning_since: nil, wipe_tally: nil)
       conversation = prepare_conversation(messages, keep_thought_from: ReasoningHistory.run_start(messages, reasoning_since))
       context = ContextStatus.new(conversation: conversation, llm_context: turn_settings.llm_context,
-                                  counted_chars_per_token: @counted_chars_per_token)
+                                  last_count: @last_count)
       emit = ->(event) { emit_stream_event(on_stream_event, event) }
       @llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: context, emit: emit,
                                                      turn_id: @context.id, tally: wipe_tally)
@@ -637,7 +637,7 @@ module Samagotchi
       response = generation.response.to_s
       turn.context.generation_done(generation.usage, prompt_chars: request.prompt.length, image_tokens: request.image_tokens,
                                                      window: request.window)
-      @counted_chars_per_token = turn.context.counted_chars_per_token || @counted_chars_per_token
+      @last_count = turn.context.last_count || @last_count
       emit(turn, type: :generation_completed, iteration: turn.iteration, content_length: response.length,
                  thinking_chars: thinking_chars(response, generation.streamed_thinking),
                  served_model: generation.served_model, requested_model: turn.model_name,

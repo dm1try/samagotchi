@@ -82,11 +82,10 @@ module Samagotchi
       # adapter (Engine#backend_for, under its chat backend mutex, from any
       # thread a model switch runs on); nil until then (no probe).
       attr_accessor :client
-      # The last counted request's chars per token
-      # (ContextStatus#counted_chars_per_token), carried to the next turn's
-      # tracker: its first estimate counts the tool schemas the chars leave
-      # out, so the ctx value doesn't dip at each turn's start.
-      attr_accessor :counted_chars_per_token
+      # The last counted request (ContextStatus#last_count), carried to the
+      # next turn's tracker: its first estimate counts the tool schemas the
+      # chars leave out, so the ctx value doesn't dip at each turn's start.
+      attr_accessor :last_count
 
       # @param kernel [KernelLoop] tool dispatch, thought stripping, hooks
       # @param reprefill [ReprefillMeter, nil] the re-prefill baseline its
@@ -456,7 +455,7 @@ module Samagotchi
           # The names the last request declared deferred.
           @deferred = []
           @context = ContextStatus.new(conversation: conversation, llm_context: loop.llm_context,
-                                       counted_chars_per_token: loop.counted_chars_per_token)
+                                       last_count: loop.last_count)
           # The run's turn: its tool calls run in it.
           @turn_context = loop.turn_context
           loop.llm_context_turn = LLMContextForget::Turn.new(conversation: conversation, context: @context,
@@ -934,7 +933,7 @@ module Samagotchi
                                                    "completion_tokens" => usage.completion_tokens } })
           @context.generation_done(counts, prompt_chars: @request_chars.to_i, image_tokens: @request_image_tokens.to_i,
                                            window: window)
-          @loop.counted_chars_per_token = @context.counted_chars_per_token || @loop.counted_chars_per_token
+          @loop.last_count = @context.last_count || @loop.last_count
         end
 
         # The model's answer at debug level, as the native loop dumps its
