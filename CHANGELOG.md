@@ -21,6 +21,9 @@ and commands may change between minor versions. How releases are made:
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
 - A new session on a model its host doesn't list says so in its conversation, as a yellow line on every screen, not only in the program that started it. In chi web's create answers (and `chi send --new`'s stderr) that line is now one of the `notice_lines` (`notice:`); `model_warning` has only the lines that couldn't be saved, so a script that looks for a mistyped model must read both. The configured default, a delegate or fork on its parent's model and a continue on the same model are no longer checked.
 - `chi scratch --model X --thinking L` and a plugin's fork onto another model fit the thinking level and context budget to that model, as other creates do, with a line in the conversation.
+- `chi -p … --non-interactive --resume ID --model X` no longer changes the session: a thinking level or context budget that X can't take is fitted for that run only, and stderr says so with `(this run only)`. Before, the session kept X's limits though it stayed on its own model.
+- When a host loads another model by itself (`main:served`), your session's thinking level and context budget stay as you set them. A line says when the new model's window is smaller than your budget. Before, they were rewritten and didn't come back with the old model.
+- The settings a `/model` changes are said once, as lines in the conversation; its reply no longer repeats them. `chi -p "/model X" --non-interactive` prints the lines on stderr.
 
 ### Fixed
 
@@ -28,6 +31,10 @@ and commands may change between minor versions. How releases are made:
 - A new session from `chi --remote` no longer shows each model-switch line twice (a `chi send: notice:` line, then the same line in the conversation).
 - When a continue falls back to the default model because the previous model's host is gone, the new conversation says so. A schedule's chain fell back without a word before, and elsewhere only the program that made the continue said it.
 - A model switch in a session whose own thinking level already fits the new model no longer loses the other lines: the context budget is lowered to the new window, and images the model can't see are named.
+- A switch to a native host, or to a host whose model list can't be read, lowers a context budget that is over the window config.yml gives (`window_tokens`). Before, the budget stayed too large without a word.
+- A one-shot resume with both `--thinking` and an alias's `--model` runs at the level you typed; the alias's own level cleared it.
+- A new `-p … --non-interactive --model X` session warns when the host doesn't list X, as other new sessions do.
+- Thinking `off` on a model that always thinks but lists no levels is reported as that, not as "doesn't say which levels" with a sampling hint that wouldn't help.
 
 ## [0.218.0] - 2026-12-21
 

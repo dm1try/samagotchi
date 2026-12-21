@@ -707,7 +707,12 @@ edit must keep:
 `ModelBinding#switch!` (name and typed name in one assignment, the profile and resolution dropped), `sync_model_key!`,
 `@prompt_builder.reset!`, `sync_kernel_client!`, the context window cache dropped, the old model's context reports
 dropped (`@metrics.forget_model_reports!`); `/model` then calls `#announce_switched_context!`
-(context-telemetry.md). **The kernel is never rebuilt**; the next turn's backend follows the new host's api.
+(context-telemetry.md). **The kernel is never rebuilt**; the next turn's backend follows the new host's api. What
+doesn't fit the new model in the session's own settings is `ModelSwitchEffects`': `.for` works out the changes and
+their lines, `.apply` saves them (`/model`, a new one-shot), `.apply_for_run` sets them for this process only (a
+one-shot resume's `--model`: `SessionModelSettings#use_for_run`, read before the session's own, dropped by a setter or
+`Engine#session=`, never in the file), `.served_lines` only says them (a served change).
+`spec/model_switch_roads_spec.rb` has a row per way in.
 
 **Model probes.** The profile, window, served model and vision are asked from the server's `/props` as needed. The
 cache is dropped at the turn's end, not its start, so one turn doesn't ask twice; a Stop cuts the probes
