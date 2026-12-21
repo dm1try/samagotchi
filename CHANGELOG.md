@@ -8,15 +8,18 @@ and commands may change between minor versions. How releases are made:
 
 ## [Unreleased]
 
+## [0.218.0] - 2026-12-21
+
 ### Changed
 
-- Warn before switching to a model known not to see the conversation's images, and post a notice on automatic switches.
+- Switching to a model that can't see the conversation's images now says so: a line in the `/model` confirm box, or a notice when nobody answers (Continue, `--model`, a served model change, a one-shot `--resume --model` on stderr). Settings don't change.
+- A new session keeps the thinking level you give with the model: a model alias with its own level no longer clears it on a create (local, web, ask, remote, one-shot). Continue and `/model` keep the alias rule.
+- Near the context budget (the top context bucket), a small automatic trim no longer forces the server to read the whole conversation again: it waits until it frees at least a tenth of what the server would re-read, or until the context reaches 95 %. Forgets you or the model ask for still apply at once. A held trim is logged once, and `llm_context_apply` log lines name the first changed entry (`entry=`).
 
 ### Fixed
 
-- Save create-time model-switch notices once in `cards.json` and return them separately as `notice_lines`, with `model_warning` reserved for genuine warnings and save-failure fallbacks; preserve the original result across AskCreate `request_id` retries.
-- Show model-switch image warnings on stderr when a one-shot resumes a session with `--model`.
-- After a provider refuses images, later turns for that model send earlier images as text lines instead of repeatedly failing; the refusal lasts until the worker restarts (`vision: false` makes it lasting).
+- After a provider refuses images, later turns for that model send earlier images as text lines instead of failing every turn; the refusal lasts until the worker restarts (`vision: false` makes it lasting).
+- Create-time model-switch notices are saved once and returned as `notice_lines`, so the "thinking cleared" line no longer shows twice; `model_warning` keeps real warnings and lines that couldn't be saved.
 
 ## [0.217.0] - 2026-12-20
 
@@ -7995,7 +7998,8 @@ and long-lived sessions.
 - A macOS desktop helper (`chi desktop install`): a "Send to chi" Service and a
   hotkey panel that send selected text or the clipboard to your sessions.
 
-[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.217.0...HEAD
+[Unreleased]: https://github.com/dm1try/samagotchi/compare/v0.218.0...HEAD
+[0.218.0]: https://github.com/dm1try/samagotchi/compare/v0.217.0...v0.218.0
 [0.217.0]: https://github.com/dm1try/samagotchi/compare/v0.216.0...v0.217.0
 [0.216.0]: https://github.com/dm1try/samagotchi/compare/v0.215.0...v0.216.0
 [0.215.0]: https://github.com/dm1try/samagotchi/compare/v0.214.0...v0.215.0

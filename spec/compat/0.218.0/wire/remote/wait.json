@@ -1,0 +1,44 @@
+{
+  "method": "POST",
+  "path": "/api/sessions/compat-wire/wait",
+  "query": {},
+  "reply": {
+    "cancel_reason": null,
+    "error_kind": null,
+    "file": "20260101000000000000000-00000000-0000-4000-8000-000000000002.txt",
+    "kept_steps": null,
+    "limit": null,
+    "origin": null,
+    "outcome": null,
+    "parent_strategy": {
+      "allowed": [
+        "answer",
+        "deny",
+        "spend",
+        "permit"
+      ],
+      "name": "soft",
+      "origin": "config"
+    },
+    "question": null,
+    "retryable": null,
+    "status": "done",
+    "stopped_by": null,
+    "text": "It says compat.",
+    "turn_id": null
+  },
+  "request": {
+    "baseline": {
+      "last_turn": "2026-01-01T00:00:00Z",
+      "messages": 2,
+      "question_id": null
+    },
+    "cursor": "20260101000000000000000-00000000-0000-4000-8000-000000000002.txt",
+    "ended_before": false,
+    "owner_grace": null,
+    "queued": false,
+    "timeout": 1.0,
+    "turn": "00000000-0000-4000-8000-000000000002"
+  },
+  "status": 200
+}
