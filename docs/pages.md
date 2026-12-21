@@ -307,8 +307,9 @@ that breaks the rule). See [the CLI](cli.md#commands).
   page opens, after a Delete, when a page script is made or removed, and about a second after any run ends, whoever ran
   it, so its "ran" and "failed" times are right. An open page never changes under you: when its script ran somewhere
   else (a terminal, an agent, a schedule, another tab), a line at the bottom says **new result, tap to see**, or
-  **the last run failed, tap to see**. The tap shows the stored result and runs nothing; you keep your place on the
-  page, and the pressed choice becomes the one that made the new result. Your own Refresh shows no line. Two runs that
+  **the last run failed, tap to see**. The tap shows the stored result and runs nothing. For a new result you
+  keep your place on the page, and the pressed choice becomes the one that made it; for a failed run the page goes to
+  its top, where the reason is. Your own Refresh shows no line. Two runs that
   end in the same second count as one.
 - Pages are the owner's: a participant ([chi share](cli.md)) sees no `pages` pill, no Pages list, no page, and no page
   route answers their link.

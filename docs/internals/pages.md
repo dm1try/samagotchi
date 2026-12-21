@@ -252,7 +252,8 @@ screen at each draw and stores nothing (`page_newer.js` `newerRun`: the later of
 going: the `.pg-newer` line, the view's last child, a sticky box of no height whose button hangs over room the view
 always keeps at its end (`--pg-end`, pages.css), so nothing on the page moves when it comes or goes; a toast sits above
 it. A tap (`see()`) reads `GET /api/pages/NAME`, runs nothing and redraws as after a Refresh (sorts kept by column
-count, opened rows closed, a walk from its start). Its answer is dropped when the page closed, a run of this view
+count, opened rows closed, a walk from its start). A good result keeps the scroll place; a failed one scrolls the view
+to its top at once, where the failure line is (a Refresh or a choice that fails keeps the place). Its answer is dropped when the page closed, a run of this view
 started, or it is older than the page on screen. A page deleted elsewhere has no row, so no line; one deleted between
 the line and the tap leaves as a Refresh does. Times are whole seconds: two runs ending in one second count as one.
 

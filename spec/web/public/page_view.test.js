@@ -724,3 +724,37 @@ test("the tap's answer older than the page on screen is dropped", async () => {
   assert.equal(h.text(".pg-title"), "Usage, last 7 days");
   assert.equal(newer(h), "new result, tap to see");
 });
+
+test("the tap brings a failed run's line into view: the view goes to its top; a good result keeps the place", async () => {
+  for (const [stored, place] of [
+    [page({ state: "failed", error: { message: "boom", line: 4, at: ago(0) } }), 0],
+    [page({ ran_at: ago(0) }), 300],
+  ]) {
+    let answer = page();
+    const h = harness({ "GET /api/pages/usage": () => answer });
+    h.view.open("usage");
+    await tick();
+    let top = 300; // the test DOM has no layout: the place alone
+    Object.defineProperty(h.root, "scrollTop", { configurable: true, get: () => top, set: (value) => { top = value; } });
+    h.view.listed([row(stored.state === "failed" ? { state: "failed", failed_at: ago(0) } : { ran_at: ago(0) })]);
+    assert.equal(top, 300, "the line moves nothing");
+    answer = stored;
+    h.$(".pg-newer button").click();
+    await tick();
+    assert.equal(newer(h), null);
+    assert.equal(top, place, stored.state);
+  }
+});
+
+test("my own Refresh that fails keeps the place", async () => {
+  const h = harness({ "GET /api/pages/usage": page(),
+                      "POST /api/pages/usage/run": page({ state: "failed", error: { message: "boom", line: 4, at: ago(0) } }) });
+  h.view.open("usage");
+  await tick();
+  let top = 300;
+  Object.defineProperty(h.root, "scrollTop", { configurable: true, get: () => top, set: (value) => { top = value; } });
+  h.$(".pg-refresh").click();
+  await tick();
+  assert.ok(h.$(".pg-failed"));
+  assert.equal(top, 300);
+});
