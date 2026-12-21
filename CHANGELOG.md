@@ -10,11 +10,13 @@ and commands may change between minor versions. How releases are made:
 
 ### Added
 
-- A fourth `llm_context.apply` rule, `hard_edge`: staged trims wait until the prompt about to be sent is at/over 95% of what the context buckets count against (or a model forget takes the whole queue with it), never at turn end.
+- A fourth `llm_context.apply` rule, `hard_edge`: staged trims wait until the prompt about to be sent is at/over 95% of the window (or a model forget takes the whole queue with it), never at turn end. At/over 95% of a smaller context budget, small trims still wait until they free at least a tenth of what the server would re-read.
 - chi web: an open page says when its script ran somewhere else (a terminal, an agent, a schedule, another tab): "new result, tap to see", or "the last run failed, tap to see", at the bottom. The tap shows the stored result and runs nothing. The Pages list's times follow every run ([docs/pages.md](docs/pages.md#in-chi-web)).
 
 ### Changed
 
+- Under `llm_context.apply: payoff`, a small automatic trim over 95% of the context budget now waits too, until it frees at least a tenth of what the server would re-read or the turn ends; only at/over 95% of the model's window does it go in at once. Before, a session over its budget could re-read almost the whole conversation for each tiny trim.
+- After a request that didn't fit the model's window, waiting trims stay due until a request succeeds (a failed, stopped or cut one no longer uses that up), and a reply cut short by a full window makes them due as well.
 - In the web, each delegate in a card's "N delegates" list shows its live line under its title, as the card does: the running step or the command that waits for approval with its age, the answer's first sentence, or how the turn failed or was canceled.
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
 

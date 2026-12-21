@@ -107,8 +107,24 @@ RSpec.describe Samagotchi::SessionCommands, "/llm-context" do
 
     expect(result.output).to include("stale: 2 past reads already superseded go in as one batch under apply hard_edge: " \
                                      "at a request once the prompt about to be sent reaches 95% of what the " \
-                                     "context buckets count against, or when a forget the model asks for goes in; " \
-                                     "never at the turn's end.")
+                                     "context buckets count against (while only the budget is reached, small trims wait " \
+                                     "until they free enough to pay for the re-read), or when a forget the model " \
+                                     "asks for goes in; never at the turn's end.")
+  end
+
+  it "says hard_edge goes in as payoff does with context.status off" do
+    models.clear
+    session.messages = [{ role: "user", content: "go" }, *chat_read("c1", "t1"), *chat_read("c2", "t2")]
+    saved = ENV.fetch("SAMAGOTCHI_CONTEXT_STATUS", nil)
+    ENV["SAMAGOTCHI_CONTEXT_STATUS"] = "false"
+
+    result = run("/llm-context strategy stale apply hard_edge")
+
+    expect(result.output).to include("goes in as one batch under apply hard_edge (context.status is off, so as payoff): " \
+                                     "at the next request if what it frees pays for the re-read tail, else at the end " \
+                                     "of the next turn.")
+  ensure
+    ENV["SAMAGOTCHI_CONTEXT_STATUS"] = saved
   end
 
   it "says a layer turned off sends its stubs whole again, and that nothing changed when nothing did" do

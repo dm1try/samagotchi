@@ -35,41 +35,41 @@ module Samagotchi
   # - payoff: the whole batch is applied when the tokens it frees are at
   #   least the tail it makes the server read again (from the earliest
   #   edited entry to the end, as sent after it); otherwise it waits for
-  #   turn end. In the top ContextStatus bucket the rule tightens: a stale
-  #   batch applies only when it frees at least a tenth of that tail (a
-  #   tiny trim is not worth a full re-read), a model forget (by: model)
-  #   always applies, and at/over 95% of what the buckets count against
-  #   (hard edge) everything applies. Below the top bucket payoff is as
-  #   above.
-  # - hard_edge: nothing at turn end; at a request, everything at once
-  #   only when the prompt about to be sent is at/over HARD_EDGE_PCT (95%)
-  #   of what the buckets count against (the prompt's own estimate,
-  #   ContextStatus#estimated_pct_for, before the request's observe, so a
-  #   turn's first request counts too), or when a model forget (by: model)
-  #   takes the whole staged queue with it; below the edge it holds. With
-  #   context.status off there is no estimate: it acts as payoff, and says
-  #   so once.
-  # After a turn failed on a context overflow, the next request applies
-  # everything staged, under every rule (#apply!'s +overflow+).
+  #   turn end. In the top ContextStatus bucket a stale-only batch applies
+  #   when it frees at least TOP_BUCKET_MIN_FREED_RATIO of that tail (a
+  #   tiny trim is not worth a full re-read), one with a forget in it (the
+  #   model's or the user's) always, and at the window's edge everything.
+  # - hard_edge: nothing at turn end; at a request, only at an edge, or
+  #   when a model forget (by: model) takes the whole staged queue with it;
+  #   below the edges it holds. The edges are the prompt about to be sent's
+  #   own estimate (ContextStatus#estimated_pct_for, before the request's
+  #   observe, so a turn's first request counts too). With context.status
+  #   off there is no estimate: it acts as payoff, and says so once.
+  #
+  # The edges (HARD_EDGE_PCT, 95%): the window's, of the window itself,
+  # where everything staged applies; and the budget's, of what the buckets
+  # count against (the smaller of budget and window), when the window's
+  # isn't reached. A budget is a soft limit a session can stay over, so
+  # there a stale-only batch still has to free the ratio of its tail, or
+  # each small stub would cost a near-full re-read; a batch with a forget
+  # goes in whole. Without a budget under the window the two are one.
+  # After a request that didn't fit the window (LLMContextOverflow) the
+  # next ones apply everything staged, under every rule (#apply!'s
+  # +overflow+), until one succeeds.
   # At turn end every staged edit is applied, under each rule but hard_edge.
   #
   # Never applied, at any point: a stale stub of a read of a file the
   # last +protect_steps+ steps edited (LLMContextStale.protected_ids); a
   # forget was checked against them when the model made it.
   module LLMContextApply
-    RULES = %i[payoff next_request turn_end hard_edge].freeze
-    MOMENTS = %i[request turn_end].freeze
-
-    # In the top ContextStatus bucket, a stale-stub batch applies only when it
-    # frees at least this fraction of the tail it makes the server read again
-    # (freed/tail, both chars); below it the batch is held (staged, grows, and
-    # turn end applies everything as today). A forget the model asked for
-    # (by: model) is never held: the model chose to pay now.
+    # In payoff's top ContextStatus bucket and at hard_edge's budget edge, a
+    # stale-only batch applies only when it frees at least this fraction of
+    # the tail it makes the server read again (freed/tail, both chars); below
+    # it the batch is held (staged, and grows). A forget is never held there:
+    # the model or the user chose to pay now.
     TOP_BUCKET_MIN_FREED_RATIO = 0.1
-    # At/over this estimated percentage of what the buckets count against
-    # (min of budget and window, as ContextStatus counts it), a batch applies
-    # anyway in the top bucket under payoff, and is the only request-time
-    # trigger under the hard_edge rule (the context is nearly full).
+    # At/over this estimated percentage of the window, or of what the
+    # buckets count against, the context is at that one's edge (#edge).
     HARD_EDGE_PCT = 95.0
 
     # One staged edit: the entry it goes on, the edit (applied_at nil) and
@@ -119,9 +119,9 @@ module Samagotchi
     # With no context, a held batch is not logged.
     # +prompt_chars+ / +window+ / +image_tokens+: the prompt about to be
     # sent, for the hard_edge rule's own estimate before the request's
-    # observe (ContextStatus#estimated_pct_for); without them it falls back
-    # to the status line's value. +overflow+: the previous turn failed on a
-    # context overflow, so this request applies everything staged, under
+    # observe (#edge); without them it falls back to the status line's
+    # values. +overflow+: an earlier request didn't fit the window
+    # (LLMContextOverflow), so this one applies everything staged, under
     # every rule.
     # @return [Outcome]
     def apply!(conversation, llm_context, moment: :request, context: nil, warmup: false, emit: nil, model: nil,
@@ -130,10 +130,10 @@ module Samagotchi
       return Outcome.none if view.none?
 
       rule = effective_rule(llm_context.apply)
-      hard_edge = hard_edge?(rule, context, prompt_chars, window, image_tokens)
+      edge = edge(rule, context, prompt_chars, window, image_tokens)
       outcome = run!(conversation, layers: view.layers, rule: rule, moment: moment,
                                    protect_steps: llm_context.protect_steps, top_bucket: context&.top_bucket? || false,
-                                   hard_edge: hard_edge, changes: llm_context.stale_edits, overflow: overflow)
+                                   edge: edge, changes: llm_context.stale_edits, overflow: overflow)
       if outcome.applied?
         # The prompt just shrank: the context estimate counts from it.
         # ContextStatus#edited! also clears the held-log flag: an apply
@@ -155,7 +155,8 @@ module Samagotchi
     # so it acts as payoff, and says so once (as unknown settings do).
     # Decided on the class-level setting (ContextStatus.enabled?'s own read,
     # not a ContextStatus instance): a turn end or the warm-up passes no
-    # context, and they act as payoff too.
+    # context, and they act as payoff too. Public: /llm-context words its
+    # reply by it.
     def effective_rule(rule)
       return rule unless rule == :hard_edge && Config.get("context.status") == false
 
@@ -171,18 +172,24 @@ module Samagotchi
                echo: "Warning: llm_context apply hard_edge needs context.status on (its 95% check); using payoff")
     end
 
-    # At/over HARD_EDGE_PCT: under hard_edge, the prompt about to be sent's
-    # own estimate when the loop gave it, else the status line's value;
-    # under the other rules, the status line's value (payoff's top-bucket
-    # check, as before).
-    def hard_edge?(rule, context, prompt_chars, window, image_tokens)
-      if rule == :hard_edge && prompt_chars && window && context
-        pct = context.estimated_pct_for(prompt_chars, window: window, image_tokens: image_tokens)
-        return pct && pct >= HARD_EDGE_PCT if pct
-      end
+    # The edge the context is at: :window, :budget (what the buckets count
+    # against, when the window's isn't reached) or nil. Under hard_edge by
+    # the prompt about to be sent's own estimate when the loop gave it, else
+    # (and under payoff) by the status line's values. The other rules don't
+    # ask.
+    # @return [Symbol, nil]
+    def edge(rule, context, prompt_chars, window, image_tokens)
+      return nil unless context && %i[hard_edge payoff].include?(rule)
 
-      display = context&.display
-      !!(display && display[:est_pct].to_f >= HARD_EDGE_PCT)
+      if rule == :hard_edge && prompt_chars && window
+        pct = context.estimated_pct_for(prompt_chars, window: window, image_tokens: image_tokens)
+        window_pct = context.estimated_window_pct_for(prompt_chars, window: window, image_tokens: image_tokens)
+      end
+      pct ||= context.display&.dig(:est_pct)
+      window_pct ||= context.window_pct
+      return :window if window_pct.to_f >= HARD_EDGE_PCT
+
+      :budget if pct.to_f >= HARD_EDGE_PCT
     end
 
     def log_applied(outcome, rule, moment, model)
@@ -211,13 +218,13 @@ module Samagotchi
     # Stages what +layers+ find on +conversation+ and applies what +rule+
     # lets through at +moment+.
     # @param top_bucket [Boolean] the context is in the top ContextStatus bucket
-    # @param hard_edge [Boolean] the context is at/over 95% of what the buckets count against
-    # @param overflow [Boolean] the previous turn failed on a context
-    #   overflow, so this request applies everything staged, under every rule
+    # @param edge [Symbol, nil] the edge the context is at (#edge)
+    # @param overflow [Boolean] an earlier request didn't fit the window, so
+    #   this one applies everything staged, under every rule
     # @param changes [Boolean] an edit or write makes a read stale too
     #   (llm_context.stale_edits; off: later reads only, P2's rule)
     # @return [Outcome]
-    def run!(conversation, layers:, rule:, moment:, protect_steps:, top_bucket: false, hard_edge: false, root: Dir.pwd,
+    def run!(conversation, layers:, rule:, moment:, protect_steps:, top_bucket: false, edge: nil, root: Dir.pwd,
              now: Time.now.utc.iso8601(3), changes: false, overflow: false)
       layers = Array(layers)
       return Outcome.none if layers.empty?
@@ -225,7 +232,7 @@ module Samagotchi
       staged = stage(conversation, layers, protect_steps, root, now, changes)
       return Outcome.none if staged.empty?
 
-      batch, why, measured = choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge, overflow: overflow)
+      batch, why, measured = choose(conversation, layers, staged, rule, moment, top_bucket, edge, overflow: overflow)
       freed, tail, at = measured || measure(conversation, layers, batch, now)
       places = batch.map do |item|
         edit = item.edit.with(applied_at: now)
@@ -257,14 +264,14 @@ module Samagotchi
 
     # [the batch to apply, why, its [freed, tail, at] when payoff or
     # hard_edge measured it] at +moment+ under +rule+.
-    def choose(conversation, layers, staged, rule, moment, top_bucket, hard_edge, overflow: false)
-      # A context overflow failed the last turn: this request applies
+    def choose(conversation, layers, staged, rule, moment, top_bucket, edge, overflow: false)
+      # An earlier request didn't fit the window: this one applies
       # everything staged, under every rule, so nothing stays stuck.
       return [staged, :overflow] if moment == :request && overflow
 
       if moment == :turn_end
         # hard_edge never applies at turn end: the batch waits for a
-        # request at/over the edge (or a model forget).
+        # request at an edge (or a model forget).
         return [[], :held, measure(conversation, layers, staged)] if rule == :hard_edge
 
         return [staged, :turn_end]
@@ -272,38 +279,35 @@ module Samagotchi
 
       case rule
       when :hard_edge
-        # At the edge, everything at once; a model forget (LLMContextForget::BY)
-        # takes the whole staged queue with it; below the edge, hold.
-        return [staged, :hard_edge] if hard_edge
+        return [staged, :hard_edge] if edge == :window
+        # A model forget (LLMContextForget::BY) takes the whole staged queue
+        # with it, at an edge or not.
         return [staged, :hard_edge] if staged.any? { |item| item.edit.kind == :forget && item.edit.by == "model" }
 
-        [[], :held, measure(conversation, layers, staged)]
+        measured = measure(conversation, layers, staged)
+        edge == :budget && worth_reread?(staged, measured) ? [staged, :hard_edge, measured] : [[], :held, measured]
       when :next_request
         batch = staged.reject(&:change?)
         [batch, batch.empty? ? nil : :next_request]
       when :payoff
-        if top_bucket
-          # In the top bucket: apply anyway at hard edge (>= 95%), any forget
-          # (kind: :forget, model or user) always, otherwise only a stale
-          # batch that frees at least tail/10. A tiny stale batch is held
-          # (staged, grows, turn end applies everything as today).
-          return [staged, :top_bucket] if hard_edge
-
-          measured = measure(conversation, layers, staged)
-          freed, tail, = measured
-          forget_batch = staged.any? { |item| item.edit.kind == :forget }
-          return [staged, :top_bucket, measured] if forget_batch
-          return [staged, :top_bucket, measured] if freed >= tail * TOP_BUCKET_MIN_FREED_RATIO
-
-          return [[], :held, measured]
-        end
+        return [staged, :top_bucket] if top_bucket && edge == :window
 
         measured = measure(conversation, layers, staged)
+        return worth_reread?(staged, measured) ? [staged, :top_bucket, measured] : [[], :held, measured] if top_bucket
+
         freed, tail, = measured
         freed >= tail ? [staged, :payoff, measured] : [[], :held, measured]
       else
         [[], nil]
       end
+    end
+
+    # Whether a nearly full context (payoff's top bucket, hard_edge's budget
+    # edge) lets +staged+ in: a forget is in it, or it frees at least
+    # TOP_BUCKET_MIN_FREED_RATIO of the tail the server reads again.
+    def worth_reread?(staged, measured)
+      freed, tail, = measured
+      staged.any? { |item| item.edit.kind == :forget } || freed >= tail * TOP_BUCKET_MIN_FREED_RATIO
     end
 
     # The chars +batch+ frees from what +conversation+ sends now, and the
@@ -349,7 +353,7 @@ module Samagotchi
       end
     end
 
-    private_class_method :effective_rule, :warn_hard_edge_status_off, :hard_edge?, :stage, :choose, :measure,
+    private_class_method :warn_hard_edge_status_off, :edge, :stage, :choose, :worth_reread?, :measure,
                          :saved_staged, :log_applied,
                          :log_held, :emit_applied
   end

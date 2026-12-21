@@ -24,11 +24,10 @@ RSpec.describe Samagotchi::LLMContextApply do
     [model(call(id, "edit", { "path" => path, "old_text" => "a", "new_text" => "b" })), result(id, "edit", "Edited #{path}")]
   end
 
-  def run(conversation, rule:, moment: :request, protect_steps: 0, top_bucket: false, hard_edge: false, changes: true,
-          overflow: false)
+  def run(conversation, rule:, moment: :request, protect_steps: 0, top_bucket: false, changes: true, overflow: false, **edge)
     described_class.run!(conversation, layers: [:stale], rule: rule, moment: moment, protect_steps: protect_steps,
-                                       top_bucket: top_bucket, hard_edge: hard_edge, root: root, now: now, changes: changes,
-                                       overflow: overflow)
+                                       top_bucket: top_bucket, root: root, now: now, changes: changes,
+                                       overflow: overflow, **edge)
   end
 
   def applied_ids(conversation)
@@ -164,12 +163,12 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
-    it "in the top bucket, applies a batch at hard edge (>= 95%)" do
-      # A tiny tail so the batch is at hard edge
-      tiny_tail = read(5, "lib/tiny.rb", small)
-      conversation = session(tail: tiny_tail)
+    it "in the top bucket, applies a tiny batch at the window's edge, and holds it at the budget's" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
 
-      outcome = run(conversation, rule: :payoff, top_bucket: true, hard_edge: true)
+      expect(run(conversation, rule: :payoff, top_bucket: true, edge: :budget)).to have_attributes(applied: [], why: :held)
+      outcome = run(conversation, rule: :payoff, top_bucket: true, edge: :window)
 
       expect(outcome.why).to eq(:top_bucket)
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
@@ -229,7 +228,7 @@ RSpec.describe Samagotchi::LLMContextApply do
   end
 
   describe "hard_edge" do
-    it "holds below the edge at a request and at turn end, and applies at 95%" do
+    it "holds below the edge at a request and at turn end, and applies at the window's edge" do
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
       conversation = session(tail: huge_tail)
 
@@ -238,7 +237,29 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(run(conversation, rule: :hard_edge, moment: :turn_end)).to have_attributes(applied: [], staged: 2, why: :held)
       expect(applied_ids(conversation)).to be_empty
 
-      expect(run(conversation, rule: :hard_edge, hard_edge: true).why).to eq(:hard_edge)
+      expect(run(conversation, rule: :hard_edge, edge: :window).why).to eq(:hard_edge)
+      expect(applied_ids(conversation)).to eq(%w[t1 t3])
+    end
+
+    it "at the budget's edge, holds a tiny stale batch and applies one that frees at least tail/10" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      expect(run(session(tail: huge_tail), rule: :hard_edge, edge: :budget)).to have_attributes(applied: [], staged: 2, why: :held)
+
+      outcome = run(session(tail: read(5, "lib/other.rb", big)), rule: :hard_edge, edge: :budget)
+      expect(outcome).to have_attributes(why: :hard_edge, staged: 0)
+    end
+
+    it "at the budget's edge, a user forget takes the whole batch with it, however small" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      conversation = session(tail: huge_tail)
+      Samagotchi::LLMContextEdit.store(conversation[3], Samagotchi::LLMContextEdit.new(
+        id: "t1", kind: :forget, note: "user chose", by: "user", staged_at: now, applied_at: nil
+      ))
+
+      outcome = described_class.run!(conversation, layers: %i[stale forget], rule: :hard_edge, moment: :request, edge: :budget,
+                                                   protect_steps: 0, root: root, now: now, changes: true)
+
+      expect(outcome).to have_attributes(why: :hard_edge, staged: 0)
       expect(applied_ids(conversation)).to eq(%w[t1 t3])
     end
 
@@ -502,15 +523,76 @@ RSpec.describe Samagotchi::LLMContextApply do
       expect(outcome90).to have_attributes(applied: [], staged: 2, why: :held)
     end
 
-    it "hard_edge: counts against the budget when one is smaller than the window" do
+    it "hard_edge: at 95% of a budget under the window, holds a tiny batch and applies one worth its re-read" do
       huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
       window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
       budget = resolved(:hard_edge).with(budget_tokens: 500)
       # 1900 chars / 4 = 475 of 500 = 95% of the budget (47.5% of the window).
-      outcome = described_class.apply!(session(tail: huge_tail), budget, context: Samagotchi::ContextStatus.new(
-        llm_context: budget
-      ), prompt_chars: 1_900, window: window)
-      expect(outcome.why).to eq(:hard_edge)
+      at = lambda do |conversation, chars|
+        described_class.apply!(conversation, budget, context: Samagotchi::ContextStatus.new(llm_context: budget),
+                                                     prompt_chars: chars, window: window)
+      end
+      expect(at.call(session(tail: huge_tail), 1_900)).to have_attributes(applied: [], staged: 2, why: :held)
+      worth_it = read(5, "lib/other.rb", big)
+      expect(at.call(session(tail: worth_it), 1_900)).to have_attributes(why: :hard_edge, staged: 0)
+      # Under the budget's edge it holds, whatever it frees; at 95% of the window (3800 chars) a tiny one goes in.
+      expect(at.call(session(tail: worth_it), 1_800).why).to eq(:held)
+      expect(at.call(session(tail: huge_tail), 3_800)).to have_attributes(why: :hard_edge, staged: 0)
+    end
+
+    it "hard_edge with no prompt to estimate (a forget_outputs call): both edges come from the status line's values" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config)
+      budget = resolved(:hard_edge).with(budget_tokens: 500)
+      context = Samagotchi::ContextStatus.new(llm_context: budget)
+
+      context.observe(1_900, iteration_index: 0, window: window)
+      expect(described_class.apply!(session(tail: huge_tail), budget, context: context).why).to eq(:held)
+      context.observe(3_800, iteration_index: 1, window: window)
+      expect(described_class.apply!(session(tail: huge_tail), budget, context: context).why).to eq(:hard_edge)
+    end
+
+    # A budget is soft: a session can stay over it, and each small stub
+    # would cost a near-full re-read (audit r28, report 2 F1).
+    %i[hard_edge payoff].each do |rule|
+      it "#{rule}: over 95% of a 200K budget in a 1M window, small stale reads wait and go in as one batch" do
+        window = Samagotchi::ContextWindow::Resolved.new(tokens: 1_000_000, source: :config)
+        budget = resolved(rule).with(budget_tokens: 200_000)
+        context = Samagotchi::ContextStatus.new(llm_context: budget)
+        page = "x" * 1_000
+        conversation = [head, { role: "user", content: "go" }, *read(100, "lib/huge.rb", "y" * 100_000),
+                        *(1..8).flat_map { |n| read(n, "lib/s#{n}.rb", page) }, { role: "user", content: "z" * 700_000 }]
+        request = lambda do
+          chars = Samagotchi::LLMContextView.chars(conversation)
+          outcome = described_class.apply!(conversation, budget, context: context, prompt_chars: chars, window: window)
+          context.observe(chars, iteration_index: 1, window: window)
+          outcome
+        end
+        request.call
+        expect(context.display[:est_pct]).to be > 95
+
+        outcomes = (1..8).map do |n|
+          conversation.concat(read(10 + n, "lib/s#{n}.rb", page))
+          request.call
+        end
+        expect(outcomes.map { |outcome| [outcome.applied.size, outcome.staged, outcome.why] })
+          .to eq((1..8).map { |n| [0, n, :held] })
+
+        conversation.concat(read(200, "lib/huge.rb", "y" * 100_000))
+        expect(request.call).to have_attributes(staged: 0, why: rule == :payoff ? :top_bucket : :hard_edge)
+        expect(applied_ids(conversation).size).to eq(9)
+      end
+    end
+
+    it "payoff: the turn's end still applies a batch the budget's edge held" do
+      huge_tail = (5..20).flat_map { |id| read(id, "lib/big#{id}.rb", big * 10) }
+      budget = resolved(:payoff).with(budget_tokens: 500)
+      context = Samagotchi::ContextStatus.new(llm_context: budget)
+      context.observe(1_900, iteration_index: 0, window: Samagotchi::ContextWindow::Resolved.new(tokens: 1_000, source: :config))
+      conversation = session(tail: huge_tail)
+
+      expect(described_class.apply!(conversation, budget, context: context).why).to eq(:held)
+      expect(described_class.apply!(conversation, budget, moment: :turn_end)).to have_attributes(why: :turn_end, staged: 0)
     end
 
     it "hard_edge: the hold logs once, as payoff's does" do
@@ -793,6 +875,207 @@ RSpec.describe Samagotchi::LLMContextApply do
 
       expect(exhausted).to be_exhausted
       expect(exhausted.conversation.count { |entry| entry.key?(:edits) }).to eq(0)
+    end
+
+    # The pending overflow flag (LLMContextOverflow), through each loop:
+    # +attempt+ runs one turn on the example's loop, its steps :read, a
+    # text, :stop, :cut, an error, or [:read or a text, how it ended]
+    # ({used:, window_exceeded:}, a length stop). [the first request had the stub,
+    # the ✂ rows' whys, the conversation as it ended].
+    shared_examples "the overflow flag" do
+      let(:start) { [head, { role: "user", content: "go" }] }
+      let(:overflow) do
+        Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true)
+      end
+      let(:unavailable) { Samagotchi::LLM::ServerError.new("main: HTTP 503", host: "main", status: 503) }
+      let(:held) { attempt(start, [:read, :read, overflow]).last }
+
+      around do |example|
+        saved = ENV.fetch("SAMAGOTCHI_RETRY_EMPTY_ANSWER", nil)
+        ENV["SAMAGOTCHI_RETRY_EMPTY_ANSWER"] = "0"
+        example.run
+      ensure
+        ENV["SAMAGOTCHI_RETRY_EMPTY_ANSWER"] = saved
+      end
+
+      it "stays through a request that fails, and goes once one succeeds" do
+        expect(attempt(held, [unavailable]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(false)
+      end
+
+      it "stays through a user's Stop and a plugin's cut" do
+        expect(attempt(held, [:stop]).first).to be(true)
+        expect(attempt(held, [:cut]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(false)
+      end
+
+      it "goes after an empty reply (the server took the prompt)" do
+        expect(attempt(held, [""]).first).to be(true)
+        expect(attempt(held, ["Done."]).first).to be(false)
+      end
+
+      it "is set by a tool-call reply a full window cut, not by one the output cap cut" do
+        expect(attempt(start, [:read, [:read, { used: 99_000 }], "Done."])[1]).to eq(%w[overflow])
+        expect(attempt(start, [:read, [:read, { used: 50_000 }], "Done."])[1]).to eq(%w[turn_end])
+      end
+
+      { "a text" => "The cart", "an empty" => "" }.each do |kind, text|
+        it "is set by #{kind} reply a full window cut, for the next turn" do
+          _, rows, conversation = attempt(start, [:read, :read, [text, { used: 99_000 }]], rule: :hard_edge)
+          expect(rows).to be_empty
+          expect(attempt([*conversation, { role: "user", content: "go on" }], ["Done."], rule: :hard_edge)[1]).to eq(%w[overflow])
+        end
+      end
+
+      it "is not set by a text the output cap cut" do
+        _, _, conversation = attempt(start, [:read, :read, ["The cart", { used: 50_000 }]], rule: :hard_edge)
+        expect(attempt([*conversation, { role: "user", content: "go on" }], ["Done."], rule: :hard_edge)[1]).to be_empty
+      end
+    end
+
+    # One turn of +run+ (messages, controller, on_event → the result), as "the overflow flag" reads it.
+    def attempted(sent)
+      events = []
+      first = sent.size
+      conversation = begin
+        yield(Samagotchi::CancellationController.new, ->(event) { events << event }).conversation
+      rescue Samagotchi::LLM::ProviderError => e
+        e.partial_conversation
+      end
+      [sent[first], rows(events).map { |row| row[:why] }, conversation]
+    end
+
+    # What :stop and :cut do to the running generation.
+    def interrupt(step, controller)
+      step == :stop ? controller.cancel!(:manual) : controller.cancel_generation!(:hook, Samagotchi::Cut.hook(by: "guard", reason: "loop"))
+      raise Samagotchi::LLM::RequestCancelled, controller.reason
+    end
+
+    describe "the native loop's overflow flag" do
+      let(:steps) { [] }
+      let(:sent) { [] }
+      let(:controllers) { [] }
+      let(:kernel) do
+        client = test_client
+        allow(client).to receive(:complete) do |prompt, on_chunk: nil, **|
+          sent << prompt.include?(stub_line)
+          step, ended = steps.shift
+          raise step if step.is_a?(Exception)
+
+          interrupt(step, controllers.last) if %i[stop cut].include?(step)
+          text = step == :read ? qwen_call("read", "path" => file) : step
+          payload = { "content" => text }
+          payload.merge!("n_ctx" => 100_000, "usage" => { "prompt_tokens" => ended[:used] - 10, "completion_tokens" => 10 }) if ended
+          on_chunk&.call(content: text, payload: payload, finish_reason: ended ? "length" : "stop")
+          text
+        end
+        test_kernel(client: client, profile: Samagotchi::ModelProfile.qwen36)
+      end
+
+      def attempt(messages, queue, rule: :turn_end)
+        steps.replace(queue)
+        attempted(sent) do |controller, on_event|
+          controllers << controller
+          kernel.run(messages, max_iterations: 10, context: under(strategy(rule)), cancel_controller: controller,
+                               on_stream_event: on_event)
+        end
+      end
+
+      it_behaves_like "the overflow flag"
+    end
+
+    describe "the chat loop's overflow flag" do
+      let(:steps) { [] }
+      let(:sent) { [] }
+      let(:controllers) { [] }
+      let(:window) { 100_000 }
+      let(:chat_loop) do
+        adapter = FakeChatAdapter.new(lambda { |**|
+          step, ended = steps.shift
+          interrupt(step, controllers.last) if %i[stop cut].include?(step)
+          next step if step.is_a?(Exception)
+
+          reply = step == :read ? FakeChatAdapter.tools(["c#{sent.size}", "read", { "path" => file }]) : FakeChatAdapter.text(step)
+          next reply unless ended
+
+          reply.with(finish_reason: "length", **ended.slice(:window_exceeded),
+                     usage: Samagotchi::LLM::Usage.new(prompt_tokens: ended[:used] - 10, completion_tokens: 10, source: :server))
+        })
+        allow(adapter).to receive(:chat).and_wrap_original do |original, **request|
+          sent << request[:messages].any? { |message| message[:content] == stub_line }
+          original.call(**request)
+        end
+        Samagotchi::LLM::ChatLoop.new(kernel: test_kernel, adapter: adapter).tap do |loop_|
+          loop_.client = double("client", context_window: window)
+        end
+      end
+
+      def attempt(messages, queue, rule: :turn_end)
+        steps.replace(queue)
+        attempted(sent) do |controller, on_event|
+          controllers << controller
+          chat_loop.complete(messages: messages, model_name: "m", max_iterations: 10, context: under(strategy(rule)),
+                             cancel_controller: controller, on_stream_event: on_event)
+        end
+      end
+
+      it_behaves_like "the overflow flag"
+
+      context "with a configured window far above what the provider takes" do
+        let(:window) { 1_000_000 }
+
+        it "is set by the provider's own word that the window was full" do
+          start = [head, { role: "user", content: "go" }]
+          expect(attempt(start, [:read, [:read, { used: 9_000 }], "Done."])[1]).to eq(%w[turn_end])
+          expect(attempt(start, [:read, [:read, { used: 9_000, window_exceeded: true }], "Done."])[1]).to eq(%w[overflow])
+        end
+      end
+    end
+
+    # forget_outputs runs through the kernel in a chat turn too, so both
+    # loops must read one flag.
+    describe "a forget_outputs call in a chat turn" do
+      def forgetful(rule) = strategy(rule, protect_steps: 0).with(layers: %i[stale forget], strategy: %i[stale forget])
+
+      let(:reads) do
+        (1..6).map do |n|
+          path = File.join(dir, "f#{n}").tap { |name| File.write(name, n.to_s * 2_000) }
+          FakeChatAdapter.tools(["r#{n}", "read", { "path" => path }])
+        end
+      end
+
+      def forget_call(n) = FakeChatAdapter.tools(["g#{n}", "forget_outputs", { "ids" => ["t#{n}"], "note" => "seen" }])
+
+      # The chat turn's forget results and its ✂ rows' whys, on +kernel+.
+      def forgets(kernel, rule, *steps)
+        events = []
+        loop_ = Samagotchi::LLM::ChatLoop.new(kernel: kernel, adapter: FakeChatAdapter.new(*reads, *steps, FakeChatAdapter.text("Done.")))
+        loop_.client = double("client", context_window: 100_000)
+        result = loop_.complete(messages: [head, { role: "user", content: "go" }], model_name: "m", max_iterations: 20,
+                                context: under(forgetful(rule)), on_stream_event: ->(event) { events << event })
+        lines = result.conversation.filter_map { |entry| entry[:content][/^forgot t\d+: (applied|staged until the turn ends)/] }
+        [lines, rows(events).map { |row| row[:why] }]
+      end
+
+      it "waits for the turn's end once a chat request succeeded after the native loop's overflow" do
+        client = test_client
+        allow(client).to receive(:complete)
+          .and_raise(Samagotchi::LLM::BadRequest.new("main: HTTP 400: too long", host: "main", status: 400, context_overflow: true))
+        kernel = test_kernel(client: client)
+        expect { kernel.run([head, { role: "user", content: "hi" }], max_iterations: 1) }.to raise_error(Samagotchi::LLM::BadRequest)
+
+        expect(forgets(kernel, :payoff, forget_call(1), forget_call(2)))
+          .to eq([["forgot t1: staged until the turn ends", "forgot t2: staged until the turn ends"], %w[turn_end]])
+      end
+
+      it "says applied when the reply that made it was cut by a full window" do
+        full = forget_call(1).with(finish_reason: "length", usage: Samagotchi::LLM::Usage.new(prompt_tokens: 98_990, completion_tokens: 10,
+                                                                                              source: :server))
+
+        expect(forgets(test_kernel, :turn_end, full)).to eq([["forgot t1: applied"], %w[overflow]])
+      end
     end
 
     describe "the chat loop" do

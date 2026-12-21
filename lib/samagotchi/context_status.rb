@@ -137,6 +137,7 @@ module Samagotchi
       @counted = nil
       @edited = false
       @display = nil
+      @window_pct = nil
       @guidance = nil
       @held_logged = false
     end
@@ -144,6 +145,10 @@ module Samagotchi
     # @return [Hash, nil] the status line's value ({est_pct:, bucket:});
     #   nil with context.status off or before the first request
     attr_reader :display
+    # @return [Float, nil] the same prompt's share of the window itself,
+    #   whatever the budget (the display's est_pct is of the smaller of the
+    #   two); nil when #display is. The apply rule reads it (LLMContextApply).
+    attr_reader :window_pct
     # @return [Float, nil] the chars per token of the last request the
     #   server counted (its prompt chars over its prompt tokens, images
     #   aside), for the next turn's tracker; nil before a count
@@ -159,16 +164,23 @@ module Samagotchi
     # context.status off or without a window.
     # @return [Float, nil]
     def estimated_pct_for(prompt_chars, window:, image_tokens: 0)
-      return nil unless @enabled
-      return nil unless window && ContextWindow.positive_integer?(window.tokens)
+      return nil unless estimable?(window)
 
       estimate(prompt_chars, server_usage: @server_usage, window: window, image_tokens: image_tokens, counted: @counted)[:estimated_pct]
     end
 
+    # #estimated_pct_for, of the window itself (#window_pct).
+    # @return [Float, nil]
+    def estimated_window_pct_for(prompt_chars, window:, image_tokens: 0)
+      return nil unless estimable?(window)
+
+      window_share(prompt_chars, window: window, image_tokens: image_tokens)
+    end
+
     # The status line's value is in the top configured bucket (the apply
     # rule's payoff applies staged edits there, under its top-bucket rule:
-    # a stale batch frees at least a tenth of the tail, a model forget always,
-    # at/over 95% everything).
+    # a stale batch frees at least a tenth of the tail, a forget always, at/over
+    # 95% of the window everything).
     def top_bucket?
       !@display.nil? && bucket_rank(@display[:bucket]) == @thresholds.size
     end
@@ -193,6 +205,7 @@ module Samagotchi
       # consumers get a fresh estimate on every request. Only the model's line
       # is still gated: it is left only on a rise (below).
       @display = { est_pct: usage[:estimated_pct], bucket: bucket }
+      @window_pct = window_share(prompt_chars, window: window, image_tokens: image_tokens)
       previous_bucket = @last_bucket
       @last_bucket = bucket
       line = if @forget
@@ -252,8 +265,12 @@ module Samagotchi
       @edited = false
       text_tokens = usage[:prompt_tokens].to_i - image_tokens.to_i
       @counted_chars_per_token = prompt_chars.to_f / text_tokens if prompt_chars.positive? && text_tokens.positive?
-      value = display_for(used_tokens: usage[:total_tokens], window_tokens: usage[:context_window_tokens] || window&.tokens)
-      @display = value if value
+      window_tokens = usage[:context_window_tokens] || window&.tokens
+      value = display_for(used_tokens: usage[:total_tokens], window_tokens: window_tokens)
+      return unless value
+
+      @display = value
+      @window_pct = percent(usage[:total_tokens], window_tokens)
     end
 
     # The status line's value ({est_pct:, bucket:}) for +used_tokens+ of
@@ -262,7 +279,7 @@ module Samagotchi
       return nil unless @enabled
       return nil unless ContextWindow.positive_integer?(used_tokens) && ContextWindow.positive_integer?(window_tokens)
 
-      pct = (used_tokens.to_f / counted_against(window_tokens)) * 100.0
+      pct = percent(used_tokens, counted_against(window_tokens))
       { est_pct: pct, bucket: bucket_for(pct) }
     end
 
@@ -277,27 +294,43 @@ module Samagotchi
       window_source = window.source
       window_source = :server if server_usage && server_usage[:context_window_tokens]
 
-      if server_usage && server_usage[:prompt_tokens]
-        window_tokens = counted_against(server_usage[:context_window_tokens] || window.tokens)
-        used_tokens = [server_usage[:prompt_tokens] + appended_tokens(prompt_chars, image_tokens, counted), 0].max
-        source = "server"
-      else
-        window_tokens = counted_against(window.tokens)
-        used_tokens = (prompt_chars / @estimate_chars_per_token).ceil + image_tokens
-        source = "estimate"
-      end
+      used_tokens, full_window, source = measure(prompt_chars, window: window, server_usage: server_usage,
+                                                               image_tokens: image_tokens, counted: counted)
+      window_tokens = counted_against(full_window)
 
       {
         window_tokens: window_tokens,
         window_source: window_source,
         estimated_used_tokens: used_tokens,
         estimated_remaining_tokens: [window_tokens - used_tokens, 0].max,
-        estimated_pct: (used_tokens.to_f / window_tokens) * 100.0,
+        estimated_pct: percent(used_tokens, window_tokens),
         source: source
       }
     end
 
     private
+
+    # #estimate's measure: the tokens a prompt uses, the whole window (the
+    # server's own when it reports one) and where the count came from.
+    # @return [Array(Integer, Integer, String)]
+    def measure(prompt_chars, window:, server_usage:, image_tokens:, counted:)
+      if server_usage && server_usage[:prompt_tokens]
+        used_tokens = [server_usage[:prompt_tokens] + appended_tokens(prompt_chars, image_tokens, counted), 0].max
+        [used_tokens, server_usage[:context_window_tokens] || window.tokens, "server"]
+      else
+        [(prompt_chars / @estimate_chars_per_token).ceil + image_tokens, window.tokens, "estimate"]
+      end
+    end
+
+    def window_share(prompt_chars, window:, image_tokens:)
+      used_tokens, full_window, = measure(prompt_chars, window: window, server_usage: @server_usage,
+                                                        image_tokens: image_tokens, counted: @counted)
+      percent(used_tokens, full_window)
+    end
+
+    def percent(used_tokens, of_tokens) = (used_tokens.to_f / of_tokens) * 100.0
+
+    def estimable?(window) = @enabled && !window.nil? && ContextWindow.positive_integer?(window.tokens)
 
     # What the buckets count against: the window, or the budget when one is
     # set and smaller.

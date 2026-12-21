@@ -18,8 +18,9 @@ module Samagotchi
   # When a layer's edits reach the prompt (LLMContextApply) is set by
   # llm_context.apply, and per model or host by the flat key
   # llm_context_apply: payoff (the default), next_request, turn_end or
-  # hard_edge (nothing at turn end; at a request only at/over 95% of what
-  # the buckets count against, or with a model forget), resolved as the
+  # hard_edge (nothing at turn end; at a request only at/over 95% of the
+  # window, of a smaller budget when the batch is worth its re-read, or
+  # with a model forget), resolved as the
   # strategy is (the session's own, the model's, the host's, then
   # llm_context.apply), each layer on its own: a model may set the strategy
   # and its host the apply rule. An unknown value warns and is payoff.

@@ -41,10 +41,13 @@ module Samagotchi
     # the adapter stripped) to answer a request whose history it had
     # refused (ThinkingDrop, AnthropicMessages' binding recovery); nil
     # otherwise.
+    # +window_exceeded+: the provider said the context window cut the reply
+    # (Messages' model_context_window_exceeded; finish_reason is length, as
+    # for an output cap); false otherwise.
     ChatResponse = Data.define(:text, :reasoning, :tool_calls, :usage, :finish_reason, :model, :provider, :cut,
-                               :top_logprobs, :provider_content, :stop_details, :thinking_drop) do
+                               :top_logprobs, :provider_content, :stop_details, :thinking_drop, :window_exceeded) do
       def initialize(model: nil, provider: nil, cut: nil, top_logprobs: [].freeze, provider_content: nil, stop_details: nil,
-                     thinking_drop: nil, **fields) = super
+                     thinking_drop: nil, window_exceeded: false, **fields) = super
     end
 
     # Replayed thinking blocks a request went through without: their

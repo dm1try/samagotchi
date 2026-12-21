@@ -89,6 +89,34 @@ RSpec.describe Samagotchi::ContextStatus do
     expect(tracker.display).to eq(est_pct: 85.0, bucket: "80plus")
   end
 
+  it "keeps the window's own share beside the display, a budget or not, and gives it for a prompt about to be sent" do
+    budget = Samagotchi::LLMContextStrategy::Resolved.new(layers: [], strategy: :none, source: :config, budget_tokens: 500)
+    tracker = described_class.new(llm_context: budget)
+    expect(tracker.window_pct).to be_nil
+    expect(tracker.estimated_window_pct_for(1_600, window: window)).to eq(40.0)
+    expect(tracker.window_pct).to be_nil
+
+    event = tracker.observe(1_600, iteration_index: 0, window: window)
+    expect([tracker.window_pct, tracker.display]).to eq([40.0, { est_pct: 80.0, bucket: "80plus" }])
+    expect(event[:usage].keys).to eq(%i[window_tokens window_source estimated_used_tokens estimated_remaining_tokens
+                                        estimated_pct source])
+
+    # The window the server reports wins, before and after a generation.
+    counts = tracker.capture({ "n_ctx" => 2_000, "usage" => { "prompt_tokens" => 400, "completion_tokens" => 50 } })
+    tracker.generation_done(counts, prompt_chars: 1_600, image_tokens: 0, window: window)
+    expect(tracker.window_pct).to eq(22.5)
+    expect(tracker.estimated_window_pct_for(2_000, window: window)).to eq(25.0)
+  end
+
+  it "gives no window share with context.status off" do
+    ENV["SAMAGOTCHI_CONTEXT_STATUS"] = "false"
+    tracker = described_class.new
+    tracker.observe(1_600, iteration_index: 0, window: window)
+    tracker.generation_done({ total_tokens: 450 }, prompt_chars: 1_600, image_tokens: 0, window: window)
+
+    expect([tracker.window_pct, tracker.estimated_window_pct_for(1_600, window: window)]).to eq([nil, nil])
+  end
+
   it "learns a counted request's chars per token, which the next tracker's first estimate uses" do
     tracker = described_class.new
     expect(tracker.counted_chars_per_token).to be_nil

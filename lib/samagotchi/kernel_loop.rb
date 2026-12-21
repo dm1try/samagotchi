@@ -238,9 +238,9 @@ module Samagotchi
     #   call (Services#gate)
     def guardrail_gate = @services.gate
 
-    # @return [Float, nil] the last counted request's chars per token
-    #   (ContextStatus#counted_chars_per_token), for the next turn's first
-    #   estimate (no dip at a turn's start)
+    # @return [LLMContextOverflow] the pending overflow flag, ChatLoop's too
+    attr_reader :llm_context_overflow
+    # @return [Float, nil] ContextStatus#counted_chars_per_token, for the next turn's first estimate
     attr_accessor :counted_chars_per_token
 
     # @return [ModelProfile] the active prompt profile
@@ -708,6 +708,7 @@ module Samagotchi
     end
 
     def completed_generation(turn, request, generation)
+      @llm_context_overflow.succeeded!(generation.finish_reason, generation.usage, request.window)
       response = generation.response.to_s
       turn.context.generation_done(generation.usage, prompt_chars: request.prompt.length, image_tokens: request.image_tokens,
                                                      window: request.window)
@@ -1075,9 +1076,8 @@ module Samagotchi
     # the turn's strategy and model name by default: the native run's
     # requests and turn end, the warm-up's copy, a forget_outputs call.
     # @return [LLMContextApply::Outcome]
-    def apply_llm_context!(conversation, llm_context = turn_settings&.llm_context, model: turn_settings&.model_name, **kwargs)
-      kwargs[:overflow] = @llm_context_overflow.for_apply(moment: kwargs[:moment], warmup: kwargs[:warmup])
-      LLMContextApply.apply!(conversation, llm_context, model: model, **kwargs)
+    def apply_llm_context!(conversation, llm_context = turn_settings&.llm_context, model: turn_settings&.model_name, **)
+      LLMContextApply.apply!(conversation, llm_context, model: model, overflow: @llm_context_overflow.for_apply(**), **)
     end
 
     # The Engine started a turn-end warm-up: it prefills the next prompt
