@@ -104,6 +104,17 @@ RSpec.describe Samagotchi::ContextStatus do
     expect(tracker).to be_top_bucket
   end
 
+  it "tracks the held-log flag: set by mark_held_logged!, cleared by edited!" do
+    tracker = described_class.new
+    expect(tracker).not_to be_held_logged
+
+    tracker.mark_held_logged!
+    expect(tracker).to be_held_logged
+
+    tracker.edited!
+    expect(tracker).not_to be_held_logged
+  end
+
   it "takes what an applied edit removed off the server's count until the next one, instead of holding it" do
     tracker = described_class.new
     tracker.capture({ "usage" => { "prompt_tokens" => 600, "completion_tokens" => 10 } })

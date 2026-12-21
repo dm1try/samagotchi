@@ -138,6 +138,7 @@ module Samagotchi
       @edited = false
       @display = nil
       @guidance = nil
+      @held_logged = false
     end
 
     # @return [Hash, nil] the status line's value ({est_pct:, bucket:});
@@ -151,7 +152,9 @@ module Samagotchi
     def enabled? = @enabled
 
     # The status line's value is in the top configured bucket (the apply
-    # rule's payoff applies staged edits there at once).
+    # rule's payoff applies staged edits there, under its top-bucket rule:
+    # a stale batch frees at least a tenth of the tail, a model forget always,
+    # at/over 95% everything).
     def top_bucket?
       !@display.nil? && bucket_rank(@display[:bucket]) == @thresholds.size
     end
@@ -192,9 +195,20 @@ module Samagotchi
     # shorter than the one the server's count was for. Until the next
     # count the estimate takes what the prompt lost off that count too,
     # instead of holding it (a shorter prompt counts as trimmed otherwise).
+    # Also clears the held-log flag: an apply ends any hold, so the next
+    # hold logs again.
     def edited!
       @edited = true
+      @held_logged = false
     end
+
+    # Whether a held batch's llm_context_apply record was already logged
+    # for the current hold (LLMContextApply logs it once when the hold
+    # starts, not on every request).
+    def held_logged? = @held_logged
+
+    # Mark that the held batch's log was emitted for the current hold.
+    def mark_held_logged! = @held_logged = true
 
     # @return [Hash, nil] the model's line from the last #observe (once)
     def take_guidance
