@@ -468,7 +468,10 @@ module Samagotchi
 
       require_relative "model_switch_effects"
       current = -> { EffectiveModel.of_session(session, registry: @host_registry) } if @resume_session
-      effects = ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true, current: current)
+      # A fresh one-shot creates the session with both values; a resume is a switch.
+      alias_level = @resume_session ? ModelSwitchEffects::ALIAS_LEVEL_UNSET : nil
+      effects = ModelSwitchEffects.for(@engine, @flag_model_name, explicit: true, current: current,
+                                       alias_level: alias_level)
       return if effects.empty?
 
       ModelSwitchEffects.apply(@engine, effects)
