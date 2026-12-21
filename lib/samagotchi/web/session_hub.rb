@@ -15,6 +15,7 @@ require_relative "../worker_presence"
 require_relative "../config"
 require_relative "../log"
 require_relative "../installed_versions"
+require_relative "../pages"
 require_relative "../version"
 require_relative "session_summary"
 
@@ -49,7 +50,7 @@ module Samagotchi
       # opened an old session without saving it has no file signal until its first save).
       FULL_PROBE_INTERVAL = 10.0
       SCHEDULE_TICK_STOP_WAIT = 5.0
-      # The pages folder's stamp before the first look (nil is a folder that isn't there).
+      # A stamp before the first look (nil is a folder that isn't there).
       UNSEEN = Object.new.freeze
       SWEEP_STOP_WAIT = 5.0
       # A changing sessions folder (a worker saves several times a turn) reads
@@ -61,7 +62,7 @@ module Samagotchi
       #   the #chi_state fields when chi version state changes, `chi_notice`
       #   (#publish_notice) and `schedule_disabled` (#publish_disabled: any
       #   ticker's budget turn-off) for the Push::Notifier, and `pages` (no data)
-      #   when the pages' scripts folder changed (#check_pages). seq is
+      #   when the pages' scripts folder or a page's result changed (#check_pages). seq is
       #   monotonic per hub, for the log's sake: there is no replay.
       Event = Struct.new(:type, :seq, :data, keyword_init: true)
 
@@ -119,12 +120,16 @@ module Samagotchi
       # @param pages_dir [String, nil] the pages' scripts folder
       #   (Pages.scripts_dir, which Server.start passes), watched for the
       #   `pages` event; nil watches none
+      # @param page_results_dir [String, nil] the folder of the pages' results
+      #   (Pages.state_dir, passed beside it), watched for the same event: a
+      #   run, whoever made it; nil watches none
       def initialize(state_dir:, manager: SessionManager, now: nil, scan_interval: SCAN_INTERVAL,
                      full_probe_interval: FULL_PROBE_INTERVAL, installed_versions: InstalledVersions.new,
                      update_auto: Config.get("update.auto"), update_restart: Config.get("update.restart"),
-                     pages_dir: nil)
+                     pages_dir: nil, page_results_dir: nil)
         @state_dir = state_dir
         @pages_dir = pages_dir
+        @page_results_dir = page_results_dir
         @pages_stamp = UNSEEN
         @update_auto = update_auto
         @update_restart = update_restart
@@ -626,18 +631,35 @@ module Samagotchi
         end
       end
 
-      # The pages' scripts folder: one stat a tick. Creating, renaming in or
-      # removing a script changes its mtime (a run doesn't: its output is
-      # under the state dir), and the page reads GET /api/pages again on the
-      # `pages` event. The first look only stores the stamp; a folder that
-      # appears or goes is a change.
+      # The pages: their scripts folder (creating, renaming in or removing a
+      # script changes its mtime) and each page's result (#page_results), one
+      # folder read and a stat a page every tick, no file opened. A change in
+      # either is one `pages` event, on which the page reads GET /api/pages
+      # again. The first look only stores the stamps; a folder that appears
+      # or goes is a change.
       def check_pages
-        return unless @pages_dir
-
-        stamp = dir_mtime(@pages_dir)
+        stamp = [@pages_dir && dir_mtime(@pages_dir), @page_results_dir && page_results]
         changed = !@pages_stamp.equal?(UNSEEN) && stamp != @pages_stamp
         @pages_stamp = stamp
         emit("pages", {}) if changed
+      end
+
+      # Each page's result file, page name => [inode, mtime, size]. Every end
+      # of a run, good or failed, goes through Pages::Store.write, which
+      # renames a new file in: the stamp changes even within a second. Not the
+      # page folder's own mtime: the write's temporary file moves that before
+      # the result is there.
+      def page_results
+        Dir.children(@page_results_dir).each_with_object({}) do |name, stamps|
+          next unless Pages.valid_name?(name) # NAME.lock is beside the folders
+
+          stat = File.stat(File.join(@page_results_dir, name, Pages::Store::OUTPUT))
+          stamps[name] = [stat.ino, stat.mtime, stat.size]
+        rescue SystemCallError
+          next # no result yet, or removed since the folder was read
+        end
+      rescue SystemCallError
+        {} # no page ever ran
       end
 
       # The state dir's files: a new id is parsed and emitted, an id gone

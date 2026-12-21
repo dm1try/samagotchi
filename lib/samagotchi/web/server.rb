@@ -477,7 +477,7 @@ module Samagotchi
         url ||= "http://#{url_host(host)}:#{port}/"
 
         hub ||= SessionHub.new(state_dir: state_dir || Session.default_state_dir, manager: manager || SessionManager,
-                               pages_dir: Pages.scripts_dir)
+                               pages_dir: Pages.scripts_dir, page_results_dir: Pages.state_dir)
         update_check ||= UpdateCheck.new(hub: hub)
         Token.load_or_create(token_path) if lan || public_url
         lan_option = { ip: lan.ip, token: Token::Source.new(token_path) } if lan
