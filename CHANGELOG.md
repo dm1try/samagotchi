@@ -16,6 +16,10 @@ and commands may change between minor versions. How releases are made:
 
 - The coordinator skill (coordinator 0.14.0) merges the way the repo does instead of always `--ff-only`, asks before outward steps (push, PR, tag, release), and drops a leftover daily-review line. An installed copy edited by hand in step 6 may need a 3-way upgrade fix (`chi bundle upgrade --agent`).
 
+### Fixed
+
+- A model switch in a session whose own thinking level already fits the new model no longer loses the other lines: the context budget is lowered to the new window, and images the model can't see are named.
+
 ## [0.218.0] - 2026-12-21
 
 ### Changed

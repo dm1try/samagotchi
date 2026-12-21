@@ -153,6 +153,31 @@ RSpec.describe "Model switch effects target listing" do
     expect(a_request(:get, models_url)).to have_been_made.once
   end
 
+  it "keeps the budget line when the session's own thinking already fits" do
+    stub_models
+    session.thinking = :low
+    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+    line = "your budget 200K becomes 128K, openrouter:mistral-5-flash's window"
+
+    expect(commands.run("/model openrouter:mistral-5-flash").output).to include(line)
+    commands.run("/model openrouter:mistral-5-flash --yes")
+
+    expect([session.thinking, session.llm_context.budget_tokens]).to eq([:low, 128_000])
+  end
+
+  it "keeps the image line and the budget line when the session's own thinking already fits" do
+    add_images
+    session.thinking = :low
+    session.llm_context = Samagotchi::LLMContextOverride.new(budget_tokens: 200_000)
+    stub_models(body: JSON.dump("data" => [{ "id" => "text-only", "context_length" => 128_000,
+                                             "input_modalities" => ["text"],
+                                             "reasoning" => { "supported_efforts" => %w[low high] } }]))
+
+    asked = commands.run("/model openrouter:text-only")
+
+    expect(asked.output).to include("the 2 images in this conversation", "your budget 200K becomes 128K")
+  end
+
   it "probes once for a TerminalUI --model flag" do
     stub_models
     with_env("SAMAGOTCHI_DEFAULT_MODEL" => "openrouter:current") do

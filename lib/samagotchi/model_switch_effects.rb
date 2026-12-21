@@ -92,8 +92,9 @@ module Samagotchi
       end
       if own_thinking
         alias_change = explicit ? alias_change(model, engine, own_thinking, label, alias_level: alias_level) : nil
-        changes << alias_change if alias_change
-        changes << thinking_change(model, own_thinking, label) unless alias_change || unavailable
+        # nil when the level already fits: nothing to add.
+        change = alias_change || (thinking_change(model, own_thinking, label) unless unavailable)
+        changes << change if change
       end
       budget_change = budget_change(model, own_budget, label) unless unavailable
       changes << budget_change if budget_change
