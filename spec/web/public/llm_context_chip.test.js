@@ -2,7 +2,7 @@ import "./dom_shim.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BUDGET_ERROR, choiceWords, commandLine, mergeChoice, ownValues, parseBudget, strategyValue,
+  APPLIES, BUDGET_ERROR, choiceWords, commandLine, mergeChoice, ownValues, parseBudget, strategyValue,
 } from "../../../lib/samagotchi/web/public/llm_context_chip.js";
 
 const fromModel = {
@@ -20,6 +20,14 @@ test("the session's own values as the panel reads them, default for the unset on
   assert.deepEqual(ownValues(fromModel), { strategy: "default", apply: "default", budget: "" });
   assert.deepEqual(ownValues(own), { strategy: "stale,forget", apply: "default", budget: "64000" });
   assert.deepEqual(ownValues({ own: { strategy: [], budget_tokens: 0 } }), { strategy: "none", apply: "default", budget: "off" });
+});
+
+test("the apply choices include hard_edge, and a hard_edge pick goes out as /llm-context words", () => {
+  assert.deepEqual(APPLIES, ["payoff", "next_request", "turn_end", "hard_edge"]);
+  assert.equal(commandLine({ strategy: "stale", apply: "hard_edge", budget: "" }),
+               "/llm-context strategy stale apply hard_edge budget default --yes");
+  assert.deepEqual(choiceWords({ strategy: ["stale"], apply: "hard_edge", budget_tokens: 64000 }),
+                   { strategy: "stale", apply: "hard_edge", budget: "64000" });
 });
 
 test("a strategy is one value in chi's order (stale before forget); none for no layers", () => {
